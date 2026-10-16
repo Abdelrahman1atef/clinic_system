@@ -16,8 +16,9 @@ import UsageChart from '../components/UsageChart';
 import ReasonDialog from '../components/ReasonDialog';
 import TenantChannels from '../components/TenantChannels';
 import FeaturesTab from '../components/tenant/FeaturesTab';
+import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'features' | 'usage' | 'channels' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'features' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -66,6 +67,7 @@ export default function Tenant() {
     { id: 'profile', label: t('tenant.tabs.profile') },
     { id: 'staff', label: t('tenant.tabs.staff') },
     { id: 'branches', label: t('tenant.tabs.branches') },
+    { id: 'plan', label: t('tenant.tabs.plan') },
     { id: 'features', label: t('tenant.tabs.features') },
     { id: 'usage', label: t('tenant.tabs.usage') },
     { id: 'channels', label: t('tenant.tabs.channels') },
@@ -129,7 +131,7 @@ export default function Tenant() {
       </Link>
       <PageHeader
         title={name}
-        subtitle={tenant.slug}
+        subtitle={tenant.plan ? `${tenant.slug} · ${i18n.language === 'ar' ? tenant.plan.name_ar : tenant.plan.name}` : tenant.slug}
         actions={
           <>
             <StatusBadge status={tenant.status} />
@@ -297,6 +299,17 @@ export default function Tenant() {
             </TableBody>
           </Table>
         </TableCard>
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="plan" active={tab === 'plan'}>
+        {tab === 'plan' && (
+          <PlanLimitsTab
+            tenant={tenant}
+            onChanged={() => {
+              void tenantsApi.detail(id).then(setTenant);
+            }}
+          />
+        )}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="features" active={tab === 'features'}>

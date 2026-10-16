@@ -1,4 +1,4 @@
-import { Activity, Building2, LayoutDashboard, LifeBuoy, ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Activity, Building2, LayoutDashboard, Layers, LifeBuoy, ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -10,6 +10,8 @@ export interface NavItem {
   permission?: PlatformPermission;
   /** Match the path exactly (the overview at `/`). */
   end?: boolean;
+  /** The menu group heading it sits under (028: Operate, Commerce, Platform); shown on wide screens. */
+  group?: 'operate' | 'commerce' | 'platform';
 }
 
 /**
@@ -17,11 +19,12 @@ export interface NavItem {
  * Health and Audit log here, each with its permission.
  */
 export const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true },
-  { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read' },
-  { to: '/staff', label: 'staff', icon: LifeBuoy, permission: 'support:act' },
-  { to: '/health', label: 'health', icon: Activity, permission: 'health:read' },
-  { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read' },
-  { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage' },
-  { to: '/account', label: 'account', icon: Users },
+  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true, group: 'operate' },
+  { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read', group: 'operate' },
+  { to: '/staff', label: 'staff', icon: LifeBuoy, permission: 'support:act', group: 'operate' },
+  { to: '/health', label: 'health', icon: Activity, permission: 'health:read', group: 'operate' },
+  { to: '/plans', label: 'plans', icon: Layers, permission: 'plans:read', group: 'commerce' },
+  { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read', group: 'platform' },
+  { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage', group: 'platform' },
+  { to: '/account', label: 'account', icon: Users, group: 'platform' },
 ];

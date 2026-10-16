@@ -259,20 +259,20 @@ perio records readable, creation refused and hidden; clinic B unchanged.
 **Goal**: FR-014–FR-017, §25 P34. **Independent test**: create plan *Clinic*, assign it to clinic A with a reason —
 limits and modules follow.
 
-- [ ] T039 [P] [US3] Tests `server/tests/plans/plans.test.ts`: create (module keys validated, code unique
+- [X] T039 [P] [US3] Tests `server/tests/plans/plans.test.ts`: create (module keys validated, code unique
   case-insensitive), edit with `updated_at` stale check, retire / unretire, delete refused when ever assigned (409
   `errors.plan_in_use`), assign with reason + step-up writes `organization_plan_changes` and busts entitlements,
   retired plan not assignable, matrix (owner write; others read), audit entries.
-- [ ] T040 [US3] `server/src/modules/plan/` (repository on the bypass client, service, controller, validator, routes)
+- [X] T040 [US3] `server/src/modules/plan/` (repository on the bypass client, service, controller, validator, routes)
   — `GET/POST /platform/plans`, `PATCH /platform/plans/:id`, `POST /:id/retire|unretire`, `DELETE /:id`, `GET
   /platform/modules`; mounted in `server/src/platform.router.ts`; route-fixture rows.
-- [ ] T041 [US3] `PUT /platform/tenants/:id/plan` (`tenants:plan`, step-up, `{ plan_id, reason }`) in
+- [X] T041 [US3] `PUT /platform/tenants/:id/plan` (`tenants:plan`, step-up, `{ plan_id, reason }`) in
   `platform-tenant`: writes `organization_plan_changes`, busts entitlements and limits caches, clears limit notice keys
   (R3); tenant detail answers `plan` and the plan history merged with the status history.
-- [ ] T042 [P] [US3] Console `admin/src/pages/Plans.tsx` (+ `components/plans/PlanEditor.tsx` drawer: names EN/AR,
+- [X] T042 [P] [US3] Console `admin/src/pages/Plans.tsx` (+ `components/plans/PlanEditor.tsx` drawer: names EN/AR,
   prices with the "placeholder" badge, limits with *Unlimited* toggles, module checklist grouped by kind, public, order),
   `admin/src/api/plans.ts`, navigation group *Commerce*; locales; admin tests.
-- [ ] T043 [US3] Console clinic header shows the plan; *Change plan* dialog (plan select excluding retired, reason,
+- [X] T043 [US3] Console clinic header shows the plan; *Change plan* dialog (plan select excluding retired, reason,
   step-up) on the *Plan & limits* tab (`admin/src/components/tenant/PlanLimitsTab.tsx`, history list); admin test.
 
 ---

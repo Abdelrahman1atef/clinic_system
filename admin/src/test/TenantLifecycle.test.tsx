@@ -18,7 +18,7 @@ const changeStatus = vi.mocked(tenantsApi.changeStatus);
 const tenant = (status: TenantStatus): TenantDetail => ({
   id: 'org-1', name: 'Al Noor Dental', name_ar: 'عيادة النور', slug: 'al-noor', type: 'dental_clinic', country: 'SA', status, branches: 2, active_users: 7, patients: 10,
   messages_month: 1, storage_bytes: 0, created_at: '2026-09-01T00:00:00Z', last_activity_at: null, email: null, phone: null, currency: 'SAR', timezone: 'Asia/Riyadh',
-  locale: 'ar', plan: null, status_changed_at: null, owners: [],
+  locale: 'ar', plan: null, plan_history: [], status_changed_at: null, owners: [],
 });
 
 const as = (role: PlatformAdmin['role']): PlatformAdmin => ({ ...owner, role });

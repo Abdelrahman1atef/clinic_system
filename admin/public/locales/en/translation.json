@@ -59,7 +59,13 @@
     "overview": "Overview",
     "tenants": "Clinics",
     "staff": "Staff search",
-    "health": "Health"
+    "health": "Health",
+    "plans": "Plans",
+    "groups": {
+      "operate": "Operate",
+      "commerce": "Commerce",
+      "platform": "Platform"
+    }
   },
   "signin": {
     "title": "Operator sign-in",
@@ -262,7 +268,8 @@
       "usage": "Usage",
       "audit": "Audit",
       "features": "Features",
-      "channels": "Channels"
+      "channels": "Channels",
+      "plan": "Plan & limits"
     },
     "profile": "Profile",
     "name_en": "Name (English)",
@@ -566,6 +573,90 @@
     "org": {
       "multibranch": {
         "name": "Multiple branches"
+      }
+    }
+  },
+  "limits": {
+    "users": "Users",
+    "providers": "Providers",
+    "branches": "Branches",
+    "messages_per_month": "Messages per month",
+    "storage_bytes": "Storage (bytes)"
+  },
+  "planLimits": {
+    "plan": "Plan",
+    "change": "Change plan",
+    "change_title": "Change the plan of {{name}}",
+    "change_explain": "The clinic moves to the chosen plan at once: its modules and limits follow. The reason is kept in the plan history and the audit log.",
+    "new_plan": "New plan",
+    "pick_plan": "Choose a plan",
+    "changed": "Plan changed",
+    "history": "Plan history",
+    "no_history": "The plan has not changed yet."
+  },
+  "plans": {
+    "title": "Plans",
+    "subtitle": "What each plan includes and allows. Prices are placeholders until they are set.",
+    "table_title": "All plans",
+    "new": "New plan",
+    "empty": "No plans yet.",
+    "code": "Code",
+    "names": "Name",
+    "prices": "Price",
+    "limits": "Limits",
+    "modules": "Modules",
+    "public": "Public",
+    "status": "Status",
+    "clinics": "Clinics",
+    "actions": "Actions",
+    "placeholder": "Placeholder",
+    "per_month": "/ month",
+    "per_year": "/ year",
+    "unlimited": "Unlimited",
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "retire": "Retire",
+    "unretire": "Restore",
+    "delete": "Delete",
+    "statuses": {
+      "active": "Active",
+      "retired": "Retired"
+    },
+    "confirm": {
+      "retire_title": "Retire {{name}}?",
+      "retire_explain": "A retired plan can no longer be assigned. Clinics already on it keep it.",
+      "unretire_title": "Restore {{name}}?",
+      "unretire_explain": "The plan can be assigned to clinics again.",
+      "delete_title": "Delete {{name}}?",
+      "delete_explain": "This removes the plan for good. A plan that was ever assigned to a clinic cannot be deleted — retire it instead."
+    },
+    "done": {
+      "create": "Plan created",
+      "update": "Plan updated",
+      "retire": "Plan retired",
+      "unretire": "Plan restored",
+      "delete": "Plan deleted"
+    },
+    "editor": {
+      "new_title": "New plan",
+      "edit_title": "Edit {{name}}",
+      "code_hint": "Lower-case letters, digits and underscores. It cannot be changed later.",
+      "code_locked": "The code cannot be changed.",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "sort_order": "Order in lists",
+      "prices": "Prices",
+      "price_monthly": "Monthly price",
+      "price_yearly": "Yearly price",
+      "limits": "Limits",
+      "unlimited": "Unlimited",
+      "modules": "Modules",
+      "is_public": "Show on the public site",
+      "kinds": {
+        "essential": "Always included",
+        "records": "Record modules (stay readable when left out)",
+        "tool": "Tool modules"
       }
     }
   }

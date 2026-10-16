@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LogOut, ShieldCheck } from 'lucide-react';
@@ -45,9 +45,12 @@ export default function AppShell() {
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav aria-label={t('nav.menu')} className="flex shrink-0 gap-ds-1 overflow-x-auto border-b border-border bg-surface p-ds-2 md:w-sidebar md:flex-col md:overflow-y-auto md:border-b-0 md:border-e">
-          {items.map((item) => (
+          {items.map((item, index) => (
+            <Fragment key={item.to}>
+              {item.group && item.group !== items[index - 1]?.group && (
+                <span className="hidden px-ds-4 pt-ds-3 text-sm font-semibold text-text-faint md:block">{t(`nav.groups.${item.group}`)}</span>
+              )}
             <NavLink
-              key={item.to}
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
@@ -60,6 +63,7 @@ export default function AppShell() {
               <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
               {t(`nav.${item.label}`)}
             </NavLink>
+            </Fragment>
           ))}
         </nav>
         <main id="app-main" className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-5 md:p-ds-7">

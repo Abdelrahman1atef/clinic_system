@@ -1,5 +1,6 @@
 import api from './client';
 import type { AuditPage } from './audit';
+import type { PlanLimits } from './plans';
 
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 export type TenantType = 'dental_clinic' | 'clinic' | 'medical_center' | 'hospital' | 'group';
@@ -27,9 +28,23 @@ export interface TenantDetail extends TenantRow {
   currency: string | null;
   timezone: string | null;
   locale: string | null;
-  plan: { id: string; code: string; name: string; name_ar: string } | null;
+  plan: { id: string; code: string; name: string; name_ar: string; limits: PlanLimits } | null;
+  plan_history: PlanChange[];
   status_changed_at: string | null;
   owners: Array<{ name: string; email: string }>;
+}
+
+/** One row of a clinic's plan history (028 US3). */
+export interface PlanChange {
+  id: string;
+  from_plan_id: string | null;
+  to_plan_id: string;
+  from_plan: { code: string; name: string; name_ar: string } | null;
+  to_plan: { code: string; name: string; name_ar: string };
+  reason: string;
+  note: string | null;
+  admin_name: string | null;
+  created_at: string;
 }
 
 export interface Overview {
@@ -195,3 +210,7 @@ export const create = async (input: CreateTenantInput): Promise<{ tenant: Tenant
   const data = (await api.post<{ tenant: { tenant: TenantDetail }; owner: { id: string; email: string } }>('/tenants', input)).data;
   return { tenant: data.tenant.tenant, owner: data.owner };
 };
+
+/** Assigns a plan with a reason; a fresh authenticator code is asked for first. */
+export const assignPlan = async (id: string, planId: string, reason: string): Promise<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }> =>
+  (await api.put<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }>(`/tenants/${id}/plan`, { plan_id: planId, reason })).data;
