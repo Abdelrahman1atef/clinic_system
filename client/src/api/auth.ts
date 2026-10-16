@@ -2,7 +2,7 @@ import api, { applySession, clearSession } from './client';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
-export type TenantBanner = 'past_due' | 'suspended' | 'cancelled';
+export type TenantBanner = 'past_due' | 'suspended' | 'cancelled' | 'trial' | 'trial_ended';
 
 /** 028: the plan a clinic is on, as the session carries it. */
 export interface PlanBrief {
@@ -38,7 +38,7 @@ export interface AuthUser {
    * US10 (FR-070): `voice_dictation_enabled` gates the perio dictation control; `undefined` on an older session
    * reads as `false`.
    */
-  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 028: the clinic's plan and the end of its trial. */ plan?: PlanBrief | null; trial_ends_at?: string | null; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
+  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 028: the clinic's plan and the end of its trial. */ plan?: PlanBrief | null; trial_ends_at?: string | null; trial_days_left?: number | null; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
   /** 021 US18 (MVP v1.16 §6 rule 13): where the user's photo is read, or `null` without one. */
   avatar_url?: string | null;
   employee_number?: string | null;
@@ -137,7 +137,7 @@ export const quickLogin = async (userId: string): Promise<LoginResult> =>
 
 /** 027: the organisation's status and this user's banner (the banner polls it and re-reads it after a refused change). */
 export interface TenantStatusResult {
-  organization: { id: string; status: TenantStatus; banner: TenantBanner | null; plan?: PlanBrief | null; trial_ends_at?: string | null };
+  organization: { id: string; status: TenantStatus; banner: TenantBanner | null; plan?: PlanBrief | null; trial_ends_at?: string | null; trial_days_left?: number | null };
   modules?: string[];
   read_only_modules?: string[];
   features?: string[];

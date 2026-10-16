@@ -4455,6 +4455,9 @@
     }
   },
   "tenant_banner": {
+    "trial": "Trial — {{days}} days left",
+    "trial_last_day": "Trial — last day. Contact us to keep your clinic running.",
+    "trial_ended": "Trial ended — contact us to keep your clinic running.",
     "past_due": "This account is past due. Please settle it to avoid interruption.",
     "suspended": "This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.",
     "cancelled": "This clinic account has been cancelled. You can still view and export your data.",
