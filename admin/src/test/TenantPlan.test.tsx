@@ -22,6 +22,14 @@ const TENANT = {
   ],
 } as unknown as TenantDetail;
 
+const LIMITS_DETAIL = (over: Partial<tenantsApi.TenantLimits> = {}): tenantsApi.TenantLimits => ({
+  plan: LIMITS,
+  effective: LIMITS,
+  usage: { users: 5, providers: 1, branches: 0, messages_per_month: 420, storage_bytes: 2_097_152 },
+  overrides: [],
+  ...over,
+});
+
 const planRow = (id: string, code: string, name: string) => ({
   id, code, name, name_ar: name, price_monthly: 0, price_yearly: 0, currency: 'SAR', limits: LIMITS, module_keys: [], is_public: false, sort_order: 0, status: 'active' as const, updated_at: '',
 });
@@ -32,13 +40,18 @@ describe('<PlanLimitsTab>', () => {
     await switchLanguage('en');
     vi.clearAllMocks();
     vi.mocked(plansApi.list).mockResolvedValue([planRow('p1', 'clinic', 'Clinic'), planRow('p2', 'multi', 'Multi branch')]);
+    vi.mocked(tenantsApi.limits).mockResolvedValue(LIMITS_DETAIL());
+    vi.mocked(tenantsApi.setLimitOverride).mockResolvedValue({ limit_key: 'users', value: 8, reason: 'x', ends_at: '2027-01-01T00:00:00Z', set_by: 'a-1' });
+    vi.mocked(tenantsApi.removeLimitOverride).mockResolvedValue(undefined);
     vi.mocked(tenantsApi.assignPlan).mockResolvedValue({ plan: { id: 'p2', code: 'multi', name: 'Multi branch', name_ar: 'x' }, history_entry: null });
   });
 
-  it('shows the plan, the limits (Unlimited for null) and the history', () => {
+  it('shows the plan, the limits (Unlimited for null) and the history', async () => {
     renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+    await screen.findByTestId('limit-users');
     expect(screen.getAllByText('Clinic').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Unlimited')).toHaveLength(2);
+    // Providers and storage have no limit: once in the plan column and once in the column of what applies.
+    expect(screen.getAllByText('Unlimited')).toHaveLength(4);
     expect(screen.getByText('Upgrade agreed')).toBeInTheDocument();
     expect(screen.getByText('Starter')).toBeInTheDocument();
   });
@@ -70,5 +83,84 @@ describe('<PlanLimitsTab>', () => {
   it('offers no Change plan to a role without tenants:plan', () => {
     renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />, { admin: { ...owner, role: 'platform_support' } });
     expect(screen.queryByRole('button', { name: 'Change plan' })).not.toBeInTheDocument();
+  });
+
+  describe('usage and overrides (T054)', () => {
+    it('shows a bar per limit with a near and a reached state, and no bar for an unlimited one', async () => {
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+      const users = await screen.findByTestId('limit-users');
+      expect(within(users).getByText('5 of 5')).toBeInTheDocument();
+      expect(within(users).getByText('Limit reached')).toBeInTheDocument();
+      const messages = screen.getByTestId('limit-messages_per_month');
+      expect(within(messages).getByText('420 of 500')).toBeInTheDocument();
+      expect(within(messages).getByText('Near the limit')).toBeInTheDocument();
+      const branches = screen.getByTestId('limit-branches');
+      expect(within(branches).queryByText('Near the limit')).not.toBeInTheDocument();
+      const storage = screen.getByTestId('limit-storage_bytes');
+      expect(within(storage).getByText('2 MB used, no limit')).toBeInTheDocument();
+      expect(within(storage).queryByRole('progressbar')).not.toBeInTheDocument();
+    });
+
+    it('shows a live override with its end and reason, and what applies now', async () => {
+      vi.mocked(tenantsApi.limits).mockResolvedValue(
+        LIMITS_DETAIL({ effective: { ...LIMITS, users: 12 }, overrides: [{ limit_key: 'users', value: 12, reason: 'Pilot extension agreed', ends_at: '2030-05-01T00:00:00Z', set_by: 'a-1' }] })
+      );
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+      const users = await screen.findByTestId('limit-users');
+      await waitFor(() => expect(within(users).getByText('Pilot extension agreed')).toBeInTheDocument());
+      expect(within(users).getByText(/Override until/)).toBeInTheDocument();
+      expect(within(users).getByText('5 of 12')).toBeInTheDocument();
+      expect(within(users).getByRole('button', { name: 'Remove override' })).toBeInTheDocument();
+    });
+
+    it('sets an override: a value, an end date and a reason', async () => {
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+      const users = await screen.findByTestId('limit-users');
+      await userEvent.click(within(users).getByRole('button', { name: 'Override limit' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.clear(within(dialog).getByLabelText('Limit'));
+      await userEvent.type(within(dialog).getByLabelText('Limit'), '8');
+      await userEvent.type(within(dialog).getByLabelText(/Reason/), 'Pilot extension agreed');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Override limit' }));
+      await waitFor(() => expect(tenantsApi.setLimitOverride).toHaveBeenCalledWith('org-1', 'users', { value: 8, reason: 'Pilot extension agreed', ends_at: expect.any(String) }));
+      expect(tenantsApi.limits).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends null for unlimited, and refuses an empty value or a short reason before asking the API', async () => {
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+      const messages = await screen.findByTestId('limit-messages_per_month');
+      await userEvent.click(within(messages).getByRole('button', { name: 'Override limit' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.clear(within(dialog).getByLabelText('Limit'));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Override limit' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Enter a whole number');
+      await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Unlimited' }));
+      await userEvent.type(within(dialog).getByLabelText(/Reason/), 'ab');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Override limit' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('at least 3 characters');
+      expect(tenantsApi.setLimitOverride).not.toHaveBeenCalled();
+      await userEvent.type(within(dialog).getByLabelText(/Reason/), 'c');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Override limit' }));
+      await waitFor(() => expect(tenantsApi.setLimitOverride).toHaveBeenCalledWith('org-1', 'messages_per_month', { value: null, reason: 'abc', ends_at: expect.any(String) }));
+    });
+
+    it('removes an override with a reason', async () => {
+      vi.mocked(tenantsApi.limits).mockResolvedValue(
+        LIMITS_DETAIL({ overrides: [{ limit_key: 'users', value: 12, reason: 'Pilot', ends_at: '2030-05-01T00:00:00Z', set_by: 'a-1' }] })
+      );
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />);
+      const users = await screen.findByTestId('limit-users');
+      await userEvent.click(await within(users).findByRole('button', { name: 'Remove override' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText(/Reason/), 'Pilot is over');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove override' }));
+      await waitFor(() => expect(tenantsApi.removeLimitOverride).toHaveBeenCalledWith('org-1', 'users', 'Pilot is over'));
+    });
+
+    it('offers no override buttons to a role without tenants:limits', async () => {
+      renderPage(<PlanLimitsTab tenant={TENANT} onChanged={() => undefined} />, { admin: { ...owner, role: 'platform_support' } });
+      await screen.findByTestId('limit-users');
+      expect(screen.queryByRole('button', { name: 'Override limit' })).not.toBeInTheDocument();
+    });
   });
 });

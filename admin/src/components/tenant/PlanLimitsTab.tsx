@@ -1,20 +1,29 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Repeat } from 'lucide-react';
-import { Alert, Badge, Button, DetailCard, DetailRow, Modal, Select, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, Textarea, useToast } from '@clinic/ui';
+import {
+  Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, ProgressBar, Select, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
+  Textarea, Toggle, useToast,
+} from '@clinic/ui';
 import * as plansApi from '../../api/plans';
-import { LIMIT_KEYS, type Plan } from '../../api/plans';
+import { LIMIT_KEYS, type LimitKey, type Plan } from '../../api/plans';
 import * as tenantsApi from '../../api/tenants';
-import type { TenantDetail } from '../../api/tenants';
+import type { TenantDetail, TenantLimits } from '../../api/tenants';
 import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import ReasonDialog from '../ReasonDialog';
+import { formatLimit, limitState } from './limits';
 
 const MAX = 500;
+const DAY_MS = 86_400_000;
+const dateInput = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
- * 028 US3 (contracts/ui.md *Clinic → Plan & limits*): the clinic's plan with its limits and the plan history, and — for
- * roles holding `tenants:plan` — *Change plan*: a plan (retired ones are not offered) and a reason, two clicks plus the
- * authenticator code the API asks for. Usage bars and overrides join this tab with the limits story.
+ * 028 US3 (contracts/ui.md *Clinic → Plan & limits*): the clinic's plan with its history, and — for roles holding
+ * `tenants:plan` — *Change plan*: a plan (retired ones are not offered) and a reason, two clicks plus the authenticator code
+ * the API asks for. Under it (US4, T054) each limit shows the plan's figure, what applies now and a usage bar that turns amber
+ * at 80 % and red at 100 %; roles holding `tenants:limits` set an override (a value or unlimited, an end date and a reason)
+ * or remove it.
  */
 export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDetail; onChanged: () => void }) {
   const { t, i18n } = useTranslation();
@@ -26,9 +35,26 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [limits, setLimits] = useState<TenantLimits | null>(null);
+  const [limitsError, setLimitsError] = useState<string | null>(null);
+  const [overriding, setOverriding] = useState<LimitKey | null>(null);
+  const [removing, setRemoving] = useState<LimitKey | null>(null);
 
   const number = new Intl.NumberFormat(i18n.language);
   const name = (p: { name: string; name_ar: string }) => (i18n.language === 'ar' ? p.name_ar : p.name);
+
+  const loadLimits = useCallback(async () => {
+    try {
+      setLimits(await tenantsApi.limits(tenant.id));
+      setLimitsError(null);
+    } catch (err) {
+      setLimitsError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
+    }
+  }, [tenant.id, t]);
+
+  useEffect(() => {
+    void loadLimits();
+  }, [loadLimits, tenant.plan?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,6 +94,7 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
   };
 
   const options = plans.filter((p) => p.id !== tenant.plan?.id).map((p) => ({ value: p.id, label: `${name(p)} (${p.code})` }));
+  const unlimited = t('plans.unlimited');
 
   return (
     <>
@@ -83,11 +110,79 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
         }
       >
         <DetailRow label={t('planLimits.plan')} value={tenant.plan ? name(tenant.plan) : t('tenants.never')} />
-        {LIMIT_KEYS.map((key) => {
-          const value = tenant.plan?.limits?.[key];
-          return <DetailRow key={key} label={t(`limits.${key}`)} value={value === null || value === undefined ? t('plans.unlimited') : number.format(value)} />;
-        })}
       </DetailCard>
+
+      <TableCard title={t('planLimits.limits_title')} className="mt-ds-5">
+        {limitsError && <Alert variant="error" className="m-ds-4">{limitsError}</Alert>}
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>{t('planLimits.limit')}</TableHeaderCell>
+              <TableHeaderCell>{t('planLimits.plan_value')}</TableHeaderCell>
+              <TableHeaderCell>{t('planLimits.applies')}</TableHeaderCell>
+              <TableHeaderCell>{t('planLimits.usage')}</TableHeaderCell>
+              {can('tenants:limits') && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {LIMIT_KEYS.map((key) => {
+              const planValue = limits ? limits.plan[key] : tenant.plan?.limits?.[key] ?? null;
+              const effective = limits ? limits.effective[key] : planValue;
+              const used = limits?.usage[key];
+              const override = limits?.overrides.find((o) => o.limit_key === key);
+              const state = used === undefined ? 'ok' : limitState(used, effective);
+              return (
+                <TableRow key={key} data-testid={`limit-${key}`}>
+                  <TableCell>{t(`limits.${key}`)}</TableCell>
+                  <TableCell>{formatLimit(key, planValue, number, unlimited)}</TableCell>
+                  <TableCell>
+                    {formatLimit(key, effective, number, unlimited)}
+                    {override && (
+                      <div className="mt-ds-1">
+                        <Badge variant="info">{t('planLimits.override_until', { date: new Date(override.ends_at).toLocaleDateString(i18n.language) })}</Badge>
+                        <p className="mt-ds-1 text-sm text-text-secondary">{override.reason}</p>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="min-w-48">
+                    {used === undefined ? (
+                      <span className="text-text-faint">—</span>
+                    ) : effective === null ? (
+                      <span className="text-sm text-text-secondary">{t('planLimits.used_unlimited', { used: formatLimit(key, used, number, '') })}</span>
+                    ) : (
+                      <ProgressBar
+                        value={used}
+                        max={Math.max(effective, 1)}
+                        tone={state === 'reached' ? 'danger' : state === 'near' ? 'warning' : 'primary'}
+                        label={t('planLimits.used_of', { used: formatLimit(key, used, number, ''), allowed: formatLimit(key, effective, number, '') })}
+                      />
+                    )}
+                    {state !== 'ok' && (
+                      <Badge variant={state === 'reached' ? 'danger' : 'warning'} className="mt-ds-1">
+                        {t(`planLimits.state_${state}`)}
+                      </Badge>
+                    )}
+                  </TableCell>
+                  {can('tenants:limits') && (
+                    <TableCell>
+                      <TableActions>
+                        <Button size="sm" variant="secondary" onClick={() => setOverriding(key)}>
+                          {t('planLimits.override')}
+                        </Button>
+                        {override && (
+                          <Button size="sm" variant="secondary" onClick={() => setRemoving(key)}>
+                            {t('planLimits.remove_override')}
+                          </Button>
+                        )}
+                      </TableActions>
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableCard>
 
       <TableCard title={t('planLimits.history')} className="mt-ds-5">
         <Table>
@@ -138,6 +233,112 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
           <Textarea name="reason" rows={3} maxLength={MAX} label={t('reason.label')} hint={t('reason.hint', { max: MAX })} value={reason} onChange={(e) => setReason(e.target.value)} />
         </form>
       </Modal>
+
+      <OverrideDialog
+        tenantId={tenant.id}
+        limit={overriding}
+        current={overriding ? limits?.effective[overriding] ?? null : null}
+        onClose={() => setOverriding(null)}
+        onSaved={() => {
+          setOverriding(null);
+          void loadLimits();
+        }}
+      />
+
+      <ReasonDialog
+        open={removing !== null}
+        title={t('planLimits.remove_title', { limit: removing ? t(`limits.${removing}`) : '' })}
+        explain={t('planLimits.remove_explain')}
+        confirmLabel={t('planLimits.remove_override')}
+        danger
+        onClose={() => setRemoving(null)}
+        onConfirm={async (why) => {
+          if (!removing) return;
+          await tenantsApi.removeLimitOverride(tenant.id, removing, why);
+          toast.show({ variant: 'success', message: t('planLimits.override_removed') });
+          void loadLimits();
+        }}
+      />
     </>
+  );
+}
+
+/**
+ * *Override limit* (P36): a value (or unlimited), an end date (tomorrow to two years ahead — the API checks it too) and a
+ * reason of at least three characters. The authenticator code, when the API asks for one, opens over this dialog.
+ */
+function OverrideDialog({ tenantId, limit, current, onClose, onSaved }: { tenantId: string; limit: LimitKey | null; current: number | null; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [unlimited, setUnlimited] = useState(false);
+  const [value, setValue] = useState('');
+  const [endsAt, setEndsAt] = useState(dateInput(new Date(Date.now() + 30 * DAY_MS)));
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!limit) return;
+    setUnlimited(false);
+    setValue(current === null ? '' : String(current));
+    setEndsAt(dateInput(new Date(Date.now() + 30 * DAY_MS)));
+    setReason('');
+    setError(null);
+  }, [limit, current]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!limit) return;
+    const parsed = Number(value);
+    if (!unlimited && (value.trim() === '' || !Number.isInteger(parsed) || parsed < 0)) return setError(t('planLimits.value_invalid'));
+    if (reason.trim().length < 3) return setError(t('planLimits.reason_short'));
+    if (!endsAt) return setError(t('planLimits.end_required'));
+    setBusy(true);
+    setError(null);
+    try {
+      await tenantsApi.setLimitOverride(tenantId, limit, { value: unlimited ? null : parsed, reason: reason.trim(), ends_at: new Date(`${endsAt}T23:59:59`).toISOString() });
+      toast.show({ variant: 'success', message: t('planLimits.override_saved') });
+      onSaved();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={limit !== null}
+      onClose={onClose}
+      title={t('planLimits.override_title', { limit: limit ? t(`limits.${limit}`) : '' })}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" type="button" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="limit-override-form" isLoading={busy}>
+            {t('planLimits.override')}
+          </Button>
+        </>
+      }
+    >
+      <form id="limit-override-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+        <p className="text-md text-text-secondary">{t('planLimits.override_explain')}</p>
+        {error && <Alert variant="error">{error}</Alert>}
+        <Toggle name="unlimited" label={t('planLimits.unlimited_toggle')} checked={unlimited} onChange={setUnlimited} />
+        <Input name="value" type="number" min={0} step={1} label={t('planLimits.value')} value={value} disabled={unlimited} onChange={(e) => setValue(e.target.value)} />
+        <Input
+          name="ends_at"
+          type="date"
+          label={t('planLimits.ends_at')}
+          min={dateInput(new Date(Date.now() + DAY_MS))}
+          max={dateInput(new Date(Date.now() + 730 * DAY_MS))}
+          value={endsAt}
+          onChange={(e) => setEndsAt(e.target.value)}
+        />
+        <Textarea name="reason" rows={3} maxLength={MAX} label={t('reason.label')} hint={t('reason.hint', { max: MAX })} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </form>
+    </Modal>
   );
 }

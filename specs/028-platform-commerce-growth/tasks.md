@@ -284,12 +284,12 @@ override to 4 → saves.
 
 ### Tests (write first)
 
-- [ ] T044 [P] [US4] `server/tests/limits/guard.test.ts`: users (create, reactivate, `is_provider` on), providers,
+- [X] T044 [P] [US4] `server/tests/limits/guard.test.ts`: users (create, reactivate, `is_provider` on), providers,
   branches (create, reactivate), storage (document upload, patient photo, avatar, logo) refused at the limit with
   `error.details { limit, allowed, used, upgrade_hint }`; ten concurrent user creations at limit − 1 → exactly one
   succeeds; downgrade below usage deactivates nothing; override applies and expires; support-session requests not
   counted (with US8).
-- [ ] T045 [P] [US4] `server/tests/limits/messages.test.ts`: manual send / resend refused at 100 %; campaign gets
+- [X] T045 [P] [US4] `server/tests/limits/messages.test.ts`: manual send / resend refused at 100 %; campaign gets
   `hold_reason = plan_limit` and resumes on a new month / upgrade; confirmations and reminders through the clinic's own
   channel always sent (counted); through `platform_default` sent to 110 % then `skipped` with
   `errors.plan_limit_reached`; other automations refused at 100 %; counter restarts on the first day in the
@@ -297,34 +297,34 @@ override to 4 → saves.
 
 ### Server
 
-- [ ] T046 [US4] `server/src/modules/limit/` (repository, service): `effective(orgId)`, `usage(orgId)` (active users,
+- [X] T046 [US4] `server/src/modules/limit/` (repository, service): `effective(orgId)`, `usage(orgId)` (active users,
   active providers, active branches, messages this month excluding support / platform, documents bytes + image bytes),
   `guard(orgId, kind, fn)` (transaction with `pg_advisory_xact_lock(hashtextextended(org || ':' || kind, 0))`, recount,
   403 details), `messageDecision(orgId, { trigger, channelSource })`; upgrade hint from `SUPPORT_*`.
-- [ ] T047 [US4] Wire the guard: `server/src/modules/user/user.service.ts` (`createUser`, `updateUser` reactivation /
+- [X] T047 [US4] Wire the guard: `server/src/modules/user/user.service.ts` (`createUser`, `updateUser` reactivation /
   `is_provider`), `branch.service.ts` (`createBranch`, reactivation in `updateBranch`), `document.service.ts`
   (`upload`), `server/src/shared/images.ts` `storeImage` (+ write `photo_bytes` / `avatar_bytes` / `logo_bytes`);
   `server/src/modules/usage/usage.repository.ts` adds image bytes to `storage_bytes`.
-- [ ] T048 [US4] Messages: `message.service.ts` `send`, `resend`, `queueAutomatic`, `queueCampaignMessage` call
+- [X] T048 [US4] Messages: `message.service.ts` `send`, `resend`, `queueAutomatic`, `queueCampaignMessage` call
   `messageDecision`; refused automatic messages stored `skipped` with the reason; `campaign.runner.ts` holds a campaign
   (`hold_reason`, `held_at`) at the cap and clears it when quota returns.
-- [ ] T049 [US4] Notices: `server/src/modules/limit/limit.notices.ts` — Redis `SET NX` keys
+- [X] T049 [US4] Notices: `server/src/modules/limit/limit.notices.ts` — Redis `SET NX` keys
   `limit:notice:<org>:<yyyy-mm>:<80|100|stopped>` (40-day TTL), 023 notifications to holders of `plan:read` + e-mail to
   Owners; re-armed (keys deleted) by plan change and override changes.
-- [ ] T050 [US4] Platform routes `GET /platform/tenants/:id/limits`, `PUT|DELETE /platform/tenants/:id/limits/:limit`
+- [X] T050 [US4] Platform routes `GET /platform/tenants/:id/limits`, `PUT|DELETE /platform/tenants/:id/limits/:limit`
   (`tenants:limits`, step-up, `{ value|null, reason, ends_at }` — `ends_at` future and ≤ 2 years, reason 3–500),
   `GET /platform/overrides/ending?days=14`; route-fixture rows; tests in `server/tests/limits/overrides.test.ts`.
-- [ ] T051 [US4] Clinic `GET /plan` (`plan:read`) in `server/src/modules/plan-usage/`; CONTRACT / ROUTES rows;
+- [X] T051 [US4] Clinic `GET /plan` (`plan:read`) in `server/src/modules/plan-usage/`; CONTRACT / ROUTES rows;
   isolation test (B's token never sees A's usage).
 
 ### Client and console
 
-- [ ] T052 [P] [US4] `client/src/pages/PlanUsage.tsx` (Settings → *Plan and usage*, Owner / Admin): plan, modules
+- [X] T052 [P] [US4] `client/src/pages/PlanUsage.tsx` (Settings → *Plan and usage*, Owner / Admin): plan, modules
   (included / read-only / not included), limit bars (`ProgressBar`), overrides, trial days, upgrade contacts;
   `client/src/api/plan.ts`; nav entry; locales; tests.
-- [ ] T053 [P] [US4] `client/src/api/client.ts` + toast: `errors.plan_limit_reached` shows "allows N, you have N" and
+- [X] T053 [P] [US4] `client/src/api/client.ts` + toast: `errors.plan_limit_reached` shows "allows N, you have N" and
   the hint (Owner: contacts; others: "ask your clinic Owner"); form values kept; test.
-- [ ] T054 [US4] Console *Plan & limits* tab: usage bars per limit (80 % / 100 % colours), *Override limit* dialog,
+- [X] T054 [US4] Console *Plan & limits* tab: usage bars per limit (80 % / 100 % colours), *Override limit* dialog,
   *Remove*; overview tiles "near / over a limit" and "overrides ending in 14 days"; locales; admin tests.
 
 ---

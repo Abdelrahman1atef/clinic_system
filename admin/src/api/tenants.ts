@@ -1,6 +1,6 @@
 import api from './client';
 import type { AuditPage } from './audit';
-import type { PlanLimits } from './plans';
+import type { LimitKey, PlanLimits } from './plans';
 
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 export type TenantType = 'dental_clinic' | 'clinic' | 'medical_center' | 'hospital' | 'group';
@@ -54,6 +54,9 @@ export interface Overview {
   messages_today: { whatsapp: number; sms: number; email: number };
   queues: Record<string, { waiting: number; active: number; delayed: number; failed: number }>;
   errors_last_hour: number;
+  /** 028 (T054): clinics at 80 % or more of a limit (`near`) and at or over one (`over`); overrides ending within 14 days. */
+  limits?: { near: number; over: number };
+  overrides_ending?: number;
 }
 
 export interface TenantList {
@@ -214,3 +217,46 @@ export const create = async (input: CreateTenantInput): Promise<{ tenant: Tenant
 /** Assigns a plan with a reason; a fresh authenticator code is asked for first. */
 export const assignPlan = async (id: string, planId: string, reason: string): Promise<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }> =>
   (await api.put<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }>(`/tenants/${id}/plan`, { plan_id: planId, reason })).data;
+
+// ---- limits and overrides (028 US4, MVP v1.23 §25 P35–P36) ---------------------------------------------------------------
+
+export interface LimitOverride {
+  limit_key: LimitKey;
+  /** `null` = unlimited while the override lasts. */
+  value: number | null;
+  reason: string;
+  ends_at: string;
+  set_by: string;
+}
+
+/** `GET /tenants/:id/limits`: what the plan says, what applies now (an override wins), what the clinic uses. */
+export interface TenantLimits {
+  effective: PlanLimits;
+  plan: PlanLimits;
+  usage: Record<LimitKey, number>;
+  overrides: LimitOverride[];
+}
+
+export const limits = async (id: string): Promise<TenantLimits> => (await api.get<TenantLimits>(`/tenants/${id}/limits`)).data;
+
+/** Sets (or replaces) an override with a reason and an end date; a fresh authenticator code is asked for first. */
+export const setLimitOverride = async (id: string, limit: LimitKey, input: { value: number | null; reason: string; ends_at: string }): Promise<LimitOverride> =>
+  (await api.put<LimitOverride>(`/tenants/${id}/limits/${limit}`, input)).data;
+
+export const removeLimitOverride = async (id: string, limit: LimitKey, reason: string): Promise<void> => {
+  await api.delete(`/tenants/${id}/limits/${limit}`, { data: { reason } });
+};
+
+/** An override of a limit or a feature that ends soon (the overview list). */
+export interface EndingOverride {
+  kind: 'limit' | 'feature';
+  organization_id: string;
+  organization_name: string;
+  key: string;
+  value: number | null;
+  enabled: boolean | null;
+  reason: string;
+  ends_at: string;
+}
+
+export const endingOverrides = async (days = 14): Promise<EndingOverride[]> => (await api.get<EndingOverride[]>('/overrides/ending', { params: { days } })).data;
