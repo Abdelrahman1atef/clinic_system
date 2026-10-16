@@ -15,8 +15,9 @@ import StatusBadge from '../components/StatusBadge';
 import UsageChart from '../components/UsageChart';
 import ReasonDialog from '../components/ReasonDialog';
 import TenantChannels from '../components/TenantChannels';
+import FeaturesTab from '../components/tenant/FeaturesTab';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'channels' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'features' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -65,6 +66,7 @@ export default function Tenant() {
     { id: 'profile', label: t('tenant.tabs.profile') },
     { id: 'staff', label: t('tenant.tabs.staff') },
     { id: 'branches', label: t('tenant.tabs.branches') },
+    { id: 'features', label: t('tenant.tabs.features') },
     { id: 'usage', label: t('tenant.tabs.usage') },
     { id: 'channels', label: t('tenant.tabs.channels') },
     ...(can('audit:read') ? [{ id: 'audit' as const, label: t('tenant.tabs.audit') }] : []),
@@ -295,6 +297,10 @@ export default function Tenant() {
             </TableBody>
           </Table>
         </TableCard>
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="features" active={tab === 'features'}>
+        {tab === 'features' && <FeaturesTab tenantId={id} />}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="channels" active={tab === 'channels'}>

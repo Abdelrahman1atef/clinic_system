@@ -273,6 +273,7 @@
       "branches": "الفروع",
       "usage": "الاستخدام",
       "audit": "التدقيق",
+      "features": "الميزات",
       "channels": "القنوات"
     },
     "profile": "الملف",
@@ -474,6 +475,110 @@
     "none": "لا شيء للعرض",
     "reasons": {
       "unknown_number": "تقرير لرقم لا تملكه أي عيادة"
+    }
+  },
+  "features": {
+    "title": "الوحدات",
+    "module": "الوحدة",
+    "kind": "النوع",
+    "state": "الحالة",
+    "sources": "السبب",
+    "kinds": {
+      "essential": "دائمة",
+      "records": "سجلات",
+      "tool": "أداة",
+      "sub_feature": "خيار"
+    },
+    "states": {
+      "on": "مفعّلة",
+      "read_only": "للقراءة فقط",
+      "off": "متوقفة"
+    },
+    "source": {
+      "essential": "دائمة التفعيل",
+      "plan_in": "ضمن الخطة",
+      "plan_out": "خارج الخطة",
+      "override_on": "مفعّلة حتى {{date}}",
+      "override_off": "متوقفة حتى {{date}}",
+      "specialty_missing": "التخصص غير متوفر",
+      "flag_off": "متوقفة للجميع"
+    }
+  },
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "المرضى"
+      },
+      "scheduling": {
+        "name": "المواعيد"
+      },
+      "encounters": {
+        "name": "الزيارات"
+      },
+      "admin": {
+        "name": "الإدارة"
+      },
+      "intake": {
+        "name": "قياسات الزيارة"
+      },
+      "followups": {
+        "name": "المتابعات"
+      },
+      "documents": {
+        "name": "المستندات"
+      },
+      "plans": {
+        "name": "خطط العلاج"
+      },
+      "billing": {
+        "name": "الفوترة",
+        "insurance": {
+          "name": "فوترة التأمين"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "الرسائل"
+        },
+        "automations": {
+          "basic": {
+            "name": "الأتمتة الأساسية"
+          },
+          "all": {
+            "name": "كل الأتمتة"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "الشرائح والحملات"
+      },
+      "reports": {
+        "name": "التقارير"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "مخطط الأسنان"
+      },
+      "perio": {
+        "name": "فحص اللثة",
+        "research": {
+          "name": "أدوات أبحاث اللثة"
+        },
+        "3d": {
+          "name": "العرض ثلاثي الأبعاد للثة"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "تبادل البيانات السريرية"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "تعدد الفروع"
+      }
     }
   }
 }

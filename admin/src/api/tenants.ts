@@ -116,6 +116,17 @@ export const staff = async (id: string): Promise<{ by_role: Record<string, numbe
 
 export const branches = async (id: string): Promise<BranchRow[]> => (await api.get<{ items: BranchRow[] }>(`/tenants/${id}/branches`)).data.items;
 
+/** 028 (T036): one module or sub-feature of the clinic with what decides it. */
+export interface FeatureRow {
+  key: string;
+  kind: 'essential' | 'records' | 'tool' | 'sub_feature';
+  entitled: boolean;
+  read_only: boolean;
+  sources: { essential: boolean; plan: boolean; override: 'on' | 'off' | null; override_ends_at: string | null; specialty: boolean; flag: boolean | null };
+}
+
+export const features = async (id: string): Promise<FeatureRow[]> => (await api.get<FeatureRow[]>(`/tenants/${id}/features`)).data;
+
 export const usage = async (id: string, from?: string, to?: string): Promise<UsageRow[]> =>
   (await api.get<{ items: UsageRow[] }>(`/tenants/${id}/usage`, { params: { from, to } })).data.items;
 

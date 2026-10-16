@@ -210,44 +210,44 @@ perio records readable, creation refused and hidden; clinic B unchanged.
 
 ### Tests (write first)
 
-- [ ] T029 [P] [US2] `server/tests/entitlements/resolve.test.ts`: table over plan ∋ / ∌, override on / off / expired,
+- [X] T029 [P] [US2] `server/tests/entitlements/resolve.test.ts`: table over plan ∋ / ∌, override on / off / expired,
   specialty has / lacks, flag on / off / scheduled, essential modules always on (P32).
-- [ ] T030 [P] [US2] `server/tests/entitlements/routes.test.ts`: tool module off → every route of
+- [X] T030 [P] [US2] `server/tests/entitlements/routes.test.ts`: tool module off → every route of
   `core.segmentation`, `dental.perio.research`, `clinical.exchange` (except `GET /patients/:id/clinical-export`) answers
   403 `errors.module_not_entitled`; record module off (`dental.perio`, `dental.chart`, `core.billing.insurance`,
   `core.intake`) → reads 200, writes 403; payload `modules` / `read_only_modules` / `features` match; a change is seen
   after the cache bust; two-organisation check (B unaffected).
-- [ ] T031 [P] [US2] Client tests `client/src/test/entitlements/*.test.tsx`: navigation hides segmentation / campaigns /
+- [X] T031 [P] [US2] Client tests `client/src/test/entitlements/*.test.tsx`: navigation hides segmentation / campaigns /
   research / exchange entries when the modules are off; perio tab shows `NotInPlanNotice` and no *New exam*; route
   guard redirects for tool modules; `useEntitlements` helpers.
 
 ### Server
 
-- [ ] T032 [US2] `server/src/modules/entitlement/` (repository, service): `resolve(orgId)` → `{ modules,
+- [X] T032 [US2] `server/src/modules/entitlement/` (repository, service): `resolve(orgId)` → `{ modules,
   readOnlyModules, features, sources }` per P32 (plan module keys, live tenant feature overrides, organisation
   specialties' module keys, flags with `starts_at`), cached `remember(cacheKey(orgId,'entitlements'), 60 s)` with a
   global version key bumped by flag changes; `bust(orgId)`; `hasModule`, `hasFeature`; call `bust` from status changes
   (`platform-tenant.service.changeStatus`).
-- [ ] T033 [US2] `server/src/modules/permission/permission.service.ts` `effectivePermissions`: intersect with the
+- [X] T033 [US2] `server/src/modules/permission/permission.service.ts` `effectivePermissions`: intersect with the
   resolution (tool off → pair removed; record module off → only `READ_ACTIONS` kept); `server/src/middleware/role.middleware.ts`
   answers 403 `errors.module_not_entitled` when the role grants the pair but the module is off; route option
   `allowWhenModuleOff` on `GET /patients/:id/clinical-export`.
-- [ ] T034 [US2] `server/src/middleware/feature.middleware.ts` `requireFeature(key)` (403 `errors.feature_not_entitled`)
+- [X] T034 [US2] `server/src/middleware/feature.middleware.ts` `requireFeature(key)` (403 `errors.feature_not_entitled`)
   and `server/src/modules/auth/auth.service.ts` `openSession` + `GET /auth/status` payload: `modules`,
   `read_only_modules`, `features`, `organization.plan`, `organization.trial_ends_at` (contracts/clinic-api-changes.md).
-- [ ] T035 [US2] `org.multibranch`: `server/src/modules/branch/branch.service.ts` `createBranch` / reactivation refuse a
+- [X] T035 [US2] `org.multibranch`: `server/src/modules/branch/branch.service.ts` `createBranch` / reactivation refuse a
   second active branch when the module is off (403 `errors.module_not_entitled`); test in
   `server/tests/entitlements/multibranch.test.ts`.
-- [ ] T036 [US2] Platform `GET /platform/tenants/:id/features` (module state + sources) in
+- [X] T036 [US2] Platform `GET /platform/tenants/:id/features` (module state + sources) in
   `server/src/modules/platform-tenant/` with route-fixture rows; no patient data.
 
 ### Client and console
 
-- [ ] T037 [US2] `client/src/hooks/useEntitlements.ts`, `client/src/context/AuthContext.tsx` (store modules /
+- [X] T037 [US2] `client/src/hooks/useEntitlements.ts`, `client/src/context/AuthContext.tsx` (store modules /
   features), `client/src/components/plan/NotInPlanNotice.tsx`; hide create / edit actions of read-only record modules
   in `components/perio/*`, `components/dental/*` (chart editing), `components/intake/*`, insurance pages, billing and
   documents upload, plans; `api/client.ts` maps `errors.module_not_entitled` to a translated toast; locales en/ar.
-- [ ] T038 [US2] Console *Features* tab in `admin/src/pages/Tenant.tsx` (`admin/src/components/tenant/FeaturesTab.tsx`):
+- [X] T038 [US2] Console *Features* tab in `admin/src/pages/Tenant.tsx` (`admin/src/components/tenant/FeaturesTab.tsx`):
   module list with state badges (on / read-only / off) and source chips; locales en/ar; admin test.
 
 **Checkpoint**: entitlements enforced on both sides; existing organisations (Enterprise) see no change.

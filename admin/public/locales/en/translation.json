@@ -261,6 +261,7 @@
       "branches": "Branches",
       "usage": "Usage",
       "audit": "Audit",
+      "features": "Features",
       "channels": "Channels"
     },
     "profile": "Profile",
@@ -462,6 +463,110 @@
     "none": "Nothing to show",
     "reasons": {
       "unknown_number": "A report for a number no clinic owns"
+    }
+  },
+  "features": {
+    "title": "Modules",
+    "module": "Module",
+    "kind": "Type",
+    "state": "State",
+    "sources": "Why",
+    "kinds": {
+      "essential": "Always on",
+      "records": "Records",
+      "tool": "Tool",
+      "sub_feature": "Option"
+    },
+    "states": {
+      "on": "On",
+      "read_only": "Read-only",
+      "off": "Off"
+    },
+    "source": {
+      "essential": "Always on",
+      "plan_in": "In plan",
+      "plan_out": "Not in plan",
+      "override_on": "Switched on until {{date}}",
+      "override_off": "Switched off until {{date}}",
+      "specialty_missing": "Specialty missing",
+      "flag_off": "Off for everyone"
+    }
+  },
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "Patients"
+      },
+      "scheduling": {
+        "name": "Scheduling"
+      },
+      "encounters": {
+        "name": "Visits"
+      },
+      "admin": {
+        "name": "Administration"
+      },
+      "intake": {
+        "name": "Visit intake"
+      },
+      "followups": {
+        "name": "Follow-ups"
+      },
+      "documents": {
+        "name": "Documents"
+      },
+      "plans": {
+        "name": "Treatment plans"
+      },
+      "billing": {
+        "name": "Billing",
+        "insurance": {
+          "name": "Insurance billing"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "Messages"
+        },
+        "automations": {
+          "basic": {
+            "name": "Basic automations"
+          },
+          "all": {
+            "name": "All automations"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "Segments and campaigns"
+      },
+      "reports": {
+        "name": "Reports"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "Dental chart"
+      },
+      "perio": {
+        "name": "Periodontal charting",
+        "research": {
+          "name": "Periodontal research tools"
+        },
+        "3d": {
+          "name": "3D periodontal view"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "Clinical data exchange"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "Multiple branches"
+      }
     }
   }
 }
