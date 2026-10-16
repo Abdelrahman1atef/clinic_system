@@ -174,7 +174,8 @@
     "invalid_invitation": "رابط الدعوة غير صالح أو انتهت صلاحيته",
     "module_not_entitled": "هذه الميزة غير مضمّنة في خطة عيادتك",
     "feature_not_entitled": "هذا الخيار غير مضمّن في خطة عيادتك",
-    "plan_limit_reached": "تسمح خطتك بـ {{allowed}} في {{limit}} ولديك {{used}}. {{upgrade_hint}}",
+    "plan_limit_reached": "تسمح خطتك بـ {{allowed}} في $t(limits.{{limit}}) ولديك {{used}}. $t(upgrade_hint)",
+    "override_not_found": "لا يوجد استثناء لهذا الحد",
     "plan_not_found": "لم يتم العثور على الخطة.",
     "plan_code_taken": "توجد خطة بهذا الرمز بالفعل",
     "plan_in_use": "هذه الخطة أُسندت إلى عيادة ولا يمكن حذفها — أوقفها بدلاً من ذلك",
@@ -346,6 +347,7 @@
     "queue_retried": "أُعيدت محاولة المهام الفاشلة",
     "plan_created": "تم إنشاء الخطة",
     "plan_updated": "تم تعديل الخطة",
+    "limit_override_set": "تم حفظ استثناء الحد",
     "plan_retired": "تم إيقاف الخطة",
     "plan_unretired": "تمت إعادة تفعيل الخطة",
     "tenant_plan_changed": "تم تغيير الخطة"
@@ -631,11 +633,11 @@
     "trial_grace_end_subject": "سيتم إيقاف عيادتك",
     "trial_grace_end_body": "تنتهي فترة السماح في {{stop_date}}؛ بعدها تُوقف العيادة وتتوقف تذكيرات المرضى.",
     "limit_80_subject": "اقتربت من حد في خطتك",
-    "limit_80_body": "استهلكت 80% من حصة {{limit}} ({{used}} من {{allowed}}).",
+    "limit_80_body": "استهلكت 80% من حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}).",
     "limit_100_subject": "بلغت حداً في خطتك",
-    "limit_100_body": "بلغت حصة {{limit}} ({{used}} من {{allowed}}). {{upgrade_hint}}",
+    "limit_100_body": "بلغت حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}). $t(upgrade_hint)",
     "limit_stopped_subject": "توقفت تذكيرات المواعيد",
-    "limit_stopped_body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. {{upgrade_hint}}",
+    "limit_stopped_body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. $t(upgrade_hint)",
     "progress_subject": "أخبار عن {{specialty}}",
     "progress_body": "طلبت أن نخبرك عندما يصبح {{specialty}} جاهزاً. حالته الآن: {{status}}.\n\nلإيقاف هذه الرسائل، رد بكلمة \"إيقاف\" أو تواصل مع الدعم."
   },
@@ -843,7 +845,8 @@
       "patient_inactive": "المريض غير نشط أو متوفى",
       "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
       "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة",
-      "organization_suspended": "العيادة موقوفة"
+      "organization_suspended": "العيادة موقوفة",
+      "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة"
     },
     "fail": {
       "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
@@ -922,15 +925,15 @@
     },
     "limit_80": {
       "title": "اقتربت من حد الخطة",
-      "body": "استهلكت 80% من حصة {{limit}} ({{used}} من {{allowed}})."
+      "body": "استهلكت 80% من حصة $t(limits.{{limit}}) ({{used}} من {{allowed}})."
     },
     "limit_100": {
       "title": "بلغت حد الخطة",
-      "body": "بلغت حصة {{limit}} ({{used}} من {{allowed}}). {{upgrade_hint}}"
+      "body": "بلغت حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}). $t(upgrade_hint)"
     },
     "limit_stopped": {
       "title": "توقفت تذكيرات المواعيد",
-      "body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. {{upgrade_hint}}"
+      "body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. $t(upgrade_hint)"
     },
     "trial_ending": {
       "title": "تجربتك على وشك الانتهاء",

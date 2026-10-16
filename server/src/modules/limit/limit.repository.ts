@@ -1,0 +1,100 @@
+// 028: counts and override rows of one organisation read by the audited bypass client — the guard must see every row of the
+// organisation whichever request context it runs in, and the operator's console writes overrides for any clinic.
+import type { LimitKey } from '@prisma/client';
+import prisma from '../../config/db-bypass';
+
+export const findOrganization = (organization_id: string) =>
+  prisma.organization.findUnique({
+    where: { id: organization_id },
+    select: { id: true, name: true, timezone: true, locale: true, logo_bytes: true, trial_ends_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
+  });
+
+export const findOverrides = (organization_id: string, now: Date) =>
+  prisma.tenantLimitOverride.findMany({ where: { organization_id, ends_at: { gt: now } }, orderBy: { limit_key: 'asc' } });
+
+export const findOverride = (organization_id: string, limit_key: LimitKey) =>
+  prisma.tenantLimitOverride.findUnique({ where: { organization_id_limit_key: { organization_id, limit_key } } });
+
+export const upsertOverride = (organization_id: string, limit_key: LimitKey, data: { value: bigint | null; reason: string; ends_at: Date; set_by: string }) =>
+  prisma.tenantLimitOverride.upsert({
+    where: { organization_id_limit_key: { organization_id, limit_key } },
+    create: { organization_id, limit_key, ...data },
+    update: { ...data, updated_at: new Date() },
+  });
+
+export const deleteOverride = async (organization_id: string, limit_key: LimitKey): Promise<boolean> =>
+  (await prisma.tenantLimitOverride.deleteMany({ where: { organization_id, limit_key } })).count > 0;
+
+/** Overrides of either kind that end within the window — the operator's *ending soon* list. */
+export const findEnding = async (from: Date, to: Date) => {
+  const [limits, features] = await Promise.all([
+    prisma.tenantLimitOverride.findMany({
+      where: { ends_at: { gt: from, lte: to } },
+      select: { organization_id: true, limit_key: true, value: true, reason: true, ends_at: true, organization: { select: { name: true } } },
+    }),
+    prisma.tenantFeatureOverride.findMany({
+      where: { ends_at: { gt: from, lte: to } },
+      select: { organization_id: true, key: true, enabled: true, reason: true, ends_at: true, organization: { select: { name: true } } },
+    }),
+  ]);
+  return { limits, features };
+};
+
+/** Every clinic, whatever its status (the overview counts them all). */
+export const findOrganizationIds = async (): Promise<string[]> => (await prisma.organization.findMany({ select: { id: true }, orderBy: { created_at: 'asc' } })).map((o) => o.id);
+
+/** How many limit overrides end within the window (the overview tile). */
+export const countEndingSoon = async (from: Date, to: Date): Promise<number> => {
+  const [limits, features] = await Promise.all([
+    prisma.tenantLimitOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
+    prisma.tenantFeatureOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
+  ]);
+  return limits + features;
+};
+
+// ---- counts ------------------------------------------------------------------------------------------------------------
+
+export const countActiveUsers = (organization_id: string) => prisma.user.count({ where: { organization_id, status: 'active' } });
+export const countActiveProviders = (organization_id: string) => prisma.user.count({ where: { organization_id, status: 'active', is_provider: true } });
+export const countActiveBranches = (organization_id: string) => prisma.branch.count({ where: { organization_id, status: 'active' } });
+
+/** Messages created in [from, to) that were written (a skipped one never left the clinic and is not counted). */
+export const countMessages = (organization_id: string, from: Date, to: Date) =>
+  prisma.message.count({ where: { branch: { organization_id }, status: { not: 'skipped' }, created_at: { gte: from, lt: to } } });
+
+/** Stored bytes: documents (archived ones too — the file is still stored) plus the images (logo, staff photos, patient photos). */
+export const sumStorageBytes = async (organization_id: string): Promise<number> => {
+  const [documents, logo, avatars, photos] = await Promise.all([
+    prisma.document.aggregate({ where: { branch: { organization_id } }, _sum: { file_size: true } }),
+    prisma.organization.findUnique({ where: { id: organization_id }, select: { logo_bytes: true } }),
+    prisma.user.aggregate({ where: { organization_id }, _sum: { avatar_bytes: true } }),
+    prisma.patient.aggregate({ where: { branch: { organization_id } }, _sum: { photo_bytes: true } }),
+  ]);
+  return Number(documents._sum.file_size ?? 0) + (logo?.logo_bytes ?? 0) + Number(avatars._sum.avatar_bytes ?? 0) + Number(photos._sum.photo_bytes ?? 0);
+};
+
+/** The people the 80 % / 100 % e-mails go to: the clinic's active Owners. */
+export const findOwners = (organization_id: string) =>
+  prisma.user.findMany({
+    where: { organization_id, status: 'active', user_roles: { some: { role: { slug: 'owner' } } } },
+    select: { id: true, email: true },
+    orderBy: { created_at: 'asc' },
+  });
+
+// ---- the serialising lock ----------------------------------------------------------------------------------------------
+
+/**
+ * Runs `fn` while holding a transaction-scoped advisory lock per kind (sorted, so two guards never wait on each other in
+ * opposite order). `fn` commits its own writes before the lock transaction ends, so the next guard — in this process or
+ * another — recounts after them.
+ */
+export const withLocks = <T>(organization_id: string, kinds: readonly string[], fn: () => Promise<T>): Promise<T> =>
+  prisma.$transaction(
+    async (tx) => {
+      for (const kind of [...kinds].sort()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organization_id}:${kind}`}, 0))`;
+      }
+      return fn();
+    },
+    { timeout: 30_000, maxWait: 30_000 }
+  );

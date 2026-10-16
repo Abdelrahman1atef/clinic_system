@@ -174,7 +174,8 @@
     "invalid_invitation": "The invitation link is invalid or has expired",
     "module_not_entitled": "This feature is not included in your clinic plan",
     "feature_not_entitled": "This option is not included in your clinic plan",
-    "plan_limit_reached": "Your plan allows {{allowed}} for {{limit}} and you have {{used}}. {{upgrade_hint}}",
+    "plan_limit_reached": "Your plan allows {{allowed}} for $t(limits.{{limit}}) and you have {{used}}. $t(upgrade_hint)",
+    "override_not_found": "There is no override for this limit",
     "plan_not_found": "Plan not found.",
     "plan_code_taken": "A plan with this code already exists",
     "plan_in_use": "This plan was assigned to a clinic and cannot be deleted — retire it instead",
@@ -346,6 +347,7 @@
     "queue_retried": "Failed jobs retried",
     "plan_created": "Plan created",
     "plan_updated": "Plan updated",
+    "limit_override_set": "Limit override saved",
     "plan_retired": "Plan retired",
     "plan_unretired": "Plan restored",
     "tenant_plan_changed": "Plan changed"
@@ -631,11 +633,11 @@
     "trial_grace_end_subject": "Your clinic will be suspended",
     "trial_grace_end_body": "The grace period ends on {{stop_date}}; after that the clinic is suspended and patient reminders stop.",
     "limit_80_subject": "You are close to a plan limit",
-    "limit_80_body": "You have used 80% of your {{limit}} allowance ({{used}} of {{allowed}}).",
+    "limit_80_body": "You have used 80% of your $t(limits.{{limit}}) allowance ({{used}} of {{allowed}}).",
     "limit_100_subject": "You reached a plan limit",
-    "limit_100_body": "You have reached your {{limit}} allowance ({{used}} of {{allowed}}). {{upgrade_hint}}",
+    "limit_100_body": "You have reached your $t(limits.{{limit}}) allowance ({{used}} of {{allowed}}). $t(upgrade_hint)",
     "limit_stopped_subject": "Appointment reminders stopped",
-    "limit_stopped_body": "Reminders are no longer sent because the monthly message allowance is used up. {{upgrade_hint}}",
+    "limit_stopped_body": "Reminders are no longer sent because the monthly message allowance is used up. $t(upgrade_hint)",
     "progress_subject": "News about {{specialty}}",
     "progress_body": "You asked us to tell you when {{specialty}} is ready. It is now {{status}}.\n\nTo stop these messages, reply \"stop\" or contact support."
   },
@@ -843,7 +845,8 @@
       "patient_inactive": "The patient is inactive or deceased",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent",
-      "organization_suspended": "The clinic is suspended"
+      "organization_suspended": "The clinic is suspended",
+      "plan_limit": "The monthly message allowance of the plan is used up"
     },
     "fail": {
       "invalid_recipient": "The number or e-mail address is not valid",
@@ -914,15 +917,15 @@
     },
     "limit_80": {
       "title": "Plan limit almost reached",
-      "body": "You have used 80% of your {{limit}} allowance ({{used}} of {{allowed}})."
+      "body": "You have used 80% of your $t(limits.{{limit}}) allowance ({{used}} of {{allowed}})."
     },
     "limit_100": {
       "title": "Plan limit reached",
-      "body": "You have reached your {{limit}} allowance ({{used}} of {{allowed}}). {{upgrade_hint}}"
+      "body": "You have reached your $t(limits.{{limit}}) allowance ({{used}} of {{allowed}}). $t(upgrade_hint)"
     },
     "limit_stopped": {
       "title": "Appointment reminders stopped",
-      "body": "Reminders are no longer sent because the monthly message allowance is used up. {{upgrade_hint}}"
+      "body": "Reminders are no longer sent because the monthly message allowance is used up. $t(upgrade_hint)"
     },
     "trial_ending": {
       "title": "Your trial is ending",

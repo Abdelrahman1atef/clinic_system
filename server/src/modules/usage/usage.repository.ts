@@ -28,7 +28,7 @@ export const compute = async (organization_id: string, date: Date): Promise<Usag
   const activeSince = new Date(dayEnd.getTime() - 30 * DAY_MS);
   const inOrg = { branch: { organization_id } };
 
-  const [users, activeUsers, providers, branches, patients, appointments, whatsapp, sms, email, documents, storage] = await Promise.all([
+  const [users, activeUsers, providers, branches, patients, appointments, whatsapp, sms, email, documents, storage, logo, avatars, photos] = await Promise.all([
     prisma.user.count({ where: { organization_id, status: 'active' } }),
     prisma.user.count({ where: { organization_id, status: 'active', last_login_at: { gte: activeSince, lt: dayEnd } } }),
     prisma.user.count({ where: { organization_id, status: 'active', is_provider: true } }),
@@ -40,6 +40,10 @@ export const compute = async (organization_id: string, date: Date): Promise<Usag
     prisma.message.count({ where: { ...inOrg, channel: 'email', created_at: { gte: dayStart, lt: dayEnd } } }),
     prisma.document.count({ where: { ...inOrg, archived_at: null } }),
     prisma.document.aggregate({ where: inOrg, _sum: { file_size: true } }),
+    // 028 (P35): images count in the plan's storage too — the logo, staff photos and patient photos.
+    prisma.organization.findUnique({ where: { id: organization_id }, select: { logo_bytes: true } }),
+    prisma.user.aggregate({ where: { organization_id }, _sum: { avatar_bytes: true } }),
+    prisma.patient.aggregate({ where: inOrg, _sum: { photo_bytes: true } }),
   ]);
 
   return {
@@ -53,7 +57,7 @@ export const compute = async (organization_id: string, date: Date): Promise<Usag
     messages_sms: sms,
     messages_email: email,
     documents,
-    storage_bytes: BigInt(storage._sum.file_size ?? 0),
+    storage_bytes: BigInt(storage._sum.file_size ?? 0) + BigInt(logo?.logo_bytes ?? 0) + BigInt(avatars._sum.avatar_bytes ?? 0) + BigInt(photos._sum.photo_bytes ?? 0),
   };
 };
 

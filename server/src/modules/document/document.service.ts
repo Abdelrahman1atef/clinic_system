@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { AuthUser } from '../../middleware/auth.middleware';
 import * as permissionService from '../permission/permission.service';
+import * as limitService from '../limit/limit.service';
 import * as repo from './document.repository';
 import { detectFileType } from '../../shared/file-signature';
 import { storage, documentKey } from '../../shared/storage';
@@ -129,32 +130,35 @@ export const upload = async (
     ext: detected.ext,
   });
 
-  await storage().put(key, file.buffer, detected.mime);
+  // 028 (P36): stored bytes count against the plan; the file is written only when it fits.
+  return limitService.guard(viewer.organization_id, [{ kind: 'storage_bytes', add: file.buffer.length }], async () => {
+    await storage().put(key, file.buffer, detected.mime);
 
-  try {
-    const row = await repo.create({
-      id,
-      branch_id: viewer.branch_id,
-      patient_id: input.patient_id,
-      encounter_id: input.encounter_id ?? null,
-      uploaded_by: viewer.id,
-      file_name: fileName,
-      file_path: key,
-      file_size: file.buffer.length,
-      mime_type: detected.mime,
-      category: input.category,
-      title: input.title ?? null,
-      description: input.description ?? null,
-      tooth_numbers: teeth,
-      is_private: input.is_private === true,
-    });
-    return toDto(row);
-  } catch (err) {
-    await storage()
-      .remove(key)
-      .catch((removeErr) => logger.error('failed to remove orphaned document file', { key, error: (removeErr as Error).message }));
-    throw err;
-  }
+    try {
+      const row = await repo.create({
+        id,
+        branch_id: viewer.branch_id,
+        patient_id: input.patient_id,
+        encounter_id: input.encounter_id ?? null,
+        uploaded_by: viewer.id,
+        file_name: fileName,
+        file_path: key,
+        file_size: file.buffer.length,
+        mime_type: detected.mime,
+        category: input.category,
+        title: input.title ?? null,
+        description: input.description ?? null,
+        tooth_numbers: teeth,
+        is_private: input.is_private === true,
+      });
+      return toDto(row);
+    } catch (err) {
+      await storage()
+        .remove(key)
+        .catch((removeErr) => logger.error('failed to remove orphaned document file', { key, error: (removeErr as Error).message }));
+      throw err;
+    }
+  });
 };
 
 export interface ListQuery {

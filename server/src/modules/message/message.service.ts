@@ -5,7 +5,8 @@ import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage, type PlaceholderValues 
 import { optOutLineKey } from '../../shared/marketing';
 import { isResendable } from '../../shared/message-status';
 import { CHANNELS } from '../../shared/channels';
-import { isChannelAvailable } from '../channel/channel.driver';
+import { channelSourceOf, isChannelAvailable } from '../channel/channel.driver';
+import * as limitService from '../limit/limit.service';
 import { hit } from '../../shared/rate-limit';
 import { personRef, type PersonRef } from '../../shared/person';
 import { addDays, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
@@ -353,6 +354,7 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
   }
   const limit = bodyLimit(channel);
   if (c.rendered.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
+  await assertMonthlyAllowance(actor.organization_id, channel, now);
 
   await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now);
 
@@ -374,7 +376,20 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
+  await limitService.noteMessage(actor.organization_id, now);
   return presentMessage(row);
+};
+
+/**
+ * 028 (MVP v1.23 §25 P37): a manual send or resend at the plan's monthly message allowance is refused — 403
+ * `errors.plan_limit_reached` with `{ limit: 'messages_per_month', allowed, used, upgrade_hint }`. Nothing is created and the
+ * per-user / per-patient rate limits are not touched.
+ */
+const assertMonthlyAllowance = async (organization_id: string, channel: MessageChannel, now: Date): Promise<void> => {
+  const verdict = await limitService.messageDecision(organization_id, { source: 'manual', channelSource: await channelSourceOf(organization_id, channel) }, now);
+  if (verdict.decision !== 'refuse') return;
+  await limitService.checkThresholds(organization_id, ['messages_per_month'], now);
+  throw limitService.messageLimitReached(verdict.used, verdict.allowed as number);
 };
 
 /** Research R14: a manual send or a resend is recorded as a `message` create — where it went, never its text. */
@@ -468,6 +483,7 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
     : await writeAgain(original, patient, now);
   const limit = bodyLimit(channel);
   if (text.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
+  await assertMonthlyAllowance(actor.organization_id, channel, now);
 
   await checkRateLimits(actor.id, patient.id, zonedDateTime(now, patient.branch.organization.timezone).date, now);
 
@@ -490,6 +506,7 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
+  await limitService.noteMessage(actor.organization_id, now);
   const withhold = row.template_type === 'payment_reminder' && !(await readsFully(actor.id));
   return presentMessage(row, withhold);
 };
@@ -591,7 +608,7 @@ export const failedAutomaticByBranch = (organization_id: string, from: Date, to:
   messageRepository.countFailedAutomaticByBranch(organization_id, from, to);
 
 /** Rule 17: when no channel works, the most telling reason — opted out, then no recipient, then no template. */
-const SKIP_PRIORITY = [SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
+const SKIP_PRIORITY = [SKIP.plan_limit, SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
 
 const insertAutomatic = async (data: Parameters<typeof messageRepository.create>[0]) => {
   try {
@@ -648,6 +665,12 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
       reasons.add(SKIP.no_template);
       continue;
     }
+    // 028 (P37): the plan's monthly allowance — confirmations and reminders on the clinic's own channel always go out (counted).
+    const verdict = await limitService.messageDecision(input.organization_id, { source: input.trigger, channelSource: await channelSourceOf(input.organization_id, channel) }, now);
+    if (verdict.decision === 'refuse') {
+      reasons.add(SKIP.plan_limit);
+      continue;
+    }
     const source = sourceOf(channel, template, {}, patient);
     const data = await renderData({ patient, branch, related, source, custom_message: '', invoice_amount: input.invoice_amount, now });
     const rendered = renderMessage(source, placeholderValues(data), true);
@@ -664,6 +687,7 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
     });
     if (!row) return { status: 'duplicate' };
     if (options.enqueue !== false) await enqueueQuietly([row.id], input.organization_id);
+    await limitService.noteMessage(input.organization_id, now);
     return { status: 'queued', message_id: row.id, channel };
   }
 
@@ -681,6 +705,7 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
     language,
   });
   if (!row) return { status: 'duplicate' };
+  if (reason === SKIP.plan_limit && limitService.isEssentialAutomation(input.trigger)) await limitService.noteStopped(input.organization_id, now);
   return { status: 'skipped', message_id: row.id, reason };
 };
 
@@ -807,7 +832,8 @@ export interface CampaignMessageInput {
   sent_by: string;
 }
 
-export type CampaignMessageResult = { status: 'queued'; message_id: string } | { status: 'excluded'; exclusion: CampaignExclusion };
+/** 028 (P37): `held` — the plan's monthly allowance is used up; the campaign waits for quota instead of excluding anyone. */
+export type CampaignMessageResult = { status: 'queued'; message_id: string } | { status: 'excluded'; exclusion: CampaignExclusion } | { status: 'held' };
 
 /**
  * Rule 16 (research R10): releases one campaign recipient as a message. The patient is checked again — active, marketing
@@ -831,6 +857,8 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
   const language = partLanguageFor(patient.preferred_language, input.content);
   if (!language) throw new Error(`campaign ${input.campaign_id} has no text`);
   const part = input.content[language] as CampaignText;
+  const verdict = await limitService.messageDecision(input.organization_id, { source: 'campaign', channelSource: await channelSourceOf(input.organization_id, input.channel) }, now);
+  if (verdict.decision === 'refuse') return { status: 'held' };
 
   const text = await renderCampaignText(patient, input.channel, part, language, now);
   const dedup_key = campaignDedupKey(patient.id, zonedDateTime(now, patient.branch.organization.timezone).date);

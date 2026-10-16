@@ -175,6 +175,10 @@ export const isAvailable = async (organization_id: string, channel: MessageChann
   return resolution.kind === 'tenant';
 };
 
+/** 028 (P37): whether messages on this channel go out under the clinic's own identity or the platform's shared one. */
+export const sourceOf = async (organization_id: string, channel: MessageChannel): Promise<'own' | 'platform_default'> =>
+  (await resolve(organization_id, channel)).kind === 'tenant' ? 'own' : 'platform_default';
+
 /** The status of each channel for the clinic's own settings page (`GET /communication-settings` → `channels`). */
 export const modesFor = async (organization_id: string): Promise<Record<MessageChannel, string>> => {
   const out = {} as Record<MessageChannel, string>;

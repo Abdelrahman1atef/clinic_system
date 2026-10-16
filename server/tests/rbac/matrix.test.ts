@@ -355,6 +355,7 @@ const ROUTES: GuardedRoute[] = [
     body: () => ({ name: 'Probe template', type: 'general', channel: 'sms', language: 'en', body: 'Hello {{patient_name}}' }),
   },
   { method: 'put', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: 'message_templates:write', body: () => ({ name: 'Probe template edited' }) },
+  { method: 'get', path: () => '/api/v1/plan', permission: 'plan:read' },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },

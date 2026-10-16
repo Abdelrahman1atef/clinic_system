@@ -3,6 +3,7 @@ import { AppError, conflict, notFound, validationError } from '../../shared/erro
 import { pick } from '../../shared/validation';
 import * as branchRepository from './branch.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
+import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
 
 /** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
@@ -20,11 +21,15 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   if (data.status !== 'inactive') await assertSecondBranchAllowed(organization_id);
   const isFirst = (await branchRepository.countByOrganization(organization_id)) === 0;
   if (isFirst) data.is_main = true;
-  if (data.is_main && !isFirst) {
-    const created = await branchRepository.create({ ...data, is_main: false });
-    return branchRepository.promoteToMain(organization_id, created.id, {});
-  }
-  return branchRepository.create(data);
+  // 028 (P36): an active branch counts against the plan.
+  const needs = [{ kind: 'branches' as const, add: data.status === 'inactive' ? 0 : 1 }];
+  return limitService.guard(organization_id, needs, async () => {
+    if (data.is_main && !isFirst) {
+      const created = await branchRepository.create({ ...data, is_main: false });
+      return branchRepository.promoteToMain(organization_id, created.id, {});
+    }
+    return branchRepository.create(data);
+  });
 };
 
 export const listBranches = (organization_id: string) => branchRepository.findMany(organization_id);
@@ -68,15 +73,16 @@ export const updateBranch = async (id: string, body: Record<string, unknown>, or
     const duplicate = await branchRepository.findByOrgAndCode(existing.organization_id, data.code);
     if (duplicate) throw conflict('errors.branch_code_taken');
   }
-  if (data.status === 'active' && existing.status !== 'active') await assertSecondBranchAllowed(existing.organization_id);
-  if (data.is_main === true && !existing.is_main) {
-    return branchRepository.promoteToMain(existing.organization_id, id, data);
-  }
+  const reactivating = data.status === 'active' && existing.status !== 'active';
+  if (reactivating) await assertSecondBranchAllowed(existing.organization_id);
   if (data.is_main === false && existing.is_main) {
     // Spec §5 rule 2: the organisation always keeps one main branch.
     if ((await branchRepository.countMainBranches(existing.organization_id, id)) === 0) throw conflict('errors.main_branch_required');
   }
-  return branchRepository.update(id, data);
+  // 028 (P36): reactivating a branch counts against the plan.
+  return limitService.guard(existing.organization_id, [{ kind: 'branches', add: reactivating ? 1 : 0 }], () =>
+    data.is_main === true && !existing.is_main ? branchRepository.promoteToMain(existing.organization_id, id, data) : branchRepository.update(id, data)
+  );
 };
 
 /** Spec §5 rule 3: soft delete, refused while the branch still has active patients or upcoming appointments. */

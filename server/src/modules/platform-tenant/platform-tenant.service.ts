@@ -25,6 +25,7 @@ import * as messageService from '../message/message.service';
 import * as campaignService from '../campaign/campaign.service';
 import * as usageService from '../usage/usage.service';
 import * as entitlementService from '../entitlement/entitlement.service';
+import * as limitService from '../limit/limit.service';
 import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 
@@ -45,13 +46,15 @@ const CHANNELS = ['whatsapp', 'sms', 'email'] as const;
 export const overview = async (now: Date = new Date()) =>
   remember(platformKey('overview'), CACHE_TTL_SECONDS, async () => {
     const todayStart = usageService.utcDay(now);
-    const [byStatus, created7, created30, messages, queues, errors] = await Promise.all([
+    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding] = await Promise.all([
       repo.countByStatusForPlatform(),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 7 * DAY_MS)),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 30 * DAY_MS)),
       repo.countMessagesSinceForPlatform(todayStart),
       queueCounts(),
       errorsLastHour(now),
+      limitService.limitHealth(now),
+      limitService.endingCount(14, now),
     ]);
     const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
     return {
@@ -61,6 +64,8 @@ export const overview = async (now: Date = new Date()) =>
       messages_today: Object.fromEntries(CHANNELS.map((channel) => [channel, messages[channel] ?? 0])),
       queues,
       errors_last_hour: errors,
+      limits: limitHealth,
+      overrides_ending: overridesEnding,
     };
   });
 
@@ -263,7 +268,7 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
 /**
  * `PUT /tenants/:id/plan`: moves the clinic to another plan with a reason. A retired plan cannot be chosen; choosing the
  * plan the clinic already has changes nothing. The history row is written with the move; the entitlement cache is cleared
- * so the clinic's next request sees the new modules (the limits caches follow the same call in the limits story).
+ * so the clinic's next request sees the new modules (limits are read live; the month's threshold notices are re-armed).
  */
 export const changePlan = async (id: string, planId: string, reason: string, actor: { id: string }) => {
   const currentId = await repo.findPlanId(id);
@@ -275,6 +280,8 @@ export const changePlan = async (id: string, planId: string, reason: string, act
   const entry = await repo.applyPlanChange(id, currentId, planId, reason, actor.id);
   if (!entry) throw new AppError(409, 'errors.stale_version');
   await entitlementService.bust(id);
+  // The limits follow the plan at once (nothing is cached), and a clinic that moved plan gets its threshold notices afresh.
+  await limitService.rearmNotices(id);
   await invalidateReads();
   return { plan, history_entry: entry };
 };

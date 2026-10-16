@@ -45,6 +45,8 @@ export const SKIP = {
   campaign_cancelled: 'message.skip.campaign_cancelled',
   /** 027 (MVP v1.22 §25 P11): the clinic is suspended or cancelled — nothing is sent for it. */
   organization_suspended: 'message.skip.organization_suspended',
+  /** 028 (MVP v1.23 §25 P37): the plan's monthly message allowance is used up. */
+  plan_limit: 'message.skip.plan_limit',
 } as const;
 export const FAIL = {
   invalid_recipient: 'message.fail.invalid_recipient',

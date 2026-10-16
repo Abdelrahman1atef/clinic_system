@@ -255,7 +255,15 @@ export const findFinished = (organization_id: string) =>
 
 /** `sending → completed`; `false` when a user cancelled it (or another runner completed it) first. */
 export const complete = async (id: string, now: Date): Promise<boolean> =>
-  (await prisma.campaign.updateMany({ where: { id, status: 'sending' }, data: { status: 'completed', completed_at: now } })).count === 1;
+  (await prisma.campaign.updateMany({ where: { id, status: 'sending' }, data: { status: 'completed', completed_at: now, hold_reason: null, held_at: null } })).count === 1;
+
+/** 028 (§25 P37): the organisation's sending campaigns wait for message quota (`hold_reason = plan_limit`). */
+export const holdSending = async (organization_id: string, now: Date): Promise<number> =>
+  (await prisma.campaign.updateMany({ where: { organization_id, status: 'sending', hold_reason: null }, data: { hold_reason: 'plan_limit', held_at: now } })).count;
+
+/** 028: quota is back (a new month, an upgrade or an override) — the held campaigns carry on. */
+export const clearHolds = async (organization_id: string): Promise<number> =>
+  (await prisma.campaign.updateMany({ where: { organization_id, hold_reason: { not: null } }, data: { hold_reason: null, held_at: null } })).count;
 
 /** How many recipients were released and excluded (the completion notification's totals). */
 export const recipientTotals = async (campaign_id: string): Promise<{ released: number; excluded: number }> => {

@@ -55,6 +55,11 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /plans/:id/retire': { action: 'plan.retire', targetType: 'plan', targetParam: 'id' },
   'POST /plans/:id/unretire': { action: 'plan.unretire', targetType: 'plan', targetParam: 'id' },
   'DELETE /plans/:id': { action: 'plan.delete', targetType: 'plan', targetParam: 'id' },
+  // 028 limits and overrides (the reason is recorded from the body).
+  'GET /tenants/:id/limits': { action: 'tenant.limits', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'PUT /tenants/:id/limits/:limit': { action: 'tenant.limit_override', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['value', 'ends_at'] },
+  'DELETE /tenants/:id/limits/:limit': { action: 'tenant.limit_override_remove', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /overrides/ending': { action: 'tenant.overrides_ending' },
   'PUT /tenants/:id/plan': { action: 'tenant.plan', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['plan_id'] },
 
   // Clinics (lifecycle) — the reason is recorded from the request body by the middleware.
