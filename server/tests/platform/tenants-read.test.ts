@@ -189,7 +189,7 @@ describe('one clinic', () => {
     expect(items).toHaveLength(3);
     expect(items.find((i) => i.email === 'doc@al-noor.test')).toMatchObject({ name: 'Dan Doctor', roles: ['doctor'], locked: true, status: 'active' });
     expect(items.find((i) => i.email === 'owner@al-noor.test')).toMatchObject({ locked: false });
-    expect(Object.keys(items[0]).sort()).toEqual(['email', 'id', 'last_login_at', 'locked', 'name', 'roles', 'status']);
+    expect(Object.keys(items[0]).sort()).toEqual(['email', 'factor', 'id', 'last_login_at', 'locked', 'name', 'roles', 'status']);
   });
 
   it('lists the branches, the main one first', async () => {

@@ -102,7 +102,7 @@ export const findStaff = (organization_id: string) =>
   prisma.user.findMany({
     where: { organization_id },
     select: {
-      id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, status: true, last_login_at: true,
+      id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, status: true, last_login_at: true, mfa_enrolled_at: true,
       user_roles: { select: { role: { select: { slug: true } } } },
     },
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
@@ -121,6 +121,10 @@ export const findStatusHistory = (organization_id: string) =>
     select: { from_status: true, to_status: true, reason: true, created_at: true, platform_admin: { select: { id: true, name: true } } },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
   });
+
+/** Whether the clinic's Owner requires a second factor of everyone (the staff list's *required* state). */
+export const findMfaRequiredForAll = async (id: string): Promise<boolean> =>
+  (await prisma.organization.findUnique({ where: { id }, select: { mfa_required_for_all: true } }))?.mfa_required_for_all ?? false;
 
 export const exists = async (id: string): Promise<boolean> => (await prisma.organization.count({ where: { id } })) > 0;
 

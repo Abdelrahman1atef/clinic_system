@@ -113,6 +113,7 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/staff/${UNKNOWN}/reset-link`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/staff/${UNKNOWN}/unlock`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/staff/${UNKNOWN}/revoke-sessions`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/users/${UNKNOWN}/factor-reset`, key: 'staff:factor_reset', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/health', key: 'health:read' },
   { method: 'post', path: '/queues/messages/retry-failed', key: 'queues:retry' },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },

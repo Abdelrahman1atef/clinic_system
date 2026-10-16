@@ -27,6 +27,8 @@ const OPTIONAL_FIELDS = [
     .withMessage(msg('validation.out_of_range', 'follow_up_window_days', FOLLOW_UP_WINDOW_DAYS))
     .toInt(),
   // 021 (MVP v1.16, FR-070): off by default; turning it off hides voice dictation for every user.
+  // 028 (rule 22): the Owner requires a second factor of every staff member.
+  body('mfa_required_for_all').optional().isBoolean().withMessage(msg('validation.invalid_value', 'mfa_required_for_all')).toBoolean(),
   body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
 ];
 

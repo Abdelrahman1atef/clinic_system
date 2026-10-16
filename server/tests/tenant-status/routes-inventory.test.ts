@@ -42,6 +42,10 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/forgot-password',
   'POST /api/v1/auth/reset-password',
+  // 028: the second step of a sign-in — the challenge token is the credential (set-up / confirm also accept a session).
+  'POST /api/v1/auth/factor/verify',
+  'POST /api/v1/auth/factor/setup',
+  'POST /api/v1/auth/factor/confirm',
   'POST /api/v1/webhooks/whatsapp',
   'POST /api/v1/webhooks/whatsapp/:endpointToken',
 ]);

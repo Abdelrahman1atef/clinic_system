@@ -13,6 +13,7 @@ import { toCsv } from '../../shared/csv';
 import { errorsLastHour } from '../../shared/platform-errors';
 import { queueCounts } from '../../shared/queue';
 import * as repo from './platform-tenant.repository';
+import * as mfaService from '../mfa/mfa.service';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -164,7 +165,7 @@ export const detail = async (id: string) => {
 /** Staff metadata only: name, e-mail, roles, status, last sign-in, locked — no phone, no clinical or personal detail. */
 export const staff = async (id: string) => {
   await requireTenant(id);
-  const rows = await repo.findStaff(id);
+  const [rows, forAll] = await Promise.all([repo.findStaff(id), repo.findMfaRequiredForAll(id)]);
   const items = await Promise.all(
     rows.map(async (u) => ({
       id: u.id,
@@ -174,6 +175,8 @@ export const staff = async (id: string) => {
       status: u.status,
       last_login_at: u.last_login_at,
       locked: (await authService.lockRemainingSeconds(u.id)) > 0,
+      // 028: the second factor — `on` once enrolled, `required` while one is still owed (a privileged role or the clinic's setting), else `off`.
+      factor: u.mfa_enrolled_at ? 'on' : forAll || u.user_roles.some((ur) => (mfaService.REQUIRED_ROLES as readonly string[]).includes(ur.role.slug)) ? 'required' : 'off',
     }))
   );
   const byRole: Record<string, number> = {};

@@ -201,7 +201,10 @@
     "specialty_not_assignable": "A clinic can only be given specialties that are available, partial or in beta",
     "lead_contact_required": "Enter an e-mail address or a phone number",
     "lead_erased": "This lead was erased and cannot be changed",
-    "lead_status_transition": "This status change is not allowed"
+    "lead_status_transition": "This status change is not allowed",
+    "mfa_already_enrolled": "Two-step sign-in is already on for your account",
+    "mfa_setup_expired": "The set-up expired — start again",
+    "mfa_not_enrolled": "Two-step sign-in is not turned on for this account"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -354,7 +357,12 @@
     "feature_override_set": "Clinic switch saved",
     "tenant_plan_changed": "Plan changed",
     "tenant_trial_extended": "Trial extended",
-    "tenant_activated": "Clinic activated"
+    "tenant_activated": "Clinic activated",
+    "factor_required": "Enter the code from your authenticator app",
+    "factor_setup_started": "Scan the code with your authenticator app",
+    "factor_confirmed": "Two-step sign-in is on. Keep your recovery codes safe.",
+    "factor_regenerated": "New recovery codes created. The old ones no longer work.",
+    "factor_reset": "The second factor was reset. The user is notified by e-mail."
   },
   "validation": {
     "required": "{{field}} is required",

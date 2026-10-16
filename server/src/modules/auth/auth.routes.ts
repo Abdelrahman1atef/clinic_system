@@ -12,7 +12,7 @@ import { env } from '../../config/env';
 const router = Router();
 
 /** D5 (R8): the sign-in bucket only *peeks* — `auth.service` increments it, and only on a failed attempt. */
-const signinLimit = rateLimit({ bucket: 'signin', limit: env.RATE_LIMIT_SIGNIN, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, countOnly: true });
+export const signinLimit = rateLimit({ bucket: 'signin', limit: env.RATE_LIMIT_SIGNIN, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, countOnly: true });
 const forgotIpLimit = rateLimit({ bucket: 'forgot', limit: env.RATE_LIMIT_FORGOT, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 /** The e-mail bucket is keyed by a hash, never the raw address (never logged either). */
 const forgotEmailLimit = rateLimit({

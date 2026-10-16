@@ -204,6 +204,13 @@ export const env = {
   LEAD_RETENTION_MONTHS: intIn('LEAD_RETENTION_MONTHS', 6, 60, 24),
   /** Relying-party display name shown by the passkey prompt. */
   WEBAUTHN_RP_NAME: optional('WEBAUTHN_RP_NAME', 'Clinic platform'),
+  /**
+   * Whether holding the `owner` or `admin` role makes the second factor mandatory (MVP v1.23 §6 rule 22, SC-005).
+   * On unless turned off — and in production it is always on whatever the variable says; the test harness sets it to
+   * `false` so the thousands of sign-ins that are not about the factor keep working. An enrolled factor and the
+   * organisation's *require for everyone* setting always apply.
+   */
+  MFA_ENFORCE_PRIVILEGED: nodeEnv === 'production' ? true : flag('MFA_ENFORCE_PRIVILEGED', true),
 } as const;
 
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {

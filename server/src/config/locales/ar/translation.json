@@ -201,7 +201,10 @@
     "specialty_not_assignable": "يمكن منح العيادة تخصصات متاحة أو جزئية أو تجريبية فقط",
     "lead_contact_required": "أدخل بريداً إلكترونياً أو رقم هاتف",
     "lead_erased": "تم محو هذا العميل المحتمل ولا يمكن تعديله",
-    "lead_status_transition": "تغيير الحالة هذا غير مسموح"
+    "lead_status_transition": "تغيير الحالة هذا غير مسموح",
+    "mfa_already_enrolled": "التحقق بخطوتين مفعّل بالفعل لحسابك",
+    "mfa_setup_expired": "انتهت صلاحية الإعداد — ابدأ من جديد",
+    "mfa_not_enrolled": "التحقق بخطوتين غير مفعّل لهذا الحساب"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -354,7 +357,12 @@
     "feature_override_set": "تم حفظ مفتاح العيادة",
     "tenant_plan_changed": "تم تغيير الخطة",
     "tenant_trial_extended": "تم تمديد الفترة التجريبية",
-    "tenant_activated": "تم تفعيل العيادة"
+    "tenant_activated": "تم تفعيل العيادة",
+    "factor_required": "أدخل الرمز من تطبيق المصادقة",
+    "factor_setup_started": "امسح الرمز بتطبيق المصادقة",
+    "factor_confirmed": "تم تفعيل التحقق بخطوتين. احتفظ برموز الاسترداد في مكان آمن.",
+    "factor_regenerated": "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد تعمل.",
+    "factor_reset": "تمت إعادة تعيين التحقق بخطوتين. سيصل المستخدم إشعار بالبريد الإلكتروني."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

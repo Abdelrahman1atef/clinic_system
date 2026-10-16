@@ -85,6 +85,7 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'GET /staff': { action: 'support.search', targetType: 'user' },
   'POST /staff/:userId/reset-link': { action: 'support.reset_link', targetType: 'user', targetParam: 'userId' },
   'POST /staff/:userId/unlock': { action: 'support.unlock', targetType: 'user', targetParam: 'userId' },
+  'POST /tenants/:id/users/:userId/factor-reset': { action: 'staff.factor_reset', targetType: 'user', targetParam: 'userId', organizationParam: 'id' },
   'POST /staff/:userId/revoke-sessions': { action: 'support.revoke_sessions', targetType: 'user', targetParam: 'userId' },
 
   // Health and queues.

@@ -18,6 +18,10 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/logout' },
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
+  // 028 (rule 22): the second step of a sign-in — the challenge token is the credential (setup / confirm also accept a session).
+  { method: 'post', path: '/api/v1/auth/factor/verify' },
+  { method: 'post', path: '/api/v1/auth/factor/setup' },
+  { method: 'post', path: '/api/v1/auth/factor/confirm' },
   { method: 'get', path: '/health' },
   // 026 (FR-017): the hosting monitor polls readiness unauthenticated.
   { method: 'get', path: '/health/ready' },
@@ -37,6 +41,11 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/auth/change-password' },
   // 027 (MVP v1.22 §25 P12): the organisation's status and banner for the signed-in user.
   { method: 'get', path: '/api/v1/auth/status' },
+  // 028 (rule 22): the signed-in user's own second factor (self-service) and an administrator's reset.
+  { method: 'get', path: '/api/v1/users/me/factor' },
+  { method: 'post', path: '/api/v1/users/me/factor/recovery-codes' },
+  { method: 'delete', path: '/api/v1/users/me/factor' },
+  { method: 'post', path: '/api/v1/users/:id/factor/reset' },
   // 026 (D7, FR-020): the client's own crash reports — still behind a JWT (20/min/user, never audited).
   { method: 'post', path: '/api/v1/client-errors' },
   { method: 'get', path: '/api/v1/organizations/:id' },

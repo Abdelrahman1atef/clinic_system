@@ -377,27 +377,27 @@ code.
 
 ### Tests (write first)
 
-- [ ] T064 [P] [US7] `server/tests/mfa/sign-in.test.ts`: login of a user with a factor → `{ challenge: 'code' }` and no
+- [X] T064 [P] [US7] `server/tests/mfa/sign-in.test.ts`: login of a user with a factor → `{ challenge: 'code' }` and no
   cookie; verify with code / recovery code → session; replayed code refused; wrong codes count towards §6 rule 8
   lock-out (shared counter) and a new secret does not reset it; Owner / Admin without factor → `factor_setup` only;
   `mfa_required_for_all` applies to everyone; reset-password returns the challenge; dev quick-login skips only in
   development; e-mails sent (recovery code used, regenerated, turned off, reset, failed code throttled).
-- [ ] T065 [P] [US7] `server/tests/mfa/self-service.test.ts`: `GET/DELETE /users/me/factor`,
+- [X] T065 [P] [US7] `server/tests/mfa/self-service.test.ts`: `GET/DELETE /users/me/factor`,
   `POST /users/me/factor/recovery-codes`, `DELETE` refused when required (403 `errors.mfa_required`),
   `POST /users/:id/factor/reset` (Users Write, not self), platform `POST /platform/tenants/:id/users/:userId/factor-reset`
   (support / owner, step-up, both audit logs); isolation (B's admin cannot reset A's user).
 
 ### Server
 
-- [ ] T066 [US7] `server/src/modules/mfa/` (repository, service): enrol (`totp.generateSecret`, `secret-box.seal` with
+- [X] T066 [US7] `server/src/modules/mfa/` (repository, service): enrol (`totp.generateSecret`, `secret-box.seal` with
   AAD `user:<id>:totp`), confirm (first code → `mfa_enrolled_at`, 10 recovery codes), verify (`totp.verify` with
   `totp_last_step` claim, recovery `consume`), disable, regenerate, reset; `isRequired(user, org)` (holds `owner` or
   `admin` system role, or `mfa_required_for_all`).
-- [ ] T067 [US7] `server/src/modules/auth/auth.service.ts` `completeLogin` returns the challenge per research R5;
+- [X] T067 [US7] `server/src/modules/auth/auth.service.ts` `completeLogin` returns the challenge per research R5;
   routes `POST /auth/factor/verify`, `/auth/factor/setup`, `/auth/factor/confirm` (sign-in limiter of 026 rule 17);
   reset-password (`:299-319`) returns the challenge for a user with / requiring a factor; failures call
   `recordLoginFailure` / `lockAccount`; CONTRACT rows (public routes list in `auth-matrix.test.ts`).
-- [ ] T068 [US7] Self-service and admin routes in `server/src/modules/user/` (`/users/me/factor*`,
+- [X] T068 [US7] Self-service and admin routes in `server/src/modules/user/` (`/users/me/factor*`,
   `/users/:id/factor/reset`), `PUT /organizations/:id` accepts `mfa_required_for_all` (Organization Write); platform
   route in `platform-support` (`staff:factor_reset`); e-mails through `shared/mailer.ts`; CONTRACT / ROUTES /
   route-fixture rows; audit entries.

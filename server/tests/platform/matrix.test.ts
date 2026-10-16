@@ -42,7 +42,7 @@ const routesOf = (prefix: string, router: Router): string[] =>
     );
 
 const normalise = (route: string): string =>
-  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key');
+  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace(/\/users\/[0-9a-f-]{36}\/factor-reset$/, '/users/:userId/factor-reset').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;

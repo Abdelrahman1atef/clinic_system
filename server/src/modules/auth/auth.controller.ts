@@ -11,6 +11,8 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const sessionContext = (req: Request) => ({ user_agent: userAgent(req) });
 
+const requestMeta = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
+
 /** The response body never carries the refresh token (026 R1) — only the controller sees it, to set the cookie. */
 const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
   const { refreshToken: _omitted, ...body } = session;
@@ -20,8 +22,18 @@ const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body as { email: string; password: string };
   const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req) });
+  // 028: a correct password may only earn a second step — no session and no cookie until it is taken.
+  if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
   setSessionCookie(res, result.refreshToken);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
+};
+
+/** `POST /auth/factor/verify`: the second step with a code or a recovery code — the session opens here. */
+export const verifyFactor = async (req: Request, res: Response) => {
+  const { challenge_token, code, recovery_code } = req.body as { challenge_token: string; code?: string; recovery_code?: string };
+  const session = await authService.verifyFactor(challenge_token, { code, recovery_code }, { ...sessionContext(req), ip_address: clientIp(req) }, requestMeta(req));
+  setSessionCookie(res, session.refreshToken);
+  return successResponse(res, stripRefreshToken(session), 'messages.login_success');
 };
 
 export const refresh = async (req: Request, res: Response) => {
@@ -77,6 +89,7 @@ export const resetPassword = async (req: Request, res: Response) => {
   const { token, newPassword } = req.body as { token: string; newPassword: string };
   const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
   const result = await authService.resetPassword(token, newPassword, sessionContext(req), meta);
+  if (result && authService.isChallenge(result)) return successResponse(res, result, 'messages.password_reset_success');
   if (result) setSessionCookie(res, result.refreshToken);
   return successResponse(res, result ? stripRefreshToken(result) : null, 'messages.password_reset_success');
 };

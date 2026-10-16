@@ -2,6 +2,7 @@ import i18next from 'i18next';
 import { notFound } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
+import * as mfaService from '../mfa/mfa.service';
 import * as repo from './platform-support.repository';
 
 type Member = NonNullable<Awaited<ReturnType<typeof repo.findStaffMember>>>;
@@ -58,3 +59,10 @@ export const act = async (userId: string, action: SupportAction, adminId: string
   });
   return { user: await present((await repo.findStaffMember(userId)) as Member), organization_id: user.organization_id };
 };
+
+/**
+ * 028 (FR-035): support or an owner clears a clinic user's second factor after the runbook's identity check. The user is told by
+ * e-mail; the clinic's audit log names the administrator (`impersonator_id`) and carries the reason.
+ */
+export const resetFactor = (organizationId: string, userId: string, adminId: string, reason: string, meta: Meta) =>
+  mfaService.reset(userId, organizationId, { id: null, impersonator_id: adminId, reason }, meta);

@@ -16,8 +16,28 @@ import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
 import { bannerOf, canSignIn, statusOf, trialDaysLeft } from '../../shared/tenant-status';
 import { runAsOrganization } from '../../shared/request-context';
+import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
+import * as mfaService from '../mfa/mfa.service';
 
 const HASH_ROUNDS = 10;
+
+/** 028 (research R5): the clinic sign-in's challenge namespace in `shared/challenge.ts`. */
+const CHALLENGE_NAMESPACE = 'clinic';
+
+interface ClinicChallenge {
+  user_id: string;
+  organization_id: string;
+  purpose: ChallengePurpose;
+}
+
+/** The answer to a correct password when a second step is needed — no session, no cookie (MVP v1.23 §6 rule 22). */
+export interface FactorChallenge {
+  challenge: 'code' | 'factor_setup';
+  challenge_token: string;
+  expires_in: number;
+}
+
+export const isChallenge = (result: unknown): result is FactorChallenge => typeof result === 'object' && result !== null && 'challenge' in result;
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -106,7 +126,12 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
       }
     : organizationBrief;
 
-  const { password_hash: _omitted, ...safeUser } = user;
+  // The password hash, the sealed authenticator secret, the replay marker and the hashed recovery codes never leave the server.
+  const { password_hash: _omitted, totp_secret: _secret, totp_last_step: _step, recovery_codes: _codes, ...safeUser } = user;
+  const mfa = {
+    enrolled: mfaService.isEnrolled(user),
+    required: await mfaService.isRequired({ id: user.id, organization: { mfa_required_for_all: organizationBrief?.mfa_required_for_all ?? false } }),
+  };
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
   // 021 US17: the organisation's name for the top bar (shown while there is no logo).
   // 021 US18: where the user menu reads the user's photo (null without one).
@@ -116,7 +141,7 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
     token: pair.token,
     expires_in: pair.expires_in,
     refreshToken: pair.refreshToken,
-    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, ...entitlementPayload(entitlements) },
+    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements) },
     support: supportContact(),
   };
 };
@@ -161,7 +186,24 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
+  return signIn(user, ctx);
+};
+
+/**
+ * 028 (research R5): a correct password either opens the session or, for a user who has a second factor (or must set one
+ * up), answers with a challenge. The lock-out counters stay as they are until the second step succeeds, so a known
+ * password does not reset the guess limit for the code.
+ */
+export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge> => {
+  await assertCanSignIn(user);
+  const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
+  if (challenge) return issueFactorChallenge(user, challenge);
   return completeLogin(user, ctx);
+};
+
+const issueFactorChallenge = async (user: { id: string; organization_id: string }, purpose: 'code' | 'factor_setup'): Promise<FactorChallenge> => {
+  const challenge_token = await issueChallenge<ClinicChallenge>(CHALLENGE_NAMESPACE, { user_id: user.id, organization_id: user.organization_id, purpose });
+  return { challenge: purpose, challenge_token, expires_in: CHALLENGE_TTL_SECONDS };
 };
 
 /**
@@ -181,11 +223,16 @@ const assertTenantAllowsSignIn = (user: { id: string; organization_id: string })
     if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
   });
 
-export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
+const assertCanSignIn = async (user: SessionUser): Promise<void> => {
   if (user.status !== 'active') {
     throw new AppError(403, 'errors.account_inactive');
   }
   await assertTenantAllowsSignIn(user);
+};
+
+/** The session itself — no second step (the development-only quick login and the end of a completed challenge). */
+export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
+  await assertCanSignIn(user);
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
 
@@ -346,6 +393,10 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   await auditService.record({ ...entry, action: 'update', description: 'password_reset' });
   if (user.status !== 'active') return null;
 
+  // 028 (FR-033): a reset never opens a session for someone who has — or must set up — a second factor without that step.
+  const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
+  if (challenge) return issueFactorChallenge(user, challenge);
+
   await authRepository.updateLastLogin(user.id);
   const session = await openSession(user, ctx);
   await auditService.record({ ...entry, action: 'login', description: auditService.describe('login', 'user', user.id) });
@@ -399,4 +450,66 @@ export const changePassword = async (
 export const resetUserPassword = async (email: string, newPassword: string) => {
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
   await authRepository.updatePasswordByEmail(email, password_hash);
+};
+
+// ---- 028 (research R5): the second step of a sign-in -------------------------------------------------------------------
+
+const loginAudit = (user: SessionUser, meta: ResetMeta, how: string) =>
+  auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    entity_type: 'user',
+    entity_id: user.id,
+    changes: null,
+    action: 'login',
+    description: `${auditService.describe('login', 'user', user.id)} ${how}`,
+    ...meta,
+  });
+
+/** The challenge's user, still active; anything else (unknown, spent, wrong step, deactivated since) is one answer. */
+const challengeUser = async (token: string, purpose: 'code' | 'factor_setup'): Promise<SessionUser> => {
+  const found = await findChallenge<ClinicChallenge>(CHALLENGE_NAMESPACE, token);
+  if (!found || found.purpose !== purpose) throw new AppError(401, 'errors.challenge_invalid');
+  const user = await authRepository.findUserById(found.user_id);
+  if (!user || user.status !== 'active') throw new AppError(401, 'errors.challenge_invalid');
+  return user;
+};
+
+/** `POST /auth/factor/verify`: a code or a recovery code completes the sign-in. */
+export const verifyFactor = async (token: string, input: { code?: string; recovery_code?: string }, ctx: SessionContext, meta: ResetMeta) => {
+  const user = await challengeUser(token, 'code');
+  try {
+    await runAsOrganization(user.organization_id, () => mfaService.verifyForSignIn(user.id, input));
+  } catch (err) {
+    if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') await recordAddressFailure(ctx);
+    throw err;
+  }
+  await deleteChallenge(CHALLENGE_NAMESPACE, token);
+  const session = await completeLogin(user, ctx);
+  await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
+  return session;
+};
+
+/** `POST /auth/factor/setup` with a challenge: the secret and its `otpauth://` URI for a user who must set a factor up. */
+export const startFactorSetup = async (token: string) => {
+  const user = await challengeUser(token, 'factor_setup');
+  return runAsOrganization(user.organization_id, () => mfaService.beginEnrolment(user.id));
+};
+
+/** `POST /auth/factor/confirm` with a challenge: the first code activates the factor, shows the recovery codes once and signs in. */
+export const confirmFactorSetup = async (token: string, code: string, ctx: SessionContext, meta: ResetMeta) => {
+  const user = await challengeUser(token, 'factor_setup');
+  let codes: { recovery_codes: string[] };
+  try {
+    codes = await runAsOrganization(user.organization_id, () => mfaService.confirmEnrolment(user.id, code, meta));
+  } catch (err) {
+    if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') await recordAddressFailure(ctx);
+    throw err;
+  }
+  await deleteChallenge(CHALLENGE_NAMESPACE, token);
+  const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
+  const session = await completeLogin(enrolled, ctx);
+  await loginAudit(enrolled, meta, 'after setting up a second factor');
+  return { session, recovery_codes: codes.recovery_codes };
 };

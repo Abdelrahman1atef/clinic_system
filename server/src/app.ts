@@ -12,6 +12,7 @@ import { successResponse, errorResponse } from './utils/response';
 import { checkReadiness } from './shared/health';
 
 import authRoutes from './modules/auth/auth.routes';
+import { authFactorRoutes, userFactorRoutes } from './modules/mfa/mfa.routes';
 import orgRoutes from './modules/organization/organization.routes';
 import branchRoutes from './modules/branch/branch.routes';
 import userRoutes from './modules/user/user.routes';
@@ -110,6 +111,7 @@ app.get('/health/ready', async (_req, res) => {
 app.use('/api/v1/platform', platformRouter);
 
 // Module routes
+app.use('/api/v1/auth/factor', authFactorRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/branches/:branchId/rooms', branchRoomRoutes);
@@ -124,6 +126,7 @@ app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);
+app.use('/api/v1/users', userFactorRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/users', providerFeeRoutes);
 app.use('/api/v1/roles', roleRoutes);

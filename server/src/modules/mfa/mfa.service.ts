@@ -1,0 +1,227 @@
+import i18next from 'i18next';
+import type { Prisma } from '@prisma/client';
+import { env } from '../../config/env';
+import { logger } from '../../config/logger';
+import { AppError } from '../../shared/errors';
+import { sendMail } from '../../shared/mailer';
+import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box';
+import * as totp from '../../shared/totp';
+import * as recoveryCodes from '../../shared/recovery-codes';
+import * as authRepository from '../auth/auth.repository';
+import * as auditService from '../audit/audit.service';
+import * as permissionService from '../permission/permission.service';
+import * as repo from './mfa.repository';
+
+/**
+ * 028 (research R5, MVP v1.23 §6 rule 22, FR-031–FR-035): a second factor for clinic staff — an authenticator code
+ * (RFC 6238, each code accepted once) with ten single-use recovery codes. Holding the `owner` or `admin` system role
+ * makes it mandatory; an Owner can require it for everyone. The sign-in orchestration (challenge, session) is
+ * `auth.service`'s; this module owns the factor itself and never imports the auth service.
+ */
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+type User = repo.FactorUser;
+
+export interface RequestMeta {
+  ip_address?: string | null;
+  user_agent?: string | null;
+}
+
+/** The roles whose holders must have a factor. */
+export const REQUIRED_ROLES = ['owner', 'admin'] as const;
+
+export const totpAad = (userId: string): string => `user:${userId}:totp`;
+
+export const isEnrolled = (user: Pick<User, 'mfa_enrolled_at' | 'totp_secret'>): boolean => user.mfa_enrolled_at !== null && isSecretBox(user.totp_secret);
+
+const translatorFor = (user: User): Translate =>
+  i18next.getFixedT(user.organization.locale === 'en' ? 'en' : 'ar') as unknown as Translate;
+
+/** Whether the factor is mandatory for this user: a privileged role (unless switched off outside production) or the organisation's setting. */
+export const isRequired = async (user: { id: string; organization: { mfa_required_for_all: boolean } }): Promise<boolean> => {
+  if (user.organization.mfa_required_for_all) return true;
+  if (!env.MFA_ENFORCE_PRIVILEGED) return false;
+  const roles = await permissionService.rolesOfUser(user.id);
+  return roles.some((slug) => (REQUIRED_ROLES as readonly string[]).includes(slug));
+};
+
+/** `null` = no second step; otherwise the step the sign-in must take next. */
+export const challengeKind = async (userId: string): Promise<'code' | 'factor_setup' | null> => {
+  const user = await repo.findFactorUser(userId);
+  if (!user) return null;
+  if (isEnrolled(user)) return 'code';
+  return (await isRequired(user)) ? 'factor_setup' : null;
+};
+
+export const statusOf = async (userId: string) => {
+  const user = await requireUser(userId);
+  return { enrolled: isEnrolled(user), required: await isRequired(user), recovery_codes_left: recoveryCodes.remaining(user.recovery_codes) };
+};
+
+const requireUser = async (userId: string): Promise<User> => {
+  const user = await repo.findFactorUser(userId);
+  if (!user) throw new AppError(401, 'errors.unauthorized');
+  return user;
+};
+
+// ---- attempts ---------------------------------------------------------------------------------------------------------
+
+/** §6 rule 8: a locked account refuses a second step too. */
+export const assertNotLocked = async (userId: string): Promise<void> => {
+  const seconds = await authRepository.lockRemainingSeconds(userId);
+  if (seconds > 0) throw new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
+};
+
+const mail = async (user: User, kind: 'recovery_used' | 'regenerated' | 'disabled' | 'reset' | 'failed', left?: number): Promise<void> => {
+  const t = translatorFor(user);
+  await sendMail({ to: user.email, subject: t(`mail.factor_${kind}_subject`), text: t(`mail.factor_${kind}_body`, { left }) }).catch((err: unknown) =>
+    logger.warn('Could not send a second-factor e-mail', { kind, error: (err as Error).message })
+  );
+};
+
+/**
+ * A wrong code or recovery code: it counts towards the same lock-out as a wrong password (the counter is shared and
+ * generating a new secret never clears it), and the user is told by e-mail — at most one every 15 minutes.
+ */
+export const failAttempt = async (user: User): Promise<never> => {
+  const failures = await authRepository.recordLoginFailure(user.id);
+  if (failures >= env.LOGIN_MAX_FAILURES) {
+    await authRepository.lockAccount(user.id);
+    logger.warn('Account locked after repeated failed second-factor codes', { user_id: user.id });
+  }
+  if (await repo.claimFailureMail(user.id)) await mail(user, 'failed');
+  throw new AppError(401, 'errors.mfa_code_invalid');
+};
+
+/**
+ * Checks a current authenticator code: wrong → counted failure; right but already used → refused without counting
+ * (a double submit is not an attack); right → the time step is claimed so the code cannot be used again.
+ */
+export const checkCode = async (user: User, code: string): Promise<void> => {
+  if (!isEnrolled(user)) throw new AppError(409, 'errors.mfa_not_enrolled');
+  const secret = open(user.totp_secret as unknown as SecretBox, totpAad(user.id));
+  const last = user.totp_last_step === null ? null : Number(user.totp_last_step);
+  const step = totp.verify(secret, code, last);
+  if (step === null) {
+    if (totp.verify(secret, code, null) !== null) throw new AppError(401, 'errors.mfa_code_invalid');
+    return failAttempt(user);
+  }
+  if (!(await repo.claimStep(user.id, step))) throw new AppError(401, 'errors.mfa_code_invalid');
+};
+
+/** Spends one recovery code (compare-and-swap, so a code cannot be spent twice); the user is told by e-mail. */
+export const useRecoveryCode = async (user: User, input: string): Promise<number> => {
+  const next = recoveryCodes.consume(user.recovery_codes, input);
+  if (!next) return failAttempt(user);
+  const previous = recoveryCodes.asStored(user.recovery_codes);
+  if (!(await repo.swapRecoveryCodes(user.id, previous as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue))) return failAttempt(user);
+  const left = recoveryCodes.remaining(next);
+  await mail(user, 'recovery_used', left);
+  return left;
+};
+
+/** The second step of a sign-in: an authenticator code or a recovery code (the lock-out is checked first). */
+export const verifyForSignIn = async (userId: string, input: { code?: string; recovery_code?: string }): Promise<void> => {
+  const user = await requireUser(userId);
+  await assertNotLocked(user.id);
+  if (input.recovery_code) {
+    await useRecoveryCode(user, input.recovery_code);
+    return;
+  }
+  await checkCode(user, input.code ?? '');
+};
+
+// ---- set up ---------------------------------------------------------------------------------------------------------------
+
+/** The secret and its `otpauth://` URI — generated once and held (10 minutes) until the first code confirms it. */
+export const beginEnrolment = async (userId: string) => {
+  const user = await requireUser(userId);
+  if (isEnrolled(user)) throw new AppError(409, 'errors.mfa_already_enrolled');
+  await assertNotLocked(user.id);
+  const secret = (await repo.findPending(user.id)) ?? totp.generateSecret();
+  await repo.savePending(user.id, secret);
+  return { secret, otpauth_uri: totp.otpauthUri(user.email, secret, 'Clinic') };
+};
+
+/** The first valid code activates the factor and returns the ten recovery codes (shown once). */
+export const confirmEnrolment = async (userId: string, code: string, meta: RequestMeta) => {
+  const user = await requireUser(userId);
+  if (isEnrolled(user)) throw new AppError(409, 'errors.mfa_already_enrolled');
+  await assertNotLocked(user.id);
+  const pending = await repo.findPending(user.id);
+  if (!pending) throw new AppError(409, 'errors.mfa_setup_expired');
+  const step = totp.verify(pending, code, null);
+  if (step === null) return failAttempt(user);
+
+  const { plain, stored } = recoveryCodes.generate();
+  await repo.enrol(user.id, seal(pending, totpAad(user.id)) as unknown as Prisma.InputJsonValue, step, stored as unknown as Prisma.InputJsonValue);
+  await repo.deletePending(user.id);
+  await audit(user, 'factor.enrol', { mfa_enrolled: { before: false, after: true } }, meta);
+  return { recovery_codes: plain };
+};
+
+// ---- self-service -----------------------------------------------------------------------------------------------------
+
+/** New recovery codes (the old ones stop working); the current authenticator code is required. */
+export const regenerate = async (userId: string, code: string, meta: RequestMeta) => {
+  const user = await requireUser(userId);
+  await assertNotLocked(user.id);
+  await checkCode(user, code);
+  const { plain, stored } = recoveryCodes.generate();
+  await repo.setRecoveryCodes(user.id, stored as unknown as Prisma.InputJsonValue);
+  await mail(user, 'regenerated');
+  await audit(user, 'factor.recovery_codes', { recovery_codes: { before: null, after: 'replaced' } }, meta);
+  return { recovery_codes: plain };
+};
+
+/** Turns the factor off — refused (403) where it is required; the current code is required. */
+export const disable = async (userId: string, code: string, meta: RequestMeta): Promise<void> => {
+  const user = await requireUser(userId);
+  if (await isRequired(user)) throw new AppError(403, 'errors.mfa_required');
+  await assertNotLocked(user.id);
+  await checkCode(user, code);
+  await repo.clear(user.id);
+  await mail(user, 'disabled');
+  await audit(user, 'factor.disable', { mfa_enrolled: { before: true, after: false } }, meta);
+};
+
+/**
+ * An administrator (Users Write, never for oneself) or the platform clears someone's factor: the secret, the codes and the
+ * enrolment date. The user is told by e-mail; where it is required they set up a new one at their next sign-in.
+ * `organizationId` keeps a clinic's administrator from reaching another clinic's user.
+ */
+export const reset = async (userId: string, organizationId: string, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
+  const user = await repo.findFactorUserIn(userId, organizationId);
+  if (!user) throw new AppError(404, 'errors.user_not_found');
+  await repo.clear(user.id);
+  await authRepository.clearLoginFailures(user.id);
+  await mail(user, 'reset');
+  await audit(
+    user,
+    'factor.reset',
+    { mfa_enrolled: { before: isEnrolled(user), after: false }, ...(actor.reason ? { reason: { before: null, after: actor.reason.slice(0, 300) } } : {}) },
+    meta,
+    actor
+  );
+};
+
+const audit = (
+  user: User,
+  description: string,
+  changes: Record<string, { before: unknown; after: unknown }>,
+  meta: RequestMeta,
+  actor: { id: string | null; impersonator_id?: string | null } = { id: user.id }
+) =>
+  auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: actor.id,
+    ...(actor.impersonator_id ? { impersonator_id: actor.impersonator_id } : {}),
+    action: 'update',
+    entity_type: 'user',
+    entity_id: user.id,
+    description,
+    changes,
+    ip_address: meta.ip_address ?? null,
+    user_agent: meta.user_agent ?? null,
+  });
