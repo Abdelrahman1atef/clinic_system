@@ -87,7 +87,7 @@ export const findRowForPlatform = async (id: string): Promise<TenantRowRecord | 
 export const findProfile = (id: string) =>
   prisma.organization.findUnique({
     where: { id },
-    select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true } } },
+    select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
   });
 
 /** The Owners of a clinic, by name and e-mail (a clinic's staff metadata, not patient data). */
@@ -197,3 +197,31 @@ export const purgeOrganization = async (organization_id: string): Promise<void> 
   }
   await prisma.organization.delete({ where: { id: organization_id } });
 };
+
+// ---- plan assignment (028 US3, MVP v1.23 §25 P34) ---------------------------------------------------------------------------
+
+export const findPlan = (id: string) => prisma.plan.findUnique({ where: { id }, select: { id: true, code: true, name: true, name_ar: true, status: true } });
+
+export const findPlanId = async (organization_id: string): Promise<string | null> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { plan_id: true } }))?.plan_id ?? null;
+
+/** Moves the clinic to the plan and writes the history row in one transaction; null when the clinic's plan moved first. */
+export const applyPlanChange = (organization_id: string, from_plan_id: string, to_plan_id: string, reason: string, platform_admin_id: string) =>
+  prisma.$transaction(async (tx) => {
+    const moved = await tx.organization.updateMany({ where: { id: organization_id, plan_id: from_plan_id }, data: { plan_id: to_plan_id } });
+    if (moved.count !== 1) return null;
+    return tx.organizationPlanChange.create({ data: { organization_id, from_plan_id, to_plan_id, reason, platform_admin_id } });
+  });
+
+export const findPlanHistory = (organization_id: string) =>
+  prisma.organizationPlanChange.findMany({
+    where: { organization_id },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take: 100,
+    select: {
+      id: true, from_plan_id: true, to_plan_id: true, reason: true, note: true, created_at: true,
+      from_plan: { select: { code: true, name: true, name_ar: true } },
+      to_plan: { select: { code: true, name: true, name_ar: true } },
+      platform_admin: { select: { name: true } },
+    },
+  });

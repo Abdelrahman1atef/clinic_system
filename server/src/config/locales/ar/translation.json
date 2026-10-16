@@ -175,6 +175,7 @@
     "module_not_entitled": "هذه الميزة غير مضمّنة في خطة عيادتك",
     "feature_not_entitled": "هذا الخيار غير مضمّن في خطة عيادتك",
     "plan_limit_reached": "تسمح خطتك بـ {{allowed}} في {{limit}} ولديك {{used}}. {{upgrade_hint}}",
+    "plan_not_found": "لم يتم العثور على الخطة.",
     "plan_code_taken": "توجد خطة بهذا الرمز بالفعل",
     "plan_in_use": "هذه الخطة أُسندت إلى عيادة ولا يمكن حذفها — أوقفها بدلاً من ذلك",
     "plan_retired": "هذه الخطة موقوفة ولا يمكن إسنادها",
@@ -342,7 +343,12 @@
     "support_reset_link": "تم إرسال رابط إعادة التعيين",
     "support_unlock": "تم فتح الحساب",
     "support_revoke_sessions": "تم إنهاء الجلسات",
-    "queue_retried": "أُعيدت محاولة المهام الفاشلة"
+    "queue_retried": "أُعيدت محاولة المهام الفاشلة",
+    "plan_created": "تم إنشاء الخطة",
+    "plan_updated": "تم تعديل الخطة",
+    "plan_retired": "تم إيقاف الخطة",
+    "plan_unretired": "تمت إعادة تفعيل الخطة",
+    "tenant_plan_changed": "تم تغيير الخطة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

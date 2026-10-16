@@ -47,6 +47,16 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
 
   'POST /tenants': { action: 'tenant.create', targetType: 'organization' },
 
+  // 028 plans and plan assignment (the reason is recorded from the body).
+  'GET /modules': { action: 'plan.modules' },
+  'GET /plans': { action: 'plan.list', targetType: 'plan' },
+  'POST /plans': { action: 'plan.create', targetType: 'plan', fields: ['code', 'name', 'name_ar', 'price_monthly', 'price_yearly', 'limits', 'module_keys', 'is_public', 'sort_order'] },
+  'PATCH /plans/:id': { action: 'plan.update', targetType: 'plan', targetParam: 'id', fields: ['name', 'name_ar', 'price_monthly', 'price_yearly', 'limits', 'module_keys', 'is_public', 'sort_order'] },
+  'POST /plans/:id/retire': { action: 'plan.retire', targetType: 'plan', targetParam: 'id' },
+  'POST /plans/:id/unretire': { action: 'plan.unretire', targetType: 'plan', targetParam: 'id' },
+  'DELETE /plans/:id': { action: 'plan.delete', targetType: 'plan', targetParam: 'id' },
+  'PUT /tenants/:id/plan': { action: 'tenant.plan', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['plan_id'] },
+
   // Clinics (lifecycle) — the reason is recorded from the request body by the middleware.
   'POST /tenants/:id/suspend': { action: 'tenant.suspend', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/reactivate': { action: 'tenant.reactivate', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },

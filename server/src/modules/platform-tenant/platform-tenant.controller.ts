@@ -83,6 +83,14 @@ export const lifecycle = (action: service.LifecycleAction) => async (req: Reques
   return successResponse(res, result, `messages.tenant_${action}`);
 };
 
+/** `PUT /tenants/:id/plan`: assigns a plan with a reason. */
+export const assignPlan = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const result = await service.changePlan(id, String(req.body.plan_id), String(req.body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_plan_changed');
+};
+
 /** `POST /tenants`: creates the clinic complete and e-mails its Owner a set-password link. */
 export const create = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);

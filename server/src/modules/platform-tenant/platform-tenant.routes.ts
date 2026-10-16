@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import * as controller from './platform-tenant.controller';
 import { validateCreateTenant, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
+import { validateAssignPlan } from '../plan/plan.validator';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticatePlatform, type PlatformRequest } from '../../middleware/platform-auth.middleware';
@@ -39,5 +40,8 @@ router.post('/tenants', authenticatePlatform, requirePlatformPermission('tenants
 router.post('/tenants/:id/suspend', authenticatePlatform, requirePlatformPermission('tenants:suspend'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('suspend'));
 router.post('/tenants/:id/reactivate', authenticatePlatform, requirePlatformPermission('tenants:suspend'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('reactivate'));
 router.post('/tenants/:id/cancel', authenticatePlatform, requirePlatformPermission('tenants:cancel'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('cancel'));
+
+// 028 (US3): assign a plan - `tenants:plan`, a fresh code and a reason.
+router.put('/tenants/:id/plan', authenticatePlatform, requirePlatformPermission('tenants:plan'), requireStepUp, validateAssignPlan, validateRequest, controller.assignPlan);
 
 export default router;

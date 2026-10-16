@@ -133,7 +133,7 @@ const requireTenant = async (id: string): Promise<void> => {
 };
 
 export const detail = async (id: string) => {
-  const [row, profile, owners] = await Promise.all([requireRow(id), repo.findProfile(id), repo.findOwners(id)]);
+  const [row, profile, owners, planHistory] = await Promise.all([requireRow(id), repo.findProfile(id), repo.findOwners(id), repo.findPlanHistory(id)]);
   return {
     tenant: {
       ...presentRow(row),
@@ -143,6 +143,7 @@ export const detail = async (id: string) => {
       timezone: profile?.timezone ?? null,
       locale: profile?.locale ?? null,
       plan: profile?.plan ?? null,
+      plan_history: planHistory.map(({ platform_admin, ...h }) => ({ ...h, admin_name: platform_admin?.name ?? null })),
       status_changed_at: profile?.status_changed_at ?? null,
       owners: owners.map((o) => ({ name: `${o.first_name} ${o.last_name}`.trim(), email: o.email })),
     },
@@ -255,6 +256,27 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
   return detail(id);
+};
+
+// ---- assigning a plan (028 US3, MVP v1.23 §25 P34) -----------------------------------------------------------------------
+
+/**
+ * `PUT /tenants/:id/plan`: moves the clinic to another plan with a reason. A retired plan cannot be chosen; choosing the
+ * plan the clinic already has changes nothing. The history row is written with the move; the entitlement cache is cleared
+ * so the clinic's next request sees the new modules (the limits caches follow the same call in the limits story).
+ */
+export const changePlan = async (id: string, planId: string, reason: string, actor: { id: string }) => {
+  const currentId = await repo.findPlanId(id);
+  if (!currentId) throw notFound('errors.organization_not_found');
+  const plan = await repo.findPlan(planId);
+  if (!plan) throw notFound('errors.plan_not_found');
+  if (currentId === planId) return { plan, history_entry: null };
+  if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  const entry = await repo.applyPlanChange(id, currentId, planId, reason, actor.id);
+  if (!entry) throw new AppError(409, 'errors.stale_version');
+  await entitlementService.bust(id);
+  await invalidateReads();
+  return { plan, history_entry: entry };
 };
 
 // ---- creating a clinic (MVP v1.22 §25 P15, FR-010–FR-011) ----------------------------------------------------------------

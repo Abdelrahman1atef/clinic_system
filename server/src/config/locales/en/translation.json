@@ -175,6 +175,7 @@
     "module_not_entitled": "This feature is not included in your clinic plan",
     "feature_not_entitled": "This option is not included in your clinic plan",
     "plan_limit_reached": "Your plan allows {{allowed}} for {{limit}} and you have {{used}}. {{upgrade_hint}}",
+    "plan_not_found": "Plan not found.",
     "plan_code_taken": "A plan with this code already exists",
     "plan_in_use": "This plan was assigned to a clinic and cannot be deleted — retire it instead",
     "plan_retired": "This plan is retired and cannot be assigned",
@@ -342,7 +343,12 @@
     "support_reset_link": "Reset link sent",
     "support_unlock": "Account unlocked",
     "support_revoke_sessions": "Sessions ended",
-    "queue_retried": "Failed jobs retried"
+    "queue_retried": "Failed jobs retried",
+    "plan_created": "Plan created",
+    "plan_updated": "Plan updated",
+    "plan_retired": "Plan retired",
+    "plan_unretired": "Plan restored",
+    "tenant_plan_changed": "Plan changed"
   },
   "validation": {
     "required": "{{field}} is required",
