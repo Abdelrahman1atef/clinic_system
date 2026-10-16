@@ -352,7 +352,9 @@
     "plan_unretired": "Plan restored",
     "feature_flag_updated": "Feature switch saved",
     "feature_override_set": "Clinic switch saved",
-    "tenant_plan_changed": "Plan changed"
+    "tenant_plan_changed": "Plan changed",
+    "tenant_trial_extended": "Trial extended",
+    "tenant_activated": "Clinic activated"
   },
   "validation": {
     "required": "{{field}} is required",

@@ -14,7 +14,7 @@ import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } fro
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
-import { bannerOf, canSignIn, statusOf } from '../../shared/tenant-status';
+import { bannerOf, canSignIn, statusOf, trialDaysLeft } from '../../shared/tenant-status';
 import { runAsOrganization } from '../../shared/request-context';
 
 const HASH_ROUNDS = 10;
@@ -97,7 +97,14 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
     entitlementService.resolve(user.organization_id),
   ]);
   // 027 (MVP v1.22 §25 P11): the clinic's lifecycle status and the banner this user should see (null = none).
-  const organization = organizationBrief ? { ...organizationBrief, status: tenantStatus, banner: bannerOf(tenantStatus, roles.includes('owner')) } : organizationBrief;
+  const organization = organizationBrief
+    ? {
+        ...organizationBrief,
+        status: tenantStatus,
+        banner: bannerOf(tenantStatus, roles.includes('owner'), { cause: organizationBrief.status_cause, endsAt: organizationBrief.trial_ends_at }),
+        trial_days_left: tenantStatus === 'trialing' ? trialDaysLeft(organizationBrief.trial_ends_at) : null,
+      }
+    : organizationBrief;
 
   const { password_hash: _omitted, ...safeUser } = user;
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
@@ -242,7 +249,14 @@ export const tenantStatusFor = async (user: { id: string; organization_id: strin
   const roles = await permissionService.rolesOfUser(user.id);
   const [brief, entitlements] = await Promise.all([authRepository.findOrganizationBrief(user.organization_id), entitlementService.resolve(user.organization_id)]);
   return {
-    organization: { id: user.organization_id, status, banner: bannerOf(status, roles.includes('owner')), plan: brief?.plan ?? null, trial_ends_at: brief?.trial_ends_at ?? null },
+    organization: {
+      id: user.organization_id,
+      status,
+      banner: bannerOf(status, roles.includes('owner'), { cause: brief?.status_cause, endsAt: brief?.trial_ends_at }),
+      plan: brief?.plan ?? null,
+      trial_ends_at: brief?.trial_ends_at ?? null,
+      trial_days_left: status === 'trialing' ? trialDaysLeft(brief?.trial_ends_at) : null,
+    },
     ...entitlementPayload(entitlements),
   };
 };

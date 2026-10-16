@@ -119,7 +119,7 @@ describe('platform answers hold no patient data', () => {
     expect(Object.keys(detail.body.data.tenant).sort()).toEqual(
       [
         'active_users', 'branches', 'country', 'created_at', 'currency', 'email', 'id', 'last_activity_at', 'locale', 'messages_month', 'name', 'name_ar', 'owners',
-        'patients', 'phone', 'slug', 'status', 'status_changed_at', 'plan', 'plan_history', 'storage_bytes', 'timezone', 'type',
+        'patients', 'phone', 'slug', 'status', 'status_changed_at', 'status_cause', 'trial_ends_at', 'trial_days_left', 'plan', 'plan_history', 'storage_bytes', 'timezone', 'type',
       ].sort()
     );
   });

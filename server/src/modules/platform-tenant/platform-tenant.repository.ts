@@ -1,4 +1,4 @@
-import { Prisma, type OrganizationStatus, type OrganizationType } from '@prisma/client';
+import { Prisma, type OrganizationStatus, type OrganizationType, type StatusCause } from '@prisma/client';
 // 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
 import prisma from '../../config/db-bypass';
 
@@ -87,7 +87,7 @@ export const findRowForPlatform = async (id: string): Promise<TenantRowRecord | 
 export const findProfile = (id: string) =>
   prisma.organization.findUnique({
     where: { id },
-    select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
+    select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, status_cause: true, trial_ends_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
   });
 
 /** The Owners of a clinic, by name and e-mail (a clinic's staff metadata, not patient data). */
@@ -148,13 +148,47 @@ export const findStatusOf = async (id: string): Promise<OrganizationStatus | nul
  * Moves the organisation to `to` and writes the history row in one transaction. The update is conditional on the status
  * the caller read (`from`), so two operators acting at once cannot both win. Returns false when the status moved first.
  */
-export const applyStatusChange = (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, platform_admin_id: string): Promise<boolean> =>
+export interface StatusChangeOptions {
+  /** Why: an operator's decision (default) or the trial running out (028). */
+  cause?: StatusCause;
+  /** The moment recorded as the change (the daily job passes its own clock). */
+  at?: Date;
+  /** Sets (a date) or clears (null) the trial end together with the status; undefined leaves it alone. */
+  trial_ends_at?: Date | null;
+}
+
+export const applyStatusChange = (
+  id: string,
+  from: OrganizationStatus,
+  to: OrganizationStatus,
+  reason: string,
+  platform_admin_id: string | null,
+  options: StatusChangeOptions = {}
+): Promise<boolean> =>
   prisma.$transaction(async (tx) => {
-    const moved = await tx.organization.updateMany({ where: { id, status: from }, data: { status: to, status_changed_at: new Date() } });
+    const cause = options.cause ?? 'operator';
+    const at = options.at ?? new Date();
+    const moved = await tx.organization.updateMany({
+      where: { id, status: from },
+      data: { status: to, status_changed_at: at, status_cause: cause, ...(options.trial_ends_at !== undefined ? { trial_ends_at: options.trial_ends_at } : {}) },
+    });
     if (moved.count !== 1) return false;
-    await tx.organizationStatusChange.create({ data: { organization_id: id, from_status: from, to_status: to, reason, platform_admin_id } });
+    await tx.organizationStatusChange.create({ data: { organization_id: id, from_status: from, to_status: to, reason, cause, platform_admin_id, created_at: at } });
     return true;
   });
+
+/** Clinics still trialing whose trial ends in [from, before) - the overview tile *trials ending this week*. */
+export const countTrialsEnding = (from: Date, before: Date) =>
+  prisma.organization.count({ where: { status: 'trialing', trial_ends_at: { gte: from, lt: before } } });
+
+/** The lifecycle facts the trial rules need: status, why, and when the trial ends. */
+export const findTrialState = (id: string) =>
+  prisma.organization.findUnique({ where: { id }, select: { status: true, status_cause: true, trial_ends_at: true, status_changed_at: true } });
+
+/** Moves the end of the trial (a trialing clinic extended in place). */
+export const setTrialEnd = (id: string, trial_ends_at: Date) => prisma.organization.update({ where: { id }, data: { trial_ends_at }, select: { id: true } });
+
+export const findPlanByCode = (code: string) => prisma.plan.findFirst({ where: { code }, select: { id: true, code: true, status: true } });
 
 /** Active clinic users who are not Owners — the sessions that end at once when the clinic is cancelled. */
 export const findNonOwnerUserIds = async (organization_id: string): Promise<string[]> =>
@@ -174,8 +208,8 @@ export const ownerEmailTaken = async (email: string): Promise<boolean> => (await
 export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
 
 /** The first history row of a new clinic: `null -> active`, with the creating operator. */
-export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string) =>
-  prisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status: 'active', reason, platform_admin_id } });
+export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string, to_status: OrganizationStatus = 'active') =>
+  prisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status, reason, platform_admin_id } });
 
 /**
  * Undoes a half-made clinic (the all-or-nothing rule): deletes every row that carries the organisation id, in as many

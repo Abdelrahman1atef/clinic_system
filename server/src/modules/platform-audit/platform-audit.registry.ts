@@ -65,6 +65,8 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'PUT /tenants/:id/features/:key': { action: 'tenant.feature_override', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['enabled', 'ends_at'] },
   'DELETE /tenants/:id/features/:key': { action: 'tenant.feature_override_remove', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /overrides/ending': { action: 'tenant.overrides_ending' },
+  'POST /tenants/:id/extend-trial': { action: 'tenant.extend_trial', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['days', 'ends_at'] },
+  'POST /tenants/:id/activate': { action: 'tenant.activate', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['plan_id'] },
   'PUT /tenants/:id/plan': { action: 'tenant.plan', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['plan_id'] },
 
   // Clinics (lifecycle) — the reason is recorded from the request body by the middleware.

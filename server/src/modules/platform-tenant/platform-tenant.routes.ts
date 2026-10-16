@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import * as controller from './platform-tenant.controller';
-import { validateCreateTenant, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
+import { validateCreateTenant, validateExtendTrial, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
 import { validateAssignPlan } from '../plan/plan.validator';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -43,5 +43,9 @@ router.post('/tenants/:id/cancel', authenticatePlatform, requirePlatformPermissi
 
 // 028 (US3): assign a plan - `tenants:plan`, a fresh code and a reason.
 router.put('/tenants/:id/plan', authenticatePlatform, requirePlatformPermission('tenants:plan'), requireStepUp, validateAssignPlan, validateRequest, controller.assignPlan);
+
+// 028 (US6): extend a trial (`tenants:trial`, reason) and activate a clinic on a plan (`tenants:activate`, fresh code, reason).
+router.post('/tenants/:id/extend-trial', authenticatePlatform, requirePlatformPermission('tenants:trial'), validateExtendTrial, validateRequest, controller.extendTrial);
+router.post('/tenants/:id/activate', authenticatePlatform, requirePlatformPermission('tenants:activate'), requireStepUp, validateAssignPlan, validateRequest, controller.activate);
 
 export default router;

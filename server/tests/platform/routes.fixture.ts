@@ -106,6 +106,8 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'put', path: `/tenants/${UNKNOWN}/limits/users`, key: 'tenants:limits', stepUp: true, body: { value: 5, reason: 'matrix probe', ends_at: '2099-01-01T00:00:00.000Z' } },
   { method: 'delete', path: `/tenants/${UNKNOWN}/limits/users`, key: 'tenants:limits', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/overrides/ending?days=14', key: 'tenants:read' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/extend-trial`, key: 'tenants:trial', body: { days: 7, reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/activate`, key: 'tenants:activate', stepUp: true, body: { plan_id: UNKNOWN, reason: 'matrix probe' } },
   { method: 'put', path: `/tenants/${UNKNOWN}/plan`, key: 'tenants:plan', stepUp: true, body: { plan_id: UNKNOWN, reason: 'matrix probe' } },
   { method: 'get', path: '/staff?q=abc', key: 'support:act' },
   { method: 'post', path: `/staff/${UNKNOWN}/reset-link`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },

@@ -91,6 +91,23 @@ export const assignPlan = async (req: Request, res: Response) => {
   return successResponse(res, result, 'messages.tenant_plan_changed');
 };
 
+/** `POST /tenants/:id/extend-trial`: `{ days | ends_at, reason }`. */
+export const extendTrial = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const body = req.body as { days?: number; ends_at?: Date; reason: string };
+  const result = await service.extendTrial(id, { days: body.days, ends_at: body.ends_at }, String(body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_trial_extended');
+};
+
+/** `POST /tenants/:id/activate`: `{ plan_id, reason }`. */
+export const activate = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const result = await service.activate(id, String(req.body.plan_id), String(req.body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_activated');
+};
+
 /** `POST /tenants`: creates the clinic complete and e-mails its Owner a set-password link. */
 export const create = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);

@@ -1,4 +1,4 @@
-import type { OrganizationStatus } from '@prisma/client';
+import type { OrganizationStatus, StatusCause } from '@prisma/client';
 import { cacheKey, remember } from './cache';
 import redis from '../config/redis';
 import { runAsOrganization } from './request-context';
@@ -9,7 +9,7 @@ import * as organizationRepository from '../modules/organization/organization.re
  * 027 (MVP v1.22 §25 P11–P13): what an organisation's lifecycle status allows. Pure rules plus the cached lookup used at
  * sign-in, refresh, on every clinic request and in every job.
  */
-export type TenantBanner = 'past_due' | 'suspended' | 'cancelled';
+export type TenantBanner = 'past_due' | 'suspended' | 'cancelled' | 'trial' | 'trial_ended';
 
 export const STATUS_TTL_SECONDS = 60;
 
@@ -25,11 +25,29 @@ export const canWrite = (status: OrganizationStatus): boolean => status !== 'sus
 /** Automations, campaigns, overdue runs and the message worker. */
 export const canRunJobs = (status: OrganizationStatus): boolean => JOB_STATUSES.includes(status);
 
-/** The banner a signed-in user sees: past due and cancelled are for Owners; suspended is for everyone. */
-export const bannerOf = (status: OrganizationStatus, isOwner: boolean): TenantBanner | null => {
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayOf = (at: Date): number => Math.floor(at.getTime() / DAY_MS);
+
+/** 028 (P41): whole UTC days left in a trial, counting the end day (0 on the last day); null without an end date. */
+export const trialDaysLeft = (endsAt: Date | null | undefined, now: Date = new Date()): number | null =>
+  endsAt ? Math.max(0, dayOf(endsAt) - dayOf(now)) : null;
+
+/** What the banner needs beyond the status: why a past-due clinic is past due, and when the trial ends. */
+export interface TrialFacts {
+  cause?: StatusCause | null;
+  endsAt?: Date | null;
+  now?: Date;
+}
+
+/**
+ * The banner a signed-in user sees: past due and cancelled are for Owners; suspended is for everyone. 028: an Owner of a
+ * trialing clinic sees *Trial — N days left*, and during the grace after a trial *Trial ended — contact us*.
+ */
+export const bannerOf = (status: OrganizationStatus, isOwner: boolean, trial?: TrialFacts): TenantBanner | null => {
   if (status === 'suspended') return 'suspended';
-  if (status === 'past_due' && isOwner) return 'past_due';
+  if (status === 'past_due' && isOwner) return trial?.cause === 'trial_ended' ? 'trial_ended' : 'past_due';
   if (status === 'cancelled' && isOwner) return 'cancelled';
+  if (status === 'trialing' && isOwner && trial?.endsAt) return 'trial';
   return null;
 };
 

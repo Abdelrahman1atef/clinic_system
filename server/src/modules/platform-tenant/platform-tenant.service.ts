@@ -3,10 +3,11 @@ import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
-import type { OrganizationStatus, OrganizationType, PlatformRole } from '@prisma/client';
-import { AppError, forbidden, notFound } from '../../shared/errors';
+import type { OrganizationStatus, OrganizationType, PlatformRole, StatusCause } from '@prisma/client';
+import { env } from '../../config/env';
+import { AppError, forbidden, notFound, validationError } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
-import { bustStatus } from '../../shared/tenant-status';
+import { bustStatus, trialDaysLeft } from '../../shared/tenant-status';
 import { invalidatePrefix, platformKey, platformPrefix, remember } from '../../shared/cache';
 import { toCsv } from '../../shared/csv';
 import { errorsLastHour } from '../../shared/platform-errors';
@@ -46,7 +47,7 @@ const CHANNELS = ['whatsapp', 'sms', 'email'] as const;
 export const overview = async (now: Date = new Date()) =>
   remember(platformKey('overview'), CACHE_TTL_SECONDS, async () => {
     const todayStart = usageService.utcDay(now);
-    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding] = await Promise.all([
+    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding, trialsEnding] = await Promise.all([
       repo.countByStatusForPlatform(),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 7 * DAY_MS)),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 30 * DAY_MS)),
@@ -55,6 +56,7 @@ export const overview = async (now: Date = new Date()) =>
       errorsLastHour(now),
       limitService.limitHealth(now),
       limitService.endingCount(14, now),
+      repo.countTrialsEnding(new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS), new Date((Math.floor(now.getTime() / DAY_MS) + 7) * DAY_MS)),
     ]);
     const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
     return {
@@ -66,6 +68,7 @@ export const overview = async (now: Date = new Date()) =>
       errors_last_hour: errors,
       limits: limitHealth,
       overrides_ending: overridesEnding,
+      trials_ending: trialsEnding,
     };
   });
 
@@ -150,6 +153,9 @@ export const detail = async (id: string) => {
       plan: profile?.plan ?? null,
       plan_history: planHistory.map(({ platform_admin, ...h }) => ({ ...h, admin_name: platform_admin?.name ?? null })),
       status_changed_at: profile?.status_changed_at ?? null,
+      status_cause: profile?.status_cause ?? 'operator',
+      trial_ends_at: profile?.trial_ends_at ?? null,
+      trial_days_left: row.status === 'trialing' ? trialDaysLeft(profile?.trial_ends_at) : null,
       owners: owners.map((o) => ({ name: `${o.first_name} ${o.last_name}`.trim(), email: o.email })),
     },
   };
@@ -250,16 +256,79 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
   if (!FROM[action].includes(current)) throw new AppError(409, 'errors.status_transition_invalid');
   if (action === 'reactivate' && current === 'cancelled' && !platformCan(actor.role, 'tenants:cancel')) throw forbidden('errors.platform_forbidden');
 
-  if (!(await repo.applyStatusChange(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
+  if (!(await moveStatus(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
+  return detail(id);
+};
 
+export interface MoveOptions {
+  cause?: StatusCause;
+  at?: Date;
+  trialEndsAt?: Date | null;
+}
+
+/**
+ * The one place a lifecycle status changes (operator actions and the daily trial job alike): the conditional update and its
+ * history row, then the status and entitlement caches, the platform reads, and - for a suspension or cancellation - the
+ * queued messages, campaigns and non-Owner sessions. `adminId` is null for the system. False when the status moved first.
+ */
+export const moveStatus = async (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, adminId: string | null, options: MoveOptions = {}): Promise<boolean> => {
+  if (!(await repo.applyStatusChange(id, from, to, reason, adminId, { cause: options.cause, at: options.at, trial_ends_at: options.trialEndsAt }))) return false;
   await bustStatus(id);
   await entitlementService.bust(id);
   await invalidateReads();
-  if (target === 'suspended' || target === 'cancelled') await messageService.skipQueuedForOrganization(id);
-  if (target === 'cancelled') {
+  if (to === 'suspended' || to === 'cancelled') await messageService.skipQueuedForOrganization(id);
+  if (to === 'cancelled') {
     await campaignService.cancelAllForOrganization(id);
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
+  return true;
+};
+
+// ---- trials (028 US6, MVP v1.23 section 25 P41-P43) -----------------------------------------------------------------------
+
+export interface TrialExtension {
+  days?: number;
+  ends_at?: Date;
+}
+
+const trialEnded = (state: { status: OrganizationStatus; status_cause: StatusCause }): boolean =>
+  state.status === 'trialing' || state.status === 'past_due' || (state.status === 'suspended' && state.status_cause === 'trial_ended');
+
+/**
+ * `POST /tenants/:id/extend-trial`: gives a trialing clinic more days, or brings a clinic whose trial just ended (past due,
+ * or suspended by the trial job) back to `trialing`. `days` count from the later of now and the current end; `ends_at`
+ * must lie in the future. An active or cancelled clinic, and one an operator suspended, cannot be extended (409).
+ */
+export const extendTrial = async (id: string, extension: TrialExtension, reason: string, actor: { id: string }, now: Date = new Date()) => {
+  const state = await repo.findTrialState(id);
+  if (!state) throw notFound('errors.organization_not_found');
+  if (!trialEnded(state)) throw new AppError(409, 'errors.trial_not_extendable');
+  const base = state.trial_ends_at && state.trial_ends_at > now ? state.trial_ends_at : now;
+  const endsAt = extension.ends_at ?? new Date(base.getTime() + (extension.days ?? 0) * DAY_MS);
+  if (endsAt <= now) throw validationError([{ field: 'ends_at', key: 'validation.invalid_value' }]);
+  if (state.status === 'trialing') {
+    await repo.setTrialEnd(id, endsAt);
+    await bustStatus(id);
+    await invalidateReads();
+  } else if (!(await moveStatus(id, state.status, 'trialing', reason, actor.id, { trialEndsAt: endsAt, at: now }))) {
+    throw new AppError(409, 'errors.trial_not_extendable');
+  }
+  return detail(id);
+};
+
+/**
+ * `POST /tenants/:id/activate`: the clinic becomes a paying (`active`) one on the chosen plan, whatever state its trial was
+ * in (trialing, past due, or suspended by the trial job). An operator's suspension is lifted only by *reactivate* (409 here).
+ */
+export const activate = async (id: string, planId: string, reason: string, actor: { id: string }) => {
+  const state = await repo.findTrialState(id);
+  if (!state) throw notFound('errors.organization_not_found');
+  if (!trialEnded(state)) throw new AppError(409, 'errors.status_transition_invalid');
+  const plan = await repo.findPlan(planId);
+  if (!plan) throw notFound('errors.plan_not_found');
+  if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  if (!(await moveStatus(id, state.status, 'active', reason, actor.id, { trialEndsAt: null }))) throw new AppError(409, 'errors.status_transition_invalid');
+  await changePlan(id, planId, reason, actor);
   return detail(id);
 };
 
@@ -294,6 +363,9 @@ export interface ProvisionInput {
   };
   branch: { name: string; code: string; country: string };
   owner: { first_name: string; last_name: string; email: string };
+  /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
+  trial?: boolean;
+  plan_id?: string;
 }
 
 /**
@@ -308,6 +380,12 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
   if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
 
+  const trial = input.trial === true;
+  const plan = input.plan_id ? await repo.findPlan(input.plan_id) : trial ? await repo.findPlanByCode('clinic') : null;
+  if ((input.plan_id || trial) && !plan) throw notFound('errors.plan_not_found');
+  if (plan?.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  const now = new Date();
+
   const organization = await repo.createOrganizationRow({
     name: input.organization.name.trim(),
     name_ar: input.organization.name_ar?.trim() || null,
@@ -317,13 +395,15 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     currency: input.organization.currency.toUpperCase(),
     timezone: input.organization.timezone,
     locale: input.organization.locale,
-    status_changed_at: new Date(),
-    plan_id: ENTERPRISE_PLAN_ID,
+    status: trial ? 'trialing' : 'active',
+    status_changed_at: now,
+    trial_ends_at: trial ? new Date(now.getTime() + env.TRIAL_DAYS * DAY_MS) : null,
+    plan_id: plan?.id ?? ENTERPRISE_PLAN_ID,
   });
   try {
     // 028: everything after the organisation row is that organisation's own data — written under its policies.
     return await runAsOrganization(organization.id, async () => {
-      await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
+      await repo.recordCreated(organization.id, 'Created from the operator console', actor.id, trial ? 'trialing' : 'active');
       await permissionService.provisionDefaultRoles(organization.id);
       await clinicalCatalogService.seedOrganization(organization.id);
       await communicationService.seedOrganization(organization.id);
