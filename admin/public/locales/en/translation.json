@@ -322,7 +322,17 @@
       "reactivate_explain": "The clinic returns to active: changes and patient messages work again.",
       "cancel_explain": "The clinic account is cancelled: only Owners can sign in, read-only, and other staff are signed out now. Running campaigns end and queued messages are skipped.",
       "done": "Clinic updated"
-    }
+    },
+    "factor": "Two-step sign-in",
+    "factor_states": {
+      "on": "On",
+      "required": "Required",
+      "off": "Off"
+    },
+    "reset_factor": "Reset second factor",
+    "reset_factor_title": "Reset {{name}}'s second factor",
+    "reset_factor_explain": "Clears the authenticator and recovery codes of {{email}} after you have checked who is asking (see the support runbook). They are told by e-mail and set up a new one at their next sign-in. Both audit logs record this with your reason.",
+    "reset_factor_done": "The second factor was reset."
   },
   "reason": {
     "label": "Reason",

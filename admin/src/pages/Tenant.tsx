@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Lock, PauseCircle, PlayCircle } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Lock, PauseCircle, PlayCircle, ShieldOff } from 'lucide-react';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Tabs, useToast, type TabItem,
@@ -60,6 +60,9 @@ export default function Tenant() {
   const [tenant, setTenant] = useState<TenantDetail | null>(null);
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [trialDialog, setTrialDialog] = useState<'extend' | 'activate' | null>(null);
+  // 028 (FR-035): clearing a clinic user's second factor (a reason, then the step-up code the API asks for).
+  const [factorReset, setFactorReset] = useState<StaffMember | null>(null);
+  const [staffVersion, setStaffVersion] = useState(0);
   // Bumped after a status change so the history reloads (the tab data is otherwise fetched once).
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +96,7 @@ export default function Tenant() {
   }, [id, t]);
 
   const history = useTabData<StatusChange[]>(tab === 'profile', useCallback(() => tenantsApi.statusHistory(id), [id, version]));
-  const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id]));
+  const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id, staffVersion]));
   const branches = useTabData<BranchRow[]>(tab === 'branches', useCallback(() => tenantsApi.branches(id), [id]));
   const usage = useTabData<UsageRow[]>(tab === 'usage', useCallback(() => tenantsApi.usage(id), [id]));
   const audit = useTabData<AuditEntry[]>(tab === 'audit', useCallback(async () => (await tenantsApi.audit(id)).items, [id]));
@@ -272,6 +275,8 @@ export default function Tenant() {
                     <TableHeaderCell>{t('tenant.roles_column')}</TableHeaderCell>
                     <TableHeaderCell>{t('admins.status')}</TableHeaderCell>
                     <TableHeaderCell>{t('admins.last_sign_in')}</TableHeaderCell>
+                    <TableHeaderCell>{t('tenant.factor')}</TableHeaderCell>
+                    {can('staff:factor_reset') && <TableHeaderCell align="end">{t('admins.actions')}</TableHeaderCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -294,6 +299,19 @@ export default function Tenant() {
                         </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-text-secondary">{when(member.last_login_at)}</TableCell>
+                      <TableCell>
+                        <Badge variant={member.factor === 'on' ? 'success' : member.factor === 'required' ? 'warning' : 'secondary'}>{t(`tenant.factor_states.${member.factor ?? 'off'}`)}</Badge>
+                      </TableCell>
+                      {can('staff:factor_reset') && (
+                        <TableCell align="end">
+                          {member.factor === 'on' && (
+                            <Button variant="ghost" size="sm" onClick={() => setFactorReset(member)} aria-label={`${t('tenant.reset_factor')}: ${member.name}`}>
+                              <ShieldOff className="h-4 w-4" aria-hidden="true" />
+                              {t('tenant.reset_factor')}
+                            </Button>
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -429,6 +447,21 @@ export default function Tenant() {
           </Table>
         </TableCard>
       </TabPanel>
+
+      <ReasonDialog
+        open={factorReset !== null}
+        title={factorReset ? t('tenant.reset_factor_title', { name: factorReset.name }) : ''}
+        explain={factorReset ? t('tenant.reset_factor_explain', { email: factorReset.email }) : ''}
+        confirmLabel={t('tenant.reset_factor')}
+        danger
+        onClose={() => setFactorReset(null)}
+        onConfirm={async (reason) => {
+          if (!factorReset) return;
+          await tenantsApi.resetStaffFactor(id, factorReset.id, reason);
+          setStaffVersion((v) => v + 1);
+          toast.show({ variant: 'success', message: t('tenant.reset_factor_done') });
+        }}
+      />
     </>
   );
 }

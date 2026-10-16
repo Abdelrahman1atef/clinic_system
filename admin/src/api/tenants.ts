@@ -88,6 +88,8 @@ export interface StaffMember {
   status: string;
   last_login_at: string | null;
   locked: boolean;
+  /** 028 (rule 22): `on` once enrolled, `required` while one is still owed, else `off`. */
+  factor?: 'on' | 'required' | 'off';
 }
 
 export interface BranchRow {
@@ -137,6 +139,11 @@ export const detail = async (id: string): Promise<TenantDetail> => (await api.ge
 
 export const staff = async (id: string): Promise<{ by_role: Record<string, number>; items: StaffMember[] }> =>
   (await api.get<{ by_role: Record<string, number>; items: StaffMember[] }>(`/tenants/${id}/staff`)).data;
+
+/** 028 (FR-035): clears a clinic user's second factor — support or an owner, a reason and a fresh code. */
+export const resetStaffFactor = async (tenantId: string, userId: string, reason: string): Promise<void> => {
+  await api.post(`/tenants/${tenantId}/users/${userId}/factor-reset`, { reason });
+};
 
 export const branches = async (id: string): Promise<BranchRow[]> => (await api.get<{ items: BranchRow[] }>(`/tenants/${id}/branches`)).data.items;
 

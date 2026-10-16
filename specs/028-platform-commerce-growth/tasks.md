@@ -409,7 +409,7 @@ code.
   locales; tests (`client/src/test/pages/Login.mfa.test.tsx`, `FactorSetup.test.tsx`).
 - [X] T070 [P] [US7] *My account → Security* card (`client/src/components/mfa/SecurityCard.tsx`), Users list factor
   column + *Reset second factor* (Users Write), `AdminOrg` toggle *Require two-step sign-in for everyone*; locales; tests.
-- [ ] T071 [P] [US7] Console clinic *Staff* tab: factor column and *Reset second factor* (reason + step-up); locales;
+- [X] T071 [P] [US7] Console clinic *Staff* tab: factor column and *Reset second factor* (reason + step-up); locales;
   admin test.
 
 ---
