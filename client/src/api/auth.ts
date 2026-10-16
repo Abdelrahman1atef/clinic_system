@@ -4,6 +4,14 @@ import api, { applySession, clearSession } from './client';
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 export type TenantBanner = 'past_due' | 'suspended' | 'cancelled';
 
+/** 028: the plan a clinic is on, as the session carries it. */
+export interface PlanBrief {
+  id: string;
+  code: string;
+  name: string;
+  name_ar: string;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -30,13 +38,19 @@ export interface AuthUser {
    * US10 (FR-070): `voice_dictation_enabled` gates the perio dictation control; `undefined` on an older session
    * reads as `false`.
    */
-  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
+  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 028: the clinic's plan and the end of its trial. */ plan?: PlanBrief | null; trial_ends_at?: string | null; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
   /** 021 US18 (MVP v1.16 §6 rule 13): where the user's photo is read, or `null` without one. */
   avatar_url?: string | null;
   employee_number?: string | null;
   default_room_id?: string | null;
   /** 021 US16 (FR-104): the default room by name, for the dashboard's *My card* (absent on older sessions). */
   default_room?: { id: string; name: string } | null;
+  /** 028 (§6 rule 23): the modules this clinic's plan entitles it to; absent on an older session = everything. */
+  modules?: string[];
+  /** 028: record modules the plan does not include — existing records stay readable, changes are refused. */
+  read_only_modules?: string[];
+  /** 028: entitled modules plus sub-features (e.g. `dental.perio.3d`). */
+  features?: string[];
 }
 
 /** 026 (D19, FR-056): phone / WhatsApp / e-mail — any may be absent; `null` when nothing is configured. */
@@ -122,5 +136,11 @@ export const quickLogin = async (userId: string): Promise<LoginResult> =>
   openSession((await api.post<SessionPayload>('/dev/quick-login', { user_id: userId })).data);
 
 /** 027: the organisation's status and this user's banner (the banner polls it and re-reads it after a refused change). */
-export const tenantStatus = async (): Promise<{ organization: { id: string; status: TenantStatus; banner: TenantBanner | null } }> =>
-  (await api.get<{ organization: { id: string; status: TenantStatus; banner: TenantBanner | null } }>('/auth/status')).data;
+export interface TenantStatusResult {
+  organization: { id: string; status: TenantStatus; banner: TenantBanner | null; plan?: PlanBrief | null; trial_ends_at?: string | null };
+  modules?: string[];
+  read_only_modules?: string[];
+  features?: string[];
+}
+
+export const tenantStatus = async (): Promise<TenantStatusResult> => (await api.get<TenantStatusResult>('/auth/status')).data;

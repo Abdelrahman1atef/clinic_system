@@ -1,0 +1,112 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import { Route } from 'react-router-dom';
+import { renderPage } from '../render';
+import { adminUser } from '../mocks/api';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
+import RequirePermission from '../../components/RequirePermission';
+import Sidebar from '../../layout/Sidebar';
+import { PatientPerioSection } from '../../components/perio/PatientPerioSection';
+import * as perioApi from '../../api/perio';
+
+vi.mock('../../api/perio');
+
+/** 028 (§25 P33): a plan that leaves a module out hides tools and locks the records of record modules. */
+const withPlan = (patch: Partial<typeof adminUser> & { modules?: string[]; read_only_modules?: string[]; features?: string[] }, drop: string[] = []) => ({
+  ...adminUser,
+  ...patch,
+  permissions: adminUser.permissions.filter((p) => !drop.includes(p)),
+});
+
+const Probe = () => {
+  const e = useEntitlements();
+  return (
+    <ul>
+      <li>segmentation:{String(e.hasModule('core.segmentation'))}</li>
+      <li>perio-readonly:{String(e.isReadOnly('dental.perio'))}</li>
+      <li>3d:{String(e.hasFeature('dental.perio.3d'))}</li>
+    </ul>
+  );
+};
+
+describe('useEntitlements', () => {
+  it('reads everything as on for a session without the lists', () => {
+    renderPage(<Probe />);
+    expect(screen.getByText('segmentation:true')).toBeInTheDocument();
+    expect(screen.getByText('perio-readonly:false')).toBeInTheDocument();
+    expect(screen.getByText('3d:true')).toBeInTheDocument();
+  });
+
+  it('follows the session lists', () => {
+    renderPage(<Probe />, { user: withPlan({ modules: ['core.patients'], read_only_modules: ['dental.perio'], features: ['core.patients'] }) });
+    expect(screen.getByText('segmentation:false')).toBeInTheDocument();
+    expect(screen.getByText('perio-readonly:true')).toBeInTheDocument();
+    expect(screen.getByText('3d:false')).toBeInTheDocument();
+  });
+});
+
+describe('NotInPlanNotice', () => {
+  it('shows only for a read-only record module', () => {
+    renderPage(<NotInPlanNotice module="dental.perio" />, { user: withPlan({ modules: [], read_only_modules: ['dental.perio'] }) });
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+    expect(screen.getByText(/Periodontal charting is not part of your clinic plan/)).toBeInTheDocument();
+  });
+
+  it('renders nothing when the module is in the plan', () => {
+    renderPage(<NotInPlanNotice module="dental.perio" />);
+    expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
+  });
+});
+
+describe('navigation and route guard for a tool module that is off', () => {
+  const drop = ['segmentation:read', 'segmentation:write'];
+  const sidebar = <Sidebar collapsed={false} wide drawerOpen={false} onDrawerClose={() => undefined} />;
+
+  it('shows the Segments and Campaigns entries when the grant is held', () => {
+    adminUser.permissions.push('segmentation:read');
+    renderPage(sidebar, { user: adminUser });
+    expect(screen.getByRole('link', { name: /Segments/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Campaigns/ })).toBeInTheDocument();
+    adminUser.permissions.splice(adminUser.permissions.indexOf('segmentation:read'), 1);
+  });
+
+  it('hides them when the plan removed the grant', () => {
+    renderPage(sidebar, { user: withPlan({ modules: ['core.patients'] }, drop) });
+    expect(screen.queryByRole('link', { name: /Segments/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Campaigns/ })).not.toBeInTheDocument();
+  });
+
+  it('redirects a guarded route to the dashboard', async () => {
+    renderPage(
+      <RequirePermission permission="segmentation:read">
+        <p>Segments page</p>
+      </RequirePermission>,
+      { route: '/marketing/segments', path: '/marketing/segments', user: withPlan({ modules: ['core.patients'] }, drop), extraRoutes: <Route path="/dashboard" element={<p>Dashboard page</p>} /> }
+    );
+    expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
+    expect(screen.queryByText('Segments page')).not.toBeInTheDocument();
+  });
+});
+
+describe('the perio section of a clinic without the module', () => {
+  beforeEach(() => {
+    vi.mocked(perioApi.list).mockResolvedValue([]);
+  });
+
+  it('explains the plan and offers no New exam', async () => {
+    renderPage(<PatientPerioSection patientId="p1" />, {
+      user: withPlan({ modules: ['core.patients'], read_only_modules: ['dental.perio'] }, ['perio_chart:write', 'perio_chart:reopen']),
+    });
+    await waitFor(() => expect(perioApi.list).toHaveBeenCalled());
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New exam/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps New exam in a clinic that has the module', async () => {
+    renderPage(<PatientPerioSection patientId="p1" />);
+    await waitFor(() => expect(perioApi.list).toHaveBeenCalled());
+    expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New exam/ })).toBeInTheDocument();
+  });
+});

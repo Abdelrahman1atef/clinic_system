@@ -79,6 +79,8 @@ eraseLegacySessionKeys();
 
 /** 027: dispatched on window when the API refuses a change because the clinic is read-only (`TenantStatusBanner` listens). */
 export const TENANT_READ_ONLY_EVENT = 'tenant:read-only';
+/** 028: the API refused a call because the clinic's plan does not include the module / feature (shows a toast). */
+export const ENTITLEMENT_REFUSED_EVENT = 'entitlement:refused';
 
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
@@ -342,6 +344,10 @@ api.interceptors.response.use(
       // re-reads the status). Background saves (preferences, read-marks, crash reports) do not get a toast of their own.
       if (status === 403 && (detailsRecord?.code === 'organization_read_only' || detailsRecord?.code === 'organization_cancelled')) {
         window.dispatchEvent(new CustomEvent(TENANT_READ_ONLY_EVENT, { detail: { background: isBackgroundCall(config?.url, config?.method) } }));
+      }
+      // 028 (§25 P33): not in the plan — the server's message is already in the reader's language; a toast shows it.
+      if (status === 403 && (detailsRecord?.code === 'module_not_entitled' || detailsRecord?.code === 'feature_not_entitled')) {
+        window.dispatchEvent(new CustomEvent(ENTITLEMENT_REFUSED_EVENT, { detail: { message, background: isBackgroundCall(config?.url, config?.method) } }));
       }
       return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }

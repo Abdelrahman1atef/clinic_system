@@ -4415,5 +4415,86 @@
     "suspended": "This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.",
     "cancelled": "This clinic account has been cancelled. You can still view and export your data.",
     "read_only_toast": "This clinic is read-only right now — the change was not saved."
+  },
+  "plan": {
+    "notInPlan": {
+      "title": "Included in a higher plan",
+      "body": "{{module}} is not part of your clinic plan. You can still open existing records, but changes are turned off.",
+      "refused": "This feature is not included in your clinic plan."
+    }
+  },
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "Patients"
+      },
+      "scheduling": {
+        "name": "Scheduling"
+      },
+      "encounters": {
+        "name": "Visits"
+      },
+      "admin": {
+        "name": "Administration"
+      },
+      "intake": {
+        "name": "Visit intake"
+      },
+      "followups": {
+        "name": "Follow-ups"
+      },
+      "documents": {
+        "name": "Documents"
+      },
+      "plans": {
+        "name": "Treatment plans"
+      },
+      "billing": {
+        "name": "Billing",
+        "insurance": {
+          "name": "Insurance billing"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "Messages"
+        },
+        "automations": {
+          "basic": {
+            "name": "Basic automations"
+          },
+          "all": {
+            "name": "All automations"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "Segments and campaigns"
+      },
+      "reports": {
+        "name": "Reports"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "Dental chart"
+      },
+      "perio": {
+        "name": "Periodontal charting",
+        "research": {
+          "name": "Periodontal research tools"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "Clinical data exchange"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "Multiple branches"
+      }
+    }
   }
 }

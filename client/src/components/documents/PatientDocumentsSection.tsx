@@ -31,6 +31,7 @@ import {
   TableRow,
   Toggle,
 } from '../ui';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 const PAGE_SIZE = 20;
 
@@ -110,6 +111,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
         )
       }
     >
+      <NotInPlanNotice module="core.documents" className="mb-ds-3" />
       {error && <Alert variant="error">{error}</Alert>}
       {!canRead && canUpload && <Alert variant="info">{t('documents.upload_only_note')}</Alert>}
 
