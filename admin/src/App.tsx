@@ -17,6 +17,7 @@ import TenantCreate from './pages/TenantCreate';
 import StaffSearch from './pages/StaffSearch';
 import Health from './pages/Health';
 import Plans from './pages/Plans';
+import FeatureFlags from './pages/FeatureFlags';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -67,6 +68,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="plans:read">
               <Plans />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feature-flags"
+          element={
+            <RequireAuth permission="plans:read">
+              <FeatureFlags />
             </RequireAuth>
           }
         />

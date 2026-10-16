@@ -342,7 +342,7 @@ A until Friday → only A.
 - [X] T057 [US5] Sub-features: `communication.triggers.ts` checks `hasFeature(org, 'core.communication.automations.basic'
   | '.all')` per trigger; communication settings routes use `requireFeature` for the automation toggles; client hides
   the 3-D perio view (`Perio3DView` entry points) and automation toggles without the feature; tests.
-- [ ] T058 [P] [US5] Console `admin/src/pages/FeatureFlags.tsx` + override dialog on the *Features* tab; locales; tests.
+- [X] T058 [P] [US5] Console `admin/src/pages/FeatureFlags.tsx` + override dialog on the *Features* tab; locales; tests.
 
 ---
 

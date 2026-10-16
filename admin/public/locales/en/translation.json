@@ -61,6 +61,7 @@
     "staff": "Staff search",
     "health": "Health",
     "plans": "Plans",
+    "feature_flags": "Feature switches",
     "groups": {
       "operate": "Operate",
       "commerce": "Commerce",
@@ -493,6 +494,18 @@
       "read_only": "Read-only",
       "off": "Off"
     },
+    "override": {
+      "action": "Override",
+      "remove": "Remove override",
+      "title": "Override: {{feature}}",
+      "explain": "Switch this feature on or off for this clinic only. It applies until the end date and beats the global switch; then the normal rules apply again. The reason is kept in the audit log.",
+      "state": "For this clinic",
+      "on": "On",
+      "off": "Off",
+      "saved": "Override saved",
+      "remove_title": "Remove the override: {{feature}}",
+      "remove_explain": "The normal rules (plan, global switch) apply again at once."
+    },
     "source": {
       "essential": "Always on",
       "plan_in": "In plan",
@@ -586,6 +599,29 @@
     "branches": "Branches",
     "messages_per_month": "Messages per month",
     "storage_bytes": "Storage (bytes)"
+  },
+  "featureFlags": {
+    "title": "Feature switches",
+    "subtitle": "Turn a feature on or off for every clinic, or schedule its start. A clinic can have its own switch on its Features tab.",
+    "table_title": "All switches",
+    "key": "Feature",
+    "description": "What it controls",
+    "state": "For everyone",
+    "overrides": "Clinic overrides",
+    "empty": "No switches yet.",
+    "states": {
+      "on": "On",
+      "off": "Off",
+      "scheduled": "Scheduled"
+    },
+    "starts": "Starts {{date}}",
+    "change": "Change",
+    "change_title": "Change: {{feature}}",
+    "change_explain": "The change reaches every clinic within a minute. A clinic with its own override keeps it until it ends. The reason is kept in the audit log.",
+    "enabled_for_everyone": "Switched on for everyone",
+    "starts_at": "Starts at",
+    "starts_at_hint": "Optional. A future time keeps the feature off until then.",
+    "saved": "Switch saved"
   },
   "planLimits": {
     "plan": "Plan",
