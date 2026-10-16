@@ -554,6 +554,7 @@
     "billing_settings": "إعدادات الفوترة",
     "messages": "الرسائل",
     "communication": "التواصل",
+    "plan_usage": "الخطة والاستخدام",
     "marketing": "التسويق",
     "segments": "الشرائح",
     "campaigns": "الحملات",
@@ -670,7 +671,8 @@
       "channel_unavailable": "هذه القناة غير مُعدّة على الخادم",
       "channel_not_connected": "لم تربط هذه العيادة هذه القناة",
       "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
-      "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة"
+      "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة",
+      "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة"
     },
     "placeholders": {
       "patient_name": "اسم المريض",
@@ -4019,6 +4021,51 @@
     "subtitle_few": "{{count}} زيارات",
     "subtitle_many": "{{count}} زيارة",
     "subtitle_other": "{{count}} زيارة"
+  },
+  "planUsage": {
+    "title": "الخطة والاستخدام",
+    "subtitle": "ما تشمله خطة عيادتك وكم تستخدم منها.",
+    "plan": "الخطة",
+    "trial_zero": "تنتهي تجربتك اليوم.",
+    "trial_one": "تنتهي تجربتك خلال يوم واحد.",
+    "trial_two": "تنتهي تجربتك خلال يومين.",
+    "trial_few": "تنتهي تجربتك خلال {{count}} أيام.",
+    "trial_many": "تنتهي تجربتك خلال {{count}} يومًا.",
+    "trial_other": "تنتهي تجربتك خلال {{count}} يوم.",
+    "limits": "الحدود",
+    "unlimited": "غير محدود",
+    "used_of": "{{used}} من {{allowed}}",
+    "used_unlimited": "{{used}} مستخدم، بلا حد",
+    "state_near": "قريب من الحد",
+    "state_reached": "بلغت الحد",
+    "overrides": "حدود مرفوعة",
+    "override_line": "{{limit}}: {{value}} حتى {{date}}",
+    "modules": "الوحدات",
+    "modules_included": "مشمولة",
+    "modules_read_only": "للقراءة فقط: السجلات الموجودة تبقى ظاهرة والتعديل متوقف",
+    "modules_excluded": "غير مشمولة",
+    "change_plan": "تغيير خطتك",
+    "contact": "لتغيير خطتك، تواصل مع الدعم: {{contact}}.",
+    "contact_none": "اطلب من مدير حسابك تغيير الخطة.",
+    "limit_names": {
+      "users": "المستخدمون النشطون",
+      "providers": "مقدّمو الخدمة",
+      "branches": "الفروع النشطة",
+      "messages_per_month": "الرسائل هذا الشهر",
+      "storage_bytes": "الملفات والصور المخزّنة"
+    },
+    "toast": {
+      "names": {
+        "users": "المستخدمين النشطين",
+        "providers": "مقدّمي الخدمة",
+        "branches": "الفروع النشطة",
+        "messages_per_month": "الرسائل هذا الشهر",
+        "storage_bytes": "الملفات والصور المخزّنة"
+      },
+      "limit": "تسمح خطتك بـ {{allowed}} في {{limit}} ولديك {{used}}.",
+      "owner": "لتغيير خطتك، تواصل مع الدعم: {{contact}}.",
+      "other": "اطلب من مالك العيادة تغيير الخطة."
+    }
   },
   "communication": {
     "title": "التواصل",

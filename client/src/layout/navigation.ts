@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, Download, Filter, History, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, Download, Filter, Gauge, History, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -79,6 +79,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['services:write'] },
       // 023 US4 (contracts/ui.md *Navigation*): message templates and automatic messages — Message Templates Write (Owner, Admin).
       { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'] },
+      // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
+      { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
       { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },

@@ -81,6 +81,8 @@ eraseLegacySessionKeys();
 export const TENANT_READ_ONLY_EVENT = 'tenant:read-only';
 /** 028: the API refused a call because the clinic's plan does not include the module / feature (shows a toast). */
 export const ENTITLEMENT_REFUSED_EVENT = 'entitlement:refused';
+/** 028 (§25 P36): the API refused a creating call because the plan's limit is reached (the toast names the limit and who to ask). */
+export const PLAN_LIMIT_REACHED_EVENT = 'plan-limit:reached';
 
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
@@ -348,6 +350,10 @@ api.interceptors.response.use(
       // 028 (§25 P33): not in the plan — the server's message is already in the reader's language; a toast shows it.
       if (status === 403 && (detailsRecord?.code === 'module_not_entitled' || detailsRecord?.code === 'feature_not_entitled')) {
         window.dispatchEvent(new CustomEvent(ENTITLEMENT_REFUSED_EVENT, { detail: { message, background: isBackgroundCall(config?.url, config?.method) } }));
+      }
+      // 028 (§25 P36): the plan's limit is reached — the toast says which limit, how many are allowed and used, and who to ask.
+      if (status === 403 && detailsRecord?.code === 'plan_limit_reached') {
+        window.dispatchEvent(new CustomEvent(PLAN_LIMIT_REACHED_EVENT, { detail: { message, ...detailsRecord, background: isBackgroundCall(config?.url, config?.method) } }));
       }
       return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }

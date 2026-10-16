@@ -550,6 +550,7 @@
     "billing_settings": "Billing settings",
     "messages": "Messages",
     "communication": "Communication",
+    "plan_usage": "Plan and usage",
     "marketing": "Marketing",
     "segments": "Segments",
     "campaigns": "Campaigns",
@@ -662,7 +663,8 @@
       "channel_unavailable": "This channel is not set up on the server",
       "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
-      "campaign_cancelled": "The campaign was cancelled before this message was sent"
+      "campaign_cancelled": "The campaign was cancelled before this message was sent",
+      "plan_limit": "The monthly message allowance of the plan is used up"
     },
     "placeholders": {
       "patient_name": "Patient name",
@@ -3935,6 +3937,47 @@
     "open_named": "Open the draft of visit {{visit}}",
     "subtitle_one": "{{count}} visit",
     "subtitle_other": "{{count}} visits"
+  },
+  "planUsage": {
+    "title": "Plan and usage",
+    "subtitle": "What your clinic's plan includes and how much of it you use.",
+    "plan": "Plan",
+    "trial_one": "Your trial ends in {{count}} day.",
+    "trial_other": "Your trial ends in {{count}} days.",
+    "limits": "Limits",
+    "unlimited": "Unlimited",
+    "used_of": "{{used}} of {{allowed}}",
+    "used_unlimited": "{{used}} used, no limit",
+    "state_near": "Near the limit",
+    "state_reached": "Limit reached",
+    "overrides": "Raised limits",
+    "override_line": "{{limit}}: {{value}} until {{date}}",
+    "modules": "Modules",
+    "modules_included": "Included",
+    "modules_read_only": "Read only: existing records stay visible, changes are off",
+    "modules_excluded": "Not included",
+    "change_plan": "Change your plan",
+    "contact": "To change your plan, contact support: {{contact}}.",
+    "contact_none": "Ask your account manager to change your plan.",
+    "limit_names": {
+      "users": "Active users",
+      "providers": "Providers",
+      "branches": "Active branches",
+      "messages_per_month": "Messages this month",
+      "storage_bytes": "Stored files and images"
+    },
+    "toast": {
+      "names": {
+        "users": "active users",
+        "providers": "providers",
+        "branches": "active branches",
+        "messages_per_month": "messages this month",
+        "storage_bytes": "stored files and images"
+      },
+      "limit": "Your plan allows {{allowed}} for {{limit}} and you have {{used}}.",
+      "owner": "To change your plan, contact support: {{contact}}.",
+      "other": "Ask your clinic Owner to change the plan."
+    }
   },
   "communication": {
     "title": "Communication",
