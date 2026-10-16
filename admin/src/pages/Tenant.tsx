@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, Lock, PauseCircle, PlayCircle } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Lock, PauseCircle, PlayCircle } from 'lucide-react';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Tabs, useToast, type TabItem,
@@ -17,6 +17,7 @@ import ReasonDialog from '../components/ReasonDialog';
 import TenantChannels from '../components/TenantChannels';
 import FeaturesTab from '../components/tenant/FeaturesTab';
 import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
+import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
 
 type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'features' | 'usage' | 'channels' | 'audit';
 
@@ -58,6 +59,7 @@ export default function Tenant() {
   const [params, setParams] = useSearchParams();
   const [tenant, setTenant] = useState<TenantDetail | null>(null);
   const [action, setAction] = useState<LifecycleAction | null>(null);
+  const [trialDialog, setTrialDialog] = useState<'extend' | 'activate' | null>(null);
   // Bumped after a status change so the history reloads (the tab data is otherwise fetched once).
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +122,9 @@ export default function Tenant() {
     ...(tenant.status === 'cancelled' && can('tenants:cancel') ? (['reactivate'] as const) : []),
     ...(tenant.status !== 'cancelled' && can('tenants:cancel') ? (['cancel'] as const) : []),
   ];
+  // 028 (P42-P43): extend / activate apply to a trial in any of its states, but never lift an operator's suspension.
+  const inTrial = tenant.status === 'trialing' || tenant.status === 'past_due' || (tenant.status === 'suspended' && tenant.status_cause === 'trial_ended');
+  const trialEnd = tenant.trial_ends_at && tenant.status === 'trialing' ? new Date(tenant.trial_ends_at).toLocaleDateString(i18n.language) : null;
   const setHistoryReload = () => setVersion((v) => v + 1);
   const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
 
@@ -131,10 +136,22 @@ export default function Tenant() {
       </Link>
       <PageHeader
         title={name}
-        subtitle={tenant.plan ? `${tenant.slug} · ${i18n.language === 'ar' ? tenant.plan.name_ar : tenant.plan.name}` : tenant.slug}
+        subtitle={[tenant.slug, tenant.plan ? (i18n.language === 'ar' ? tenant.plan.name_ar : tenant.plan.name) : null, trialEnd ? t('trial.ends_on', { date: trialEnd }) : null].filter(Boolean).join(' · ')}
         actions={
           <>
             <StatusBadge status={tenant.status} />
+            {inTrial && can('tenants:trial') && (
+              <Button variant="secondary" size="sm" onClick={() => setTrialDialog('extend')}>
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                {t('trial.extend')}
+              </Button>
+            )}
+            {inTrial && can('tenants:activate') && (
+              <Button variant="secondary" size="sm" onClick={() => setTrialDialog('activate')}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t('trial.activate')}
+              </Button>
+            )}
             {offered.map((item) => (
               <Button key={item} variant={item === 'cancel' ? 'danger' : 'secondary'} size="sm" onClick={() => setAction(item)}>
                 {item === 'suspend' ? <PauseCircle className="h-4 w-4" aria-hidden="true" /> : item === 'reactivate' ? <PlayCircle className="h-4 w-4" aria-hidden="true" /> : <Ban className="h-4 w-4" aria-hidden="true" />}
@@ -143,6 +160,24 @@ export default function Tenant() {
             ))}
           </>
         }
+      />
+      <ExtendTrialDialog
+        tenant={tenant}
+        open={trialDialog === 'extend'}
+        onClose={() => setTrialDialog(null)}
+        onDone={(updated) => {
+          setTenant(updated);
+          setHistoryReload();
+        }}
+      />
+      <ActivateDialog
+        tenant={tenant}
+        open={trialDialog === 'activate'}
+        onClose={() => setTrialDialog(null)}
+        onDone={(updated) => {
+          setTenant(updated);
+          setHistoryReload();
+        }}
       />
       <ReasonDialog
         open={action !== null}

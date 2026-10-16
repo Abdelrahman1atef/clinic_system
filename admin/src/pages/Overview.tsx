@@ -50,6 +50,9 @@ export default function Overview() {
         ))}
         <StatCard label={t('overview.created_7d')} value={number.format(data.created_7d)} icon={<UserPlus />} iconVariant="green" />
         <StatCard label={t('overview.created_30d')} value={number.format(data.created_30d)} icon={<UserPlus />} iconVariant="green" />
+        <Link to="/tenants?status=trialing" className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <StatCard label={t('overview.trials_ending')} value={number.format(data.trials_ending ?? 0)} icon={<CalendarClock />} iconVariant={(data.trials_ending ?? 0) > 0 ? 'amber' : 'neutral'} />
+        </Link>
       </StatsGrid>
 
       {data.limits && (

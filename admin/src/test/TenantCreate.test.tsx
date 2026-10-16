@@ -4,16 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { renderPage } from './render';
 import { switchLanguage } from './setup';
 import TenantCreate, { slugify } from '../pages/TenantCreate';
+import * as plansApi from '../api/plans';
 import * as tenantsApi from '../api/tenants';
 import { ApiError } from '../api/client';
 
 vi.mock('../api/tenants');
+vi.mock('../api/plans', async (orig) => ({ ...(await orig<typeof import('../api/plans')>()), list: vi.fn() }));
 
 /** 027 T089 (SC-007): one form, a slug that follows the English name, errors on the field, success opens the clinic. */
 describe('<TenantCreate>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.clearAllMocks();
+    vi.mocked(plansApi.list).mockResolvedValue([]);
   });
 
   it('slugifies the English name', () => {
@@ -47,6 +50,29 @@ describe('<TenantCreate>', () => {
       branch: { name: 'Main', code: 'MAIN', country: 'SA' },
       owner: { first_name: 'Huda', last_name: 'Saleh', email: 'huda@alnoor.test' },
     });
+  });
+
+  it('starts the clinic as a trial on a chosen plan when asked', async () => {
+    vi.mocked(plansApi.list).mockResolvedValue([{ id: 'p-pro', code: 'pro', name: 'Pro', name_ar: 'Pro' } as never]);
+    vi.mocked(tenantsApi.create).mockResolvedValue({ tenant: { id: 'org-9' } as never, owner: { id: 'u', email: 'a@b.test' } });
+    renderPage(<TenantCreate />);
+    await userEvent.type(screen.getByLabelText(/Name \(English\)/), 'Al Noor');
+    await userEvent.click(screen.getByLabelText(/Start as a trial/));
+    await userEvent.selectOptions(await screen.findByLabelText(/^Plan$/), 'p-pro');
+    await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
+    await waitFor(() => expect(tenantsApi.create).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(tenantsApi.create).mock.calls[0][0]).toMatchObject({ trial: true, plan_id: 'p-pro' });
+  });
+
+  it('does not send trial or plan unless chosen', async () => {
+    vi.mocked(tenantsApi.create).mockResolvedValue({ tenant: { id: 'org-9' } as never, owner: { id: 'u', email: 'a@b.test' } });
+    renderPage(<TenantCreate />);
+    await userEvent.type(screen.getByLabelText(/Name \(English\)/), 'Al Noor');
+    await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
+    await waitFor(() => expect(tenantsApi.create).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(tenantsApi.create).mock.calls[0][0];
+    expect(sent).not.toHaveProperty('trial');
+    expect(sent).not.toHaveProperty('plan_id');
   });
 
   it('shows the server\'s refusal on the form and sends nothing further', async () => {

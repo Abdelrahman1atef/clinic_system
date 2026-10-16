@@ -351,21 +351,21 @@ A until Friday → only A.
 **Goal**: FR-026–FR-030, §25 P41–P43, C2. **Independent test**: create a trial clinic, banner shows days left,
 extend, activate.
 
-- [ ] T059 [P] [US6] Tests `server/tests/trials/trials.test.ts`: state-machine table (trialing → past_due →
+- [X] T059 [P] [US6] Tests `server/tests/trials/trials.test.ts`: state-machine table (trialing → past_due →
   suspended with cause `trial_ended`; extend from each; activate from each; operator suspension not lifted by extend /
   activate — 409); daily run at fixed `--at` times (notices 3 days / last day / grace end with the reminder-stop date;
   transitions; idempotent rerun); banner `trial_days_left`; no automatic cancel.
-- [ ] T060 [US6] `server/src/shared/tenant-status.ts` (`bannerOf` trial fields) and `platform-tenant.service`:
+- [X] T060 [US6] `server/src/shared/tenant-status.ts` (`bannerOf` trial fields) and `platform-tenant.service`:
   `changeStatus` records `cause`; `provisionTenant` accepts `trial`, `plan_id` (default `clinic` when trial),
   sets `trial_ends_at = now + TRIAL_DAYS`; `extendTrial` (`tenants:trial`, `{ days 1–90 | ends_at, reason }`) and
   `activate` (`tenants:activate`, step-up, `{ plan_id, reason }`) routes with route-fixture rows.
-- [ ] T061 [US6] `server/src/modules/trial/` `trial.service.runDaily(now)` + BullMQ repeatable `platform:trials`
+- [X] T061 [US6] `server/src/modules/trial/` `trial.service.runDaily(now)` + BullMQ repeatable `platform:trials`
   (daily 01:20, `usage.queue.ts` pattern) + `server/src/cli/trials-tick.ts` / `server/scripts/trials-tick.ts --at <ISO>`;
   notifications + e-mails to Owners; transitions through `changeStatus` (cache busts, history, platform audit actor
   *system*); also sweeps expired pending support sessions (US9) and lead anonymisation (US12) when those exist.
-- [ ] T062 [P] [US6] Console: create-clinic form *Trial* toggle; clinic header *Extend trial* (reason dialog) and
+- [X] T062 [P] [US6] Console: create-clinic form *Trial* toggle; clinic header *Extend trial* (reason dialog) and
   *Activate* (plan + reason + step-up); overview tile "trials ending this week"; locales; admin tests.
-- [ ] T063 [P] [US6] Client `client/src/layout/TenantStatusBanner.tsx`: "Trial — N days left" for Owners, "Trial ended —
+- [X] T063 [P] [US6] Client `client/src/layout/TenantStatusBanner.tsx`: "Trial — N days left" for Owners, "Trial ended —
   contact us" during the grace; locales; test.
 
 ---

@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
-import { Alert, Button, Card, Input, PageHeader, Select, useToast } from '@clinic/ui';
+import { Alert, Button, Card, Input, PageHeader, Select, Toggle, useToast } from '@clinic/ui';
+import * as plansApi from '../api/plans';
+import type { Plan } from '../api/plans';
 import * as tenantsApi from '../api/tenants';
 import type { CreateTenantInput, TenantType } from '../api/tenants';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -29,12 +31,22 @@ export const slugify = (name: string): string =>
  * authenticator code is asked for over the form when the API needs one; success opens the new clinic's page.
  */
 export default function TenantCreate() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const [slugEdited, setSlugEdited] = useState(false);
+  // 028: start as a trial, and optionally on an explicit plan (empty = the server's default: Clinic for a trial).
+  const [trial, setTrial] = useState(false);
+  const [planId, setPlanId] = useState('');
+  const [plans, setPlans] = useState<Plan[]>([]);
+  useEffect(() => {
+    plansApi
+      .list('active')
+      .then(setPlans)
+      .catch(() => setPlans([]));
+  }, []);
   const [v, setV] = useState({
     name: '', name_ar: '', slug: '', type: 'dental_clinic', country: 'SA', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar',
     branch_name: 'Main', branch_code: 'MAIN', first_name: '', last_name: '', email: '',
@@ -56,6 +68,8 @@ export default function TenantCreate() {
       organization: { name: v.name, name_ar: v.name_ar || null, slug: v.slug, type: v.type as TenantType, country: v.country, currency: v.currency, timezone: v.timezone, locale: v.locale as 'ar' | 'en' },
       branch: { name: v.branch_name, code: v.branch_code, country: v.country },
       owner: { first_name: v.first_name, last_name: v.last_name, email: v.email },
+      ...(trial ? { trial: true } : {}),
+      ...(planId ? { plan_id: planId } : {}),
     };
     try {
       const created = await tenantsApi.create(input);
@@ -104,6 +118,21 @@ export default function TenantCreate() {
               value={v.locale}
               options={[{ value: 'ar', label: t('tenant_create.locales.ar') }, { value: 'en', label: t('tenant_create.locales.en') }]}
               onChange={(e) => set('locale', e.target.value)}
+            />
+          </div>
+        </Card>
+        <Card title={t('tenant_create.plan_card')}>
+          <div className="grid gap-ds-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-ds-1">
+              <Toggle name="trial" label={t('tenant_create.trial')} checked={trial} onChange={setTrial} />
+              <p className="text-sm text-text-secondary">{t('tenant_create.trial_hint')}</p>
+            </div>
+            <Select
+              name="plan_id"
+              label={t('tenant_create.plan')}
+              value={planId}
+              options={[{ value: '', label: t(trial ? 'tenant_create.plan_default_trial' : 'tenant_create.plan_default') }, ...plans.map((p) => ({ value: p.id, label: i18n.language === 'ar' ? p.name_ar : p.name }))]}
+              onChange={(e) => setPlanId(e.target.value)}
             />
           </div>
         </Card>

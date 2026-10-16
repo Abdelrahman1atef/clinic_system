@@ -224,7 +224,8 @@
     "limits": "Limits",
     "limits_near": "Clinics near a limit",
     "limits_over": "Clinics over a limit",
-    "overrides_ending": "Overrides ending in 14 days"
+    "overrides_ending": "Overrides ending in 14 days",
+    "trials_ending": "Trials ending this week"
   },
   "usage": {
     "whatsapp": "WhatsApp",
@@ -385,7 +386,28 @@
     "platform_off_explain": "The channel returns to not connected: nothing is sent until the clinic's own sender is set up.",
     "platform_off_confirm": "Stop using"
   },
+  "trial": {
+    "ends_on": "Trial ends {{date}}",
+    "extend": "Extend trial",
+    "extend_title": "Extend the trial",
+    "extend_explain": "Adds days to the trial. A clinic whose trial ended returns to trialing and patient reminders resume.",
+    "days": "Days to add (1–90)",
+    "days_invalid": "Enter a whole number of days from 1 to 90.",
+    "extended": "Trial extended",
+    "activate": "Activate",
+    "activate_title": "Activate the clinic",
+    "activate_explain": "The clinic becomes active on the chosen plan and the trial ends. Needs a fresh authenticator code.",
+    "plan": "Plan",
+    "plan_required": "Choose a plan.",
+    "activated": "Clinic activated"
+  },
   "tenant_create": {
+    "plan_card": "Plan and trial",
+    "trial": "Start as a trial",
+    "trial_hint": "The clinic is trialing until the trial ends, then past due, then suspended unless activated.",
+    "plan": "Plan",
+    "plan_default": "Default plan",
+    "plan_default_trial": "Clinic (default for a trial)",
     "title": "New clinic",
     "subtitle": "Creates the clinic with its roles, catalogue, templates, services and an Owner.",
     "clinic": "Clinic",

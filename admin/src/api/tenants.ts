@@ -31,6 +31,10 @@ export interface TenantDetail extends TenantRow {
   plan: { id: string; code: string; name: string; name_ar: string; limits: PlanLimits } | null;
   plan_history: PlanChange[];
   status_changed_at: string | null;
+  /** 028: why the status is what it is (an operator, or the trial running out) and the trial's end. */
+  status_cause?: 'operator' | 'trial_ended';
+  trial_ends_at?: string | null;
+  trial_days_left?: number | null;
   owners: Array<{ name: string; email: string }>;
 }
 
@@ -57,6 +61,8 @@ export interface Overview {
   /** 028 (T054): clinics at 80 % or more of a limit (`near`) and at or over one (`over`); overrides ending within 14 days. */
   limits?: { near: number; over: number };
   overrides_ending?: number;
+  /** 028 (T062): clinics whose trial ends within 7 days. */
+  trials_ending?: number;
 }
 
 export interface TenantList {
@@ -206,6 +212,9 @@ export interface CreateTenantInput {
   organization: { name: string; name_ar: string | null; slug: string; type: TenantType; country: string; currency: string; timezone: string; locale: 'ar' | 'en' };
   branch: { name: string; code: string; country: string };
   owner: { first_name: string; last_name: string; email: string };
+  /** 028: start as a trial (ends after TRIAL_DAYS) and/or on an explicit plan. */
+  trial?: boolean;
+  plan_id?: string;
 }
 
 /** Creates a clinic complete; its Owner gets a set-password link by e-mail. A fresh authenticator code is required. */
@@ -213,6 +222,14 @@ export const create = async (input: CreateTenantInput): Promise<{ tenant: Tenant
   const data = (await api.post<{ tenant: { tenant: TenantDetail }; owner: { id: string; email: string } }>('/tenants', input)).data;
   return { tenant: data.tenant.tenant, owner: data.owner };
 };
+
+/** Extends a trial by `days` (1-90) or to a date; also brings an ended trial back to trialing. */
+export const extendTrial = async (id: string, input: { days?: number; ends_at?: string }, reason: string): Promise<TenantDetail> =>
+  (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/extend-trial`, { ...input, reason })).data.tenant;
+
+/** Activates a trial clinic on a plan; a fresh authenticator code is asked for first. */
+export const activate = async (id: string, planId: string, reason: string): Promise<TenantDetail> =>
+  (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/activate`, { plan_id: planId, reason })).data.tenant;
 
 /** Assigns a plan with a reason; a fresh authenticator code is asked for first. */
 export const assignPlan = async (id: string, planId: string, reason: string): Promise<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }> =>
