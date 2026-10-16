@@ -1,4 +1,5 @@
 import api, { applySession, clearSession } from './client';
+import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
@@ -51,6 +52,8 @@ export interface AuthUser {
   read_only_modules?: string[];
   /** 028: entitled modules plus sub-features (e.g. `dental.perio.3d`). */
   features?: string[];
+  /** 028 (§6 rule 22): whether this user has a second factor and whether one is required of them. */
+  mfa?: { enrolled: boolean; required: boolean };
 }
 
 /** 026 (D19, FR-056): phone / WhatsApp / e-mail — any may be absent; `null` when nothing is configured. */
@@ -79,8 +82,26 @@ const openSession = (payload: SessionPayload): LoginResult => {
   return { user: payload.user, support: payload.support };
 };
 
-export const login = async (email: string, password: string): Promise<LoginResult> =>
-  openSession((await api.post<SessionPayload>('/auth/login', { email, password })).data);
+const isChallengePayload = (data: unknown): data is FactorChallenge => typeof data === 'object' && data !== null && 'challenge' in data;
+
+/** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
+export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge> => {
+  const data = (await api.post<SessionPayload | FactorChallenge>('/auth/login', { email, password })).data;
+  return isChallengePayload(data) ? data : openSession(data);
+};
+
+/** `POST /auth/factor/verify`: the second step of a sign-in — an authenticator code or a recovery code. */
+export const verifyFactor = async (challengeToken: string, input: { code: string } | { recovery_code: string }): Promise<LoginResult> =>
+  openSession((await api.post<SessionPayload>('/auth/factor/verify', { challenge_token: challengeToken, ...input })).data);
+
+/**
+ * `POST /auth/factor/confirm` with a challenge: the first code activates the factor and the session opens — the caller
+ * shows the recovery codes first and signs in afterwards (`result` is only handed to the auth context then).
+ */
+export const confirmFactorSetup = async (challengeToken: string, code: string): Promise<{ result: LoginResult; recovery_codes: string[] }> => {
+  const data = (await api.post<SessionPayload & { recovery_codes: string[] }>('/auth/factor/confirm', { challenge_token: challengeToken, code })).data;
+  return { result: openSession(data), recovery_codes: data.recovery_codes };
+};
 
 /** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer. */
 export const refresh = async (): Promise<LoginResult> =>
@@ -99,9 +120,10 @@ export const forgotPassword = async (email: string): Promise<void> => {
 };
 
 /** 015 R4: an active account comes back signed in (the login payload); an inactive one gets `null`. */
-export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> => {
-  const data = (await api.post<SessionPayload | null>('/auth/reset-password', { token, newPassword })).data;
-  return data ? openSession(data) : null;
+export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | FactorChallenge | null> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | null>('/auth/reset-password', { token, newPassword })).data;
+  if (!data) return null;
+  return isChallengePayload(data) ? data : openSession(data);
 };
 
 /** 026 (FR-005a): the signed-in user changes their own password; keeps this session, ends every other one. */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { CalendarClock, IdCard, Inbox, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
+import { CalendarClock, IdCard, Inbox, ShieldCheck, ShieldOff, UserCog, UserPlus } from 'lucide-react';
 import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { UserDetailsDialog } from '../components/users/UserDetailsDialog';
@@ -7,6 +7,7 @@ import { useBranchRooms } from '../components/users/useBranchRooms';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions, roleDisplayName, roleDescription } from '../hooks/usePermissions';
+import * as mfaApi from '../api/mfa';
 import * as usersApi from '../api/users';
 import * as rolesApi from '../api/roles';
 import { isApiError } from '../api/client';
@@ -36,7 +37,7 @@ import {
 } from '../components/ui';
 
 const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
-const COLUMNS = 5;
+const COLUMNS = 6;
 
 /** Checkbox list of the organisation's roles (spec §6 rule 3: at least one). */
 function RolePicker({
@@ -91,6 +92,9 @@ export default function AdminUsers() {
   const [scheduleFor, setScheduleFor] = useState<usersApi.User | null>(null);
   // 021 US18 (FR-116): employee number, default room and photo of one user.
   const [detailsFor, setDetailsFor] = useState<usersApi.User | null>(null);
+  // 028 (FR-035): clearing another member's second factor is confirmed first.
+  const [resetFactorFor, setResetFactorFor] = useState<usersApi.User | null>(null);
+  const [resettingFactor, setResettingFactor] = useState(false);
   // The add form's rooms: the new user joins the administrator's branch.
   const addRooms = useBranchRooms(open ? user?.branch_id : null);
 
@@ -195,6 +199,21 @@ export default function AdminUsers() {
     }
   };
 
+  const handleResetFactor = async () => {
+    if (!resetFactorFor) return;
+    setResettingFactor(true);
+    try {
+      await mfaApi.resetFor(resetFactorFor.id);
+      setResetFactorFor(null);
+      toast.show({ variant: 'success', message: t('mfa.reset_done') });
+      await fetchUsers();
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setResettingFactor(false);
+    }
+  };
+
   const statusLabel = (status: usersApi.User['status']) => t(`users.status_${status}`);
   const statusVariant = (status: usersApi.User['status']) => (status === 'active' ? 'success' : status === 'suspended' ? 'warning' : 'danger');
 
@@ -227,6 +246,7 @@ export default function AdminUsers() {
               <TableHeaderCell>{t('users.email')}</TableHeaderCell>
               <TableHeaderCell>{t('users.roles')}</TableHeaderCell>
               <TableHeaderCell>{t('users.status')}</TableHeaderCell>
+              <TableHeaderCell>{t('mfa.factor_column')}</TableHeaderCell>
               <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
             </TableRow>
           </TableHead>
@@ -276,6 +296,9 @@ export default function AdminUsers() {
                   <TableCell>
                     <Badge variant={statusVariant(u.status)}>{statusLabel(u.status)}</Badge>
                   </TableCell>
+                  <TableCell>
+                    <Badge variant={u.mfa_enrolled_at ? 'success' : 'neutral'}>{u.mfa_enrolled_at ? t('mfa.on') : t('mfa.off')}</Badge>
+                  </TableCell>
                   <TableCell align="end">
                     {canWrite && (
                       <TableActions>
@@ -287,6 +310,12 @@ export default function AdminUsers() {
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
                         </Button>
+                        {u.mfa_enrolled_at && u.id !== user?.id && (
+                          <Button variant="ghost" size="sm" onClick={() => setResetFactorFor(u)} aria-label={`${t('mfa.reset_factor')}: ${u.first_name} ${u.last_name}`}>
+                            <ShieldOff className="h-4 w-4" aria-hidden="true" />
+                            {t('mfa.reset_factor')}
+                          </Button>
+                        )}
                         {u.is_provider && (
                           <Button variant="ghost" size="sm" onClick={() => setScheduleFor(u)} aria-label={`${t('schedule.edit')}: ${u.first_name} ${u.last_name}`}>
                             <CalendarClock className="h-4 w-4" aria-hidden="true" />
@@ -387,6 +416,26 @@ export default function AdminUsers() {
       <UserDetailsDialog user={detailsFor} onClose={() => setDetailsFor(null)} onSaved={() => void fetchUsers()} />
 
       <ProviderScheduleDialog provider={scheduleFor} onClose={() => setScheduleFor(null)} onSaved={() => toast.show({ variant: 'success', message: t('schedule.saved') })} />
+      <Modal
+        open={!!resetFactorFor}
+        size="sm"
+        onClose={() => setResetFactorFor(null)}
+        title={t('mfa.reset_factor')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setResetFactorFor(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" isLoading={resettingFactor} onClick={() => void handleResetFactor()}>
+              {t('mfa.reset_factor')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-md text-text-secondary">
+          {t('mfa.reset_confirm', { name: resetFactorFor ? `${resetFactorFor.first_name} ${resetFactorFor.last_name}` : '' })}
+        </p>
+      </Modal>
     </div>
   );
 }

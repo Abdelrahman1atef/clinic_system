@@ -7,6 +7,7 @@ import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+import FactorSetup from './pages/FactorSetup';
 import Dashboard from './pages/Dashboard';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
@@ -107,6 +108,7 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/factor-setup" element={<FactorSetup />} />
 
       <Route
         path="/"

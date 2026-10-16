@@ -122,6 +122,7 @@ export default function AdminOrg() {
         patient_number_prefix: org.patient_number_prefix ?? undefined,
         follow_up_window_days: days,
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
+        mfa_required_for_all: org.mfa_required_for_all ?? false,
       });
       loaded(updated);
       setSuccess(t('organization.saved'));
@@ -197,6 +198,21 @@ export default function AdminOrg() {
                 checked={!!org.voice_dictation_enabled}
                 onChange={(next) => {
                   setOrg((prev) => (prev ? { ...prev, voice_dictation_enabled: next } : prev));
+                  setSuccess(null);
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-ds-4 rounded-md border border-border bg-surface-subtle p-ds-4">
+              <div>
+                <p className="text-md font-medium text-text">{t('mfa.require_all')}</p>
+                <p className="text-sm text-text-secondary">{t('mfa.require_all_hint')}</p>
+              </div>
+              <Toggle
+                name="mfa_required_for_all"
+                aria-label={t('mfa.require_all')}
+                checked={!!org.mfa_required_for_all}
+                onChange={(next) => {
+                  setOrg((prev) => (prev ? { ...prev, mfa_required_for_all: next } : prev));
                   setSuccess(null);
                 }}
               />

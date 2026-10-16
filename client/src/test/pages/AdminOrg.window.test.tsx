@@ -64,3 +64,24 @@ describe('<AdminOrg> — follow-up window', () => {
     expect(await screen.findByText('Follow-up window (days) must be between 1 and 365')).toBeInTheDocument();
   });
 });
+
+/** 028 (MVP v1.23 §6 rule 22): the Owner requires two-step sign-in for everyone. */
+describe('<AdminOrg> — require two-step sign-in', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    invalidateOrgLogo('org1');
+    vi.mocked(organizationsApi.get).mockReset().mockResolvedValue(organization({ mfa_required_for_all: false }));
+    vi.mocked(organizationsApi.update).mockReset().mockImplementation(async (_id, input) => organization(input as Partial<organizationsApi.Organization>));
+    vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
+  });
+
+  it('turns the requirement on and sends it with the other settings', async () => {
+    renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });
+    const toggle = await screen.findByRole('checkbox', { name: 'Require two-step sign-in for everyone' });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await save();
+    await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ mfa_required_for_all: true })));
+    expect(await screen.findByRole('checkbox', { name: 'Require two-step sign-in for everyone' })).toBeChecked();
+  });
+});

@@ -1,0 +1,42 @@
+import { useRef } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import * as authApi from '../api/auth';
+import * as mfaApi from '../api/mfa';
+import AuthLayout from '../layout/AuthLayout';
+import EnrolFlow from '../components/mfa/EnrolFlow';
+
+/**
+ * 028 (MVP v1.23 §6 rule 22, FR-032): Owners and Admins set the second factor up before their first sign-in completes.
+ * Arrives from the sign-in (or a password reset) with a challenge token; the session opens only after the user has
+ * saved the recovery codes.
+ */
+export default function FactorSetup() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+  const challenge = (location.state as { challenge_token?: string } | null)?.challenge_token;
+  const pending = useRef<authApi.LoginResult | null>(null);
+
+  if (!challenge) return <Navigate to="/login" replace />;
+
+  return (
+    <AuthLayout title={t('mfa.setup_title')}>
+      <EnrolFlow
+        load={() => mfaApi.startSetupFromChallenge(challenge)}
+        confirm={async (code) => {
+          const { result, recovery_codes } = await authApi.confirmFactorSetup(challenge, code);
+          pending.current = result;
+          return recovery_codes;
+        }}
+        doneLabel={t('mfa.continue')}
+        onDone={() => {
+          if (pending.current) login(pending.current);
+          navigate('/dashboard', { replace: true });
+        }}
+      />
+    </AuthLayout>
+  );
+}
