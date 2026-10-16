@@ -56,6 +56,14 @@ describe('entitlement resolution (P32)', () => {
     expect(entitled({ flags: [{ key: 'core.segmentation', default_enabled: true, starts_at: null }] })).toContain('core.segmentation');
   });
 
+  it('a live override beats the global flag in both directions (FR-024): pilot for one clinic, stop for one', () => {
+    const off = { key: 'core.segmentation', default_enabled: false, starts_at: null };
+    const on = { key: 'core.segmentation', default_enabled: true, starts_at: null };
+    expect(entitled({ flags: [off], overrides: [{ key: 'core.segmentation', enabled: true, ends_at: later }] })).toContain('core.segmentation');
+    expect(entitled({ flags: [on], overrides: [{ key: 'core.segmentation', enabled: false, ends_at: later }] })).not.toContain('core.segmentation');
+    expect(entitled({ flags: [off], overrides: [{ key: 'core.segmentation', enabled: true, ends_at: earlier }] })).not.toContain('core.segmentation');
+  });
+
   it('record modules that are not entitled are read-only; tool modules are simply off', () => {
     const r = compute(inputs({ planKeys: ['core.segmentation'] }), NOW);
     expect(r.readOnlyModules).toEqual(expect.arrayContaining(['dental.perio', 'core.billing', 'core.documents']));

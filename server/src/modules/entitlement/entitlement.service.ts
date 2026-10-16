@@ -57,8 +57,9 @@ export const compute = (
       flag: flagOn,
     };
     if (essential) return true;
-    const included = plan.has(key) || override?.enabled === true;
-    return included && override?.enabled !== false && specialtyOk && flagOn !== false;
+    // A live override beats the global flag (FR-024): a feature can be piloted for one clinic or stopped for one.
+    if (override) return override.enabled && specialtyOk;
+    return plan.has(key) && specialtyOk && flagOn !== false;
   };
 
   for (const m of MODULES) {

@@ -5,6 +5,7 @@ import platformAdminRoutes from './modules/platform-admin/platform-admin.routes'
 import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
 import planRoutes from './modules/plan/plan.routes';
 import limitRoutes from './modules/limit/limit.routes';
+import featureFlagRoutes from './modules/feature-flag/feature-flag.routes';
 import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
 import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
@@ -31,6 +32,7 @@ platform.use('/', platformSupportRoutes);
 platform.use('/', platformHealthRoutes);
 platform.use('/', planRoutes);
 platform.use('/', limitRoutes);
+platform.use('/', featureFlagRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

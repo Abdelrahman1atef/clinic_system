@@ -39,7 +39,7 @@ describe('every platform route is recorded exactly once', () => {
     await settle();
     const after = await rows();
     const fresh = after.slice(before);
-    const rule = ruleFor(route.method, route.path.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit'));
+    const rule = ruleFor(route.method, route.path.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key'));
     expect(rule).toBeDefined();
     if (rule?.skip) {
       expect(fresh).toHaveLength(0);

@@ -59,6 +59,11 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'GET /tenants/:id/limits': { action: 'tenant.limits', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'PUT /tenants/:id/limits/:limit': { action: 'tenant.limit_override', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['value', 'ends_at'] },
   'DELETE /tenants/:id/limits/:limit': { action: 'tenant.limit_override_remove', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  // 028 feature flags and clinic switches (the reason is recorded from the body; before / after from the handler).
+  'GET /feature-flags': { action: 'flag.list' },
+  'PUT /feature-flags/:key': { action: 'flag.update', targetType: 'feature_flag' },
+  'PUT /tenants/:id/features/:key': { action: 'tenant.feature_override', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['enabled', 'ends_at'] },
+  'DELETE /tenants/:id/features/:key': { action: 'tenant.feature_override_remove', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /overrides/ending': { action: 'tenant.overrides_ending' },
   'PUT /tenants/:id/plan': { action: 'tenant.plan', targetType: 'organization', targetParam: 'id', organizationParam: 'id', fields: ['plan_id'] },
 

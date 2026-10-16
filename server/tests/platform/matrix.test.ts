@@ -16,6 +16,7 @@ import platformSupportRoutes from '../../src/modules/platform-support/platform-s
 import platformHealthRoutes from '../../src/modules/platform-health/platform-health.routes';
 import planRoutes from '../../src/modules/plan/plan.routes';
 import limitRoutes from '../../src/modules/limit/limit.routes';
+import featureFlagRoutes from '../../src/modules/feature-flag/feature-flag.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 
 /**
@@ -26,7 +27,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
@@ -41,7 +42,7 @@ const routesOf = (prefix: string, router: Router): string[] =>
     );
 
 const normalise = (route: string): string =>
-  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit');
+  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;

@@ -350,6 +350,8 @@
     "limit_override_set": "تم حفظ استثناء الحد",
     "plan_retired": "تم إيقاف الخطة",
     "plan_unretired": "تمت إعادة تفعيل الخطة",
+    "feature_flag_updated": "تم حفظ مفتاح الميزة",
+    "feature_override_set": "تم حفظ مفتاح العيادة",
     "tenant_plan_changed": "تم تغيير الخطة"
   },
   "validation": {
