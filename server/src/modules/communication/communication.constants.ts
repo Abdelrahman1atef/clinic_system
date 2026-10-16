@@ -28,6 +28,18 @@ export const TRIGGER_DEFAULTS: Readonly<Record<MessageTrigger, TriggerDefault>> 
   follow_up_due: { is_enabled: true, channels: ['whatsapp', 'sms'], offset_minutes: 0 },
 };
 
+/** 028 (§25 P33): the sub-feature a trigger belongs to — `basic` = confirmation and reminders, `all` = invoice, overdue, follow-up. */
+export const AUTOMATIONS_BASIC = 'core.communication.automations.basic';
+export const AUTOMATIONS_ALL = 'core.communication.automations.all';
+export const TRIGGER_FEATURE: Readonly<Record<MessageTrigger, string>> = {
+  appointment_confirmation: AUTOMATIONS_BASIC,
+  appointment_reminder_24h: AUTOMATIONS_BASIC,
+  appointment_reminder_2h: AUTOMATIONS_BASIC,
+  invoice_issued: AUTOMATIONS_ALL,
+  invoice_overdue: AUTOMATIONS_ALL,
+  follow_up_due: AUTOMATIONS_ALL,
+};
+
 /** data-model.md *Enums*: the template type each trigger sends. */
 export const TRIGGER_TEMPLATE_TYPE: Readonly<Record<MessageTrigger, MessageTemplateType>> = {
   appointment_confirmation: 'appointment_confirmation',

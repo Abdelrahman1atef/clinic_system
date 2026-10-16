@@ -4,7 +4,8 @@ import { channelModes } from '../channel/channel.driver';
 import * as auditService from '../audit/audit.service';
 import * as templateService from '../message-template/message-template.service';
 import * as communicationRepository from './communication.repository';
-import { CHANNELS, TRIGGERS, TRIGGER_DEFAULTS, TRIGGER_TEMPLATE_TYPE } from './communication.constants';
+import * as entitlementService from '../entitlement/entitlement.service';
+import { CHANNELS, TRIGGERS, TRIGGER_DEFAULTS, TRIGGER_FEATURE, TRIGGER_TEMPLATE_TYPE } from './communication.constants';
 
 export { seedOrganization } from './communication.seed';
 
@@ -141,6 +142,18 @@ export const updateSettings = async (body: SettingsInput, actor: Actor, meta: Re
   }
 
   const current = new Map(automations.map((a) => [a.trigger, a]));
+  // 028 (§25 P33): a trigger whose sub-feature is off cannot be changed (a page save repeating it unchanged is fine).
+  const { features } = await entitlementService.resolve(actor.organization_id);
+  for (const input of body.automations ?? []) {
+    const before = current.get(input.trigger) as Automation;
+    const changed =
+      (input.is_enabled !== undefined && input.is_enabled !== before.is_enabled) ||
+      (input.offset_minutes !== undefined && input.offset_minutes !== before.offset_minutes) ||
+      (input.channels !== undefined && input.channels.join() !== before.channels.join());
+    if (changed && !features.includes(TRIGGER_FEATURE[input.trigger])) {
+      throw new AppError(403, 'errors.feature_not_entitled', { code: 'feature_not_entitled' });
+    }
+  }
   const writes = (body.automations ?? []).map((input): communicationRepository.AutomationWrite => {
     const before = current.get(input.trigger) as Automation;
     const is_enabled = input.is_enabled ?? before.is_enabled;

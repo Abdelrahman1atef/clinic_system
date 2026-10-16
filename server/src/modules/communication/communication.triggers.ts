@@ -9,12 +9,13 @@ import * as invoiceService from '../invoice/invoice.service';
 import * as messageService from '../message/message.service';
 import * as notificationService from '../notification/notification.service';
 import * as permissionService from '../permission/permission.service';
+import * as entitlementService from '../entitlement/entitlement.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
 import * as communicationRepository from './communication.repository';
 import {
   CONFIRMATION_LOOKBACK_MINUTES, CONFIRMATION_UNTIL_MINUTES, ISSUED_SENDING_MINUTES, MINUTES_PER_DAY, REMINDED_STATUSES, REMINDER_DAYS_AHEAD,
-  REMINDER_TIMING, TRIGGERS, TRIGGER_TEMPLATE_TYPE, dedupKey,
+  REMINDER_TIMING, TRIGGERS, TRIGGER_FEATURE, TRIGGER_TEMPLATE_TYPE, AUTOMATIONS_ALL, dedupKey,
 } from './communication.constants';
 
 /**
@@ -254,11 +255,14 @@ const tickOrganization = async (org: TickOrganization, now: Date, result: TickRe
       org.id, REMINDED_STATUSES, parseDate(org.today), parseDate(addDays(org.today, REMINDER_DAYS_AHEAD))
     ));
   const ids: string[] = [];
+  const { features } = await entitlementService.resolve(org.id);
   try {
     for (const trigger of TRIGGERS) {
       const automation = org.automations.get(trigger);
       // Off, or none of its channels set up on this server (rule 14) — nothing could be created.
       if (!automation) continue;
+      // 028: the plan (or a switch) leaves this group of automations out.
+      if (!features.includes(TRIGGER_FEATURE[trigger])) continue;
       let anyChannel = false;
       for (const channel of automation.channels) if (await isChannelAvailable(org.id, channel)) { anyChannel = true; break; }
       if (!anyChannel) continue;
@@ -328,6 +332,8 @@ export const runFailedSummaries = async (now: Date = new Date()): Promise<number
     const { date, minutes } = zonedDateTime(now, org.timezone);
     if (!insideWindow({ minutes, window_start: org.message_window_start, window_end: org.message_window_end })) continue;
     const day = addDays(date, -1);
+    // 028: the daily failed summary belongs to the full set of automations.
+    if (!(await entitlementService.hasFeature(org.id, AUTOMATIONS_ALL))) continue;
     try {
       await asOrganization(org.id, () =>
         remember(summaryMarkKey(org.id, day), SUMMARY_MARK_SECONDS, async () => {
