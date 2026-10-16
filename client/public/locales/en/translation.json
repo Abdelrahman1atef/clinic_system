@@ -3980,6 +3980,7 @@
     }
   },
   "communication": {
+    "not_in_plan": "Not included in your clinic plan.",
     "title": "Communication",
     "templates": "Templates",
     "new_template": "New template",

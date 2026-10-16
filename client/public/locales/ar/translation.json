@@ -4068,6 +4068,7 @@
     }
   },
   "communication": {
+    "not_in_plan": "غير مشمول في خطة عيادتك.",
     "title": "التواصل",
     "templates": "القوالب",
     "new_template": "قالب جديد",

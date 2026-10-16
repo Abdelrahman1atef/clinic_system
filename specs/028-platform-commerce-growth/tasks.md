@@ -334,12 +334,12 @@ override to 4 → saves.
 **Goal**: FR-024–FR-025, §25 P44. **Independent test**: global `dental.perio.3d` off → gone everywhere; on for clinic
 A until Friday → only A.
 
-- [ ] T055 [P] [US5] Tests `server/tests/feature-flags/flags.test.ts`: global off / on, scheduled start, per-tenant
+- [X] T055 [P] [US5] Tests `server/tests/feature-flags/flags.test.ts`: global off / on, scheduled start, per-tenant
   override until `ends_at`, essential module refused (422), audit before / after, entitlement version bump.
-- [ ] T056 [US5] `server/src/modules/feature-flag/` — `GET /platform/feature-flags`, `PUT /platform/feature-flags/:key`
+- [X] T056 [US5] `server/src/modules/feature-flag/` — `GET /platform/feature-flags`, `PUT /platform/feature-flags/:key`
   (step-up), `PUT|DELETE /platform/tenants/:id/features/:key` (`features:write`, step-up, `{ enabled, reason, ends_at }`);
   route-fixture rows.
-- [ ] T057 [US5] Sub-features: `communication.triggers.ts` checks `hasFeature(org, 'core.communication.automations.basic'
+- [X] T057 [US5] Sub-features: `communication.triggers.ts` checks `hasFeature(org, 'core.communication.automations.basic'
   | '.all')` per trigger; communication settings routes use `requireFeature` for the automation toggles; client hides
   the 3-D perio view (`Perio3DView` entry points) and automation toggles without the feature; tests.
 - [ ] T058 [P] [US5] Console `admin/src/pages/FeatureFlags.tsx` + override dialog on the *Features* tab; locales; tests.

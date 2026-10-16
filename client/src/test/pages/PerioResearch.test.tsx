@@ -6,6 +6,7 @@ import * as researchApi from '../../api/research';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { examRow } from '../components/perio/fixtures';
+import { adminUser } from '../mocks/api';
 
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
@@ -68,5 +69,35 @@ describe('<PerioResearch>', () => {
     render();
     await waitFor(() => expect(researchApi.surfaceAreas).toHaveBeenCalled());
     expect(await screen.findByText('50.00 cm²')).toBeInTheDocument();
+  });
+});
+
+/** 028 T057 (§25 P33): the 3-D model is the `dental.perio.3d` sub-feature — its entry point is hidden without it. */
+describe('<PerioResearch> 3-D feature', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue(rows);
+    vi.mocked(researchApi.surfaceAreas).mockReset().mockResolvedValue({
+      exam_id: 'x2', total_mm2: 5000, total_cm2: 50, lost_mm2: 500, lost_cm2: 5, lost_percent: 10, inflamed_mm2: 250, inflamed_cm2: 2.5, inflamed_percent: 5,
+    });
+    vi.mocked(researchApi.calibration).mockReset().mockResolvedValue(calibrationFixture());
+  });
+
+  const renderWith = (features: string[]) =>
+    renderPage(<PerioResearch />, {
+      route: '/patients/p1/perio/research',
+      path: 'patients/:patientId/perio/research',
+      user: { ...adminUser, features } as unknown as typeof adminUser,
+    });
+
+  it('hides the 3D model button when the plan or a switch leaves the feature out', async () => {
+    renderWith(['dental.perio', 'dental.perio.research']);
+    expect(await screen.findByText('50.00 cm²')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '3D model' })).toBeNull();
+  });
+
+  it('shows it when the feature is on', async () => {
+    renderWith(['dental.perio', 'dental.perio.research', 'dental.perio.3d']);
+    expect(await screen.findByRole('button', { name: '3D model' })).toBeInTheDocument();
   });
 });
