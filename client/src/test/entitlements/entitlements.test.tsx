@@ -9,8 +9,11 @@ import RequirePermission from '../../components/RequirePermission';
 import Sidebar from '../../layout/Sidebar';
 import { PatientPerioSection } from '../../components/perio/PatientPerioSection';
 import * as perioApi from '../../api/perio';
+import { intakeApi } from '../../api/intake';
+import { EncounterIntakeCard } from '../../components/intake/EncounterIntakeCard';
 
 vi.mock('../../api/perio');
+vi.mock('../../api/intake', async (orig) => ({ ...(await orig<typeof import('../../api/intake')>()), intakeApi: { getForEncounter: vi.fn() } }));
 
 /** 028 (§25 P33): a plan that leaves a module out hides tools and locks the records of record modules. */
 const withPlan = (patch: Partial<typeof adminUser> & { modules?: string[]; read_only_modules?: string[]; features?: string[] }, drop: string[] = []) => ({
@@ -108,5 +111,19 @@ describe('the perio section of a clinic without the module', () => {
     await waitFor(() => expect(perioApi.list).toHaveBeenCalled());
     expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New exam/ })).toBeInTheDocument();
+  });
+});
+
+describe('the visit intake card of a clinic without the module', () => {
+  const encounter = { id: 'e1', status: 'in_progress' as const, patient: { id: 'p1', first_name: 'A', last_name: 'B' } };
+
+  it('explains the plan and offers no Record button', async () => {
+    vi.mocked(intakeApi.getForEncounter).mockResolvedValue(null);
+    renderPage(<EncounterIntakeCard encounter={encounter} intake={null} onChange={() => undefined} />, {
+      user: withPlan({ modules: ['core.patients'], read_only_modules: ['core.intake'] }, ['encounters:record_intake']),
+    });
+    await waitFor(() => expect(intakeApi.getForEncounter).toHaveBeenCalled());
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Record|Edit/ })).not.toBeInTheDocument();
   });
 });
