@@ -41,6 +41,12 @@ export const getBranches = async (req: Request, res: Response) => {
   return successResponse(res, await service.branches(id));
 };
 
+export const getFeatures = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.features(id));
+};
+
 export const getUsage = async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const q = matchedData(req, { locations: ['query'] }) as { from?: string; to?: string };

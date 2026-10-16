@@ -27,6 +27,7 @@ router.get('/tenants', authenticatePlatform, requirePlatformPermission('tenants:
 router.get('/tenants/:id', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getTenant);
 router.get('/tenants/:id/staff', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getStaff);
 router.get('/tenants/:id/branches', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getBranches);
+router.get('/tenants/:id/features', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getFeatures);
 router.get('/tenants/:id/usage', authenticatePlatform, requirePlatformPermission('tenants:read'), validateUsageRange, validateRequest, controller.getUsage);
 router.get('/tenants/:id/status-history', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getStatusHistory);
 router.get('/tenants/:id/audit-logs', authenticatePlatform, requirePlatformPermission('audit:read'), validateAuditPage, validateRequest, controller.getAuditLogs);

@@ -1,8 +1,15 @@
 import type { Prisma } from '@prisma/client';
-import { conflict, notFound, validationError } from '../../shared/errors';
+import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as branchRepository from './branch.repository';
+import * as entitlementService from '../entitlement/entitlement.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
+
+/** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
+const assertSecondBranchAllowed = async (organization_id: string) => {
+  if ((await branchRepository.countActive(organization_id)) < 1) return;
+  if (!(await entitlementService.hasModule(organization_id, 'org.multibranch'))) throw new AppError(403, 'errors.module_not_entitled', { code: 'module_not_entitled' });
+};
 
 /** Branches are created inside the caller's organisation; the first one becomes the main branch (spec §5 rules 1–2). */
 export const createBranch = async (body: Record<string, unknown>, organization_id: string) => {
@@ -10,6 +17,7 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   data.organization_id = organization_id;
   const duplicate = await branchRepository.findByOrgAndCode(organization_id, data.code);
   if (duplicate) throw conflict('errors.branch_code_taken');
+  if (data.status !== 'inactive') await assertSecondBranchAllowed(organization_id);
   const isFirst = (await branchRepository.countByOrganization(organization_id)) === 0;
   if (isFirst) data.is_main = true;
   if (data.is_main && !isFirst) {
@@ -60,6 +68,7 @@ export const updateBranch = async (id: string, body: Record<string, unknown>, or
     const duplicate = await branchRepository.findByOrgAndCode(existing.organization_id, data.code);
     if (duplicate) throw conflict('errors.branch_code_taken');
   }
+  if (data.status === 'active' && existing.status !== 'active') await assertSecondBranchAllowed(existing.organization_id);
   if (data.is_main === true && !existing.is_main) {
     return branchRepository.promoteToMain(existing.organization_id, id, data);
   }

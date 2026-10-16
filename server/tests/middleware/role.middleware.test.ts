@@ -4,6 +4,7 @@ import * as permissionService from '../../src/modules/permission/permission.serv
 
 const run = async (held: Awaited<ReturnType<typeof permissionService.effectivePermissions>>, user = true) => {
   jest.spyOn(permissionService, 'effectivePermissions').mockResolvedValue(held);
+  jest.spyOn(permissionService, 'grantedButNotEntitled').mockResolvedValue(false); // 028: not a plan refusal
   const req = (user ? { user: { id: 'u1' } } : {}) as PermissionRequest;
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() } as unknown as Response;
   const next = jest.fn();

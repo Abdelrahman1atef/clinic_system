@@ -16,6 +16,8 @@ export const softDelete = (id: string) => prisma.branch.update({ where: { id }, 
 
 export const countByOrganization = (organization_id: string) => prisma.branch.count({ where: { organization_id } });
 
+export const countActive = (organization_id: string) => prisma.branch.count({ where: { organization_id, status: 'active' } });
+
 export const countMainBranches = (organization_id: string, excludeId?: string) =>
   prisma.branch.count({ where: { organization_id, is_main: true, ...(excludeId ? { id: { not: excludeId } } : {}) } });
 

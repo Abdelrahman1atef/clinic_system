@@ -237,7 +237,7 @@ describe('one clinic', () => {
 
   it('answers 404 for an unknown clinic and 400 for a malformed id', async () => {
     const unknown = '00000000-0000-4000-8000-000000000001';
-    for (const path of ['', '/staff', '/branches', '/usage', '/status-history', '/audit-logs']) {
+    for (const path of ['', '/staff', '/branches', '/features', '/usage', '/status-history', '/audit-logs']) {
       expect((await get(owner, `/tenants/${unknown}${path}`)).status).toBe(404);
       expect((await get(owner, `/tenants/not-a-uuid${path}`)).status).toBe(400);
     }

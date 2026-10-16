@@ -32,6 +32,16 @@ export const requireRoles = (allowedRoles: string[]) => {
   };
 };
 
+/** 028: 403 `module_not_entitled` when the role grants a pair that the plan removed, else `forbidden`. */
+const refusal = async (res: Response, userId: string, pairs: [string, string][]) => {
+  for (const [resource, action] of pairs) {
+    if (await permissionService.grantedButNotEntitled(userId, resource, action)) {
+      return errorResponse(res, 403, 'errors.module_not_entitled', { code: 'module_not_entitled' });
+    }
+  }
+  return errorResponse(res, 403, 'errors.forbidden');
+};
+
 /**
  * Permission gate (spec §20). Grants are resolved from the database on every request so role and
  * grant changes — and deactivation — apply immediately (research R1/R2):
@@ -39,18 +49,18 @@ export const requireRoles = (allowedRoles: string[]) => {
  *  - 403 `errors.forbidden` when none of the user's roles grants `resource:action`,
  *  - otherwise `req.permission` carries the most permissive scope held.
  */
-export const requirePermission = (resource: string, action: string) => {
+export const requirePermission = (resource: string, action: string, options: { allowWhenModuleOff?: boolean } = {}) => {
   return async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
-    const permissions = await permissionService.effectivePermissions(req.user.id);
+    const permissions = await permissionService.effectivePermissions(req.user.id, { ignoreEntitlements: options.allowWhenModuleOff });
     if (!permissions) {
       return errorResponse(res, 401, 'errors.account_inactive');
     }
     const grant = permissions.find((p) => p.resource === resource && p.action === action);
     if (!grant) {
-      return errorResponse(res, 403, 'errors.forbidden');
+      return refusal(res, req.user.id, [[resource, action]]);
     }
     req.permission = { resource, action, scope: grant.scope };
     return next();
@@ -75,7 +85,7 @@ export const requirePermissions = (...pairs: [resource: string, action: string][
     for (const [resource, action] of pairs) {
       const grant = permissions.find((p) => p.resource === resource && p.action === action);
       if (!grant) {
-        return errorResponse(res, 403, 'errors.forbidden');
+        return refusal(res, req.user.id, [[resource, action]]);
       }
       if (!first) {
         first = { resource, action, scope: grant.scope };
@@ -91,12 +101,18 @@ export const requirePermissions = (...pairs: [resource: string, action: string][
  * `req.permission` is the most permissive matched grant and `req.permissions` lists all matched grants, so a
  * service can apply a per-kind rule on top. Same 401/403 semantics as `requirePermission`.
  */
-export const requireAnyPermission = (...pairs: [resource: string, action: string][]) => {
+export const requireAnyPermission = (...pairs: [resource: string, action: string][]) => anyPermission({}, pairs);
+
+/** `requireAnyPermission` for the one route that stays open when its module is off (028: the single-patient export). */
+export const requireAnyPermissionAllowWhenModuleOff = (...pairs: [resource: string, action: string][]) =>
+  anyPermission({ allowWhenModuleOff: true }, pairs);
+
+const anyPermission = (options: { allowWhenModuleOff?: boolean }, pairs: [resource: string, action: string][]) => {
   return async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
-    const held = await permissionService.effectivePermissions(req.user.id);
+    const held = await permissionService.effectivePermissions(req.user.id, { ignoreEntitlements: options.allowWhenModuleOff });
     if (!held) {
       return errorResponse(res, 401, 'errors.account_inactive');
     }
@@ -108,7 +124,7 @@ export const requireAnyPermission = (...pairs: [resource: string, action: string
       }
     }
     if (matched.length === 0) {
-      return errorResponse(res, 403, 'errors.forbidden');
+      return refusal(res, req.user.id, pairs);
     }
     req.permissions = matched;
     req.permission = matched.reduce((best, m) => (SCOPE_RANK[m.scope] > SCOPE_RANK[best.scope] ? m : best));

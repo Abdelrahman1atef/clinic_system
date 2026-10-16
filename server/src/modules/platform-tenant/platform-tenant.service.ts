@@ -24,6 +24,8 @@ import * as authService from '../auth/auth.service';
 import * as messageService from '../message/message.service';
 import * as campaignService from '../campaign/campaign.service';
 import * as usageService from '../usage/usage.service';
+import * as entitlementService from '../entitlement/entitlement.service';
+import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
@@ -172,6 +174,20 @@ export const branches = async (id: string) => {
   return { items: await repo.findBranches(id) };
 };
 
+/** 028 (T036): the clinic's module state with its sources (plan, override, specialty, flag) — no patient data. */
+export const features = async (id: string) => {
+  await requireTenant(id);
+  const e = await entitlementService.resolve(id);
+  const row = (key: string, kind: string) => ({
+    key,
+    kind,
+    entitled: e.features.includes(key),
+    read_only: e.readOnlyModules.includes(key),
+    sources: e.sources[key],
+  });
+  return [...MODULES.map((m) => row(m.key, m.kind)), ...SUB_FEATURES.map((k) => row(k, 'sub_feature'))];
+};
+
 export const usage = async (id: string, from: Date, to: Date) => {
   await requireTenant(id);
   return { items: await usageService.rangeFor(id, from, to) };
@@ -231,6 +247,7 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
   if (!(await repo.applyStatusChange(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
 
   await bustStatus(id);
+  await entitlementService.bust(id);
   await invalidateReads();
   if (target === 'suspended' || target === 'cancelled') await messageService.skipQueuedForOrganization(id);
   if (target === 'cancelled') {

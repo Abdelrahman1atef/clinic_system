@@ -7,7 +7,7 @@ import {
 import { BUSINESS_REPORT } from './clinical-exchange.constants';
 import { authenticate } from '../../middleware/auth.middleware';
 import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
-import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
+import { requireAnyPermission, requireAnyPermissionAllowWhenModuleOff, requirePermission } from '../../middleware/role.middleware';
 import { uploadImportFile } from './clinical-exchange.upload';
 
 /**
@@ -34,7 +34,7 @@ export const patientClinicalExportRoutes = Router({ mergeParams: true });
 patientClinicalExportRoutes.use(authenticate);
 patientClinicalExportRoutes.get(
   '/',
-  requireAnyPermission(['clinical_data', 'export'], ['clinical_data', 'export_anonymised']),
+  requireAnyPermissionAllowWhenModuleOff(['clinical_data', 'export'], ['clinical_data', 'export_anonymised']),
   validatePatientExport,
   validateRequest,
   c.exportPatient

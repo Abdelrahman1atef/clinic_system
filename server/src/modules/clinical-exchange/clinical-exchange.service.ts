@@ -97,7 +97,8 @@ const toIso = (d: Date | string | null | undefined) => (d == null ? null : d ins
  * data); a doctor only holds `clinical_data:export_anonymised` scoped `own` (always anonymised, and
  * only for their own patients). */
 const resolveExportAccess = async (user: AuthUser, patientId: string, wantsIdentified: boolean) => {
-  const permissions = await permissionService.effectivePermissions(user.id);
+  // 028 (P33): the single-patient export stays available when `clinical.exchange` is off.
+  const permissions = await permissionService.effectivePermissions(user.id, { ignoreEntitlements: true });
   if (!permissions) throw forbidden('errors.account_inactive');
   const fullGrant = permissions.find((p) => p.resource === 'clinical_data' && p.action === 'export');
   const anonGrant = permissions.find((p) => p.resource === 'clinical_data' && p.action === 'export_anonymised');

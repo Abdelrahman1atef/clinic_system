@@ -7,6 +7,7 @@ import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
 import * as authRepository from './auth.repository';
 import * as permissionService from '../permission/permission.service';
+import * as entitlementService from '../entitlement/entitlement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { recordFailure } from '../../middleware/rate-limit.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
@@ -88,11 +89,12 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
   const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
-  const [pair, organizationBrief, default_room, tenantStatus] = await Promise.all([
+  const [pair, organizationBrief, default_room, tenantStatus, entitlements] = await Promise.all([
     issuePair(user, roles, ctx),
     authRepository.findOrganizationBrief(user.organization_id),
     user.default_room_id ? authRepository.findRoomBrief(user.default_room_id) : Promise.resolve(null),
     statusOf(user.organization_id),
+    entitlementService.resolve(user.organization_id),
   ]);
   // 027 (MVP v1.22 §25 P11): the clinic's lifecycle status and the banner this user should see (null = none).
   const organization = organizationBrief ? { ...organizationBrief, status: tenantStatus, banner: bannerOf(tenantStatus, roles.includes('owner')) } : organizationBrief;
@@ -107,10 +109,17 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
     token: pair.token,
     expires_in: pair.expires_in,
     refreshToken: pair.refreshToken,
-    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes },
+    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, ...entitlementPayload(entitlements) },
     support: supportContact(),
   };
 };
+
+/** 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed). */
+const entitlementPayload = (e: entitlementService.Entitlements) => ({
+  modules: e.modules,
+  read_only_modules: e.readOnlyModules,
+  features: e.features,
+});
 
 /** D5/R8: counts a failed sign-in against its address (successful sign-ins never count). */
 const recordAddressFailure = async (ctx: SessionContext) => {
@@ -231,7 +240,11 @@ export const lockRemainingSeconds = (userId: string): Promise<number> => authRep
 export const tenantStatusFor = async (user: { id: string; organization_id: string }) => {
   const status = await statusOf(user.organization_id);
   const roles = await permissionService.rolesOfUser(user.id);
-  return { organization: { id: user.organization_id, status, banner: bannerOf(status, roles.includes('owner')) } };
+  const [brief, entitlements] = await Promise.all([authRepository.findOrganizationBrief(user.organization_id), entitlementService.resolve(user.organization_id)]);
+  return {
+    organization: { id: user.organization_id, status, banner: bannerOf(status, roles.includes('owner')), plan: brief?.plan ?? null, trial_ends_at: brief?.trial_ends_at ?? null },
+    ...entitlementPayload(entitlements),
+  };
 };
 
 export const revokeUser = async (userId: string): Promise<void> => {

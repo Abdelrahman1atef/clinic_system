@@ -33,7 +33,13 @@ const runDataSteps = async (only?: RegExp) => {
 };
 
 describe('migration commerce_growth: data steps', () => {
-  beforeEach(resetDb);
+  beforeEach(async () => {
+    await resetDb();
+    // The suite's own Dentistry rows (tests/setup/db.ts) would collide with the migration's inserts.
+    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS test_give_dentistry ON "organizations"`);
+    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS test_drop_specialties ON "organizations"`);
+    await prisma.$executeRawUnsafe(`DELETE FROM "specialties"`);
+  });
   afterAll(disconnectDb);
 
   it('seeds the four placeholder plans, Enterprise with every module and no limits', async () => {

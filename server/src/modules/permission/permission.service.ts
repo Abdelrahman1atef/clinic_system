@@ -5,6 +5,9 @@ import * as channelService from '../channel/channel.service';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
+import * as entitlementService from '../entitlement/entitlement.service';
+import type { Entitlements } from '../entitlement/entitlement.service';
+import { READ_ACTIONS, moduleOf } from '../../config/modules';
 
 export interface EffectivePermission {
   resource: string;
@@ -36,16 +39,47 @@ export const listCatalogue = async () => {
  * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
  * scope. Returns null when the user no longer exists or is not active (the middleware answers 401).
  */
-export const effectivePermissions = async (userId: string): Promise<EffectivePermission[] | null> => {
-  const grants = await permissionRepository.findEffectiveGrants(userId);
-  if (!grants) return null;
+const loadGrants = async (userId: string) => {
+  const found = await permissionRepository.findEffectiveGrants(userId);
+  if (!found) return null;
   const best = new Map<string, EffectivePermission>();
-  for (const g of grants) {
+  for (const g of found.grants) {
     const key = permissionKey(g.resource, g.action);
     const current = best.get(key);
     if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, g);
   }
-  return [...best.values()];
+  return { organizationId: found.organization_id, all: [...best.values()] };
+};
+
+/** 028 (§6 rule 23, P33): a pair of a non-entitled tool module is removed; of a record module only read actions stay. */
+const entitled = (p: EffectivePermission, ent: Entitlements): boolean => {
+  const module = moduleOf(p.resource, p.action);
+  if (!module || ent.modules.includes(module)) return true;
+  return ent.readOnlyModules.includes(module) && READ_ACTIONS.includes(p.action);
+};
+
+export interface EffectiveOptions {
+  /** Skip the entitlement narrowing — only for a route flagged `allowWhenModuleOff` (the single-patient export). */
+  ignoreEntitlements?: boolean;
+}
+
+/**
+ * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
+ * scope, narrowed by the organisation's entitlements (028). Returns null when the user no longer exists or is not
+ * active (the middleware answers 401).
+ */
+export const effectivePermissions = async (userId: string, options: EffectiveOptions = {}): Promise<EffectivePermission[] | null> => {
+  const loaded = await loadGrants(userId);
+  if (!loaded) return null;
+  if (options.ignoreEntitlements) return loaded.all;
+  const ent = await entitlementService.resolve(loaded.organizationId);
+  return loaded.all.filter((p) => entitled(p, ent));
+};
+
+/** True when the role grants the pair but the organisation's entitlements remove it — the gate answers `module_not_entitled`. */
+export const grantedButNotEntitled = async (userId: string, resource: string, action: string): Promise<boolean> => {
+  const loaded = await loadGrants(userId);
+  return !!loaded?.all.some((p) => p.resource === resource && p.action === action);
 };
 
 export const permissionKeys = (permissions: EffectivePermission[]) =>

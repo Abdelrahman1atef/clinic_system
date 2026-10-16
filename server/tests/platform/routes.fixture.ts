@@ -78,6 +78,7 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'get', path: `/tenants/${UNKNOWN}`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/staff`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/branches`, key: 'tenants:read' },
+  { method: 'get', path: `/tenants/${UNKNOWN}/features`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/usage`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/status-history`, key: 'tenants:read' },
   { method: 'get', path: `/tenants/${UNKNOWN}/audit-logs`, key: 'audit:read' },

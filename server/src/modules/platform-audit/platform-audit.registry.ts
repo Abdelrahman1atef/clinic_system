@@ -39,6 +39,7 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'GET /tenants': { action: 'tenant.list', targetType: 'organization' },
   'GET /tenants/:id': { action: 'tenant.read', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /tenants/:id/staff': { action: 'tenant.staff', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'GET /tenants/:id/features': { action: 'tenant.features', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /tenants/:id/branches': { action: 'tenant.branches', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /tenants/:id/usage': { action: 'tenant.usage', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'GET /tenants/:id/status-history': { action: 'tenant.status_history', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },

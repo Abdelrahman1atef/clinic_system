@@ -26,11 +26,12 @@ export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; actio
   });
 
 /** Active user → roles → grants. Returns null when the user is missing or not active. */
-export const findEffectiveGrants = async (userId: string): Promise<EffectiveGrant[] | null> => {
+export const findEffectiveGrants = async (userId: string): Promise<{ organization_id: string; grants: EffectiveGrant[] } | null> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       status: true,
+      organization_id: true,
       user_roles: {
         select: {
           role: {
@@ -44,9 +45,12 @@ export const findEffectiveGrants = async (userId: string): Promise<EffectiveGran
     },
   });
   if (!user || user.status !== 'active') return null;
-  return user.user_roles.flatMap((ur) =>
-    ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope }))
-  );
+  return {
+    organization_id: user.organization_id,
+    grants: user.user_roles.flatMap((ur) =>
+      ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope }))
+    ),
+  };
 };
 
 /**
