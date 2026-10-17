@@ -8,6 +8,7 @@ import { setPreference, usePreference } from '../preferences/store';
 import CookieNotice from '../components/auth/CookieNotice';
 import ConnectionBanner from './ConnectionBanner';
 import TenantStatusBanner from './TenantStatusBanner';
+import AnnouncementBanner from './AnnouncementBanner';
 import EntitlementRefusal from './EntitlementRefusal';
 import SupportSessionBanner from './SupportSessionBanner';
 
@@ -38,6 +39,7 @@ export default function AppShell() {
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
       <ConnectionBanner />
       <TenantStatusBanner />
+      <AnnouncementBanner />
       <EntitlementRefusal />
       <div className="flex min-h-0 flex-1">
         <Sidebar collapsed={collapsed} wide={wide} drawerOpen={drawerOpen && !wide} onDrawerClose={() => setDrawerOpen(false)} />

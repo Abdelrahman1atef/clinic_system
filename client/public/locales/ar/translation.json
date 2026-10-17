@@ -3364,7 +3364,9 @@
     },
     "coverage_expired": "انتهت بطاقة تأمين {{name}} ({{company}}) في {{date}}",
     "coverage_expiring": "تنتهي بطاقة تأمين {{name}} ({{company}}) في {{date}}",
-    "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}"
+    "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}",
+    "announcement": "إعلان",
+    "dismiss_named": "إخفاء: {{title}}"
   },
   "previsit": {
     "title": "قبل الزيارة",

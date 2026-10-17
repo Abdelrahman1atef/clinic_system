@@ -3304,7 +3304,9 @@
     },
     "coverage_expired": "{{name}}'s insurance card ({{company}}) expired on {{date}}",
     "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}",
-    "recall_due": "{{name}}'s periodontal recall is due on {{date}}"
+    "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
+    "announcement": "Announcement",
+    "dismiss_named": "Dismiss: {{title}}"
   },
   "previsit": {
     "title": "Before the visit",

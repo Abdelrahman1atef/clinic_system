@@ -184,6 +184,8 @@ export interface TenantStatusResult {
   modules?: string[];
   read_only_modules?: string[];
   features?: string[];
+  /** 028 US14: critical announcements that reach this user, in their language (the status bar shows them until the window ends). */
+  announcements?: { id: string; title: string; body: string; ends_at: string }[];
 }
 
 export const tenantStatus = async (): Promise<TenantStatusResult> => (await api.get<TenantStatusResult>('/auth/status')).data;
