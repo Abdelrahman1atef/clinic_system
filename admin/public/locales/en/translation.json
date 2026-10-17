@@ -122,7 +122,9 @@
     },
     "settings": "Settings",
     "specialties": "Specialties",
-    "leads": "Leads"
+    "leads": "Leads",
+    "demand": "Demand",
+    "funnel": "Funnel"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -286,7 +288,10 @@
     "limits_near": "Clinics near a limit",
     "limits_over": "Clinics over a limit",
     "overrides_ending": "Overrides ending in 14 days",
-    "trials_ending": "Trials ending this week"
+    "trials_ending": "Trials ending this week",
+    "leads": "Leads",
+    "leads_new_7d": "New leads this week",
+    "leads_due": "Leads due for anonymisation"
   },
   "usage": {
     "whatsapp": "WhatsApp",
@@ -1137,6 +1142,76 @@
       "channel": "Channel",
       "preferred_slot": "Preferred time",
       "add": "Add demo"
+    }
+  },
+  "demand": {
+    "title": "Specialty demand",
+    "subtitle": "Which specialties clinics ask for, ranked by score.",
+    "from": "Since",
+    "from_hint": "Counts requests from this day on; the last-30-days column is always the last 30 days.",
+    "country": "Country",
+    "country_hint": "Two-letter code, for example SA",
+    "specialties": "Specialties",
+    "specialty": "Specialty",
+    "requests_30d": "Last 30 days",
+    "requests_total": "Requests",
+    "qualified": "Qualified",
+    "design_partners": "Design partners",
+    "countries": "Countries",
+    "trend": "Trend (30 / previous 30)",
+    "score": "Score",
+    "trends": {
+      "up": "Rising",
+      "down": "Falling",
+      "flat": "Steady"
+    },
+    "empty": "No specialty requests yet.",
+    "not_rated": "{{factor}}: not rated",
+    "factors": {
+      "fit": "Fit",
+      "market": "Market",
+      "risk": "Risk"
+    },
+    "free_text": "Free-text requests",
+    "free_text_empty": "No free-text requests.",
+    "request": "Request",
+    "received": "Received",
+    "actions": "Actions",
+    "map": "Map to specialty",
+    "map_title": "Map to a specialty",
+    "map_explain": "Point \"{{text}}\" at a registry specialty so it counts there.",
+    "choose_specialty": "Choose a specialty",
+    "mapped": "Request mapped"
+  },
+  "funnel": {
+    "title": "Funnel",
+    "subtitle": "How leads move from first contact to an activated clinic.",
+    "from": "From",
+    "to": "To",
+    "campaign": "Campaign",
+    "language": "Language",
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "steps_title": "Steps",
+    "step": "Step",
+    "count": "Leads",
+    "conversion": "From previous step",
+    "share": "Share of the first step",
+    "drop": "Biggest drop",
+    "biggest_drop": "Biggest drop: {{from}} to {{to}} ({{lost}} lost).",
+    "note": "Visitor steps (site visits, journeys started) arrive with the public site.",
+    "steps": {
+      "new": "New",
+      "contacted": "Contacted",
+      "qualified": "Qualified",
+      "demo_scheduled": "Demo scheduled",
+      "trial": "Trial",
+      "trial_started": "Clinic trial started",
+      "first_appointment": "First appointment booked",
+      "activated": "Clinic activated",
+      "won": "Won"
     }
   }
 }

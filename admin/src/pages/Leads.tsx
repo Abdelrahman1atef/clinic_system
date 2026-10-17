@@ -27,6 +27,7 @@ const queryFrom = (params: URLSearchParams): LeadQuery => ({
   source: (params.get('source') ?? '') as LeadQuery['source'],
   assigned: params.get('assigned') ?? '',
   review: params.get('review') === 'true',
+  specialty: params.get('specialty') ?? '',
   page: Number(params.get('page') ?? 1) || 1,
 });
 
@@ -93,7 +94,7 @@ export default function Leads() {
   };
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
-  const filtered = !!(query.q || query.status || query.source || query.assigned || query.review);
+  const filtered = !!(query.q || query.status || query.source || query.assigned || query.review || query.specialty);
   const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language);
   const specialtyName = (s: { name: string; name_ar: string } | null) => (s ? (i18n.language === 'ar' ? s.name_ar : s.name) : '—');
 

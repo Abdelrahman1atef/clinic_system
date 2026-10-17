@@ -66,6 +66,7 @@ export interface Overview {
   /** 028 (T054): clinics at 80 % or more of a limit (`near`) and at or over one (`over`); overrides ending within 14 days. */
   limits?: { near: number; over: number };
   overrides_ending?: number;
+  leads?: { new_7d: number; due_anonymisation: number };
   /** 028 (T062): clinics whose trial ends within 7 days. */
   trials_ending?: number;
 }

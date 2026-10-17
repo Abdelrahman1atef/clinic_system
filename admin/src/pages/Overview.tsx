@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, Building2, CalendarClock, Gauge, MessageCircle, Mail, MessageSquare, TriangleAlert, UserPlus } from 'lucide-react';
+import { Activity, Building2, CalendarClock, Gauge, Inbox, MessageCircle, Mail, MessageSquare, TriangleAlert, UserPlus } from 'lucide-react';
 import { Alert, Badge, PageHeader, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableHead, TableHeaderCell, TableRow } from '@clinic/ui';
 import * as tenantsApi from '../api/tenants';
 import type { Overview as OverviewData, TenantStatus } from '../api/tenants';
@@ -62,6 +62,20 @@ export default function Overview() {
             <StatCard label={t('overview.limits_near')} value={number.format(data.limits.near)} icon={<Gauge />} iconVariant={data.limits.near > 0 ? 'amber' : 'neutral'} />
             <StatCard label={t('overview.limits_over')} value={number.format(data.limits.over)} icon={<Gauge />} iconVariant={data.limits.over > 0 ? 'amber' : 'neutral'} />
             <StatCard label={t('overview.overrides_ending')} value={number.format(data.overrides_ending ?? 0)} icon={<CalendarClock />} iconVariant="blue" />
+          </StatsGrid>
+        </>
+      )}
+
+      {data.leads && (
+        <>
+          <h2 className="mb-ds-3 mt-ds-7 text-h3 text-text">{t('overview.leads')}</h2>
+          <StatsGrid>
+            <Link to="/leads" className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <StatCard label={t('overview.leads_new_7d')} value={number.format(data.leads.new_7d)} icon={<Inbox />} iconVariant="blue" />
+            </Link>
+            <Link to="/leads" className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <StatCard label={t('overview.leads_due')} value={number.format(data.leads.due_anonymisation)} icon={<CalendarClock />} iconVariant={data.leads.due_anonymisation > 0 ? 'amber' : 'neutral'} />
+            </Link>
           </StatsGrid>
         </>
       )}

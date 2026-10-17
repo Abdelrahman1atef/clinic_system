@@ -20,6 +20,8 @@ import Plans from './pages/Plans';
 import FeatureFlags from './pages/FeatureFlags';
 import Specialties from './pages/Specialties';
 import Leads from './pages/Leads';
+import Demand from './pages/Demand';
+import Funnel from './pages/Funnel';
 import LeadNew from './pages/LeadNew';
 import Lead from './pages/Lead';
 import Settings from './pages/Settings';
@@ -106,6 +108,22 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="leads:read">
               <Lead />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/demand"
+          element={
+            <RequireAuth permission="demand:read">
+              <Demand />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/funnel"
+          element={
+            <RequireAuth permission="demand:read">
+              <Funnel />
             </RequireAuth>
           }
         />

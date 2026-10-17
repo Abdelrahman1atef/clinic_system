@@ -64,6 +64,8 @@ export interface LeadQuery {
   source?: LeadSource | '';
   assigned?: string;
   review?: boolean;
+  /** Leads that stated or requested this specialty (the demand view's drill-down). */
+  specialty?: string;
   page?: number;
 }
 

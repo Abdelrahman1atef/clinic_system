@@ -576,13 +576,13 @@ formats → duplicate offered; demo scheduled; erasure keeps counts.
 **Goal**: FR-060–FR-062, §26 G11–G12. **Independent test**: leads for two specialties are counted and ranked; the
 funnel shows the biggest drop.
 
-- [ ] T100 [P] [US13] Tests `server/tests/leads/demand.test.ts`: counts equal raw counts (reconciliation), 30-day vs
+- [X] T100 [P] [US13] Tests `server/tests/leads/demand.test.ts`: counts equal raw counts (reconciliation), 30-day vs
   total, qualified, design partners, countries, trend, score with weights 35 / 25 / 20 / 10 / 10 and scaling, unrated
   marked; free-text mapping moves the count; funnel counts, conversions, biggest drop, filters.
-- [ ] T101 [US13] `server/src/modules/lead/lead.demand.ts` + `lead.funnel.ts` (tagged `$queryRaw` on the bypass
+- [X] T101 [US13] `server/src/modules/lead/lead.demand.ts` + `lead.funnel.ts` (tagged `$queryRaw` on the bypass
   client), routes `GET /platform/specialty-demand`, `GET /platform/funnel`, `POST /platform/specialty-requests/:id/map`;
   route-fixture rows.
-- [ ] T102 [P] [US13] Console `admin/src/pages/Demand.tsx` (table, drill-down to leads, free-text list with *Map*),
+- [X] T102 [P] [US13] Console `admin/src/pages/Demand.tsx` (table, drill-down to leads, free-text list with *Map*),
   `admin/src/pages/Funnel.tsx` (steps, conversions, highlighted drop, filters), overview tiles "new leads this week",
   "leads due for anonymisation"; locales; tests.
 
