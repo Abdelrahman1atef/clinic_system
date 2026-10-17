@@ -9,6 +9,7 @@ import * as notificationService from '../notification/notification.service';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as tenantService from '../platform-tenant/platform-tenant.service';
 import * as supportSessionService from '../support-session/support-session.service';
+import * as leadService from '../lead/lead.service';
 import * as repo from './trial.repository';
 
 /**
@@ -126,6 +127,12 @@ export const runDaily = async (now: Date = new Date()): Promise<TrialRunResult> 
     await supportSessionService.sweep(now);
   } catch (err) {
     logger.error('Support session sweep failed', { error: (err as Error).message });
+  }
+  // 028 (US12, FR-056a): the same run anonymises leads that never became a clinic and have been quiet for the retention period.
+  try {
+    await leadService.anonymiseDue(now);
+  } catch (err) {
+    logger.error('Lead anonymisation failed', { error: (err as Error).message });
   }
   return result;
 };

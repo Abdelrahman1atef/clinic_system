@@ -220,7 +220,7 @@ export const recordCreated = (organization_id: string, reason: string, platform_
  * passes as foreign keys need, then the organisation itself. Used only on a clinic created seconds ago by the same call.
  */
 export const purgeOrganization = async (organization_id: string): Promise<void> => {
-  const models = Prisma.dmmf.datamodel.models.filter((m) => m.name !== 'Organization' && m.fields.some((f) => f.name === 'organization_id' && f.kind === 'scalar'));
+  const models = Prisma.dmmf.datamodel.models.filter((m) => m.name !== 'Organization' && m.name !== 'Lead' && m.fields.some((f) => f.name === 'organization_id' && f.kind === 'scalar'));
   let pending = models.map((m) => m.name.charAt(0).toLowerCase() + m.name.slice(1));
   for (let pass = 0; pass < 6 && pending.length > 0; pass += 1) {
     const failed: string[] = [];

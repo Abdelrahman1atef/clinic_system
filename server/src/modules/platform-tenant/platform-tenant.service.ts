@@ -1,5 +1,6 @@
 import { runAsOrganization } from '../../shared/request-context';
 import * as specialtyService from '../specialty/specialty.service';
+import * as leadService from '../lead/lead.service';
 import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -336,6 +337,8 @@ export const activate = async (id: string, planId: string, reason: string, actor
   if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
   if (!(await moveStatus(id, state.status, 'active', reason, actor.id, { trialEndsAt: null }))) throw new AppError(409, 'errors.status_transition_invalid');
   await changePlan(id, planId, reason, actor);
+  // 028 US12 (FR-057): a linked lead becomes *won* when its clinic is activated.
+  await leadService.markWon(id, actor.id);
   return detail(id);
 };
 
@@ -375,6 +378,8 @@ export interface ProvisionInput {
   plan_id?: string;
   /** 028 US11: the clinic's specialties (default: Dentistry for a dental clinic). */
   specialties?: specialtyService.AssignmentInput[];
+  /** 028 US12 (FR-057): the lead this clinic is made from - linked once the clinic exists. */
+  lead_id?: string;
 }
 
 /**
@@ -394,6 +399,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   if ((input.plan_id || trial) && !plan) throw notFound('errors.plan_not_found');
   if (plan?.status === 'retired') throw new AppError(409, 'errors.plan_retired');
   const initialSpecialties = await specialtyService.resolveInitial(input.organization.type, input.specialties);
+  if (input.lead_id) await leadService.requireConvertible(input.lead_id);
   const now = new Date();
 
   const organization = await repo.createOrganizationRow({
@@ -437,6 +443,15 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
       );
       await invalidateReads();
       await sendOwnerLink(owner, organization.locale);
+      // 028 US12 (FR-057): a clinic made from a lead is linked to it; a trial clinic without one gets a lead of its own.
+      const leadId = input.lead_id ?? (trial ? await leadService.ensureForTrial({
+        organization_name: organization.name,
+        owner_name: `${input.owner.first_name} ${input.owner.last_name}`.trim(),
+        owner_email: email,
+        country: organization.country ?? input.organization.country,
+        language: organization.locale,
+      }, actor.id) : null);
+      if (leadId) await leadService.link(leadId, organization.id, trial, actor.id);
       return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
     });
   } catch (err) {
