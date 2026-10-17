@@ -627,7 +627,7 @@ in each user's language during its window.
   unsubscribe link, public lead endpoints call `leadService.submit`).
 - [X] T112 Quickstart walk (as far as possible without the owner): steps 1–10 of `quickstart.md` against the dev
   servers; record outcomes; list what the owner must walk.
-- [ ] T113 Commit, merge `028-platform-commerce-growth` into `master` with `--no-ff`, push `master` and the branch
+- [X] T113 Commit, merge `028-platform-commerce-growth` into `master` with `--no-ff`, push `master` and the branch
   (CLAUDE.md finishing rule).
 
 ---
