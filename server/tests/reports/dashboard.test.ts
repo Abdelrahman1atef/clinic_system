@@ -315,7 +315,10 @@ describe('GET /reports/dashboard', () => {
     });
 
     it('answers with the cache store down — the figures are computed directly (§21 Reporting #16, FR-034)', async () => {
-      const get = jest.spyOn(redis, 'get').mockRejectedValue(new Error('Connection is closed.'));
+      // Only the report cache is down: sessions (026 — the revocation check in `authenticate`) still need their own Redis keys.
+      const realGet = redis.get.bind(redis);
+      const get = jest.spyOn(redis, 'get').mockImplementation(((key: string, ...rest: unknown[]) =>
+        key.startsWith('org:') ? Promise.reject(new Error('Connection is closed.')) : (realGet as (...a: unknown[]) => unknown)(key, ...rest)) as never);
       const set = jest.spyOn(redis, 'set').mockRejectedValue(new Error('Connection is closed.'));
       try {
         const data = await read(ctx.ownerToken);

@@ -3,7 +3,7 @@ import { UnrecoverableError } from 'bullmq';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, bearer, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, type SeededContext, inOrg } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -15,7 +15,8 @@ import { emitMessageFailure } from '../../src/shared/message-events';
 import { failNext, resetChannels } from '../../src/shared/channels';
 import { processMessage } from '../../src/modules/message/message.queue';
 import { runCleanup, runTick } from '../../src/modules/communication/communication.triggers';
-import * as notificationService from '../../src/modules/notification/notification.service';
+import * as realNotificationService from '../../src/modules/notification/notification.service';
+import { countKey } from '../../src/modules/notification/notification.constants';
 import { noticesFor } from '../../src/modules/notification/notification.listeners';
 
 /**
@@ -33,6 +34,8 @@ type Item = { id: string; type: string; title: string; body: string; action_url:
 
 describe('staff notifications', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const notificationService = inOrg(() => ctx.organizationId, realNotificationService);
   let patientId: string;
   let receptionist: { userId: string; token: string };
   let admin: { userId: string; token: string };
@@ -68,7 +71,7 @@ describe('staff notifications', () => {
     return res.body.data as { id: string; date: string; start_time: string; provider_id: string };
   };
 
-  const input = (over: Partial<notificationService.NotificationInput> = {}): notificationService.NotificationInput => ({
+  const input = (over: Partial<realNotificationService.NotificationInput> = {}): realNotificationService.NotificationInput => ({
     organization_id: ctx.organizationId,
     type: 'appointment',
     title_key: 'notification.appointment_created.title',
@@ -441,7 +444,7 @@ describe('staff notifications', () => {
   it('caches the unread count for a minute and clears it whenever the user’s notifications change (FR-031, SC-007)', async () => {
     await notificationService.create(drA.id, input());
     expect((await list(drA.token)).body.data.unread_count).toBe(1);
-    const ttl = await redis.ttl(`notif:count:${drA.id}`);
+    const ttl = await redis.ttl(countKey(ctx.organizationId, drA.id));
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(60);
 

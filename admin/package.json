@@ -21,6 +21,7 @@
   "bundleSizeBudgetKb": 200,
   "dependencies": {
     "@clinic/ui": "*",
+    "@simplewebauthn/browser": "14.0.0",
     "axios": "^1.20.0",
     "i18next": "^26.4.2",
     "i18next-browser-languagedetector": "^8.2.1",

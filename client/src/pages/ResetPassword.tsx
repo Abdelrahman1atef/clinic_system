@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as authApi from '../api/auth';
+import { isChallenge } from '../api/mfa';
 import { useAuth } from '../context/AuthContext';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
@@ -32,7 +33,11 @@ export default function ResetPassword() {
     setLoading(true);
     try {
       const result = await authApi.resetPassword(token, password);
-      if (result) {
+      if (result && isChallenge(result)) {
+        // 028 (FR-033): a reset never opens a session for someone with a second factor — it still needs the second step.
+        if (result.challenge === 'factor_setup') navigate('/factor-setup', { replace: true, state: { challenge_token: result.challenge_token } });
+        else navigate('/login', { replace: true, state: { challenge: result } });
+      } else if (result) {
         // 015 S005-3b: the link proved the mailbox, so open the session instead of asking to sign in again.
         login(result);
         toast.show({ variant: 'success', message: t('auth.reset_signed_in') });

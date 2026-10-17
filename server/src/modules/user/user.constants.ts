@@ -22,7 +22,7 @@ export const USER_PUBLIC_SELECT = {
   id: true, organization_id: true, branch_id: true, email: true, first_name: true, last_name: true,
   first_name_ar: true, last_name_ar: true, phone: true, avatar: true, is_provider: true, specialty: true,
   license_number: true, status: true, last_login_at: true, created_at: true, updated_at: true,
-  employee_number: true, default_room_id: true, default_room: { select: { id: true, name: true } },
+  employee_number: true, default_room_id: true, mfa_enrolled_at: true, default_room: { select: { id: true, name: true } },
   user_roles: { select: { role: { select: { id: true, name: true, slug: true } } } },
 } as const;
 

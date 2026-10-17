@@ -1,4 +1,5 @@
 import { logger } from '../../config/logger';
+import { runAsOrganization } from '../../shared/request-context';
 
 /**
  * 021 research R32 (MVP v1.16 §6 rule 12): the top bar's bell. Alerts are worked out from existing data each time
@@ -17,6 +18,11 @@ export interface AlertItem {
   params: Record<string, string | number | null>;
   /** Where the alert leads in the client (its source), e.g. `/today` or `/encounters/:id`. */
   link: string;
+  /** 028 US14: an item that carries its own text, already written in the reader's language (announcements). */
+  id?: string;
+  title?: string;
+  body?: string;
+  dismissible?: boolean;
 }
 
 export interface AlertViewer {
@@ -30,6 +36,9 @@ export interface AlertViewer {
   scopes: Record<string, string>;
   /** The organisation's calendar day, `YYYY-MM-DD`. */
   today: string;
+  /** 028 US14: the reader's language (the request's) and role slugs, for sources that write their own text or audience. */
+  language?: 'en' | 'ar';
+  roles?: string[];
 }
 
 export interface AlertSource {
@@ -68,7 +77,7 @@ const visible = (source: AlertSource, viewer: AlertViewer) =>
  * Runs every source the viewer may read, in parallel; the most urgent come first (danger, warning, info), each
  * source's own order kept. A failing source is logged and left out — it never fails the bell.
  */
-export const buildAlerts = async (viewer: AlertViewer): Promise<{ count: number; items: AlertItem[] }> => {
+const buildAlertsIn = async (viewer: AlertViewer): Promise<{ count: number; items: AlertItem[] }> => {
   const selected = [...sources.values()].filter((source) => visible(source, viewer));
   const lists = await Promise.all(
     selected.map(async (source) => {
@@ -87,3 +96,7 @@ export const buildAlerts = async (viewer: AlertViewer): Promise<{ count: number;
     .map(({ item }) => item);
   return { count: items.length, items: items.slice(0, MAX_ALERTS) };
 };
+
+/** 028: the bell is built as the viewer's organisation (row-level security). */
+export const buildAlerts = (viewer: AlertViewer): Promise<{ count: number; items: AlertItem[] }> =>
+  runAsOrganization(viewer.organization_id, () => buildAlertsIn(viewer));

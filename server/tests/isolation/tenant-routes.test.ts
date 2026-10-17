@@ -5,6 +5,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { provisionRoles, loginAs, bearer, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { markOverdue } from '../../src/modules/billing/billing.service';
 import { parseDate } from '../../src/shared/time';
+import { createAdmin } from '../setup/platform';
 
 /**
  * 027 T019 (FR-001–FR-004, SC-001, MVP v1.22 §25 P16): organisation B's owner holds A's ids in the path, the query and
@@ -113,6 +114,83 @@ describe('two-organisation isolation on the routes 027 touches', () => {
       expect((await client.get(`patients/${patientA}`)).status).toBe(200);
       expect((await client.get(`roles/${customRoleA}`)).status).toBe(200);
       expect((await client.get(`users/${a.userId}`)).status).toBe(200);
+    });
+  });
+
+  // 028 T107: the clinic routes 028 adds or changes — B's owner never reaches A's sessions, factors, announcements, plan or specialties.
+  describe('the 028 clinic routes', () => {
+    let sessionA: string;
+    let announcementA: string;
+    let specialtyId: string;
+
+    beforeAll(async () => {
+      const admin = await createAdmin({ role: 'platform_support' });
+      sessionA = (
+        await prisma.supportSession.create({
+          data: {
+            organization_id: a.organizationId, platform_admin_id: admin.id, target_user_id: a.userId, mode: 'read_only', ticket_reference: 'ISO-1', reason: 'isolation',
+            minutes: 30, status: 'pending',
+          },
+        })
+      ).id;
+      announcementA = (
+        await prisma.announcement.create({
+          data: {
+            title: 'Only A', title_ar: 'لـ A فقط', body: 'Only for clinic A', body_ar: 'لعيادة A فقط', audience: { organization_ids: [a.organizationId] },
+            starts_at: new Date(Date.now() - 3_600_000), ends_at: new Date(Date.now() + 3_600_000), created_by: admin.id,
+          },
+        })
+      ).id;
+      specialtyId = (
+        await prisma.specialty.create({
+          data: { slug: 'iso-only-a', name: 'Iso Only A', name_ar: 'تخصص A', status: 'available', module_keys: [] },
+        })
+      ).id;
+      await prisma.organizationSpecialty.create({ data: { organization_id: a.organizationId, specialty_id: specialtyId, is_primary: false } });
+    });
+
+    it.each([
+      ['support session approve', (c: ReturnType<typeof as>) => c.post(`support-access/sessions/${sessionA}/approve`)],
+      ['support session decline', (c: ReturnType<typeof as>) => c.post(`support-access/sessions/${sessionA}/decline`)],
+      ['support session end', (c: ReturnType<typeof as>) => c.post(`support-access/sessions/${sessionA}/end`)],
+      ['factor reset of A\'s user', (c: ReturnType<typeof as>) => c.post(`users/${a.userId}/factor/reset`)],
+      ['dismiss of an announcement for A only', (c: ReturnType<typeof as>) => c.post(`announcements/${announcementA}/dismiss`)],
+    ])('%s → 404', async (_name, call) => {
+      const res = await call(as(tokenB));
+      expect(res.status).toBe(404);
+    });
+
+    it("A's session and announcement are unchanged after B's attempts", async () => {
+      expect((await prisma.supportSession.findUniqueOrThrow({ where: { id: sessionA } })).status).toBe('pending');
+      expect(await prisma.announcementDismissal.count({ where: { announcement_id: announcementA } })).toBe(0);
+    });
+
+    it("B's plan, support settings and specialties show nothing of A", async () => {
+      const client = as(tokenB);
+      const mine = await client.get('specialties/mine');
+      expect(mine.status).toBe(200);
+      expect(JSON.stringify(mine.body)).not.toContain('iso-only-a');
+      const plan = await client.get('plan');
+      expect(plan.status).toBe(200);
+      expect(JSON.stringify(plan.body)).not.toContain(a.organizationId);
+      const support = await client.get('support-access');
+      expect(support.status).toBe(200);
+      expect(JSON.stringify(support.body)).not.toContain(sessionA);
+    });
+
+    it("A's plan limit does not stop B's creations (guarded creations are per organisation)", async () => {
+      const before = (await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId } })).plan_id;
+      const free = await prisma.plan.create({ data: { code: 'iso-tiny', name: 'Tiny', name_ar: 'صغير', limits: { users: 1 }, module_keys: [] } });
+      await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: free.id } });
+      const created = await as(tokenB).post('users', {
+        email: 'second-b@isolation.test', first_name: 'Second', last_name: 'B', password: ADMIN_PASSWORD, branch_id: b.branchId, role_ids: [b.roles.owner],
+      });
+      expect(created.status).toBe(201);
+      const refused = await as(tokenA).post('users', {
+        email: 'second-a@isolation.test', first_name: 'Second', last_name: 'A', password: ADMIN_PASSWORD, branch_id: a.branchId, role_ids: [a.roles.owner],
+      });
+      expect(refused.body.error.code).toBe('plan_limit_reached');
+      await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: before } });
     });
   });
 

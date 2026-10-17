@@ -76,6 +76,7 @@ export default function AdminAuditLog() {
   const filter = (k: FilterKey) => params.get(k) ?? '';
   const page = Number(params.get('page')) || 1;
   const entityId = params.get('entity_id');
+  const supportSession = params.get('support_session');
   const query = params.toString();
 
   const load = useCallback(
@@ -91,6 +92,7 @@ export default function AdminAuditLog() {
               entity_type: current.get('entity_type') ?? '',
               action: (current.get('action') ?? '') as auditApi.AuditAction | '',
               user_id: current.get('user_id') ?? '',
+              ...(current.get('support_session') ? { support_session: current.get('support_session') as string } : {}),
               from: current.get('from') ?? '',
               to: current.get('to') ?? '',
               skip,
@@ -172,6 +174,15 @@ export default function AdminAuditLog() {
       {error && (
         <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>
           {error}
+        </Alert>
+      )}
+
+      {supportSession && !entityId && (
+        <Alert variant="info" className="mb-ds-5">
+          <div className="flex flex-wrap items-center justify-between gap-ds-2">
+            <span>{t('audit.support_session_filter')}</span>
+            <Button variant="ghost" size="sm" onClick={reset}>{t('audit.show_all')}</Button>
+          </div>
         </Alert>
       )}
 

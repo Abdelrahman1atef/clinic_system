@@ -1,7 +1,9 @@
 import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runWithContext } from '../../shared/request-context';
+import { runAsOrganization, runWithContext } from '../../shared/request-context';
+import { withBypass } from '../../shared/bypass';
+import { organizationsForJob } from '../../shared/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { CHANNEL_UNAVAILABLE, errorText } from '../../shared/channels';
 import { driverForOrganization } from '../channel/channel.driver';
@@ -144,6 +146,13 @@ const approvedTemplateName = (row: messageRepository.SendingRow): string | null 
  * BullMQ does not retry it).
  */
 export const processMessage = async (id: string, now: Date = new Date()): Promise<ProcessOutcome> => {
+  // 028: the job knows only the message id — its owner is read through the bypass client, then the send runs as that organisation.
+  const owner = await withBypass('message-owner', (client) => client.message.findUnique({ where: { id }, select: { organization_id: true } }), { job: false });
+  if (!owner) return 'noop';
+  return runAsOrganization(owner.organization_id, () => processOwnMessage(id, now));
+};
+
+const processOwnMessage = async (id: string, now: Date): Promise<ProcessOutcome> => {
   const row = await messageRepository.findForSending(id);
   if (!row || row.status !== 'queued') return 'noop';
 
@@ -199,9 +208,14 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
 
 /** Boot recovery (research R4): messages still queued 5 minutes after they were created are enqueued again. */
 export const recoverQueued = async (now: Date = new Date()): Promise<number> => {
-  const ids = await messageRepository.findStaleQueued(new Date(now.getTime() - RECOVERY_AGE_MS), 1000);
-  await enqueueMessages(ids);
-  return ids.length;
+  // 028: one organisation at a time (row-level security); the fair-share priority needs the organisation anyway.
+  let recovered = 0;
+  for (const { id: organizationId } of await organizationsForJob({ select: { id: true } })) {
+    const ids = await runAsOrganization(organizationId, () => messageRepository.findStaleQueued(new Date(now.getTime() - RECOVERY_AGE_MS), 1000));
+    await enqueueMessages(ids);
+    recovered += ids.length;
+  }
+  return recovered;
 };
 
 const run = (job: Job<SendJobData>) => runWithContext({ requestId: job.id ?? 'message-job' }, () => processMessage(job.data.id));

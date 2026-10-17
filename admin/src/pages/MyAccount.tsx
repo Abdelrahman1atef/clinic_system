@@ -1,14 +1,22 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, useToast } from '@clinic/ui';
+import { Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, Skeleton, useToast } from '@clinic/ui';
 import { useAuth } from '../context/AuthContext';
 import * as authApi from '../api/auth';
+import * as passkeyApi from '../api/passkeys';
+import type { Passkey } from '../api/passkeys';
+import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import RecoveryCodes from '../components/RecoveryCodes';
 
-/** My account: who I am, the password, the recovery codes (how many are left; regenerate) and sign out. */
+/**
+ * My account: who I am, the password, the passkeys (028 US10: add with a name, list, remove), the recovery codes (how many
+ * are left; regenerate) and sign out. After a code was accepted as recovery under *passkey required*, a notice asks to
+ * register a passkey.
+ */
 export default function MyAccount() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { admin, recoveryCodesLeft, setRecoveryCodesLeft, signOut } = useAuth();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -49,6 +57,60 @@ export default function MyAccount() {
       setCodesBusy(false);
     }
   };
+
+  const location = useLocation();
+  const asksForPasskey = !!(location.state as { registerPasskey?: boolean } | null)?.registerPasskey;
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [passkeyName, setPasskeyName] = useState('');
+  const [passkeyBusy, setPasskeyBusy] = useState<string | null>(null);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const supported = passkeyApi.isSupported();
+
+  const loadPasskeys = useCallback(
+    () =>
+      passkeyApi
+        .list()
+        .then(setPasskeys)
+        .catch((err: unknown) => setPasskeyError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }))),
+    [t]
+  );
+  useEffect(() => {
+    void loadPasskeys();
+  }, [loadPasskeys]);
+
+  const addPasskey = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!passkeyName.trim()) return setPasskeyError(t('passkeys.name_required'));
+    setPasskeyError(null);
+    setPasskeyBusy('add');
+    try {
+      await passkeyApi.add(passkeyName.trim());
+      setPasskeyName('');
+      toast.show({ variant: 'success', message: t('passkeys.added') });
+      await loadPasskeys();
+    } catch (err) {
+      // A cancelled browser prompt is not an error worth a banner.
+      if (!(err instanceof Error && err.name === 'NotAllowedError')) setPasskeyError(isApiError(err) ? err.message : t('passkeys.failed'));
+    } finally {
+      setPasskeyBusy(null);
+    }
+  };
+
+  const removePasskey = async (passkey: Passkey) => {
+    setPasskeyError(null);
+    setPasskeyBusy(passkey.id);
+    try {
+      await passkeyApi.remove(passkey.id);
+      toast.show({ variant: 'success', message: t('passkeys.removed') });
+      await loadPasskeys();
+    } catch (err) {
+      setPasskeyError(isApiError(err) ? err.message : t('passkeys.failed'));
+    } finally {
+      setPasskeyBusy(null);
+    }
+  };
+
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : t('passkeys.never_used'));
 
   if (!admin) return null;
 
@@ -96,6 +158,50 @@ export default function MyAccount() {
               {t('account.change_password')}
             </Button>
           </form>
+        </Card>
+
+        <Card title={t('passkeys.title')} className="lg:col-span-2">
+          <div className="space-y-ds-4">
+            {asksForPasskey && <Alert variant="warning">{t('passkeys.register_now')}</Alert>}
+            <p className="text-md text-text-secondary">{t('passkeys.explain')}</p>
+            {passkeyError && <Alert variant="error">{passkeyError}</Alert>}
+            {passkeys === null ? (
+              <Skeleton />
+            ) : passkeys.length === 0 ? (
+              <p className="text-md text-text-secondary">{t('passkeys.none')}</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {passkeys.map((passkey) => (
+                  <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-ds-3 p-ds-4">
+                    <div>
+                      <span className="font-medium">{passkey.name}</span>
+                      {passkey.backup_eligible && (
+                        <Badge variant="secondary" className="ms-ds-2">
+                          {t('passkeys.synced')}
+                        </Badge>
+                      )}
+                      <span className="block text-sm text-text-secondary">
+                        {t('passkeys.added_on', { date: when(passkey.created_at) })} · {t('passkeys.last_used', { date: when(passkey.last_used_at) })}
+                      </span>
+                    </div>
+                    <Button type="button" size="sm" variant="danger" disabled={passkeyBusy === passkey.id} onClick={() => void removePasskey(passkey)}>
+                      {t('passkeys.remove')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {supported ? (
+              <form className="flex flex-wrap items-end gap-ds-3" onSubmit={addPasskey} noValidate>
+                <Input name="passkey_name" maxLength={60} label={t('passkeys.name')} hint={t('passkeys.name_hint')} value={passkeyName} onChange={(e) => setPasskeyName(e.target.value)} />
+                <Button type="submit" variant="secondary" isLoading={passkeyBusy === 'add'}>
+                  {t('passkeys.add')}
+                </Button>
+              </form>
+            ) : (
+              <Alert variant="info">{t('passkeys.unsupported')}</Alert>
+            )}
+          </div>
         </Card>
 
         <Card title={t('recovery.title')} className="lg:col-span-2">

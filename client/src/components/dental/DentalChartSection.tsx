@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import * as documentsApi from '../../api/documents';
@@ -452,6 +453,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         </>
       }
     >
+      <NotInPlanNotice module="dental.chart" className="mb-ds-3" />
       {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
 
       {/* Chart controls, each with a caption, in one toolbar under the title. */}

@@ -2,6 +2,7 @@ import type { CampaignCancelReason, CampaignExclusion, CampaignRecipientStatus, 
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { JOB_STATUSES } from '../../shared/tenant-status';
+import { organizationsForJob } from '../../shared/jobs';
 
 /**
  * 024 (MVP v1.19 §14 rules 12–18, data-model.md *campaigns*, *campaign_recipients*): campaign rows and their recipients.
@@ -137,7 +138,7 @@ export const cancelAllForOrganization = async (organization_id: string, now: Dat
 
 /** The active organisations with a campaign due to start (`scheduled_at` reached) or sending — their zone and window. */
 export const findOrganizationsWithWork = (now: Date) =>
-  prisma.organization.findMany({
+  organizationsForJob({
     where: { status: { in: [...JOB_STATUSES] }, campaigns: { some: { OR: [{ status: 'scheduled', scheduled_at: { lte: now } }, { status: 'sending' }] } } },
     select: { id: true, timezone: true, marketing_window_start: true, marketing_window_end: true },
     orderBy: { created_at: 'asc' },
@@ -254,7 +255,15 @@ export const findFinished = (organization_id: string) =>
 
 /** `sending → completed`; `false` when a user cancelled it (or another runner completed it) first. */
 export const complete = async (id: string, now: Date): Promise<boolean> =>
-  (await prisma.campaign.updateMany({ where: { id, status: 'sending' }, data: { status: 'completed', completed_at: now } })).count === 1;
+  (await prisma.campaign.updateMany({ where: { id, status: 'sending' }, data: { status: 'completed', completed_at: now, hold_reason: null, held_at: null } })).count === 1;
+
+/** 028 (§25 P37): the organisation's sending campaigns wait for message quota (`hold_reason = plan_limit`). */
+export const holdSending = async (organization_id: string, now: Date): Promise<number> =>
+  (await prisma.campaign.updateMany({ where: { organization_id, status: 'sending', hold_reason: null }, data: { hold_reason: 'plan_limit', held_at: now } })).count;
+
+/** 028: quota is back (a new month, an upgrade or an override) — the held campaigns carry on. */
+export const clearHolds = async (organization_id: string): Promise<number> =>
+  (await prisma.campaign.updateMany({ where: { organization_id, hold_reason: { not: null } }, data: { hold_reason: null, held_at: null } })).count;
 
 /** How many recipients were released and excluded (the completion notification's totals). */
 export const recipientTotals = async (campaign_id: string): Promise<{ released: number; excluded: number }> => {

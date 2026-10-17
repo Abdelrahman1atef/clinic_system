@@ -15,11 +15,13 @@ const BASE = {
   ADMIN_URL: 'https://admin.clinic.example.com',
   PLATFORM_ALLOWED_IPS: '203.0.113.7',
   PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
+  DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
 };
 
 const NAMES = [
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
+  'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -108,5 +110,48 @@ describe('027 platform realm refusals (FR-043)', () => {
 
   it('refuses a PLATFORM_JWT_SECRET shorter than 32 characters', () => {
     expect((load({ PLATFORM_JWT_SECRET: 'short' }) as Error)?.message).toMatch(/PLATFORM_JWT_SECRET/);
+  });
+});
+
+describe('028 commerce settings (T003)', () => {
+  const envOf = (overrides: Record<string, string | undefined> = {}) => {
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    let loaded: { env: Record<string, unknown> } | undefined;
+    let error: unknown;
+    jest.isolateModules(() => {
+      jest.doMock('dotenv', () => ({ config: () => ({}) }));
+      try {
+        loaded = require('../../src/config/env');
+      } catch (err) {
+        error = err;
+      }
+    });
+    return { env: loaded?.env, error };
+  };
+
+  it('refuses production without DATABASE_BYPASS_URL', () => {
+    expect((load({ DATABASE_BYPASS_URL: undefined }) as Error)?.message).toMatch(/DATABASE_BYPASS_URL/);
+  });
+
+  it('defaults the trial, grace, retention and relying-party settings', () => {
+    const { env } = envOf({ APP_ENV: 'staging' });
+    expect(env).toMatchObject({
+      TRIAL_DAYS: 14, TRIAL_GRACE_DAYS: 7, LEAD_RETENTION_MONTHS: 24, WEBAUTHN_RP_NAME: 'Clinic platform',
+    });
+  });
+
+  it.each([
+    ['TRIAL_DAYS', '0'], ['TRIAL_DAYS', '91'], ['TRIAL_GRACE_DAYS', '-1'], ['TRIAL_GRACE_DAYS', '61'],
+    ['LEAD_RETENTION_MONTHS', '5'], ['LEAD_RETENTION_MONTHS', '61'], ['TRIAL_DAYS', 'abc'],
+  ])('refuses %s=%s', (name, value) => {
+    expect((envOf({ [name]: value }).error as Error)?.message).toMatch(new RegExp(name));
+  });
+
+  it('reads valid overrides', () => {
+    const { env } = envOf({ TRIAL_DAYS: '30', TRIAL_GRACE_DAYS: '0', LEAD_RETENTION_MONTHS: '12' });
+    expect(env).toMatchObject({ TRIAL_DAYS: 30, TRIAL_GRACE_DAYS: 0, LEAD_RETENTION_MONTHS: 12 });
   });
 });

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, ADMIN_PASSWORD, SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, ADMIN_PASSWORD, SeededContext, asOrg } from '../setup/auth';
 import { DEFAULT_ROLE_GRANTS, SCOPE_RANK, SYSTEM_ROLE_SLUGS, permissionKey } from '../../src/config/permissions';
 import type { Grant, PermissionScope, SystemRoleSlug } from '../../src/config/permissions';
 import { effectivePermissions } from '../../src/modules/permission/permission.service';
@@ -70,7 +70,7 @@ describe('scope rank', () => {
       [['accountant', 'doctor'] as SystemRoleSlug[]],
     ])('resolves reports:read to financial (%j)', async (slugs) => {
       const { userId, email } = await createUserWithRoles(app, ctx, slugs);
-      const effective = await effectivePermissions(userId);
+      const effective = await asOrg(ctx.organizationId, () => effectivePermissions(userId));
       expect(effective?.find((p) => p.resource === 'reports' && p.action === 'read')?.scope).toBe('financial');
       // The doctor's other qualified grants are untouched (messages:read summary, clinical export own).
       expect(effective?.find((p) => p.resource === 'messages' && p.action === 'read')?.scope).toBe('summary');

@@ -13,6 +13,8 @@ export interface PlatformAdmin {
 export interface Challenge {
   challenge: 'code' | 'factor_setup';
   challenge_token: string;
+  /** The second steps on offer; `passkey` first when the administrator has one. */
+  factors?: Array<'passkey' | 'code'>;
 }
 
 export interface SessionResult {
@@ -21,6 +23,8 @@ export interface SessionResult {
   admin: PlatformAdmin;
   recovery_codes?: string[];
   recovery_codes_left?: number;
+  /** A code was accepted as recovery under *passkey required*: the console asks to register a passkey. */
+  register_passkey?: boolean;
 }
 
 const open = (session: SessionResult): SessionResult => {

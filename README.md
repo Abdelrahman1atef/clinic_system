@@ -84,6 +84,8 @@ quickstart (click counts) and tasks.
 | 024 | Segmentation and marketing consent: segments, CSV export, campaigns | §14 (v1.19) | Phase 5 | [specs/024](specs/024-segmentation-consent/) |
 | 025 | Reporting dashboard: revenue, appointments, patients, outstanding | §15 (v1.20) | Phase 5 | [specs/025](specs/025-reporting-dashboard/) |
 | 026 | Pilot readiness: cookie sessions, security baseline, S3, backups, CI + E2E, patient import, help, demo clinic | §2, §3, §6, §7, §15–§22, §24 (v1.22) | Phase 6 | [specs/026](specs/026-pilot-readiness/) |
+| 027 | Platform core: tenancy hardening, tenant lifecycle, per-clinic channels, platform realm, operator console (`admin/`), usage | §25 part 1 (v1.22) | Phase 7 | [specs/027](specs/027-platform-core/) |
+| 028 | Platform commerce and growth: row-level security, plans, limits, entitlements, flags, trials, MFA, passkeys, support sessions, specialty registry, leads, announcements | §25 part 2, §26 part 1, §6 (v1.23) | Phase 8 | [specs/028](specs/028-platform-commerce-growth/) |
 
 Hotfixes merged on their own branches: `bugfix/tenant-isolation` (organisation-scoped branch overrides, numbering
 unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nested-modal-escape`.
@@ -99,8 +101,8 @@ unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nest
 | 4 — Finance | 12/12 | 022 |
 | 5 — Communication & reports | 13/13 | 023–025 |
 | 6 — Polish & pilot | 9/11 | Open: UI/UX polish (owner walks) and the real clinic pilot week |
-| 7 — Multi-tenant core | 1/11 | 027 (ready to implement) |
-| 8 — Commercial controls and growth | 0/13 | 028, 029-A |
+| 7 — Multi-tenant core | 11/11 | 027 |
+| 8 — Commercial controls and growth | 11/13 | 028 done; open: the public API and site (029-A) |
 | 9 — Self-service and revenue | 0/8 | 029-B, 030 |
 | 10 — Lifecycle and scale | 0/4 | 031, 032 |
 | 11 — Second specialty | 0/3 | 033 |
@@ -114,8 +116,8 @@ app), `admin/` (platform console, Vite + React) and `landing/` (public site, Ast
 
 | # | Feature | Scope | Status |
 |---|---|---|---|
-| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Ready to implement |
-| 028 | platform-commerce-growth | Plans, limits, entitlements, feature flags, specialty registry, leads and demand, impersonation, announcements | Proposed |
+| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Merged |
+| 028 | platform-commerce-growth | Plans, limits, entitlements, feature flags, specialty registry, leads and demand, impersonation, announcements | Implemented (2026-10-17) |
 | 029 | public-site-onboarding | A: Astro public site with the specialty journey and demand capture; B: self-service sign-up, onboarding, invitations | Proposed |
 | 030 | subscription-billing | Subscriptions, KSA payment gateway, dunning, operator e-invoices | Proposed |
 | 031 | tenant-data-lifecycle-domains | Whole-tenant export and deletion, subdomains, custom domains | Proposed |

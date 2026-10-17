@@ -16,6 +16,17 @@ import Tenant from './pages/Tenant';
 import TenantCreate from './pages/TenantCreate';
 import StaffSearch from './pages/StaffSearch';
 import Health from './pages/Health';
+import Plans from './pages/Plans';
+import FeatureFlags from './pages/FeatureFlags';
+import Specialties from './pages/Specialties';
+import Leads from './pages/Leads';
+import Demand from './pages/Demand';
+import Funnel from './pages/Funnel';
+import Announcements from './pages/Announcements';
+import LeadNew from './pages/LeadNew';
+import Lead from './pages/Lead';
+import Settings from './pages/Settings';
+import SupportSessions from './pages/SupportSessions';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -62,10 +73,90 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/plans"
+          element={
+            <RequireAuth permission="plans:read">
+              <Plans />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/feature-flags"
+          element={
+            <RequireAuth permission="plans:read">
+              <FeatureFlags />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads"
+          element={
+            <RequireAuth permission="leads:read">
+              <Leads />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads/new"
+          element={
+            <RequireAuth permission="leads:write">
+              <LeadNew />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads/:id"
+          element={
+            <RequireAuth permission="leads:read">
+              <Lead />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/demand"
+          element={
+            <RequireAuth permission="demand:read">
+              <Demand />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/funnel"
+          element={
+            <RequireAuth permission="demand:read">
+              <Funnel />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/announcements"
+          element={
+            <RequireAuth permission="announcements:write">
+              <Announcements />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/specialties"
+          element={
+            <RequireAuth permission="registry:read">
+              <Specialties />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/staff"
           element={
             <RequireAuth permission="support:act">
               <StaffSearch />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/support-sessions"
+          element={
+            <RequireAuth permission="support:read_only">
+              <SupportSessions />
             </RequireAuth>
           }
         />
@@ -90,6 +181,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="audit:read">
               <AuditLog />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth permission="settings:write">
+              <Settings />
             </RequireAuth>
           }
         />

@@ -137,6 +137,17 @@ Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; s
 - *1.3.0* — Feature 029 adds public routes under `/api/public/*` and invitation acceptance; each MUST
   be rate-limited per client address and per contact, CAPTCHA-protected on writes, validated, and
   MUST never echo submitted data.
+- *1.4.0* — **Second factor for privileged clinic staff.** Users holding the Owner or Admin role MUST sign in with a
+  second factor on every plan (MVP v1.23 §6 rule 22); no route, reset link or development shortcut outside development
+  builds MAY open a session without it. *1.4.1*: the second sign-in step `POST /auth/factor/verify`, `/auth/factor/setup`
+  and `/auth/factor/confirm` run without a JWT, authenticated by the single-use challenge token of the first step, and
+  are rate-limited like sign-in; `POST /auth/support-session` runs without a JWT, authenticated by the single-use
+  hand-off code, accepted only from an allowed platform address and rate-limited per address.
+- *1.4.0* — **Support sessions.** A platform administrator acts in the clinic app only through a support session (MVP
+  v1.23 §25 rules P45–P52): time-boxed (≤ 60 minutes, no refresh), checked against its record on every request,
+  governed by the clinic's *Support access* setting, a full session only with an Owner's approval, never able to change
+  passwords, users, roles, second factors or channels, export or run campaigns, and every request — reads included —
+  recorded in both audit logs.
 - Passwords MUST be hashed with bcrypt; tokens follow the spec's 15-minute access / 7-day refresh
   model with refresh tokens stored in Redis — *1.2.0*: only as hashes, delivered to the browser only
   in an `HttpOnly` cookie and never written to page storage (MVP v1.21, §6 rules 14–16).
@@ -167,6 +178,15 @@ Every table is built for the network-scale future described in spec §1 and §19
 - *1.3.0* — Per-tenant secrets (channel credentials, business tokens, second-factor secrets) MUST use
   envelope encryption with the organisation (or administrator), channel and field bound to the
   ciphertext, and MUST never be returned by any answer, log or export.
+- *1.4.0* — **Row-level security.** Every table carrying clinic data MUST carry `organization_id` and MUST have
+  database row-level rules (enabled and forced) keyed on the transaction-local `app.organization_id`, failing closed
+  when it is empty (MVP v1.23 §25 rules P57–P60); global tables MUST be on the explicit exempt list. The application
+  MUST connect as a role that cannot bypass the rules; migrations use the owner role; cross-organisation work MUST go
+  through the one audited bypass helper. Application-level organisation filters stay (defence in depth).
+- *1.4.0* — **Entitlements.** Every permission resource MUST belong to a module of the registry; effective
+  permissions are role grants ∩ entitled modules, enforced on the server and reflected in the client through the login
+  payload; turning a module off MUST never delete or hide existing clinical records from reading (MVP v1.23 §25 rules
+  P31–P33).
 
 ### IX. Test What the Spec Promises
 
@@ -180,6 +200,9 @@ Every table is built for the network-scale future described in spec §1 and §19
 - *1.3.0*: every clinic route a feature touches MUST have a two-organisation isolation test; the
   platform permission matrix (§25) MUST be replayed by tests like the §20 matrix; realm separation
   (clinic token on platform routes and the reverse) and each organisation status MUST be tested.
+- *1.4.0*: row-level contract tests MUST connect as the application role; every module's entitlement MUST be tested on
+  the server (route refused, records still readable) and in the clinic app (menus, tabs and routes hidden); support
+  session restrictions MUST be tested per refused action.
 
 ## Technology Constraints
 
@@ -242,6 +265,8 @@ Items retired by `008-patient-timeline-duplicates` on 2026-09-22: the missing `p
 `sequence_counters` table, atomic under concurrency).
 
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
+- *1.4.0*: the clinic refresh lifetime (7 days, MVP v1.21) is longer than NIST SP 800-63B-4's AAL2 re-authentication
+  guidance; accepted for now, to be reviewed with identity memberships (032).
 
 ## Development Workflow
 
@@ -280,6 +305,10 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
       routes behind the platform chain and matrix, never reachable with a clinic token; no patient
       data on platform answers; secrets envelope-encrypted and never returned; front-end code only
       from `packages/ui`
+- [ ] *1.4.0*: new clinic tables carry `organization_id` with row-level rules (or are on the exempt list); queries run
+      with the transaction-local organisation; cross-organisation work only through the audited bypass; new resources
+      mapped to a module and narrowed by entitlements; support-session restrictions respected; privileged clinic
+      sign-in needs the second factor
 
 Branch naming: spec-driven features `NNN-short-name`; hotfixes `bugfix/<slug>`. Small, frequent
 commits. Backend and frontend changes for one behaviour ship in the same feature.
@@ -299,7 +328,17 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.3.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-12
+**Version**: 1.4.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-14
+
+*1.4.1 (2026-10-14, 028 analysis)*: clarification — VII names the clinic routes that run without a JWT in 028 (the
+second sign-in step, authenticated by its challenge token; the support-session exchange, authenticated by its hand-off
+code and the platform address list) and their rate limits.
+
+*1.4.0 (2026-10-14, feature 028 platform commerce and growth, MVP v1.23)*: VII — mandatory second factor for clinic
+Owners and Admins, support sessions; VIII — row-level security on every clinic table with an audited bypass, module
+entitlements narrowing grants without hiding records from reading; IX — row-level contract tests as the application
+role, entitlement tests on both sides, support-session restriction tests; Known drift — clinic refresh lifetime vs
+NIST AAL2; a 1.4.0 Constitution Check gate.
 
 *1.3.1 (2026-10-12, 027 analysis)*: clarifications only — VII names the platform sign-in routes that run without a
 platform token (authenticated by their challenge / invitation token or session cookie); IV points at the kit in

@@ -1,4 +1,4 @@
-import { Activity, Building2, LayoutDashboard, LifeBuoy, ScrollText, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Megaphone, Building2, Filter, Stethoscope, Contact, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -10,6 +10,8 @@ export interface NavItem {
   permission?: PlatformPermission;
   /** Match the path exactly (the overview at `/`). */
   end?: boolean;
+  /** The menu group heading it sits under (028: Operate, Commerce, Growth, Platform); shown on wide screens. */
+  group?: 'operate' | 'commerce' | 'growth' | 'platform';
 }
 
 /**
@@ -17,11 +19,20 @@ export interface NavItem {
  * Health and Audit log here, each with its permission.
  */
 export const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true },
-  { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read' },
-  { to: '/staff', label: 'staff', icon: LifeBuoy, permission: 'support:act' },
-  { to: '/health', label: 'health', icon: Activity, permission: 'health:read' },
-  { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read' },
-  { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage' },
-  { to: '/account', label: 'account', icon: Users },
+  { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true, group: 'operate' },
+  { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read', group: 'operate' },
+  { to: '/staff', label: 'staff', icon: LifeBuoy, permission: 'support:act', group: 'operate' },
+  { to: '/support-sessions', label: 'support_sessions', icon: LifeBuoy, permission: 'support:read_only', group: 'operate' },
+  { to: '/health', label: 'health', icon: Activity, permission: 'health:read', group: 'operate' },
+  { to: '/plans', label: 'plans', icon: Layers, permission: 'plans:read', group: 'commerce' },
+  { to: '/feature-flags', label: 'feature_flags', icon: ToggleRight, permission: 'plans:read', group: 'commerce' },
+  { to: '/leads', label: 'leads', icon: Contact, permission: 'leads:read', group: 'growth' },
+  { to: '/specialties', label: 'specialties', icon: Stethoscope, permission: 'registry:read', group: 'growth' },
+  { to: '/demand', label: 'demand', icon: BarChart3, permission: 'demand:read', group: 'growth' },
+  { to: '/funnel', label: 'funnel', icon: Filter, permission: 'demand:read', group: 'growth' },
+  { to: '/announcements', label: 'announcements', icon: Megaphone, permission: 'announcements:write', group: 'platform' },
+  { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read', group: 'platform' },
+  { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage', group: 'platform' },
+  { to: '/settings', label: 'settings', icon: SettingsIcon, permission: 'settings:write', group: 'platform' },
+  { to: '/account', label: 'account', icon: Users, group: 'platform' },
 ];

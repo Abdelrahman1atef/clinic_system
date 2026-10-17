@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
 import { ExaminerDialog } from './ExaminerDialog';
 import { useStartPerioExam } from './useStartPerioExam';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 export interface PatientPerioSectionProps {
   patientId: string;
@@ -64,6 +65,7 @@ export function PatientPerioSection({ patientId, allowNew = true }: PatientPerio
       }
     >
       <div className="space-y-ds-3 md:col-span-2">
+        <NotInPlanNotice module="dental.perio" />
         {error && (
           <Alert
             variant="error"

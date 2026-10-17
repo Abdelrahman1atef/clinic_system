@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, Lock, PauseCircle, PlayCircle } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Lock, PauseCircle, PlayCircle, ShieldOff } from 'lucide-react';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, PageHeader, Skeleton, TabPanel, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Tabs, useToast, type TabItem,
@@ -15,8 +15,13 @@ import StatusBadge from '../components/StatusBadge';
 import UsageChart from '../components/UsageChart';
 import ReasonDialog from '../components/ReasonDialog';
 import TenantChannels from '../components/TenantChannels';
+import FeaturesTab from '../components/tenant/FeaturesTab';
+import SupportTab from '../components/tenant/SupportTab';
+import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
+import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
+import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'usage' | 'channels' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -56,6 +61,10 @@ export default function Tenant() {
   const [params, setParams] = useSearchParams();
   const [tenant, setTenant] = useState<TenantDetail | null>(null);
   const [action, setAction] = useState<LifecycleAction | null>(null);
+  const [trialDialog, setTrialDialog] = useState<'extend' | 'activate' | null>(null);
+  // 028 (FR-035): clearing a clinic user's second factor (a reason, then the step-up code the API asks for).
+  const [factorReset, setFactorReset] = useState<StaffMember | null>(null);
+  const [staffVersion, setStaffVersion] = useState(0);
   // Bumped after a status change so the history reloads (the tab data is otherwise fetched once).
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +74,9 @@ export default function Tenant() {
     { id: 'profile', label: t('tenant.tabs.profile') },
     { id: 'staff', label: t('tenant.tabs.staff') },
     { id: 'branches', label: t('tenant.tabs.branches') },
+    { id: 'plan', label: t('tenant.tabs.plan') },
+    { id: 'features', label: t('tenant.tabs.features') },
+    ...(can('support:read_only') ? [{ id: 'support' as const, label: t('tenant.tabs.support') }] : []),
     { id: 'usage', label: t('tenant.tabs.usage') },
     { id: 'channels', label: t('tenant.tabs.channels') },
     ...(can('audit:read') ? [{ id: 'audit' as const, label: t('tenant.tabs.audit') }] : []),
@@ -87,7 +99,7 @@ export default function Tenant() {
   }, [id, t]);
 
   const history = useTabData<StatusChange[]>(tab === 'profile', useCallback(() => tenantsApi.statusHistory(id), [id, version]));
-  const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id]));
+  const staff = useTabData<{ by_role: Record<string, number>; items: StaffMember[] }>(tab === 'staff', useCallback(() => tenantsApi.staff(id), [id, staffVersion]));
   const branches = useTabData<BranchRow[]>(tab === 'branches', useCallback(() => tenantsApi.branches(id), [id]));
   const usage = useTabData<UsageRow[]>(tab === 'usage', useCallback(() => tenantsApi.usage(id), [id]));
   const audit = useTabData<AuditEntry[]>(tab === 'audit', useCallback(async () => (await tenantsApi.audit(id)).items, [id]));
@@ -116,6 +128,9 @@ export default function Tenant() {
     ...(tenant.status === 'cancelled' && can('tenants:cancel') ? (['reactivate'] as const) : []),
     ...(tenant.status !== 'cancelled' && can('tenants:cancel') ? (['cancel'] as const) : []),
   ];
+  // 028 (P42-P43): extend / activate apply to a trial in any of its states, but never lift an operator's suspension.
+  const inTrial = tenant.status === 'trialing' || tenant.status === 'past_due' || (tenant.status === 'suspended' && tenant.status_cause === 'trial_ended');
+  const trialEnd = tenant.trial_ends_at && tenant.status === 'trialing' ? new Date(tenant.trial_ends_at).toLocaleDateString(i18n.language) : null;
   const setHistoryReload = () => setVersion((v) => v + 1);
   const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
 
@@ -127,10 +142,22 @@ export default function Tenant() {
       </Link>
       <PageHeader
         title={name}
-        subtitle={tenant.slug}
+        subtitle={[tenant.slug, tenant.plan ? (i18n.language === 'ar' ? tenant.plan.name_ar : tenant.plan.name) : null, trialEnd ? t('trial.ends_on', { date: trialEnd }) : null].filter(Boolean).join(' · ')}
         actions={
           <>
             <StatusBadge status={tenant.status} />
+            {inTrial && can('tenants:trial') && (
+              <Button variant="secondary" size="sm" onClick={() => setTrialDialog('extend')}>
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                {t('trial.extend')}
+              </Button>
+            )}
+            {inTrial && can('tenants:activate') && (
+              <Button variant="secondary" size="sm" onClick={() => setTrialDialog('activate')}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {t('trial.activate')}
+              </Button>
+            )}
             {offered.map((item) => (
               <Button key={item} variant={item === 'cancel' ? 'danger' : 'secondary'} size="sm" onClick={() => setAction(item)}>
                 {item === 'suspend' ? <PauseCircle className="h-4 w-4" aria-hidden="true" /> : item === 'reactivate' ? <PlayCircle className="h-4 w-4" aria-hidden="true" /> : <Ban className="h-4 w-4" aria-hidden="true" />}
@@ -139,6 +166,24 @@ export default function Tenant() {
             ))}
           </>
         }
+      />
+      <ExtendTrialDialog
+        tenant={tenant}
+        open={trialDialog === 'extend'}
+        onClose={() => setTrialDialog(null)}
+        onDone={(updated) => {
+          setTenant(updated);
+          setHistoryReload();
+        }}
+      />
+      <ActivateDialog
+        tenant={tenant}
+        open={trialDialog === 'activate'}
+        onClose={() => setTrialDialog(null)}
+        onDone={(updated) => {
+          setTenant(updated);
+          setHistoryReload();
+        }}
       />
       <ReasonDialog
         open={action !== null}
@@ -166,7 +211,7 @@ export default function Tenant() {
           <DetailRow label={t('tenant.phone')} value={<span dir="ltr">{tenant.phone ?? t('tenants.never')}</span>} />
           <DetailRow label={t('tenant.currency')} value={tenant.currency ?? t('tenants.never')} />
           <DetailRow label={t('tenant.timezone')} value={<span dir="ltr">{tenant.timezone ?? t('tenants.never')}</span>} />
-          <DetailRow label={t('tenant.plan')} value={tenant.subscription_plan ?? t('tenants.never')} />
+          <DetailRow label={t('tenant.plan')} value={tenant.plan?.name ?? t('tenants.never')} />
           <DetailRow label={t('tenant.status_changed')} value={when(tenant.status_changed_at)} />
           <DetailRow
             label={t('tenant.owners')}
@@ -182,6 +227,7 @@ export default function Tenant() {
             }
           />
         </DetailCard>
+        <SpecialtiesCard tenantId={id} specialties={tenant.specialties ?? []} onChanged={(next) => setTenant((current) => (current ? { ...current, specialties: next } : current))} />
         <TableCard title={t('tenant.status_history')} className="mt-ds-5">
           <Table>
             <TableHead>
@@ -233,6 +279,8 @@ export default function Tenant() {
                     <TableHeaderCell>{t('tenant.roles_column')}</TableHeaderCell>
                     <TableHeaderCell>{t('admins.status')}</TableHeaderCell>
                     <TableHeaderCell>{t('admins.last_sign_in')}</TableHeaderCell>
+                    <TableHeaderCell>{t('tenant.factor')}</TableHeaderCell>
+                    {can('staff:factor_reset') && <TableHeaderCell align="end">{t('admins.actions')}</TableHeaderCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -255,6 +303,19 @@ export default function Tenant() {
                         </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-text-secondary">{when(member.last_login_at)}</TableCell>
+                      <TableCell>
+                        <Badge variant={member.factor === 'on' ? 'success' : member.factor === 'required' ? 'warning' : 'secondary'}>{t(`tenant.factor_states.${member.factor ?? 'off'}`)}</Badge>
+                      </TableCell>
+                      {can('staff:factor_reset') && (
+                        <TableCell align="end">
+                          {member.factor === 'on' && (
+                            <Button variant="ghost" size="sm" onClick={() => setFactorReset(member)} aria-label={`${t('tenant.reset_factor')}: ${member.name}`}>
+                              <ShieldOff className="h-4 w-4" aria-hidden="true" />
+                              {t('tenant.reset_factor')}
+                            </Button>
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -295,6 +356,25 @@ export default function Tenant() {
             </TableBody>
           </Table>
         </TableCard>
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="plan" active={tab === 'plan'}>
+        {tab === 'plan' && (
+          <PlanLimitsTab
+            tenant={tenant}
+            onChanged={() => {
+              void tenantsApi.detail(id).then(setTenant);
+            }}
+          />
+        )}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="features" active={tab === 'features'}>
+        {tab === 'features' && <FeaturesTab tenantId={id} />}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="support" active={tab === 'support'}>
+        {tab === 'support' && <SupportTab tenant={tenant} />}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="channels" active={tab === 'channels'}>
@@ -375,6 +455,21 @@ export default function Tenant() {
           </Table>
         </TableCard>
       </TabPanel>
+
+      <ReasonDialog
+        open={factorReset !== null}
+        title={factorReset ? t('tenant.reset_factor_title', { name: factorReset.name }) : ''}
+        explain={factorReset ? t('tenant.reset_factor_explain', { email: factorReset.email }) : ''}
+        confirmLabel={t('tenant.reset_factor')}
+        danger
+        onClose={() => setFactorReset(null)}
+        onConfirm={async (reason) => {
+          if (!factorReset) return;
+          await tenantsApi.resetStaffFactor(id, factorReset.id, reason);
+          setStaffVersion((v) => v + 1);
+          toast.show({ variant: 'success', message: t('tenant.reset_factor_done') });
+        }}
+      />
     </>
   );
 }

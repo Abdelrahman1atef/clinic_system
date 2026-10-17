@@ -82,6 +82,10 @@ export const findAvatar = async (id: string, organization_id: string) => {
   return user ? user.avatar : undefined;
 };
 
+/** 028: the stored size of the user's photo (counted in the plan's storage limit). */
+export const findAvatarBytes = async (id: string, organization_id: string) =>
+  (await prisma.user.findFirst({ where: { id, organization_id }, select: { avatar_bytes: true } }))?.avatar_bytes ?? null;
+
 /** Roles of one organisation matching the given ids (to reject foreign ids). */
 export const findRolesInOrganization = (organization_id: string, role_ids: string[]) =>
   prisma.role.findMany({ where: { organization_id, id: { in: role_ids } }, select: { id: true, slug: true } });

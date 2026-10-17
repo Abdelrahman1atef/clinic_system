@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, Modal } from '@clinic/ui';
 import * as authApi from '../api/auth';
+import * as passkeyApi from '../api/passkeys';
 import { setStepUpHandler } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 
@@ -9,6 +10,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
  * 027 (MVP v1.22 §25 P5, contracts/ui.md): sensitive actions ask for a fresh authenticator code. The API answers 403
  * `step_up_required`; the client library hands the request here, the administrator types one code, and the action
  * continues (the request is repeated once). One code entry, a dialog over the action — never a separate screen.
+ * 028 US10: an administrator with a passkey can confirm with it instead (one button; the browser prompt does the rest).
  */
 const StepUpContext = createContext<{ ask: () => Promise<boolean> } | null>(null);
 
@@ -24,6 +26,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [hasPasskey, setHasPasskey] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const { fieldErrors, banner, setFromError, reset } = useFieldErrors();
 
@@ -56,6 +59,32 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setStepUpHandler(ask);
     return () => setStepUpHandler(null);
   }, [ask]);
+
+  // Offer the passkey only to someone who has one and whose browser can use it; any failure here just hides the button.
+  useEffect(() => {
+    if (!open || !passkeyApi.isSupported()) return;
+    let cancelled = false;
+    passkeyApi
+      .list()
+      .then((items) => !cancelled && setHasPasskey(items.length > 0))
+      .catch(() => !cancelled && setHasPasskey(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const withPasskey = async () => {
+    reset();
+    setLoading(true);
+    try {
+      await passkeyApi.stepUp();
+      close(true);
+    } catch (err) {
+      setFromError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -106,6 +135,11 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
             onChange={(e) => setCode(e.target.value)}
             dir="ltr"
           />
+          {hasPasskey && (
+            <Button type="button" variant="secondary" className="w-full" disabled={loading} onClick={() => void withPasskey()}>
+              {t('stepup.use_passkey')}
+            </Button>
+          )}
         </form>
       </Modal>
     </StepUpContext.Provider>

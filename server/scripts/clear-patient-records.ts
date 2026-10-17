@@ -6,7 +6,9 @@ import { assertNotProduction } from '../src/shared/deployment';
 // Ensure this script does not execute in production
 assertNotProduction('clear-patient-records');
 
-import prisma from '../src/config/db';
+// 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
+import prisma from '../src/config/db-bypass';
+import { runAsOrganization } from '../src/shared/request-context';
 
 async function main() {
   console.log('Starting patient and visit record cleanup...');

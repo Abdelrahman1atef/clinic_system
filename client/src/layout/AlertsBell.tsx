@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, CalendarCheck, Check, Clock, RotateCcw, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarCheck, Check, Clock, Megaphone, RotateCcw, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
@@ -14,6 +14,7 @@ const ICONS: Record<string, LucideIcon> = {
   recall_due: RotateCcw,
   coverage_expired: ShieldAlert,
   coverage_expiring: ShieldAlert,
+  announcement: Megaphone,
 };
 
 const SEVERITY_TEXT: Record<AlertSeverity, string> = { info: 'text-info', warning: 'text-warning', danger: 'text-danger' };
@@ -108,6 +109,18 @@ export default function AlertsBell() {
   const unread = notifications?.unread_count ?? 0;
   const count = alertCount + unread;
   const urgent = items.some((item) => item.severity !== 'info');
+
+  /** 028 US14: hides an announcement for this user at once; a refusal (gone or not theirs) reloads the list. */
+  const dismissAnnouncement = async (item: AlertItem) => {
+    if (!item.id) return;
+    alertsSequence.current += 1;
+    setAlerts((prev) => (prev ? { count: Math.max(0, prev.count - 1), items: prev.items.filter((i) => i.id !== item.id) } : prev));
+    try {
+      await alertsApi.dismiss(item.id);
+    } catch {
+      void loadAlerts();
+    }
+  };
 
   const toggle = () => {
     if (!open) load();
@@ -236,6 +249,25 @@ export default function AlertsBell() {
               <ul className="space-y-ds-1">
                 {items.map((item, index) => {
                   const Icon = ICONS[item.kind] ?? Bell;
+                  if (item.kind === 'announcement') {
+                    return (
+                      <li key={`announcement-${item.id}`} data-testid={`announcement-${item.id}`} data-severity={item.severity} className="flex items-start gap-ds-1">
+                        <div className={cn(ROW, 'min-w-0 flex-1')}>
+                          <Icon className={cn('mt-[2px] h-4 w-4 shrink-0', SEVERITY_TEXT[item.severity])} aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className="sr-only">{t(`alerts.severity.${item.severity}`)}: </span>
+                            <span className="block font-semibold text-text">{item.title}</span>
+                            {item.body && <span className="block text-text-secondary">{item.body}</span>}
+                          </span>
+                        </div>
+                        {item.dismissible && (
+                          <Button variant="ghost" size="sm" iconOnly aria-label={t('alerts.dismiss_named', { title: item.title })} onClick={() => void dismissAnnouncement(item)}>
+                            <X className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  }
                   return (
                     <li key={`${item.kind}-${item.link}-${index}`}>
                       <Link to={item.link} data-severity={item.severity} onClick={() => setOpen(false)} className={LINK_ROW}>

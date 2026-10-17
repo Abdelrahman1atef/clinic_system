@@ -25,6 +25,51 @@ export const resetDb = async () => {
   if (tables.length === 0) return;
   const list = tables.map((t) => `"${t.tablename}"`).join(', ');
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+  await seedReferenceRows();
+};
+
+/**
+ * 028: organisations point at a plan (default = Enterprise, fixed id) — the truncation above removes the rows the
+ * migration seeded, so the one every directly created organisation needs is put back.
+ */
+export const seedReferenceRows = async () => {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "plans" ("id", "code", "name", "name_ar", "limits", "module_keys")
+     VALUES ('00000000-0000-4000-8000-0000000000e1', 'enterprise', 'Enterprise', 'المؤسسات',
+       '{"users":null,"providers":null,"branches":null,"messages_per_month":null,"storage_bytes":null}',
+       ARRAY['core.patients','core.scheduling','core.encounters','core.admin','core.intake','core.followups','core.documents','core.plans','core.billing','core.billing.insurance','core.communication.manual','core.communication.automations.basic','core.communication.automations.all','core.segmentation','core.reports','dental.chart','dental.perio','dental.perio.research','clinical.exchange','org.multibranch'])
+     ON CONFLICT DO NOTHING`
+  );
+  // 028 (P32): the dental modules also need the Dentistry specialty — the migration gives it to every existing
+  // organisation; here every organisation a test inserts directly gets it from a trigger (it survives TRUNCATE).
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "specialties" ("id", "slug", "name", "name_ar", "status", "module_keys")
+     VALUES ('00000000-0000-4000-8000-0000000000d1', 'dentistry', 'Dentistry', 'طب الأسنان', 'available', ARRAY['dental.chart','dental.perio'])
+     ON CONFLICT DO NOTHING`
+  );
+  await prisma.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION test_give_dentistry() RETURNS trigger AS $$
+     BEGIN
+       INSERT INTO "organization_specialties" ("id", "organization_id", "specialty_id", "is_primary")
+       SELECT gen_random_uuid(), NEW."id", "id", true FROM "specialties" WHERE "slug" = 'dentistry';
+       RETURN NEW;
+     END $$ LANGUAGE plpgsql`
+  );
+  await prisma.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION test_drop_specialties() RETURNS trigger AS $$
+     BEGIN
+       DELETE FROM "organization_specialties" WHERE "organization_id" = OLD."id";
+       RETURN OLD;
+     END $$ LANGUAGE plpgsql`
+  );
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS test_drop_specialties ON "organizations"`);
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER test_drop_specialties BEFORE DELETE ON "organizations" FOR EACH ROW EXECUTE FUNCTION test_drop_specialties()`
+  );
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS test_give_dentistry ON "organizations"`);
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER test_give_dentistry AFTER INSERT ON "organizations" FOR EACH ROW EXECUTE FUNCTION test_give_dentistry()`
+  );
 };
 
 export const disconnectDb = async () => {

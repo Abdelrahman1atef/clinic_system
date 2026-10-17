@@ -105,6 +105,10 @@ describe('requirePermissions (multi-grant gate, 012-documents)', () => {
     return res as unknown as import('express').Response & { statusCode?: number; body?: unknown };
   };
 
+  // 028: a missing grant also asks whether the plan removed it (module_not_entitled) — not in these unit cases.
+  beforeEach(() => {
+    jest.spyOn(permissionService, 'grantedButNotEntitled').mockResolvedValue(false);
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it('calls next when both grants are held (one effectivePermissions lookup)', async () => {

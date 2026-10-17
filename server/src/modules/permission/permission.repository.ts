@@ -1,3 +1,4 @@
+import { organizationsForJob } from '../../shared/jobs';
 import type { PermissionScope } from '@prisma/client';
 import prisma from '../../config/db';
 
@@ -10,22 +11,27 @@ export interface EffectiveGrant {
 export const findAll = () => prisma.permission.findMany({ orderBy: [{ resource: 'asc' }, { action: 'asc' }] });
 
 export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; action: string }>) =>
-  prisma.$transaction(
-    entries.map((e) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: e.resource, action: e.action } },
-        update: {},
-        create: { resource: e.resource, action: e.action },
-      })
-    )
-  );
+  prisma.$transaction(async (tx) => {
+    const rows = [];
+    for (const e of entries) {
+      rows.push(
+        await tx.permission.upsert({
+          where: { resource_action: { resource: e.resource, action: e.action } },
+          update: {},
+          create: { resource: e.resource, action: e.action },
+        })
+      );
+    }
+    return rows;
+  });
 
 /** Active user → roles → grants. Returns null when the user is missing or not active. */
-export const findEffectiveGrants = async (userId: string): Promise<EffectiveGrant[] | null> => {
+export const findEffectiveGrants = async (userId: string): Promise<{ organization_id: string; grants: EffectiveGrant[] } | null> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       status: true,
+      organization_id: true,
       user_roles: {
         select: {
           role: {
@@ -39,9 +45,12 @@ export const findEffectiveGrants = async (userId: string): Promise<EffectiveGran
     },
   });
   if (!user || user.status !== 'active') return null;
-  return user.user_roles.flatMap((ur) =>
-    ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope }))
-  );
+  return {
+    organization_id: user.organization_id,
+    grants: user.user_roles.flatMap((ur) =>
+      ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope }))
+    ),
+  };
 };
 
 /**
@@ -58,7 +67,7 @@ export const findActiveHolders = (organization_id: string, resource: string, act
 export const findRoleSlugsOfUser = async (userId: string) =>
   (await prisma.userRole.findMany({ where: { user_id: userId }, select: { role: { select: { slug: true } } } })).map((r) => r.role.slug);
 
-export const findOrganizationIds = async () => (await prisma.organization.findMany({ select: { id: true } })).map((o) => o.id);
+export const findOrganizationIds = async () => (await organizationsForJob({ select: { id: true } })).map((o) => o.id);
 
 /** Creates a system role with its grants; returns the existing role when the slug is already there. */
 export const createSystemRole = async (
@@ -91,13 +100,13 @@ export const syncOwnerGrants = async (organization_id: string) => {
   const owner = await prisma.role.findUnique({ where: { organization_id_slug: { organization_id, slug: 'owner' } }, select: { id: true } });
   if (!owner) return;
   const permissions = await prisma.permission.findMany({ select: { id: true } });
-  await prisma.$transaction(
-    permissions.map((p) =>
-      prisma.rolePermission.upsert({
+  await prisma.$transaction(async (tx) => {
+    for (const p of permissions) {
+      await tx.rolePermission.upsert({
         where: { role_id_permission_id: { role_id: owner.id, permission_id: p.id } },
         update: { scope: 'all' },
         create: { role_id: owner.id, permission_id: p.id, scope: 'all' },
-      })
-    )
-  );
+      });
+    }
+  });
 };

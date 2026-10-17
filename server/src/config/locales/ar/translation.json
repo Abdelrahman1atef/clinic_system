@@ -171,7 +171,56 @@
     "phone_number_id_taken": "رقم واتساب هذا مرتبط بعيادة أخرى.",
     "channel_connect_failed": "تعذّر ربط القناة. حاول مرة أخرى أو تواصل مع الدعم.",
     "password_same_as_current": "يجب أن تختلف كلمة المرور الجديدة عن الحالية",
-    "invalid_invitation": "رابط الدعوة غير صالح أو انتهت صلاحيته"
+    "invalid_invitation": "رابط الدعوة غير صالح أو انتهت صلاحيته",
+    "module_not_entitled": "هذه الميزة غير مضمّنة في خطة عيادتك",
+    "feature_not_entitled": "هذا الخيار غير مضمّن في خطة عيادتك",
+    "plan_limit_reached": "تسمح خطتك بـ {{allowed}} في $t(limits.{{limit}}) ولديك {{used}}. $t(upgrade_hint)",
+    "override_not_found": "لا يوجد استثناء لهذا الحد",
+    "plan_not_found": "لم يتم العثور على الخطة.",
+    "plan_code_taken": "توجد خطة بهذا الرمز بالفعل",
+    "plan_in_use": "هذه الخطة أُسندت إلى عيادة ولا يمكن حذفها — أوقفها بدلاً من ذلك",
+    "plan_retired": "هذه الخطة موقوفة ولا يمكن إسنادها",
+    "unknown_module": "مفتاح وحدة غير معروف: {{key}}",
+    "essential_module": "لا يمكن إيقاف وحدة أساسية",
+    "specialty_not_found": "التخصص غير موجود.",
+    "body_region_not_found": "منطقة الجسم غير موجودة.",
+    "specialty_modules_missing": "لا يمكن جعل التخصص متاحاً أو جزئياً إلا إذا كانت وحداته موجودة",
+    "specialty_not_assignable": "يمكن منح العيادة تخصصات متاحة أو جزئية أو تجريبية فقط",
+    "stale_version": "تم تعديل هذا العنصر من قبل شخص آخر — أعد التحميل وحاول مجدداً",
+    "trial_not_extendable": "هذه العيادة ليست في تجربة يمكن تمديدها",
+    "support_access_off": "هذه العيادة لا تسمح بدخول الدعم",
+    "support_target_invalid": "لا يمكن استخدام المستخدم المختار في جلسة الدعم هذه",
+    "no_active_owner": "لا يوجد مالك نشط في هذه العيادة للموافقة على الجلسة",
+    "support_session_not_active": "جلسة الدعم هذه غير نشطة",
+    "support_session_not_pending": "طلب الدعم هذا لم يعد بانتظار قرار",
+    "support_session_read_only": "جلسة الدعم هذه للقراءة فقط",
+    "support_session_forbidden": "هذا الإجراء غير متاح أثناء جلسة الدعم",
+    "support_session_ended": "انتهت جلسة الدعم",
+    "mfa_code_invalid": "الرمز غير صالح",
+    "mfa_required": "تسجيل الدخول بخطوتين مطلوب لحسابك ولا يمكن إيقافه",
+    "challenge_invalid": "انتهت صلاحية خطوة تسجيل الدخول هذه — سجّل الدخول مجدداً",
+    "passkey_invalid": "تعذّر التحقق من مفتاح المرور",
+    "announcement_window": "يجب أن ينتهي الإعلان في المستقبل وبعد وقت بدايته.",
+    "lead_contact_required": "أدخل بريداً إلكترونياً أو رقم هاتف",
+    "lead_erased": "تم محو هذا العميل المحتمل ولا يمكن تعديله",
+    "lead_status_transition": "تغيير الحالة هذا غير مسموح",
+    "lead_not_found": "العميل المحتمل غير موجود.",
+    "lead_merged": "تم دمج هذا العميل المحتمل في آخر ولا يمكن تعديله",
+    "lead_already_converted": "لهذا العميل المحتمل عيادة بالفعل",
+    "demo_status_transition": "تغيير حالة العرض هذا غير مسموح",
+    "demo_request_not_found": "طلب العرض غير موجود.",
+    "specialty_not_notifiable": "يمكن إبلاغ الطالبين فقط عندما يكون التخصص تجريبياً أو متاحاً.",
+    "mfa_already_enrolled": "التحقق بخطوتين مفعّل بالفعل لحسابك",
+    "mfa_setup_expired": "انتهت صلاحية الإعداد — ابدأ من جديد",
+    "mfa_not_enrolled": "التحقق بخطوتين غير مفعّل لهذا الحساب",
+    "passkey_not_found": "مفتاح المرور هذا غير موجود.",
+    "passkey_exists": "مفتاح المرور هذا مسجّل مسبقًا.",
+    "passkey_none": "لا يوجد مفتاح مرور مسجّل لهذا الحساب.",
+    "request_not_found": "طلب التخصص غير موجود.",
+    "request_already_mapped": "هذا الطلب يحدد تخصصاً بالفعل.",
+    "announcement_not_found": "الإعلان غير موجود.",
+    "announcement_ended": "انتهى هذا الإعلان ولا يمكن تعديله.",
+    "announcement_not_dismissible": "لا يمكن إخفاء هذا الإعلان."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -314,7 +363,51 @@
     "support_reset_link": "تم إرسال رابط إعادة التعيين",
     "support_unlock": "تم فتح الحساب",
     "support_revoke_sessions": "تم إنهاء الجلسات",
-    "queue_retried": "أُعيدت محاولة المهام الفاشلة"
+    "queue_retried": "أُعيدت محاولة المهام الفاشلة",
+    "plan_created": "تم إنشاء الخطة",
+    "plan_updated": "تم تعديل الخطة",
+    "limit_override_set": "تم حفظ استثناء الحد",
+    "plan_retired": "تم إيقاف الخطة",
+    "plan_unretired": "تمت إعادة تفعيل الخطة",
+    "feature_flag_updated": "تم حفظ مفتاح الميزة",
+    "feature_override_set": "تم حفظ مفتاح العيادة",
+    "lead_created": "تم حفظ العميل المحتمل",
+    "lead_matched": "تمت الإضافة إلى العميل المحتمل الموجود",
+    "lead_updated": "تم حفظ العميل المحتمل",
+    "lead_event_added": "أُضيف إلى السجل الزمني",
+    "lead_request_added": "تم حفظ طلب التخصص",
+    "lead_request_repeat": "مطلوب سابقاً - سُجّل مرة أخرى",
+    "lead_demo_added": "تم حفظ طلب العرض",
+    "lead_demo_updated": "تم تحديث طلب العرض",
+    "lead_merged": "تم دمج العملاء المحتملين",
+    "specialty_requesters_notified": "تم إبلاغ الطالبين",
+    "body_region_created": "تم إنشاء منطقة الجسم",
+    "body_region_updated": "تم حفظ منطقة الجسم",
+    "specialty_created": "تم إنشاء التخصص",
+    "specialty_updated": "تم حفظ التخصص",
+    "specialty_status_changed": "تم تغيير حالة التخصص",
+    "tenant_specialties_updated": "تم حفظ تخصصات العيادة",
+    "tenant_plan_changed": "تم تغيير الخطة",
+    "tenant_trial_extended": "تم تمديد الفترة التجريبية",
+    "tenant_activated": "تم تفعيل العيادة",
+    "factor_required": "أدخل الرمز من تطبيق المصادقة",
+    "factor_setup_started": "امسح الرمز بتطبيق المصادقة",
+    "factor_confirmed": "تم تفعيل التحقق بخطوتين. احتفظ برموز الاسترداد في مكان آمن.",
+    "factor_regenerated": "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد تعمل.",
+    "factor_reset": "تمت إعادة تعيين التحقق بخطوتين. سيصل المستخدم إشعار بالبريد الإلكتروني.",
+    "support_session_started": "بدأت جلسة الدعم.",
+    "support_session_requested": "تم إرسال الطلب إلى مالكي العيادة.",
+    "support_session_ended": "انتهت جلسة الدعم.",
+    "support_session_approved": "تمت الموافقة على جلسة الدعم وبدأت.",
+    "support_session_declined": "تم رفض طلب الدعم.",
+    "support_access_updated": "تم حفظ إعداد وصول الدعم.",
+    "platform_settings_updated": "تم حفظ الإعدادات.",
+    "passkey_added": "تمت إضافة مفتاح المرور.",
+    "passkey_removed": "تمت إزالة مفتاح المرور.",
+    "lead_request_mapped": "تم ربط الطلب بالتخصص",
+    "announcement_created": "تم إنشاء الإعلان",
+    "announcement_updated": "تم تحديث الإعلان",
+    "announcement_ended": "تم إنهاء الإعلان"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -575,7 +668,39 @@
     "reset_ignore": "إذا لم تطلب ذلك يمكنك تجاهل هذه الرسالة بأمان.",
     "welcome_subject": "عيادتك جاهزة",
     "welcome_greeting": "مرحبًا {{name}}،",
-    "welcome_body": "تم إنشاء حساب عيادتك. عيّن كلمة المرور من الرابط أدناه؛ وهو صالح لمدة {{minutes}} دقيقة:"
+    "welcome_body": "تم إنشاء حساب عيادتك. عيّن كلمة المرور من الرابط أدناه؛ وهو صالح لمدة {{minutes}} دقيقة:",
+    "factor_recovery_used_subject": "تم استخدام رمز استرداد في حسابك",
+    "factor_recovery_used_body": "استُخدم رمز استرداد لمرة واحدة لتسجيل الدخول إلى حساب عيادتك. تبقّى {{left}} رموز. إن لم تكن أنت، غيّر كلمة المرور الآن.",
+    "specialty_beta_subject": "{{specialty}} أصبح متاحاً بنسخة تجريبية",
+    "specialty_beta_body": "مرحباً {{name}}،\n\nطلبت أن نبلغك عند تقدم العمل على {{specialty}}. أصبح الآن متاحاً بنسخة تجريبية. رد على هذه الرسالة أو تواصل مع الدعم لتجربته.\n\nلإيقاف هذه الإشعارات رد بكلمة \"إيقاف\" أو تواصل مع الدعم.",
+    "specialty_available_subject": "{{specialty}} أصبح متاحاً",
+    "specialty_available_body": "مرحباً {{name}}،\n\nطلبت أن نبلغك عند تقدم العمل على {{specialty}}. أصبح الآن متاحاً. رد على هذه الرسالة أو تواصل مع الدعم للبدء.\n\nلإيقاف هذه الإشعارات رد بكلمة \"إيقاف\" أو تواصل مع الدعم.",
+    "factor_regenerated_subject": "تم استبدال رموز الاسترداد الخاصة بك",
+    "factor_regenerated_body": "أُنشئت رموز استرداد جديدة لحسابك ولم تعد القديمة صالحة. إن لم تكن أنت، غيّر كلمة المرور الآن.",
+    "factor_disabled_subject": "تم إيقاف تسجيل الدخول بخطوتين",
+    "factor_disabled_body": "تم إيقاف تسجيل الدخول بخطوتين لحسابك. إن لم تكن أنت، غيّر كلمة المرور الآن.",
+    "factor_reset_subject": "تمت إعادة ضبط تسجيل الدخول بخطوتين",
+    "factor_reset_body": "أعاد مسؤول ضبط تطبيق المصادقة الخاص بك. سجّل الدخول بكلمة المرور لإعداد تطبيق جديد.",
+    "factor_failed_subject": "رموز تسجيل دخول خاطئة في حسابك",
+    "factor_failed_body": "أُدخل رمز خطوتين خاطئ لحسابك. إن لم تكن أنت، غيّر كلمة المرور الآن.",
+    "support_session_started_subject": "بدأت جلسة دعم في عيادتك",
+    "support_session_started_body": "بدأ {{operator}} جلسة دعم ({{mode}}) بصفة {{user}} لمدة {{minutes}} دقيقة (التذكرة {{ticket}}). يمكنك إنهاؤها من صفحة دخول الدعم.",
+    "support_session_requested_subject": "فريق الدعم يطلب الدخول إلى عيادتك",
+    "support_session_requested_body": "يطلب {{operator}} جلسة دعم ({{mode}}) بصفة {{user}} لمدة {{minutes}} دقيقة (التذكرة {{ticket}}). وافق أو ارفض من صفحة دخول الدعم.",
+    "trial_ending_subject": "تجربتك على وشك الانتهاء",
+    "trial_ending_body": "تنتهي تجربتك في {{date}}. تتوقف تذكيرات المرضى في {{stop_date}} ما لم يتم تفعيل العيادة.",
+    "trial_last_day_subject": "آخر يوم في تجربتك",
+    "trial_last_day_body": "تنتهي تجربتك اليوم. تتوقف تذكيرات المرضى في {{stop_date}} ما لم يتم تفعيل العيادة.",
+    "trial_grace_end_subject": "سيتم إيقاف عيادتك",
+    "trial_grace_end_body": "تنتهي فترة السماح في {{stop_date}}؛ بعدها تُوقف العيادة وتتوقف تذكيرات المرضى.",
+    "limit_80_subject": "اقتربت من حد في خطتك",
+    "limit_80_body": "استهلكت 80% من حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}).",
+    "limit_100_subject": "بلغت حداً في خطتك",
+    "limit_100_body": "بلغت حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}). $t(upgrade_hint)",
+    "limit_stopped_subject": "توقفت تذكيرات المواعيد",
+    "limit_stopped_body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. $t(upgrade_hint)",
+    "progress_subject": "أخبار عن {{specialty}}",
+    "progress_body": "طلبت أن نخبرك عندما يصبح {{specialty}} جاهزاً. حالته الآن: {{status}}.\n\nلإيقاف هذه الرسائل، رد بكلمة \"إيقاف\" أو تواصل مع الدعم."
   },
   "appointment": {
     "visit_open": "الزيارة {{number}} ما زالت قيد التنفيذ — يكتمل الموعد عند إكمال الزيارة",
@@ -781,7 +906,8 @@
       "patient_inactive": "المريض غير نشط أو متوفى",
       "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
       "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة",
-      "organization_suspended": "العيادة موقوفة"
+      "organization_suspended": "العيادة موقوفة",
+      "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة"
     },
     "fail": {
       "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
@@ -857,6 +983,42 @@
     "campaign_cancelled": {
       "title": "أُلغيت الحملة",
       "body": "أُلغيت حملة {{campaign}}: $t(campaign.cancel_reasons.{{reason}})"
+    },
+    "limit_80": {
+      "title": "اقتربت من حد الخطة",
+      "body": "استهلكت 80% من حصة $t(limits.{{limit}}) ({{used}} من {{allowed}})."
+    },
+    "limit_100": {
+      "title": "بلغت حد الخطة",
+      "body": "بلغت حصة $t(limits.{{limit}}) ({{used}} من {{allowed}}). $t(upgrade_hint)"
+    },
+    "limit_stopped": {
+      "title": "توقفت تذكيرات المواعيد",
+      "body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. $t(upgrade_hint)"
+    },
+    "trial_ending": {
+      "title": "تجربتك على وشك الانتهاء",
+      "body": "تنتهي تجربتك في {{date}}. تتوقف تذكيرات المرضى في {{stop_date}} ما لم يتم تفعيل العيادة."
+    },
+    "trial_last_day": {
+      "title": "آخر يوم في تجربتك",
+      "body": "تنتهي تجربتك اليوم. تتوقف تذكيرات المرضى في {{stop_date}} ما لم يتم تفعيل العيادة."
+    },
+    "trial_grace_end": {
+      "title": "سيتم إيقاف عيادتك",
+      "body": "تنتهي فترة السماح في {{stop_date}}؛ بعدها تُوقف العيادة وتتوقف تذكيرات المرضى."
+    },
+    "support_session_started": {
+      "title": "فريق الدعم يطّلع على عيادتك",
+      "body": "بدأ {{operator}} جلسة دعم ({{mode}}) بصفة {{user}} لمدة {{minutes}} دقيقة (التذكرة {{ticket}})."
+    },
+    "support_session_requested": {
+      "title": "فريق الدعم يطلب الدخول",
+      "body": "يطلب {{operator}} جلسة دعم ({{mode}}) بصفة {{user}} لمدة {{minutes}} دقيقة (التذكرة {{ticket}}). وافق أو ارفض من صفحة دخول الدعم."
+    },
+    "support_session_ended": {
+      "title": "انتهت جلسة الدعم",
+      "body": "انتهت جلسة الدعم الخاصة بـ {{operator}}."
     }
   },
   "webhook": {
@@ -1087,6 +1249,98 @@
     "password_changed_subject": "تم تغيير كلمة المرور",
     "password_changed_body": "تم تغيير كلمة مرور حسابك في لوحة المشغّل. إن لم يكن هذا أنت فتواصل مع مالك آخر فورًا.",
     "owner_set_password_subject": "عيّن كلمة المرور الخاصة بك لـ {{clinic}}",
-    "owner_set_password_body": "تم إنشاء حساب عيادتك. عيّن كلمة المرور من الرابط أدناه، وهو صالح لمدة {{minutes}} دقيقة:"
+    "owner_set_password_body": "تم إنشاء حساب عيادتك. عيّن كلمة المرور من الرابط أدناه، وهو صالح لمدة {{minutes}} دقيقة:",
+    "passkey_added_subject": "تمت إضافة مفتاح مرور إلى حسابك",
+    "passkey_added_body": "أُضيف مفتاح المرور \"{{name}}\" إلى حسابك. إن لم تكن أنت، تواصل مع مالك آخر الآن.",
+    "passkey_removed_subject": "تمت إزالة مفتاح مرور من حسابك",
+    "passkey_removed_body": "أُزيل مفتاح المرور \"{{name}}\" من حسابك. إن لم تكن أنت، تواصل مع مالك آخر الآن.",
+    "factor_recovery_subject": "سجّلت الدخول برمز بدلاً من مفتاح المرور",
+    "factor_recovery_body": "مفاتيح المرور مطلوبة، لذلك عُدّ تسجيل الدخول بالرمز استرداداً. سجّل مفتاح مرور الآن. إن لم تكن أنت، تواصل مع مالك آخر."
+  },
+  "limits": {
+    "users": "المستخدمين النشطين",
+    "providers": "مقدّمي الخدمة",
+    "branches": "الفروع النشطة",
+    "messages_per_month": "الرسائل هذا الشهر",
+    "storage_bytes": "الملفات والصور المخزّنة"
+  },
+  "upgrade_hint": "لتغيير خطتك، تواصل مع الدعم: {{contact}}.",
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "المرضى"
+      },
+      "scheduling": {
+        "name": "المواعيد"
+      },
+      "encounters": {
+        "name": "الزيارات"
+      },
+      "admin": {
+        "name": "الإدارة"
+      },
+      "intake": {
+        "name": "قياسات الزيارة"
+      },
+      "followups": {
+        "name": "المتابعات"
+      },
+      "documents": {
+        "name": "المستندات"
+      },
+      "plans": {
+        "name": "الخطط العلاجية"
+      },
+      "billing": {
+        "name": "الفوترة والمدفوعات",
+        "insurance": {
+          "name": "التأمين"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "الرسائل"
+        },
+        "automations": {
+          "basic": {
+            "name": "تأكيدات المواعيد والتذكيرات"
+          },
+          "all": {
+            "name": "كل الرسائل التلقائية"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "الشرائح والحملات"
+      },
+      "reports": {
+        "name": "التقارير"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "مخطط الأسنان"
+      },
+      "perio": {
+        "name": "فحص اللثة",
+        "research": {
+          "name": "أدوات أبحاث اللثة"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "تبادل البيانات السريرية"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "تعدد الفروع"
+      }
+    }
+  },
+  "support_mode": {
+    "read_only": "قراءة فقط",
+    "full": "كاملة"
   }
 }

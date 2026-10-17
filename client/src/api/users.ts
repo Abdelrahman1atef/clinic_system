@@ -27,6 +27,8 @@ export interface User {
   default_room?: { id: string; name: string } | null;
   /** 021 US18: where the photo is read (any signed-in member), or `null` without one. */
   avatar_url?: string | null;
+  /** 028 (rule 22): when the user turned the second factor on, or `null` while it is off. */
+  mfa_enrolled_at?: string | null;
 }
 
 export interface CreateUserInput {

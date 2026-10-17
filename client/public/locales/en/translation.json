@@ -550,6 +550,8 @@
     "billing_settings": "Billing settings",
     "messages": "Messages",
     "communication": "Communication",
+    "plan_usage": "Plan and usage",
+    "support_access": "Support access",
     "marketing": "Marketing",
     "segments": "Segments",
     "campaigns": "Campaigns",
@@ -662,7 +664,8 @@
       "channel_unavailable": "This channel is not set up on the server",
       "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
-      "campaign_cancelled": "The campaign was cancelled before this message was sent"
+      "campaign_cancelled": "The campaign was cancelled before this message was sent",
+      "plan_limit": "The monthly message allowance of the plan is used up"
     },
     "placeholders": {
       "patient_name": "Patient name",
@@ -757,6 +760,8 @@
       "print": "Printed"
     },
     "entities": {
+      "support_session": "Support session",
+      "support_access": "Support access",
       "organization": "Organization",
       "branch": "Branch",
       "user": "User",
@@ -781,6 +786,7 @@
     "history_of": "History of {{entity}} {{id}}",
     "show_all": "Show all entries",
     "by_support": "by {{name}} (support)",
+    "support_session_filter": "Showing the entries of one support session.",
     "support_role": "Platform support",
     "unknown_actor": "Unknown"
   },
@@ -3298,7 +3304,9 @@
     },
     "coverage_expired": "{{name}}'s insurance card ({{company}}) expired on {{date}}",
     "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}",
-    "recall_due": "{{name}}'s periodontal recall is due on {{date}}"
+    "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
+    "announcement": "Announcement",
+    "dismiss_named": "Dismiss: {{title}}"
   },
   "previsit": {
     "title": "Before the visit",
@@ -3936,7 +3944,104 @@
     "subtitle_one": "{{count}} visit",
     "subtitle_other": "{{count}} visits"
   },
+  "support_session": {
+    "opening": "Opening the support session",
+    "failed_title": "The support session could not open",
+    "no_code": "This link has no access code. Open the session again from the console.",
+    "invalid_code": "The access code is not valid any more. Open the session again from the console.",
+    "too_many": "Too many attempts. Wait a few minutes and open the session again from the console.",
+    "ended_title": "The support session has ended",
+    "ended_body": "Access was closed. Nothing more can be seen or changed from this tab. You can close it.",
+    "banner": "Support session: {{operator}} is acting as {{user}} ({{mode}}).",
+    "time_left": "{{time}} left",
+    "end": "End session",
+    "mode": {
+      "read_only": "read-only",
+      "full": "full access"
+    }
+  },
+  "support_access": {
+    "title": "Support access",
+    "subtitle": "Decide when the platform's support team may help inside your clinic, and see every session.",
+    "setting": "Support access",
+    "settings": {
+      "allowed_with_notice": "Allowed, with notice",
+      "approval_required": "Ask me first",
+      "off": "Off"
+    },
+    "settings_help": {
+      "allowed_with_notice": "Read-only sessions start at once and the Owners are told. Sessions that can change data always wait for your approval.",
+      "approval_required": "Every session waits until an Owner approves it.",
+      "off": "No session can start, and any session in progress ends now."
+    },
+    "saved": "The setting was saved.",
+    "sessions": "Support sessions",
+    "operator": "Support person",
+    "acting_as": "Acting as",
+    "mode": "Mode",
+    "ticket": "Ticket and reason",
+    "status": "Status",
+    "requested": "Requested",
+    "none": "No support sessions yet.",
+    "statuses": {
+      "pending": "Waiting for approval",
+      "active": "Active",
+      "declined": "Declined",
+      "expired": "Expired",
+      "ended": "Ended"
+    },
+    "until": "until {{time}}",
+    "approve": "Approve",
+    "decline": "Decline",
+    "end": "End session",
+    "approved": "The session was approved and has started.",
+    "declined": "The request was declined.",
+    "ended": "The session was ended.",
+    "view_activity": "View activity"
+  },
+  "planUsage": {
+    "title": "Plan and usage",
+    "subtitle": "What your clinic's plan includes and how much of it you use.",
+    "plan": "Plan",
+    "trial_one": "Your trial ends in {{count}} day.",
+    "trial_other": "Your trial ends in {{count}} days.",
+    "limits": "Limits",
+    "unlimited": "Unlimited",
+    "used_of": "{{used}} of {{allowed}}",
+    "used_unlimited": "{{used}} used, no limit",
+    "state_near": "Near the limit",
+    "state_reached": "Limit reached",
+    "overrides": "Raised limits",
+    "override_line": "{{limit}}: {{value}} until {{date}}",
+    "modules": "Modules",
+    "modules_included": "Included",
+    "modules_read_only": "Read only: existing records stay visible, changes are off",
+    "modules_excluded": "Not included",
+    "change_plan": "Change your plan",
+    "contact": "To change your plan, contact support: {{contact}}.",
+    "contact_none": "Ask your account manager to change your plan.",
+    "limit_names": {
+      "users": "Active users",
+      "providers": "Providers",
+      "branches": "Active branches",
+      "messages_per_month": "Messages this month",
+      "storage_bytes": "Stored files and images"
+    },
+    "toast": {
+      "names": {
+        "users": "active users",
+        "providers": "providers",
+        "branches": "active branches",
+        "messages_per_month": "messages this month",
+        "storage_bytes": "stored files and images"
+      },
+      "limit": "Your plan allows {{allowed}} for {{limit}} and you have {{used}}.",
+      "owner": "To change your plan, contact support: {{contact}}.",
+      "other": "Ask your clinic Owner to change the plan."
+    }
+  },
   "communication": {
+    "not_in_plan": "Not included in your clinic plan.",
     "title": "Communication",
     "templates": "Templates",
     "new_template": "New template",
@@ -4411,9 +4516,135 @@
     }
   },
   "tenant_banner": {
+    "trial": "Trial — {{days}} days left",
+    "trial_last_day": "Trial — last day. Contact us to keep your clinic running.",
+    "trial_ended": "Trial ended — contact us to keep your clinic running.",
     "past_due": "This account is past due. Please settle it to avoid interruption.",
     "suspended": "This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.",
     "cancelled": "This clinic account has been cancelled. You can still view and export your data.",
     "read_only_toast": "This clinic is read-only right now — the change was not saved."
+  },
+  "plan": {
+    "notInPlan": {
+      "title": "Included in a higher plan",
+      "body": "{{module}} is not part of your clinic plan. You can still open existing records, but changes are turned off.",
+      "refused": "This feature is not included in your clinic plan."
+    }
+  },
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "Patients"
+      },
+      "scheduling": {
+        "name": "Scheduling"
+      },
+      "encounters": {
+        "name": "Visits"
+      },
+      "admin": {
+        "name": "Administration"
+      },
+      "intake": {
+        "name": "Visit intake"
+      },
+      "followups": {
+        "name": "Follow-ups"
+      },
+      "documents": {
+        "name": "Documents"
+      },
+      "plans": {
+        "name": "Treatment plans"
+      },
+      "billing": {
+        "name": "Billing",
+        "insurance": {
+          "name": "Insurance billing"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "Messages"
+        },
+        "automations": {
+          "basic": {
+            "name": "Basic automations"
+          },
+          "all": {
+            "name": "All automations"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "Segments and campaigns"
+      },
+      "reports": {
+        "name": "Reports"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "Dental chart"
+      },
+      "perio": {
+        "name": "Periodontal charting",
+        "research": {
+          "name": "Periodontal research tools"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "Clinical data exchange"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "Multiple branches"
+      }
+    }
+  },
+  "mfa": {
+    "title": "Two-step sign-in",
+    "setup_title": "Set up your authenticator",
+    "setup_explain": "Scan the code with an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password), then enter the 6-digit code it shows.",
+    "qr_label": "QR code for your authenticator app",
+    "or_type": "Or type this key:",
+    "code": "Authenticator code",
+    "code_title": "Enter your code",
+    "code_hint": "The 6-digit code from your authenticator app",
+    "confirm_hint": "Enter the current code to finish",
+    "confirm": "Confirm and continue",
+    "verify": "Verify and sign in",
+    "continue": "Continue",
+    "done": "Done",
+    "recovery_code": "Recovery code",
+    "recovery_hint": "One of the recovery codes you saved. Each works once.",
+    "use_recovery": "Use a recovery code",
+    "use_code": "Use the authenticator code",
+    "recovery_title": "Recovery codes",
+    "recovery_warning": "Save these codes somewhere safe. Each works once if you lose your authenticator. They are shown only now.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "recovery_saved": "I saved these codes",
+    "on": "On",
+    "off": "Off",
+    "off_hint": "Add a code from your phone to every sign-in.",
+    "required_note": "Two-step sign-in is required for your account, so it cannot be turned off.",
+    "turn_on": "Turn on",
+    "turn_off": "Turn off",
+    "new_codes": "New recovery codes",
+    "turn_off_hint": "Enter a current code to turn two-step sign-in off.",
+    "regenerate_hint": "Enter a current code. The old recovery codes will stop working.",
+    "turned_off": "Two-step sign-in is off.",
+    "require_all": "Require two-step sign-in for everyone",
+    "require_all_hint": "Every staff member must set up an authenticator before their next sign-in. Owners and Admins always need one.",
+    "factor_column": "Two-step",
+    "reset_factor": "Reset second factor",
+    "reset_confirm": "Clear {{name}}'s authenticator and recovery codes? They are told by e-mail and set up a new one at their next sign-in if it is required.",
+    "reset_done": "The second factor was reset.",
+    "codes_left": "Recovery codes left: {{count}}"
   }
 }

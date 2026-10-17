@@ -12,6 +12,8 @@ import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
 import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
+import * as limitService from '../limit/limit.service';
+import * as supportSessionService from '../support-session/support-session.service';
 import { buildAlerts } from './user.alerts';
 
 const HASH_ROUNDS = 10;
@@ -99,7 +101,10 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
   const password_hash = await bcrypt.hash(String(body.password), HASH_ROUNDS);
-  return guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)]));
+  // 028 (P36): an active user (and a provider) counts against the plan.
+  const active = data.status === undefined || data.status === 'active';
+  const needs = active ? [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider === true ? 1 : 0 }] : [];
+  return limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)])));
 };
 
 export const listUsers = (organization_id: string) => userRepository.findMany(organization_id);
@@ -124,10 +129,20 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const passwordSet = typeof data.password_hash === 'string';
-  const updated = await guardEmployeeNumber(() => userRepository.update(id, data));
+  // 028 (P36): reactivating a user, or switching *provider* on for an active one, adds to the plan's counts.
+  const nextActive = (data.status ?? existing.status) === 'active';
+  const nextProvider = (data.is_provider ?? existing.is_provider) === true;
+  const wasProvider = existing.status === 'active' && existing.is_provider;
+  const needs = [
+    { kind: 'users' as const, add: nextActive && existing.status !== 'active' ? 1 : 0 },
+    { kind: 'providers' as const, add: nextActive && nextProvider && !wasProvider ? 1 : 0 },
+  ];
+  const updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
   // 026 (R6, D4, FR-005): an administrator setting a password, or moving the account away from `active`, ends
   // every one of its sessions and refuses its current access token on the very next request.
   if (passwordSet || deactivating) await authService.revokeUser(id);
+  // 028 (P48): a support session acting as this user ends with the account.
+  if (deactivating) await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return updated;
 };
 
@@ -136,6 +151,7 @@ export const deleteUser = async (id: string, actor: Actor) => {
   if (existing.status === 'active' && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const removed = await userRepository.softDelete(id);
   await authService.revokeUser(id);
+  await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return removed;
 };
 
@@ -202,8 +218,8 @@ export const updatePreferences = async (actor: SelfActor, patch: Record<string, 
  * 021 US17 (MVP v1.16 §6 rule 12): the caller's alerts — self-service, worked out by the registered sources from the
  * caller's own grants and scopes, the organisation's calendar day and whether they are a provider. Nothing is stored.
  */
-export const alertsFor = async (actor: SelfActor) => {
-  const [profile, grants] = await Promise.all([userRepository.findAlertProfile(actor.id), permissionService.effectivePermissions(actor.id)]);
+export const alertsFor = async (actor: SelfActor, language: 'en' | 'ar' = 'en') => {
+  const [profile, grants, roles] = await Promise.all([userRepository.findAlertProfile(actor.id), permissionService.effectivePermissions(actor.id), permissionService.rolesOfUser(actor.id)]);
   if (!profile) throw notFound('errors.user_not_found');
   const effective = grants ?? [];
   return buildAlerts({
@@ -214,6 +230,8 @@ export const alertsFor = async (actor: SelfActor) => {
     permissions: new Set(permissionService.permissionKeys(effective)),
     scopes: permissionService.permissionScopes(effective),
     today: nowInZone(profile.organization.timezone).date,
+    language,
+    roles,
   });
 };
 
@@ -226,16 +244,21 @@ export const alertsFor = async (actor: SelfActor) => {
 const replaceAvatar = async (id: string, organization_id: string, file: { buffer: Buffer }) => {
   const previous = await userRepository.findAvatar(id, organization_id);
   if (previous === undefined) throw notFound('errors.user_not_found');
-  const key = await storeImage({ organizationId: organization_id, kind: 'avatar', ownerId: id, file });
-  let updated: Awaited<ReturnType<typeof userRepository.update>>;
-  try {
-    updated = await userRepository.update(id, { avatar: key });
-  } catch (error) {
-    await removeImage(key);
-    throw error;
-  }
-  if (previous !== key) await removeImage(previous);
-  return { user: updated, previous };
+  const bytes = file.buffer.length;
+  const previousBytes = (await userRepository.findAvatarBytes(id, organization_id)) ?? 0;
+  // 028 (P36): the photo's bytes count against the plan's storage (a replacement only adds the difference).
+  return limitService.guard(organization_id, [{ kind: 'storage_bytes', add: bytes - previousBytes }], async () => {
+    const key = await storeImage({ organizationId: organization_id, kind: 'avatar', ownerId: id, file });
+    let updated: Awaited<ReturnType<typeof userRepository.update>>;
+    try {
+      updated = await userRepository.update(id, { avatar: key, avatar_bytes: bytes });
+    } catch (error) {
+      await removeImage(key);
+      throw error;
+    }
+    if (previous !== key) await removeImage(previous);
+    return { user: updated, previous };
+  });
 };
 
 /** `POST /users/:id/avatar` (Users Write): the audit middleware records the update (the `avatar` key before and after). */

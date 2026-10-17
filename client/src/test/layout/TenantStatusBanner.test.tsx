@@ -12,9 +12,9 @@ import { switchLanguage, t } from '../setup';
  * suspended (everyone) and cancelled (Owners) each explain themselves; it re-reads the status every minute while it
  * shows and after a refused change; a refused change toasts, a refused background save does not.
  */
-const withBanner = (banner: authApi.TenantBanner | null) => ({
+const withBanner = (banner: authApi.TenantBanner | null, trial_days_left: number | null = null) => ({
   ...adminUser,
-  organization: { id: 'org1', name: 'Test Clinic', name_ar: null, status: 'active' as const, banner },
+  organization: { id: 'org1', name: 'Test Clinic', name_ar: null, status: 'active' as const, banner, trial_days_left },
 });
 
 const status = (banner: authApi.TenantBanner | null) => ({ organization: { id: 'org1', status: 'active' as const, banner } });
@@ -40,6 +40,17 @@ describe('<TenantStatusBanner>', () => {
   it.each(['past_due', 'suspended', 'cancelled'] as const)('shows the %s banner from the sign-in payload', (banner) => {
     renderPage(<TenantStatusBanner />, { user: withBanner(banner) });
     expect(screen.getByText(t(`tenant_banner.${banner}`))).toBeInTheDocument();
+  });
+
+  it('shows Owners the days left in a trial, its last day, and the ended notice', () => {
+    const { unmount } = renderPage(<TenantStatusBanner />, { user: withBanner('trial', 9) });
+    expect(screen.getByText(/Trial — 9 days left/)).toBeInTheDocument();
+    unmount();
+    const last = renderPage(<TenantStatusBanner />, { user: withBanner('trial', 0) });
+    expect(screen.getByText(t('tenant_banner.trial_last_day'))).toBeInTheDocument();
+    last.unmount();
+    renderPage(<TenantStatusBanner />, { user: withBanner('trial_ended') });
+    expect(screen.getByText(/Trial ended — contact us/)).toBeInTheDocument();
   });
 
   it('says changes and patient reminders are paused when suspended', () => {

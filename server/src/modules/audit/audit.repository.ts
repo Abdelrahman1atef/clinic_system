@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { runAsOrganization } from '../../shared/request-context';
 import type { AuditedResource } from './audit.registry';
 
 const ACTOR_SELECT = { id: true, first_name: true, last_name: true, email: true } as const;
@@ -12,6 +13,7 @@ export interface AuditFilters {
   entity_id?: string;
   action?: Prisma.AuditLogWhereInput['action'];
   user_id?: string;
+  support_session?: string;
   from?: Date;
   to?: Date;
 }
@@ -22,6 +24,7 @@ const whereOf = (f: AuditFilters): Prisma.AuditLogWhereInput => ({
   ...(f.entity_id ? { entity_id: f.entity_id } : {}),
   ...(f.action ? { action: f.action } : {}),
   ...(f.user_id ? { user_id: f.user_id } : {}),
+  ...(f.support_session ? { support_session_id: f.support_session } : {}),
   ...(f.from || f.to ? { created_at: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });
 
@@ -30,6 +33,7 @@ export interface NewAuditLog {
   branch_id?: string | null;
   user_id: string | null;
   impersonator_id?: string | null;
+  support_session_id?: string | null;
   action: Prisma.AuditLogUncheckedCreateInput['action'];
   entity_type: string;
   entity_id: string;
@@ -41,7 +45,10 @@ export interface NewAuditLog {
 
 /** Append-only write (the table has an immutability trigger — no update/delete exists here on purpose). */
 export const create = ({ changes, ...data }: NewAuditLog) =>
-  prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } });
+  // 028: an entry always names its organisation — it is written as that organisation (row-level security).
+  runAsOrganization(data.organization_id, () =>
+    prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
+  );
 
 export const findMany = (filters: AuditFilters, skip: number, take: number) =>
   prisma.auditLog.findMany({

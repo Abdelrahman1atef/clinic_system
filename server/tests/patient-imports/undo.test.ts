@@ -1,6 +1,6 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import * as service from '../../src/modules/patient-import/patient-import.service';
+import { seedOrgBranchAdmin, type SeededContext, inOrg } from '../setup/auth';
+import * as realService from '../../src/modules/patient-import/patient-import.service';
 import { closePatientImportJobs, processApply } from '../../src/modules/patient-import/patient-import.queue';
 import { closeAudit } from '../../src/modules/audit/audit.queue';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -10,6 +10,8 @@ const HEADER = ['First Name', 'Last Name', 'Phone', 'Date of Birth', 'Gender'];
 /** 026 US5 (T048, FR-049, R32, §7 rule 18): undo removes untouched patients, keeps the touched ones with a reason. */
 describe('patient-import undo', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+  const service = inOrg(() => ctx.organizationId, realService);
   const actor = () => ({ id: ctx.userId, organization_id: ctx.organizationId });
 
   const applyRows = async (rows: string[][]) => {

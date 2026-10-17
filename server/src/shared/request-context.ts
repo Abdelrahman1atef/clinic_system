@@ -10,6 +10,8 @@ export interface RequestContext {
   requestId: string;
   organizationId?: string;
   userId?: string;
+  /** 028 (P52): the request runs inside a support session - it never counts towards a plan limit. */
+  supportSession?: boolean;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -44,3 +46,28 @@ export const setContextActor = (organizationId?: string, userId?: string): void 
   if (organizationId) ctx.organizationId = organizationId;
   if (userId) ctx.userId = userId;
 };
+
+/**
+ * 028 (research R1): runs `fn` as one organisation — a new context (or a nested override of the current one, which
+ * keeps its `requestId` and `userId`) whose organisation is `organizationId`. The database client reads it to set the
+ * transaction-local `app.organization_id` that row-level security matches. Jobs, workers and tests call it for each
+ * organisation's unit of work; a request gets it from `authenticate` through `setContextActor`.
+ */
+export const runAsOrganization = <T>(organizationId: string, fn: () => T | PromiseLike<T>): Promise<T> => {
+  const current = storage.getStore();
+  // `await` inside the scope matters: a Prisma query is a lazy thenable that only runs when awaited, so returning it
+  // from `fn` would execute it after the scope has ended — without the organisation.
+  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId, supportSession: current?.supportSession }, async () => await fn());
+};
+
+/** 028: marks the current request as made inside a support session (set by `authenticate`). */
+export const setContextSupportSession = (): void => {
+  const ctx = storage.getStore();
+  if (ctx) ctx.supportSession = true;
+};
+
+/** 028 (P52): whether the current unit of work is a support-session request. */
+export const inSupportSession = (): boolean => storage.getStore()?.supportSession === true;
+
+/** The organisation the current unit of work runs as, if any. */
+export const currentOrganizationId = (): string | undefined => storage.getStore()?.organizationId;

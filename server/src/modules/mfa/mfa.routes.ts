@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import * as controller from './mfa.controller';
+import { verifyFactor } from '../auth/auth.controller';
+import { validateVerify, validateSetup, validateConfirm, validateCurrentCode, validateReset } from './mfa.validator';
+import { signinLimit } from '../auth/auth.routes';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
+import { validateRequest } from '../../middleware/validate.middleware';
+
+/** A sign-in's challenge token is the credential; without one the caller must be signed in (turning the factor on). */
+const challengeOrAuth = (req: Request, res: Response, next: NextFunction) => (req.body?.challenge_token ? next() : authenticate(req, res, next));
+
+/** `/api/v1/auth/factor/*` — public like `/auth/login`: the challenge token (or a session) is the credential. */
+export const authFactorRoutes = Router();
+authFactorRoutes.post('/verify', signinLimit, validateVerify, validateRequest, verifyFactor);
+authFactorRoutes.post('/setup', signinLimit, challengeOrAuth, validateSetup, validateRequest, controller.setup);
+authFactorRoutes.post('/confirm', signinLimit, challengeOrAuth, validateConfirm, validateRequest, controller.confirm);
+
+/** `/api/v1/users/me/factor*` (self-service, no role grant) and `/users/:id/factor/reset` (Users Write) — mounted before the users router. */
+export const userFactorRoutes = Router();
+userFactorRoutes.get('/me/factor', authenticate, controller.myFactor);
+userFactorRoutes.post('/me/factor/recovery-codes', authenticate, validateCurrentCode, validateRequest, controller.regenerate);
+userFactorRoutes.delete('/me/factor', authenticate, validateCurrentCode, validateRequest, controller.disable);
+userFactorRoutes.post('/:id/factor/reset', authenticate, requirePermission('users', 'write'), validateReset, validateRequest, controller.reset);

@@ -12,6 +12,7 @@ import { successResponse, errorResponse } from './utils/response';
 import { checkReadiness } from './shared/health';
 
 import authRoutes from './modules/auth/auth.routes';
+import { authFactorRoutes, userFactorRoutes } from './modules/mfa/mfa.routes';
 import orgRoutes from './modules/organization/organization.routes';
 import branchRoutes from './modules/branch/branch.routes';
 import userRoutes from './modules/user/user.routes';
@@ -50,6 +51,10 @@ import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbi
 import messageTemplateRoutes from './modules/message-template/message-template.routes';
 import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
+import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
+import { clinicSpecialtyRoutes } from './modules/specialty/specialty.routes';
+import { clinicAnnouncementRoutes } from './modules/announcement/announcement.routes';
+import supportAccessRoutes from './modules/support-access/support-access.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
 import notificationRoutes from './modules/notification/notification.routes';
@@ -109,6 +114,7 @@ app.get('/health/ready', async (_req, res) => {
 app.use('/api/v1/platform', platformRouter);
 
 // Module routes
+app.use('/api/v1/auth/factor', authFactorRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/branches/:branchId/rooms', branchRoomRoutes);
@@ -123,6 +129,7 @@ app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);
+app.use('/api/v1/users', userFactorRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/users', providerFeeRoutes);
 app.use('/api/v1/roles', roleRoutes);
@@ -182,6 +189,14 @@ app.use('/api/v1/report-events', clinicalExchangeRoutes);
 // 023 (MVP v1.18 §13 rules 10 and 14): message templates and the automation settings.
 app.use('/api/v1/message-templates', messageTemplateRoutes);
 app.use('/api/v1/communication-settings', communicationSettingsRoutes);
+// 028 US4 (FR-022): the clinic's plan, modules, limits and their use (Plan Read — Owner, Admin).
+app.use('/api/v1/plan', planUsageRoutes);
+// 028 US11: the clinic's own specialties (any signed-in user).
+app.use('/api/v1/specialties', clinicSpecialtyRoutes);
+// 028 US14: dismissing an announcement (any signed-in user).
+app.use('/api/v1/announcements', clinicAnnouncementRoutes);
+// 028 US8 (§25 P46, P51): the Owner's Support access page - the setting, and approve / decline / end for support sessions.
+app.use('/api/v1/support-access', supportAccessRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);

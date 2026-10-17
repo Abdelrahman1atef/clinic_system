@@ -12,6 +12,7 @@ export const READ_LIKE_WRITES: readonly string[] = [
   'POST /clinical-exports/cohort',
   'POST /client-errors',
   'POST /auth/logout',
+  'POST /auth/support-session/end',
 ];
 
 const compiled = READ_LIKE_WRITES.map((entry) => {

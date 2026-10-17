@@ -41,6 +41,12 @@ export const getBranches = async (req: Request, res: Response) => {
   return successResponse(res, await service.branches(id));
 };
 
+export const getFeatures = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  return successResponse(res, await service.features(id));
+};
+
 export const getUsage = async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const q = matchedData(req, { locations: ['query'] }) as { from?: string; to?: string };
@@ -75,6 +81,31 @@ export const lifecycle = (action: service.LifecycleAction) => async (req: Reques
   setAuditContext(res, { organization_id: id });
   const result = await service.changeStatus(id, action, String(req.body.reason).trim(), { id: admin.id, role: admin.role });
   return successResponse(res, result, `messages.tenant_${action}`);
+};
+
+/** `PUT /tenants/:id/plan`: assigns a plan with a reason. */
+export const assignPlan = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const result = await service.changePlan(id, String(req.body.plan_id), String(req.body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_plan_changed');
+};
+
+/** `POST /tenants/:id/extend-trial`: `{ days | ends_at, reason }`. */
+export const extendTrial = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const body = req.body as { days?: number; ends_at?: Date; reason: string };
+  const result = await service.extendTrial(id, { days: body.days, ends_at: body.ends_at }, String(body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_trial_extended');
+};
+
+/** `POST /tenants/:id/activate`: `{ plan_id, reason }`. */
+export const activate = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  setAuditContext(res, { organization_id: id });
+  const result = await service.activate(id, String(req.body.plan_id), String(req.body.reason).trim(), { id: currentAdmin(req).id });
+  return successResponse(res, result, 'messages.tenant_activated');
 };
 
 /** `POST /tenants`: creates the clinic complete and e-mails its Owner a set-password link. */

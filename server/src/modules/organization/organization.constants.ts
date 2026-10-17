@@ -14,6 +14,7 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
   'currency', 'timezone', 'locale', 'patient_number_prefix', 'follow_up_window_days',
   // 021 (MVP v1.16 §10 r.FR-070, research R24): off by default; turning it off hides dictation for every user.
   'voice_dictation_enabled',
+  'mfa_required_for_all',
 ] as const;
 
 /** MVP v1.16 §5 / §9 rule 23 (FR-122): the follow-up window, in days (the hub_cycle migration's CHECK holds the same). */

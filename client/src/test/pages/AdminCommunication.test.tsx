@@ -224,3 +224,41 @@ describe('<AdminCommunication>', () => {
     expect(administration?.items.find((i) => i.labelKey === 'nav.communication')).toMatchObject({ to: '/admin/communication', permissions: ['message_templates:write'] });
   });
 });
+
+/** 028 T057 (§25 P33): a trigger whose automation sub-feature the plan leaves out is shown, switched off and explained. */
+describe('<AdminCommunication> automation features', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(templatesApi.list).mockReset().mockResolvedValue(TEMPLATES);
+    vi.mocked(communicationApi.getSettings).mockReset().mockResolvedValue(settings());
+    vi.mocked(communicationApi.updateSettings).mockReset().mockImplementation(async () => settings());
+    vi.mocked(communicationApi.getChannels).mockReset().mockResolvedValue({ items: [], embedded_signup: null });
+  });
+
+  const renderWith = (features: string[]) =>
+    renderPage(<AdminCommunication />, { route: '/admin/communication', path: '/admin/communication', user: { ...commsAdmin, features } as unknown as typeof adminUser });
+
+  it('locks the invoice and follow-up triggers without the full automation feature, keeping the basic ones editable', async () => {
+    renderWith(['core.communication.automations.basic']);
+    await screen.findByTestId('automation-invoice_issued');
+    expect(within(card('invoice_issued')).getByRole('checkbox', { name: 'Invoice issued: on' })).toBeDisabled();
+    expect(within(card('follow_up_due')).getByRole('checkbox', { name: /Follow-up/ })).toBeDisabled();
+    expect(within(card('invoice_issued')).getByText('Not included in your clinic plan.')).toBeInTheDocument();
+    expect(within(card('appointment_confirmation')).getByRole('checkbox', { name: 'Appointment confirmation: on' })).toBeEnabled();
+    expect(within(card('appointment_confirmation')).queryByText('Not included in your clinic plan.')).toBeNull();
+  });
+
+  it('locks the confirmation and the reminders without the basic feature', async () => {
+    renderWith(['core.communication.automations.all']);
+    await screen.findByTestId('automation-invoice_issued');
+    expect(within(card('appointment_reminder_2h')).getByRole('checkbox', { name: 'Reminder 2 hours before: on' })).toBeDisabled();
+    expect(within(card('invoice_issued')).getByRole('checkbox', { name: 'Invoice issued: on' })).toBeEnabled();
+  });
+
+  it('shows the notice in Arabic too', async () => {
+    await switchLanguage('ar');
+    renderWith(['core.communication.automations.basic']);
+    await screen.findByTestId('automation-invoice_issued');
+    expect(within(card('invoice_issued')).getByText('غير مشمول في خطة عيادتك.')).toBeInTheDocument();
+  });
+});

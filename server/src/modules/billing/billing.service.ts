@@ -6,7 +6,9 @@ import { JOB_STATUSES } from '../../shared/tenant-status';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
+import { asOrganization } from '../../shared/jobs';
 import { branchInScope } from '../branch/branch.service';
+import { runAsOrganization } from '../../shared/request-context';
 
 /**
  * 022 US9-US10 (MVP v1.17 §12 rule 23): overdue marking (lazily on reads and by the hourly job), the daily cash summary and a
@@ -27,7 +29,7 @@ const fieldError = (field: string, key: string) => new AppError(422, key, [{ fie
  * Marks one organisation's issued or partially paid invoices past their due date with a patient balance overdue, comparing
  * with the organisation's local date (a read-time refresh). Returns the number of invoices changed.
  */
-export const markOverdue = async (organization_id: string): Promise<number> => {
+const markOverdueIn = async (organization_id: string): Promise<number> => {
   const org = await repo.organizationTimezone(organization_id);
   return org ? repo.markOverdueIn(org.id, nowInZone(org.timezone).date) : 0;
 };
@@ -38,7 +40,9 @@ export const markOverdue = async (organization_id: string): Promise<number> => {
  */
 export const markOverdueForJob = async (): Promise<number> => {
   let changed = 0;
-  for (const org of await repo.organizationsForJob(JOB_STATUSES)) changed += await repo.markOverdueIn(org.id, nowInZone(org.timezone).date);
+  for (const org of await repo.organizationsForJob(JOB_STATUSES)) {
+    changed += await asOrganization(org.id, () => repo.markOverdueIn(org.id, nowInZone(org.timezone).date));
+  }
   return changed;
 };
 
@@ -259,3 +263,7 @@ export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope
   const [rows, total] = await Promise.all([repo.findVisits(filters, skip, take), repo.countVisits(filters)]);
   return { state, items: rows.map(presentVisit(state)), total, skip, take };
 };
+
+/** 028: one organisation's overdue sweep runs as that organisation (row-level security). */
+export const markOverdue = (organization_id: string): Promise<number> =>
+  runAsOrganization(organization_id, () => markOverdueIn(organization_id));

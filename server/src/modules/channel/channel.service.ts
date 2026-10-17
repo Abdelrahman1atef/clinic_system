@@ -8,6 +8,7 @@ import { isSecretBox, open, seal, type SecretBox } from '../../shared/secret-box
 import * as channelRepository from './channel.repository';
 import type { SettingRow } from './channel.repository';
 import { graph, graphErrorText } from './channel.graph';
+import { runAsOrganization } from '../../shared/request-context';
 
 /**
  * 027 (MVP v1.22 §13 rule 21, §25 P3–P4, P7): an organisation's own sender identity per channel. Credentials are sealed
@@ -32,7 +33,7 @@ export interface PromoteResult {
  * `platform_default` when the env provider for that channel is configured — so an existing clinic keeps sending as
  * before. A setting someone has changed or created on purpose (`updated_by` set — provisioning does) is never touched.
  */
-export const promoteEnvChannels = async (organization_id: string): Promise<PromoteResult> => {
+const promoteEnvChannelsIn = async (organization_id: string): Promise<PromoteResult> => {
   const created = await channelRepository.ensureSettings(organization_id);
   let promoted = 0;
   for (const channel of Object.keys(channelRepository.DEFAULT_PROVIDER) as MessageChannel[]) {
@@ -173,6 +174,10 @@ export const isAvailable = async (organization_id: string, channel: MessageChann
   if (resolution.kind === 'platform') return envProviderConfigured(channel);
   return resolution.kind === 'tenant';
 };
+
+/** 028 (P37): whether messages on this channel go out under the clinic's own identity or the platform's shared one. */
+export const sourceOf = async (organization_id: string, channel: MessageChannel): Promise<'own' | 'platform_default'> =>
+  (await resolve(organization_id, channel)).kind === 'tenant' ? 'own' : 'platform_default';
 
 /** The status of each channel for the clinic's own settings page (`GET /communication-settings` → `channels`). */
 export const modesFor = async (organization_id: string): Promise<Record<MessageChannel, string>> => {
@@ -396,3 +401,6 @@ export const requireOrganization = async (organization_id: string, exists: (id: 
   if (!(await exists(organization_id))) throw notFound('errors.organization_not_found');
 };
 
+/** 028: promotes one organisation's untouched channels as that organisation (row-level security). */
+export const promoteEnvChannels = (organization_id: string): Promise<PromoteResult> =>
+  runAsOrganization(organization_id, () => promoteEnvChannelsIn(organization_id));

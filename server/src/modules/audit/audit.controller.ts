@@ -12,6 +12,7 @@ const listQuery = (q: Query): auditService.ListQuery => ({
   entity_type: q.entity_type as string | undefined,
   action: q.action as AuditAction | undefined,
   user_id: q.user_id as string | undefined,
+  support_session: q.support_session as string | undefined,
   from: q.from as Date | undefined,
   to: q.to as Date | undefined,
   skip: q.skip as number | undefined,

@@ -1,5 +1,7 @@
 import api from './client';
+import type { Assignment } from './registry';
 import type { AuditPage } from './audit';
+import type { LimitKey, PlanLimits } from './plans';
 
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 export type TenantType = 'dental_clinic' | 'clinic' | 'medical_center' | 'hospital' | 'group';
@@ -27,9 +29,31 @@ export interface TenantDetail extends TenantRow {
   currency: string | null;
   timezone: string | null;
   locale: string | null;
-  subscription_plan: string | null;
+  plan: { id: string; code: string; name: string; name_ar: string; limits: PlanLimits } | null;
+  plan_history: PlanChange[];
+  /** 028 US11: the clinic's specialties, primary first. */
+  specialties?: Assignment[];
   status_changed_at: string | null;
+  /** 028: why the status is what it is (an operator, or the trial running out) and the trial's end. */
+  status_cause?: 'operator' | 'trial_ended';
+  trial_ends_at?: string | null;
+  trial_days_left?: number | null;
+  /** 028 (P46): what the clinic lets support do - shown on the Support access tab. */
+  support_access?: 'allowed_with_notice' | 'approval_required' | 'off';
   owners: Array<{ name: string; email: string }>;
+}
+
+/** One row of a clinic's plan history (028 US3). */
+export interface PlanChange {
+  id: string;
+  from_plan_id: string | null;
+  to_plan_id: string;
+  from_plan: { code: string; name: string; name_ar: string } | null;
+  to_plan: { code: string; name: string; name_ar: string };
+  reason: string;
+  note: string | null;
+  admin_name: string | null;
+  created_at: string;
 }
 
 export interface Overview {
@@ -39,6 +63,12 @@ export interface Overview {
   messages_today: { whatsapp: number; sms: number; email: number };
   queues: Record<string, { waiting: number; active: number; delayed: number; failed: number }>;
   errors_last_hour: number;
+  /** 028 (T054): clinics at 80 % or more of a limit (`near`) and at or over one (`over`); overrides ending within 14 days. */
+  limits?: { near: number; over: number };
+  overrides_ending?: number;
+  leads?: { new_7d: number; due_anonymisation: number };
+  /** 028 (T062): clinics whose trial ends within 7 days. */
+  trials_ending?: number;
 }
 
 export interface TenantList {
@@ -64,6 +94,8 @@ export interface StaffMember {
   status: string;
   last_login_at: string | null;
   locked: boolean;
+  /** 028 (rule 22): `on` once enrolled, `required` while one is still owed, else `off`. */
+  factor?: 'on' | 'required' | 'off';
 }
 
 export interface BranchRow {
@@ -114,7 +146,23 @@ export const detail = async (id: string): Promise<TenantDetail> => (await api.ge
 export const staff = async (id: string): Promise<{ by_role: Record<string, number>; items: StaffMember[] }> =>
   (await api.get<{ by_role: Record<string, number>; items: StaffMember[] }>(`/tenants/${id}/staff`)).data;
 
+/** 028 (FR-035): clears a clinic user's second factor — support or an owner, a reason and a fresh code. */
+export const resetStaffFactor = async (tenantId: string, userId: string, reason: string): Promise<void> => {
+  await api.post(`/tenants/${tenantId}/users/${userId}/factor-reset`, { reason });
+};
+
 export const branches = async (id: string): Promise<BranchRow[]> => (await api.get<{ items: BranchRow[] }>(`/tenants/${id}/branches`)).data.items;
+
+/** 028 (T036): one module or sub-feature of the clinic with what decides it. */
+export interface FeatureRow {
+  key: string;
+  kind: 'essential' | 'records' | 'tool' | 'sub_feature';
+  entitled: boolean;
+  read_only: boolean;
+  sources: { essential: boolean; plan: boolean; override: 'on' | 'off' | null; override_ends_at: string | null; specialty: boolean; flag: boolean | null };
+}
+
+export const features = async (id: string): Promise<FeatureRow[]> => (await api.get<FeatureRow[]>(`/tenants/${id}/features`)).data;
 
 export const usage = async (id: string, from?: string, to?: string): Promise<UsageRow[]> =>
   (await api.get<{ items: UsageRow[] }>(`/tenants/${id}/usage`, { params: { from, to } })).data.items;
@@ -177,6 +225,11 @@ export interface CreateTenantInput {
   organization: { name: string; name_ar: string | null; slug: string; type: TenantType; country: string; currency: string; timezone: string; locale: 'ar' | 'en' };
   branch: { name: string; code: string; country: string };
   owner: { first_name: string; last_name: string; email: string };
+  /** 028: start as a trial (ends after TRIAL_DAYS) and/or on an explicit plan. */
+  trial?: boolean;
+  plan_id?: string;
+  /** 028 US12 (FR-057): the lead the clinic is made from - linked once the clinic exists. */
+  lead_id?: string;
 }
 
 /** Creates a clinic complete; its Owner gets a set-password link by e-mail. A fresh authenticator code is required. */
@@ -184,3 +237,58 @@ export const create = async (input: CreateTenantInput): Promise<{ tenant: Tenant
   const data = (await api.post<{ tenant: { tenant: TenantDetail }; owner: { id: string; email: string } }>('/tenants', input)).data;
   return { tenant: data.tenant.tenant, owner: data.owner };
 };
+
+/** Extends a trial by `days` (1-90) or to a date; also brings an ended trial back to trialing. */
+export const extendTrial = async (id: string, input: { days?: number; ends_at?: string }, reason: string): Promise<TenantDetail> =>
+  (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/extend-trial`, { ...input, reason })).data.tenant;
+
+/** Activates a trial clinic on a plan; a fresh authenticator code is asked for first. */
+export const activate = async (id: string, planId: string, reason: string): Promise<TenantDetail> =>
+  (await api.post<{ tenant: TenantDetail }>(`/tenants/${id}/activate`, { plan_id: planId, reason })).data.tenant;
+
+/** Assigns a plan with a reason; a fresh authenticator code is asked for first. */
+export const assignPlan = async (id: string, planId: string, reason: string): Promise<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }> =>
+  (await api.put<{ plan: { id: string; code: string; name: string; name_ar: string }; history_entry: PlanChange | null }>(`/tenants/${id}/plan`, { plan_id: planId, reason })).data;
+
+// ---- limits and overrides (028 US4, MVP v1.23 §25 P35–P36) ---------------------------------------------------------------
+
+export interface LimitOverride {
+  limit_key: LimitKey;
+  /** `null` = unlimited while the override lasts. */
+  value: number | null;
+  reason: string;
+  ends_at: string;
+  set_by: string;
+}
+
+/** `GET /tenants/:id/limits`: what the plan says, what applies now (an override wins), what the clinic uses. */
+export interface TenantLimits {
+  effective: PlanLimits;
+  plan: PlanLimits;
+  usage: Record<LimitKey, number>;
+  overrides: LimitOverride[];
+}
+
+export const limits = async (id: string): Promise<TenantLimits> => (await api.get<TenantLimits>(`/tenants/${id}/limits`)).data;
+
+/** Sets (or replaces) an override with a reason and an end date; a fresh authenticator code is asked for first. */
+export const setLimitOverride = async (id: string, limit: LimitKey, input: { value: number | null; reason: string; ends_at: string }): Promise<LimitOverride> =>
+  (await api.put<LimitOverride>(`/tenants/${id}/limits/${limit}`, input)).data;
+
+export const removeLimitOverride = async (id: string, limit: LimitKey, reason: string): Promise<void> => {
+  await api.delete(`/tenants/${id}/limits/${limit}`, { data: { reason } });
+};
+
+/** An override of a limit or a feature that ends soon (the overview list). */
+export interface EndingOverride {
+  kind: 'limit' | 'feature';
+  organization_id: string;
+  organization_name: string;
+  key: string;
+  value: number | null;
+  enabled: boolean | null;
+  reason: string;
+  ends_at: string;
+}
+
+export const endingOverrides = async (days = 14): Promise<EndingOverride[]> => (await api.get<EndingOverride[]>('/overrides/ending', { params: { days } })).data;

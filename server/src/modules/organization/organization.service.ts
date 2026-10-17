@@ -1,6 +1,9 @@
+import crypto from 'crypto';
+import { runAsOrganization } from '../../shared/request-context';
 import type { Organization, Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../shared/errors';
 import { isImageKey, readImage, removeImage, storeImage } from '../../shared/images';
+import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
 import { ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
@@ -29,11 +32,16 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
 export const createOrganization = async (body: Record<string, unknown>) => {
   refuseFreeTextLogo(body);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationCreateInput;
-  const organization = await organizationRepository.create(data);
-  await permissionService.provisionDefaultRoles(organization.id);
-  await clinicalCatalogService.seedOrganization(organization.id);
-  await communicationService.seedOrganization(organization.id);
-  return serialize(organization);
+  // 028: the new organisation's id is chosen first so its row, roles, catalogue and templates are all written as that
+  // organisation (a policy only lets a row through whose organisation is the transaction's).
+  const id = crypto.randomUUID();
+  return runAsOrganization(id, async () => {
+    const organization = await organizationRepository.create({ ...data, id });
+    await permissionService.provisionDefaultRoles(organization.id);
+    await clinicalCatalogService.seedOrganization(organization.id);
+    await communicationService.seedOrganization(organization.id);
+    return serialize(organization);
+  });
 };
 
 /** Tenant isolation: callers only ever see their own organisation (foreign ids look like 404s). */
@@ -60,16 +68,20 @@ export const updateOrganization = async (id: string, body: Record<string, unknow
  */
 export const uploadLogo = async (id: string, file: { buffer: Buffer }, callerOrganizationId?: string) => {
   const organization = await findOwn(id, callerOrganizationId);
-  const key = await storeImage({ organizationId: organization.id, kind: 'logo', ownerId: organization.id, file });
-  let updated: Organization;
-  try {
-    updated = await organizationRepository.update(id, { logo: key });
-  } catch (error) {
-    await removeImage(key);
-    throw error;
-  }
-  if (organization.logo !== key) await removeImage(organization.logo);
-  return serialize(updated);
+  const bytes = file.buffer.length;
+  // 028 (P36): the logo's bytes count against the plan's storage (a replacement only adds the difference).
+  return limitService.guard(organization.id, [{ kind: 'storage_bytes', add: bytes - (organization.logo_bytes ?? 0) }], async () => {
+    const key = await storeImage({ organizationId: organization.id, kind: 'logo', ownerId: organization.id, file });
+    let updated: Organization;
+    try {
+      updated = await organizationRepository.update(id, { logo: key, logo_bytes: bytes });
+    } catch (error) {
+      await removeImage(key);
+      throw error;
+    }
+    if (organization.logo !== key) await removeImage(organization.logo);
+    return serialize(updated);
+  });
 };
 
 /** The logo for the top bar — any signed-in member of the organisation; 404 while there is none (the bar shows the name). */

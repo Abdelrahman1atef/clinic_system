@@ -27,7 +27,16 @@ export const validateAuditPage = [uuidParam('id'), query('page').optional().isIn
 /** Suspend, reactivate and cancel: a reason of 1–500 characters is required (MVP v1.22 §25 P10). */
 export const validateLifecycle = [uuidParam('id'), reasonText('reason', 1, 500)];
 
-const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+/** Extending a trial (028): 1-90 days or an end date, and a reason. */
+export const validateExtendTrial = [
+  uuidParam('id'),
+  reasonText('reason', 1, 500),
+  body('days').optional().isInt({ min: 1, max: 90 }).withMessage(msg('validation.invalid_value', 'days')).toInt(),
+  body('ends_at').optional().isISO8601().withMessage(msg('validation.invalid_value', 'ends_at')).toDate(),
+  body().custom((value: { days?: unknown; ends_at?: unknown }) => (value.days === undefined) !== (value.ends_at === undefined)).withMessage(msg('validation.invalid_value', 'days')),
+];
+
+const SLUG =/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 const text = (field: string, max: number, required: boolean) => {
   const chain = body(field);
   return (required ? chain.isString().trim().notEmpty().withMessage(msg('validation.required', field)) : chain.optional({ values: 'null' }).isString())
@@ -61,4 +70,10 @@ export const validateCreateTenant = [
   text('owner.first_name', 100, true),
   text('owner.last_name', 100, true),
   body('owner.email').isEmail().withMessage(msg('validation.invalid_email', 'owner.email')).isLength({ max: 255 }),
+  body('trial').optional().isBoolean().withMessage(msg('validation.invalid_value', 'trial')).toBoolean(),
+  body('plan_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'plan_id')),
+  body('lead_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'lead_id')),
+  body('specialties').optional().isArray({ min: 1, max: 20 }).withMessage(msg('validation.invalid_value', 'specialties')),
+  body('specialties.*.specialty_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'specialties')),
+  body('specialties.*.is_primary').optional().isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'specialties')),
 ];

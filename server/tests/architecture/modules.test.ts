@@ -1,0 +1,74 @@
+import fs from 'fs';
+import path from 'path';
+import { PERMISSION_MATRIX } from '../../src/config/permissions';
+import { ACTION_MODULE, ESSENTIAL_MODULE_KEYS, FEATURE_KEYS, MODULES, MODULE_KEYS, moduleOf, SUB_FEATURES } from '../../src/config/modules';
+
+/**
+ * 028 T011 (MVP v1.23 §25 P31, research R2): every catalogued permission resource belongs to exactly one module, and
+ * every module / sub-feature key written into the plan, feature-flag and specialty seeds of the migration is known.
+ */
+const MIGRATION = fs.readFileSync(
+  path.resolve(__dirname, '../../prisma/migrations/20261014100100_commerce_growth/migration.sql'),
+  'utf8',
+);
+
+const keysIn = (sql: string): string[] => [...sql.matchAll(/'([a-z]+(?:\.[a-z0-9]+)+)'/g)].map((m) => m[1]);
+
+/** The text between `ARRAY[` and its matching `]` — every array literal of the migration. */
+const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((m) => m[1]);
+
+describe('module registry (P31)', () => {
+  it('has 20 modules with unique keys and a locale name key each', () => {
+    expect(MODULES).toHaveLength(20);
+    expect(new Set(MODULE_KEYS).size).toBe(20);
+    expect(MODULES.every((m) => m.name_key === `modules.${m.key}.name`)).toBe(true);
+  });
+
+  it('keeps the four essential modules', () => {
+    expect([...ESSENTIAL_MODULE_KEYS].sort()).toEqual(['core.admin', 'core.encounters', 'core.patients', 'core.scheduling']);
+  });
+
+  it('gives every catalogued permission pair a module', () => {
+    const missing = PERMISSION_MATRIX.filter((r) => !moduleOf(r.resource, r.action)).map((r) => `${r.resource}:${r.action}`);
+    expect(missing).toEqual([]);
+  });
+
+  it('owns each resource in exactly one module', () => {
+    const owners = new Map<string, string[]>();
+    for (const m of MODULES) for (const r of m.resources) owners.set(r, [...(owners.get(r) ?? []), m.key]);
+    expect([...owners.entries()].filter(([, keys]) => keys.length !== 1)).toEqual([]);
+  });
+
+  it('maps every action override onto a real pair and module', () => {
+    const pairs = new Set(PERMISSION_MATRIX.map((r) => `${r.resource}:${r.action}`));
+    for (const [pair, key] of Object.entries(ACTION_MODULE)) {
+      expect(pairs.has(pair)).toBe(true);
+      expect(MODULE_KEYS).toContain(key);
+    }
+  });
+
+  it('puts the 028 rows in core.admin and the research pairs in dental.perio.research', () => {
+    expect(moduleOf('support_access', 'manage')).toBe('core.admin');
+    expect(moduleOf('plan', 'read')).toBe('core.admin');
+    expect(moduleOf('perio_chart', 'analyze')).toBe('dental.perio.research');
+    expect(moduleOf('clinical_data', 'export_cohort')).toBe('dental.perio.research');
+    expect(moduleOf('encounters', 'record_intake')).toBe('core.intake');
+    expect(moduleOf('perio_chart', 'read')).toBe('dental.perio');
+  });
+
+  it('knows every key used by the plan, flag and specialty seeds (and Enterprise holds every module)', () => {
+    const used = new Set(arrays(MIGRATION).flatMap(keysIn));
+    expect([...used].filter((key) => !FEATURE_KEYS.includes(key))).toEqual([]);
+    const enterprise = arrays(MIGRATION).find((a) => keysIn(a).includes('org.multibranch') && keysIn(a).length >= MODULE_KEYS.length - 1);
+    expect(enterprise).toBeDefined();
+    const have = new Set(keysIn(enterprise!));
+    // Enterprise = every module (the four essential ones are implicit — P32); sub-feature keys are flags only.
+    expect(MODULE_KEYS.filter((key) => !have.has(key) && !ESSENTIAL_MODULE_KEYS.includes(key) && !key.startsWith('core.communication.automations'))).toEqual([]);
+  });
+
+  it('lists only dentistry-specific modules for the Dentistry specialty seed', () => {
+    const dental = MODULES.filter((m) => m.specialty === 'dentistry').map((m) => m.key);
+    expect(dental.sort()).toEqual(['dental.chart', 'dental.perio', 'dental.perio.research']);
+    expect(SUB_FEATURES).toEqual(['dental.perio.3d']);
+  });
+});

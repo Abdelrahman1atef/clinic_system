@@ -19,6 +19,7 @@ import { PaymentDialog } from './PaymentDialog';
 import { CreditDueAmount } from './CreditDueAmount';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath } from './status';
 import { loadOrganizationHeader, printPdf } from './reportHeaders';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 export interface BillingTabProps {
   patient: patientsApi.Patient;
@@ -119,6 +120,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
 
   return (
     <div className="space-y-ds-5">
+      <NotInPlanNotice module="core.billing" />
       {error && <Alert variant="error">{error}</Alert>}
 
       <div className="flex flex-wrap items-center justify-between gap-ds-3">

@@ -3,7 +3,7 @@ import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, bearer, loginAs, type SeededContext, asOrg } from '../setup/auth';
 import { msgWith } from '../setup/i18n';
 import { parseDate } from '../../src/shared/time';
 import { render } from '../../src/shared/message-placeholders';
@@ -11,7 +11,7 @@ import { resetChannels, sentMessages } from '../../src/shared/channels';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { messagesQueue, processMessage } from '../../src/modules/message/message.queue';
 import { queueCampaignMessage, type CampaignContent } from '../../src/modules/message/message.service';
-import { createCampaign, type CampaignInput } from '../../src/modules/campaign/campaign.service';
+import { createCampaign as createCampaignIn, type CampaignInput } from '../../src/modules/campaign/campaign.service';
 import { runCampaignTick } from '../../src/modules/campaign/campaign.runner';
 import { CAMPAIGN_LIMITS } from '../../src/modules/campaign/campaign.constants';
 import { CAMPAIGN_TICK_PATTERN } from '../../src/modules/campaign/campaign.queue';
@@ -38,6 +38,8 @@ type PatientOver = Partial<{
 
 describe('campaign runner', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - these are called outside a request, so they run as the seeded organisation.
+  const createCampaign: typeof createCampaignIn = (...args: Parameters<typeof createCampaignIn>) => asOrg(ctx.organizationId, () => (createCampaignIn as (...a: unknown[]) => unknown)(...args)) as never;
   let owner: string;
   let counter = 0;
 

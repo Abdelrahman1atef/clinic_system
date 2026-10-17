@@ -1,8 +1,17 @@
-import api, { applySession, clearSession } from './client';
+import api, { applySession, clearSession, enterSupportMode } from './client';
+import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
 export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
-export type TenantBanner = 'past_due' | 'suspended' | 'cancelled';
+export type TenantBanner = 'past_due' | 'suspended' | 'cancelled' | 'trial' | 'trial_ended';
+
+/** 028: the plan a clinic is on, as the session carries it. */
+export interface PlanBrief {
+  id: string;
+  code: string;
+  name: string;
+  name_ar: string;
+}
 
 export interface AuthUser {
   id: string;
@@ -30,13 +39,23 @@ export interface AuthUser {
    * US10 (FR-070): `voice_dictation_enabled` gates the perio dictation control; `undefined` on an older session
    * reads as `false`.
    */
-  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
+  organization?: { id: string; name: string; name_ar: string | null; /** 027: lifecycle status and the banner this user should see. */ status?: TenantStatus; banner?: TenantBanner | null; voice_dictation_enabled?: boolean; /** 028: the clinic's plan and the end of its trial. */ plan?: PlanBrief | null; trial_ends_at?: string | null; trial_days_left?: number | null; /** 022: ISO currency code of the organisation (absent on older sessions - billing views fall back to SAR). */ currency?: string; /** 022 R12: the tax number printed on invoices and receipts. */ tax_id?: string | null } | null;
   /** 021 US18 (MVP v1.16 §6 rule 13): where the user's photo is read, or `null` without one. */
   avatar_url?: string | null;
   employee_number?: string | null;
   default_room_id?: string | null;
   /** 021 US16 (FR-104): the default room by name, for the dashboard's *My card* (absent on older sessions). */
   default_room?: { id: string; name: string } | null;
+  /** 028 (§6 rule 23): the modules this clinic's plan entitles it to; absent on an older session = everything. */
+  modules?: string[];
+  /** 028: record modules the plan does not include — existing records stay readable, changes are refused. */
+  read_only_modules?: string[];
+  /** 028: entitled modules plus sub-features (e.g. `dental.perio.3d`). */
+  features?: string[];
+  /** 028 (§6 rule 22): whether this user has a second factor and whether one is required of them. */
+  mfa?: { enrolled: boolean; required: boolean };
+  /** 028 (P47, P51): present only in a support session - who is acting as this user, how, and until when. */
+  support_session?: { id: string; mode: 'read_only' | 'full'; operator_name: string; ends_at: string };
 }
 
 /** 026 (D19, FR-056): phone / WhatsApp / e-mail — any may be absent; `null` when nothing is configured. */
@@ -65,8 +84,26 @@ const openSession = (payload: SessionPayload): LoginResult => {
   return { user: payload.user, support: payload.support };
 };
 
-export const login = async (email: string, password: string): Promise<LoginResult> =>
-  openSession((await api.post<SessionPayload>('/auth/login', { email, password })).data);
+const isChallengePayload = (data: unknown): data is FactorChallenge => typeof data === 'object' && data !== null && 'challenge' in data;
+
+/** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
+export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge> => {
+  const data = (await api.post<SessionPayload | FactorChallenge>('/auth/login', { email, password })).data;
+  return isChallengePayload(data) ? data : openSession(data);
+};
+
+/** `POST /auth/factor/verify`: the second step of a sign-in — an authenticator code or a recovery code. */
+export const verifyFactor = async (challengeToken: string, input: { code: string } | { recovery_code: string }): Promise<LoginResult> =>
+  openSession((await api.post<SessionPayload>('/auth/factor/verify', { challenge_token: challengeToken, ...input })).data);
+
+/**
+ * `POST /auth/factor/confirm` with a challenge: the first code activates the factor and the session opens — the caller
+ * shows the recovery codes first and signs in afterwards (`result` is only handed to the auth context then).
+ */
+export const confirmFactorSetup = async (challengeToken: string, code: string): Promise<{ result: LoginResult; recovery_codes: string[] }> => {
+  const data = (await api.post<SessionPayload & { recovery_codes: string[] }>('/auth/factor/confirm', { challenge_token: challengeToken, code })).data;
+  return { result: openSession(data), recovery_codes: data.recovery_codes };
+};
 
 /** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer. */
 export const refresh = async (): Promise<LoginResult> =>
@@ -80,14 +117,34 @@ export const logout = async (all = false): Promise<void> => {
   }
 };
 
+/**
+ * 028 (P47): trades the console's one-time hand-off code for a support session - the acted-as user's payload and a token
+ * that ends with the session. The token goes to this tab's memory only (`enterSupportMode`): no cookie, no refresh.
+ */
+export const exchangeSupportCode = async (code: string): Promise<LoginResult> => {
+  const payload = (await api.post<SessionPayload>('/auth/support-session', { code })).data;
+  enterSupportMode(payload.token, payload.expires_in);
+  return { user: payload.user, support: payload.support };
+};
+
+/** The support token ends its own session (the banner's *End session*). */
+export const endSupportSession = async (): Promise<void> => {
+  try {
+    await api.post('/auth/support-session/end');
+  } finally {
+    clearSession();
+  }
+};
+
 export const forgotPassword = async (email: string): Promise<void> => {
   await api.post('/auth/forgot-password', { email });
 };
 
 /** 015 R4: an active account comes back signed in (the login payload); an inactive one gets `null`. */
-export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | null> => {
-  const data = (await api.post<SessionPayload | null>('/auth/reset-password', { token, newPassword })).data;
-  return data ? openSession(data) : null;
+export const resetPassword = async (token: string, newPassword: string): Promise<LoginResult | FactorChallenge | null> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | null>('/auth/reset-password', { token, newPassword })).data;
+  if (!data) return null;
+  return isChallengePayload(data) ? data : openSession(data);
 };
 
 /** 026 (FR-005a): the signed-in user changes their own password; keeps this session, ends every other one. */
@@ -122,5 +179,13 @@ export const quickLogin = async (userId: string): Promise<LoginResult> =>
   openSession((await api.post<SessionPayload>('/dev/quick-login', { user_id: userId })).data);
 
 /** 027: the organisation's status and this user's banner (the banner polls it and re-reads it after a refused change). */
-export const tenantStatus = async (): Promise<{ organization: { id: string; status: TenantStatus; banner: TenantBanner | null } }> =>
-  (await api.get<{ organization: { id: string; status: TenantStatus; banner: TenantBanner | null } }>('/auth/status')).data;
+export interface TenantStatusResult {
+  organization: { id: string; status: TenantStatus; banner: TenantBanner | null; plan?: PlanBrief | null; trial_ends_at?: string | null; trial_days_left?: number | null };
+  modules?: string[];
+  read_only_modules?: string[];
+  features?: string[];
+  /** 028 US14: critical announcements that reach this user, in their language (the status bar shows them until the window ends). */
+  announcements?: { id: string; title: string; body: string; ends_at: string }[];
+}
+
+export const tenantStatus = async (): Promise<TenantStatusResult> => (await api.get<TenantStatusResult>('/auth/status')).data;

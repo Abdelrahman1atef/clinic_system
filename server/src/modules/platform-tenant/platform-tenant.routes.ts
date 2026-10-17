@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import * as controller from './platform-tenant.controller';
-import { validateCreateTenant, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
+import { validateCreateTenant, validateExtendTrial, validateAuditPage, validateLifecycle, validateListTenants, validateTenantId, validateUsageRange } from './platform-tenant.validator';
+import { validateAssignPlan } from '../plan/plan.validator';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticatePlatform, type PlatformRequest } from '../../middleware/platform-auth.middleware';
@@ -27,6 +28,7 @@ router.get('/tenants', authenticatePlatform, requirePlatformPermission('tenants:
 router.get('/tenants/:id', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getTenant);
 router.get('/tenants/:id/staff', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getStaff);
 router.get('/tenants/:id/branches', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getBranches);
+router.get('/tenants/:id/features', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getFeatures);
 router.get('/tenants/:id/usage', authenticatePlatform, requirePlatformPermission('tenants:read'), validateUsageRange, validateRequest, controller.getUsage);
 router.get('/tenants/:id/status-history', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.getStatusHistory);
 router.get('/tenants/:id/audit-logs', authenticatePlatform, requirePlatformPermission('audit:read'), validateAuditPage, validateRequest, controller.getAuditLogs);
@@ -38,5 +40,12 @@ router.post('/tenants', authenticatePlatform, requirePlatformPermission('tenants
 router.post('/tenants/:id/suspend', authenticatePlatform, requirePlatformPermission('tenants:suspend'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('suspend'));
 router.post('/tenants/:id/reactivate', authenticatePlatform, requirePlatformPermission('tenants:suspend'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('reactivate'));
 router.post('/tenants/:id/cancel', authenticatePlatform, requirePlatformPermission('tenants:cancel'), requireStepUp, validateLifecycle, validateRequest, controller.lifecycle('cancel'));
+
+// 028 (US3): assign a plan - `tenants:plan`, a fresh code and a reason.
+router.put('/tenants/:id/plan', authenticatePlatform, requirePlatformPermission('tenants:plan'), requireStepUp, validateAssignPlan, validateRequest, controller.assignPlan);
+
+// 028 (US6): extend a trial (`tenants:trial`, reason) and activate a clinic on a plan (`tenants:activate`, fresh code, reason).
+router.post('/tenants/:id/extend-trial', authenticatePlatform, requirePlatformPermission('tenants:trial'), validateExtendTrial, validateRequest, controller.extendTrial);
+router.post('/tenants/:id/activate', authenticatePlatform, requirePlatformPermission('tenants:activate'), requireStepUp, validateAssignPlan, validateRequest, controller.activate);
 
 export default router;

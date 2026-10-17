@@ -1,0 +1,191 @@
+import type { BodyRegion, OrganizationType, Specialty, SpecialtyStatus } from '@prisma/client';
+import { MODULE_KEYS } from '../../config/modules';
+import { AppError, notFound } from '../../shared/errors';
+import * as entitlementService from '../entitlement/entitlement.service';
+import { ASSIGNABLE_STATUSES, MODULE_BACKED_STATUSES } from './specialty.constants';
+import * as repo from './specialty.repository';
+
+/**
+ * 028 US11 (MVP v1.23 §26 G1–G4, G7, FR-045–FR-050): the operator's registry of body regions and specialties, a status
+ * for each (changed only through `changeStatus`, with a note and a history row), the rule that *available* / *partial*
+ * need existing module keys, a start-up consistency check that flags without changing data, and the specialties of a
+ * clinic (at least one, exactly one primary, only available / partial / beta) which bust the entitlement cache.
+ */
+export interface RegionInput {
+  slug: string; name: string; name_ar: string; parent_id?: string | null; anchor_key?: string | null; sort_order?: number;
+}
+export type RegionPatch = Partial<Omit<RegionInput, 'slug'>>;
+
+export interface SpecialtyInput {
+  slug: string; name: string; name_ar: string; parent_id?: string | null; body_region_ids?: string[]; module_keys?: string[];
+  summary?: string; summary_ar?: string; coverage?: unknown[]; is_featured?: boolean; sort_order?: number; notes?: string | null;
+  fit_rating?: number | null; market_rating?: number | null; risk_rating?: number | null;
+}
+export type SpecialtyPatch = Partial<Omit<SpecialtyInput, 'slug'>>;
+
+export interface AssignmentInput {
+  specialty_id: string;
+  is_primary: boolean;
+}
+
+const slugTaken = () => new AppError(409, 'errors.slug_taken', [{ field: 'slug', key: 'errors.slug_taken' }]);
+
+const isInconsistent = (s: Pick<Specialty, 'status' | 'module_keys'>): boolean =>
+  s.module_keys.some((k) => !MODULE_KEYS.includes(k)) || (MODULE_BACKED_STATUSES.includes(s.status) && s.module_keys.length === 0);
+
+const presentSpecialty = (s: Specialty) => ({
+  id: s.id,
+  slug: s.slug,
+  name: s.name,
+  name_ar: s.name_ar,
+  parent_id: s.parent_id,
+  body_region_ids: s.body_region_ids,
+  status: s.status,
+  module_keys: s.module_keys,
+  summary: s.summary,
+  summary_ar: s.summary_ar,
+  coverage: s.coverage,
+  is_featured: s.is_featured,
+  sort_order: s.sort_order,
+  notes: s.notes,
+  fit_rating: s.fit_rating,
+  market_rating: s.market_rating,
+  risk_rating: s.risk_rating,
+  inconsistent: isInconsistent(s),
+  updated_at: s.updated_at,
+});
+
+const presentRegion = (r: BodyRegion) => ({
+  id: r.id, slug: r.slug, name: r.name, name_ar: r.name_ar, parent_id: r.parent_id, anchor_key: r.anchor_key, sort_order: r.sort_order,
+});
+
+const tree = <T extends { id: string; parent_id: string | null }>(rows: T[]): (T & { children: unknown[] })[] => {
+  const nodes = new Map(rows.map((r) => [r.id, { ...r, children: [] as unknown[] }]));
+  const roots: (T & { children: unknown[] })[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.parent_id ? nodes.get(node.parent_id) : undefined;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  return roots;
+};
+
+// ---- body regions ----------------------------------------------------------------------------------------------------------
+
+export const listRegions = async () => tree((await repo.listRegions()).map(presentRegion));
+
+const checkRegionParent = async (parentId: string | null | undefined, selfId?: string) => {
+  if (!parentId) return;
+  if (parentId === selfId || !(await repo.findRegion(parentId))) throw new AppError(422, 'errors.validation_error', [{ field: 'parent_id', key: 'validation.invalid_value' }]);
+};
+
+export const createRegion = async (input: RegionInput) => {
+  if (await repo.regionSlugTaken(input.slug)) throw slugTaken();
+  await checkRegionParent(input.parent_id);
+  return presentRegion(await repo.createRegion({ ...input, parent_id: input.parent_id ?? null }));
+};
+
+export const updateRegion = async (id: string, patch: RegionPatch) => {
+  if (!(await repo.findRegion(id))) throw notFound('errors.body_region_not_found');
+  await checkRegionParent(patch.parent_id, id);
+  return presentRegion(await repo.updateRegion(id, patch));
+};
+
+// ---- specialties -----------------------------------------------------------------------------------------------------------
+
+export const listSpecialties = async () => tree((await repo.listSpecialties()).map(presentSpecialty));
+
+/** Slugs of the specialties whose module keys do not match the module registry (logged at start-up, shown flagged in the console). */
+export const inconsistentSlugs = async (): Promise<string[]> =>
+  (await repo.listSpecialties()).filter(isInconsistent).map((s) => s.slug).sort();
+
+const checkSpecialtyParent = async (parentId: string | null | undefined, selfId?: string) => {
+  if (!parentId) return;
+  if (parentId === selfId || !(await repo.findSpecialty(parentId))) throw new AppError(422, 'errors.validation_error', [{ field: 'parent_id', key: 'validation.invalid_value' }]);
+};
+
+export const createSpecialty = async (input: SpecialtyInput) => {
+  if (await repo.specialtySlugTaken(input.slug)) throw slugTaken();
+  await checkSpecialtyParent(input.parent_id);
+  const row = await repo.createSpecialty({ ...input, parent_id: input.parent_id ?? null, coverage: (input.coverage ?? []) as never });
+  return presentSpecialty(row);
+};
+
+export const updateSpecialty = async (id: string, patch: SpecialtyPatch) => {
+  const current = await repo.findSpecialty(id);
+  if (!current) throw notFound('errors.specialty_not_found');
+  await checkSpecialtyParent(patch.parent_id, id);
+  const { coverage, ...rest } = patch;
+  return presentSpecialty(await repo.updateSpecialty(id, { ...rest, ...(coverage ? { coverage: coverage as never } : {}) }));
+};
+
+/** G1: *available* / *partial* need at least one module key and every key must exist; the change is noted and recorded. */
+export const changeStatus = async (id: string, to: SpecialtyStatus, note: string, adminId: string) => {
+  const current = await repo.findSpecialty(id);
+  if (!current) throw notFound('errors.specialty_not_found');
+  if (MODULE_BACKED_STATUSES.includes(to) && isInconsistent({ status: to, module_keys: current.module_keys })) {
+    throw new AppError(422, 'errors.specialty_modules_missing', { code: 'specialty_modules_missing' });
+  }
+  const row = await repo.changeStatus(id, current.status, to, note, adminId);
+  // A clinic's modules follow its specialties' keys, so a status change can move them.
+  await entitlementService.bustAll();
+  return { specialty: presentSpecialty(row), changes: { before: { status: current.status }, after: { status: to, note } } };
+};
+
+export const statusHistory = async (id: string) => {
+  if (!(await repo.findSpecialty(id))) throw notFound('errors.specialty_not_found');
+  return repo.listStatusChanges(id);
+};
+
+// ---- a clinic's specialties ------------------------------------------------------------------------------------------------
+
+const presentAssignment = (rows: Awaited<ReturnType<typeof repo.organizationSpecialties>>) =>
+  rows.map((r) => ({ id: r.specialty.id, slug: r.specialty.slug, name: r.specialty.name, name_ar: r.specialty.name_ar, status: r.specialty.status, is_primary: r.is_primary }));
+
+const checkAssignment = async (items: AssignmentInput[], alreadyAssigned: Set<string> = new Set()) => {
+  const ids = items.map((i) => i.specialty_id);
+  if (items.length < 1 || new Set(ids).size !== ids.length || items.filter((i) => i.is_primary).length !== 1) {
+    throw new AppError(422, 'errors.validation_error', [{ field: 'specialties', key: 'validation.invalid_value' }]);
+  }
+  const found = await repo.findManySpecialties(ids);
+  if (found.length !== ids.length) throw notFound('errors.specialty_not_found');
+  // A specialty the clinic already holds can stay even if its status moved on; a new one must be usable.
+  if (found.some((s) => !ASSIGNABLE_STATUSES.includes(s.status) && !alreadyAssigned.has(s.id))) {
+    throw new AppError(422, 'errors.specialty_not_assignable', { code: 'specialty_not_assignable' });
+  }
+};
+
+export const forOrganization = async (organizationId: string) => presentAssignment(await repo.organizationSpecialties(organizationId));
+
+/** `PUT /tenants/:id/specialties`: replaces the set; the entitlement cache of the clinic is cleared. */
+export const setForOrganization = async (organizationId: string, items: AssignmentInput[]) => {
+  if (!(await repo.organizationExists(organizationId))) throw notFound('errors.organization_not_found');
+  const before = presentAssignment(await repo.organizationSpecialties(organizationId));
+  await checkAssignment(items, new Set(before.map((b) => b.id)));
+  await repo.replaceOrganizationSpecialties(organizationId, items);
+  await entitlementService.bust(organizationId);
+  const after = presentAssignment(await repo.organizationSpecialties(organizationId));
+  return { specialties: after, changes: { before: before.map((b) => ({ slug: b.slug, is_primary: b.is_primary })), after: after.map((a) => ({ slug: a.slug, is_primary: a.is_primary })) } };
+};
+
+/** The operator's choice, or Dentistry for a dental clinic; checked before the clinic is created. */
+export const resolveInitial = async (type: OrganizationType, chosen?: AssignmentInput[]): Promise<AssignmentInput[]> => {
+  if (chosen && chosen.length > 0) {
+    await checkAssignment(chosen);
+    return chosen;
+  }
+  if (type !== 'dental_clinic') return [];
+  const dentistry = await repo.findBySlug('dentistry');
+  return dentistry ? [{ specialty_id: dentistry.id, is_primary: true }] : [];
+};
+
+/** Written once, right after the clinic row (the all-or-nothing purge removes it with the rest). */
+export const assignInitial = async (organizationId: string, items: AssignmentInput[]) => {
+  if (items.length === 0) return;
+  await repo.replaceOrganizationSpecialties(organizationId, items);
+  await entitlementService.bust(organizationId);
+};
+
+/** `GET /specialties/mine`: the signed-in clinic's own specialties, primary first. */
+export const mine = async (organizationId: string) =>
+  (await repo.mine(organizationId)).map((r) => ({ id: r.specialty.id, slug: r.specialty.slug, name: r.specialty.name, name_ar: r.specialty.name_ar, is_primary: r.is_primary }));

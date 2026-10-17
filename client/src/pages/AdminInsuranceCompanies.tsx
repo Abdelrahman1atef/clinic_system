@@ -8,6 +8,7 @@ import {
   Alert, Badge, Button, Input, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, Toggle, useToast,
 } from '../components/ui';
+import { NotInPlanNotice } from '../components/plan/NotInPlanNotice';
 
 const COLUMNS = 4;
 /** MVP v1.16 §7 `InsuranceCompany`: both names at most 150 characters. */
@@ -118,6 +119,7 @@ export default function AdminInsuranceCompanies() {
         }
       />
 
+      <NotInPlanNotice module="core.billing.insurance" className="mb-ds-4" />
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
       <Alert variant="info" className="mb-ds-4">
         {t('insuranceCompanies.hint')}

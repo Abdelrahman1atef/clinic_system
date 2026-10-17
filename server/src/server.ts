@@ -3,14 +3,17 @@ import type http from 'http';
 import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
 import app from './app';
-import prisma from './config/db';
+import prisma, { assertApplicationRoleIsSafe } from './config/db';
+import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
+import { inconsistentSlugs } from './modules/specialty/specialty.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
 import { closeBilling, startBillingJobs } from './modules/billing/billing.queue';
 import { closeMessages, startMessageWorker } from './modules/message/message.queue';
 import { closeCommunication, startCommunicationJobs } from './modules/communication/communication.queue';
 import { closeUsage, startUsageJobs } from './modules/usage/usage.queue';
+import { closeTrials, startTrialJobs } from './modules/trial/trial.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
 
@@ -50,7 +53,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -60,10 +63,16 @@ const startServer = async () => {
   try {
     await prisma.$connect();
     logger.info('Database connected');
+    // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
+    await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn(message) });
 
     // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
     await provisionAllOrganizations();
     logger.info('Permission catalogue and system roles provisioned');
+
+    // 028 (FR-050): flag, never change, a specialty whose module keys do not match the module registry.
+    const inconsistent = await inconsistentSlugs();
+    if (inconsistent.length > 0) logger.warn(`Specialties with inconsistent module keys: ${inconsistent.join(', ')}`);
 
     await redisClient.ping();
     logger.info('Redis ping successful');
@@ -90,6 +99,10 @@ const startServer = async () => {
     // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
     await startUsageJobs();
     logger.info('Usage jobs scheduled');
+
+    // 028 (US6): the daily trial run - notices, trial end, grace end.
+    await startTrialJobs();
+    logger.info('Trial jobs scheduled');
 
     // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
     await startCampaignJobs();

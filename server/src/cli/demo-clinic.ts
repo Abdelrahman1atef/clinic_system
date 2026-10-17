@@ -26,7 +26,8 @@ import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
 import { closeAudit } from '../modules/audit/audit.queue';
 import * as organizationService from '../modules/organization/organization.service';
-import * as organizationRepository from '../modules/organization/organization.repository';
+import { withBypass } from '../shared/bypass';
+import { runAsOrganization } from '../shared/request-context';
 import * as branchService from '../modules/branch/branch.service';
 import * as roomService from '../modules/room/room.service';
 import * as workingHoursService from '../modules/working-hours/working-hours.service';
@@ -327,11 +328,16 @@ export interface DemoClinicResult {
 
 /** The organisation, branch and staff — created once; reused across every `--reset` (audit-log immutability
  * means they can never be deleted — see `resetDemoContent`'s note). */
+/** 028: the demo organisation is looked up by its fixed name before any organisation is known — the audited bypass client (a CLI). */
+const findDemoOrganization = () => withBypass('demo-clinic', (client) => client.organization.findFirst({ where: { name: ORG_NAME } }));
+
 const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
-  const existing = await organizationRepository.findByName(ORG_NAME);
+  const existing = await findDemoOrganization();
   if (existing) {
-    const branch = await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
-    const users = await prisma.user.findMany({ where: { organization_id: existing.id, email: { endsWith: `@${DEMO_DOMAIN}` } }, select: { id: true, email: true } });
+    const { branch, users } = await runAsOrganization(existing.id, async () => ({
+      branch: await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } }),
+      users: await prisma.user.findMany({ where: { organization_id: existing.id, email: { endsWith: `@${DEMO_DOMAIN}` } }, select: { id: true, email: true } }),
+    }));
     const staff: BuiltStaff = {};
     for (const s of STAFF) {
       const user = users.find((u) => u.email === `${s.slug}@${DEMO_DOMAIN}`);
@@ -341,9 +347,11 @@ const ensureOrganizationAndStaff = async (password: string): Promise<{ organizat
     return { organizationId: existing.id, branchId: branch.id, staff };
   }
   const organization = await organizationService.createOrganization({ name: ORG_NAME, name_ar: ORG_NAME_AR, timezone: 'Asia/Riyadh', currency: 'SAR' });
-  const branch = await branchService.createBranch({ name: 'Main Branch', name_ar: 'الفرع الرئيسي', code: 'MAIN', country: 'SA' }, organization.id);
-  const staff = await createStaff(organization.id, branch.id, password);
-  return { organizationId: organization.id, branchId: branch.id, staff };
+  return runAsOrganization(organization.id, async () => {
+    const branch = await branchService.createBranch({ name: 'Main Branch', name_ar: 'الفرع الرئيسي', code: 'MAIN', country: 'SA' }, organization.id);
+    const staff = await createStaff(organization.id, branch.id, password);
+    return { organizationId: organization.id, branchId: branch.id, staff };
+  });
 };
 
 const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize): Promise<DemoClinicResult> => {
@@ -442,12 +450,14 @@ export const runDemoClinic = async (opts: RunOptions = {}): Promise<DemoClinicRe
   const password = assertStrongDemoPassword(opts.password ?? process.env.DEMO_PASSWORD);
   assertLogOnlyChannels({ whatsapp: env.WHATSAPP_PROVIDER, sms: env.SMS_PROVIDER, email: env.EMAIL_PROVIDER });
 
-  const existing = await organizationRepository.findByName(ORG_NAME);
+  const existing = await findDemoOrganization();
   if (existing && !opts.reset) throw new DemoClinicRefusal(`"${ORG_NAME}" already exists — use --reset to rebuild it`);
 
   const { organizationId, branchId, staff } = await ensureOrganizationAndStaff(password);
-  if (existing) await resetDemoContent(organizationId, branchId);
-  return populateContent(organizationId, branchId, staff, size);
+  return runAsOrganization(organizationId, async () => {
+    if (existing) await resetDemoContent(organizationId, branchId);
+    return populateContent(organizationId, branchId, staff, size);
+  });
 };
 
 // ---- process entry point ----------------------------------------------------------------------------------------

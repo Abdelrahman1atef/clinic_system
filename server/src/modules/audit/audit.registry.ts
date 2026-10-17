@@ -44,6 +44,10 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     model: 'user',
     include: { user_roles: { select: { role: { select: { id: true, name: true, slug: true } } } } },
     sensitiveRead: false,
+    // 028 (MVP v1.23 §6 rule 22, §17 rule 9): POST /users/:id/factor/reset is recorded by the factor service as an `update`
+    // of the user (no secret, no code in the entry); the self-service `/users/me/factor*` routes and `/auth/factor/*`
+    // lie outside the middleware's resource paths and are recorded by the same service.
+    selfAudited: ['factor'],
   },
   {
     route: 'roles',
@@ -191,5 +195,10 @@ export const ENTITY_TYPES = [
     // `patient-import.service.ts` directly; `patient-imports` is never in `AUDITED_RESOURCES` (the preview and
     // discard writes are not audited — nothing clinical exists yet to record).
     'patient_import',
+    // 028 (MVP v1.23 §17 rule 9, §25 P45-P52): recorded by their own services, never by the middleware — `support_access`
+    // (PUT /support-access: the clinic's setting), `support_session` (a platform operator's session: start, request,
+    // approve, decline, end, and — with the operator in `impersonator_id` — every request made inside it) and
+    // `announcement_dismissal` (POST /announcements/:id/dismiss). Second-factor events are `update`s of the `user`.
+    'support_access', 'support_session', 'announcement_dismissal',
   ]),
 ];

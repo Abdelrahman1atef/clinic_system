@@ -1,10 +1,11 @@
 // 026 (R23 CI shards): imported first so its `dotenv.config()` runs before `@prisma/client`'s own auto-load of
 // `server/.env` can set `DATABASE_URL` to the development database — see the comment in ./env.
-import { TEST_DATABASE_URL, TEST_UPLOAD_DIR } from './env';
+import { TEST_DATABASE_URL, TEST_UPLOAD_DIR, TEST_DB_ROLE_PASSWORD } from './env';
 import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
+import { ensureRoles } from '../../src/cli/db-roles';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the
@@ -39,12 +40,16 @@ export default async function globalSetup() {
     await admin.$disconnect();
   }
 
-  // 2. Apply the recorded migration history.
+  // 2. 028: the application roles first (default privileges cover the tables the migrations create), then the
+  //    recorded migration history as the owner, then the grants again for tables that already existed.
+  const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
+  await ensureRoles(TEST_DATABASE_URL, passwords);
   execSync('npx prisma migrate deploy', {
     cwd: path.resolve(__dirname, '../..'),
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL, DATABASE_MIGRATION_URL: TEST_DATABASE_URL },
   });
+  await ensureRoles(TEST_DATABASE_URL, passwords);
 
   // 3. Start from a clean slate.
   const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });

@@ -93,6 +93,11 @@ describe('platform answers hold no patient data', () => {
     await stepUp(app, session);
     const reads = PLATFORM_ROUTES.filter((r) => r.method === 'get' && !r.path.startsWith('/auth') && !r.path.startsWith('/admins'));
     expect(reads.length).toBeGreaterThanOrEqual(10);
+    // 028 T107: every read the commerce-and-growth stories added is in the sweep.
+    for (const path of ['/plans', '/modules', '/leads', '/specialties', '/specialty-demand', '/funnel', '/announcements', '/settings', '/feature-flags']) {
+      expect({ path, covered: reads.some((r) => r.path === path || r.path.startsWith(`${path}?`)) }).toEqual({ path, covered: true });
+    }
+    expect(reads.some((r) => /\/tenants\/.+\/(features|limits)/.test(r.path))).toBe(true);
 
     const answers: string[] = [];
     for (const route of reads) {
@@ -119,7 +124,7 @@ describe('platform answers hold no patient data', () => {
     expect(Object.keys(detail.body.data.tenant).sort()).toEqual(
       [
         'active_users', 'branches', 'country', 'created_at', 'currency', 'email', 'id', 'last_activity_at', 'locale', 'messages_month', 'name', 'name_ar', 'owners',
-        'patients', 'phone', 'slug', 'status', 'status_changed_at', 'storage_bytes', 'subscription_plan', 'timezone', 'type',
+        'patients', 'phone', 'slug', 'status', 'status_changed_at', 'status_cause', 'trial_ends_at', 'trial_days_left', 'plan', 'plan_history', 'specialties', 'storage_bytes', 'timezone', 'type',
       ].sort()
     );
   });

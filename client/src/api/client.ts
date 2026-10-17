@@ -79,6 +79,10 @@ eraseLegacySessionKeys();
 
 /** 027: dispatched on window when the API refuses a change because the clinic is read-only (`TenantStatusBanner` listens). */
 export const TENANT_READ_ONLY_EVENT = 'tenant:read-only';
+/** 028: the API refused a call because the clinic's plan does not include the module / feature (shows a toast). */
+export const ENTITLEMENT_REFUSED_EVENT = 'entitlement:refused';
+/** 028 (§25 P36): the API refused a creating call because the plan's limit is reached (the toast names the limit and who to ask). */
+export const PLAN_LIMIT_REACHED_EVENT = 'plan-limit:reached';
 
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
@@ -86,6 +90,16 @@ const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 
 
 /** Dispatched on window when a refresh fails and the session was cleared (AuthContext listens). */
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
+/** 028 (P48): the API said the support session this tab runs in has ended (AuthContext shows the "session ended" screen). */
+export const SUPPORT_SESSION_ENDED_EVENT = 'support-session:ended';
+
+/**
+ * 028 (P47): this tab runs a support session. Its token is the only credential - there is no cookie to refresh from, no
+ * broadcast to other tabs (the operator's own clinic tabs must never receive it), no proactive refresh, and a 401 means the
+ * session ended. Set by `enterSupportMode`, never cleared except by `clearSession`.
+ */
+let supportMode = false;
+export const inSupportMode = (): boolean => supportMode;
 
 // ---- 026 (R4): the access token lives in memory only, shared across this tab's requests and broadcast to others */
 
@@ -123,6 +137,7 @@ const getChannel = (): BroadcastChannel | null => {
   if (!channel) {
     channel = new BroadcastChannel(CHANNEL_NAME);
     channel.onmessage = (event: MessageEvent) => {
+      if (supportMode) return;
       const message = event.data as { type?: string; token?: string; expiresIn?: number } | undefined;
       if (message?.type === 'token' && message.token && typeof message.expiresIn === 'number') {
         applySession(message.token, message.expiresIn, { broadcast: false });
@@ -144,7 +159,7 @@ const scheduleProactiveRefresh = () => {
     clearTimeout(proactiveTimer);
     proactiveTimer = null;
   }
-  if (expiresAtMonotonic === null) return;
+  if (expiresAtMonotonic === null || supportMode) return;
   const delay = Math.max(0, expiresAtMonotonic - performance.now() - PROACTIVE_REFRESH_MS);
   proactiveTimer = setTimeout(() => {
     if (typeof document === 'undefined' || document.visibilityState === 'visible') {
@@ -156,7 +171,7 @@ const scheduleProactiveRefresh = () => {
 /** Fires a proactive refresh if the tab becomes visible past the point where one should already have happened. */
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || expiresAtMonotonic === null) return;
+    if (document.visibilityState !== 'visible' || expiresAtMonotonic === null || supportMode) return;
     if (performance.now() >= expiresAtMonotonic - PROACTIVE_REFRESH_MS) {
       void refreshAccessToken().catch(() => undefined);
     }
@@ -171,8 +186,26 @@ export const applySession = (token: string, expiresInSeconds: number, options: {
   if (options.broadcast !== false) getChannel()?.postMessage({ type: 'token', token, expiresIn: expiresInSeconds });
 };
 
+/**
+ * 028 (P47): stores a support session's token in this tab only and switches the tab to support mode (see `supportMode`).
+ * The token expires with the session, so the monotonic expiry is recorded for display only.
+ */
+export const enterSupportMode = (token: string, expiresInSeconds: number) => {
+  supportMode = true;
+  accessToken = token;
+  expiresAtMonotonic = performance.now() + expiresInSeconds * 1000;
+  if (proactiveTimer) {
+    clearTimeout(proactiveTimer);
+    proactiveTimer = null;
+  }
+};
+
 /** Clears the in-memory session (logout, a failed refresh). */
 export const clearSession = (options: { broadcast?: boolean } = {}) => {
+  if (supportMode) {
+    supportMode = false;
+    options = { broadcast: false };
+  }
   accessToken = null;
   expiresAtMonotonic = null;
   lastRefreshedMonotonic = null;
@@ -276,7 +309,13 @@ api.interceptors.response.use(
   },
   async (error: AxiosError<ErrorEnvelope>) => {
     const config = error.config as RetriableConfig | undefined;
-    if (error.response?.status === 401 && config && !config._retried && !isAuthRoute(config)) {
+    // 028 (P48): in a support tab a 401 is the end of the session - nothing to refresh, nobody else to tell.
+    if (supportMode && error.response?.status === 401) {
+      const body = error.response.data as ErrorEnvelope | undefined;
+      const code = (body?.error as { code?: string } | undefined)?.code;
+      if (code === 'support_session_ended') window.dispatchEvent(new Event(SUPPORT_SESSION_ENDED_EVENT));
+    }
+    if (!supportMode && error.response?.status === 401 && config && !config._retried && !isAuthRoute(config)) {
       config._retried = true;
       try {
         const token = await refreshAccessToken();
@@ -342,6 +381,14 @@ api.interceptors.response.use(
       // re-reads the status). Background saves (preferences, read-marks, crash reports) do not get a toast of their own.
       if (status === 403 && (detailsRecord?.code === 'organization_read_only' || detailsRecord?.code === 'organization_cancelled')) {
         window.dispatchEvent(new CustomEvent(TENANT_READ_ONLY_EVENT, { detail: { background: isBackgroundCall(config?.url, config?.method) } }));
+      }
+      // 028 (§25 P33): not in the plan — the server's message is already in the reader's language; a toast shows it.
+      if (status === 403 && (detailsRecord?.code === 'module_not_entitled' || detailsRecord?.code === 'feature_not_entitled')) {
+        window.dispatchEvent(new CustomEvent(ENTITLEMENT_REFUSED_EVENT, { detail: { message, background: isBackgroundCall(config?.url, config?.method) } }));
+      }
+      // 028 (§25 P36): the plan's limit is reached — the toast says which limit, how many are allowed and used, and who to ask.
+      if (status === 403 && detailsRecord?.code === 'plan_limit_reached') {
+        window.dispatchEvent(new CustomEvent(PLAN_LIMIT_REACHED_EVENT, { detail: { message, ...detailsRecord, background: isBackgroundCall(config?.url, config?.method) } }));
       }
       return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }

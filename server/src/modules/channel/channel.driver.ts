@@ -50,4 +50,6 @@ export const driverForOrganization = async (organization_id: string, channel: Me
 };
 
 export const isChannelAvailable = (organization_id: string, channel: MessageChannel): Promise<boolean> => channelService.isAvailable(organization_id, channel);
+/** 028: the clinic's own channel, or the platform's shared one (the message allowance rules differ). */
+export const channelSourceOf = (organization_id: string, channel: MessageChannel): Promise<'own' | 'platform_default'> => channelService.sourceOf(organization_id, channel);
 export const channelModes = (organization_id: string) => channelService.modesFor(organization_id);

@@ -22,7 +22,6 @@
 import readline from 'readline';
 import fs from 'fs';
 import { isWeakPassword } from '../shared/weak-passwords';
-import * as organizationRepository from '../modules/organization/organization.repository';
 import * as organizationService from '../modules/organization/organization.service';
 import * as branchService from '../modules/branch/branch.service';
 import * as userRepository from '../modules/user/user.repository';
@@ -30,6 +29,8 @@ import * as roleRepository from '../modules/role/role.repository';
 import * as auditService from '../modules/audit/audit.service';
 import { closeAudit } from '../modules/audit/audit.queue';
 import prisma from '../config/db';
+import { withBypass } from '../shared/bypass';
+import { runAsOrganization } from '../shared/request-context';
 import redis from '../config/redis';
 import bcrypt from 'bcryptjs';
 
@@ -72,9 +73,10 @@ export const assertStrongOwnerPassword = (password: string, email: string): void
 export const runBootstrap = async (args: BootstrapArgs, password: string) => {
   assertStrongOwnerPassword(password, args.ownerEmail);
 
-  const existing = await organizationRepository.findByName(args.orgName);
+  // 028: the organisation is looked up by name before any organisation is known — the audited bypass client (a CLI).
+  const existing = await withBypass('bootstrap', (client) => client.organization.findFirst({ where: { name: args.orgName } }));
   if (existing) {
-    const activeOwners = await userRepository.countActiveOwners(existing.id);
+    const activeOwners = await runAsOrganization(existing.id, () => userRepository.countActiveOwners(existing.id));
     if (activeOwners > 0) {
       throw new BootstrapRefusal(`organisation "${args.orgName}" already has an active Owner`);
     }
@@ -91,37 +93,40 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
       currency: args.currency,
     }));
 
-  const branch = await branchService.createBranch({ name: args.branchName, code: 'MAIN', country: args.country }, organization.id);
-  const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
-  if (!ownerRole) throw new BootstrapRefusal('the owner role was not provisioned — this should never happen');
+  // 028: from here on everything is that organisation's own data, written under its policies.
+  return runAsOrganization(organization.id, async () => {
+    const branch = await branchService.createBranch({ name: args.branchName, code: 'MAIN', country: args.country }, organization.id);
+    const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
+    if (!ownerRole) throw new BootstrapRefusal('the owner role was not provisioned — this should never happen');
 
-  const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
-  const owner = await userRepository.create(
-    {
+    const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
+    const owner = await userRepository.create(
+      {
+        organization_id: organization.id,
+        branch_id: branch.id,
+        email: args.ownerEmail,
+        first_name: args.ownerFirstName,
+        last_name: args.ownerLastName,
+        password_hash,
+      },
+      [ownerRole.id]
+    );
+
+    await auditService.record({
       organization_id: organization.id,
       branch_id: branch.id,
-      email: args.ownerEmail,
-      first_name: args.ownerFirstName,
-      last_name: args.ownerLastName,
-      password_hash,
-    },
-    [ownerRole.id]
-  );
+      user_id: owner.id,
+      action: 'create',
+      entity_type: 'user',
+      entity_id: owner.id,
+      description: 'bootstrap',
+      changes: null,
+      ip_address: null,
+      user_agent: null,
+    });
 
-  await auditService.record({
-    organization_id: organization.id,
-    branch_id: branch.id,
-    user_id: owner.id,
-    action: 'create',
-    entity_type: 'user',
-    entity_id: owner.id,
-    description: 'bootstrap',
-    changes: null,
-    ip_address: null,
-    user_agent: null,
+    return { organization, branch, owner };
   });
-
-  return { organization, branch, owner };
 };
 
 // ---- process entry point (argv parsing, password source, exit codes) --------------------------------------------

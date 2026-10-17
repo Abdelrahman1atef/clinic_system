@@ -6,6 +6,8 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as templatesApi from '../api/message-templates';
 import * as communicationApi from '../api/communication';
 import { isApiError } from '../api/client';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { TRIGGER_FEATURE } from '../components/messages/automationFeatures';
 import ChannelsCard from '../components/messages/ChannelsCard';
 import MessageTemplateDialog from '../components/messages/MessageTemplateDialog';
 import { CHANNELS, CHANNEL_ICONS, MODE_VARIANTS, channelLabelKey, modeLabelKey } from '../components/messages/channels';
@@ -84,6 +86,7 @@ const move = <T,>(list: T[], from: number, to: number) => {
  */
 export default function AdminCommunication() {
   const { t } = useTranslation();
+  const { hasFeature } = useEntitlements();
   const { user } = useAuth();
   const toast = useToast();
   const currency = user?.organization?.currency ?? 'SAR';
@@ -319,6 +322,7 @@ export default function AdminCommunication() {
                 {draft.automations.map((a, index) => {
                   const status = settings.automations.find((s) => s.trigger === a.trigger)?.template_status;
                   const title = t(`communication.triggers.${a.trigger}`);
+                  const inPlan = hasFeature(TRIGGER_FEATURE[a.trigger]);
                   const unit = DELAY_UNIT[a.trigger];
                   const excluded = CHANNELS.filter((c) => !a.channels.includes(c));
                   const warnings = a.channels.flatMap((channel) => [
@@ -333,12 +337,14 @@ export default function AdminCommunication() {
                         <div className="min-w-0">
                           <h3 className="text-md font-semibold text-text">{title}</h3>
                           <p className="text-sm text-text-secondary">{t(`communication.trigger_hints.${a.trigger}`)}</p>
+                          {!inPlan && <p className="mt-ds-1 text-sm font-medium text-warning-text">{t('communication.not_in_plan')}</p>}
                         </div>
                         <Toggle
                           name={`enabled-${a.trigger}`}
                           label={t(a.is_enabled ? 'communication.enabled' : 'communication.disabled')}
                           aria-label={t('communication.enabled_for', { trigger: title })}
                           checked={a.is_enabled}
+                          disabled={!inPlan}
                           onChange={(v) => setAutomation(index, { is_enabled: v })}
                         />
                       </div>

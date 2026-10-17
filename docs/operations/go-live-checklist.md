@@ -97,6 +97,17 @@ after a push as an immediate fix-or-revert, not something to leave open.
   region question for patient data is settled (see section 1 of `deployment.md`).
 - [ ] The platform's own shared sender (`platform_default`) is used only for pilots: each production clinic has its own number.
 
+## H. Plans, isolation and operator security (feature 028)
+
+- [ ] **Database roles**: `npm run db:roles` (or the deploy `migrate` job) ran, the API connects as `clinic_app` and
+  `DATABASE_BYPASS_URL` as `clinic_bypass`; `node dist/cli/rls-check.js` reports every clinic table with forced row-level security.
+- [ ] `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` are set in production secrets (the API refuses to start without them).
+- [ ] Every clinic is on the intended plan (the pilot clinic: Enterprise) — **Clinics → the clinic → Plan & limits**.
+- [ ] Each platform administrator registered a **passkey** (My account → Passkeys); consider turning on *Passkey required* in
+  **Settings** once every operator has two.
+- [ ] The Owner and Admins of each clinic set up their authenticator and saved the recovery codes.
+- [ ] `TRIAL_DAYS`, `TRIAL_GRACE_DAYS` and `LEAD_RETENTION_MONTHS` reviewed; the daily job runs (`trials-tick`).
+
 ## Owner sign-off
 
 Once every box above is ticked:

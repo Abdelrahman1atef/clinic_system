@@ -1,5 +1,6 @@
 import { Prisma, type PlatformAdminStatus, type PlatformRole } from '@prisma/client';
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 /**
  * 027 (data-model.md *PlatformAdmin*): every platform administrator read and write. Platform administrators live

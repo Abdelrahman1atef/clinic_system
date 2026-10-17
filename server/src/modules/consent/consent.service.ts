@@ -19,6 +19,8 @@ export { DEFAULT_CONSENT, CHANNEL_CONSENT_FIELD, type ConsentFlags } from './con
  * signed form — or the patient's own WhatsApp stop reply, `optOutByWhatsApp`), when and by whom.
  */
 
+import { runAsOrganization } from '../../shared/request-context';
+
 export interface Actor {
   id: string;
   organization_id: string;
@@ -140,9 +142,15 @@ export const updateConsent = async (
  * many patients were switched off.
  */
 export const optOutByWhatsApp = async (e164: string, organizationIds: readonly string[], now: Date = new Date()): Promise<number> => {
-  if (organizationIds.length === 0) return 0;
-  const patients = await consentRepository.findPatientsByWhatsApp(e164, organizationIds);
-  return patients.length ? consentRepository.optOutMarketing(patients.map((p) => p.id), now) : 0;
+  let switchedOff = 0;
+  // 028: each organisation is handled as itself (row-level security).
+  for (const organizationId of organizationIds) {
+    switchedOff += await runAsOrganization(organizationId, async () => {
+      const patients = await consentRepository.findPatientsByWhatsApp(e164, [organizationId]);
+      return patients.length ? consentRepository.optOutMarketing(patients.map((p) => p.id), now) : 0;
+    });
+  }
+  return switchedOff;
 };
 
 /** Rule 13: the patient's flags at this moment (the defaults without a record) — for the send path and the worker. */

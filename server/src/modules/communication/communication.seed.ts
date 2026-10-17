@@ -10,13 +10,14 @@
 import * as templateService from '../message-template/message-template.service';
 import * as communicationRepository from './communication.repository';
 import { TRIGGERS, TRIGGER_DEFAULTS } from './communication.constants';
+import { runAsOrganization } from '../../shared/request-context';
 
 export interface SeedResult {
   templates: number;
   automations: number;
 }
 
-export const seedOrganization = async (organization_id: string, now: Date = new Date()): Promise<SeedResult> => {
+const seedOrganizationIn = async (organization_id: string, now: Date): Promise<SeedResult> => {
   const templates = await templateService.seedDefaultTemplates(organization_id);
   const have = new Set((await communicationRepository.findAutomations(organization_id)).map((a) => a.trigger));
   const missing = TRIGGERS.filter((trigger) => !have.has(trigger));
@@ -37,3 +38,7 @@ export const seedOrganization = async (organization_id: string, now: Date = new 
   }
   return { templates, automations: missing.length };
 };
+
+/** 028: seeds one organisation's templates and automations as that organisation (row-level security). */
+export const seedOrganization = (organization_id: string, now: Date = new Date()): Promise<SeedResult> =>
+  runAsOrganization(organization_id, () => seedOrganizationIn(organization_id, now));

@@ -1,4 +1,5 @@
-import prisma from '../../config/db';
+// 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
+import prisma from '../../config/db-bypass';
 
 const SELECT = {
   id: true, organization_id: true, branch_id: true, first_name: true, last_name: true, email: true, status: true, last_login_at: true,

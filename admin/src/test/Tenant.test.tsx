@@ -20,7 +20,7 @@ const audit = vi.mocked(tenantsApi.audit);
 const TENANT: TenantDetail = {
   id: 'org-1', name: 'Al Noor Dental', name_ar: 'عيادة النور', slug: 'al-noor', type: 'dental_clinic', country: 'SA', status: 'suspended', branches: 2, active_users: 7,
   patients: 1530, messages_month: 420, storage_bytes: 5_242_880, created_at: '2026-09-01T00:00:00Z', last_activity_at: null, email: 'info@al-noor.test',
-  phone: '+966500000000', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar', subscription_plan: 'pilot', status_changed_at: '2026-10-05T10:00:00Z',
+  phone: '+966500000000', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar', plan: { id: 'p1', code: 'enterprise', name: 'Enterprise', name_ar: 'المؤسسات', limits: { users: null, providers: null, branches: null, messages_per_month: null, storage_bytes: null } }, plan_history: [], status_changed_at: '2026-10-05T10:00:00Z',
   owners: [{ name: 'Olga Owner', email: 'olga@al-noor.test' }],
 };
 
@@ -57,7 +57,7 @@ describe('<Tenant>', () => {
     expect(await screen.findByRole('heading', { name: 'Al Noor Dental' })).toBeInTheDocument();
     expect(screen.getAllByText(t('statuses.suspended')).length).toBeGreaterThan(0);
     expect(screen.getByText('olga@al-noor.test')).toBeInTheDocument();
-    expect(screen.getByText('pilot')).toBeInTheDocument();
+    expect(screen.getByText('Enterprise')).toBeInTheDocument();
     expect(await screen.findByText('Unpaid invoice')).toBeInTheDocument();
     expect(screen.getByText('Olivia Owner')).toBeInTheDocument();
     expect(screen.getByText(t('tenant.system'))).toBeInTheDocument();

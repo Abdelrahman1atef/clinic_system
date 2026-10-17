@@ -9,11 +9,14 @@ import { assertNotProduction } from '../src/shared/deployment';
 // 026 (R10, FR-009): the development seed never runs against a production deployment.
 assertNotProduction('seed');
 
-import prisma from '../src/config/db';
+// 028: the seed spans organisations — the audited bypass client; service calls run as the organisation.
+import prisma from '../src/config/db-bypass';
+import { runAsOrganization } from '../src/shared/request-context';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
 import { seedOrganization as seedCommunication } from '../src/modules/communication/communication.service';
 import { seedBranchServices } from '../src/modules/service/service.service';
+import { seedRegistry } from '../src/modules/specialty/specialty.seed';
 
 /**
  * Bootstrap seed — safe to run repeatedly (every step is an upsert).
@@ -43,11 +46,20 @@ async function main() {
         data: { organization_id: org.id, name: 'Riyadh Branch', code: BRANCH_CODE, is_main: true, country: 'SA' },
       });
 
-  await syncCatalogue();
-  await provisionDefaultRoles(org.id);
-  await seedOrganization(org.id);
-  // 023 research R9: default message templates (Arabic and English) and the six automation rows — insert-only.
-  const communication = await seedCommunication(org.id);
+  // 028: the starter registry, and Dentistry for the seeded clinic (the migration only covers clinics that existed then).
+  await seedRegistry();
+  const dentistry = await prisma.specialty.findUnique({ where: { slug: 'dentistry' }, select: { id: true } });
+  if (dentistry && (await prisma.organizationSpecialty.count({ where: { organization_id: org.id } })) === 0) {
+    await prisma.organizationSpecialty.create({ data: { organization_id: org.id, specialty_id: dentistry.id, is_primary: true } });
+  }
+
+  const communication = await runAsOrganization(org.id, async () => {
+    await syncCatalogue();
+    await provisionDefaultRoles(org.id);
+    await seedOrganization(org.id);
+    // 023 research R9: default message templates (Arabic and English) and the six automation rows — insert-only.
+    return seedCommunication(org.id);
+  });
   const rolesList = [
     { slug: 'admin', count: 1, title: 'Admin' },
     { slug: 'doctor', count: 2, title: 'Doctor' },
@@ -116,7 +128,7 @@ async function main() {
   }
 
   // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing
-  const servicesAdded = await seedBranchServices(branch.id, org.id);
+  const servicesAdded = await runAsOrganization(org.id, () => seedBranchServices(branch.id, org.id));
 
   const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
   const permissions = await prisma.permission.count();

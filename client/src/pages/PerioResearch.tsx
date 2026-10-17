@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import * as perioApi from '../api/perio';
 import * as researchApi from '../api/research';
 import { isApiError } from '../api/client';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { Alert, Button, Card, PageHeader, Select, Skeleton, StatCard, StatsGrid } from '../components/ui';
@@ -18,6 +19,7 @@ const MEASURES = ['probing_depth', 'gingival_margin', 'attachment_level'] as con
 export default function PerioResearch() {
   const { patientId = '' } = useParams();
   const { t } = useTranslation();
+  const { hasFeature } = useEntitlements();
   const navigate = useNavigate();
   const stripPatient = useStripPatient(patientId || null);
 
@@ -105,6 +107,7 @@ export default function PerioResearch() {
             <StatCard label={t('perio.research.lost')} value={`${surface.lost_percent.toFixed(1)}%`} />
             <StatCard label={t('perio.research.inflamed')} value={`${surface.inflamed_percent.toFixed(1)}%`} />
           </StatsGrid>
+          {hasFeature('dental.perio.3d') && (
           <div className="mt-ds-3">
             {!show3d ? (
               <Button
@@ -123,6 +126,7 @@ export default function PerioResearch() {
               </Suspense>
             )}
           </div>
+          )}
         </Card>
       )}
 

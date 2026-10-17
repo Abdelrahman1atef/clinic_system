@@ -50,6 +50,57 @@
     "platform_finance": "Finance",
     "platform_viewer": "Viewer"
   },
+  "support": {
+    "title": "Support sessions",
+    "subtitle": "Time-boxed sessions inside a clinic, as one of its staff. Every request is recorded in both audit logs.",
+    "sessions": "Sessions",
+    "setting": "The clinic's support access",
+    "settings": {
+      "allowed_with_notice": "Allowed, with notice (read-only sessions start at once)",
+      "approval_required": "An Owner must approve every session",
+      "off": "Off - no session can start"
+    },
+    "start": "Start session",
+    "start_title": "Start a support session",
+    "start_explain": "You act as one staff member of this clinic for a limited time. Read-only sessions cannot change anything. You will be asked for your authenticator code.",
+    "mode": "Mode",
+    "modes": {
+      "read_only": "Read-only",
+      "full": "Full access (needs an Owner's approval)"
+    },
+    "full_note": "A full session starts only after an Owner of the clinic approves it, and never acts as an Owner.",
+    "acting_as": "Act as",
+    "pick_user": "Choose a staff member",
+    "ticket": "Ticket reference",
+    "minutes": "Minutes (1-60)",
+    "reason_hint": "At least 10 characters. Recorded in both audit logs.",
+    "user_required": "Choose the staff member to act as.",
+    "ticket_required": "Enter the ticket reference.",
+    "reason_short": "Give a reason of at least 10 characters.",
+    "minutes_invalid": "Minutes must be a whole number from 1 to 60.",
+    "started": "The session started. Use Open to enter the clinic.",
+    "requested": "The request was sent to the clinic's Owners. Open it once they approve.",
+    "clinic": "Clinic",
+    "operator": "Support person",
+    "status": "Status",
+    "until": "Ends",
+    "actions": "Actions",
+    "none": "No support sessions yet.",
+    "all": "All statuses",
+    "statuses": {
+      "pending": "Waiting for approval",
+      "active": "Active",
+      "declined": "Declined",
+      "expired": "Expired",
+      "ended": "Ended"
+    },
+    "waiting_owner": "Waiting for an Owner",
+    "open": "Open",
+    "end": "End",
+    "ended": "The session ended.",
+    "waiting_countdown": "Expires in {{minutes}} min if unanswered",
+    "waiting_expiring": "Expiring now"
+  },
   "nav": {
     "menu": "Main menu",
     "admins": "Administrators",
@@ -59,7 +110,22 @@
     "overview": "Overview",
     "tenants": "Clinics",
     "staff": "Staff search",
-    "health": "Health"
+    "health": "Health",
+    "plans": "Plans",
+    "feature_flags": "Feature switches",
+    "support_sessions": "Support sessions",
+    "groups": {
+      "operate": "Operate",
+      "commerce": "Commerce",
+      "platform": "Platform",
+      "growth": "Growth"
+    },
+    "settings": "Settings",
+    "specialties": "Specialties",
+    "leads": "Leads",
+    "demand": "Demand",
+    "funnel": "Funnel",
+    "announcements": "Announcements"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -76,7 +142,11 @@
     "use_code": "Use the authenticator code",
     "session_expired": "Your session ended. Please sign in again.",
     "dev_button": "Dev sign-in",
-    "dev_hint": "Development only — signs in as"
+    "dev_hint": "Development only — signs in as",
+    "passkey_title": "Use your passkey",
+    "passkey_explain": "Confirm with the passkey on this device. Your browser will ask you to verify it is you.",
+    "use_passkey": "Use passkey",
+    "use_code_instead": "Use a code instead"
   },
   "factor": {
     "title": "Set up your authenticator",
@@ -109,7 +179,8 @@
   "stepup": {
     "title": "Confirm with your code",
     "explain": "This action needs a fresh authenticator code. If you just signed in, wait for the next code.",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "use_passkey": "Confirm with a passkey instead"
   },
   "account": {
     "title": "My account",
@@ -213,7 +284,15 @@
     "waiting": "Waiting",
     "active": "Active",
     "delayed": "Delayed",
-    "failed": "Failed"
+    "failed": "Failed",
+    "limits": "Limits",
+    "limits_near": "Clinics near a limit",
+    "limits_over": "Clinics over a limit",
+    "overrides_ending": "Overrides ending in 14 days",
+    "trials_ending": "Trials ending this week",
+    "leads": "Leads",
+    "leads_new_7d": "New leads this week",
+    "leads_due": "Leads due for anonymisation"
   },
   "usage": {
     "whatsapp": "WhatsApp",
@@ -261,7 +340,10 @@
       "branches": "Branches",
       "usage": "Usage",
       "audit": "Audit",
-      "channels": "Channels"
+      "features": "Features",
+      "channels": "Channels",
+      "plan": "Plan & limits",
+      "support": "Support access"
     },
     "profile": "Profile",
     "name_en": "Name (English)",
@@ -308,7 +390,17 @@
       "reactivate_explain": "The clinic returns to active: changes and patient messages work again.",
       "cancel_explain": "The clinic account is cancelled: only Owners can sign in, read-only, and other staff are signed out now. Running campaigns end and queued messages are skipped.",
       "done": "Clinic updated"
-    }
+    },
+    "factor": "Two-step sign-in",
+    "factor_states": {
+      "on": "On",
+      "required": "Required",
+      "off": "Off"
+    },
+    "reset_factor": "Reset second factor",
+    "reset_factor_title": "Reset {{name}}'s second factor",
+    "reset_factor_explain": "Clears the authenticator and recovery codes of {{email}} after you have checked who is asking (see the support runbook). They are told by e-mail and set up a new one at their next sign-in. Both audit logs record this with your reason.",
+    "reset_factor_done": "The second factor was reset."
   },
   "reason": {
     "label": "Reason",
@@ -372,7 +464,28 @@
     "platform_off_explain": "The channel returns to not connected: nothing is sent until the clinic's own sender is set up.",
     "platform_off_confirm": "Stop using"
   },
+  "trial": {
+    "ends_on": "Trial ends {{date}}",
+    "extend": "Extend trial",
+    "extend_title": "Extend the trial",
+    "extend_explain": "Adds days to the trial. A clinic whose trial ended returns to trialing and patient reminders resume.",
+    "days": "Days to add (1–90)",
+    "days_invalid": "Enter a whole number of days from 1 to 90.",
+    "extended": "Trial extended",
+    "activate": "Activate",
+    "activate_title": "Activate the clinic",
+    "activate_explain": "The clinic becomes active on the chosen plan and the trial ends. Needs a fresh authenticator code.",
+    "plan": "Plan",
+    "plan_required": "Choose a plan.",
+    "activated": "Clinic activated"
+  },
   "tenant_create": {
+    "plan_card": "Plan and trial",
+    "trial": "Start as a trial",
+    "trial_hint": "The clinic is trialing until the trial ends, then past due, then suspended unless activated.",
+    "plan": "Plan",
+    "plan_default": "Default plan",
+    "plan_default_trial": "Clinic (default for a trial)",
     "title": "New clinic",
     "subtitle": "Creates the clinic with its roles, catalogue, templates, services and an Owner.",
     "clinic": "Clinic",
@@ -396,7 +509,8 @@
     "last_name": "Last name",
     "email": "E-mail",
     "submit": "Create clinic",
-    "done": "Clinic created — the Owner was e-mailed a link"
+    "done": "Clinic created — the Owner was e-mailed a link",
+    "from_lead": "Creating a clinic from the lead {{name}}. It will be linked to the lead."
   },
   "staff": {
     "title": "Staff search",
@@ -463,5 +577,696 @@
     "reasons": {
       "unknown_number": "A report for a number no clinic owns"
     }
+  },
+  "features": {
+    "title": "Modules",
+    "module": "Module",
+    "kind": "Type",
+    "state": "State",
+    "sources": "Why",
+    "kinds": {
+      "essential": "Always on",
+      "records": "Records",
+      "tool": "Tool",
+      "sub_feature": "Option"
+    },
+    "states": {
+      "on": "On",
+      "read_only": "Read-only",
+      "off": "Off"
+    },
+    "override": {
+      "action": "Override",
+      "remove": "Remove override",
+      "title": "Override: {{feature}}",
+      "explain": "Switch this feature on or off for this clinic only. It applies until the end date and beats the global switch; then the normal rules apply again. The reason is kept in the audit log.",
+      "state": "For this clinic",
+      "on": "On",
+      "off": "Off",
+      "saved": "Override saved",
+      "remove_title": "Remove the override: {{feature}}",
+      "remove_explain": "The normal rules (plan, global switch) apply again at once."
+    },
+    "source": {
+      "essential": "Always on",
+      "plan_in": "In plan",
+      "plan_out": "Not in plan",
+      "override_on": "Switched on until {{date}}",
+      "override_off": "Switched off until {{date}}",
+      "specialty_missing": "Specialty missing",
+      "flag_off": "Off for everyone"
+    }
+  },
+  "modules": {
+    "core": {
+      "patients": {
+        "name": "Patients"
+      },
+      "scheduling": {
+        "name": "Scheduling"
+      },
+      "encounters": {
+        "name": "Visits"
+      },
+      "admin": {
+        "name": "Administration"
+      },
+      "intake": {
+        "name": "Visit intake"
+      },
+      "followups": {
+        "name": "Follow-ups"
+      },
+      "documents": {
+        "name": "Documents"
+      },
+      "plans": {
+        "name": "Treatment plans"
+      },
+      "billing": {
+        "name": "Billing",
+        "insurance": {
+          "name": "Insurance billing"
+        }
+      },
+      "communication": {
+        "manual": {
+          "name": "Messages"
+        },
+        "automations": {
+          "basic": {
+            "name": "Basic automations"
+          },
+          "all": {
+            "name": "All automations"
+          }
+        }
+      },
+      "segmentation": {
+        "name": "Segments and campaigns"
+      },
+      "reports": {
+        "name": "Reports"
+      }
+    },
+    "dental": {
+      "chart": {
+        "name": "Dental chart"
+      },
+      "perio": {
+        "name": "Periodontal charting",
+        "research": {
+          "name": "Periodontal research tools"
+        },
+        "3d": {
+          "name": "3D periodontal view"
+        }
+      }
+    },
+    "clinical": {
+      "exchange": {
+        "name": "Clinical data exchange"
+      }
+    },
+    "org": {
+      "multibranch": {
+        "name": "Multiple branches"
+      }
+    }
+  },
+  "limits": {
+    "users": "Users",
+    "providers": "Providers",
+    "branches": "Branches",
+    "messages_per_month": "Messages per month",
+    "storage_bytes": "Storage (bytes)"
+  },
+  "featureFlags": {
+    "title": "Feature switches",
+    "subtitle": "Turn a feature on or off for every clinic, or schedule its start. A clinic can have its own switch on its Features tab.",
+    "table_title": "All switches",
+    "key": "Feature",
+    "description": "What it controls",
+    "state": "For everyone",
+    "overrides": "Clinic overrides",
+    "empty": "No switches yet.",
+    "states": {
+      "on": "On",
+      "off": "Off",
+      "scheduled": "Scheduled"
+    },
+    "starts": "Starts {{date}}",
+    "change": "Change",
+    "change_title": "Change: {{feature}}",
+    "change_explain": "The change reaches every clinic within a minute. A clinic with its own override keeps it until it ends. The reason is kept in the audit log.",
+    "enabled_for_everyone": "Switched on for everyone",
+    "starts_at": "Starts at",
+    "starts_at_hint": "Optional. A future time keeps the feature off until then.",
+    "saved": "Switch saved"
+  },
+  "planLimits": {
+    "plan": "Plan",
+    "change": "Change plan",
+    "change_title": "Change the plan of {{name}}",
+    "change_explain": "The clinic moves to the chosen plan at once: its modules and limits follow. The reason is kept in the plan history and the audit log.",
+    "new_plan": "New plan",
+    "pick_plan": "Choose a plan",
+    "changed": "Plan changed",
+    "history": "Plan history",
+    "no_history": "The plan has not changed yet.",
+    "limits_title": "Limits and usage",
+    "limit": "Limit",
+    "plan_value": "In the plan",
+    "applies": "Applies now",
+    "usage": "Usage",
+    "override": "Override limit",
+    "remove_override": "Remove override",
+    "override_until": "Override until {{date}}",
+    "used_of": "{{used}} of {{allowed}}",
+    "used_unlimited": "{{used}} used, no limit",
+    "state_near": "Near the limit",
+    "state_reached": "Limit reached",
+    "override_title": "Override: {{limit}}",
+    "override_explain": "The clinic works under this figure until the end date, then the plan's limit applies again. The reason is kept in the audit log.",
+    "unlimited_toggle": "Unlimited",
+    "value": "Limit",
+    "ends_at": "Ends on",
+    "value_invalid": "Enter a whole number, 0 or more, or choose unlimited",
+    "reason_short": "Give a reason of at least 3 characters",
+    "end_required": "Choose when the override ends",
+    "override_saved": "Override saved",
+    "override_removed": "Override removed",
+    "remove_title": "Remove the override: {{limit}}",
+    "remove_explain": "The plan's limit applies again at once."
+  },
+  "plans": {
+    "title": "Plans",
+    "subtitle": "What each plan includes and allows. Prices are placeholders until they are set.",
+    "table_title": "All plans",
+    "new": "New plan",
+    "empty": "No plans yet.",
+    "code": "Code",
+    "names": "Name",
+    "prices": "Price",
+    "limits": "Limits",
+    "modules": "Modules",
+    "public": "Public",
+    "status": "Status",
+    "clinics": "Clinics",
+    "actions": "Actions",
+    "placeholder": "Placeholder",
+    "per_month": "/ month",
+    "per_year": "/ year",
+    "unlimited": "Unlimited",
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "retire": "Retire",
+    "unretire": "Restore",
+    "delete": "Delete",
+    "statuses": {
+      "active": "Active",
+      "retired": "Retired"
+    },
+    "confirm": {
+      "retire_title": "Retire {{name}}?",
+      "retire_explain": "A retired plan can no longer be assigned. Clinics already on it keep it.",
+      "unretire_title": "Restore {{name}}?",
+      "unretire_explain": "The plan can be assigned to clinics again.",
+      "delete_title": "Delete {{name}}?",
+      "delete_explain": "This removes the plan for good. A plan that was ever assigned to a clinic cannot be deleted — retire it instead."
+    },
+    "done": {
+      "create": "Plan created",
+      "update": "Plan updated",
+      "retire": "Plan retired",
+      "unretire": "Plan restored",
+      "delete": "Plan deleted"
+    },
+    "editor": {
+      "new_title": "New plan",
+      "edit_title": "Edit {{name}}",
+      "code_hint": "Lower-case letters, digits and underscores. It cannot be changed later.",
+      "code_locked": "The code cannot be changed.",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "sort_order": "Order in lists",
+      "prices": "Prices",
+      "price_monthly": "Monthly price",
+      "price_yearly": "Yearly price",
+      "limits": "Limits",
+      "unlimited": "Unlimited",
+      "modules": "Modules",
+      "is_public": "Show on the public site",
+      "kinds": {
+        "essential": "Always included",
+        "records": "Record modules (stay readable when left out)",
+        "tool": "Tool modules"
+      }
+    }
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "explain": "A passkey signs you in and confirms sensitive actions with your fingerprint, face or device PIN. Add at least two so losing one never locks you out.",
+    "none": "No passkey yet.",
+    "name": "Name for this passkey",
+    "name_hint": "For example: Work laptop, Phone",
+    "name_required": "Give the passkey a name first.",
+    "add": "Add passkey",
+    "added": "Passkey added",
+    "removed": "Passkey removed",
+    "remove": "Remove",
+    "synced": "Synced",
+    "added_on": "Added {{date}}",
+    "last_used": "last used: {{date}}",
+    "never_used": "never",
+    "register_now": "Passkeys are required. You signed in with a code as a recovery - add a new passkey now.",
+    "unsupported": "This browser cannot create passkeys.",
+    "failed": "The passkey could not be saved. Try again."
+  },
+  "settings": {
+    "title": "Settings",
+    "passkey_required": "Passkey required",
+    "passkey_required_hint": "When on, administrators with two or more passkeys must sign in with a passkey; a code is then accepted only as recovery and asks them to register a new passkey.",
+    "saved": "Settings saved"
+  },
+  "registry": {
+    "title": "Specialties",
+    "subtitle": "The registry of body regions and specialties - what exists, what is planned and what each one switches on.",
+    "new": "New specialty",
+    "edit": "Edit",
+    "saved": "Specialty saved",
+    "table_title": "Specialty registry",
+    "specialty": "Specialty",
+    "slug": "Address name",
+    "empty": "No specialties yet.",
+    "no_region": "No body region",
+    "not_rated": "not rated",
+    "inconsistent": "Inconsistent",
+    "no_modules": "No modules",
+    "statuses": {
+      "requested": "Requested",
+      "planned": "Planned",
+      "in_development": "In development",
+      "beta": "Beta",
+      "partial": "Partial",
+      "available": "Available",
+      "declined": "Declined"
+    },
+    "status": {
+      "label": "Status",
+      "change": "Change status",
+      "title": "Change status of {{name}}",
+      "explain": "A status change is recorded with your note. Available and partial need existing module keys.",
+      "new_status": "New status",
+      "note": "Note",
+      "note_hint": "Why it changes (up to {{max}} characters).",
+      "note_required": "Write a note of at least three characters.",
+      "done": "Status changed"
+    },
+    "regions": {
+      "title": "Body regions",
+      "region": "Body region",
+      "new": "New body region",
+      "new_title": "New body region",
+      "edit_title": "Edit body region",
+      "empty": "No body regions yet.",
+      "saved": "Body region saved",
+      "no_parent": "None (top level)",
+      "anchor_key": "Body-map anchor",
+      "anchor_hint": "The key the public body map uses (optional)."
+    },
+    "editor": {
+      "new_title": "New specialty",
+      "edit_title": "Edit {{name}}",
+      "slug_hint": "Lower-case letters, digits and dashes, 2-60 characters. It cannot be changed later.",
+      "slug_locked": "The address name cannot be changed.",
+      "parent": "Parent specialty",
+      "no_parent": "None (top level)",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "summary_en": "Summary (English)",
+      "summary_ar": "Summary (Arabic)",
+      "regions": "Body regions",
+      "modules": "Modules it switches on",
+      "modules_hint": "A clinic with this specialty gets these modules when its plan includes them.",
+      "coverage": "Coverage lines",
+      "coverage_hint": "What prospects are told is included and what is not.",
+      "coverage_en": "Line (English)",
+      "coverage_ar": "Line (Arabic)",
+      "included": "Included",
+      "remove_line": "Remove line",
+      "add_line": "Add a line",
+      "ratings": "Ratings",
+      "fit_rating": "Fit",
+      "market_rating": "Market",
+      "risk_rating": "Risk",
+      "not_rated": "Not rated",
+      "sort_order": "Order",
+      "featured": "Featured",
+      "notes": "Internal notes",
+      "notes_hint": "Only operators see these."
+    },
+    "tenant": {
+      "title": "Specialties",
+      "edit": "Edit specialties",
+      "edit_title": "Clinic specialties",
+      "explain": "Only available, partial and beta specialties can be given to a clinic.",
+      "none": "No specialties",
+      "primary": "primary",
+      "primary_label": "Primary specialty",
+      "at_least_one": "Choose at least one specialty.",
+      "saved": "Specialties saved"
+    },
+    "notify": "Notify requesters",
+    "notified": "{{count}} requesters notified"
+  },
+  "leads": {
+    "title": "Leads",
+    "subtitle": "People who asked about the product - demos, specialties, trials and referrals.",
+    "new": "New lead",
+    "export": "Export CSV",
+    "search": "Search",
+    "search_hint": "Name, clinic, e-mail or phone",
+    "status": "Status",
+    "source": "Source",
+    "assigned": "Assigned to",
+    "assigned_me": "Me",
+    "unassigned": "Unassigned",
+    "all": "All",
+    "review_only": "Needs review",
+    "review": "Review",
+    "total": "{{count}} leads",
+    "lead": "Lead",
+    "interest": "Interest",
+    "last_activity": "Last activity",
+    "empty": "No leads match.",
+    "erased": "Erased lead",
+    "back": "Back to leads",
+    "due_notice": "{{count}} lead(s) will be anonymised within 30 days unless someone works on them.",
+    "due_on": "anonymised on {{date}}",
+    "statuses": {
+      "new": "New",
+      "contacted": "Contacted",
+      "qualified": "Qualified",
+      "demo_scheduled": "Demo scheduled",
+      "trial": "Trial",
+      "won": "Won",
+      "lost": "Lost",
+      "nurture": "Nurture"
+    },
+    "move_to": {
+      "new": "New",
+      "contacted": "Mark contacted",
+      "qualified": "Mark qualified",
+      "demo_scheduled": "Demo scheduled",
+      "trial": "Started a trial",
+      "won": "Mark won",
+      "lost": "Mark lost",
+      "nurture": "Move to nurture"
+    },
+    "sources": {
+      "demo_request": "Demo request",
+      "specialty_request": "Specialty request",
+      "trial": "Trial",
+      "manual": "Entered by hand",
+      "referral": "Referral"
+    },
+    "bases": {
+      "consent": "Consent",
+      "own_request": "Own request",
+      "legitimate_interest": "Legitimate interest"
+    },
+    "channels": {
+      "call": "Phone call",
+      "whatsapp": "WhatsApp",
+      "video": "Video call"
+    },
+    "demo_statuses": {
+      "requested": "Requested",
+      "scheduled": "Scheduled",
+      "done": "Done",
+      "no_show": "No show",
+      "cancelled": "Cancelled"
+    },
+    "demo_actions": {
+      "scheduled": "Schedule",
+      "done": "Mark done",
+      "no_show": "No show",
+      "cancelled": "Cancel"
+    },
+    "consents": {
+      "contact": "Contact us",
+      "marketing": "Marketing messages",
+      "progress": "Progress notices"
+    },
+    "create": {
+      "title": "New lead",
+      "subtitle": "Enter a person who asked about the product. The book is checked for the same person as you type.",
+      "done": "Lead saved",
+      "matched": "Added to the existing lead",
+      "match": "This person may already be in the book (matched on {{on}}).",
+      "matched_on": {
+        "email": "e-mail",
+        "phone": "phone"
+      },
+      "match_hint": "Open it instead of adding a duplicate.",
+      "contact": "Contact",
+      "name": "Name",
+      "clinic_name": "Clinic",
+      "role": "Role",
+      "city": "City",
+      "language": "Language",
+      "phone": "Phone",
+      "phone_hint": "With the country dialling code, or the local number.",
+      "email": "E-mail",
+      "interest": "Interest",
+      "specialty": "Specialty",
+      "no_specialty": "None",
+      "plan_interest": "Plan interest",
+      "branches": "Branches",
+      "staff_size": "Staff",
+      "basis_card": "Why we hold this",
+      "lawful_basis": "Lawful basis",
+      "origin": "Where the contact came from",
+      "origin_hint": "For example: met at the dental fair, referred by a clinic.",
+      "consents": "Consents",
+      "consents_hint": "Record only what the person agreed to. Each is stored with the time and the wording version.",
+      "text_version": "Wording version",
+      "text_version_hint": "The version of the consent text the person saw or heard.",
+      "save_anyway": "Save anyway"
+    },
+    "status_done": "Status changed",
+    "assigned_done": "Assignment saved",
+    "consent_done": "Consent withdrawal recorded",
+    "notes_done": "Notes saved",
+    "convert": "Create clinic",
+    "merge": {
+      "button": "Merge",
+      "title": "Merge another lead into this one",
+      "explain": "This lead keeps every request, event and the earliest attribution. The other lead keeps no personal data and points here.",
+      "other": "Lead to merge in",
+      "choose": "Choose a lead",
+      "confirm": "Merge",
+      "done": "Leads merged"
+    },
+    "erase": {
+      "button": "Erase",
+      "title": "Erase this lead",
+      "explain": "Name, contact details, notes and free text are removed for good. The source, specialty, country, dates and status stay for counts.",
+      "confirm": "Erase",
+      "done": "Lead erased"
+    },
+    "lost": {
+      "title": "Mark as lost",
+      "explain": "Say why - the reason is kept on the lead.",
+      "confirm": "Mark lost"
+    },
+    "erased_notice": "This lead was erased. It is read-only and will never be matched again.",
+    "merged_notice": "This lead was merged into another.",
+    "open_survivor": "Open the lead it was merged into",
+    "review_notice": "The e-mail and the phone of a submission matched two different leads. Check whether they are the same person and merge them.",
+    "converted_notice": "This lead became a clinic.",
+    "open_clinic": "Open the clinic",
+    "assign_me": "Assign to me",
+    "unassign": "Unassign",
+    "contact_card": "Contact",
+    "whatsapp": "WhatsApp",
+    "basis_card": "Basis and consents",
+    "entered_by": "Entered by",
+    "consent_none": "Not given",
+    "consent_given": "Given {{date}}",
+    "consent_withdrawn": "Withdrawn {{date}}",
+    "withdraw": "Withdraw",
+    "text_version": "Consent wording version: {{version}}",
+    "notes": "Notes",
+    "activity": {
+      "title": "Timeline",
+      "kind": "Type",
+      "text": "Text",
+      "add": "Add to timeline",
+      "text_required": "Write something first."
+    },
+    "events": {
+      "created": "Lead created",
+      "status": "Status changed from {{from}} to {{to}}",
+      "note": "Note",
+      "call": "Call",
+      "assigned": "Assignment changed",
+      "request": "Request received",
+      "request_repeat": "Asked again for a specialty",
+      "resubmitted": "Submitted again - attached to this lead",
+      "notified": "Progress notice sent",
+      "demo": "Demo request",
+      "merged": "Another lead was merged in",
+      "converted": "Became a clinic",
+      "consent": "Consent withdrawn: {{kind}}",
+      "erased": "Personal data erased",
+      "anonymised": "Personal data anonymised after the retention period"
+    },
+    "requests": {
+      "title": "Specialty requests",
+      "none": "No requests yet.",
+      "required": "Choose a specialty or write one.",
+      "other": "Other (write below)",
+      "free_text": "Or in their own words",
+      "design_partner": "Design partner",
+      "notify": "Tell them about progress",
+      "add": "Add request"
+    },
+    "demos": {
+      "title": "Demo requests",
+      "none": "No demos yet.",
+      "pick_time": "Pick the date and time first.",
+      "scheduled_at": "Date and time",
+      "scheduled_hint": "Leave empty if not set yet.",
+      "channel": "Channel",
+      "preferred_slot": "Preferred time",
+      "add": "Add demo"
+    }
+  },
+  "demand": {
+    "title": "Specialty demand",
+    "subtitle": "Which specialties clinics ask for, ranked by score.",
+    "from": "Since",
+    "from_hint": "Counts requests from this day on; the last-30-days column is always the last 30 days.",
+    "country": "Country",
+    "country_hint": "Two-letter code, for example SA",
+    "specialties": "Specialties",
+    "specialty": "Specialty",
+    "requests_30d": "Last 30 days",
+    "requests_total": "Requests",
+    "qualified": "Qualified",
+    "design_partners": "Design partners",
+    "countries": "Countries",
+    "trend": "Trend (30 / previous 30)",
+    "score": "Score",
+    "trends": {
+      "up": "Rising",
+      "down": "Falling",
+      "flat": "Steady"
+    },
+    "empty": "No specialty requests yet.",
+    "not_rated": "{{factor}}: not rated",
+    "factors": {
+      "fit": "Fit",
+      "market": "Market",
+      "risk": "Risk"
+    },
+    "free_text": "Free-text requests",
+    "free_text_empty": "No free-text requests.",
+    "request": "Request",
+    "received": "Received",
+    "actions": "Actions",
+    "map": "Map to specialty",
+    "map_title": "Map to a specialty",
+    "map_explain": "Point \"{{text}}\" at a registry specialty so it counts there.",
+    "choose_specialty": "Choose a specialty",
+    "mapped": "Request mapped"
+  },
+  "funnel": {
+    "title": "Funnel",
+    "subtitle": "How leads move from first contact to an activated clinic.",
+    "from": "From",
+    "to": "To",
+    "campaign": "Campaign",
+    "language": "Language",
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "steps_title": "Steps",
+    "step": "Step",
+    "count": "Leads",
+    "conversion": "From previous step",
+    "share": "Share of the first step",
+    "drop": "Biggest drop",
+    "biggest_drop": "Biggest drop: {{from}} to {{to}} ({{lost}} lost).",
+    "note": "Visitor steps (site visits, journeys started) arrive with the public site.",
+    "steps": {
+      "new": "New",
+      "contacted": "Contacted",
+      "qualified": "Qualified",
+      "demo_scheduled": "Demo scheduled",
+      "trial": "Trial",
+      "trial_started": "Clinic trial started",
+      "first_appointment": "First appointment booked",
+      "activated": "Clinic activated",
+      "won": "Won"
+    }
+  },
+  "announcements": {
+    "title": "Announcements",
+    "subtitle": "Notices for clinics, shown in their bell (critical ones in the status bar).",
+    "new": "New announcement",
+    "new_title": "New announcement",
+    "edit_title": "Edit announcement",
+    "edit": "Edit",
+    "end": "End",
+    "actions": "Actions",
+    "announcement": "Announcement",
+    "state": "State",
+    "states": {
+      "scheduled": "Scheduled",
+      "live": "Live",
+      "ended": "Ended"
+    },
+    "severity": "Severity",
+    "severities": {
+      "info": "Information",
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "audience": "Audience",
+    "audience_all": "All clinics",
+    "audience_plans_one": "{{count}} plan",
+    "audience_plans_other": "{{count}} plans",
+    "audience_specialties_one": "{{count}} specialty",
+    "audience_specialties_other": "{{count}} specialties",
+    "audience_clinics_one": "{{count}} clinic",
+    "audience_clinics_other": "{{count}} clinics",
+    "window": "Window",
+    "empty": "No announcements yet.",
+    "roles_everyone": "Everyone",
+    "roles_owners_admins": "Owners and Admins only",
+    "role_audience": "Who sees it",
+    "title_en": "Title (English)",
+    "title_ar": "Title (Arabic)",
+    "body_en": "Text (English)",
+    "body_ar": "Text (Arabic)",
+    "preview": "Preview",
+    "preview_empty": "Your title appears here",
+    "starts_at": "Starts",
+    "ends_at": "Ends",
+    "dismissible": "Users can dismiss it",
+    "pick_plans": "Plans",
+    "pick_specialties": "Specialties",
+    "pick_clinics": "Chosen clinics",
+    "pick_clinics_hint": "Type two letters of a clinic name to find it.",
+    "remove_clinic": "Remove {{name}}",
+    "saved": "Announcement saved",
+    "ended": "Announcement ended",
+    "end_title": "End announcement",
+    "end_explain": "End \"{{title}}\" now? Clinics stop seeing it right away."
   }
 }

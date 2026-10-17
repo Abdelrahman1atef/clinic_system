@@ -1,8 +1,8 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, type SeededContext, inOrg } from '../setup/auth';
 import { validateFilter, type SegmentCondition, type SegmentLogic } from '../../src/shared/segment-filters';
 import { addDays, parseDate } from '../../src/shared/time';
-import * as segmentService from '../../src/modules/segment/segment.service';
+import * as realSegmentService from '../../src/modules/segment/segment.service';
 
 /**
  * 024 T013 (MVP v1.19 §14 *Segmentation Amendment* rules 7–8, research R3; spec US1, D1–D3): the filter engine, service
@@ -16,6 +16,8 @@ const NOW = new Date('2026-10-08T09:00:00.000Z');
 const TODAY = '2026-10-08';
 
 let ctx: SeededContext;
+// 028: the suite runs as clinic_app - this module is called outside a request, so it runs as the seeded organisation.
+const segmentService = inOrg(() => ctx.organizationId, realSegmentService);
 let branchB: string;
 let counter = 0;
 

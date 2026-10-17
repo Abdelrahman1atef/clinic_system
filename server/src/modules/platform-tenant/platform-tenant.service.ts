@@ -1,15 +1,21 @@
+import { runAsOrganization } from '../../shared/request-context';
+import * as specialtyService from '../specialty/specialty.service';
+import * as leadService from '../lead/lead.service';
+import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
-import type { OrganizationStatus, OrganizationType, PlatformRole } from '@prisma/client';
-import { AppError, forbidden, notFound } from '../../shared/errors';
+import type { OrganizationStatus, OrganizationType, PlatformRole, StatusCause } from '@prisma/client';
+import { env } from '../../config/env';
+import { AppError, forbidden, notFound, validationError } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
-import { bustStatus } from '../../shared/tenant-status';
+import { bustStatus, trialDaysLeft } from '../../shared/tenant-status';
 import { invalidatePrefix, platformKey, platformPrefix, remember } from '../../shared/cache';
 import { toCsv } from '../../shared/csv';
 import { errorsLastHour } from '../../shared/platform-errors';
 import { queueCounts } from '../../shared/queue';
 import * as repo from './platform-tenant.repository';
+import * as mfaService from '../mfa/mfa.service';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -22,6 +28,9 @@ import * as authService from '../auth/auth.service';
 import * as messageService from '../message/message.service';
 import * as campaignService from '../campaign/campaign.service';
 import * as usageService from '../usage/usage.service';
+import * as entitlementService from '../entitlement/entitlement.service';
+import * as limitService from '../limit/limit.service';
+import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
@@ -41,13 +50,17 @@ const CHANNELS = ['whatsapp', 'sms', 'email'] as const;
 export const overview = async (now: Date = new Date()) =>
   remember(platformKey('overview'), CACHE_TTL_SECONDS, async () => {
     const todayStart = usageService.utcDay(now);
-    const [byStatus, created7, created30, messages, queues, errors] = await Promise.all([
+    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding, trialsEnding, leadCounts] = await Promise.all([
       repo.countByStatusForPlatform(),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 7 * DAY_MS)),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 30 * DAY_MS)),
       repo.countMessagesSinceForPlatform(todayStart),
       queueCounts(),
       errorsLastHour(now),
+      limitService.limitHealth(now),
+      limitService.endingCount(14, now),
+      repo.countTrialsEnding(new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS), new Date((Math.floor(now.getTime() / DAY_MS) + 7) * DAY_MS)),
+      leadService.overviewCounts(now),
     ]);
     const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
     return {
@@ -57,6 +70,10 @@ export const overview = async (now: Date = new Date()) =>
       messages_today: Object.fromEntries(CHANNELS.map((channel) => [channel, messages[channel] ?? 0])),
       queues,
       errors_last_hour: errors,
+      limits: limitHealth,
+      overrides_ending: overridesEnding,
+      trials_ending: trialsEnding,
+      leads: leadCounts,
     };
   });
 
@@ -129,7 +146,9 @@ const requireTenant = async (id: string): Promise<void> => {
 };
 
 export const detail = async (id: string) => {
-  const [row, profile, owners] = await Promise.all([requireRow(id), repo.findProfile(id), repo.findOwners(id)]);
+  const [row, profile, owners, planHistory, specialties] = await Promise.all([
+    requireRow(id), repo.findProfile(id), repo.findOwners(id), repo.findPlanHistory(id), specialtyService.forOrganization(id),
+  ]);
   return {
     tenant: {
       ...presentRow(row),
@@ -138,8 +157,13 @@ export const detail = async (id: string) => {
       currency: profile?.currency ?? null,
       timezone: profile?.timezone ?? null,
       locale: profile?.locale ?? null,
-      subscription_plan: profile?.subscription_plan ?? null,
+      plan: profile?.plan ?? null,
+      specialties,
+      plan_history: planHistory.map(({ platform_admin, ...h }) => ({ ...h, admin_name: platform_admin?.name ?? null })),
       status_changed_at: profile?.status_changed_at ?? null,
+      status_cause: profile?.status_cause ?? 'operator',
+      trial_ends_at: profile?.trial_ends_at ?? null,
+      trial_days_left: row.status === 'trialing' ? trialDaysLeft(profile?.trial_ends_at) : null,
       owners: owners.map((o) => ({ name: `${o.first_name} ${o.last_name}`.trim(), email: o.email })),
     },
   };
@@ -148,7 +172,7 @@ export const detail = async (id: string) => {
 /** Staff metadata only: name, e-mail, roles, status, last sign-in, locked — no phone, no clinical or personal detail. */
 export const staff = async (id: string) => {
   await requireTenant(id);
-  const rows = await repo.findStaff(id);
+  const [rows, forAll] = await Promise.all([repo.findStaff(id), repo.findMfaRequiredForAll(id)]);
   const items = await Promise.all(
     rows.map(async (u) => ({
       id: u.id,
@@ -158,6 +182,8 @@ export const staff = async (id: string) => {
       status: u.status,
       last_login_at: u.last_login_at,
       locked: (await authService.lockRemainingSeconds(u.id)) > 0,
+      // 028: the second factor — `on` once enrolled, `required` while one is still owed (a privileged role or the clinic's setting), else `off`.
+      factor: u.mfa_enrolled_at ? 'on' : forAll || u.user_roles.some((ur) => (mfaService.REQUIRED_ROLES as readonly string[]).includes(ur.role.slug)) ? 'required' : 'off',
     }))
   );
   const byRole: Record<string, number> = {};
@@ -168,6 +194,20 @@ export const staff = async (id: string) => {
 export const branches = async (id: string) => {
   await requireTenant(id);
   return { items: await repo.findBranches(id) };
+};
+
+/** 028 (T036): the clinic's module state with its sources (plan, override, specialty, flag) — no patient data. */
+export const features = async (id: string) => {
+  await requireTenant(id);
+  const e = await entitlementService.resolve(id);
+  const row = (key: string, kind: string) => ({
+    key,
+    kind,
+    entitled: e.features.includes(key),
+    read_only: e.readOnlyModules.includes(key),
+    sources: e.sources[key],
+  });
+  return [...MODULES.map((m) => row(m.key, m.kind)), ...SUB_FEATURES.map((k) => row(k, 'sub_feature'))];
 };
 
 export const usage = async (id: string, from: Date, to: Date) => {
@@ -226,16 +266,105 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
   if (!FROM[action].includes(current)) throw new AppError(409, 'errors.status_transition_invalid');
   if (action === 'reactivate' && current === 'cancelled' && !platformCan(actor.role, 'tenants:cancel')) throw forbidden('errors.platform_forbidden');
 
-  if (!(await repo.applyStatusChange(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
+  if (!(await moveStatus(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
+  return detail(id);
+};
 
+export interface MoveOptions {
+  cause?: StatusCause;
+  at?: Date;
+  trialEndsAt?: Date | null;
+}
+
+/**
+ * The one place a lifecycle status changes (operator actions and the daily trial job alike): the conditional update and its
+ * history row, then the status and entitlement caches, the platform reads, and - for a suspension or cancellation - the
+ * queued messages, campaigns and non-Owner sessions. `adminId` is null for the system. False when the status moved first.
+ */
+export const moveStatus = async (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, adminId: string | null, options: MoveOptions = {}): Promise<boolean> => {
+  if (!(await repo.applyStatusChange(id, from, to, reason, adminId, { cause: options.cause, at: options.at, trial_ends_at: options.trialEndsAt }))) return false;
   await bustStatus(id);
+  await entitlementService.bust(id);
   await invalidateReads();
-  if (target === 'suspended' || target === 'cancelled') await messageService.skipQueuedForOrganization(id);
-  if (target === 'cancelled') {
+  if (to === 'suspended' || to === 'cancelled') await messageService.skipQueuedForOrganization(id);
+  if (to === 'cancelled') {
     await campaignService.cancelAllForOrganization(id);
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
+  return true;
+};
+
+// ---- trials (028 US6, MVP v1.23 section 25 P41-P43) -----------------------------------------------------------------------
+
+export interface TrialExtension {
+  days?: number;
+  ends_at?: Date;
+}
+
+const trialEnded = (state: { status: OrganizationStatus; status_cause: StatusCause }): boolean =>
+  state.status === 'trialing' || state.status === 'past_due' || (state.status === 'suspended' && state.status_cause === 'trial_ended');
+
+/**
+ * `POST /tenants/:id/extend-trial`: gives a trialing clinic more days, or brings a clinic whose trial just ended (past due,
+ * or suspended by the trial job) back to `trialing`. `days` count from the later of now and the current end; `ends_at`
+ * must lie in the future. An active or cancelled clinic, and one an operator suspended, cannot be extended (409).
+ */
+export const extendTrial = async (id: string, extension: TrialExtension, reason: string, actor: { id: string }, now: Date = new Date()) => {
+  const state = await repo.findTrialState(id);
+  if (!state) throw notFound('errors.organization_not_found');
+  if (!trialEnded(state)) throw new AppError(409, 'errors.trial_not_extendable');
+  const base = state.trial_ends_at && state.trial_ends_at > now ? state.trial_ends_at : now;
+  const endsAt = extension.ends_at ?? new Date(base.getTime() + (extension.days ?? 0) * DAY_MS);
+  if (endsAt <= now) throw validationError([{ field: 'ends_at', key: 'validation.invalid_value' }]);
+  if (state.status === 'trialing') {
+    await repo.setTrialEnd(id, endsAt);
+    await bustStatus(id);
+    await invalidateReads();
+  } else if (!(await moveStatus(id, state.status, 'trialing', reason, actor.id, { trialEndsAt: endsAt, at: now }))) {
+    throw new AppError(409, 'errors.trial_not_extendable');
+  }
   return detail(id);
+};
+
+/**
+ * `POST /tenants/:id/activate`: the clinic becomes a paying (`active`) one on the chosen plan, whatever state its trial was
+ * in (trialing, past due, or suspended by the trial job). An operator's suspension is lifted only by *reactivate* (409 here).
+ */
+export const activate = async (id: string, planId: string, reason: string, actor: { id: string }) => {
+  const state = await repo.findTrialState(id);
+  if (!state) throw notFound('errors.organization_not_found');
+  if (!trialEnded(state)) throw new AppError(409, 'errors.status_transition_invalid');
+  const plan = await repo.findPlan(planId);
+  if (!plan) throw notFound('errors.plan_not_found');
+  if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  if (!(await moveStatus(id, state.status, 'active', reason, actor.id, { trialEndsAt: null }))) throw new AppError(409, 'errors.status_transition_invalid');
+  await changePlan(id, planId, reason, actor);
+  // 028 US12 (FR-057): a linked lead becomes *won* when its clinic is activated.
+  await leadService.markWon(id, actor.id);
+  return detail(id);
+};
+
+// ---- assigning a plan (028 US3, MVP v1.23 §25 P34) -----------------------------------------------------------------------
+
+/**
+ * `PUT /tenants/:id/plan`: moves the clinic to another plan with a reason. A retired plan cannot be chosen; choosing the
+ * plan the clinic already has changes nothing. The history row is written with the move; the entitlement cache is cleared
+ * so the clinic's next request sees the new modules (limits are read live; the month's threshold notices are re-armed).
+ */
+export const changePlan = async (id: string, planId: string, reason: string, actor: { id: string }) => {
+  const currentId = await repo.findPlanId(id);
+  if (!currentId) throw notFound('errors.organization_not_found');
+  const plan = await repo.findPlan(planId);
+  if (!plan) throw notFound('errors.plan_not_found');
+  if (currentId === planId) return { plan, history_entry: null };
+  if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  const entry = await repo.applyPlanChange(id, currentId, planId, reason, actor.id);
+  if (!entry) throw new AppError(409, 'errors.stale_version');
+  await entitlementService.bust(id);
+  // The limits follow the plan at once (nothing is cached), and a clinic that moved plan gets its threshold notices afresh.
+  await limitService.rearmNotices(id);
+  await invalidateReads();
+  return { plan, history_entry: entry };
 };
 
 // ---- creating a clinic (MVP v1.22 §25 P15, FR-010–FR-011) ----------------------------------------------------------------
@@ -246,6 +375,13 @@ export interface ProvisionInput {
   };
   branch: { name: string; code: string; country: string };
   owner: { first_name: string; last_name: string; email: string };
+  /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
+  trial?: boolean;
+  plan_id?: string;
+  /** 028 US11: the clinic's specialties (default: Dentistry for a dental clinic). */
+  specialties?: specialtyService.AssignmentInput[];
+  /** 028 US12 (FR-057): the lead this clinic is made from - linked once the clinic exists. */
+  lead_id?: string;
 }
 
 /**
@@ -260,6 +396,14 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
   if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
 
+  const trial = input.trial === true;
+  const plan = input.plan_id ? await repo.findPlan(input.plan_id) : trial ? await repo.findPlanByCode('clinic') : null;
+  if ((input.plan_id || trial) && !plan) throw notFound('errors.plan_not_found');
+  if (plan?.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  const initialSpecialties = await specialtyService.resolveInitial(input.organization.type, input.specialties);
+  if (input.lead_id) await leadService.requireConvertible(input.lead_id);
+  const now = new Date();
+
   const organization = await repo.createOrganizationRow({
     name: input.organization.name.trim(),
     name_ar: input.organization.name_ar?.trim() || null,
@@ -269,33 +413,49 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     currency: input.organization.currency.toUpperCase(),
     timezone: input.organization.timezone,
     locale: input.organization.locale,
-    status_changed_at: new Date(),
+    status: trial ? 'trialing' : 'active',
+    status_changed_at: now,
+    trial_ends_at: trial ? new Date(now.getTime() + env.TRIAL_DAYS * DAY_MS) : null,
+    plan_id: plan?.id ?? ENTERPRISE_PLAN_ID,
   });
   try {
-    await repo.recordCreated(organization.id, 'Created from the operator console', actor.id);
-    await permissionService.provisionDefaultRoles(organization.id);
-    await clinicalCatalogService.seedOrganization(organization.id);
-    await communicationService.seedOrganization(organization.id);
-    await channelRepository.ensureSettings(organization.id, actor.id);
-    const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
-    await serviceService.seedBranchServices(branch.id, organization.id);
-    const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
-    if (!ownerRole) throw new Error('The owner role was not provisioned');
-    const owner = await userRepository.create(
-      {
-        organization_id: organization.id,
-        branch_id: branch.id,
-        email,
-        first_name: input.owner.first_name.trim(),
-        last_name: input.owner.last_name.trim(),
-        // Unusable until the Owner follows the set-password link (a random value nobody holds).
-        password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
-      },
-      [ownerRole.id]
-    );
-    await invalidateReads();
-    await sendOwnerLink(owner, organization.locale);
-    return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
+    // 028: everything after the organisation row is that organisation's own data — written under its policies.
+    return await runAsOrganization(organization.id, async () => {
+      await repo.recordCreated(organization.id, 'Created from the operator console', actor.id, trial ? 'trialing' : 'active');
+      await specialtyService.assignInitial(organization.id, initialSpecialties);
+      await permissionService.provisionDefaultRoles(organization.id);
+      await clinicalCatalogService.seedOrganization(organization.id);
+      await communicationService.seedOrganization(organization.id);
+      await channelRepository.ensureSettings(organization.id, actor.id);
+      const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
+      await serviceService.seedBranchServices(branch.id, organization.id);
+      const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
+      if (!ownerRole) throw new Error('The owner role was not provisioned');
+      const owner = await userRepository.create(
+        {
+          organization_id: organization.id,
+          branch_id: branch.id,
+          email,
+          first_name: input.owner.first_name.trim(),
+          last_name: input.owner.last_name.trim(),
+          // Unusable until the Owner follows the set-password link (a random value nobody holds).
+          password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+        },
+        [ownerRole.id]
+      );
+      await invalidateReads();
+      await sendOwnerLink(owner, organization.locale);
+      // 028 US12 (FR-057): a clinic made from a lead is linked to it; a trial clinic without one gets a lead of its own.
+      const leadId = input.lead_id ?? (trial ? await leadService.ensureForTrial({
+        organization_name: organization.name,
+        owner_name: `${input.owner.first_name} ${input.owner.last_name}`.trim(),
+        owner_email: email,
+        country: organization.country ?? input.organization.country,
+        language: organization.locale,
+      }, actor.id) : null);
+      if (leadId) await leadService.link(leadId, organization.id, trial, actor.id);
+      return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
+    });
   } catch (err) {
     await repo.purgeOrganization(organization.id).catch(() => undefined);
     await invalidateReads();

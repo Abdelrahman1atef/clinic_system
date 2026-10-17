@@ -171,12 +171,11 @@ describe('GET /tenants', () => {
 
 describe('one clinic', () => {
   it('shows the profile with the owners and the plan', async () => {
-    await prisma.organization.update({ where: { id: noor.id }, data: { subscription_plan: 'pilot' } });
     const res = await get(viewer, `/tenants/${noor.id}`);
     expect(res.status).toBe(200);
     expect(res.body.data.tenant).toMatchObject({
       id: noor.id, email: 'info@al-noor.test', phone: '+966500000000', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar',
-      subscription_plan: 'pilot', owners: [{ name: 'Olga Owner', email: 'owner@al-noor.test' }],
+      plan: { code: 'enterprise', name: 'Enterprise' }, owners: [{ name: 'Olga Owner', email: 'owner@al-noor.test' }],
     });
   });
 
@@ -190,7 +189,7 @@ describe('one clinic', () => {
     expect(items).toHaveLength(3);
     expect(items.find((i) => i.email === 'doc@al-noor.test')).toMatchObject({ name: 'Dan Doctor', roles: ['doctor'], locked: true, status: 'active' });
     expect(items.find((i) => i.email === 'owner@al-noor.test')).toMatchObject({ locked: false });
-    expect(Object.keys(items[0]).sort()).toEqual(['email', 'id', 'last_login_at', 'locked', 'name', 'roles', 'status']);
+    expect(Object.keys(items[0]).sort()).toEqual(['email', 'factor', 'id', 'last_login_at', 'locked', 'name', 'roles', 'status']);
   });
 
   it('lists the branches, the main one first', async () => {
@@ -238,7 +237,7 @@ describe('one clinic', () => {
 
   it('answers 404 for an unknown clinic and 400 for a malformed id', async () => {
     const unknown = '00000000-0000-4000-8000-000000000001';
-    for (const path of ['', '/staff', '/branches', '/usage', '/status-history', '/audit-logs']) {
+    for (const path of ['', '/staff', '/branches', '/features', '/usage', '/status-history', '/audit-logs']) {
       expect((await get(owner, `/tenants/${unknown}${path}`)).status).toBe(404);
       expect((await get(owner, `/tenants/not-a-uuid${path}`)).status).toBe(400);
     }

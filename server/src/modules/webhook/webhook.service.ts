@@ -3,6 +3,7 @@ import type { MessageStatus } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { forbidden, notFound } from '../../shared/errors';
+import { runAsOrganization } from '../../shared/request-context';
 import { errorText } from '../../shared/channels';
 import { recordWebhookError } from '../../shared/platform-errors';
 import { canMove } from '../../shared/message-status';
@@ -271,9 +272,12 @@ export const receive = async (payload: unknown, now: Date = new Date(), onlyOrga
     const part = { entry: [{ changes: [change] }] };
     for (const report of reportsOf(part)) {
       for (const organizationId of owner.organizationIds) {
-        for (const message of await webhookRepository.findReportedMessages(report.id, organizationId)) {
-          if (await apply(message, report, now)) processed += 1;
-        }
+        // 028: the number's owner is known — everything from here on runs as that organisation.
+        await runAsOrganization(organizationId, async () => {
+          for (const message of await webhookRepository.findReportedMessages(report.id, organizationId)) {
+            if (await apply(message, report, now)) processed += 1;
+          }
+        });
       }
     }
     for (const message of incomingOf(part)) {

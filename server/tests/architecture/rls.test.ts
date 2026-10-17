@@ -1,0 +1,60 @@
+import { prisma, disconnectDb } from '../setup/db';
+
+/**
+ * 028 US1 (research R1, constitution 1.4.0, SC-001): every public table is either on the short, reviewed list of
+ * global tables or is covered by a FORCEd row-level policy — a table added without one fails here. Reads the catalogue
+ * (`pg_class`, `pg_policies`, `information_schema`) of the migrated test database.
+ */
+
+/** Tables with no tenant: platform-owned, shared reference data, or the migration ledger. */
+const EXEMPT = new Set([
+  '_prisma_migrations', 'permissions', 'plans', 'feature_flags', 'platform_settings', 'body_regions', 'specialties',
+  'specialty_status_changes', 'leads', 'lead_events', 'specialty_requests', 'demo_requests', 'platform_admins',
+  'platform_audit_logs', 'platform_passkeys', 'announcements',
+]);
+
+/** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */
+const EXEMPT_WITH_ORGANIZATION = new Set(['leads', 'platform_audit_logs']);
+
+afterAll(disconnectDb);
+
+describe('row-level security coverage', () => {
+  it('every table is exempt or has RLS enabled, forced and a policy', async () => {
+    const tables = await prisma.$queryRaw<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean; policies: number }[]>`
+      SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+             (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname) AS policies
+      FROM pg_class c
+      WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
+      ORDER BY c.relname`;
+    const uncovered = tables.filter((t) => !EXEMPT.has(t.relname) && !(t.relrowsecurity && t.relforcerowsecurity && t.policies > 0)).map((t) => t.relname);
+    expect(uncovered).toEqual([]);
+  });
+
+  it('every table with an organization_id column is covered (only the reviewed exceptions are not)', async () => {
+    const withColumn = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT c.table_name FROM information_schema.columns c
+      JOIN pg_class t ON t.relname = c.table_name AND t.relnamespace = 'public'::regnamespace
+      WHERE c.table_schema = 'public' AND c.column_name = 'organization_id' AND t.relkind = 'r'`;
+    const covered = await prisma.$queryRaw<{ tablename: string }[]>`SELECT DISTINCT tablename FROM pg_policies WHERE schemaname = 'public'`;
+    const policyTables = new Set(covered.map((r) => r.tablename));
+    const missing = withColumn.map((r) => r.table_name).filter((name) => !policyTables.has(name) && !EXEMPT_WITH_ORGANIZATION.has(name));
+    expect(missing).toEqual([]);
+  });
+
+  it('the exempt list holds no table with an organization_id except the two reviewed ones', async () => {
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'organization_id'`;
+    const offenders = rows.map((r) => r.table_name).filter((name) => EXEMPT.has(name) && !EXEMPT_WITH_ORGANIZATION.has(name));
+    expect(offenders).toEqual([]);
+  });
+
+  it('every policy tests the transaction-local organisation, for reads and writes', async () => {
+    const policies = await prisma.$queryRaw<{ tablename: string; qual: string | null; with_check: string | null }[]>`
+      SELECT tablename, qual, with_check FROM pg_policies WHERE schemaname = 'public'`;
+    expect(policies.length).toBeGreaterThan(40);
+    for (const policy of policies) {
+      expect(policy.qual ?? '').toContain('app.organization_id');
+      expect(policy.with_check ?? '').toContain('app.organization_id');
+    }
+  });
+});

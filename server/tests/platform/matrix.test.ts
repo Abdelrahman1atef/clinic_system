@@ -13,7 +13,15 @@ import platformAdminRoutes from '../../src/modules/platform-admin/platform-admin
 import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit.routes';
 import { platformChannelRoutes } from '../../src/modules/channel/channel.routes';
 import platformSupportRoutes from '../../src/modules/platform-support/platform-support.routes';
+import supportSessionRoutes from '../../src/modules/support-session/support-session.routes';
 import platformHealthRoutes from '../../src/modules/platform-health/platform-health.routes';
+import platformSettingsRoutes from '../../src/modules/platform-settings/platform-settings.routes';
+import planRoutes from '../../src/modules/plan/plan.routes';
+import limitRoutes from '../../src/modules/limit/limit.routes';
+import featureFlagRoutes from '../../src/modules/feature-flag/feature-flag.routes';
+import specialtyRoutes from '../../src/modules/specialty/specialty.routes';
+import leadRoutes from '../../src/modules/lead/lead.routes';
+import announcementRoutes from '../../src/modules/announcement/announcement.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 
 /**
@@ -24,7 +32,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', platformHealthRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', specialtyRoutes], ['', leadRoutes], ['', announcementRoutes], ['', platformSettingsRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
@@ -39,7 +47,7 @@ const routesOf = (prefix: string, router: Router): string[] =>
     );
 
 const normalise = (route: string): string =>
-  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel');
+  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace(/\/users\/[0-9a-f-]{36}\/factor-reset$/, '/users/:userId/factor-reset').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;
@@ -72,9 +80,9 @@ describe('platform permission matrix', () => {
   });
 
   it('mounts exactly the routers listed here', () => {
-    // Two layers for the allowed-address gate and the platform audit, then one per router.
+    // Three layers for the allowed-address gate, the platform audit and the per-clinic scope (028), then one per router.
     const layers = (platformRouter as unknown as { stack: unknown[] }).stack.length;
-    expect(layers).toBe(2 + ROUTERS.length);
+    expect(layers).toBe(3 + ROUTERS.length);
   });
 
   describe.each(ALL)('%s', (role) => {

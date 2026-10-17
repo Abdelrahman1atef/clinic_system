@@ -4,6 +4,7 @@ import { logger } from '../../config/logger';
 import { sendMail } from '../../shared/mailer';
 import * as repo from './platform-admin.repository';
 import * as authService from '../platform-auth/platform-auth.service';
+import * as supportSessionService from '../support-session/support-session.service';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 type Admin = repo.PlatformAdminRow;
@@ -67,7 +68,11 @@ export const updateAdmin = async (id: string, input: UpdateInput) => {
   const updated = Object.keys(data).length ? await repo.update(id, data) : target;
 
   // A role change or a deactivation applies at once: sessions end, the next request re-reads the role.
-  if (deactivating || (input.role !== undefined && input.role !== target.role)) await authService.revokeAllSessions(id);
+  if (deactivating || (input.role !== undefined && input.role !== target.role)) {
+    await authService.revokeAllSessions(id);
+    // 028 (P48): the clinic sessions this administrator holds end with the change.
+    await supportSessionService.endAllFor({ platform_admin_id: id }, 'operator_changed');
+  }
   return present(updated);
 };
 

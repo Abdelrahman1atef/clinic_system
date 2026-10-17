@@ -9,10 +9,15 @@ import { sendMail } from '../../shared/mailer';
 import { isWeakPassword } from '../../shared/weak-passwords';
 import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box';
 import * as totp from '../../shared/totp';
+import * as recoveryCodes from '../../shared/recovery-codes';
 import * as adminRepository from '../platform-admin/platform-admin.repository';
+import * as passkeyRepository from './platform-passkey.repository';
+import * as settingsService from '../platform-settings/platform-settings.service';
+import * as platformAuditService from '../platform-audit/platform-audit.service';
+import * as supportSessionService from '../support-session/support-session.service';
 import * as repo from './platform-auth.repository';
 import {
-  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, RECOVERY_CODE_COUNT, RECOVERY_CODE_LENGTH, STEP_UP_TTL_SECONDS,
+  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, STEP_UP_TTL_SECONDS,
   opaqueToken, platformSecret, totpAad, type PlatformSession,
 } from './platform-auth.constants';
 
@@ -42,56 +47,11 @@ export interface PlatformTokenClaims {
   iat_ms: number;
 }
 
-// ---- recovery codes (scrypt, per-code salt) -------------------------------------------------------------------------
+// ---- recovery codes (028: shared/recovery-codes.ts — scrypt, per-code salt) ----------------------------------------
 
-interface StoredRecoveryCode {
-  hash: string;
-  salt: string;
-  used_at: string | null;
-}
+export const generateRecoveryCodes = recoveryCodes.generate;
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-const newRecoveryCode = (): string => {
-  const bytes = crypto.randomBytes(RECOVERY_CODE_LENGTH);
-  let out = '';
-  for (let i = 0; i < RECOVERY_CODE_LENGTH; i += 1) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-  return out;
-};
-
-const normaliseRecoveryCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCase();
-
-const scryptHash = (code: string, salt: Buffer): string => crypto.scryptSync(code, salt, 32).toString('hex');
-
-/** Ten fresh codes: the plain values (shown once, as `XXXXX-XXXXX`) and the stored set. */
-export const generateRecoveryCodes = (): { plain: string[]; stored: StoredRecoveryCode[] } => {
-  const plain: string[] = [];
-  const stored: StoredRecoveryCode[] = [];
-  for (let i = 0; i < RECOVERY_CODE_COUNT; i += 1) {
-    const code = newRecoveryCode();
-    const salt = crypto.randomBytes(16);
-    plain.push(`${code.slice(0, 5)}-${code.slice(5)}`);
-    stored.push({ hash: scryptHash(code, salt), salt: salt.toString('hex'), used_at: null });
-  }
-  return { plain, stored };
-};
-
-const storedCodes = (admin: Admin): StoredRecoveryCode[] => (Array.isArray(admin.recovery_codes) ? (admin.recovery_codes as unknown as StoredRecoveryCode[]) : []);
-
-export const recoveryCodesLeft = (admin: Admin): number => storedCodes(admin).filter((c) => !c.used_at).length;
-
-const matchRecoveryCode = (admin: Admin, input: string): number => {
-  const code = normaliseRecoveryCode(input);
-  const codes = storedCodes(admin);
-  let found = -1;
-  codes.forEach((entry, index) => {
-    // Compare every entry (no early exit) so timing does not reveal which slot matched.
-    const candidate = Buffer.from(scryptHash(code, Buffer.from(entry.salt, 'hex')), 'hex');
-    const expected = Buffer.from(entry.hash, 'hex');
-    if (!entry.used_at && candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected) && found === -1) found = index;
-  });
-  return found;
-};
+export const recoveryCodesLeft = (admin: Admin): number => recoveryCodes.remaining(admin.recovery_codes);
 
 // ---- tokens and sessions --------------------------------------------------------------------------------------------
 
@@ -115,7 +75,7 @@ export const verifyAccessToken = (token: string): PlatformTokenClaims | null => 
   }
 };
 
-const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
+export const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
   const refreshToken = opaqueToken();
   const session: PlatformSession = { admin_id: admin.id, sid, issued_at: new Date().toISOString(), user_agent: ctx.user_agent };
   try {
@@ -129,13 +89,13 @@ const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = cr
 
 // ---- attempts --------------------------------------------------------------------------------------------------------
 
-const assertNotLocked = async (adminId: string): Promise<void> => {
+export const assertNotLocked = async (adminId: string): Promise<void> => {
   const seconds = await repo.lockRemainingSeconds(adminId);
   if (seconds > 0) throw new AppError(423, 'errors.account_locked', { retry_after_seconds: seconds }, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
 };
 
 /** One shared counter for password, code and recovery code; the failing call answers with the right error. */
-const failAttempt = async (adminId: string, key: string): Promise<never> => {
+export const failAttempt = async (adminId: string, key: string): Promise<never> => {
   const result = await repo.recordFailure(adminId, MAX_FAILURES);
   if (result.lockedForSeconds > 0) {
     logger.warn('Platform administrator locked after repeated failures', { admin_id: adminId, seconds: result.lockedForSeconds });
@@ -150,6 +110,8 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-platform-password', 10);
 export interface LoginResult {
   challenge: 'code' | 'factor_setup';
   challenge_token: string;
+  /** 028 US10: the second steps on offer - `passkey` first when the administrator has one. Absent during factor set-up. */
+  factors?: Array<'passkey' | 'code'>;
 }
 
 export const login = async (email: string, password: string, _ctx: PlatformContext): Promise<LoginResult> => {
@@ -165,10 +127,35 @@ export const login = async (email: string, password: string, _ctx: PlatformConte
   const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
   const token = opaqueToken(32);
   await repo.saveChallenge(token, { admin_id: admin.id, purpose });
-  return { challenge: purpose, challenge_token: token };
+  if (purpose === 'factor_setup') return { challenge: purpose, challenge_token: token };
+  const factors: Array<'passkey' | 'code'> = (await passkeyRepository.countForAdmin(admin.id)) > 0 ? ['passkey', 'code'] : ['code'];
+  return { challenge: purpose, challenge_token: token, factors };
 };
 
-const challengeOf = async (token: string, purpose: 'code' | 'factor_setup') => {
+/**
+ * 028 US10 (P53, P54): a code (or recovery code) sign-in by an administrator who has passkeys is a step down. Under
+ * *passkey required* with two or more passkeys it is the recovery path (`auth.factor_recovery`, the console then asks to
+ * register a new passkey); otherwise it is recorded as `auth.factor_downgrade`. Never refused: a lost passkey must not lock
+ * an operator out.
+ */
+const codeSignInPolicy = async (admin: Admin, t: Translate): Promise<{ register_passkey?: true }> => {
+  const count = await passkeyRepository.countForAdmin(admin.id);
+  if (count === 0) return {};
+  const recovery = count >= 2 && (await settingsService.passkeyRequired());
+  platformAuditService.recordQuietly({
+    platform_admin_id: admin.id,
+    role: admin.role,
+    action: recovery ? 'auth.factor_recovery' : 'auth.factor_downgrade',
+    target_type: 'platform_admin',
+    target_id: admin.id,
+    outcome: 'success',
+    changes: { passkeys: count },
+  });
+  if (recovery) await factorMail(admin, t, 'factor_recovery');
+  return recovery ? { register_passkey: true } : {};
+};
+
+export const challengeOf = async (token: string, purpose: 'code' | 'factor_setup') => {
   const challenge = await repo.findChallenge(token);
   if (!challenge || challenge.purpose !== purpose) throw new AppError(401, 'errors.platform_unauthorized');
   const admin = await adminRepository.findById(challenge.admin_id);
@@ -185,13 +172,17 @@ export const startFactorSetup = async (challengeToken: string) => {
   return { otpauth_uri: totp.otpauthUri(admin.email, secret), secret };
 };
 
-const factorMail = async (admin: Admin, t: Translate, kind: 'factor_changed' | 'recovery_used' | 'password_changed', left?: number) => {
+/** A security e-mail to an administrator (never blocks the action it reports on). */
+export const securityMail = async (admin: Admin, t: Translate, kind: string, params: Record<string, unknown> = {}) => {
   const subject = t(`platform_mail.${kind}_subject`);
-  const text = t(`platform_mail.${kind}_body`, { left });
+  const text = t(`platform_mail.${kind}_body`, params);
   await sendMail({ to: admin.email, subject, text }).catch((err: unknown) =>
     logger.warn('Could not send a platform security e-mail', { kind, error: (err as Error).message })
   );
 };
+
+export const factorMail = (admin: Admin, t: Translate, kind: 'factor_changed' | 'recovery_used' | 'password_changed' | 'factor_recovery', left?: number) =>
+  securityMail(admin, t, kind, { left });
 
 /** `POST /auth/factor/confirm`: the first valid code activates the factor and returns the recovery codes (shown once). */
 export const confirmFactor = async (challengeToken: string, code: string, ctx: PlatformContext, t: Translate) => {
@@ -226,10 +217,9 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
   await assertNotLocked(admin.id);
 
   if (input.recovery_code) {
-    const index = matchRecoveryCode(admin, input.recovery_code);
-    if (index === -1) return failAttempt(admin.id, 'errors.code_invalid');
-    const codes = storedCodes(admin);
-    const next = codes.map((c, i) => (i === index ? { ...c, used_at: new Date().toISOString() } : c));
+    const next = recoveryCodes.consume(admin.recovery_codes, input.recovery_code);
+    if (!next) return failAttempt(admin.id, 'errors.code_invalid');
+    const codes = recoveryCodes.asStored(admin.recovery_codes);
     const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
     if (!swapped) return failAttempt(admin.id, 'errors.code_invalid');
     await repo.deleteChallenge(challengeToken);
@@ -237,14 +227,16 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
     await adminRepository.touchLogin(admin.id);
     const fresh = (await adminRepository.findById(admin.id)) as Admin;
     await factorMail(fresh, t, 'recovery_used', recoveryCodesLeft(fresh));
-    return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh) };
+    const policy = await codeSignInPolicy(fresh, t);
+    return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh), ...policy };
   }
 
   await checkCode(admin, input.code ?? '');
   await repo.deleteChallenge(challengeToken);
   await repo.clearFailures(admin.id);
   await adminRepository.touchLogin(admin.id);
-  return { ...(await startSession(admin, ctx)), recovery_codes_left: recoveryCodesLeft(admin) };
+  const policy = await codeSignInPolicy(admin, t);
+  return { ...(await startSession(admin, ctx)), recovery_codes_left: recoveryCodesLeft(admin), ...policy };
 };
 
 /** A current code for an enrolled factor: wrong → `code_invalid`; right but already used → `code_already_used`. */
@@ -281,7 +273,11 @@ export const refresh = async (refreshToken: string, ctx: PlatformContext) => {
 export const logout = async (refreshToken: string | undefined): Promise<void> => {
   if (!refreshToken) return;
   const session = await repo.consumeSession(refreshToken);
-  if (session) await repo.endSession(session.sid);
+  if (session) {
+    await repo.endSession(session.sid);
+    // 028 (P48): signing out of the console ends the clinic support sessions this administrator opened.
+    await supportSessionService.endAllFor({ platform_admin_id: session.admin_id }, 'operator_signed_out');
+  }
 };
 
 /** `POST /auth/step-up`: a fresh code opens a five-minute window for the session's sensitive actions. */

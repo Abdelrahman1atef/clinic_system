@@ -30,5 +30,9 @@ export const replaceDays = (branch_id: string, days: number[], rows: Prisma.Work
 
 /** 015 R1: the primary row and every matching row change together or not at all. */
 export const updateMany = (updates: { id: string; data: Prisma.WorkingHoursUncheckedUpdateInput }[]) =>
-  prisma.$transaction(updates.map((u) => prisma.workingHours.update({ where: { id: u.id }, data: u.data })));
+  prisma.$transaction(async (tx) => {
+    const rows = [];
+    for (const u of updates) rows.push(await tx.workingHours.update({ where: { id: u.id }, data: u.data }));
+    return rows;
+  });
 

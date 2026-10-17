@@ -1,14 +1,14 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, bearer, loginAs, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, loginAs, type SeededContext, asOrg } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { parseDate } from '../../src/shared/time';
 import { resetChannels } from '../../src/shared/channels';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { processMessage } from '../../src/modules/message/message.queue';
-import { createCampaign } from '../../src/modules/campaign/campaign.service';
+import { createCampaign as createCampaignIn } from '../../src/modules/campaign/campaign.service';
 import { runCampaignTick } from '../../src/modules/campaign/campaign.runner';
 
 /**
@@ -35,6 +35,8 @@ const TRACKED = { logic: 'AND', conditions: [{ field: 'tags', operator: 'contain
 
 describe('campaigns — following and stopping', () => {
   let ctx: SeededContext;
+  // 028: the suite runs as clinic_app - these are called outside a request, so they run as the seeded organisation.
+  const createCampaign: typeof createCampaignIn = (...args: Parameters<typeof createCampaignIn>) => asOrg(ctx.organizationId, () => (createCampaignIn as (...a: unknown[]) => unknown)(...args)) as never;
   let owner: string;
   let admin: string;
   let receptionist: string;

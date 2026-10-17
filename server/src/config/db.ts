@@ -1,11 +1,72 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import { currentOrganizationId } from '../shared/request-context';
+import { bypassDb } from './db-bypass';
 
-const prisma = new PrismaClient();
+/**
+ * 028 (research R1, MVP v1.23 §25 P57–P60, constitution 1.4.0): the application client. Every query it runs while an
+ * organisation is in the request context (`shared/request-context.ts` — a request gets it from `authenticate`, a job or
+ * worker from `runAsOrganization`) travels in one transaction that first sets the transaction-local
+ * `app.organization_id`, which the row-level policies match. With no organisation in the context the query runs
+ * unchanged and every protected table answers nothing (fail closed). Cross-organisation work uses the audited bypass
+ * client (`config/db-bypass.ts`) instead — never this one.
+ */
+export const basePrisma = new PrismaClient();
+
+const SET_ORGANIZATION = (organizationId: string) =>
+  basePrisma.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true)`;
+
+const scoped = basePrisma.$extends({
+  query: {
+    // Model operations and raw queries alike. `$transaction([...])` batches (set + query) are Prisma's own RLS pattern.
+    async $allOperations({ args, query, operation, model }) {
+      const organizationId = currentOrganizationId();
+      if (!organizationId) return query(args);
+      const [, result] = await basePrisma.$transaction([SET_ORGANIZATION(organizationId), query(args) as never]);
+      return result;
+    },
+  },
+});
+
+/**
+ * `$transaction(fn)` hands the callback a *base* transaction client (the extension never wraps it, so the callback
+ * keeps its atomicity) after setting the organisation once for the whole transaction. The array form is refused: its
+ * statements could not carry the setting (an architecture test also keeps it out of `src/`).
+ */
+// Properties a caller assigned (`jest.spyOn(prisma, '$disconnect')` in the suites) win over the client's own.
+const assigned = new Map<PropertyKey, unknown>();
+
+const prisma = new Proxy(scoped, {
+  get(target, property, receiver) {
+    if (assigned.has(property)) return assigned.get(property);
+    if (property === '$transaction') {
+      return (input: unknown, options?: Parameters<PrismaClient['$transaction']>[1]) => {
+        if (typeof input !== 'function') {
+          throw new Error('prisma.$transaction([...]) is not supported — use the callback form (row-level security)');
+        }
+        const organizationId = currentOrganizationId();
+        return basePrisma.$transaction(async (tx) => {
+          if (organizationId) await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true)`;
+          return (input as (client: Prisma.TransactionClient) => Promise<unknown>)(tx);
+        }, options as never);
+      };
+    }
+    const value = Reflect.get(target, property, receiver);
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+  set(_target, property, value) {
+    assigned.set(property, value);
+    return true;
+  },
+  deleteProperty(_target, property) {
+    assigned.delete(property);
+    return true;
+  },
+}) as unknown as PrismaClient;
 
 /** 026 (FR-017, R16): the database half of `GET /health/ready` — never throws, resolves `false` on any failure. */
 export const pingDatabase = async (): Promise<boolean> => {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await basePrisma.$queryRaw`SELECT 1`;
     return true;
   } catch {
     return false;
@@ -22,7 +83,7 @@ export const tableRowCounts = async (): Promise<Record<string, number>> => {
   const counts: Record<string, number> = {};
   for (const model of Prisma.dmmf.datamodel.models) {
     const delegateName = model.name.charAt(0).toLowerCase() + model.name.slice(1);
-    const delegate = (prisma as unknown as Record<string, { count?: () => Promise<number> }>)[delegateName];
+    const delegate = (bypassDb as unknown as Record<string, { count?: () => Promise<number> }>)[delegateName];
     if (!delegate || typeof delegate.count !== 'function') continue;
     const tableName = model.dbName ?? model.name;
     counts[tableName] = await delegate.count();
@@ -32,7 +93,7 @@ export const tableRowCounts = async (): Promise<Record<string, number>> => {
 
 /** 026 (R20, `src/cli/verify-restore.ts`): the migrations Prisma considers successfully applied, name only. */
 export const appliedMigrationNames = async (): Promise<string[]> => {
-  const rows = await prisma.$queryRaw<
+  const rows = await bypassDb.$queryRaw<
     { migration_name: string }[]
   >`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`;
   return rows.map((r) => r.migration_name);
@@ -45,11 +106,11 @@ export const appliedMigrationNames = async (): Promise<string[]> => {
  * storage keys and are left out by the caller).
  */
 export const storageKeysInUse = async (): Promise<{ documents: string[]; images: string[] }> => {
-  const documents = await prisma.document.findMany({ select: { file_path: true } });
+  const documents = await bypassDb.document.findMany({ select: { file_path: true } });
   const [organizations, users, patients] = await Promise.all([
-    prisma.organization.findMany({ select: { logo: true } }),
-    prisma.user.findMany({ select: { avatar: true } }),
-    prisma.patient.findMany({ select: { photo_key: true } }),
+    bypassDb.organization.findMany({ select: { logo: true } }),
+    bypassDb.user.findMany({ select: { avatar: true } }),
+    bypassDb.patient.findMany({ select: { photo_key: true } }),
   ]);
   const images = [
     ...organizations.map((o) => o.logo),
@@ -60,3 +121,20 @@ export const storageKeysInUse = async (): Promise<{ documents: string[]; images:
 };
 
 export default prisma;
+
+/**
+ * 028 (research R1): the role the application connects as must not bypass row-level security. Production refuses to
+ * start otherwise (also when no bypass URL is configured — `config/env.ts`); development only warns, because a developer
+ * database is often owned by a superuser until `npm run db:roles` has been run.
+ */
+export const assertApplicationRoleIsSafe = async (
+  report: { production: boolean; warn: (message: string) => void }
+): Promise<void> => {
+  const rows = await basePrisma.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }[]>`
+    SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+  const role = rows[0];
+  if (role && !role.rolsuper && !role.rolbypassrls) return;
+  const message = `The application database role "${role?.rolname ?? 'unknown'}" bypasses row-level security (superuser or BYPASSRLS) — connect as clinic_app (npm run db:roles)`;
+  if (report.production) throw new Error(message);
+  report.warn(message);
+};

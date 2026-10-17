@@ -2,6 +2,7 @@ import type { $Enums, Prisma } from '@prisma/client';
 import crypto from 'crypto';
 import { AppError, notFound, validationError } from '../../shared/errors';
 import { imageUrl, readImage, removeImage, storeImage } from '../../shared/images';
+import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as rules from './patient.rules';
 import { invalidateDashboard, invalidatePrefix, remember, patientProfileKey, patientPrefix, patientSearchPrefix, patientSearchKey } from '../../shared/cache';
@@ -376,17 +377,21 @@ registerTimelineSource({
 export const uploadPhoto = async (id: string, file: { buffer: Buffer }, organization_id: string) => {
   const existing = await patientRepository.findRecord(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
-  const key = await storeImage({ organizationId: organization_id, kind: 'photo', ownerId: id, file });
-  let updated: Awaited<ReturnType<typeof patientRepository.update>>;
-  try {
-    updated = await patientRepository.update(id, { photo_key: key });
-  } catch (error) {
-    await removeImage(key);
-    throw error;
-  }
-  if (existing.photo_key !== key) await removeImage(existing.photo_key);
-  await invalidatePatient(id, existing.branch_id, organization_id);
-  return serialize(updated);
+  const bytes = file.buffer.length;
+  // 028 (P36): the photo's bytes count against the plan's storage (a replacement only adds the difference).
+  return limitService.guard(organization_id, [{ kind: 'storage_bytes', add: bytes - (existing.photo_bytes ?? 0) }], async () => {
+    const key = await storeImage({ organizationId: organization_id, kind: 'photo', ownerId: id, file });
+    let updated: Awaited<ReturnType<typeof patientRepository.update>>;
+    try {
+      updated = await patientRepository.update(id, { photo_key: key, photo_bytes: bytes });
+    } catch (error) {
+      await removeImage(key);
+      throw error;
+    }
+    if (existing.photo_key !== key) await removeImage(existing.photo_key);
+    await invalidatePatient(id, existing.branch_id, organization_id);
+    return serialize(updated);
+  });
 };
 
 /** The patient's photo (Patients Read); 404 while there is none (cards show initials). */

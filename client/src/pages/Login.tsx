@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { lastEmail, returnPath } from '../context/sessionReturn';
 import * as authApi from '../api/auth';
+import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
 import { Alert, Button, Input } from '../components/ui';
@@ -22,11 +23,27 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
-  const notice = (location.state as { notice?: string } | null)?.notice;
+  const state = location.state as { notice?: string; challenge?: FactorChallenge } | null;
+  const notice = state?.notice;
+  // 028 (MVP v1.23 §6 rule 22): after a correct password (or a password reset) the second step — a code or a recovery code.
+  const [challenge, setChallenge] = useState<FactorChallenge | null>(() => (state?.challenge?.challenge === 'code' ? state.challenge : null));
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) navigate(returnPath(location.state) ?? '/dashboard', { replace: true });
   }, [isAuthenticated, navigate, location.state]);
+
+  /** A challenge either shows the code step here or sends the user to set the factor up. */
+  const takeChallenge = (next: FactorChallenge) => {
+    if (next.challenge === 'factor_setup') {
+      navigate('/factor-setup', { replace: true, state: { challenge_token: next.challenge_token } });
+      return;
+    }
+    setChallenge(next);
+    setCode('');
+    setUseRecovery(false);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -34,13 +51,91 @@ export default function Login() {
     setLoading(true);
     try {
       const result = await authApi.login(email, password);
-      login(result);
+      if (isChallenge(result)) takeChallenge(result);
+      else login(result);
     } catch (err) {
       setFromError(err);
     } finally {
       setLoading(false);
     }
   };
+
+  const handleVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!challenge) return;
+    reset();
+    setLoading(true);
+    try {
+      login(await authApi.verifyFactor(challenge.challenge_token, useRecovery ? { recovery_code: code.trim() } : { code: code.trim() }));
+    } catch (err) {
+      // A challenge that expired answers with its own message; the footer link starts again from the password.
+      setFromError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (challenge) {
+    return (
+      <AuthLayout
+        title={t('mfa.code_title')}
+        footer={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setChallenge(null);
+              setCode('');
+              reset();
+            }}
+          >
+            {t('auth.back_to_login')}
+          </Button>
+        }
+      >
+        <form className="space-y-ds-5" onSubmit={handleVerify} noValidate>
+          <p className="text-md text-text-secondary">{useRecovery ? t('mfa.recovery_hint') : t('mfa.code_hint')}</p>
+          {banner && (
+            <Alert variant="error" className="text-center">
+              {banner}
+            </Alert>
+          )}
+          <Input
+            name="code"
+            inputMode={useRecovery ? 'text' : 'numeric'}
+            autoComplete="one-time-code"
+            required
+            dir="ltr"
+            autoFocus
+            label={useRecovery ? t('mfa.recovery_code') : t('mfa.code')}
+            value={code}
+            error={fieldErrors.code ?? fieldErrors.recovery_code}
+            onChange={(e) => {
+              setCode(e.target.value);
+              clearField('code');
+            }}
+          />
+          <Button type="submit" isLoading={loading} className="w-full">
+            {t('mfa.verify')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-full"
+            onClick={() => {
+              setUseRecovery((value) => !value);
+              setCode('');
+              reset();
+            }}
+          >
+            {useRecovery ? t('mfa.use_code') : t('mfa.use_recovery')}
+          </Button>
+        </form>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout

@@ -6,6 +6,7 @@ import { intakeApi, type Intake } from '../../api/intake';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Card, Skeleton } from '../ui';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 import { IntakeDialog } from './IntakeDialog';
 import { IntakeValues } from './IntakeValues';
 import { canRecordInVisit } from './intake';
@@ -64,6 +65,7 @@ export function EncounterIntakeCard({ encounter, intake, onChange }: EncounterIn
         )
       }
     >
+      <NotInPlanNotice module="core.intake" className="mb-ds-3" />
       {loading ? (
         <>
           <span className="sr-only">{t('common.loading')}</span>

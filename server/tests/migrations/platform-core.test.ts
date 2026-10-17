@@ -67,6 +67,7 @@ describe('platform_core migration', () => {
         expect.arrayContaining(['al-noor-clinic', 'al-noor-clinic-2', 'al-noor-clinic-3'])
       );
     } finally {
+      await prisma.$executeRawUnsafe('DELETE FROM "organization_specialties"'); // the suite's trigger (tests/setup/db.ts) gives each insert Dentistry
       await prisma.$executeRawUnsafe('DELETE FROM "organizations"');
       await prisma.$executeRawUnsafe(
         `ALTER TABLE "organizations" ALTER COLUMN "slug" SET DEFAULT ('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))`

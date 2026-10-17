@@ -1,4 +1,5 @@
 import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
 import redis from '../../config/redis';
 import {
   GraceRecord, hashToken, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
@@ -8,23 +9,25 @@ import {
 
 // ---- PostgreSQL ------------------------------------------------------------------------------
 
-export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email } });
+// 028: sign-in, refresh and reset look a user up before any organisation is known — the audited bypass client
+// (tests/architecture/bypass-usage.test.ts allow-lists this file). The caller continues inside `runAsOrganization`.
+export const findUserByEmail = (email: string) => bypassDb.user.findUnique({ where: { email } });
 
-export const findUserById = (id: string) => prisma.user.findUnique({ where: { id } });
+export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { id } });
 
 /** 021 US17: what the top bar shows without a logo — the organisation's name (any member, no Organization Read). */
 export const findOrganizationBrief = (id: string) =>
-  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, voice_dictation_enabled: true, currency: true, tax_id: true } });
+  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, voice_dictation_enabled: true, mfa_required_for_all: true, currency: true, tax_id: true, trial_ends_at: true, status_cause: true, plan: { select: { id: true, code: true, name: true, name_ar: true } } } });
 
 /** 021 US16: the user's default room as *My card* names it (any member reads their own). */
 export const findRoomBrief = (id: string) => prisma.room.findUnique({ where: { id }, select: { id: true, name: true } });
 
-export const updateLastLogin =(id: string) => prisma.user.update({ where: { id }, data: { last_login_at: new Date() } });
+export const updateLastLogin =(id: string) => bypassDb.user.update({ where: { id }, data: { last_login_at: new Date() } });
 
 export const updatePasswordByEmail = (email: string, password_hash: string) =>
-  prisma.user.update({ where: { email }, data: { password_hash } });
+  bypassDb.user.update({ where: { email }, data: { password_hash } });
 
-export const updatePasswordById = (id: string, password_hash: string) => prisma.user.update({ where: { id }, data: { password_hash } });
+export const updatePasswordById = (id: string, password_hash: string) => bypassDb.user.update({ where: { id }, data: { password_hash } });
 
 // ---- Redis: refresh tokens (026 R3: keyed by sha256(token), grace + reuse detection) ----------
 

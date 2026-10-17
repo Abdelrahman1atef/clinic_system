@@ -19,14 +19,17 @@ export default function TenantStatusBanner() {
   const { user } = useAuth();
   const toast = useToast();
   const initial = user?.organization?.banner ?? null;
+  const initialDays = user?.organization?.trial_days_left ?? null;
   // The last answer of the status endpoint, kept with the sign-in banner it was read against (a new session starts again).
-  const [fetched, setFetched] = useState<{ from: TenantBanner | null; banner: TenantBanner | null } | null>(null);
-  const banner = fetched && fetched.from === initial ? fetched.banner : initial;
+  const [fetched, setFetched] = useState<{ from: TenantBanner | null; banner: TenantBanner | null; days: number | null } | null>(null);
+  const current = fetched && fetched.from === initial ? fetched : null;
+  const banner = current ? current.banner : initial;
+  const daysLeft = current ? current.days : initialDays;
 
   const refresh = useCallback(async () => {
     try {
       const status = await authApi.tenantStatus();
-      setFetched({ from: initial, banner: status.organization.banner });
+      setFetched({ from: initial, banner: status.organization.banner, days: status.organization.trial_days_left ?? null });
     } catch {
       /* the next poll tries again */
     }
@@ -48,9 +51,11 @@ export default function TenantStatusBanner() {
   }, [banner, refresh]);
 
   if (!banner) return null;
+  // 028 (P41): *Trial - N days left* for Owners (the last day has its own wording); *Trial ended - contact us* during the grace.
+  const text = banner === 'trial' ? (daysLeft === 0 ? t('tenant_banner.trial_last_day') : t('tenant_banner.trial', { days: daysLeft ?? 0 })) : t(`tenant_banner.${banner}`);
   return (
-    <Alert variant={banner === 'suspended' ? 'warning' : banner === 'cancelled' ? 'error' : 'info'} className="rounded-none">
-      {t(`tenant_banner.${banner}`)}
+    <Alert variant={banner === 'suspended' ? 'warning' : banner === 'cancelled' || banner === 'trial_ended' ? 'error' : 'info'} className="rounded-none">
+      {text}
     </Alert>
   );
 }

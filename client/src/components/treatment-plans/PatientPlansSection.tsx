@@ -7,6 +7,7 @@ import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { PLAN_STATUS_VARIANT } from './status';
 import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 const CLOSED_STATUSES: treatmentPlansApi.TreatmentPlanStatus[] = ['completed', 'cancelled'];
 
@@ -63,6 +64,7 @@ export function PatientPlansSection({ patientId, onNewPlan, allowNew = true }: P
       }
     >
       <div className="md:col-span-2 space-y-ds-3">
+        <NotInPlanNotice module="core.plans" />
         {error && <Alert variant="error" onDismiss={() => setError(null)}>{error}</Alert>}
         {items.length === 0 ? (
           <EmptyState icon={<ClipboardList />} title={t('patient_profile.treatment_plans.no_plans')} className="py-ds-4" />

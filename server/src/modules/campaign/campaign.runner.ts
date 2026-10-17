@@ -6,9 +6,11 @@ import { tryLock, unlock } from '../../shared/lock';
 import { validateFilter } from '../../shared/segment-filters';
 import { toMinutes, zonedDateTime } from '../../shared/time';
 import * as messageService from '../message/message.service';
+import * as limitService from '../limit/limit.service';
 import { enqueueQuietly } from '../message/message.queue';
 import * as notificationService from '../notification/notification.service';
 import * as segmentService from '../segment/segment.service';
+import { asOrganization } from '../../shared/jobs';
 import * as campaignRepository from './campaign.repository';
 import { CAMPAIGN_LIMITS, EXCLUSION_ORDER, RUNNER_LOCK_TTL_MS, runnerLockKey } from './campaign.constants';
 
@@ -95,6 +97,13 @@ const inOrder = (counts: Exclusions): Exclusions =>
 
 /** Rule 16: at most `rate` pending recipients of the organisation become messages (or are excluded); one enqueue batch. */
 const release = async (org: Organization, now: Date, rate: number, result: CampaignTickResult) => {
+  // 028 (P37): at the plan's monthly message allowance a campaign is held, not cancelled, and resumes when quota returns.
+  const quota = await limitService.messageDecision(org.id, { source: 'campaign', channelSource: 'own' }, now);
+  if (quota.decision === 'refuse') {
+    await campaignRepository.holdSending(org.id, now);
+    return;
+  }
+  await campaignRepository.clearHolds(org.id);
   const pending = await campaignRepository.findPending(org.id, rate);
   const queued: string[] = [];
   const touched = new Set<string>();
@@ -110,6 +119,10 @@ const release = async (org: Organization, now: Date, rate: number, result: Campa
       },
       now
     );
+    if (outcome.status === 'held') {
+      await campaignRepository.holdSending(org.id, now);
+      break;
+    }
     if (outcome.status === 'queued') {
       if (await campaignRepository.release(recipient.id, outcome.message_id, now)) result.released += 1;
       queued.push(outcome.message_id);
@@ -120,6 +133,7 @@ const release = async (org: Organization, now: Date, rate: number, result: Campa
   }
   for (const campaign_id of touched) await campaignRepository.storeExcludedCounts(campaign_id, inOrder(await campaignRepository.countExclusions(campaign_id)));
   await enqueueQuietly(queued, org.id);
+  if (queued.length > 0) await limitService.noteMessage(org.id, now);
 };
 
 /** Rule 16: sending campaigns with nothing pending are complete; their creator is told once with the totals. */
@@ -160,7 +174,7 @@ export const runCampaignTick = async (now: Date = new Date(), options: { rate?: 
     }
     result.organizations += 1;
     try {
-      await runOrganization(org, now, rate, result);
+      await asOrganization(org.id, () => runOrganization(org, now, rate, result));
     } catch (err) {
       logger.error('Campaign tick failed for an organisation', { organization_id: org.id, error: (err as Error).message });
     } finally {

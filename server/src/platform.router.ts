@@ -3,11 +3,20 @@ import { requireAllowedAddress } from './middleware/allowed-address.middleware';
 import platformAuthRoutes from './modules/platform-auth/platform-auth.routes';
 import platformAdminRoutes from './modules/platform-admin/platform-admin.routes';
 import platformAuditRoutes from './modules/platform-audit/platform-audit.routes';
+import planRoutes from './modules/plan/plan.routes';
+import limitRoutes from './modules/limit/limit.routes';
+import featureFlagRoutes from './modules/feature-flag/feature-flag.routes';
+import specialtyRoutes from './modules/specialty/specialty.routes';
+import leadRoutes from './modules/lead/lead.routes';
+import announcementRoutes from './modules/announcement/announcement.routes';
 import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
 import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
+import supportSessionRoutes from './modules/support-session/support-session.routes';
+import platformSettingsRoutes from './modules/platform-settings/platform-settings.routes';
 import platformHealthRoutes from './modules/platform-health/platform-health.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
+import { scopeToTenant } from './middleware/platform-tenant-scope.middleware';
 
 /**
  * 027 (MVP v1.22 §25, constitution 1.3.0/1.3.1): the platform realm's router, mounted at `/api/v1/platform` before the
@@ -19,12 +28,21 @@ const platform = Router();
 
 platform.use(requireAllowedAddress);
 platform.use(platformAudit);
+platform.use('/tenants/:id', scopeToTenant);
 platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);
 platform.use('/audit-logs', platformAuditRoutes);
 platform.use('/', platformChannelRoutes);
 platform.use('/', platformSupportRoutes);
+platform.use('/', supportSessionRoutes);
 platform.use('/', platformHealthRoutes);
+platform.use('/', platformSettingsRoutes);
+platform.use('/', planRoutes);
+platform.use('/', limitRoutes);
+platform.use('/', featureFlagRoutes);
+platform.use('/', specialtyRoutes);
+platform.use('/', leadRoutes);
+platform.use('/', announcementRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

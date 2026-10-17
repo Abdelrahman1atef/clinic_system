@@ -2,9 +2,11 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
-import { setContextActor } from '../shared/request-context';
+import { setContextActor, setContextSupportSession } from '../shared/request-context';
 import { revokedBefore } from '../modules/auth/auth.repository';
 import { tenantRefusal } from './tenant-status.middleware';
+import { supportRefusal } from './support-session.middleware';
+import * as supportSessionService from '../modules/support-session/support-session.service';
 
 export interface AuthUser {
   id: string;
@@ -15,10 +17,22 @@ export interface AuthUser {
   roles: string[];
   /** 026 (R6): millisecond-precision issue time — compared against `auth:revoked-before:<user>` for immediate revocation. */
   iat_ms?: number;
+  /** 028 (P47): a support token's session id, the operator behind it and whether it is read-only. */
+  sid?: string;
+  imp?: string;
+  ro?: boolean;
+}
+
+/** 028: the live support session a request runs in (set by `authenticate` for a support token). */
+export interface SupportSessionContext {
+  id: string;
+  mode: 'read_only' | 'full';
+  adminId: string;
 }
 
 export interface AuthRequest extends Request {
   user?: AuthUser;
+  supportSession?: SupportSessionContext;
 }
 
 /**
@@ -45,7 +59,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   if ((user as AuthUser & { aud?: unknown }).aud === 'platform') return errorResponse(res, 401, 'errors.unauthorized');
 
   try {
-    const revokedAt = await revokedBefore(user.id);
+    // 028 (P48): a support token has no user session of its own to revoke - its session row is the authority (checked below).
+    const revokedAt = user.sid ? null : await revokedBefore(user.id);
     if (revokedAt !== null && (user.iat_ms === undefined || user.iat_ms < revokedAt)) {
       return errorResponse(res, 401, 'errors.session_revoked');
     }
@@ -56,12 +71,31 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   req.user = user;
   setContextActor(user.organization_id, user.id);
 
+  // 028 (P48): a support token is only as good as its session row - active, unexpired, operator and target still active.
+  if (user.sid) {
+    try {
+      const live = await supportSessionService.check(user.sid, { id: user.id, organization_id: user.organization_id, imp: user.imp });
+      req.supportSession = { id: live.id, mode: live.mode, adminId: live.admin_id };
+      setContextSupportSession();
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 401) return errorResponse(res, 401, 'errors.support_session_ended', { code: 'support_session_ended' });
+      return errorResponse(res, 503, 'errors.service_unavailable');
+    }
+  }
+
   // 027 (MVP v1.22 §25 P11): the organisation's lifecycle status, checked on every authenticated clinic request.
   try {
     const refusal = await tenantRefusal(req, user);
     if (refusal) return errorResponse(res, refusal.status, refusal.key, { code: refusal.code });
   } catch {
     return errorResponse(res, 503, 'errors.service_unavailable');
+  }
+
+  // 028 (P49): what a support session may not do, whatever the acted-as user's grants.
+  if (req.supportSession) {
+    const denied = supportRefusal(req, req.supportSession.mode === 'read_only');
+    if (denied) return errorResponse(res, denied.status, denied.key, { code: denied.key.replace('errors.', '') });
   }
   return next();
 };
