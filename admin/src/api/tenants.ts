@@ -1,4 +1,5 @@
 import api from './client';
+import type { Assignment } from './registry';
 import type { AuditPage } from './audit';
 import type { LimitKey, PlanLimits } from './plans';
 
@@ -30,6 +31,8 @@ export interface TenantDetail extends TenantRow {
   locale: string | null;
   plan: { id: string; code: string; name: string; name_ar: string; limits: PlanLimits } | null;
   plan_history: PlanChange[];
+  /** 028 US11: the clinic's specialties, primary first. */
+  specialties?: Assignment[];
   status_changed_at: string | null;
   /** 028: why the status is what it is (an operator, or the trial running out) and the trial's end. */
   status_cause?: 'operator' | 'trial_ended';

@@ -525,19 +525,19 @@ one; under *passkey required* a code sign-in is recovery.
 **Goal**: FR-045–FR-050, §26 G1–G4, G7. **Independent test**: add Dermatology as planned; *available* refused without
 modules; set clinic A's specialties.
 
-- [ ] T091 [P] [US11] Tests `server/tests/registry/registry.test.ts`: body regions and specialties CRUD (slug
+- [X] T091 [P] [US11] Tests `server/tests/registry/registry.test.ts`: body regions and specialties CRUD (slug
   `^[a-z0-9-]{2,60}$` unique, bilingual), status change needs a note and writes history, *available* / *partial*
   refused without existing module keys (422 `errors.specialty_modules_missing`), consistency check flags an unknown
   key; tenant specialties (≥ 1, exactly one primary, only available / partial / beta → else 422) bust entitlements;
   provisioning gives Dentistry to dental clinics; `GET /specialties/mine`; matrix rows.
-- [ ] T092 [US11] `server/src/modules/specialty/` (repository on the bypass client for platform routes, service,
+- [X] T092 [US11] `server/src/modules/specialty/` (repository on the bypass client for platform routes, service,
   validator, routes) — `/platform/body-regions*`, `/platform/specialties*`, `POST /platform/specialties/:id/status`;
   `server/src/modules/specialty/specialty.seed.ts` starter registry (insert-only by slug, research R10) called from
   `provisionAllOrganizations` / `scripts/seed.ts`; start-up consistency check.
-- [ ] T093 [US11] `PUT /platform/tenants/:id/specialties` (`tenants:specialties`) and `provisionTenant` specialties
+- [X] T093 [US11] `PUT /platform/tenants/:id/specialties` (`tenants:specialties`) and `provisionTenant` specialties
   input (Dentistry default for `dental_clinic`); clinic `GET /specialties/mine`; entitlement bust; CONTRACT / ROUTES /
   route-fixture rows; isolation test.
-- [ ] T094 [P] [US11] Console `admin/src/pages/Specialties.tsx` (tree by body region, status chips, inconsistent flag,
+- [X] T094 [P] [US11] Console `admin/src/pages/Specialties.tsx` (tree by body region, status chips, inconsistent flag,
   editor drawer with coverage lines EN/AR and ratings, status dialog with note), body-region editor, Profile tab
   *Specialties* editor; `admin/src/api/registry.ts`; navigation *Growth*; locales; tests.
 

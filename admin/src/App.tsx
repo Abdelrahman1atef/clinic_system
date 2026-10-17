@@ -18,6 +18,7 @@ import StaffSearch from './pages/StaffSearch';
 import Health from './pages/Health';
 import Plans from './pages/Plans';
 import FeatureFlags from './pages/FeatureFlags';
+import Specialties from './pages/Specialties';
 import Settings from './pages/Settings';
 import SupportSessions from './pages/SupportSessions';
 
@@ -78,6 +79,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="plans:read">
               <FeatureFlags />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/specialties"
+          element={
+            <RequireAuth permission="registry:read">
+              <Specialties />
             </RequireAuth>
           }
         />

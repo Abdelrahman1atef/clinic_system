@@ -18,6 +18,7 @@ import TenantChannels from '../components/TenantChannels';
 import FeaturesTab from '../components/tenant/FeaturesTab';
 import SupportTab from '../components/tenant/SupportTab';
 import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
+import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
 import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
 
 type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
@@ -226,6 +227,7 @@ export default function Tenant() {
             }
           />
         </DetailCard>
+        <SpecialtiesCard tenantId={id} specialties={tenant.specialties ?? []} onChanged={(next) => setTenant((current) => (current ? { ...current, specialties: next } : current))} />
         <TableCard title={t('tenant.status_history')} className="mt-ds-5">
           <Table>
             <TableHead>

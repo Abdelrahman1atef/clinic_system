@@ -117,9 +117,11 @@
     "groups": {
       "operate": "Operate",
       "commerce": "Commerce",
-      "platform": "Platform"
+      "platform": "Platform",
+      "growth": "Growth"
     },
-    "settings": "Settings"
+    "settings": "Settings",
+    "specialties": "Specialties"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -839,5 +841,94 @@
     "passkey_required": "Passkey required",
     "passkey_required_hint": "When on, administrators with two or more passkeys must sign in with a passkey; a code is then accepted only as recovery and asks them to register a new passkey.",
     "saved": "Settings saved"
+  },
+  "registry": {
+    "title": "Specialties",
+    "subtitle": "The registry of body regions and specialties - what exists, what is planned and what each one switches on.",
+    "new": "New specialty",
+    "edit": "Edit",
+    "saved": "Specialty saved",
+    "table_title": "Specialty registry",
+    "specialty": "Specialty",
+    "slug": "Address name",
+    "empty": "No specialties yet.",
+    "no_region": "No body region",
+    "not_rated": "not rated",
+    "inconsistent": "Inconsistent",
+    "no_modules": "No modules",
+    "statuses": {
+      "requested": "Requested",
+      "planned": "Planned",
+      "in_development": "In development",
+      "beta": "Beta",
+      "partial": "Partial",
+      "available": "Available",
+      "declined": "Declined"
+    },
+    "status": {
+      "label": "Status",
+      "change": "Change status",
+      "title": "Change status of {{name}}",
+      "explain": "A status change is recorded with your note. Available and partial need existing module keys.",
+      "new_status": "New status",
+      "note": "Note",
+      "note_hint": "Why it changes (up to {{max}} characters).",
+      "note_required": "Write a note of at least three characters.",
+      "done": "Status changed"
+    },
+    "regions": {
+      "title": "Body regions",
+      "region": "Body region",
+      "new": "New body region",
+      "new_title": "New body region",
+      "edit_title": "Edit body region",
+      "empty": "No body regions yet.",
+      "saved": "Body region saved",
+      "no_parent": "None (top level)",
+      "anchor_key": "Body-map anchor",
+      "anchor_hint": "The key the public body map uses (optional)."
+    },
+    "editor": {
+      "new_title": "New specialty",
+      "edit_title": "Edit {{name}}",
+      "slug_hint": "Lower-case letters, digits and dashes, 2-60 characters. It cannot be changed later.",
+      "slug_locked": "The address name cannot be changed.",
+      "parent": "Parent specialty",
+      "no_parent": "None (top level)",
+      "name_en": "Name (English)",
+      "name_ar": "Name (Arabic)",
+      "summary_en": "Summary (English)",
+      "summary_ar": "Summary (Arabic)",
+      "regions": "Body regions",
+      "modules": "Modules it switches on",
+      "modules_hint": "A clinic with this specialty gets these modules when its plan includes them.",
+      "coverage": "Coverage lines",
+      "coverage_hint": "What prospects are told is included and what is not.",
+      "coverage_en": "Line (English)",
+      "coverage_ar": "Line (Arabic)",
+      "included": "Included",
+      "remove_line": "Remove line",
+      "add_line": "Add a line",
+      "ratings": "Ratings",
+      "fit_rating": "Fit",
+      "market_rating": "Market",
+      "risk_rating": "Risk",
+      "not_rated": "Not rated",
+      "sort_order": "Order",
+      "featured": "Featured",
+      "notes": "Internal notes",
+      "notes_hint": "Only operators see these."
+    },
+    "tenant": {
+      "title": "Specialties",
+      "edit": "Edit specialties",
+      "edit_title": "Clinic specialties",
+      "explain": "Only available, partial and beta specialties can be given to a clinic.",
+      "none": "No specialties",
+      "primary": "primary",
+      "primary_label": "Primary specialty",
+      "at_least_one": "Choose at least one specialty.",
+      "saved": "Specialties saved"
+    }
   }
 }
