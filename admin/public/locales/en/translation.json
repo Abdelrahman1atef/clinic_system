@@ -50,6 +50,55 @@
     "platform_finance": "Finance",
     "platform_viewer": "Viewer"
   },
+  "support": {
+    "title": "Support sessions",
+    "subtitle": "Time-boxed sessions inside a clinic, as one of its staff. Every request is recorded in both audit logs.",
+    "sessions": "Sessions",
+    "setting": "The clinic's support access",
+    "settings": {
+      "allowed_with_notice": "Allowed, with notice (read-only sessions start at once)",
+      "approval_required": "An Owner must approve every session",
+      "off": "Off - no session can start"
+    },
+    "start": "Start session",
+    "start_title": "Start a support session",
+    "start_explain": "You act as one staff member of this clinic for a limited time. Read-only sessions cannot change anything. You will be asked for your authenticator code.",
+    "mode": "Mode",
+    "modes": {
+      "read_only": "Read-only",
+      "full": "Full access (needs an Owner's approval)"
+    },
+    "full_note": "A full session starts only after an Owner of the clinic approves it, and never acts as an Owner.",
+    "acting_as": "Act as",
+    "pick_user": "Choose a staff member",
+    "ticket": "Ticket reference",
+    "minutes": "Minutes (1-60)",
+    "reason_hint": "At least 10 characters. Recorded in both audit logs.",
+    "user_required": "Choose the staff member to act as.",
+    "ticket_required": "Enter the ticket reference.",
+    "reason_short": "Give a reason of at least 10 characters.",
+    "minutes_invalid": "Minutes must be a whole number from 1 to 60.",
+    "started": "The session started. Use Open to enter the clinic.",
+    "requested": "The request was sent to the clinic's Owners. Open it once they approve.",
+    "clinic": "Clinic",
+    "operator": "Support person",
+    "status": "Status",
+    "until": "Ends",
+    "actions": "Actions",
+    "none": "No support sessions yet.",
+    "all": "All statuses",
+    "statuses": {
+      "pending": "Waiting for approval",
+      "active": "Active",
+      "declined": "Declined",
+      "expired": "Expired",
+      "ended": "Ended"
+    },
+    "waiting_owner": "Waiting for an Owner",
+    "open": "Open",
+    "end": "End",
+    "ended": "The session ended."
+  },
   "nav": {
     "menu": "Main menu",
     "admins": "Administrators",
@@ -62,6 +111,7 @@
     "health": "Health",
     "plans": "Plans",
     "feature_flags": "Feature switches",
+    "support_sessions": "Support sessions",
     "groups": {
       "operate": "Operate",
       "commerce": "Commerce",
@@ -275,7 +325,8 @@
       "audit": "Audit",
       "features": "Features",
       "channels": "Channels",
-      "plan": "Plan & limits"
+      "plan": "Plan & limits",
+      "support": "Support access"
     },
     "profile": "Profile",
     "name_en": "Name (English)",

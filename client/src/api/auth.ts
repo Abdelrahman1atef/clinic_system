@@ -1,4 +1,4 @@
-import api, { applySession, clearSession } from './client';
+import api, { applySession, clearSession, enterSupportMode } from './client';
 import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
@@ -54,6 +54,8 @@ export interface AuthUser {
   features?: string[];
   /** 028 (§6 rule 22): whether this user has a second factor and whether one is required of them. */
   mfa?: { enrolled: boolean; required: boolean };
+  /** 028 (P47, P51): present only in a support session - who is acting as this user, how, and until when. */
+  support_session?: { id: string; mode: 'read_only' | 'full'; operator_name: string; ends_at: string };
 }
 
 /** 026 (D19, FR-056): phone / WhatsApp / e-mail — any may be absent; `null` when nothing is configured. */
@@ -110,6 +112,25 @@ export const refresh = async (): Promise<LoginResult> =>
 export const logout = async (all = false): Promise<void> => {
   try {
     await api.post('/auth/logout', { all }, { headers: { 'X-Requested-With': 'clinic-web' } });
+  } finally {
+    clearSession();
+  }
+};
+
+/**
+ * 028 (P47): trades the console's one-time hand-off code for a support session - the acted-as user's payload and a token
+ * that ends with the session. The token goes to this tab's memory only (`enterSupportMode`): no cookie, no refresh.
+ */
+export const exchangeSupportCode = async (code: string): Promise<LoginResult> => {
+  const payload = (await api.post<SessionPayload>('/auth/support-session', { code })).data;
+  enterSupportMode(payload.token, payload.expires_in);
+  return { user: payload.user, support: payload.support };
+};
+
+/** The support token ends its own session (the banner's *End session*). */
+export const endSupportSession = async (): Promise<void> => {
+  try {
+    await api.post('/auth/support-session/end');
   } finally {
     clearSession();
   }

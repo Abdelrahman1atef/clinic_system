@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'overview', icon: LayoutDashboard, permission: 'overview:read', end: true, group: 'operate' },
   { to: '/tenants', label: 'tenants', icon: Building2, permission: 'tenants:read', group: 'operate' },
   { to: '/staff', label: 'staff', icon: LifeBuoy, permission: 'support:act', group: 'operate' },
+  { to: '/support-sessions', label: 'support_sessions', icon: LifeBuoy, permission: 'support:read_only', group: 'operate' },
   { to: '/health', label: 'health', icon: Activity, permission: 'health:read', group: 'operate' },
   { to: '/plans', label: 'plans', icon: Layers, permission: 'plans:read', group: 'commerce' },
   { to: '/feature-flags', label: 'feature_flags', icon: ToggleRight, permission: 'plans:read', group: 'commerce' },

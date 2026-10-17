@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthUser, LoginResult, SupportContact } from '../api/auth';
 import * as authApi from '../api/auth';
-import { SESSION_EXPIRED_EVENT, eraseLegacySessionKeys } from '../api/client';
+import { SESSION_EXPIRED_EVENT, SUPPORT_SESSION_ENDED_EVENT, eraseLegacySessionKeys, inSupportMode } from '../api/client';
 import { setSupportContact } from '../api/connection';
 import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
@@ -24,7 +24,12 @@ interface AuthContextType {
   sessionExpired: boolean;
   /** 021 US18: merges a change of the signed-in user (e.g. their new photo) into the session. */
   updateUser: (patch: Partial<AuthUser>) => void;
+  /** 028 (P48): the support session this tab ran has ended (by anyone) - the "session ended" screen shows instead of the sign-in page. */
+  supportEnded: boolean;
 }
+
+/** 028 (P47): the support-session page opens in its own tab with a one-time code - it never tries the cookie. */
+const isSupportEntry = (): boolean => typeof window !== 'undefined' && window.location.pathname.startsWith('/support-session');
 
 /** Exported (only) so components that must degrade gracefully outside an `AuthProvider` (e.g. in a unit test
  * that renders a component in isolation) can read it with `useContext` directly instead of `useAuth()`,
@@ -44,11 +49,13 @@ export interface AuthProviderProps {
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap }) => {
-  const bootstrapped = bootstrap !== undefined;
+  const supportEntry = bootstrap === undefined && isSupportEntry();
+  const bootstrapped = bootstrap !== undefined || supportEntry;
   const [user, setUser] = useState<AuthUser | null>(() => (bootstrapped && bootstrap ? bootstrap.user : null));
   const [support, setSupport] = useState<SupportContact | null>(() => (bootstrapped && bootstrap ? bootstrap.support : null));
   const [status, setStatus] = useState<AuthStatus>(() => (!bootstrapped ? 'restoring' : bootstrap ? 'signed-in' : 'signed-out'));
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [supportEnded, setSupportEnded] = useState(false);
   const userRef = useRef(user);
   useEffect(() => {
     userRef.current = user;
@@ -101,6 +108,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     setSupport(result.support);
     setStatus('signed-in');
     setSessionExpired(false);
+    setSupportEnded(false);
     forgetLastEmail();
     hydratePreferences(result.user.preferences ?? {});
     migrateLegacyPreferences();
@@ -111,8 +119,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   }, []);
 
   const logout = useCallback(async (everywhere = false) => {
+    const support = inSupportMode();
     try {
-      await authApi.logout(everywhere);
+      // 028: a support tab ends its session; it holds no cookie of its own to revoke.
+      if (support) await authApi.endSupportSession();
+      else await authApi.logout(everywhere);
     } catch {
       /* the session ends locally regardless (spec: logout is idempotent) */
     }
@@ -123,6 +134,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     setUser(null);
     setSupport(null);
     setStatus('signed-out');
+    if (support) setSupportEnded(true);
   }, []);
 
   // A refresh failed somewhere (the interceptor, the proactive timer, or another tab's broadcast) — mirror it.
@@ -140,9 +152,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
+  // 028 (P48): the API said the support session ended (operator, Owner, expiry, setting, ...) - show the ended screen.
+  useEffect(() => {
+    const onEnded = () => {
+      resetPreferences();
+      clearImageCache();
+      setUser(null);
+      setSupport(null);
+      setStatus('signed-out');
+      setSupportEnded(true);
+    };
+    window.addEventListener(SUPPORT_SESSION_ENDED_EVENT, onEnded);
+    return () => window.removeEventListener(SUPPORT_SESSION_ENDED_EVENT, onEnded);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser }),
-    [user, support, status, login, logout, sessionExpired, updateUser]
+    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser, supportEnded }),
+    [user, support, status, login, logout, sessionExpired, updateUser, supportEnded]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

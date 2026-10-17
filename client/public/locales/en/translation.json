@@ -551,6 +551,7 @@
     "messages": "Messages",
     "communication": "Communication",
     "plan_usage": "Plan and usage",
+    "support_access": "Support access",
     "marketing": "Marketing",
     "segments": "Segments",
     "campaigns": "Campaigns",
@@ -759,6 +760,8 @@
       "print": "Printed"
     },
     "entities": {
+      "support_session": "Support session",
+      "support_access": "Support access",
       "organization": "Organization",
       "branch": "Branch",
       "user": "User",
@@ -783,6 +786,7 @@
     "history_of": "History of {{entity}} {{id}}",
     "show_all": "Show all entries",
     "by_support": "by {{name}} (support)",
+    "support_session_filter": "Showing the entries of one support session.",
     "support_role": "Platform support",
     "unknown_actor": "Unknown"
   },
@@ -3937,6 +3941,61 @@
     "open_named": "Open the draft of visit {{visit}}",
     "subtitle_one": "{{count}} visit",
     "subtitle_other": "{{count}} visits"
+  },
+  "support_session": {
+    "opening": "Opening the support session",
+    "failed_title": "The support session could not open",
+    "no_code": "This link has no access code. Open the session again from the console.",
+    "invalid_code": "The access code is not valid any more. Open the session again from the console.",
+    "too_many": "Too many attempts. Wait a few minutes and open the session again from the console.",
+    "ended_title": "The support session has ended",
+    "ended_body": "Access was closed. Nothing more can be seen or changed from this tab. You can close it.",
+    "banner": "Support session: {{operator}} is acting as {{user}} ({{mode}}).",
+    "time_left": "{{time}} left",
+    "end": "End session",
+    "mode": {
+      "read_only": "read-only",
+      "full": "full access"
+    }
+  },
+  "support_access": {
+    "title": "Support access",
+    "subtitle": "Decide when the platform's support team may help inside your clinic, and see every session.",
+    "setting": "Support access",
+    "settings": {
+      "allowed_with_notice": "Allowed, with notice",
+      "approval_required": "Ask me first",
+      "off": "Off"
+    },
+    "settings_help": {
+      "allowed_with_notice": "Read-only sessions start at once and the Owners are told. Sessions that can change data always wait for your approval.",
+      "approval_required": "Every session waits until an Owner approves it.",
+      "off": "No session can start, and any session in progress ends now."
+    },
+    "saved": "The setting was saved.",
+    "sessions": "Support sessions",
+    "operator": "Support person",
+    "acting_as": "Acting as",
+    "mode": "Mode",
+    "ticket": "Ticket and reason",
+    "status": "Status",
+    "requested": "Requested",
+    "none": "No support sessions yet.",
+    "statuses": {
+      "pending": "Waiting for approval",
+      "active": "Active",
+      "declined": "Declined",
+      "expired": "Expired",
+      "ended": "Ended"
+    },
+    "until": "until {{time}}",
+    "approve": "Approve",
+    "decline": "Decline",
+    "end": "End session",
+    "approved": "The session was approved and has started.",
+    "declined": "The request was declined.",
+    "ended": "The session was ended.",
+    "view_activity": "View activity"
   },
   "planUsage": {
     "title": "Plan and usage",

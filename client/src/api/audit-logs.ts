@@ -24,6 +24,8 @@ export interface AuditEntry {
   user: { id: string; first_name: string; last_name: string; email: string } | null;
   /** 027 (MVP v1.22 §17 rule 8): the platform administrator acting as support, when there is one. */
   impersonator?: { id: string; name: string } | null;
+  /** 028 (P50): the support session this entry was made in, when there is one. */
+  support_session_id?: string | null;
 }
 
 export interface AuditPage {
@@ -38,6 +40,8 @@ export interface AuditQuery {
   entity_type?: string;
   action?: AuditAction | '';
   user_id?: string;
+  /** 028 (P50): only the entries made during one support session. */
+  support_session?: string;
   from?: string;
   to?: string;
   skip?: number;

@@ -18,6 +18,7 @@ import StaffSearch from './pages/StaffSearch';
 import Health from './pages/Health';
 import Plans from './pages/Plans';
 import FeatureFlags from './pages/FeatureFlags';
+import SupportSessions from './pages/SupportSessions';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -84,6 +85,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="support:act">
               <StaffSearch />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/support-sessions"
+          element={
+            <RequireAuth permission="support:read_only">
+              <SupportSessions />
             </RequireAuth>
           }
         />

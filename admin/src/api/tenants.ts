@@ -35,6 +35,8 @@ export interface TenantDetail extends TenantRow {
   status_cause?: 'operator' | 'trial_ended';
   trial_ends_at?: string | null;
   trial_days_left?: number | null;
+  /** 028 (P46): what the clinic lets support do - shown on the Support access tab. */
+  support_access?: 'allowed_with_notice' | 'approval_required' | 'off';
   owners: Array<{ name: string; email: string }>;
 }
 

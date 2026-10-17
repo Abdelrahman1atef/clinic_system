@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import FactorSetup from './pages/FactorSetup';
+import SupportSession from './pages/SupportSession';
 import Dashboard from './pages/Dashboard';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
@@ -38,6 +39,8 @@ const AdminBillingSettings = lazy(() => import('./pages/AdminBillingSettings'));
 // 023 US4: message templates and automatic messages (Message Templates Write — Owner, Admin).
 const AdminCommunication = lazy(() => import('./pages/AdminCommunication'));
 const PlanUsage = lazy(() => import('./pages/PlanUsage'));
+// 028 US8 (§25 P46, P51): the Owner's page for support access - the setting and the support sessions of the clinic's people.
+const SupportAccess = lazy(() => import('./pages/SupportAccess'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -87,7 +90,7 @@ const LazyPage = ({ children }: { children: ReactNode }) => (
 );
 
 export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
-  const { status } = useAuth();
+  const { status, supportEnded } = useAuth();
   const location = useLocation();
   // 026 (R5): the bootstrap refresh is still in flight — never flash the sign-in page while it resolves.
   if (status === 'restoring') {
@@ -97,6 +100,8 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
       </div>
     );
   }
+  // 028 (P48): a support session that ended lands on its own "session ended" screen, not the sign-in page.
+  if (supportEnded) return <Navigate to="/support-session" replace />;
   // 014 R6 (S005-2): signing in again returns to this page.
   if (status !== 'signed-in') return <Navigate to="/login" replace state={{ from: location }} />;
   return <>{children}</>;
@@ -109,6 +114,8 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/factor-setup" element={<FactorSetup />} />
+      {/* 028 US8: outside the app shell - it trades the one-time code first and is the "session ended" screen after. */}
+      <Route path="/support-session" element={<SupportSession />} />
 
       <Route
         path="/"
@@ -152,6 +159,7 @@ export function AppRoutes() {
         <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
         <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="admin/plan" element={<RequirePermission permission="plan:read"><LazyPage><PlanUsage /></LazyPage></RequirePermission>} />
+        <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read"><LazyPage><Payments /></LazyPage></RequirePermission>} />

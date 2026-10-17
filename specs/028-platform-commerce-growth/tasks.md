@@ -421,9 +421,9 @@ code.
 
 ### Tests (write first)
 
-- [ ] T072 [P] [US8] `server/tests/support-sessions/state.test.ts`: `shared/support-session-status.ts` transition
+- [X] T072 [P] [US8] `server/tests/support-sessions/state.test.ts`: `shared/support-session-status.ts` transition
   table (pending → active | declined | expired; active → ended; everything else refused).
-- [ ] T073 [P] [US8] `server/tests/support-sessions/read-only.test.ts`: start (role, step-up, ticket + reason, minutes
+- [X] T073 [P] [US8] `server/tests/support-sessions/read-only.test.ts`: start (role, step-up, ticket + reason, minutes
   1–60, target active and same organisation); setting *off* → 403 `errors.support_access_off`; *approval_required* →
   pending; hand-off code single use / 60 s / only from an allowed address (404 otherwise); support token: GET works,
   every write 403 `errors.support_session_read_only`; deny-list routes 403 `errors.support_session_forbidden`; end by
@@ -434,40 +434,40 @@ code.
 
 ### Server
 
-- [ ] T074 [US8] `server/src/shared/support-session-status.ts` and `server/src/modules/support-session/`
+- [X] T074 [US8] `server/src/shared/support-session-status.ts` and `server/src/modules/support-session/`
   (repository with bypass for platform reads, service: start, open → hand-off code in Redis
   `support:handoff:<sha256>` TTL 60 s, end, cache `support-session:<sid>` 5 s, `endAllFor(org | admin | user, reason)`);
   platform routes `GET /platform/support-sessions`, `POST /platform/tenants/:id/support-sessions`,
   `POST /platform/support-sessions/:id/open|end`; route-fixture rows.
-- [ ] T075 [US8] Clinic `POST /auth/support-session` (per-address limit `rateLimit({ bucket: 'support-exchange', limit:
+- [X] T075 [US8] Clinic `POST /auth/support-session` (per-address limit `rateLimit({ bucket: 'support-exchange', limit:
   10, window: 15 min })` (constitution 1.4.1), address in `PLATFORM_ALLOWED_IPS` via `shared/ip-allowlist.ts`,
   `GETDEL` code, JWT `aud: clinic` with `sid`, `imp`, `ro`, `exp` = session end, login payload of the target with
   `support_session`) and `POST /auth/support-session/end`; added to the public-route list with a reason.
-- [ ] T076 [US8] `server/src/middleware/auth.middleware.ts`: tokens with `sid` → session check (Redis then row), admin
+- [X] T076 [US8] `server/src/middleware/auth.middleware.ts`: tokens with `sid` → session check (Redis then row), admin
   and target status checks, `req.supportSession`; `server/src/config/support-session.ts` deny list +
   `server/src/middleware/support-session.middleware.ts` (read-only writes, deny list) mounted right after
   `authenticate`; limit service skips counting when `req.supportSession`.
-- [ ] T077 [US8] Audit: `server/src/middleware/audit.middleware.ts` records every request of a support session (reads
+- [X] T077 [US8] Audit: `server/src/middleware/audit.middleware.ts` records every request of a support session (reads
   included) with `impersonator_id`, `user_id` = target, `support_session_id`; `platform-audit.service.recordQuietly`
   `support_session.request` (method, route pattern, status); `GET /audit-logs?support_session=` filter and
   `impersonator` / `support_session_id` in answers.
-- [ ] T078 [US8] Ending triggers: `platform-auth.service.logout` → `endAllFor(admin, operator_signed_out)`;
+- [X] T078 [US8] Ending triggers: `platform-auth.service.logout` → `endAllFor(admin, operator_signed_out)`;
   `platform-admin.service` deactivate / role change → `operator_changed`; `user.service` deactivate →
   `target_deactivated`; `PUT /support-access` *off* → `setting_off`.
-- [ ] T079 [US8] Clinic `server/src/modules/support-access/`: `GET /support-access` (`support_access:read`),
+- [X] T079 [US8] Clinic `server/src/modules/support-access/`: `GET /support-access` (`support_access:read`),
   `PUT /support-access` (`support_access:manage`, recorded in both logs), `POST /support-access/sessions/:id/end`;
   Owner notifications (023 notifications + e-mail) on start / request; CONTRACT / ROUTES rows; isolation tests.
 
 ### Client and console
 
-- [ ] T080 [US8] `client/src/pages/SupportSession.tsx` (route `/support-session`, reads `#code`, exchanges, stores the
+- [X] T080 [US8] `client/src/pages/SupportSession.tsx` (route `/support-session`, reads `#code`, exchanges, stores the
   token in memory, `api/client.ts` `supportMode` disables refresh), `client/src/layout/SupportSessionBanner.tsx`
   (mode, operator, countdown, *End session*) in `AppShell`, "session ended" screen on 401
   `errors.support_session_ended`; locales; tests.
-- [ ] T081 [US8] `client/src/pages/SupportAccess.tsx` (Settings, Owner): setting (3 options), active sessions with
+- [X] T081 [US8] `client/src/pages/SupportAccess.tsx` (Settings, Owner): setting (3 options), active sessions with
   *End*, history with *View activity* → `/admin/audit-log?support_session=<id>`; `client/src/api/support-access.ts`;
   nav entry; locales; tests.
-- [ ] T082 [US8] Console: clinic *Support access* tab (`admin/src/components/tenant/SupportTab.tsx`: setting shown,
+- [X] T082 [US8] Console: clinic *Support access* tab (`admin/src/components/tenant/SupportTab.tsx`: setting shown,
   sessions, *Start session* dialog — staff select, mode read-only, ticket, reason, minutes, step-up — then *Open*),
   `admin/src/pages/SupportSessions.tsx` (all sessions, *Open*, *End*), `admin/src/api/support.ts`; locales; tests.
 
