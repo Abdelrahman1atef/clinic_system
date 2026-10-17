@@ -26,6 +26,11 @@ describe('platform bootstrap', () => {
     expect(await bcrypt.compare(GOOD, stored.password_hash!)).toBe(true);
   });
 
+  it('creates the owner active when the development quick sign-in asks for it', async () => {
+    const admin = await runPlatformBootstrap(ARGS, GOOD, { devActive: true });
+    expect(admin).toMatchObject({ role: 'platform_owner', status: 'active' });
+  });
+
   it('writes a platform audit entry naming the operating-system user and host', async () => {
     const admin = await runPlatformBootstrap(ARGS, GOOD);
     const entry = await prisma.platformAuditLog.findFirstOrThrow({ where: { action: 'auth.bootstrap' } });

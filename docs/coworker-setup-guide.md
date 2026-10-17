@@ -122,8 +122,7 @@ npx tsx src/cli/platform-bootstrap.ts --email you@platform.test --name "Your Nam
 Remove-Item $env:PLATFORM_OWNER_PASSWORD_FILE
 ```
 
-The new owner must set up an authenticator on first normal sign-in. For development there is a shortcut: the console sign-in page shows a **Dev sign-in** button (needs `DEV_QUICK_LOGIN=true`, `NODE_ENV=development`, and an **active** platform owner).
-If the button is missing and your owner is still waiting for the authenticator, either finish the authenticator setup once, or ask a teammate how to activate a dev owner.
+In development (`DEV_QUICK_LOGIN=true`, `NODE_ENV=development`) the command creates the owner already **active**, so the console sign-in page shows the **Dev sign-in** button at once. Outside development the owner must set up an authenticator on first normal sign-in.
 
 Then start the console:
 

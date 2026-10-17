@@ -20,6 +20,7 @@ import { env } from '../config/env';
 import prisma from '../config/db';
 import redis from '../config/redis';
 import { isWeakPassword } from '../shared/weak-passwords';
+import { isQuickLoginEnabled } from '../modules/dev/dev.constants';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
 import * as platformAuditService from '../modules/platform-audit/platform-audit.service';
 
@@ -49,7 +50,7 @@ export const assertStrongPlatformPassword = (password: string, email: string): v
 };
 
 /** The core of the command — no process I/O, so it is directly testable. */
-export const runPlatformBootstrap = async (args: PlatformBootstrapArgs, password: string) => {
+export const runPlatformBootstrap = async (args: PlatformBootstrapArgs, password: string, options: { devActive?: boolean } = {}) => {
   assertStrongPlatformPassword(password, args.email);
   if (await adminRepository.anyWithRole('platform_owner')) {
     throw new PlatformBootstrapRefusal('a platform owner already exists — invite further operators from the console');
@@ -61,7 +62,8 @@ export const runPlatformBootstrap = async (args: PlatformBootstrapArgs, password
     email: args.email.trim().toLowerCase(),
     password_hash: await bcrypt.hash(password, HASH_ROUNDS),
     role: 'platform_owner',
-    status: 'pending_factor',
+    // Development with DEV_QUICK_LOGIN: `active` at once, so the console's Dev sign-in button finds the owner.
+    status: options.devActive ? 'active' : 'pending_factor',
   });
   await platformAuditService.record({
     platform_admin_id: admin.id,
@@ -117,8 +119,9 @@ const main = async () => {
   try {
     const args = parsePlatformBootstrapArgs(process.argv.slice(2));
     const password = await resolvePassword();
-    const admin = await runPlatformBootstrap(args, password);
-    console.log(`platform bootstrap complete: owner=${admin.email} (sign in at the console to set up the authenticator)`);
+    const devActive = isQuickLoginEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_QUICK_LOGIN: env.DEV_QUICK_LOGIN });
+    const admin = await runPlatformBootstrap(args, password, { devActive });
+    console.log(`platform bootstrap complete: owner=${admin.email} ${devActive ? '(development: active, use the console Dev sign-in button)' : '(sign in at the console to set up the authenticator)'}`);
   } catch (err) {
     console.error(`platform bootstrap refused: ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
