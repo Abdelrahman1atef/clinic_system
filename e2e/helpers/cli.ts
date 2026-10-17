@@ -10,6 +10,19 @@ export function runApiCli(script: string, args: string[]): string {
   });
 }
 
+/** 028: runs one SQL statement against the e2e database (the console has no UI for every state a spec needs) and returns its output. */
+export function psql(sql: string): string {
+  return execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'postgres', 'psql', '-U', 'clinic', '-d', 'clinic_e2e', '-tAc', sql], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+/** 028: clears the entitlement and limit caches after a SQL change to plans (a plan change through the console does this itself). */
+export function flushCaches(): void {
+  execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'redis', 'redis-cli', 'FLUSHALL'], { cwd: repoRoot, encoding: 'utf8' });
+}
+
 /** Runs one communication tick as if it were `at` (ISO datetime) — confirmations, reminders, follow-ups, overdue. */
 export function communicationTick(at: Date): string {
   return runApiCli('communication-tick', ['--at', at.toISOString()]);

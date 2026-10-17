@@ -4,6 +4,19 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { type Lang, t } from './i18n';
+import { totpCode } from './console';
+
+/** 028: authenticator secrets by e-mail — an Owner/Admin sets the second factor up at the first sign-in, then types a code each time. */
+const factorSecrets = new Map<string, string>();
+const lastStep = new Map<string, number>();
+
+/** A code is accepted once per 30 s step (replay guard) — wait for the next step when this e-mail already used the current one. */
+async function freshCode(page: Page, email: string, secret: string): Promise<string> {
+  const step = () => Math.floor(Date.now() / 30_000);
+  if (lastStep.get(email) === step()) await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 500);
+  lastStep.set(email, step());
+  return totpCode(secret);
+}
 
 export async function switchLanguage(page: Page, lang: Lang) {
   // `<html lang>` can still read the previous page's value for a moment right after navigation (i18next's
@@ -25,10 +38,24 @@ export async function signIn(page: Page, email: string, password: string, lang: 
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button', { name: t(lang, 'login.sign_in') }).click();
+  // 028: Owners and Admins meet a second step — set-up the first time, a code afterwards.
+  const codeInput = page.locator('input[name="code"]');
+  await page.waitForFunction(() => !location.pathname.startsWith('/login') || document.querySelector('input[name="code"]') !== null);
+  if (new URL(page.url()).pathname.startsWith('/factor-setup')) {
+    const secret = (await page.locator('span[dir="ltr"]').first().innerText()).trim();
+    factorSecrets.set(email, secret);
+    await codeInput.fill(await freshCode(page, email, secret));
+    await page.getByRole('button', { name: t(lang, 'mfa.confirm') }).click();
+    await page.getByLabel(t(lang, 'mfa.recovery_saved')).check();
+    await page.getByRole('button', { name: t(lang, 'mfa.continue') }).click();
+  } else if (factorSecrets.has(email) && (await codeInput.count()) > 0) {
+    await codeInput.fill(await freshCode(page, email, factorSecrets.get(email)!));
+    await page.getByRole('button', { name: t(lang, 'mfa.verify') }).click();
+  }
   // After a `signOut` from somewhere other than /dashboard, the app returns to that same page on the next
   // sign-in (AuthContext's `returnPath`) rather than always landing on /dashboard — so this only waits for the
   // sign-in form itself to be gone, not for a specific destination.
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  await page.waitForURL((url) => !url.pathname.startsWith('/login') && !url.pathname.startsWith('/factor-setup'));
 }
 
 /** Signs the current session out via the user menu (UserMenu.tsx) — *Sign out*, back at the sign-in screen. The
