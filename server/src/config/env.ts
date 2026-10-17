@@ -1,7 +1,10 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import { expandEnvVars } from './expand-env';
 
 dotenv.config();
+// The three database URLs may reference DB_* values (`${DB_PASSWORD}`); Prisma gets them explicitly, so expand here.
+expandEnvVars(['DATABASE_URL', 'DATABASE_BYPASS_URL', 'DATABASE_MIGRATION_URL']);
 
 const required = (name: string): string => {
   const value = process.env[name];
