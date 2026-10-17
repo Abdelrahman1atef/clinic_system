@@ -7,6 +7,7 @@ import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
+import { inconsistentSlugs } from './modules/specialty/specialty.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
 import { closeBilling, startBillingJobs } from './modules/billing/billing.queue';
 import { closeMessages, startMessageWorker } from './modules/message/message.queue';
@@ -68,6 +69,10 @@ const startServer = async () => {
     // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
     await provisionAllOrganizations();
     logger.info('Permission catalogue and system roles provisioned');
+
+    // 028 (FR-050): flag, never change, a specialty whose module keys do not match the module registry.
+    const inconsistent = await inconsistentSlugs();
+    if (inconsistent.length > 0) logger.warn(`Specialties with inconsistent module keys: ${inconsistent.join(', ')}`);
 
     await redisClient.ping();
     logger.info('Redis ping successful');

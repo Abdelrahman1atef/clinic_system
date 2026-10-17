@@ -72,4 +72,7 @@ export const validateCreateTenant = [
   body('owner.email').isEmail().withMessage(msg('validation.invalid_email', 'owner.email')).isLength({ max: 255 }),
   body('trial').optional().isBoolean().withMessage(msg('validation.invalid_value', 'trial')).toBoolean(),
   body('plan_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'plan_id')),
+  body('specialties').optional().isArray({ min: 1, max: 20 }).withMessage(msg('validation.invalid_value', 'specialties')),
+  body('specialties.*.specialty_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'specialties')),
+  body('specialties.*.is_primary').optional().isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'specialties')),
 ];

@@ -7,6 +7,7 @@ import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import type { Entitlements } from '../entitlement/entitlement.service';
+import { seedRegistry } from '../specialty/specialty.seed';
 import { READ_ACTIONS, moduleOf } from '../../config/modules';
 
 export interface EffectivePermission {
@@ -117,6 +118,8 @@ export const provisionDefaultRoles = async (organization_id: string) => {
  */
 export const provisionAllOrganizations = async () => {
   await syncCatalogue();
+  // 028: the global specialty registry (insert-only by slug, so the operator's edits stay).
+  await seedRegistry();
   for (const id of await permissionRepository.findOrganizationIds()) {
     // 028: each organisation's roles, catalogue and templates are written under its own policies.
     await runAsOrganization(id, async () => {

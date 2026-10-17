@@ -1,4 +1,5 @@
 import { runAsOrganization } from '../../shared/request-context';
+import * as specialtyService from '../specialty/specialty.service';
 import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -142,7 +143,9 @@ const requireTenant = async (id: string): Promise<void> => {
 };
 
 export const detail = async (id: string) => {
-  const [row, profile, owners, planHistory] = await Promise.all([requireRow(id), repo.findProfile(id), repo.findOwners(id), repo.findPlanHistory(id)]);
+  const [row, profile, owners, planHistory, specialties] = await Promise.all([
+    requireRow(id), repo.findProfile(id), repo.findOwners(id), repo.findPlanHistory(id), specialtyService.forOrganization(id),
+  ]);
   return {
     tenant: {
       ...presentRow(row),
@@ -152,6 +155,7 @@ export const detail = async (id: string) => {
       timezone: profile?.timezone ?? null,
       locale: profile?.locale ?? null,
       plan: profile?.plan ?? null,
+      specialties,
       plan_history: planHistory.map(({ platform_admin, ...h }) => ({ ...h, admin_name: platform_admin?.name ?? null })),
       status_changed_at: profile?.status_changed_at ?? null,
       status_cause: profile?.status_cause ?? 'operator',
@@ -369,6 +373,8 @@ export interface ProvisionInput {
   /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
   trial?: boolean;
   plan_id?: string;
+  /** 028 US11: the clinic's specialties (default: Dentistry for a dental clinic). */
+  specialties?: specialtyService.AssignmentInput[];
 }
 
 /**
@@ -387,6 +393,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   const plan = input.plan_id ? await repo.findPlan(input.plan_id) : trial ? await repo.findPlanByCode('clinic') : null;
   if ((input.plan_id || trial) && !plan) throw notFound('errors.plan_not_found');
   if (plan?.status === 'retired') throw new AppError(409, 'errors.plan_retired');
+  const initialSpecialties = await specialtyService.resolveInitial(input.organization.type, input.specialties);
   const now = new Date();
 
   const organization = await repo.createOrganizationRow({
@@ -407,6 +414,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     // 028: everything after the organisation row is that organisation's own data — written under its policies.
     return await runAsOrganization(organization.id, async () => {
       await repo.recordCreated(organization.id, 'Created from the operator console', actor.id, trial ? 'trialing' : 'active');
+      await specialtyService.assignInitial(organization.id, initialSpecialties);
       await permissionService.provisionDefaultRoles(organization.id);
       await clinicalCatalogService.seedOrganization(organization.id);
       await communicationService.seedOrganization(organization.id);
