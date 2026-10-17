@@ -7,10 +7,12 @@ import Specialties from '../pages/Specialties';
 import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
 import * as registryApi from '../api/registry';
 import * as plansApi from '../api/plans';
+import * as leadsApi from '../api/leads';
 import type { BodyRegion, Specialty } from '../api/registry';
 
 vi.mock('../api/registry', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/registry')>()), regions: vi.fn(), specialties: vi.fn(), createSpecialty: vi.fn(), updateSpecialty: vi.fn(), changeStatus: vi.fn(), createRegion: vi.fn(), updateRegion: vi.fn(), setTenantSpecialties: vi.fn() }));
 vi.mock('../api/plans');
+vi.mock('../api/leads');
 
 const region = (id: string, slug: string, name: string, name_ar: string, children: BodyRegion[] = []): BodyRegion => ({ id, slug, name, name_ar, parent_id: null, anchor_key: null, sort_order: 0, children });
 const specialty = (slug: string, over: Partial<Specialty> = {}): Specialty => ({
@@ -69,6 +71,16 @@ describe('<Specialties>', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Change status' }));
     await waitFor(() => expect(registryApi.changeStatus).toHaveBeenCalledWith('id-dermatology', 'planned', 'Planned for Q2'));
     await waitFor(() => expect(registryApi.specialties).toHaveBeenCalledTimes(2));
+  });
+
+  it('notifies requesters of a beta or available specialty, and offers it for no other status', async () => {
+    vi.mocked(leadsApi.notifyRequesters).mockResolvedValue({ sent: 3 });
+    renderPage(<Specialties />);
+    await userEvent.click(within(await screen.findByTestId('specialty-dentistry')).getByRole('button', { name: 'Notify requesters' }));
+    await waitFor(() => expect(leadsApi.notifyRequesters).toHaveBeenCalledWith('id-dentistry'));
+    expect(await screen.findByText('3 requesters notified')).toBeInTheDocument();
+    expect(within(screen.getByTestId('specialty-dermatology')).queryByRole('button', { name: 'Notify requesters' })).toBeNull();
+    expect(within(screen.getByTestId('specialty-endodontics')).queryByRole('button', { name: 'Notify requesters' })).toBeNull();
   });
 
   it('asks for a note before changing a status', async () => {

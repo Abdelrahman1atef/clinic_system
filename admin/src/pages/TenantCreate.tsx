@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { Alert, Button, Card, Input, PageHeader, Select, Toggle, useToast } from '@clinic/ui';
@@ -7,6 +7,7 @@ import * as plansApi from '../api/plans';
 import type { Plan } from '../api/plans';
 import * as tenantsApi from '../api/tenants';
 import type { CreateTenantInput, TenantType } from '../api/tenants';
+import type { LeadDetail } from '../api/leads';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 
 const TYPES: TenantType[] = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -34,6 +35,8 @@ export default function TenantCreate() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
+  // 028 US12 (FR-057): *Create clinic* on a lead opens this form with the lead's details filled in.
+  const lead = (useLocation().state as { lead?: LeadDetail } | null)?.lead ?? null;
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const [slugEdited, setSlugEdited] = useState(false);
@@ -47,9 +50,11 @@ export default function TenantCreate() {
       .then(setPlans)
       .catch(() => setPlans([]));
   }, []);
+  const [first, ...rest] = (lead?.name ?? '').trim().split(/\s+/);
   const [v, setV] = useState({
-    name: '', name_ar: '', slug: '', type: 'dental_clinic', country: 'SA', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'ar',
-    branch_name: 'Main', branch_code: 'MAIN', first_name: '', last_name: '', email: '',
+    name: lead?.clinic_name ?? '', name_ar: '', slug: lead?.clinic_name ? slugify(lead.clinic_name) : '', type: 'dental_clinic',
+    country: lead?.country && COUNTRIES.includes(lead.country) ? lead.country : 'SA', currency: 'SAR', timezone: 'Asia/Riyadh', locale: lead?.language === 'en' ? 'en' : 'ar',
+    branch_name: 'Main', branch_code: 'MAIN', first_name: first ?? '', last_name: rest.join(' '), email: lead?.email ?? '',
   });
   const set = (field: keyof typeof v, value: string) => {
     setV((current) => ({ ...current, [field]: value, ...(field === 'name' && !slugEdited ? { slug: slugify(value) } : {}) }));
@@ -70,6 +75,7 @@ export default function TenantCreate() {
       owner: { first_name: v.first_name, last_name: v.last_name, email: v.email },
       ...(trial ? { trial: true } : {}),
       ...(planId ? { plan_id: planId } : {}),
+      ...(lead ? { lead_id: lead.id } : {}),
     };
     try {
       const created = await tenantsApi.create(input);
@@ -91,6 +97,7 @@ export default function TenantCreate() {
       <PageHeader title={t('tenant_create.title')} subtitle={t('tenant_create.subtitle')} />
       <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-ds-5">
         {banner && <Alert variant="error">{banner}</Alert>}
+        {lead && <Alert variant="info"><span data-testid="from-lead">{t('tenant_create.from_lead', { name: lead.name || lead.clinic_name || lead.email || '' })}</span></Alert>}
         <Card title={t('tenant_create.clinic')}>
           <div className="grid gap-ds-4 sm:grid-cols-2">
             {field('name', 'tenant_create.name', { required: true }, 'organization.name')}

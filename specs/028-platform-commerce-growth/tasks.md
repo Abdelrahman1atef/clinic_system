@@ -548,23 +548,23 @@ modules; set clinic A's specialties.
 **Goal**: FR-051–FR-059, §26 G5–G10, G13, C8. **Independent test**: two leads with the same phone in different
 formats → duplicate offered; demo scheduled; erasure keeps counts.
 
-- [ ] T095 [P] [US12] Tests `server/tests/leads/leads.test.ts`: `shared/lead-status.ts` transition table; create with
+- [X] T095 [P] [US12] Tests `server/tests/leads/leads.test.ts`: `shared/lead-status.ts` transition table; create with
   lawful basis, origin and consents (text version required with a consent time); de-dup by normalised e-mail and
   canonical phone (`0501234567` vs `+966 50 123 4567`), e-mail-vs-phone conflict sets `review_flag`; `GET
   /platform/leads/match`; requests (one per specialty, repeat = event), demos (state machine, moves lead to
   demo_scheduled); merge; erase (step-up, owner; personal fields gone, counts kept, never matched again, excluded from
   CSV); anonymisation after `LEAD_RETENTION_MONTHS` without activity for unconverted leads and the 30-day due list;
   convert links the organisation (trial / won); trial clinic without a lead creates one; CSV formula guard; matrix rows.
-- [ ] T096 [US12] `server/src/shared/lead-status.ts` and `server/src/modules/lead/` (repository, service with
+- [X] T096 [US12] `server/src/shared/lead-status.ts` and `server/src/modules/lead/` (repository, service with
   `submit()` for console and future 029 use, merge, erase, anonymise, events, requests, demos, export via
   `shared/csv.ts toCsv`), routes per contracts/platform-api.md; route-fixture rows.
-- [ ] T097 [US12] Conversion: `provisionTenant` accepts `lead_id` (link + status) and creates a `trial` lead when a trial
+- [X] T097 [US12] Conversion: `provisionTenant` accepts `lead_id` (link + status) and creates a `trial` lead when a trial
   clinic has none; activation (US6) moves a linked lead to *won*; anonymisation + due list run from
   `trial.service.runDaily`.
-- [ ] T098 [US12] Progress notices: `POST /platform/specialties/:id/notify-requesters` (beta / available only) e-mails
+- [X] T098 [US12] Progress notices: `POST /platform/specialties/:id/notify-requesters` (beta / available only) e-mails
   requesters with `notify_on_progress` and an unwithdrawn progress consent, text includes the "reply stop or contact
   support" line; withdrawal recorded by PATCH on the lead.
-- [ ] T099 [P] [US12] Console `admin/src/pages/Leads.tsx` (search, filters, review flag, *Export* with step-up),
+- [X] T099 [P] [US12] Console `admin/src/pages/Leads.tsx` (search, filters, review flag, *Export* with step-up),
   `LeadNew.tsx` (live duplicate check via `/leads/match`, lawful basis, origin, consents), `Lead.tsx` (status
   stepper, timeline, notes / calls, requests, demos, WhatsApp click-to-chat link, assign, merge, convert → pre-filled
   `TenantCreate`, erase with step-up); `admin/src/api/leads.ts`; locales; tests.

@@ -227,6 +227,8 @@ export interface CreateTenantInput {
   /** 028: start as a trial (ends after TRIAL_DAYS) and/or on an explicit plan. */
   trial?: boolean;
   plan_id?: string;
+  /** 028 US12 (FR-057): the lead the clinic is made from - linked once the clinic exists. */
+  lead_id?: string;
 }
 
 /** Creates a clinic complete; its Owner gets a set-password link by e-mail. A fresh authenticator code is required. */

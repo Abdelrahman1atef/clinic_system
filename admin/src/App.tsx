@@ -19,6 +19,9 @@ import Health from './pages/Health';
 import Plans from './pages/Plans';
 import FeatureFlags from './pages/FeatureFlags';
 import Specialties from './pages/Specialties';
+import Leads from './pages/Leads';
+import LeadNew from './pages/LeadNew';
+import Lead from './pages/Lead';
 import Settings from './pages/Settings';
 import SupportSessions from './pages/SupportSessions';
 
@@ -79,6 +82,30 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="plans:read">
               <FeatureFlags />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads"
+          element={
+            <RequireAuth permission="leads:read">
+              <Leads />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads/new"
+          element={
+            <RequireAuth permission="leads:write">
+              <LeadNew />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leads/:id"
+          element={
+            <RequireAuth permission="leads:read">
+              <Lead />
             </RequireAuth>
           }
         />

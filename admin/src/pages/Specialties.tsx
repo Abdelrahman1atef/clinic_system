@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowRightLeft, MapPin, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, Mail, MapPin, Pencil, Plus } from 'lucide-react';
 import {
   Alert, Badge, Button, PageHeader, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
 } from '@clinic/ui';
 import * as registryApi from '../api/registry';
 import * as plansApi from '../api/plans';
+import * as leadsApi from '../api/leads';
 import type { BodyRegion, Specialty, SpecialtyStatus } from '../api/registry';
 import type { ModuleInfo } from '../api/plans';
 import { isApiError } from '../api/client';
@@ -61,6 +62,16 @@ export default function Specialties() {
   const flat = useMemo(() => flattenSpecialties(tree ?? []), [tree]);
   const nameOf = (x: { name: string; name_ar: string }) => (ar ? x.name_ar : x.name);
 
+  /** FR-048: tell the leads who asked to hear about this specialty (beta / available only; each is told once per status). */
+  const notify = async (s: Specialty) => {
+    try {
+      const { sent } = await leadsApi.notifyRequesters(s.id);
+      toast.show({ variant: 'success', message: t('registry.notified', { count: sent }) });
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
+    }
+  };
+
   /** Rows in display order: a heading per body region, then its specialties with sub-specialties indented. */
   const groups = useMemo(() => {
     const byRegion = new Map<string, Specialty[]>();
@@ -115,6 +126,12 @@ export default function Specialties() {
               <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
               {t('registry.status.change')}
             </Button>
+            {(s.status === 'beta' || s.status === 'available') && (
+              <Button size="sm" variant="secondary" onClick={() => void notify(s)}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                {t('registry.notify')}
+              </Button>
+            )}
           </TableActions>
         </TableCell>
       )}
