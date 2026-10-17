@@ -1,4 +1,4 @@
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import { msg, requiredEmail, strongPassword } from '../../shared/validation';
 
 const challengeToken = body('challenge_token')
@@ -56,3 +56,16 @@ export const validateAcceptInvite = [
 
 /** The refresh token travels only in the cookie — nothing to validate. */
 export const validatePlatformRefresh = [];
+
+// ---- 028 US10: passkeys -----------------------------------------------------------------------------------------------
+
+const responseObject = body('response').isObject().withMessage(msg('validation.required', 'response'));
+const optionalChallengeToken = body('challenge_token').optional({ values: 'falsy' }).isString().isLength({ max: 200 }).withMessage(msg('validation.max_length', 'challenge_token', { max: 200 }));
+
+export const validatePasskeyName = [
+  body('name').isString().withMessage(msg('validation.required', 'name')).bail().trim().isLength({ min: 1, max: 60 }).withMessage(msg('validation.max_length', 'name', { max: 60 })),
+  responseObject,
+];
+export const validatePasskeyId = [param('id').isUUID().withMessage(msg('validation.invalid_uuid', 'id'))];
+export const validatePasskeyOptions = [optionalChallengeToken];
+export const validatePasskeyVerify = [optionalChallengeToken, responseObject];

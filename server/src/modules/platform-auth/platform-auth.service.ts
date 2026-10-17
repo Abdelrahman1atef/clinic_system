@@ -11,6 +11,9 @@ import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box
 import * as totp from '../../shared/totp';
 import * as recoveryCodes from '../../shared/recovery-codes';
 import * as adminRepository from '../platform-admin/platform-admin.repository';
+import * as passkeyRepository from './platform-passkey.repository';
+import * as settingsService from '../platform-settings/platform-settings.service';
+import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as supportSessionService from '../support-session/support-session.service';
 import * as repo from './platform-auth.repository';
 import {
@@ -72,7 +75,7 @@ export const verifyAccessToken = (token: string): PlatformTokenClaims | null => 
   }
 };
 
-const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
+export const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
   const refreshToken = opaqueToken();
   const session: PlatformSession = { admin_id: admin.id, sid, issued_at: new Date().toISOString(), user_agent: ctx.user_agent };
   try {
@@ -86,13 +89,13 @@ const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = cr
 
 // ---- attempts --------------------------------------------------------------------------------------------------------
 
-const assertNotLocked = async (adminId: string): Promise<void> => {
+export const assertNotLocked = async (adminId: string): Promise<void> => {
   const seconds = await repo.lockRemainingSeconds(adminId);
   if (seconds > 0) throw new AppError(423, 'errors.account_locked', { retry_after_seconds: seconds }, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
 };
 
 /** One shared counter for password, code and recovery code; the failing call answers with the right error. */
-const failAttempt = async (adminId: string, key: string): Promise<never> => {
+export const failAttempt = async (adminId: string, key: string): Promise<never> => {
   const result = await repo.recordFailure(adminId, MAX_FAILURES);
   if (result.lockedForSeconds > 0) {
     logger.warn('Platform administrator locked after repeated failures', { admin_id: adminId, seconds: result.lockedForSeconds });
@@ -107,6 +110,8 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-platform-password', 10);
 export interface LoginResult {
   challenge: 'code' | 'factor_setup';
   challenge_token: string;
+  /** 028 US10: the second steps on offer - `passkey` first when the administrator has one. Absent during factor set-up. */
+  factors?: Array<'passkey' | 'code'>;
 }
 
 export const login = async (email: string, password: string, _ctx: PlatformContext): Promise<LoginResult> => {
@@ -122,10 +127,35 @@ export const login = async (email: string, password: string, _ctx: PlatformConte
   const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
   const token = opaqueToken(32);
   await repo.saveChallenge(token, { admin_id: admin.id, purpose });
-  return { challenge: purpose, challenge_token: token };
+  if (purpose === 'factor_setup') return { challenge: purpose, challenge_token: token };
+  const factors: Array<'passkey' | 'code'> = (await passkeyRepository.countForAdmin(admin.id)) > 0 ? ['passkey', 'code'] : ['code'];
+  return { challenge: purpose, challenge_token: token, factors };
 };
 
-const challengeOf = async (token: string, purpose: 'code' | 'factor_setup') => {
+/**
+ * 028 US10 (P53, P54): a code (or recovery code) sign-in by an administrator who has passkeys is a step down. Under
+ * *passkey required* with two or more passkeys it is the recovery path (`auth.factor_recovery`, the console then asks to
+ * register a new passkey); otherwise it is recorded as `auth.factor_downgrade`. Never refused: a lost passkey must not lock
+ * an operator out.
+ */
+const codeSignInPolicy = async (admin: Admin, t: Translate): Promise<{ register_passkey?: true }> => {
+  const count = await passkeyRepository.countForAdmin(admin.id);
+  if (count === 0) return {};
+  const recovery = count >= 2 && (await settingsService.passkeyRequired());
+  platformAuditService.recordQuietly({
+    platform_admin_id: admin.id,
+    role: admin.role,
+    action: recovery ? 'auth.factor_recovery' : 'auth.factor_downgrade',
+    target_type: 'platform_admin',
+    target_id: admin.id,
+    outcome: 'success',
+    changes: { passkeys: count },
+  });
+  if (recovery) await factorMail(admin, t, 'factor_recovery');
+  return recovery ? { register_passkey: true } : {};
+};
+
+export const challengeOf = async (token: string, purpose: 'code' | 'factor_setup') => {
   const challenge = await repo.findChallenge(token);
   if (!challenge || challenge.purpose !== purpose) throw new AppError(401, 'errors.platform_unauthorized');
   const admin = await adminRepository.findById(challenge.admin_id);
@@ -142,13 +172,17 @@ export const startFactorSetup = async (challengeToken: string) => {
   return { otpauth_uri: totp.otpauthUri(admin.email, secret), secret };
 };
 
-const factorMail = async (admin: Admin, t: Translate, kind: 'factor_changed' | 'recovery_used' | 'password_changed', left?: number) => {
+/** A security e-mail to an administrator (never blocks the action it reports on). */
+export const securityMail = async (admin: Admin, t: Translate, kind: string, params: Record<string, unknown> = {}) => {
   const subject = t(`platform_mail.${kind}_subject`);
-  const text = t(`platform_mail.${kind}_body`, { left });
+  const text = t(`platform_mail.${kind}_body`, params);
   await sendMail({ to: admin.email, subject, text }).catch((err: unknown) =>
     logger.warn('Could not send a platform security e-mail', { kind, error: (err as Error).message })
   );
 };
+
+export const factorMail = (admin: Admin, t: Translate, kind: 'factor_changed' | 'recovery_used' | 'password_changed' | 'factor_recovery', left?: number) =>
+  securityMail(admin, t, kind, { left });
 
 /** `POST /auth/factor/confirm`: the first valid code activates the factor and returns the recovery codes (shown once). */
 export const confirmFactor = async (challengeToken: string, code: string, ctx: PlatformContext, t: Translate) => {
@@ -193,14 +227,16 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
     await adminRepository.touchLogin(admin.id);
     const fresh = (await adminRepository.findById(admin.id)) as Admin;
     await factorMail(fresh, t, 'recovery_used', recoveryCodesLeft(fresh));
-    return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh) };
+    const policy = await codeSignInPolicy(fresh, t);
+    return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh), ...policy };
   }
 
   await checkCode(admin, input.code ?? '');
   await repo.deleteChallenge(challengeToken);
   await repo.clearFailures(admin.id);
   await adminRepository.touchLogin(admin.id);
-  return { ...(await startSession(admin, ctx)), recovery_codes_left: recoveryCodesLeft(admin) };
+  const policy = await codeSignInPolicy(admin, t);
+  return { ...(await startSession(admin, ctx)), recovery_codes_left: recoveryCodesLeft(admin), ...policy };
 };
 
 /** A current code for an enrolled factor: wrong → `code_invalid`; right but already used → `code_already_used`. */

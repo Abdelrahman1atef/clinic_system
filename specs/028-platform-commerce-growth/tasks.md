@@ -500,18 +500,18 @@ change is refused, the audit entry names the operator.
 **Goal**: FR-043–FR-044a, §25 P53–P54, C7. **Independent test**: add two passkeys, sign in with one, step-up with
 one; under *passkey required* a code sign-in is recovery.
 
-- [ ] T087 [P] [US10] Tests `server/tests/passkeys/passkeys.test.ts` (registration and assertion with a software
+- [X] T087 [P] [US10] Tests `server/tests/passkeys/passkeys.test.ts` (registration and assertion with a software
   authenticator fixture built from `@simplewebauthn/server` test helpers or recorded vectors): register after step-up,
   user verification required, RP id = `ADMIN_URL` host, wrong origin refused; sign-in second step with a passkey;
   step-up with a passkey; zero counters accepted; regression on a device-bound credential flagged
   (`auth.passkey_counter_regression`) not refused; remove after step-up; e-mails; `passkey_required` with ≥ 2 passkeys
   → code accepted as recovery (`auth.factor_recovery`, `register_passkey: true`); code sign-in with passkeys →
   `auth.factor_downgrade`.
-- [ ] T088 [US10] `server/src/modules/platform-auth/` passkey repository / service (challenges via
+- [X] T088 [US10] `server/src/modules/platform-auth/` passkey repository / service (challenges via
   `shared/challenge.ts` purpose `passkey`), routes `GET /platform/auth/passkeys`, `POST /platform/auth/passkeys/options`,
   `POST /platform/auth/passkeys`, `DELETE /platform/auth/passkeys/:id`, `POST /platform/auth/passkey/options|verify`;
   login answer `factors`; route-fixture rows.
-- [ ] T089 [US10] `server/src/modules/platform-settings/` (or inside `platform-admin`): `GET/PUT /platform/settings`
+- [X] T089 [US10] `server/src/modules/platform-settings/` (or inside `platform-admin`): `GET/PUT /platform/settings`
   (`settings:write`, step-up) for `passkey_required`; enforcement in `platform-auth.service` verify.
 - [ ] T090 [P] [US10] Console: `admin/src/pages/MyAccount.tsx` *Passkeys* card (add with name, list, remove),
   `admin/src/pages/SignIn.tsx` passkey step (default when registered, *Use code instead*), step-up dialog passkey

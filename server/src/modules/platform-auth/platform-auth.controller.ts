@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import * as service from './platform-auth.service';
-import { successResponse, errorResponse } from '../../utils/response';
+import * as passkey from './platform-auth.passkey';
+import { successResponse, createdResponse, errorResponse, noContentResponse } from '../../utils/response';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { PLATFORM_COOKIE, clearSessionCookie, readCookie, setSessionCookie } from '../../shared/cookies';
 import { isAppError } from '../../shared/errors';
@@ -93,4 +94,44 @@ export const recoveryCodes = async (req: Request, res: Response) =>
 export const acceptInvite = async (req: Request, res: Response) => {
   const { token, password } = req.body as { token: string; password: string };
   return successResponse(res, await service.acceptInvite(token, password), 'messages.platform_challenge');
+};
+
+// ---- 028 US10: passkeys --------------------------------------------------------------------------------------------------
+
+export const passkeys = async (req: Request, res: Response) => successResponse(res, await passkey.list(currentAdmin(req).id));
+
+export const passkeyRegistrationOptions = async (req: Request, res: Response) => successResponse(res, await passkey.registrationOptions(currentAdmin(req).id));
+
+export const passkeyRegister = async (req: Request, res: Response) => {
+  const created = await passkey.register(currentAdmin(req).id, String(req.body.name), req.body.response, translator(req));
+  setAuditContext(res, { target_id: created.id, changes: { name: created.name } });
+  return createdResponse(res, created, 'messages.passkey_added');
+};
+
+export const passkeyRemove = async (req: Request, res: Response) => {
+  const removed = await passkey.remove(currentAdmin(req).id, String(req.params.id), translator(req));
+  setAuditContext(res, { target_id: String(req.params.id), changes: { name: removed.name } });
+  return noContentResponse(res);
+};
+
+/** One route pair serves the sign-in second step (a challenge token in the body) and step-up (the signed-in session). */
+export const passkeyOptions = async (req: Request, res: Response) => {
+  const token = req.body.challenge_token as string | undefined;
+  if (token) return successResponse(res, await passkey.signInOptions(token));
+  const admin = currentAdmin(req);
+  return successResponse(res, await passkey.stepUpOptions(admin.id, admin.sid));
+};
+
+export const passkeyVerify = async (req: Request, res: Response) => {
+  const token = req.body.challenge_token as string | undefined;
+  if (!token) {
+    const admin = currentAdmin(req);
+    setAuditContext(res, { changes: { method: 'passkey', purpose: 'step_up' } });
+    return successResponse(res, await passkey.stepUpVerify(admin.id, admin.sid, req.body.response));
+  }
+  const session = await passkey.signInVerify(token, req.body.response, context(req));
+  auditAdmin(res, session.admin);
+  setAuditContext(res, { changes: { method: 'passkey', purpose: 'sign_in' } });
+  setSessionCookie(res, session.refreshToken, cookieTarget);
+  return successResponse(res, withoutRefreshToken(session), 'messages.login_success');
 };

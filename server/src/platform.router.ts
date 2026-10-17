@@ -10,6 +10,7 @@ import platformTenantRoutes from './modules/platform-tenant/platform-tenant.rout
 import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
 import supportSessionRoutes from './modules/support-session/support-session.routes';
+import platformSettingsRoutes from './modules/platform-settings/platform-settings.routes';
 import platformHealthRoutes from './modules/platform-health/platform-health.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
 import { scopeToTenant } from './middleware/platform-tenant-scope.middleware';
@@ -32,6 +33,7 @@ platform.use('/', platformChannelRoutes);
 platform.use('/', platformSupportRoutes);
 platform.use('/', supportSessionRoutes);
 platform.use('/', platformHealthRoutes);
+platform.use('/', platformSettingsRoutes);
 platform.use('/', planRoutes);
 platform.use('/', limitRoutes);
 platform.use('/', featureFlagRoutes);

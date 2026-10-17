@@ -204,7 +204,10 @@
     "lead_status_transition": "تغيير الحالة هذا غير مسموح",
     "mfa_already_enrolled": "التحقق بخطوتين مفعّل بالفعل لحسابك",
     "mfa_setup_expired": "انتهت صلاحية الإعداد — ابدأ من جديد",
-    "mfa_not_enrolled": "التحقق بخطوتين غير مفعّل لهذا الحساب"
+    "mfa_not_enrolled": "التحقق بخطوتين غير مفعّل لهذا الحساب",
+    "passkey_not_found": "مفتاح المرور هذا غير موجود.",
+    "passkey_exists": "مفتاح المرور هذا مسجّل مسبقًا.",
+    "passkey_none": "لا يوجد مفتاح مرور مسجّل لهذا الحساب."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -368,7 +371,10 @@
     "support_session_ended": "انتهت جلسة الدعم.",
     "support_session_approved": "تمت الموافقة على جلسة الدعم وبدأت.",
     "support_session_declined": "تم رفض طلب الدعم.",
-    "support_access_updated": "تم حفظ إعداد وصول الدعم."
+    "support_access_updated": "تم حفظ إعداد وصول الدعم.",
+    "platform_settings_updated": "تم حفظ الإعدادات.",
+    "passkey_added": "تمت إضافة مفتاح المرور.",
+    "passkey_removed": "تمت إزالة مفتاح المرور."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

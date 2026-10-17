@@ -204,7 +204,10 @@
     "lead_status_transition": "This status change is not allowed",
     "mfa_already_enrolled": "Two-step sign-in is already on for your account",
     "mfa_setup_expired": "The set-up expired — start again",
-    "mfa_not_enrolled": "Two-step sign-in is not turned on for this account"
+    "mfa_not_enrolled": "Two-step sign-in is not turned on for this account",
+    "passkey_not_found": "That passkey does not exist.",
+    "passkey_exists": "This passkey is already registered.",
+    "passkey_none": "No passkey is registered for this account."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -368,7 +371,10 @@
     "support_session_ended": "The support session ended.",
     "support_session_approved": "The support session was approved and has started.",
     "support_session_declined": "The support request was declined.",
-    "support_access_updated": "The support access setting was saved."
+    "support_access_updated": "The support access setting was saved.",
+    "platform_settings_updated": "Settings saved.",
+    "passkey_added": "Passkey added.",
+    "passkey_removed": "Passkey removed."
   },
   "validation": {
     "required": "{{field}} is required",

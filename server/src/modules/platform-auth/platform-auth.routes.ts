@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import * as controller from './platform-auth.controller';
 import {
-  validateAcceptInvite, validateFactorConfirm, validateFactorSetup, validateFactorVerify, validatePlatformChangePassword, validatePlatformLogin,
+  validatePasskeyId, validatePasskeyName, validatePasskeyOptions, validatePasskeyVerify, validateAcceptInvite, validateFactorConfirm, validateFactorSetup, validateFactorVerify, validatePlatformChangePassword, validatePlatformLogin,
   validatePlatformRefresh, validateStepUp,
 } from './platform-auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
@@ -41,10 +41,21 @@ router.post('/refresh', refreshLimit, requirePlatformSameSite, validatePlatformR
 router.post('/logout', requirePlatformSameSite, controller.logout);
 router.post('/accept-invite', signinLimit, validateAcceptInvite, validateRequest, controller.acceptInvite);
 
+// 028 US10: the passkey ceremonies. With a challenge token in the body it is the sign-in second step (no platform token yet);
+// without one it is a step-up of the signed-in session.
+const signInOrSession = (req: Request, res: Response, next: NextFunction) =>
+  req.body?.challenge_token ? signinLimit(req, res, next) : authenticatePlatform(req, res, next);
+router.post('/passkey/options', signInOrSession, validatePasskeyOptions, validateRequest, controller.passkeyOptions);
+router.post('/passkey/verify', signInOrSession, validatePasskeyVerify, validateRequest, controller.passkeyVerify);
+
 // Signed-in routes of one's own account (every role).
 router.post('/step-up', authenticatePlatform, validateStepUp, validateRequest, controller.stepUp);
 router.get('/me', authenticatePlatform, controller.me);
 router.post('/change-password', authenticatePlatform, requireStepUp, validatePlatformChangePassword, validateRequest, controller.changePassword);
 router.post('/recovery-codes', authenticatePlatform, requireStepUp, controller.recoveryCodes);
+router.get('/passkeys', authenticatePlatform, controller.passkeys);
+router.post('/passkeys/options', authenticatePlatform, requireStepUp, controller.passkeyRegistrationOptions);
+router.post('/passkeys', authenticatePlatform, requireStepUp, validatePasskeyName, validateRequest, controller.passkeyRegister);
+router.delete('/passkeys/:id', authenticatePlatform, requireStepUp, validatePasskeyId, validateRequest, controller.passkeyRemove);
 
 export default router;
