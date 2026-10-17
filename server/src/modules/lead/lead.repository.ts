@@ -24,7 +24,8 @@ const whereOf = (f: LeadFilters): Prisma.LeadWhereInput => {
   if (f.excludeErased) and.push({ erased_at: null });
   if (f.status) and.push({ status: f.status });
   if (f.source) and.push({ source: f.source });
-  if (f.specialty_id) and.push({ specialty_id: f.specialty_id });
+  // A lead is interested in a specialty by its stated interest or by a request (the demand view's drill-down).
+  if (f.specialty_id) and.push({ OR: [{ specialty_id: f.specialty_id }, { requests: { some: { specialty_id: f.specialty_id } } }] });
   if (f.country) and.push({ country: f.country });
   if (f.review) and.push({ review_flag: true });
   if (f.assigned === 'unassigned') and.push({ assigned_to: null });
@@ -172,6 +173,12 @@ export const findDueForAnonymisation = (before: Date) =>
   prisma.lead.findMany({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { lt: before } }, select: { id: true } });
 
 /** Un-erased leads without a clinic whose last activity falls between `from` (inclusive) and `to` (exclusive). */
+export const countCreatedSince = (since: Date) =>
+  prisma.lead.count({ where: { merged_into_id: null, erased_at: null, created_at: { gte: since } } });
+
+export const countActivityBetween = (from: Date, to: Date) =>
+  prisma.lead.count({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { gte: from, lt: to } } });
+
 export const findActivityBetween = (from: Date, to: Date) =>
   prisma.lead.findMany({
     where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { gte: from, lt: to } },

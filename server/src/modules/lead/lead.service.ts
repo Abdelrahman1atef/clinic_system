@@ -545,6 +545,16 @@ export const dueForAnonymisation = async (now: Date = new Date()) => {
   });
 };
 
+/** Overview tiles (US13): leads created in the last 7 days and leads that the daily job will anonymise within the 30-day window. */
+export const overviewCounts = async (now: Date = new Date()) => {
+  const cutoff = retentionCutoff(now);
+  const [new7d, due] = await Promise.all([
+    repo.countCreatedSince(new Date(now.getTime() - 7 * DAY_MS)),
+    repo.countActivityBetween(cutoff, new Date(cutoff.getTime() + DUE_WINDOW_DAYS * DAY_MS)),
+  ]);
+  return { new_7d: new7d, due_anonymisation: due };
+};
+
 // ---- conversion ------------------------------------------------------------------------------------------------------------
 
 /** Checked before a clinic is created from a lead (FR-057): it exists, is live and is not linked yet. */

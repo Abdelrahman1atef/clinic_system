@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
+import { invalidateReads } from '../../src/modules/platform-tenant/platform-tenant.service';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 
 /**
@@ -173,6 +174,16 @@ describe('specialty demand', () => {
     expect((await demandRow(owner, 'demand-a')).row.requests_total).toBe(1);
   });
 
+  it('opens the leads behind a row through the lead list filter', async () => {
+    const asked = await lead();
+    const stated = await lead({ specialty_id: aId });
+    await lead();
+    await ask(asked.id, aId);
+    const res = await get(owner, `/leads?specialty=${aId}`);
+    expect(res.status).toBe(200);
+    expect((res.body.data.items as { id: string }[]).map((r) => r.id).sort()).toEqual([asked.id, stated.id].sort());
+  });
+
   it('keeps dentistry out of the list when nobody asked for it', async () => {
     const { res } = await demandRow(owner, 'demand-a');
     expect((res.body.data.specialties as { specialty: { id: string } }[]).some((r) => r.specialty.id === dentistryId)).toBe(false);
@@ -246,5 +257,18 @@ describe('funnel', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.biggest_drop).toBeNull();
     expect(res.body.data.steps.every((s: { count: number }) => s.count === 0)).toBe(true);
+  });
+});
+
+describe('overview lead tiles', () => {
+  it('counts new leads this week and leads due for anonymisation', async () => {
+    await lead();
+    await lead({ created_at: ago(30) });
+    await lead({ last_activity_at: ago(715), created_at: ago(720) });
+    await invalidateReads();
+    const res = await get(viewer, '/overview');
+    expect(res.status).toBe(200);
+    expect(res.body.data.leads.new_7d).toBe(1);
+    expect(res.body.data.leads.due_anonymisation).toBe(1);
   });
 });

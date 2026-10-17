@@ -50,7 +50,7 @@ const CHANNELS = ['whatsapp', 'sms', 'email'] as const;
 export const overview = async (now: Date = new Date()) =>
   remember(platformKey('overview'), CACHE_TTL_SECONDS, async () => {
     const todayStart = usageService.utcDay(now);
-    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding, trialsEnding] = await Promise.all([
+    const [byStatus, created7, created30, messages, queues, errors, limitHealth, overridesEnding, trialsEnding, leadCounts] = await Promise.all([
       repo.countByStatusForPlatform(),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 7 * DAY_MS)),
       repo.countCreatedSinceForPlatform(new Date(now.getTime() - 30 * DAY_MS)),
@@ -60,6 +60,7 @@ export const overview = async (now: Date = new Date()) =>
       limitService.limitHealth(now),
       limitService.endingCount(14, now),
       repo.countTrialsEnding(new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS), new Date((Math.floor(now.getTime() / DAY_MS) + 7) * DAY_MS)),
+      leadService.overviewCounts(now),
     ]);
     const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
     return {
@@ -72,6 +73,7 @@ export const overview = async (now: Date = new Date()) =>
       limits: limitHealth,
       overrides_ending: overridesEnding,
       trials_ending: trialsEnding,
+      leads: leadCounts,
     };
   });
 
