@@ -39,6 +39,12 @@ Help topic: **Add staff and assign roles**.
 3. Set their initial password; they sign in and change it themselves from the account menu (`docs/operations/
    support.md` covers the general *Change password* flow — no administrator help needed after the first sign-in).
 
+**Second factor for the Owner and Admins (feature 028).** The first time an Owner or Admin signs in they are taken to
+*Set up your authenticator*: scan the QR code with an authenticator app, type the 6-digit code, and **save the ten
+recovery codes** (shown once) before continuing. Do this on day one for the Owner's bootstrap login and every Admin. Under
+**Administration → Organization** the Owner can require it for everyone; staff can turn it on themselves from the account
+menu (*Two-step sign-in*).
+
 Do this for every member of staff who will touch the system on day one, including yourself if you want a named
 account separate from the Owner's bootstrap login.
 

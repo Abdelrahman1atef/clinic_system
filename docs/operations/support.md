@@ -58,3 +58,33 @@ If a reference exists, `docker compose -f deploy/compose.yaml logs api | grep <r
 error tracker, if `ERROR_TRACKING_DSN` is set) finds the exact log line — it carries the organisation and user
 but never a password, token, phone number, national id, e-mail address or clinical text (`shared/redact.ts`
 removes those before anything is logged).
+
+## Support sessions (feature 028)
+
+A support person can work inside a clinic, as one of its staff, for a limited time. The clinic decides under
+**Administration → Support access** whether that is allowed with notice, needs an Owner's approval every time, or is off.
+
+- **Read-only** sessions start at once when the clinic allows it (the Owners are told). Nothing can be changed in them.
+- **Full access** sessions always wait for an Owner of the clinic to approve; the clock starts at approval, a request nobody
+  answers expires after 30 minutes, and a full session never acts as an Owner. Only platform owners may ask for one.
+- Every request, approval, decline, end and expiry is recorded in the clinic's audit log (naming the operator) and the
+  platform audit log. Support-session requests do not count against the clinic's plan limits.
+- Start from the console: **Clinics → the clinic → Support → Start session** (ticket reference and reason are required).
+  If the clinic has no active Owner a full session cannot start — hand-hold the clinic by phone instead.
+
+### Resetting a staff member's second factor
+
+Owners and Admins must use an authenticator at sign-in. When someone loses their phone and their recovery codes:
+
+1. **Check the identity first** — call back on the number held on file (never the number the request came from) and
+   confirm the person's full name and the clinic. Do not reset on an e-mail or a chat message alone.
+2. Console: **Staff search → the person → Reset second factor**, with the ticket reference as the reason. A clinic's
+   Owner or an Admin with *Users Write* can do the same from **Administration → Users** (never for themselves).
+3. The person is told by e-mail and sets up a new authenticator at their next sign-in.
+
+### Lead erasure requests (the operator console)
+
+A person who asked to be forgotten is handled from **Growth → Leads → the lead → Erase** (platform owners only, needs a
+fresh authenticator code). Erasure blanks the contact details and keeps only the anonymous counts. Merge duplicates first so
+no copy of the person is left behind. Unconverted leads that go quiet are anonymised automatically after
+`LEAD_RETENTION_MONTHS` (default 24); the Leads page lists the ones due within 30 days.
