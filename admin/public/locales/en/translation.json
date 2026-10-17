@@ -124,7 +124,8 @@
     "specialties": "Specialties",
     "leads": "Leads",
     "demand": "Demand",
-    "funnel": "Funnel"
+    "funnel": "Funnel",
+    "announcements": "Announcements"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -1213,5 +1214,59 @@
       "activated": "Clinic activated",
       "won": "Won"
     }
+  },
+  "announcements": {
+    "title": "Announcements",
+    "subtitle": "Notices for clinics, shown in their bell (critical ones in the status bar).",
+    "new": "New announcement",
+    "new_title": "New announcement",
+    "edit_title": "Edit announcement",
+    "edit": "Edit",
+    "end": "End",
+    "actions": "Actions",
+    "announcement": "Announcement",
+    "state": "State",
+    "states": {
+      "scheduled": "Scheduled",
+      "live": "Live",
+      "ended": "Ended"
+    },
+    "severity": "Severity",
+    "severities": {
+      "info": "Information",
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "audience": "Audience",
+    "audience_all": "All clinics",
+    "audience_plans_one": "{{count}} plan",
+    "audience_plans_other": "{{count}} plans",
+    "audience_specialties_one": "{{count}} specialty",
+    "audience_specialties_other": "{{count}} specialties",
+    "audience_clinics_one": "{{count}} clinic",
+    "audience_clinics_other": "{{count}} clinics",
+    "window": "Window",
+    "empty": "No announcements yet.",
+    "roles_everyone": "Everyone",
+    "roles_owners_admins": "Owners and Admins only",
+    "role_audience": "Who sees it",
+    "title_en": "Title (English)",
+    "title_ar": "Title (Arabic)",
+    "body_en": "Text (English)",
+    "body_ar": "Text (Arabic)",
+    "preview": "Preview",
+    "preview_empty": "Your title appears here",
+    "starts_at": "Starts",
+    "ends_at": "Ends",
+    "dismissible": "Users can dismiss it",
+    "pick_plans": "Plans",
+    "pick_specialties": "Specialties",
+    "pick_clinics": "Chosen clinics",
+    "pick_clinics_hint": "Type two letters of a clinic name to find it.",
+    "remove_clinic": "Remove {{name}}",
+    "saved": "Announcement saved",
+    "ended": "Announcement ended",
+    "end_title": "End announcement",
+    "end_explain": "End \"{{title}}\" now? Clinics stop seeing it right away."
   }
 }

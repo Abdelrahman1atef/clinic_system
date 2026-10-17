@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Building2, Filter, Stethoscope, Contact, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Megaphone, Building2, Filter, Stethoscope, Contact, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -30,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/specialties', label: 'specialties', icon: Stethoscope, permission: 'registry:read', group: 'growth' },
   { to: '/demand', label: 'demand', icon: BarChart3, permission: 'demand:read', group: 'growth' },
   { to: '/funnel', label: 'funnel', icon: Filter, permission: 'demand:read', group: 'growth' },
+  { to: '/announcements', label: 'announcements', icon: Megaphone, permission: 'announcements:write', group: 'platform' },
   { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read', group: 'platform' },
   { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage', group: 'platform' },
   { to: '/settings', label: 'settings', icon: SettingsIcon, permission: 'settings:write', group: 'platform' },

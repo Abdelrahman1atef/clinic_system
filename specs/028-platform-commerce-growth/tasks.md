@@ -593,16 +593,16 @@ funnel shows the biggest drop.
 **Goal**: FR-063–FR-064, §25 P55–P56. **Independent test**: a maintenance notice for all clinics appears in every bell
 in each user's language during its window.
 
-- [ ] T103 [P] [US14] Tests `server/tests/announcements/announcements.test.ts`: CRUD + end (window validation),
+- [X] T103 [P] [US14] Tests `server/tests/announcements/announcements.test.ts`: CRUD + end (window validation),
   audience matching (all / plan / specialty / organisation), roles (owners_admins), bell items in the reader's language,
   dismiss (only dismissible, matching), critical in `GET /auth/status`, clinic outside the audience sees nothing,
   matrix rows.
-- [ ] T104 [US14] `server/src/modules/announcement/` (platform routes; `announcement.alerts.ts` registers the alert
+- [X] T104 [US14] `server/src/modules/announcement/` (platform routes; `announcement.alerts.ts` registers the alert
   source; `AlertItem` gains already-translated `title` / `body`; `POST /announcements/:id/dismiss`; `/auth/status`
   critical list; per-organisation cache with version key); CONTRACT / ROUTES / route-fixture rows.
-- [ ] T105 [P] [US14] Client `client/src/layout/AlertsBell.tsx` announcement items + *Dismiss*,
+- [X] T105 [P] [US14] Client `client/src/layout/AlertsBell.tsx` announcement items + *Dismiss*,
   `TenantStatusBanner.tsx` critical announcements; locales; tests.
-- [ ] T106 [P] [US14] Console `admin/src/pages/Announcements.tsx` (list with scheduled / live / ended, editor with
+- [X] T106 [P] [US14] Console `admin/src/pages/Announcements.tsx` (list with scheduled / live / ended, editor with
   both languages and preview, audience pickers, *End*); `admin/src/api/announcements.ts`; navigation *Platform*;
   locales; tests.
 

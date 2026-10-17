@@ -22,6 +22,7 @@ import Specialties from './pages/Specialties';
 import Leads from './pages/Leads';
 import Demand from './pages/Demand';
 import Funnel from './pages/Funnel';
+import Announcements from './pages/Announcements';
 import LeadNew from './pages/LeadNew';
 import Lead from './pages/Lead';
 import Settings from './pages/Settings';
@@ -124,6 +125,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="demand:read">
               <Funnel />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/announcements"
+          element={
+            <RequireAuth permission="announcements:write">
+              <Announcements />
             </RequireAuth>
           }
         />
