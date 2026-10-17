@@ -118,7 +118,8 @@
       "operate": "Operate",
       "commerce": "Commerce",
       "platform": "Platform"
-    }
+    },
+    "settings": "Settings"
   },
   "signin": {
     "title": "Operator sign-in",
@@ -135,7 +136,11 @@
     "use_code": "Use the authenticator code",
     "session_expired": "Your session ended. Please sign in again.",
     "dev_button": "Dev sign-in",
-    "dev_hint": "Development only — signs in as"
+    "dev_hint": "Development only — signs in as",
+    "passkey_title": "Use your passkey",
+    "passkey_explain": "Confirm with the passkey on this device. Your browser will ask you to verify it is you.",
+    "use_passkey": "Use passkey",
+    "use_code_instead": "Use a code instead"
   },
   "factor": {
     "title": "Set up your authenticator",
@@ -168,7 +173,8 @@
   "stepup": {
     "title": "Confirm with your code",
     "explain": "This action needs a fresh authenticator code. If you just signed in, wait for the next code.",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "use_passkey": "Confirm with a passkey instead"
   },
   "account": {
     "title": "My account",
@@ -808,5 +814,30 @@
         "tool": "Tool modules"
       }
     }
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "explain": "A passkey signs you in and confirms sensitive actions with your fingerprint, face or device PIN. Add at least two so losing one never locks you out.",
+    "none": "No passkey yet.",
+    "name": "Name for this passkey",
+    "name_hint": "For example: Work laptop, Phone",
+    "name_required": "Give the passkey a name first.",
+    "add": "Add passkey",
+    "added": "Passkey added",
+    "removed": "Passkey removed",
+    "remove": "Remove",
+    "synced": "Synced",
+    "added_on": "Added {{date}}",
+    "last_used": "last used: {{date}}",
+    "never_used": "never",
+    "register_now": "Passkeys are required. You signed in with a code as a recovery - add a new passkey now.",
+    "unsupported": "This browser cannot create passkeys.",
+    "failed": "The passkey could not be saved. Try again."
+  },
+  "settings": {
+    "title": "Settings",
+    "passkey_required": "Passkey required",
+    "passkey_required_hint": "When on, administrators with two or more passkeys must sign in with a passkey; a code is then accepted only as recovery and asks them to register a new passkey.",
+    "saved": "Settings saved"
   }
 }

@@ -1,4 +1,4 @@
-import { Activity, Building2, LayoutDashboard, Layers, LifeBuoy, ScrollText, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Activity, Building2, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -28,5 +28,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/feature-flags', label: 'feature_flags', icon: ToggleRight, permission: 'plans:read', group: 'commerce' },
   { to: '/audit', label: 'audit', icon: ScrollText, permission: 'audit:read', group: 'platform' },
   { to: '/admins', label: 'admins', icon: UserCog, permission: 'admins:manage', group: 'platform' },
+  { to: '/settings', label: 'settings', icon: SettingsIcon, permission: 'settings:write', group: 'platform' },
   { to: '/account', label: 'account', icon: Users, group: 'platform' },
 ];

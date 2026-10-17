@@ -18,6 +18,7 @@ import StaffSearch from './pages/StaffSearch';
 import Health from './pages/Health';
 import Plans from './pages/Plans';
 import FeatureFlags from './pages/FeatureFlags';
+import Settings from './pages/Settings';
 import SupportSessions from './pages/SupportSessions';
 
 /** The landing page after sign-in: the overview (every role may read it). */
@@ -117,6 +118,14 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="audit:read">
               <AuditLog />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth permission="settings:write">
+              <Settings />
             </RequireAuth>
           }
         />

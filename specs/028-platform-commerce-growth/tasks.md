@@ -513,7 +513,7 @@ one; under *passkey required* a code sign-in is recovery.
   login answer `factors`; route-fixture rows.
 - [X] T089 [US10] `server/src/modules/platform-settings/` (or inside `platform-admin`): `GET/PUT /platform/settings`
   (`settings:write`, step-up) for `passkey_required`; enforcement in `platform-auth.service` verify.
-- [ ] T090 [P] [US10] Console: `admin/src/pages/MyAccount.tsx` *Passkeys* card (add with name, list, remove),
+- [X] T090 [P] [US10] Console: `admin/src/pages/MyAccount.tsx` *Passkeys* card (add with name, list, remove),
   `admin/src/pages/SignIn.tsx` passkey step (default when registered, *Use code instead*), step-up dialog passkey
   option, `admin/src/pages/Settings.tsx` toggle; `admin/src/api/passkeys.ts` with `@simplewebauthn/browser`; locales;
   tests (browser API mocked).
