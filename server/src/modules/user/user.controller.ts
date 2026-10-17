@@ -57,7 +57,8 @@ export const getMyPreferences = async (req: Request, res: Response) => {
 
 /** 021 US17 (MVP v1.16 §6 rule 12) — self-service: always the caller's own alerts, derived on every read. */
 export const getMyAlerts = async (req: Request, res: Response) => {
-  const alerts = await userService.alertsFor(selfOf(req));
+  const language = (req as Request & { language?: string }).language?.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  const alerts = await userService.alertsFor(selfOf(req), language);
   return successResponse(res, alerts);
 };
 

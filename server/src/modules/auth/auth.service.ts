@@ -8,6 +8,7 @@ import { sendMail } from '../../shared/mailer';
 import * as authRepository from './auth.repository';
 import * as permissionService from '../permission/permission.service';
 import * as entitlementService from '../entitlement/entitlement.service';
+import * as announcementService from '../announcement/announcement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { recordFailure } from '../../middleware/rate-limit.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
@@ -318,7 +319,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
 export const lockRemainingSeconds = (userId: string): Promise<number> => authRepository.lockRemainingSeconds(userId);
 
 /** 027 (T067): `GET /auth/status` — the organisation's status and this user's banner, for the clinic app to re-read cheaply. */
-export const tenantStatusFor = async (user: { id: string; organization_id: string }) => {
+export const tenantStatusFor = async (user: { id: string; organization_id: string }, language: 'en' | 'ar' = 'en') => {
   const status = await statusOf(user.organization_id);
   const roles = await permissionService.rolesOfUser(user.id);
   const [brief, entitlements] = await Promise.all([authRepository.findOrganizationBrief(user.organization_id), entitlementService.resolve(user.organization_id)]);
@@ -331,6 +332,8 @@ export const tenantStatusFor = async (user: { id: string; organization_id: strin
       trial_ends_at: brief?.trial_ends_at ?? null,
       trial_days_left: status === 'trialing' ? trialDaysLeft(brief?.trial_ends_at) : null,
     },
+    // 028 US14 (FR-064): the critical announcements the status banner shows, in the reader's language.
+    announcements: await announcementService.criticalFor({ id: user.id, organization_id: user.organization_id, language, roles }),
     ...entitlementPayload(entitlements),
   };
 };

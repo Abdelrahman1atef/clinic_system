@@ -77,7 +77,7 @@ export const logout = async (req: Request, res: Response) => {
 };
 
 /** 027: the clinic app polls this while a banner shows, and after a refused change. */
-export const tenantStatus = async (req: Request, res: Response) => successResponse(res, await authService.tenantStatusFor(currentUser(req)));
+export const tenantStatus = async (req: Request, res: Response) => successResponse(res, await authService.tenantStatusFor(currentUser(req), (req as Request & { language?: string }).language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'));
 
 export const forgotPassword = async (req: Request, res: Response) => {
   const t = (req as Request & { t: Translate }).t;

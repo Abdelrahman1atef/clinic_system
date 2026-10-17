@@ -200,7 +200,7 @@
     "mfa_required": "تسجيل الدخول بخطوتين مطلوب لحسابك ولا يمكن إيقافه",
     "challenge_invalid": "انتهت صلاحية خطوة تسجيل الدخول هذه — سجّل الدخول مجدداً",
     "passkey_invalid": "تعذّر التحقق من مفتاح المرور",
-    "announcement_window": "يجب أن تكون نهاية الإعلان بعد بدايته وفي المستقبل",
+    "announcement_window": "يجب أن ينتهي الإعلان في المستقبل وبعد وقت بدايته.",
     "lead_contact_required": "أدخل بريداً إلكترونياً أو رقم هاتف",
     "lead_erased": "تم محو هذا العميل المحتمل ولا يمكن تعديله",
     "lead_status_transition": "تغيير الحالة هذا غير مسموح",
@@ -217,7 +217,10 @@
     "passkey_exists": "مفتاح المرور هذا مسجّل مسبقًا.",
     "passkey_none": "لا يوجد مفتاح مرور مسجّل لهذا الحساب.",
     "request_not_found": "طلب التخصص غير موجود.",
-    "request_already_mapped": "هذا الطلب يحدد تخصصاً بالفعل."
+    "request_already_mapped": "هذا الطلب يحدد تخصصاً بالفعل.",
+    "announcement_not_found": "الإعلان غير موجود.",
+    "announcement_ended": "انتهى هذا الإعلان ولا يمكن تعديله.",
+    "announcement_not_dismissible": "لا يمكن إخفاء هذا الإعلان."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -401,7 +404,10 @@
     "platform_settings_updated": "تم حفظ الإعدادات.",
     "passkey_added": "تمت إضافة مفتاح المرور.",
     "passkey_removed": "تمت إزالة مفتاح المرور.",
-    "lead_request_mapped": "تم ربط الطلب بالتخصص"
+    "lead_request_mapped": "تم ربط الطلب بالتخصص",
+    "announcement_created": "تم إنشاء الإعلان",
+    "announcement_updated": "تم تحديث الإعلان",
+    "announcement_ended": "تم إنهاء الإعلان"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

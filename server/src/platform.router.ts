@@ -8,6 +8,7 @@ import limitRoutes from './modules/limit/limit.routes';
 import featureFlagRoutes from './modules/feature-flag/feature-flag.routes';
 import specialtyRoutes from './modules/specialty/specialty.routes';
 import leadRoutes from './modules/lead/lead.routes';
+import announcementRoutes from './modules/announcement/announcement.routes';
 import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
 import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
@@ -41,6 +42,7 @@ platform.use('/', limitRoutes);
 platform.use('/', featureFlagRoutes);
 platform.use('/', specialtyRoutes);
 platform.use('/', leadRoutes);
+platform.use('/', announcementRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

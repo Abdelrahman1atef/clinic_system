@@ -200,7 +200,7 @@
     "mfa_required": "Two-step sign-in is required for your account and cannot be turned off",
     "challenge_invalid": "This sign-in step has expired — sign in again",
     "passkey_invalid": "The passkey could not be verified",
-    "announcement_window": "The end of the announcement must be after its start and in the future",
+    "announcement_window": "The announcement must end in the future, after it starts.",
     "lead_contact_required": "Enter an e-mail address or a phone number",
     "lead_erased": "This lead was erased and cannot be changed",
     "lead_status_transition": "This status change is not allowed",
@@ -217,7 +217,10 @@
     "passkey_exists": "This passkey is already registered.",
     "passkey_none": "No passkey is registered for this account.",
     "request_not_found": "Specialty request not found.",
-    "request_already_mapped": "This request already names a specialty."
+    "request_already_mapped": "This request already names a specialty.",
+    "announcement_not_found": "Announcement not found.",
+    "announcement_ended": "This announcement has ended and cannot be edited.",
+    "announcement_not_dismissible": "This announcement cannot be dismissed."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -401,7 +404,10 @@
     "platform_settings_updated": "Settings saved.",
     "passkey_added": "Passkey added.",
     "passkey_removed": "Passkey removed.",
-    "lead_request_mapped": "Request mapped to the specialty"
+    "lead_request_mapped": "Request mapped to the specialty",
+    "announcement_created": "Announcement created",
+    "announcement_updated": "Announcement updated",
+    "announcement_ended": "Announcement ended"
   },
   "validation": {
     "required": "{{field}} is required",

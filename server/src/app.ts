@@ -53,6 +53,7 @@ import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
 import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
 import { clinicSpecialtyRoutes } from './modules/specialty/specialty.routes';
+import { clinicAnnouncementRoutes } from './modules/announcement/announcement.routes';
 import supportAccessRoutes from './modules/support-access/support-access.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
@@ -192,6 +193,8 @@ app.use('/api/v1/communication-settings', communicationSettingsRoutes);
 app.use('/api/v1/plan', planUsageRoutes);
 // 028 US11: the clinic's own specialties (any signed-in user).
 app.use('/api/v1/specialties', clinicSpecialtyRoutes);
+// 028 US14: dismissing an announcement (any signed-in user).
+app.use('/api/v1/announcements', clinicAnnouncementRoutes);
 // 028 US8 (§25 P46, P51): the Owner's Support access page - the setting, and approve / decline / end for support sessions.
 app.use('/api/v1/support-access', supportAccessRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);

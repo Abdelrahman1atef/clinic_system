@@ -18,6 +18,11 @@ export interface AlertItem {
   params: Record<string, string | number | null>;
   /** Where the alert leads in the client (its source), e.g. `/today` or `/encounters/:id`. */
   link: string;
+  /** 028 US14: an item that carries its own text, already written in the reader's language (announcements). */
+  id?: string;
+  title?: string;
+  body?: string;
+  dismissible?: boolean;
 }
 
 export interface AlertViewer {
@@ -31,6 +36,9 @@ export interface AlertViewer {
   scopes: Record<string, string>;
   /** The organisation's calendar day, `YYYY-MM-DD`. */
   today: string;
+  /** 028 US14: the reader's language (the request's) and role slugs, for sources that write their own text or audience. */
+  language?: 'en' | 'ar';
+  roles?: string[];
 }
 
 export interface AlertSource {

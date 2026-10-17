@@ -218,8 +218,8 @@ export const updatePreferences = async (actor: SelfActor, patch: Record<string, 
  * 021 US17 (MVP v1.16 §6 rule 12): the caller's alerts — self-service, worked out by the registered sources from the
  * caller's own grants and scopes, the organisation's calendar day and whether they are a provider. Nothing is stored.
  */
-export const alertsFor = async (actor: SelfActor) => {
-  const [profile, grants] = await Promise.all([userRepository.findAlertProfile(actor.id), permissionService.effectivePermissions(actor.id)]);
+export const alertsFor = async (actor: SelfActor, language: 'en' | 'ar' = 'en') => {
+  const [profile, grants, roles] = await Promise.all([userRepository.findAlertProfile(actor.id), permissionService.effectivePermissions(actor.id), permissionService.rolesOfUser(actor.id)]);
   if (!profile) throw notFound('errors.user_not_found');
   const effective = grants ?? [];
   return buildAlerts({
@@ -230,6 +230,8 @@ export const alertsFor = async (actor: SelfActor) => {
     permissions: new Set(permissionService.permissionKeys(effective)),
     scopes: permissionService.permissionScopes(effective),
     today: nowInZone(profile.organization.timezone).date,
+    language,
+    roles,
   });
 };
 
