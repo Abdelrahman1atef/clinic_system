@@ -32,7 +32,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 10 | Module 6 — Dental (odontogram) | 22 | Acceptance criteria |
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
-| 25 | Platform (SaaS) Administration (v1.22, 027) | 26 | Public site, specialty registry & growth (reserved: 028, 029) |
+| 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 029) |
 | App. A | Naming conventions | App. B | Environment variables |
 
 **SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
@@ -87,6 +87,9 @@ node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-nam
 node dist/cli/demo-clinic.js [--size small|full] [--reset]   # fictional bilingual demo clinic, refused in production (026)
 node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
 node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
+npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
+node dist/cli/rls-check.js                                    # 028: every clinic table has forced row-level security
+node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once
 npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
 npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
@@ -99,7 +102,7 @@ npm run lint                         # oxlint
 npm run typecheck                    # tsc -b
 
 cd ../e2e                            # 026: Playwright against the real built images (needs docker compose — see global-setup.ts)
-npx playwright test                  # critical-path.spec.ts (MVP §22, 23 steps) + arabic.spec.ts
+npx playwright test                  # critical-path.spec.ts (MVP §22, 23 steps) + arabic.spec.ts + console / support-session / entitlements (027-028)
 
 docker compose -f deploy/compose.yaml --profile local-services --profile local-s3 --env-file deploy/.env.staging up -d
                                       # 026: the production-like stack (Caddy + TLS, Postgres, Redis, MinIO, backup job)
@@ -309,6 +312,30 @@ server/src/
                                      #   cli/{platform-bootstrap,platform-reset-factor,rewrap-secrets}.ts. Workspaces: root package.json (client, admin, packages/*),
                                      #   `admin/` = operator console (port 5174, pages SignIn/FactorSetup/Overview/Tenants/Tenant/TenantCreate/StaffSearch/Health/AuditLog/
                                      #   Admins/MyAccount), `packages/ui` = @clinic/ui kit shared with client/; deploy/Caddyfile has two sites (app host + admin host).
+  # 028 (platform commerce and growth, MVP v1.23 §25 part 2 + §26 part 1 — see specs/028-platform-commerce-growth/tasks.md): ROW-LEVEL SECURITY —
+                                     #   every table carrying clinic data has forced tenant policies (`organization_id`, 30 child tables fill it from their parent in a
+                                     #   BEFORE INSERT trigger); config/db.ts = the application client (`clinic_app`, runs each query in a transaction that sets
+                                     #   `app.organization_id` from request-context `runAsOrganization`/`currentOrganizationId`), config/db-bypass.ts = the audited
+                                     #   cross-organisation client (`clinic_bypass`, `DATABASE_BYPASS_URL`, allow-listed by tests/architecture/bypass-usage.test.ts),
+                                     #   migrations run as the owner role (`DATABASE_MIGRATION_URL`); `npm run db:roles` (src/cli/db-roles.ts, prisma/roles.sql) creates
+                                     #   the roles, `node dist/cli/rls-check.js` verifies the policies; jobs/workers/CLIs run each unit of work as its organisation.
+                                     #   MODULES: config/modules.ts = 20 modules (essential / core / specialty / tool, `moduleOf(resource)`), modules/entitlement
+                                     #   (entitled = essential, or no live off-override and (live on-override, or plan ∩ specialties ∩ global flag) — P32; a role grant is
+                                     #   dropped when its module is off; record modules keep read access, the rest answer 403 `errors.module_not_entitled`; login and
+                                     #   `/auth/status` carry `modules`, `read_only_modules`, `features`, plan), modules/plan + plan-usage (catalogue, retire, stale-version
+                                     #   edits, assignment history, `GET /plan`), modules/limit (guard on user / provider / branch / storage / monthly messages with
+                                     #   `plan_limit_reached`, overrides with reason and expiry, once-a-month 80/100 % notices), modules/feature-flag (global + per-clinic),
+                                     #   trials (modules/platform-tenant + `src/cli/trials-tick.ts`: daily job trial → past_due → suspended, notices, support-session and
+                                     #   lead sweeps), modules/mfa (Owner/Admin second factor at sign-in: challenge, set-up, recovery codes, reset; `MFA_ENFORCE_PRIVILEGED`),
+                                     #   operator passkeys (modules/platform-auth, WebAuthn via @simplewebauthn, `passkey_required` in modules/platform-settings),
+                                     #   modules/support-access (clinic side: setting, approve / decline / end) + support sessions (read-only token, full only after an
+                                     #   Owner approves, banner, both audit logs, deny list), modules/specialty (body regions, specialties with lifecycle, clinic
+                                     #   `GET /specialties/mine`), modules/lead (leads, consents, events, demand + funnel views, merge / erase / export, daily anonymisation),
+                                     #   modules/announcement (console CRUD, bell items in the reader's language, dismiss, critical bar via `/auth/status`);
+                                     #   tests/platform/routes.fixture.ts must list every new route. client: useEntitlements, NotInPlanNotice, plan-refusal toast,
+                                     #   /admin/plan, /admin/support-access, /factor-setup, sign-in code step, TenantStatusBanner + AnnouncementBanner; admin/: pages Plans,
+                                     #   FeatureFlags, Specialties, Leads, Lead, Demand, Funnel, Announcements, Settings, SupportSessions, tenant tabs (Features, Plan & limits,
+                                     #   Support), passkeys on MyAccount. New commands: `npm run db:roles`, `node dist/cli/trials-tick.js [--at <ISO>]`, `node dist/cli/rls-check.js`.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

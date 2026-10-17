@@ -181,18 +181,24 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 > *2026-10-14*: 028 started on branch `028-platform-commerce-growth` — spec, clarify C1–C8 (verified online), MVP
 > v1.23, constitution 1.4.0. Clarify changes to the roadmap wording: the second factor is required for clinic Owners
 > and Admins on **every** plan (not only paid ones); row-level security covers every table carrying clinic data.
+>
+> *2026-10-17*: 028 implemented on its branch (T001–T113): row-level security with `clinic_app` / `clinic_bypass`
+> roles, 20-module registry and entitlements (a live clinic override beats the global flag), plans and limits, flags,
+> trials (daily job), Owner/Admin second factor, support sessions (read-only and Owner-approved full), operator
+> passkeys, specialty registry, leads, demand and funnel, announcements. Owner walks (passkey on a real device, the
+> dev `.env` switch to `clinic_app`) are listed in `docs/status-report.md`.
 
-- [ ] Plans, limits and entitlements — plans with bilingual names, prices, limits and module keys; limits enforced on creation with an upgrade hint; per-tenant overrides with reason and expiry (028)
-- [ ] Module registry — every capability has a module key; entitlement = plan ∩ overrides ∩ organisation specialties ∩ flags, intersected with role grants; menus follow automatically (028)
-- [ ] Feature flags — global and per tenant, with reason and expiry (028)
-- [ ] Trials — trial status, length and extension (028)
-- [ ] Specialty registry — body regions, specialties with lifecycle statuses and bilingual coverage, organisation specialties (028)
-- [ ] Leads and specialty demand — leads with consent and attribution, lead events, specialty and demo requests, demand view, funnel view, erasure on request (028)
-- [ ] Support sessions (impersonation) — read-only with a reason and a time box; full only with the clinic Owner's in-app approval; banner and both audit logs (028)
-- [ ] Announcements — bilingual operator announcements in the clinic bell, by audience and window (028)
-- [ ] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on paid plans (028)
-- [ ] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
-- [ ] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
+- [x] Plans, limits and entitlements — plans with bilingual names, prices, limits and module keys; limits enforced on creation with an upgrade hint; per-tenant overrides with reason and expiry (028)
+- [x] Module registry — every capability has a module key; entitlement = plan ∩ overrides ∩ organisation specialties ∩ flags, intersected with role grants; menus follow automatically (028)
+- [x] Feature flags — global and per tenant, with reason and expiry (028)
+- [x] Trials — trial status, length and extension (028)
+- [x] Specialty registry — body regions, specialties with lifecycle statuses and bilingual coverage, organisation specialties (028)
+- [x] Leads and specialty demand — leads with consent and attribution, lead events, specialty and demo requests, demand view, funnel view, erasure on request (028)
+- [x] Support sessions (impersonation) — read-only with a reason and a time box; full only with the clinic Owner's in-app approval; banner and both audit logs (028)
+- [x] Announcements — bilingual operator announcements in the clinic bell, by audience and window (028)
+- [x] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on every plan (028)
+- [x] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
+- [x] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
 - [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (029-A)
 - [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (029-A)
 

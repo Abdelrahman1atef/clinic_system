@@ -4843,11 +4843,12 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
 
 - **P31** — Every permission resource (and every sub-feature without a permission pair) belongs to exactly one module
   of the registry; an architecture test fails on a catalogued resource without a module.
-- **P32** — `entitled(m)` = `m` is essential, **or** ( (`m` ∈ plan.module_keys **or** a live override turns it on)
-  **and** no live override turns it off **and** (`m` is core **or** `m` belongs to one of the organisation's
-  specialties) **and** the global flag of `m`, when one exists, is on (and started) ). Essential modules cannot be
-  turned off by a plan, an override or a flag (refused). Resolved per organisation, cached 60 seconds and cleared on
-  any plan, override, flag, specialty or status change.
+- **P32** — `entitled(m)` = `m` is essential, **or** ( no live override turns it off **and** ( a live override turns
+  it on, **or** ( `m` ∈ plan.module_keys **and** (`m` is core **or** `m` belongs to one of the organisation's
+  specialties) **and** the global flag of `m`, when one exists, is on (and started) ) ) ). A live per-clinic override
+  therefore beats the global flag in both directions (switch a feature off for everyone and on for one clinic, and only
+  that clinic sees it). Essential modules cannot be turned off by a plan, an override or a flag (refused). Resolved per
+  organisation, cached 60 seconds and cleared on any plan, override, flag, specialty or status change.
 - **P33** — Effective permission = role grant ∩ entitled module (§6 rule 23). For a **record-holding** module that is
   not entitled, *read* actions stay (view, print, the patient's export) and every other action answers 403
   `errors.module_not_entitled`; a **tool** module that is not entitled is refused entirely and hidden. Nothing is
@@ -5271,6 +5272,9 @@ LEAD_RETENTION_MONTHS=24        # unconverted leads without activity are anonymi
 WEBAUTHN_RP_NAME=               # passkey relying-party display name (the relying-party id is ADMIN_URL's host — rule P53)
 DATABASE_MIGRATION_URL=         # owner role: migrations only (rule P58); DATABASE_URL is the application role (no bypass)
 DATABASE_BYPASS_URL=            # bypass role: the audited cross-organisation helper only (rule P58); required in production
+DB_APP_PASSWORD=                # `npm run db:roles` / the deploy migrate job: password of the clinic_app role (required in production)
+DB_BYPASS_PASSWORD=             # ... and of the clinic_bypass role (required in production)
+MFA_ENFORCE_PRIVILEGED=true     # Owners and Admins must use a second factor (§6 rule 22); always on in production, off only in the test harness
 
 # Development only (never set on a shared or production server)
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).
