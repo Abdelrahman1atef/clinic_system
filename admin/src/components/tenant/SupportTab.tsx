@@ -10,6 +10,9 @@ import { useAuth } from '../../context/AuthContext';
 import SessionsTable from '../SessionsTable';
 
 const MAX = 500;
+const PRIVILEGE = ['owner', 'admin', 'accountant', 'doctor', 'assistant', 'receptionist'];
+/** Higher = more privileged; unknown (custom) roles sit in the middle. Staff are listed least-privileged first. */
+const privilege = (member: StaffMember): number => Math.max(...member.roles.map((slug) => { const i = PRIVILEGE.indexOf(slug); return i === -1 ? 3 : PRIVILEGE.length - i; }), 0);
 const DEFAULT_MINUTES = '30';
 
 /**
@@ -97,7 +100,9 @@ function StartDialog({ tenant, open, onClose, onStarted }: { tenant: TenantDetai
   }, [open, tenant.id, t]);
 
   // A full session never acts as an Owner: the least-privileged people are listed first and Owners are not offered.
-  const candidates = staff.filter((member) => mode === 'read_only' || !member.roles.includes('owner'));
+  const candidates = staff
+    .filter((member) => mode === 'read_only' || !member.roles.includes('owner'))
+    .sort((a, b) => privilege(a) - privilege(b) || a.name.localeCompare(b.name));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = Number(minutes);

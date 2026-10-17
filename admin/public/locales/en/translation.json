@@ -97,7 +97,9 @@
     "waiting_owner": "Waiting for an Owner",
     "open": "Open",
     "end": "End",
-    "ended": "The session ended."
+    "ended": "The session ended.",
+    "waiting_countdown": "Expires in {{minutes}} min if unanswered",
+    "waiting_expiring": "Expiring now"
   },
   "nav": {
     "menu": "Main menu",

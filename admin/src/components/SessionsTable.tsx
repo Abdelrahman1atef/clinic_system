@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,21 @@ import type { SupportSession, SupportSessionStatus } from '../api/support';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
+/** A request nobody answers expires after this many minutes (the API sweeps it; this only counts down). */
+const PENDING_WINDOW_MINUTES = 30;
+
 const VARIANT: Record<SupportSessionStatus, BadgeVariant> = { pending: 'warning', active: 'success', declined: 'danger', expired: 'secondary', ended: 'secondary' };
+
+function PendingCountdown({ requestedAt }: { requestedAt: string }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const left = Math.ceil((new Date(requestedAt).getTime() + PENDING_WINDOW_MINUTES * 60_000 - now) / 60_000);
+  return <span className="block text-sm text-text-secondary">{left > 0 ? t('support.waiting_countdown', { minutes: left }) : t('support.waiting_expiring')}</span>;
+}
 
 /**
  * 028 US8 (contracts/ui.md *Support sessions*): the sessions of one clinic or of every clinic - who, as whom, mode, ticket,
@@ -88,7 +102,12 @@ export default function SessionsTable({ sessions, onChanged, showClinic }: { ses
                 </TableCell>
                 <TableCell>
                   <Badge variant={VARIANT[session.status]}>{t(`support.statuses.${session.status}`)}</Badge>
-                  {session.status === 'pending' && <span className="block text-sm text-text-secondary">{t('support.waiting_owner')}</span>}
+                  {session.status === 'pending' && (
+                    <>
+                      <span className="block text-sm text-text-secondary">{t('support.waiting_owner')}</span>
+                      <PendingCountdown requestedAt={session.requested_at} />
+                    </>
+                  )}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-sm text-text-secondary">{when(session.expires_at)}</TableCell>
                 <TableCell align="end">

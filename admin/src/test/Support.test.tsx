@@ -156,6 +156,25 @@ describe('<SupportTab>', () => {
     expect(screen.queryByRole('button', { name: t('support.open') })).not.toBeInTheDocument();
   });
 
+  it('counts down a pending request towards its 30-minute expiry', async () => {
+    const requested_at = new Date(Date.now() - 10 * 60_000).toISOString();
+    vi.mocked(supportApi.list).mockResolvedValue([session({ status: 'pending', requested_at, started_at: null, expires_at: null })]);
+    renderPage(<SupportTab tenant={tenant()} />, { admin: support });
+    expect(await screen.findByText(t('support.waiting_countdown', { minutes: 20 }))).toBeInTheDocument();
+  });
+
+  it('lists staff for a full session least-privileged first', async () => {
+    renderPage(<SupportTab tenant={tenant()} />, { admin: owner });
+    await screen.findByText('Rana Reception');
+    await userEvent.click(screen.getByRole('button', { name: t('support.start') }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.selectOptions(within(dialog).getByLabelText(t('support.mode')), 'full');
+    const names = within(dialog).getAllByRole('option').map((o) => o.textContent ?? '').filter((x) => /\(/.test(x));
+    const rank = (label: string) => ['receptionist', 'assistant', 'doctor', 'accountant', 'admin'].findIndex((slug) => label.includes(slug));
+    const ranks = names.map(rank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+
   it('lets only the operator, or a platform owner, end a session', async () => {
     vi.mocked(supportApi.list).mockResolvedValue([session({ operator: { id: 'a-9', name: 'Other Operator' } })]);
     const { unmount } = renderPage(<SupportTab tenant={tenant()} />, { admin: support });

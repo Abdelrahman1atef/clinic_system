@@ -478,19 +478,19 @@ code.
 **Goal**: FR-037, C1. **Independent test**: request full access, Owner approves, support edits an appointment, a role
 change is refused, the audit entry names the operator.
 
-- [ ] T083 [P] [US9] Tests `server/tests/support-sessions/full.test.ts`: full requested by platform owner only (support
+- [X] T083 [P] [US9] Tests `server/tests/support-sessions/full.test.ts`: full requested by platform owner only (support
   403); target holding Owner refused (422 `errors.support_target_invalid`); no active Owner → 409
   `errors.no_active_owner`; pending until approved; approve → active with expiry from approval; one approval = one
   session; decline → operator notified, nothing starts; pending expires after 30 minutes (trials job sweep); approving
   Owner deactivated before start → approval void; writes allowed and audited with the operator; deny list still
   refused (roles, passwords, factors, channels, exports, campaigns).
-- [ ] T084 [US9] Server: pending flow in `support-session.service` (approval requirement from mode or setting),
+- [X] T084 [US9] Server: pending flow in `support-session.service` (approval requirement from mode or setting),
   `POST /support-access/sessions/:id/approve|decline` (`support_access:manage`), expiry sweep in
   `trial.service.runDaily` and lazily on read; platform notification of the decision (platform audit + console list
   status); CONTRACT / ROUTES rows.
-- [ ] T085 [P] [US9] Client: pending requests on *Support access* with *Approve* / *Decline*, bell notification linking
+- [X] T085 [P] [US9] Client: pending requests on *Support access* with *Approve* / *Decline*, bell notification linking
   there; locales; tests.
-- [ ] T086 [P] [US9] Console: *Full* mode in the start dialog (platform owner only; staff list excludes Owners and is
+- [X] T086 [P] [US9] Console: *Full* mode in the start dialog (platform owner only; staff list excludes Owners and is
   sorted least-privileged first), pending state with countdown, decline / expiry shown; locales; tests.
 
 ---
