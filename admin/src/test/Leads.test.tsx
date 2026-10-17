@@ -204,7 +204,7 @@ describe('<Lead>', () => {
 
   it('opens the create-clinic form pre-filled and passes the lead id on', async () => {
     vi.mocked(leadsApi.get).mockResolvedValue(detail('l1', { name: 'Salma Hassan', clinic_name: 'Salma Dental', email: 'salma@example.test', country: 'AE', language: 'en' }));
-    plansApi.list = vi.fn().mockResolvedValue([]);
+    vi.mocked(plansApi.list).mockResolvedValue([]);
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Create clinic' }));
     expect(await screen.findByTestId('from-lead')).toHaveTextContent('Salma Hassan');
