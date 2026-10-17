@@ -216,6 +216,16 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [ ] Alerts, retention, dashboard — error-rate spike, 5xx ratio, failed-login bursts, logs stopped; 30-day hot retention configurable; dashboard and saved searches by request id (observability)
 - [ ] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged), log-injection test, and the acceptance test: find any request by its id in under 60 seconds (observability)
 
+
+## Phase 8c — Dark mode (queued 2026-10-17, owner request)
+
+> Dark theme across the clinic app, the operator console and the shared `packages/ui` kit. The feature number is taken
+> by `/speckit-specify`; schedule it after production observability, before the public site if the owner wants it for the pilot.
+
+- [ ] Dark theme tokens — dark values for every existing `@theme` token (no hex outside the tokens), contrast checked to WCAG AA, `tokens.test.ts` and the design-system tests updated (dark mode)
+- [ ] Theme choice — Light / Dark / System stored as a per-user preference (`GET/PATCH /users/me/preferences`, preferences store), following `prefers-color-scheme` for System, applied before first paint (no flash), in both `client/` and `admin/` (dark mode)
+- [ ] Scope rules and gallery — charts, the odontogram, print and PDF reports stay light; RTL unaffected; the component gallery shows both themes (dark mode)
+
 ## Phase 9 — Self-service and revenue (milestone M4)
 
 > **Feature 029 increment B** (sign-up, MVP v1.24) and **feature 030 `subscription-billing`** (MVP v1.25). Exit: a
