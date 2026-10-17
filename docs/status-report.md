@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-11 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-18 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -546,6 +546,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-09 | 025 reporting-dashboard (MVP v1.20; migration `20261008140000_reporting_indexes`; Today at a glance, finance dashboard, Reports — revenue / patients / appointments / outstanding, scopes, CSV, print; visits dated by the local day) | yes (2026-10-09, after the browser walk) | server 225 suites / 4476 tests (+1 skipped perf suite), client 244 files / 2526 tests (1 pre-existing skip) |
 | 2026-10-11 | 026 pilot-readiness (MVP v1.21; migration `20261009120000_pilot_readiness`; cookie sessions, hardened front door, observability, S3 storage + backups, deploy images/topology, CI + E2E critical path, pilot-plus performance budgets, client connection states, patient import, Help guide, demo clinic, operator runbooks) | yes (2026-10-11, `git merge --no-ff`) | server 265 suites / 4797 tests (+2 skipped perf/S3 suites), client 262 files / 2634 tests (1 pre-existing skip) |
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
+| 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
 
 
 ### 027 platform-core — hand-off (2026-10-12)
@@ -560,3 +561,16 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 
 **T100 verification (2026-10-14, serial, folder by folder)**: server 46 test folders green except two items listed below; client 4 shards green (a few slow-timeout flakes in shards 1–2 pass when run alone: AdminBranchSettings, DentalChartSection, Encounter, PerioCompare, DevQuickLogin); admin 92; packages/ui 159; lints and type-checks clean; client / admin / server builds green; a single `react@19.3.0`; migration-safety script finds no diff against `origin/master` (stale local ref — migrations are expand-only by construction). **Not done**: e2e run (needs docker), image builds, the quickstart scenarios walked by hand in en and ar, the full suite as one process. Server failures that predate 027: `tests/communication/notifications.test.ts` (unread-count TTL) and `tests/reports/dashboard.test.ts` "answers with the cache store down" (the session check from 026 needs Redis, so mocking `redis.get` away returns 503).
 
+
+
+### 028 platform-commerce-growth — hand-off (2026-10-18)
+
+**State**: all 113 tasks done on branch `028-platform-commerce-growth`; verified (server suite folder by folder as `clinic_app`, client 8 shards, admin, lint, typecheck, builds, bundle 249.9/267 KB — numbers in `specs/028-platform-commerce-growth/quickstart.md`). **Not merged** at the owner's request.
+
+**Owner must do before the dev environment isolates clinics**: point dev `DATABASE_URL` at `clinic_app` and add `DATABASE_BYPASS_URL` in `server/.env`, run `npm run db:roles`; the dev database `clinic_system` has a stale checksum for migration `20261014100100_commerce_growth` (edited after it was applied) and has not had the 028 migrations — reset it (wipes) or repair by hand. The agent's walk used a throwaway database `clinic_system_dev028` (can be dropped).
+
+**Owner walks still needed** (console writes need an authenticator step-up): create the operator with `platform-bootstrap`; plans / limits / feature switches; a trial clinic and `trials-tick --at`; the Owner's authenticator set-up screens; a support session (read-only and full) with the banner; passkeys on a real device; leads, registry, demand, funnel; announcements; the E2E run (`npx playwright test` — `support-session.spec.ts` and `entitlements.spec.ts` are written but unrun).
+
+**Decisions / deviations to know**: a live clinic override beats the global flag (P32 reworded); `MFA_ENFORCE_PRIVILEGED` (default on, forced on in production) — the test harness turns it off; Enterprise has fixed id `00000000-0000-4000-8000-0000000000e1` and is the default for `organizations.plan_id`; test-only triggers give each directly-inserted organisation Dentistry; Meta/Embedded Signup and the public API/site (029) are untouched.
+
+**Known limitations**: merging two leads cannot be undone; lead page assigns only to self; critical announcements use a separate bar; plan/specialty changes reach announcement audiences within the 60 s cache window; the console passkey prompts were tested only against a mocked WebAuthn API; one single-process jest run of the whole server suite stalled with no output (cause unknown) — the suite is run folder by folder.

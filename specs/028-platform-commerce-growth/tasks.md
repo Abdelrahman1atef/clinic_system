@@ -610,22 +610,22 @@ in each user's language during its window.
 
 ## Phase 17: Polish & cross-cutting
 
-- [ ] T107 Extend `server/tests/platform/no-patient-data.test.ts` to every new platform route; extend
+- [X] T107 Extend `server/tests/platform/no-patient-data.test.ts` to every new platform route; extend
   `server/tests/isolation/tenant-routes.test.ts` with every new or changed clinic route (`/plan`, `/support-access*`,
   `/users/*/factor*`, `/specialties/mine`, `/announcements/:id/dismiss`, guarded creations).
-- [ ] T108 [P] E2E `e2e/support-session.spec.ts` (console start → clinic banner → refused save → Owner ends) and
+- [X] T108 [P] E2E `e2e/support-session.spec.ts` (console start → clinic banner → refused save → Owner ends) and
   `e2e/entitlements.spec.ts` (perio off → read-only notice; limit refusal toast); `e2e/critical-path.spec.ts` handles the
   Owner's second-factor set-up step.
-- [ ] T109 Full verification: server suite (as `clinic_app`), client 4 shards, admin tests, lints, typechecks, builds,
+- [X] T109 (E2E written but not run — see quickstart.md) Full verification: server suite (as `clinic_app`), client 4 shards, admin tests, lints, typechecks, builds,
   `client` bundle check, E2E; record results in `quickstart.md`.
-- [ ] T110 [P] Docs: `docs/operations/support.md` (support sessions, factor-reset identity check, lead erasure
+- [X] T110 [P] Docs: `docs/operations/support.md` (support sessions, factor-reset identity check, lead erasure
   requests), `docs/operations/first-day-setup.md` (Owner second factor), `docs/operations/go-live-checklist.md` (RLS
   roles verified, passkeys for operators).
-- [ ] T111 Docs and roadmap: tick Phase 8 items of `phases.md` (028 ones) honestly; `docs/status-report.md` session
+- [X] T111 Docs and roadmap: tick Phase 8 items of `phases.md` (028 ones) honestly; `docs/status-report.md` session
   hand-off; `specs/README.md` row 028 (and 027 merged); root `README.md`; `CLAUDE.md` project structure (028 modules,
   RLS, roles, new commands `npm run db:roles`, `trials-tick`, `rls-check`); 029 backlog prompt note (one-click
   unsubscribe link, public lead endpoints call `leadService.submit`).
-- [ ] T112 Quickstart walk (as far as possible without the owner): steps 1–10 of `quickstart.md` against the dev
+- [X] T112 Quickstart walk (as far as possible without the owner): steps 1–10 of `quickstart.md` against the dev
   servers; record outcomes; list what the owner must walk.
 - [ ] T113 Commit, merge `028-platform-commerce-growth` into `master` with `--no-ff`, push `master` and the branch
   (CLAUDE.md finishing rule).

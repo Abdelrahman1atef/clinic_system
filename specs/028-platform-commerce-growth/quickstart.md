@@ -59,12 +59,15 @@ cd ../server; npx tsx scripts/perf-timing.ts --base-url http://localhost:5000   
 
 ## Recorded results
 
-| Check | Result (fill during implementation) |
+| Check | Result (2026-10-18) |
 |---|---|
-| Full server suite under RLS | |
-| perf-timing p95 per endpoint vs D14 budgets (RLS on / off) | |
-| Client bundle budget | |
-| E2E | |
+| Full server suite under RLS | 59 folders, 357 suites: 6 673 tests passed, 10 skipped, 0 failed (one jest process per folder, `--maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit`; see T109 below) |
+| perf-timing p95 per endpoint vs D14 budgets (RLS on / off) | recorded under US1 (T027) below: every budget holds with RLS on |
+| Client bundle budget | `check-bundle-size`: 249.9 KB of 267 KB |
+| Client tests | 8 shards, 254 files: 2 568 passed, 1 skipped, 0 failed |
+| Admin tests / typecheck / build | 26 files, 212 tests passed; `tsc -b` clean; `vite build` ok |
+| Lint / typecheck / build | server, client, admin: lint 0 errors (warnings only, none new in kind); typecheck clean; builds ok |
+| E2E | specs written (`support-session.spec.ts`, `entitlements.spec.ts`, Owner second-factor step in `helpers/sign-in.ts`); **not run** — needs the docker stack of built images (memory on this machine); the owner or CI runs `npx playwright test` |
 
 ## Recorded results
 
@@ -86,3 +89,37 @@ throwaway database, API built (`dist/server.js`) with `CACHE_BYPASS=true`, 50 ca
 
 Every read is within its D14 budget with RLS on; the overhead is the extra `set_config` round trip per query. The R1
 fallback (one interactive transaction per hot read) was not needed.
+
+### T109 full verification (2026-10-18)
+
+- **Server**: one jest process over the whole suite stalled with no output for 83 minutes (no cause found; the
+  test database showed no activity), so it was stopped and the suite was run folder by folder, one process at a time,
+  each folder under the same flags — every folder green (0 failed); skips: segmentation 3 tests, storage 7 (S3/MinIO-only).
+  The suite runs as `clinic_app` (RLS on). The two baseline failures from T001 (dashboard cache-down, notifications
+  unread cache) were fixed in Phase 3 and stay green.
+- **Client**: 8 shards of `vitest run --maxWorkers=1`; admin: whole suite in one process.
+- **Typecheck found one issue** in `admin/src/test/Leads.test.tsx` (assigning a read-only module export); fixed.
+
+### T112 quickstart walk (agent, 2026-10-18) — against the dev servers on a fresh database `clinic_system_dev028`
+
+The owner's dev database `clinic_system` has not had the 028 migrations applied (stale checksum on
+`20261014100100_commerce_growth`), so the walk used a new database, migrated with `prisma migrate deploy`, roles created with
+`npm run db:roles`, seeded. The API ran as the `postgres` superuser (RLS bypassed) — the isolation proof is the test suite.
+
+| Step | Outcome |
+|---|---|
+| 1 RLS | As `clinic_app` with no organisation setting: `SELECT count(*) FROM patients` → 0. The dev database holds no patients, so the A-only count was not exercised here; `tests/rls` (10 tests) and `tests/isolation` cover it. |
+| 2 Entitlements | `GET /platform/tenants/:id/features` lists 20 modules with sources; clinic `GET /auth/status` carries 20 modules, 0 read-only, 20 features, the plan. Switching a module off needs an authenticator step-up — **owner walk** (covered by `tests/entitlements`, `tests/feature-flags`). |
+| 3 Plans & limits | `GET /platform/plans` lists starter / clinic / multi_branch / enterprise; clinic `GET /plan` → Enterprise. Creating and assigning a plan needs step-up — **owner walk** (`tests/plans`, `tests/limits`). |
+| 4 Messages cap | Not walked (needs a plan with a message limit and a channel) — **owner walk**; `tests/limits/messages.test.ts`. |
+| 5 Trial | Not walked (clinic creation needs step-up) — **owner walk**; `tests/trials` (29) covers the job at `--at`. |
+| 6 Staff second factor | `POST /auth/login` for the seeded Owner answers `challenge: factor_setup` (no session). The QR / recovery-code screens — **owner walk**. |
+| 7 Support session | `GET /support-access` → 200 for the Owner; starting a session needs step-up — **owner walk** (`tests/support-sessions` 77 tests, `e2e/support-session.spec.ts` unrun). |
+| 8 Passkeys | Needs a real authenticator — **owner walk**. |
+| 9 Registry & leads | `GET /platform/specialties`, `/funnel`, `/specialty-demand`, `/feature-flags` → 200; clinic `GET /specialties/mine` → Dentistry primary. Creating records — **owner walk** (`tests/registry`, `tests/leads`). |
+| 10 Announcements | Clinic `/auth/status` carries `announcements: 0`; creating one — **owner walk** (`tests/announcements`). |
+
+**Owner must walk**: everything marked above (console writes need an authenticator code — create the operator with
+`platform-bootstrap`, then the console in en and ar), passkeys on a real device, the Owner's authenticator set-up screens,
+the support-session tab with the banner, and the E2E run. Before that, point the dev `DATABASE_URL` at `clinic_app`,
+add `DATABASE_BYPASS_URL`, run `npm run db:roles`, and reset or repair `clinic_system` (stale migration checksum).
