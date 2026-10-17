@@ -184,8 +184,8 @@
     "essential_module": "An essential module cannot be switched off",
     "specialty_not_found": "Specialty not found.",
     "body_region_not_found": "Body region not found.",
-    "specialty_modules_missing": "A specialty needs at least one existing module before it can be marked available or partial.",
-    "specialty_not_assignable": "Only available, partial or beta specialties can be assigned to a clinic.",
+    "specialty_modules_missing": "A specialty can be set to available or partial only when its modules exist",
+    "specialty_not_assignable": "A clinic can only be given specialties that are available, partial or in beta",
     "stale_version": "This item was changed by someone else — reload and try again",
     "trial_not_extendable": "This clinic is not in a trial that can be extended",
     "support_access_off": "This clinic does not allow support access",
@@ -201,8 +201,6 @@
     "challenge_invalid": "This sign-in step has expired — sign in again",
     "passkey_invalid": "The passkey could not be verified",
     "announcement_window": "The end of the announcement must be after its start and in the future",
-    "specialty_modules_missing": "A specialty can be set to available or partial only when its modules exist",
-    "specialty_not_assignable": "A clinic can only be given specialties that are available, partial or in beta",
     "lead_contact_required": "Enter an e-mail address or a phone number",
     "lead_erased": "This lead was erased and cannot be changed",
     "lead_status_transition": "This status change is not allowed",
@@ -217,7 +215,9 @@
     "mfa_not_enrolled": "Two-step sign-in is not turned on for this account",
     "passkey_not_found": "That passkey does not exist.",
     "passkey_exists": "This passkey is already registered.",
-    "passkey_none": "No passkey is registered for this account."
+    "passkey_none": "No passkey is registered for this account.",
+    "request_not_found": "Specialty request not found.",
+    "request_already_mapped": "This request already names a specialty."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -400,7 +400,8 @@
     "support_access_updated": "The support access setting was saved.",
     "platform_settings_updated": "Settings saved.",
     "passkey_added": "Passkey added.",
-    "passkey_removed": "Passkey removed."
+    "passkey_removed": "Passkey removed.",
+    "lead_request_mapped": "Request mapped to the specialty"
   },
   "validation": {
     "required": "{{field}} is required",

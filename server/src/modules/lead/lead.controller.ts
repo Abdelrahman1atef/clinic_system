@@ -2,6 +2,8 @@ import type { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { Readable } from 'stream';
 import * as service from './lead.service';
+import * as demandService from './lead.demand';
+import * as funnelService from './lead.funnel';
 import { createdResponse, fileResponse, noContentResponse, successResponse } from '../../utils/response';
 import { setAuditContext } from '../platform-audit/platform-audit.service';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
@@ -79,4 +81,16 @@ export const notifyRequesters = async (req: Request, res: Response) => {
   const result = await service.notifyRequesters(req.params.id as string, currentAdmin(req).id);
   setAuditContext(res, { changes: { sent: result.sent } });
   return successResponse(res, result, 'messages.specialty_requesters_notified');
+};
+
+export const demand = async (req: Request, res: Response) =>
+  successResponse(res, await demandService.demand(matchedData(req, { locations: ['query'] }) as demandService.DemandQuery));
+
+export const funnel = async (req: Request, res: Response) =>
+  successResponse(res, await funnelService.funnel(matchedData(req, { locations: ['query'] }) as funnelService.FunnelQuery));
+
+export const mapRequest = async (req: Request, res: Response) => {
+  const { specialty_id } = bodyOf<{ specialty_id: string }>(req);
+  setAuditContext(res, { changes: { specialty_id } });
+  return successResponse(res, await demandService.mapRequest(req.params.id as string, specialty_id, currentAdmin(req).id), 'messages.lead_request_mapped');
 };

@@ -120,3 +120,24 @@ export const validateDemoUpdate = [
 export const validateMerge = [uuidParam('id'), uuidBody('other_id')];
 
 export const validateErase = [uuidParam('id'), reasonText('reason', 3, 500)];
+
+const period = [
+  query('from').optional().isISO8601().withMessage(invalid('from')).toDate(),
+  query('to').optional().isISO8601().withMessage(invalid('to')).toDate(),
+  query('country').optional().isString().matches(/^[A-Za-z]{2}$/).withMessage(invalid('country')),
+];
+
+/** `GET /specialty-demand`. */
+export const validateDemand = period;
+
+/** `GET /funnel`. */
+export const validateFunnel = [
+  ...period,
+  query('specialty').optional().isUUID().withMessage(invalid('specialty')),
+  query('source').optional().isIn(SOURCES).withMessage(invalid('source')),
+  query('campaign').optional().isString().trim().isLength({ min: 1, max: 120 }).withMessage(invalid('campaign')),
+  query('language').optional().isIn(['ar', 'en', 'AR', 'EN']).withMessage(invalid('language')),
+];
+
+/** `POST /specialty-requests/:id/map`. */
+export const validateMapRequest = [uuidParam('id'), uuidBody('specialty_id')];

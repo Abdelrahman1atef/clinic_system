@@ -3,7 +3,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import * as controller from './lead.controller';
 import {
   validateCreateLead, validateDemoRequest, validateDemoUpdate, validateErase, validateEvent, validateLeadId, validateListLeads, validateMatch, validateMerge,
-  validateSpecialtyRequest, validateUpdateLead,
+  validateSpecialtyRequest, validateUpdateLead, validateDemand, validateFunnel, validateMapRequest,
 } from './lead.validator';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -44,6 +44,11 @@ router.post('/leads/:id/demo-requests', ...write, validateDemoRequest, invalid, 
 router.patch('/demo-requests/:id', ...write, validateDemoUpdate, invalid, controller.updateDemo);
 router.post('/leads/:id/merge', ...write, validateMerge, invalid, controller.merge);
 router.post('/leads/:id/erase', authenticatePlatform, requirePlatformPermission('leads:erase'), requireStepUp, validateErase, invalid, controller.erase);
+
+const demandRead = [authenticatePlatform, requirePlatformPermission('demand:read')];
+router.get('/specialty-demand', ...demandRead, validateDemand, invalid, controller.demand);
+router.get('/funnel', ...demandRead, validateFunnel, invalid, controller.funnel);
+router.post('/specialty-requests/:id/map', ...write, validateMapRequest, invalid, controller.mapRequest);
 
 // Progress notices for a specialty that reached beta or available (FR-048, G3): registry writers only.
 router.post('/specialties/:id/notify-requesters', authenticatePlatform, requirePlatformPermission('registry:write'), uuidParam('id'), invalid, controller.notifyRequesters);
