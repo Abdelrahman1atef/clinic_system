@@ -362,7 +362,13 @@
     "factor_setup_started": "امسح الرمز بتطبيق المصادقة",
     "factor_confirmed": "تم تفعيل التحقق بخطوتين. احتفظ برموز الاسترداد في مكان آمن.",
     "factor_regenerated": "تم إنشاء رموز استرداد جديدة. الرموز القديمة لم تعد تعمل.",
-    "factor_reset": "تمت إعادة تعيين التحقق بخطوتين. سيصل المستخدم إشعار بالبريد الإلكتروني."
+    "factor_reset": "تمت إعادة تعيين التحقق بخطوتين. سيصل المستخدم إشعار بالبريد الإلكتروني.",
+    "support_session_started": "بدأت جلسة الدعم.",
+    "support_session_requested": "تم إرسال الطلب إلى مالكي العيادة.",
+    "support_session_ended": "انتهت جلسة الدعم.",
+    "support_session_approved": "تمت الموافقة على جلسة الدعم وبدأت.",
+    "support_session_declined": "تم رفض طلب الدعم.",
+    "support_access_updated": "تم حفظ إعداد وصول الدعم."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

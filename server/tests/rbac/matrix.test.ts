@@ -356,6 +356,12 @@ const ROUTES: GuardedRoute[] = [
   },
   { method: 'put', path: (c) => `/api/v1/message-templates/${(c as MatrixCtx).messageTemplateId}`, permission: 'message_templates:write', body: () => ({ name: 'Probe template edited' }) },
   { method: 'get', path: () => '/api/v1/plan', permission: 'plan:read' },
+  // 028 US8 (MVP v1.23 §20, §25 P46): the Owner's Support access page.
+  { method: 'get', path: () => '/api/v1/support-access', permission: 'support_access:read' },
+  { method: 'put', path: () => '/api/v1/support-access', permission: 'support_access:manage', body: () => ({ setting: 'allowed_with_notice' }) },
+  { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/approve', permission: 'support_access:manage' },
+  { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/decline', permission: 'support_access:manage' },
+  { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/end', permission: 'support_access:manage' },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },

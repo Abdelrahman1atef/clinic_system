@@ -19,6 +19,12 @@ const currentList = () => {
   return cache.list;
 };
 
+/** True when the request's address may use the platform routes (028: the support-session exchange checks it too). */
+export const addressAllowed = (req: Request): boolean => {
+  const list = currentList();
+  return list.empty || list.isAllowed(clientIp(req));
+};
+
 export const requireAllowedAddress = (req: Request, res: Response, next: NextFunction) => {
   const list = currentList();
   if (list.empty) return next();

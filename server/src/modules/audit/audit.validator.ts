@@ -12,6 +12,7 @@ export const validateListAuditLogs = [
   query('entity_type').optional({ values: 'null' }).isIn(ENTITY_TYPES).withMessage(msg('validation.invalid_value', 'entity_type', { values: ENTITY_TYPES.join(', ') })),
   query('action').optional({ values: 'null' }).isIn(AUDIT_ACTIONS as string[]).withMessage(msg('validation.invalid_value', 'action', { values: AUDIT_ACTIONS.join(', ') })),
   query('user_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'user_id')),
+  query('support_session').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'support_session')),
   isoDate('from'),
   isoDate('to'),
   ...pagination(),

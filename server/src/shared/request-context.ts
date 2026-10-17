@@ -10,6 +10,8 @@ export interface RequestContext {
   requestId: string;
   organizationId?: string;
   userId?: string;
+  /** 028 (P52): the request runs inside a support session - it never counts towards a plan limit. */
+  supportSession?: boolean;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -55,8 +57,17 @@ export const runAsOrganization = <T>(organizationId: string, fn: () => T | Promi
   const current = storage.getStore();
   // `await` inside the scope matters: a Prisma query is a lazy thenable that only runs when awaited, so returning it
   // from `fn` would execute it after the scope has ended — without the organisation.
-  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId }, async () => await fn());
+  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId, supportSession: current?.supportSession }, async () => await fn());
 };
+
+/** 028: marks the current request as made inside a support session (set by `authenticate`). */
+export const setContextSupportSession = (): void => {
+  const ctx = storage.getStore();
+  if (ctx) ctx.supportSession = true;
+};
+
+/** 028 (P52): whether the current unit of work is a support-session request. */
+export const inSupportSession = (): boolean => storage.getStore()?.supportSession === true;
 
 /** The organisation the current unit of work runs as, if any. */
 export const currentOrganizationId = (): string | undefined => storage.getStore()?.organizationId;

@@ -52,6 +52,7 @@ import messageTemplateRoutes from './modules/message-template/message-template.r
 import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
 import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
+import supportAccessRoutes from './modules/support-access/support-access.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
 import notificationRoutes from './modules/notification/notification.routes';
@@ -188,6 +189,8 @@ app.use('/api/v1/message-templates', messageTemplateRoutes);
 app.use('/api/v1/communication-settings', communicationSettingsRoutes);
 // 028 US4 (FR-022): the clinic's plan, modules, limits and their use (Plan Read — Owner, Admin).
 app.use('/api/v1/plan', planUsageRoutes);
+// 028 US8 (§25 P46, P51): the Owner's Support access page - the setting, and approve / decline / end for support sessions.
+app.use('/api/v1/support-access', supportAccessRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);

@@ -8,6 +8,9 @@ import { requireSameSiteRequest } from '../../middleware/security.middleware';
 import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { clientIp } from '../../shared/request-meta';
 import { env } from '../../config/env';
+import { requireAllowedAddress } from '../../middleware/allowed-address.middleware';
+import * as supportSession from '../support-session/support-session.controller';
+import { validateExchange } from '../support-session/support-session.validator';
 
 const router = Router();
 
@@ -25,6 +28,9 @@ const forgotEmailLimit = rateLimit({
 const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 
+/** 028 (constitution 1.4.1): the support-session exchange - 10 attempts per address per 15 minutes, counted on every try. */
+const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+
 // Spec §6 Authentication Flow + endpoints. login/forgot/reset are public by nature; refresh/logout need the
 // cross-site check (026 R2) instead of a JWT — the cookie itself is the credential.
 router.post('/login', signinLimit, validateLogin, validateRequest, login);
@@ -33,6 +39,9 @@ router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, 
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
 router.post('/reset-password', resetLimit, validateResetPassword, validateRequest, resetPassword);
 router.get('/status', authenticate, tenantStatus);
+// 028 (§25 P47): public by nature - the one-time hand-off code from the console is the credential, accepted only from a platform address; a support token ends its own session.
+router.post('/support-session', requireAllowedAddress, supportExchangeLimit, validateExchange, validateRequest, supportSession.exchange);
+router.post('/support-session/end', authenticate, supportSession.endOwn);
 router.post('/change-password', authenticate, validateChangePassword, validateRequest, changePassword);
 
 export default router;

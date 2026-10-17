@@ -8,6 +8,7 @@ import { runAsOrganization } from '../../shared/request-context';
 import * as notificationService from '../notification/notification.service';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as tenantService from '../platform-tenant/platform-tenant.service';
+import * as supportSessionService from '../support-session/support-session.service';
 import * as repo from './trial.repository';
 
 /**
@@ -119,6 +120,12 @@ export const runDaily = async (now: Date = new Date()): Promise<TrialRunResult> 
     } catch (err) {
       logger.error('Trial run failed for a clinic', { organization_id: org.id, error: (err as Error).message });
     }
+  }
+  // 028 (US8): the same daily run expires unanswered support requests and closes support sessions past their end.
+  try {
+    await supportSessionService.sweep(now);
+  } catch (err) {
+    logger.error('Support session sweep failed', { error: (err as Error).message });
   }
   return result;
 };

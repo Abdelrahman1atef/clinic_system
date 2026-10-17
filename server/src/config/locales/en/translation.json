@@ -362,7 +362,13 @@
     "factor_setup_started": "Scan the code with your authenticator app",
     "factor_confirmed": "Two-step sign-in is on. Keep your recovery codes safe.",
     "factor_regenerated": "New recovery codes created. The old ones no longer work.",
-    "factor_reset": "The second factor was reset. The user is notified by e-mail."
+    "factor_reset": "The second factor was reset. The user is notified by e-mail.",
+    "support_session_started": "The support session started.",
+    "support_session_requested": "The request was sent to the clinic's Owners.",
+    "support_session_ended": "The support session ended.",
+    "support_session_approved": "The support session was approved and has started.",
+    "support_session_declined": "The support request was declined.",
+    "support_access_updated": "The support access setting was saved."
   },
   "validation": {
     "required": "{{field}} is required",

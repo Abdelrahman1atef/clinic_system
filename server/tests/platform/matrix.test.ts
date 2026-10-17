@@ -13,6 +13,7 @@ import platformAdminRoutes from '../../src/modules/platform-admin/platform-admin
 import platformAuditRoutes from '../../src/modules/platform-audit/platform-audit.routes';
 import { platformChannelRoutes } from '../../src/modules/channel/channel.routes';
 import platformSupportRoutes from '../../src/modules/platform-support/platform-support.routes';
+import supportSessionRoutes from '../../src/modules/support-session/support-session.routes';
 import platformHealthRoutes from '../../src/modules/platform-health/platform-health.routes';
 import planRoutes from '../../src/modules/plan/plan.routes';
 import limitRoutes from '../../src/modules/limit/limit.routes';
@@ -27,7 +28,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);

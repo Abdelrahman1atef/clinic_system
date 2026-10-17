@@ -102,7 +102,10 @@ export const openSession = (user: SessionUser, ctx: SessionContext) =>
   // 028: everything the payload reads (roles, grants, organisation, room) is the user's own organisation's.
   runAsOrganization(user.organization_id, () => buildSession(user, ctx));
 
-const buildSession = async (user: SessionUser, ctx: SessionContext) => {
+/** How a session's tokens are issued: the ordinary pair (cookie + access token), or a support session's single token (028). */
+type IssueTokens = (user: SessionUser, roles: string[], ctx: SessionContext) => Promise<{ token: string; refreshToken: string; expires_in: number }>;
+
+const buildSession = async (user: SessionUser, ctx: SessionContext, issue: IssueTokens = issuePair) => {
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
   // without a second request (the API re-resolves grants on every call — 003 research R1).
   const roles = await permissionService.rolesOfUser(user.id);
@@ -110,7 +113,7 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
   const [pair, organizationBrief, default_room, tenantStatus, entitlements] = await Promise.all([
-    issuePair(user, roles, ctx),
+    issue(user, roles, ctx),
     authRepository.findOrganizationBrief(user.organization_id),
     user.default_room_id ? authRepository.findRoomBrief(user.default_room_id) : Promise.resolve(null),
     statusOf(user.organization_id),
@@ -144,6 +147,30 @@ const buildSession = async (user: SessionUser, ctx: SessionContext) => {
     user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements) },
     support: supportContact(),
   };
+};
+
+/** What a support token carries beyond the ordinary claims (MVP v1.23 section 25 P47). */
+export interface SupportTokenClaims {
+  sid: string;
+  imp: string;
+  ro: boolean;
+  expires_at: Date;
+}
+
+/**
+ * 028 (P47): the acted-as user's login payload for a support session. The token is signed with `JWT_SECRET`, audience
+ * `clinic`, claims `sid` / `imp` / `ro`, and expires when the session does; there is no refresh token and no cookie (the
+ * caller sends none), and nothing here counts as the user's own sign-in.
+ */
+export const openSupportSession = async (userId: string, claims: SupportTokenClaims, ctx: SessionContext) => {
+  const user = await authRepository.findUserById(userId);
+  if (!user) throw new AppError(401, 'errors.support_session_ended');
+  const issue: IssueTokens = async (u, roles) => {
+    const payload = { id: u.id, email: u.email, branch_id: u.branch_id, organization_id: u.organization_id, roles, iat_ms: Date.now(), sid: claims.sid, imp: claims.imp, ro: claims.ro, aud: 'clinic', exp: Math.floor(claims.expires_at.getTime() / 1000) };
+    return { token: jwt.sign(payload, env.JWT_SECRET, { algorithm: 'HS256' }), refreshToken: '', expires_in: Math.max(1, Math.floor((claims.expires_at.getTime() - Date.now()) / 1000)) };
+  };
+  const { refreshToken: _none, ...session } = await runAsOrganization(user.organization_id, () => buildSession(user, ctx, issue));
+  return session;
 };
 
 /** 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed). */

@@ -88,6 +88,12 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /tenants/:id/users/:userId/factor-reset': { action: 'staff.factor_reset', targetType: 'user', targetParam: 'userId', organizationParam: 'id' },
   'POST /staff/:userId/revoke-sessions': { action: 'support.revoke_sessions', targetType: 'user', targetParam: 'userId' },
 
+  // 028 support sessions: the service names the exact event (start or request) and records the session's own lifecycle.
+  'GET /support-sessions': { action: 'support_session.list' },
+  'POST /tenants/:id/support-sessions': { action: 'support_session.start', targetType: 'support_session', organizationParam: 'id' },
+  'POST /support-sessions/:id/open': { action: 'support_session.open', targetType: 'support_session', targetParam: 'id' },
+  'POST /support-sessions/:id/end': { action: 'support_session.end', targetType: 'support_session', targetParam: 'id' },
+
   // Health and queues.
   'GET /health': { action: 'health.read' },
   'POST /queues/:name/retry-failed': { action: 'queue.retry_failed', targetType: 'queue', targetParam: 'name' },

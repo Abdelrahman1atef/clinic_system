@@ -22,6 +22,8 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/factor/verify' },
   { method: 'post', path: '/api/v1/auth/factor/setup' },
   { method: 'post', path: '/api/v1/auth/factor/confirm' },
+  // 028 US8 (§25 P47): the support-session exchange - the one-time hand-off code is the credential, accepted only from a platform address.
+  { method: 'post', path: '/api/v1/auth/support-session' },
   { method: 'get', path: '/health' },
   // 026 (FR-017): the hosting monitor polls readiness unauthenticated.
   { method: 'get', path: '/health/ready' },
@@ -41,6 +43,13 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/auth/change-password' },
   // 027 (MVP v1.22 §25 P12): the organisation's status and banner for the signed-in user.
   { method: 'get', path: '/api/v1/auth/status' },
+  // 028 US8 (§25 P47, P51): a support token ends its own session; the Owner's Support access page.
+  { method: 'post', path: '/api/v1/auth/support-session/end' },
+  { method: 'get', path: '/api/v1/support-access' },
+  { method: 'put', path: '/api/v1/support-access' },
+  { method: 'post', path: '/api/v1/support-access/sessions/:id/approve' },
+  { method: 'post', path: '/api/v1/support-access/sessions/:id/decline' },
+  { method: 'post', path: '/api/v1/support-access/sessions/:id/end' },
   // 028 (rule 22): the signed-in user's own second factor (self-service) and an administrator's reset.
   { method: 'get', path: '/api/v1/users/me/factor' },
   { method: 'post', path: '/api/v1/users/me/factor/recovery-codes' },

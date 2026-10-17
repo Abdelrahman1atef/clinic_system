@@ -68,6 +68,11 @@ export interface NotificationParams {
   reason?: string;
   /** 028: a plan limit notice — the limit's key (named through `limits.*`), the figures as text, where to ask for more. */
   limit?: string;
+  /** 028 (P51): a support session notice - the operator, mode, length and ticket (the target user is `user`). */
+  operator?: string;
+  mode?: string;
+  minutes?: number;
+  ticket?: string;
   used?: string;
   allowed?: string;
   contact?: string;

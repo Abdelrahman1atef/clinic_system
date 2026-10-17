@@ -13,6 +13,7 @@ import * as authService from '../auth/auth.service';
 import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
 import * as limitService from '../limit/limit.service';
+import * as supportSessionService from '../support-session/support-session.service';
 import { buildAlerts } from './user.alerts';
 
 const HASH_ROUNDS = 10;
@@ -140,6 +141,8 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   // 026 (R6, D4, FR-005): an administrator setting a password, or moving the account away from `active`, ends
   // every one of its sessions and refuses its current access token on the very next request.
   if (passwordSet || deactivating) await authService.revokeUser(id);
+  // 028 (P48): a support session acting as this user ends with the account.
+  if (deactivating) await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return updated;
 };
 
@@ -148,6 +151,7 @@ export const deleteUser = async (id: string, actor: Actor) => {
   if (existing.status === 'active' && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const removed = await userRepository.softDelete(id);
   await authService.revokeUser(id);
+  await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return removed;
 };
 

@@ -12,6 +12,8 @@ export interface AuditEntry {
   user_id: string | null;
   /** 027 (MVP v1.22 §17 rule 8): the platform administrator acting as support, when there is one. */
   impersonator_id?: string | null;
+  /** 028 (P50): the support session a request was made in. */
+  support_session_id?: string | null;
   action: AuditAction;
   entity_type: string;
   entity_id: string;
@@ -147,6 +149,7 @@ export interface ListQuery {
   entity_type?: string;
   action?: AuditAction;
   user_id?: string;
+  support_session?: string;
   from?: Date;
   to?: Date;
   skip?: number;
@@ -161,7 +164,7 @@ const page = async (filters: auditRepository.AuditFilters, skip = 0, take = DEFA
 export const meta = () => ({ entity_types: ENTITY_TYPES, actions: AUDIT_ACTIONS });
 
 export const list = async (organization_id: string, q: ListQuery) => ({
-  ...(await page({ organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, from: q.from, to: q.to }, q.skip, q.take)),
+  ...(await page({ organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, support_session: q.support_session, from: q.from, to: q.to }, q.skip, q.take)),
   meta: meta(),
 });
 

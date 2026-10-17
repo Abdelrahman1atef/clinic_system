@@ -4,7 +4,7 @@ import redis from '../../config/redis';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, notFound } from '../../shared/errors';
-import { runAsOrganization } from '../../shared/request-context';
+import { inSupportSession, runAsOrganization } from '../../shared/request-context';
 import { sendMail } from '../../shared/mailer';
 import { addDays, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import * as notificationService from '../notification/notification.service';
@@ -247,7 +247,8 @@ const serial = <T>(organization_id: string, work: () => Promise<T>): Promise<T> 
  */
 export const guard = async <T>(organization_id: string, requirements: readonly Requirement[], fn: () => Promise<T>, now: Date = new Date()): Promise<T> => {
   const needed = requirements.filter((r) => r.add > 0);
-  if (needed.length === 0) return fn();
+  // P52: a support-session request is never blocked by, and never counted towards, a limit.
+  if (needed.length === 0 || inSupportSession()) return fn();
   const result = await serial(organization_id, () =>
     repo.withLocks(organization_id, needed.map((r) => r.kind), async () => {
       const [organization, { values }] = await Promise.all([mustOrganization(organization_id), effective(organization_id, now)]);
@@ -290,6 +291,7 @@ export const messageDecision = async (
   input: { source: MessageSource; channelSource: ChannelSource },
   now: Date = new Date()
 ): Promise<{ decision: MessageDecision; used: number; allowed: number | null }> => {
+  if (inSupportSession()) return { decision: 'allow', used: 0, allowed: null };
   const [organization, { values }] = await Promise.all([mustOrganization(organization_id), effective(organization_id, now)]);
   const allowed = values.messages_per_month;
   if (allowed === null) return { decision: 'allow', used: 0, allowed };

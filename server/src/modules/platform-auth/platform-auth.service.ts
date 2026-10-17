@@ -11,6 +11,7 @@ import { open, seal, isSecretBox, type SecretBox } from '../../shared/secret-box
 import * as totp from '../../shared/totp';
 import * as recoveryCodes from '../../shared/recovery-codes';
 import * as adminRepository from '../platform-admin/platform-admin.repository';
+import * as supportSessionService from '../support-session/support-session.service';
 import * as repo from './platform-auth.repository';
 import {
   ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, STEP_UP_TTL_SECONDS,
@@ -236,7 +237,11 @@ export const refresh = async (refreshToken: string, ctx: PlatformContext) => {
 export const logout = async (refreshToken: string | undefined): Promise<void> => {
   if (!refreshToken) return;
   const session = await repo.consumeSession(refreshToken);
-  if (session) await repo.endSession(session.sid);
+  if (session) {
+    await repo.endSession(session.sid);
+    // 028 (P48): signing out of the console ends the clinic support sessions this administrator opened.
+    await supportSessionService.endAllFor({ platform_admin_id: session.admin_id }, 'operator_signed_out');
+  }
 };
 
 /** `POST /auth/step-up`: a fresh code opens a five-minute window for the session's sensitive actions. */

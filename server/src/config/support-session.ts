@@ -1,0 +1,39 @@
+/**
+ * 028 (MVP v1.23 section 25 P49, research R6): what a support session may never do, whatever the acted-as user's grants.
+ * Paths are relative to `/api/v1` and carry no query string; `methods: null` means every method. The list is data so a
+ * test can replay it row by row and a later feature adds its sensitive routes in one place. A read-only session is
+ * additionally refused every write (`support-session.middleware.ts`).
+ */
+export interface DeniedRoute {
+  methods: readonly string[] | null;
+  pattern: RegExp;
+  /** Why the action stays with the clinic's own people (documentation, and the test's description). */
+  why: string;
+}
+
+const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE'] as const;
+
+export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
+  { methods: null, pattern: /^\/auth\/change-password$/, why: 'password change' },
+  { methods: WRITES, pattern: /^\/users(\/|$)/, why: 'user changes' },
+  { methods: WRITES, pattern: /^\/roles(\/|$)/, why: 'role and permission changes' },
+  { methods: null, pattern: /^\/users\/[^/]+\/factor(\/|$)/, why: 'second factors' },
+  { methods: null, pattern: /^\/users\/me\/factor(\/|$)/, why: 'second factors' },
+  { methods: null, pattern: /^\/auth\/factor(\/|$)/, why: 'second factors' },
+  { methods: WRITES, pattern: /^\/communication\/channels(\/|$)/, why: 'channel connection' },
+  { methods: null, pattern: /^\/support-access(\/|$)/, why: 'support access approval and setting' },
+  { methods: null, pattern: /^\/clinical-exports(\/|$)/, why: 'data export' },
+  { methods: null, pattern: /^\/patients\/[^/]+\/clinical-export(\/|$)/, why: 'data export' },
+  { methods: null, pattern: /^\/perio-exams\/[^/]+\/export(\/|$)/, why: 'data export' },
+  { methods: null, pattern: /^\/segments\/[^/]+\/export(\/|$)/, why: 'data export' },
+  { methods: null, pattern: /^\/patient-imports(\/|$)/, why: 'patient import' },
+  { methods: null, pattern: /^\/clinical-imports(\/|$)/, why: 'clinical import' },
+  { methods: WRITES, pattern: /^\/campaigns(\/|$)/, why: 'campaigns' },
+  { methods: WRITES, pattern: /^\/segments\/[^/]+\/send-message(\/|$)/, why: 'campaigns' },
+];
+
+/** A `?format=csv` read (reports, audit log, lists) is an export wherever it is. */
+export const isCsvExport = (query: Record<string, unknown>): boolean => String(query.format ?? '').toLowerCase() === 'csv';
+
+/** The one write a read-only session may make: ending itself. */
+export const READ_ONLY_ALLOWED_WRITES: readonly string[] = ['POST /auth/support-session/end'];
