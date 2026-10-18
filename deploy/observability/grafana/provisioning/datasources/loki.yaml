@@ -1,0 +1,16 @@
+# 029 (R16): the log store as Grafana's only datasource — read-only, reached over the internal `observability`
+# network. The uid `loki` is fixed: dashboards and alert rules refer to it, and a script can query through Grafana at
+# /api/datasources/proxy/uid/loki/loki/api/v1/query_range.
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
+    jsonData:
+      maxLines: 5000
+      timeout: 60

@@ -16,6 +16,7 @@ import * as settingsService from '../platform-settings/platform-settings.service
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as supportSessionService from '../support-session/support-session.service';
 import * as repo from './platform-auth.repository';
+import { logEvent } from '../../shared/log/events';
 import {
   ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, STEP_UP_TTL_SECONDS,
   opaqueToken, platformSecret, totpAad, type PlatformSession,
@@ -84,6 +85,7 @@ export const startSession = async (admin: Admin, ctx: PlatformContext, sid: stri
     logger.error('Cannot persist a platform session', { error: (err as Error).message });
     throw new AppError(503, 'errors.service_unavailable');
   }
+  logEvent('auth.login.succeeded', { realm: 'platform', method: 'code' });
   return { access_token: signAccessToken(admin, sid), refreshToken, expires_in: ACCESS_TOKEN_TTL_SECONDS, admin: publicAdmin(admin) };
 };
 
@@ -95,11 +97,12 @@ export const assertNotLocked = async (adminId: string): Promise<void> => {
 };
 
 /** One shared counter for password, code and recovery code; the failing call answers with the right error. */
-export const failAttempt = async (adminId: string, key: string): Promise<never> => {
+export const failAttempt = async (adminId: string, key: string, ip: string | null = null): Promise<never> => {
   const result = await repo.recordFailure(adminId, MAX_FAILURES);
   if (result.lockedForSeconds > 0) {
-    logger.warn('Platform administrator locked after repeated failures', { admin_id: adminId, seconds: result.lockedForSeconds });
+    logEvent('auth.account.locked', { realm: 'platform', seconds: result.lockedForSeconds });
   }
+  logEvent('auth.login.failed', { realm: 'platform', reason: key === 'errors.invalid_credentials' ? 'wrong_password' : 'factor_failed', ip });
   throw new AppError(401, key);
 };
 
@@ -114,15 +117,16 @@ export interface LoginResult {
   factors?: Array<'passkey' | 'code'>;
 }
 
-export const login = async (email: string, password: string, _ctx: PlatformContext): Promise<LoginResult> => {
+export const login = async (email: string, password: string, ctx: PlatformContext): Promise<LoginResult> => {
   const admin = await adminRepository.findByEmail(email);
   if (!admin || !admin.password_hash || admin.status === 'deactivated' || admin.status === 'invited') {
     // Same work and same answer as a wrong password: no enumeration of administrators.
     await bcrypt.compare(password, admin?.password_hash ?? DUMMY_HASH);
+    logEvent('auth.login.failed', { realm: 'platform', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
   await assertNotLocked(admin.id);
-  if (!(await bcrypt.compare(password, admin.password_hash))) return failAttempt(admin.id, 'errors.invalid_credentials');
+  if (!(await bcrypt.compare(password, admin.password_hash))) return failAttempt(admin.id, 'errors.invalid_credentials', ctx.ip_address ?? null);
 
   const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
   const token = opaqueToken(32);
@@ -176,7 +180,7 @@ export const startFactorSetup = async (challengeToken: string) => {
 export const securityMail = async (admin: Admin, t: Translate, kind: string, params: Record<string, unknown> = {}) => {
   const subject = t(`platform_mail.${kind}_subject`);
   const text = t(`platform_mail.${kind}_body`, params);
-  await sendMail({ to: admin.email, subject, text }).catch((err: unknown) =>
+  await sendMail({ to: admin.email, subject, text, kind: `platform_${kind}` }).catch((err: unknown) =>
     logger.warn('Could not send a platform security e-mail', { kind, error: (err as Error).message })
   );
 };
@@ -190,7 +194,7 @@ export const confirmFactor = async (challengeToken: string, code: string, ctx: P
   await assertNotLocked(admin.id);
   if (!challenge.pending_secret) throw new AppError(409, 'errors.code_invalid');
   const step = totp.verify(challenge.pending_secret, code, null);
-  if (step === null) return failAttempt(admin.id, 'errors.code_invalid');
+  if (step === null) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
 
   const { plain, stored } = generateRecoveryCodes();
   const reEnrolment = admin.factor_enrolled_at !== null;
@@ -218,10 +222,10 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
 
   if (input.recovery_code) {
     const next = recoveryCodes.consume(admin.recovery_codes, input.recovery_code);
-    if (!next) return failAttempt(admin.id, 'errors.code_invalid');
+    if (!next) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
     const codes = recoveryCodes.asStored(admin.recovery_codes);
     const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
-    if (!swapped) return failAttempt(admin.id, 'errors.code_invalid');
+    if (!swapped) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
     await repo.deleteChallenge(challengeToken);
     await repo.clearFailures(admin.id);
     await adminRepository.touchLogin(admin.id);
@@ -231,7 +235,7 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
     return { ...(await startSession(fresh, ctx)), recovery_codes_left: recoveryCodesLeft(fresh), ...policy };
   }
 
-  await checkCode(admin, input.code ?? '');
+  await checkCode(admin, input.code ?? '', ctx.ip_address ?? null);
   await repo.deleteChallenge(challengeToken);
   await repo.clearFailures(admin.id);
   await adminRepository.touchLogin(admin.id);
@@ -240,7 +244,7 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
 };
 
 /** A current code for an enrolled factor: wrong → `code_invalid`; right but already used → `code_already_used`. */
-const checkCode = async (admin: Admin, code: string): Promise<void> => {
+const checkCode = async (admin: Admin, code: string, ip: string | null = null): Promise<void> => {
   if (!isSecretBox(admin.totp_secret)) throw new AppError(409, 'errors.code_invalid');
   const secret = open(admin.totp_secret as unknown as SecretBox, totpAad(admin.id));
   const last = admin.totp_last_step === null ? null : Number(admin.totp_last_step);
@@ -248,7 +252,7 @@ const checkCode = async (admin: Admin, code: string): Promise<void> => {
   if (fresh === null) {
     const anyStep = totp.verify(secret, code, null);
     if (anyStep !== null) throw new AppError(401, 'errors.code_already_used');
-    return failAttempt(admin.id, 'errors.code_invalid');
+    return failAttempt(admin.id, 'errors.code_invalid', ip);
   }
   if (!(await adminRepository.claimTotpStep(admin.id, fresh))) throw new AppError(401, 'errors.code_already_used');
 };
@@ -277,6 +281,7 @@ export const logout = async (refreshToken: string | undefined): Promise<void> =>
     await repo.endSession(session.sid);
     // 028 (P48): signing out of the console ends the clinic support sessions this administrator opened.
     await supportSessionService.endAllFor({ platform_admin_id: session.admin_id }, 'operator_signed_out');
+    logEvent('auth.logout', { realm: 'platform', all_devices: false });
   }
 };
 
@@ -327,7 +332,7 @@ export const sendInvitation = async (admin: Admin, t: Translate): Promise<void> 
   await repo.saveInvite(token, admin.id);
   const link = `${env.ADMIN_URL.replace(/\/$/, '')}/accept-invite?token=${token}`;
   const text = [t('platform_mail.invite_body', { role: admin.role.replace('platform_', ''), minutes: 60 }), link].join('\n');
-  await sendMail({ to: admin.email, subject: t('platform_mail.invite_subject'), text });
+  await sendMail({ to: admin.email, subject: t('platform_mail.invite_subject'), text, kind: 'platform_invite' });
 };
 
 export const acceptInvite = async (token: string, password: string): Promise<LoginResult> => {

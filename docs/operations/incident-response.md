@@ -14,7 +14,12 @@ detail per failure, not a different process each time.
   (it shows *Service restarting* and retries reads automatically — D17 — never repeating a save on its own).
 - `docker compose -f deploy/compose.yaml ps` shows a container `unhealthy`, restarting in a loop, or exited.
 - A support report with a reference (`docs/operations/support.md`) that the log line behind it (`docker compose
-  logs api | grep <reference>`) shows as a genuine server error, not user error.
+  logs api | grep <reference>`) shows as a genuine server error, not user error. **With the observability stack on**
+  (feature 029), paste the reference into Grafana → *Request by reference* instead — every service's lines, in
+  order, in under a minute; see `docs/operations/logging.md#finding-a-request-60-seconds`.
+- One of the day-one alerts fires (`docs/operations/logging.md#alerts`): `obs-error-spike`, `obs-5xx-ratio` and
+  `obs-process-crash` are incidents; `obs-signin-burst` is a security event (Phase 1 below still applies);
+  `obs-logs-stopped` and `obs-dependency-failing` may be the pipeline itself rather than the application.
 
 ## Phase 1 — Contain
 

@@ -20,6 +20,8 @@ export default function Health() {
   const [data, setData] = useState<HealthData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [drilling, setDrilling] = useState(false);
+  const [drillReference, setDrillReference] = useState<string | null>(null);
   const number = new Intl.NumberFormat(i18n.language);
 
   const load = useCallback(async () => {
@@ -47,6 +49,24 @@ export default function Health() {
     }
   };
 
+  const runDrill = async () => {
+    setDrilling(true);
+    try {
+      const result = await api.logDrill();
+      setDrillReference(result.reference);
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }) });
+    } finally {
+      setDrilling(false);
+    }
+  };
+
+  const copyDrillReference = async () => {
+    if (!drillReference) return;
+    await navigator.clipboard.writeText(drillReference);
+    toast.show({ variant: 'success', message: t('health.drill_copied') });
+  };
+
   if (error && !data) return <Alert variant="error">{error}</Alert>;
   if (!data) return <Skeleton className="h-32 w-full" />;
   const failing = PARTS.filter((p) => !data.parts[p]);
@@ -57,13 +77,28 @@ export default function Health() {
         title={t('health.title')}
         subtitle={t('health.checked', { time: new Date(data.checked_at).toLocaleTimeString(i18n.language) })}
         actions={
-          <Button variant="secondary" onClick={() => void load()}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            {t('health.refresh')}
-          </Button>
+          <>
+            {can('health:drill') && (
+              <Button variant="secondary" isLoading={drilling} onClick={() => void runDrill()}>
+                {t('health.drill')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => void load()}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              {t('health.refresh')}
+            </Button>
+          </>
         }
       />
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+      {drillReference && (
+        <Alert variant="success" className="mb-ds-4">
+          <span className="me-ds-2">{t('health.drill_ran', { reference: drillReference })}</span>
+          <Button size="sm" variant="secondary" onClick={() => void copyDrillReference()}>
+            {t('health.drill_copy')}
+          </Button>
+        </Alert>
+      )}
       {failing.length > 0 ? (
         <Alert variant="error" className="mb-ds-5">{t('health.failing', { parts: failing.map((p) => t(`health.parts.${p}`)).join(', ') })}</Alert>
       ) : (

@@ -384,15 +384,23 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # 029 (FR-003, R2): both images carry the 12-character source revision as APP_VERSION (`version` on every log line).
+      - name: Release version
+        id: version
+        run: echo "app_version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: server
           file: server/Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/clinic-api:${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/web.Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/clinic-web:${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}

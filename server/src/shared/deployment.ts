@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import { logger } from '../config/logger';
 
 /** True only when this process is a production deployment (R10, D6, D18, D20). */
 export const isProductionDeployment = (): boolean => env.APP_ENV === 'production';
@@ -11,7 +12,6 @@ export const isProductionDeployment = (): boolean => env.APP_ENV === 'production
  */
 export const assertNotProduction = (commandName: string): void => {
   if (!isProductionDeployment()) return;
-  // eslint-disable-next-line no-console
-  console.error(`${commandName} refused: APP_ENV=production. This command never runs against a production deployment.`);
+  logger.error('Command refused: APP_ENV=production', { command: commandName });
   process.exit(1);
 };

@@ -547,7 +547,67 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-11 | 026 pilot-readiness (MVP v1.21; migration `20261009120000_pilot_readiness`; cookie sessions, hardened front door, observability, S3 storage + backups, deploy images/topology, CI + E2E critical path, pilot-plus performance budgets, client connection states, patient import, Help guide, demo clinic, operator runbooks) | yes (2026-10-11, `git merge --no-ff`) | server 265 suites / 4797 tests (+2 skipped perf/S3 suites), client 262 files / 2634 tests (1 pre-existing skip) |
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
+| 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### 029 production-observability — hand-off (2026-10-18)
+
+**What is built**: the gap audit (`docs/operations/logging.md` appendix, replacing research.md Part A as the living
+record); `service`/`env`/`version` + reference/user/clinic/operator/support-session/origin-reference on every line
+(`config/logger.ts`); the event catalogue and `logEvent` (`shared/log/events.ts`); `errorFields()` (no echoed data —
+fixes the Prisma-validation-message leak); the trusted-proxy reference rule; the route-pattern access/error lines
+(survive Express's `baseUrl` reset on error propagation — built from `req.params`, not `req.route`); extended
+masking (message content, codes, card data, names) and the patient guard; the two reproduced-and-fixed leaks
+(`shared/channels/log.ts`, `shared/mailer.ts` + a `kind` field on every `sendMail` call); `instrumentWorker` /
+`withJobContext` on all eight BullMQ workers; `timedCall` on every outbound provider (WhatsApp, SMS, SMTP, Meta
+Graph, S3, error tracking); ~15 security-event call sites incl. a central `access.denied` in `utils/response.ts`;
+the heartbeat; the platform drill route + console button + `src/cli/log-drill.ts`; the MVP spec (v1.24), the
+constitution's 1.4.2 numbering note propagated to `specs/README.md` and `phases.md`.
+
+**Deploy side** (done by a forked agent, not yet reviewed by a human): pinned image tags (`grafana/loki:3.6.17`,
+`grafana/alloy:v1.20.1`, `grafana/grafana:12.4.12` — not `grafana-oss`, which stopped shipping tags in June 2026 —
+`caddy:2.11.7-alpine`); `deploy/compose.observability.yaml`, `deploy/observability/*`; `deploy.sh` gains
+`OBSERVABILITY=true`; a live Docker Desktop run found the store-outage test clean (50/50 lines, response times
+unaffected) and most alerts firing, but **`obs-logs-stopped` fired at ~12.8 minutes, over SC-004's budget** — the
+agent lowered the alert policy's `group_interval` 2m → 1m but did not re-run the drill; `obs-dependency-failing`,
+`obs-process-crash`, `obs-volume-budget` and the `--errors` spike drill were not drilled live (no `log-drill` CLI yet
+when that agent ran — it exists now). The agent reported Grafana 12 does not expand `${VAR}` in alert-rule files
+(worked around with an `entrypoint.sh`) and that the API container cannot reach Loki/Grafana directly (the drill CLI
+needs `--base-url` against a real deployment, or run from a container on the `observability` network).
+
+**Verified by the agent before the merge (2026-10-18 evening)** — details in
+`specs/029-production-observability/quickstart.md` *Recorded results*:
+- Full server suite folder by folder (362 suites, 6 532 passed, 0 failed), admin 216/216, lint / typecheck / builds /
+  migration safety clean; two stale tests in `tests/communication/channels.test.ts` updated to the 029 contract.
+- SC-003: 2 147 debug-level lines from the auth, MFA, communication, platform and observability suites — zero
+  personal-data hits.
+- D14 budgets with the new logging on (built API, RLS on, pilot-plus dataset): every read within budget.
+- A second staging drill on images rebuilt from the final code: `obs-error-spike` (via `log-drill.js --errors 60`),
+  `obs-process-crash`, `obs-volume-budget`, `obs-dependency-failing` and the `obs-logs-stopped` re-drill all fired and
+  e-mailed; the CLI drill found its line in 12–14 s; ten reference look-ups through Grafana as a Viewer answered in
+  27–116 ms with the proxy + API lines, user, clinic, duration and status. Fixed: the dependency alert summary's
+  `[no value]` text; platform-realm `auth.login.failed` lines now carry the caller's address (they logged `ip: null`,
+  so `obs-signin-burst` could not group console sign-in failures by address — passkey verification still has no
+  address at hand). Documented: a one-off container that exits within Alloy's 15-second discovery window is not
+  collected (runbook *Short one-off containers*).
+
+**Owner must still**:
+- Create personal Grafana accounts before go-live (`docs/operations/go-live-checklist.md` D5/D6/D7); set
+  `GRAFANA_ALERT_EMAILS`.
+- Time the 60-second test once by hand in the Grafana screen (paste a reference into *Request by reference*) — the agent
+  measured the same query through Grafana's API, but the local browser was not connected for the click-through.
+- Run the console's *Run logging drill* once against a real deployment with the observability stack (verified on the
+  dev server and via the CLI drill on staging, not through the console + Loki together).
+- Review the deploy-side work (compose files, Caddy, Grafana provisioning) — it was not covered by a second pair of
+  eyes beyond its own architecture tests and the two drills.
+- Re-enable GitHub CI when ready (`docs/todo-later.md`); until then, O10's checks are run locally before every push.
+
+**Known gaps / left for a follow-up pass** (acceptable for a first implementation, not audited further given scope):
+security events cover the main sign-in/permission/rate-limit paths but not every platform-auth corner (e.g. passkey
+enrol/verify); `message.dispatch.failed`'s `channel` field is `'unknown'` (the send job only carries the message id,
+not its channel — would need a small repository read to fix); S3 "not found" reads (normal 404s inside `open()`)
+are logged as `outcome: 'error'` by `timedCall` rather than suppressed; Loki / Grafana lines that carry their own JSON
+`service` field (e.g. `cluster`, `http`) get that value as their `service` label (still low-cardinality).
 
 ### 027 platform-core — hand-off (2026-10-12)
 

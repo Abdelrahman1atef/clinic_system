@@ -43,6 +43,9 @@ Legend: ☐ not done · ☑ done.
 | D2 | Backup heartbeat (`BACKUP_HEARTBEAT_URL`) wired to an alert on a missed ping | ☐ | | | |
 | D3 | Support contact (A6) reachable and tested end to end: a staff member can reach it from the in-app Help guide | ☐ | | | |
 | D4 | Incident-response runbook read by whoever is on call (`docs/operations/incident-response.md`) | ☐ | | | |
+| D5 | Observability stack (feature 029) started, `GRAFANA_ALERT_EMAILS` set, each alert drilled and confirmed delivered (`docs/operations/logging.md#alerts`) | ☐ | | | |
+| D6 | Production log drill run from the console's Health page, found by reference within 60 seconds (`docs/operations/logging.md#the-logging-drill`) | ☐ | | | |
+| D7 | `LOG_RETENTION_DAYS` set deliberately (default 30, 7–90 allowed) | ☐ | | | |
 
 ## E. Clinic set-up (first day)
 

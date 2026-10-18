@@ -136,6 +136,8 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   // Health and queues.
   'GET /health': { action: 'health.read' },
   'POST /queues/:name/retry-failed': { action: 'queue.retry_failed', targetType: 'queue', targetParam: 'name' },
+  // 029 (FR-027): the on-demand production log drill.
+  'POST /health/log-drill': { action: 'health.log_drill' },
 
   // The audit log itself.
   'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },

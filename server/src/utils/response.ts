@@ -4,6 +4,8 @@ import { PREVIEWABLE_MIME } from '../shared/file-signature';
 import { logger } from '../config/logger';
 import { currentContext } from '../shared/request-context';
 import { countServerError } from '../shared/platform-errors';
+import { logEvent } from '../shared/log/events';
+import { routeOf } from '../shared/log/route';
 
 /**
  * The single response envelope used by every endpoint and middleware.
@@ -66,6 +68,28 @@ export const textResponse = (res: Response, text: string, status = 200) => {
   return res.status(status).type('text/plain').send(text);
 };
 
+/** 029 (FR-011): `errors.<key>` → the `reason` an operator searches by. */
+const DENIED_REASONS: Record<string, string> = {
+  forbidden: 'permission',
+  module_not_entitled: 'module_not_entitled',
+  feature_not_entitled: 'feature_not_entitled',
+  organization_read_only: 'tenant_status',
+  organization_cancelled: 'tenant_status',
+  support_session_forbidden: 'support_session',
+  support_session_read_only: 'support_session',
+  platform_forbidden: 'platform_forbidden',
+  step_up_required: 'step_up',
+  cross_site_request: 'cross_site_request',
+};
+
+const logAccessDenied = (res: Response, messageKey: string): void => {
+  const key = messageKey.replace(/^errors\./, '');
+  const reason = DENIED_REASONS[key];
+  if (!reason) return; // not every 403 is an access refusal (e.g. a business-rule AppError) — only the known keys count
+  const req = res.req;
+  logEvent('access.denied', { reason, key, method: req?.method ?? '', route: req ? routeOf(req) : '' });
+};
+
 export const errorResponse = <E = unknown>(
   res: Response,
   status: number,
@@ -75,6 +99,9 @@ export const errorResponse = <E = unknown>(
 ) => {
   // 027: every server error answer is counted for the console's "errors in the last hour" tile.
   if (status >= 500) countServerError();
+  // 029 (FR-011): one place covers every 403 refusal as a named security event, whatever middleware or service
+  // produced it — never a second event per refusal (role/entitlement/tenant-status/support/platform/step-up).
+  if (status === 403) logAccessDenied(res, messageKey);
   const body: ErrorEnvelope<E> = {
     status: 'error',
     message: translate(res, messageKey, params) ?? messageKey,

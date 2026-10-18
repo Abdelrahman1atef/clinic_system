@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import { execSync } from 'child_process';
 import { expandEnvVars } from './expand-env';
 
 dotenv.config();
@@ -74,6 +75,35 @@ const nodeEnv = optional('NODE_ENV', 'development');
 export const APP_ENVS = ['production', 'staging', 'development'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
 
+/** 029 (R3, contracts/config.md): the levels a line may carry, most to least severe. */
+export const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'debug'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+export const LOG_FORMATS = ['json', 'pretty'] as const;
+export type LogFormat = (typeof LOG_FORMATS)[number];
+
+/** 029 (R2): the `service` field — a short lower-case name; anything else fails fast. */
+const serviceName = (): string => {
+  const value = optional('SERVICE_NAME', 'api').trim();
+  if (!/^[a-z][a-z0-9-]{1,30}$/.test(value)) throw new Error(`SERVICE_NAME must match [a-z][a-z0-9-]{1,30} (got "${value}")`);
+  return value;
+};
+
+/**
+ * 029 (R2): the release a line was written by. Images get it as a build argument; a development machine without it
+ * asks git once at start-up (never in any other environment — images carry no git), and falls back to `dev`.
+ */
+const appVersion = (): string => {
+  const set = optionalMax('APP_VERSION', 40);
+  if (set) return set;
+  if (nodeEnv !== 'development') return 'dev';
+  try {
+    const head = execSync('git rev-parse --short=12 HEAD', { stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).toString().trim();
+    return /^[0-9a-f]{4,40}$/.test(head) ? head : 'dev';
+  } catch {
+    return 'dev';
+  }
+};
+
 /**
  * Validated environment. Importing this module fails fast when a mandatory
  * variable is missing so the server never starts with an insecure default.
@@ -102,7 +132,14 @@ export const env = {
   REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
   /** Logical Redis database; tests use a separate index so flushing never touches development data. */
   REDIS_DB: parseInt(optional('REDIS_DB', '0'), 10),
-  LOG_LEVEL: optional('LOG_LEVEL', 'info'),
+  /** 029 (R3): validated; `debug` in development, `info` everywhere else. */
+  LOG_LEVEL: oneOf<LogLevel>('LOG_LEVEL', LOG_LEVELS, nodeEnv === 'development' ? 'debug' : 'info'),
+  /** 029 (R3): `json` (one object per line) everywhere but development, where `pretty` is the readable default. */
+  LOG_FORMAT: oneOf<LogFormat>('LOG_FORMAT', LOG_FORMATS, nodeEnv === 'development' ? 'pretty' : 'json'),
+  /** 029 (R2): the `service` field on every line. */
+  SERVICE_NAME: serviceName(),
+  /** 029 (R2): the `version` field, `/health` and the error-tracking release. */
+  APP_VERSION: appVersion(),
   /** Parallel jobs the in-process audit worker handles (spec §17: non-blocking queued writes). */
   AUDIT_QUEUE_CONCURRENCY: parseInt(optional('AUDIT_QUEUE_CONCURRENCY', '5'), 10),
   /** Spec §16 Module 12 / Appendix B: root directory for stored document files (resolved absolute). */
@@ -214,6 +251,12 @@ export const env = {
    * organisation's *require for everyone* setting always apply.
    */
   MFA_ENFORCE_PRIVILEGED: nodeEnv === 'production' ? true : flag('MFA_ENFORCE_PRIVILEGED', true),
+
+  // ---- 029 (FR-027, contracts/config.md): the logging drill script — never set in the API's own environment ---------
+  /** A platform operator's access token; only the drill script (`src/cli/log-drill.ts`) reads this. */
+  LOG_DRILL_TOKEN: process.env.LOG_DRILL_TOKEN || undefined,
+  /** The log store's query address, for the drill script to poll. */
+  LOKI_QUERY_URL: optional('LOKI_QUERY_URL', 'http://localhost:3100'),
 } as const;
 
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {

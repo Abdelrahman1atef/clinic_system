@@ -7,11 +7,28 @@
 # `deploy/env.production.example` documents every variable. CI publishes `ghcr.io/<owner>/clinic-api:<sha>` and
 # `clinic-web:<sha>` on master (IMAGE_TAG); `deploy/scripts/deploy.sh`/`rollback.sh` switch IMAGE_TAG and re-up.
 
+#
+# 029 (R14, R15): the optional log stack is a second file on top of this one —
+#   docker compose -f deploy/compose.yaml -f deploy/compose.observability.yaml --env-file deploy/.env up -d
+# (deploy.sh adds it when OBSERVABILITY=true). This file only gains what every deployment wants anyway: capped
+# json-file logs on every service (the on-disk buffer the collector reads) and the release version build arg.
+
+# 029 (R15, contracts/config.md): Docker's own json-file log per container, capped — 5 × 50 MB per service by default.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-50m}
+    max-file: '${LOG_MAX_FILE:-5}'
+
 x-api-image: &api-image
   build:
     context: ../server
     dockerfile: Dockerfile
+    # 029 (FR-003, R2): deploy.sh exports APP_VERSION=$(git rev-parse --short=12 HEAD) before any local build.
+    args:
+      APP_VERSION: ${APP_VERSION:-dev}
   image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-api:${IMAGE_TAG:-latest}
+  logging: *default-logging
 
 services:
   # Reverse proxy: automatic TLS, /api/* -> api, the built SPA everywhere else, the maintenance page while the
@@ -20,12 +37,17 @@ services:
     build:
       context: ..
       dockerfile: deploy/web.Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
+    logging: *default-logging
     environment:
       # 027: the clinic app host (APP_ADDRESS, falling back to the pre-027 SITE_ADDRESS) and the console host.
       SITE_ADDRESS: ${APP_ADDRESS:-${SITE_ADDRESS:-localhost}}
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
       PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
+      # 029 (FR-002): `env` on every proxy access line (deploy/Caddyfile `access_log` snippet).
+      APP_ENV: ${APP_ENV:-production}
     ports:
       - '80:80'
       - '443:443'
@@ -88,6 +110,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/backup/Dockerfile
+    logging: *default-logging
     env_file: .env
     volumes:
       - uploads:/uploads:ro
@@ -97,6 +120,7 @@ services:
   postgres:
     image: postgres:15-alpine
     profiles: ['local-services']
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-clinic_system}
       POSTGRES_USER: ${POSTGRES_USER:-clinic}
@@ -113,6 +137,7 @@ services:
   redis:
     image: redis:7-alpine
     profiles: ['local-services']
+    logging: *default-logging
     command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
     volumes:
       - redis_data:/data
@@ -126,6 +151,7 @@ services:
   minio:
     image: bitnamilegacy/minio:latest
     profiles: ['local-s3']
+    logging: *default-logging
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clinic}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clinic-minio-password}

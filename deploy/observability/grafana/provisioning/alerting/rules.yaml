@@ -1,0 +1,261 @@
+# 029 (FR-024, FR-025, contracts/alerts.md): the day-one alert rules, Grafana-managed and provisioned from this file.
+# Every rule evaluates once a minute against the Loki datasource for this deployment's APP_ENV; every query except
+# obs-logs-stopped leaves out synthetic lines (the heartbeat and the logging drill). Alert text is English, carries no
+# personal data (obs-signin-burst names the address, Clarification 2), links the runbook section and a dashboard.
+#
+# Grafana 12 does NOT expand environment variables in alert-rule files: the entrypoint (../../entrypoint.sh) replaces
+# exactly ${APP_ENV} and ${LOG_DAILY_BUDGET_MB} in its copy of this file, from the grafana service's environment. Every
+# other dollar sign (math expressions $A, template variables $labels / $values) is Grafana's own and stays as written.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: day-one
+    folder: Clinic platform alerts
+    interval: 1m
+    rules:
+      # ---- errors more than five times their usual level ---------------------------------------------------------------
+      - uid: obs-error-spike
+        title: API error spike
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'API errors in the last 5 minutes are more than 5 times the usual level ({{ $values.A.Value }} errors; usual per 5 minutes over the previous hour: {{ $values.B.Value }}).'
+          description: 'Open the "Errors — last hour" dashboard, group by error class, then follow one reference in "Request by reference".'
+          runbook_url: docs/operations/logging.md#alert-obs-error-spike
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}", level="error"} | json | __error__="" | synthetic!="true" [5m])) or vector(0)'
+          - refId: B
+            relativeTimeRange: { from: 4200, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: B
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}", level="error"} | json | __error__="" | synthetic!="true" [1h] offset 5m)) / 12 or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 5 * $B && $A >= 10'
+
+      # ---- more than 2 % of requests answered with a server error -------------------------------------------------------
+      - uid: obs-5xx-ratio
+        title: API server-error ratio above 2 %
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: api-overview
+        panelId: 3
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: '{{ $values.A.Value }} of {{ $values.B.Value }} API requests in the last 5 minutes were answered with a 5xx status (more than 2 %).'
+          description: 'Open "API overview" (error rate, slowest routes) and "Errors — last hour".'
+          runbook_url: docs/operations/logging.md#alert-obs-5xx-ratio
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "http.request" | json | __error__="" | event="http.request" | synthetic!="true" | status>=500 [5m])) or vector(0)'
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: B
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "http.request" | json | __error__="" | event="http.request" | synthetic!="true" [5m])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$B >= 50 && $A / $B > 0.02'
+
+      # ---- one address failing to sign in more than ten times in five minutes ------------------------------------------
+      - uid: obs-signin-burst
+        title: Sign-in failure burst from one address
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: security
+        panelId: 1
+        labels:
+          severity: security
+          service: api
+        annotations:
+          summary: 'Address {{ $labels.ip }} failed to sign in {{ $values.A.Value }} times in the last 5 minutes.'
+          description: 'Open "Security events" (failures by reason and address). Typed e-mails and passwords are never logged.'
+          runbook_url: docs/operations/logging.md#alert-obs-signin-burst
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum by (ip) (count_over_time({service="api", env="${APP_ENV}"} |= "auth.login.failed" | json | __error__="" | event="auth.login.failed" | synthetic!="true" [5m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 10'
+
+      # ---- the API's heartbeat has not arrived for ten minutes (also fires when the store or collector is down) ---------
+      - uid: obs-logs-stopped
+        title: API logs stopped (no heartbeat for 10 minutes)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        dashboardUid: api-overview
+        panelId: 2
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'No app.heartbeat line from the API has reached the log store for 10 minutes: the API, the collector or the store is down, or lines are not being delivered.'
+          description: 'This is also the guard against losing buffered lines: act before the capped container logs rotate (hours of traffic).'
+          runbook_url: docs/operations/logging.md#alert-obs-logs-stopped
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'absent_over_time({service="api", env="${APP_ENV}"} |= "app.heartbeat" | json | __error__="" | event="app.heartbeat" [10m])'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0'
+
+      # ---- an outside service keeps failing ----------------------------------------------------------------------------
+      - uid: obs-dependency-failing
+        title: Outside service failing
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: jobs-outbound
+        panelId: 3
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: '{{ $values.A.Value }} failed calls or deliveries in the last 5 minutes ({{ with $labels.target }}target {{ . }}{{ end }}{{ with $labels.channel }} channel {{ . }}{{ end }}{{ with $labels.queue }} queue {{ . }}{{ end }}).'
+          description: 'Open "Jobs & outbound" (outside-service failures, outbound calls by target and outcome).'
+          runbook_url: docs/operations/logging.md#alert-obs-dependency-failing
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum by (target, channel, queue) (count_over_time({service="api", env="${APP_ENV}"} | json | __error__="" | event=~"outbound.call|queue.unavailable|message.dispatch.failed" | outcome!="ok" | synthetic!="true" [5m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 5'
+
+      # ---- the API process crashed ---------------------------------------------------------------------------------------
+      - uid: obs-process-crash
+        title: API process crashed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 3
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'The API logged process.crashed {{ $values.A.Value }} time(s) in the last 5 minutes and was restarted.'
+          description: 'Open "Errors — last hour"; the crash line carries the error class and stack frames.'
+          runbook_url: docs/operations/logging.md#alert-obs-process-crash
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "process.crashed" | json | __error__="" | event="process.crashed" | synthetic!="true" [5m])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 1'
+
+      # ---- a service wrote more than its daily volume budget (logging loop / flood) ---------------------------------------
+      - uid: obs-volume-budget
+        title: Daily log volume budget exceeded
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: api-overview
+        panelId: 7
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Service {{ $labels.service }} wrote {{ $values.A.Value }} bytes of log lines in the last 24 hours, more than LOG_DAILY_BUDGET_MB (${LOG_DAILY_BUDGET_MB} MB).'
+          description: 'Open "API overview" (log volume by service) and look for a repeating line.'
+          runbook_url: docs/operations/logging.md#alert-obs-volume-budget
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum by (service) (bytes_over_time({env="${APP_ENV}"} != `"synthetic":true` [24h]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > ${LOG_DAILY_BUDGET_MB} * 1048576'

@@ -14,6 +14,7 @@ import * as authService from '../auth/auth.service';
 import * as notificationService from '../notification/notification.service';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as repo from './support-session.repository';
+import { logEvent } from '../../shared/log/events';
 
 /**
  * 028 (US8, MVP v1.23 section 25 P45-P52, research R6): time-boxed support sessions. A platform operator asks to act as one
@@ -123,7 +124,7 @@ const notifyOwners = async (row: Row, notice: Notice, locale: string): Promise<v
   const t = i18next.getFixedT(locale === 'ar' ? 'ar' : 'en');
   const options = { ...params, user: userName, interpolation: { escapeValue: false } };
   for (const owner of owners) {
-    await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options) });
+    await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options), kind: notice });
   }
 };
 
@@ -176,6 +177,7 @@ export const start = async (actor: Actor, organizationId: string, input: StartIn
     expires_at: needsApproval ? null : new Date(now.getTime() + input.minutes * 60_000),
   });
   const event = needsApproval ? 'requested' : 'started';
+  if (!needsApproval) logEvent('support_session.started', { session_id: row.id, mode: row.mode });
   clinicAudit(row, { user_id: null, impersonator_id: actor.id, action: 'create', description: `support_session.${event}` , changes: { status: { before: null, after: row.status } } }, meta);
   notifyQuietly(row, needsApproval ? 'support_session_requested' : 'support_session_started', organization.locale);
   return { session: present(row), event: event as 'requested' | 'started' };
@@ -287,6 +289,7 @@ export const end = async (id: string, by: { kind: 'operator'; actor: Actor } | {
   }
   await bust([id]);
   const ended = (await repo.findById(id)) as Row;
+  logEvent('support_session.ended', { session_id: id, ended_by: reason });
   clinicAudit(ended, { user_id: by.kind === 'owner' ? by.user_id : null, impersonator_id: by.kind === 'operator' ? by.actor.id : null, action: 'update', description: `support_session.end`, changes: endedChanges(reason) }, meta);
   // An operator's own end is recorded by the platform audit middleware; an Owner's end is recorded here.
   if (by.kind === 'owner') {
@@ -303,6 +306,7 @@ export const endOwn = async (sid: string, meta: Meta) => {
   if (row.status !== 'active' || !(await repo.moveStatus(sid, ['active'], { status: 'ended', ended_at: new Date(), ended_by: 'operator' }))) throw endedError();
   await bust([sid]);
   const ended = (await repo.findById(sid)) as Row;
+  logEvent('support_session.ended', { session_id: sid, ended_by: 'operator' });
   clinicAudit(ended, { user_id: ended.target_user_id, impersonator_id: ended.platform_admin_id, action: 'update', description: 'support_session.end', changes: endedChanges('operator') }, meta);
   platformAudit(ended, 'support_session.end', { ended_by: 'operator' }, meta);
 };
@@ -318,6 +322,7 @@ export const endAllFor = async (target: repo.EndTarget, reason: SupportSessionEn
   for (const id of ids) {
     const row = await repo.findById(id);
     if (!row) continue;
+    logEvent('support_session.ended', { session_id: id, ended_by: reason });
     clinicAudit(row, { user_id: null, impersonator_id: row.platform_admin_id, action: 'update', description: 'support_session.end', changes: endedChanges(reason) }, meta);
     platformAudit(row, 'support_session.end', { ended_by: reason }, meta);
     notifyQuietly(row, 'support_session_ended', 'en');

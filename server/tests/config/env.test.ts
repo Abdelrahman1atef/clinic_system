@@ -157,3 +157,93 @@ describe('campaign settings (024 T001)', () => {
     expect(load).toThrow('SMS_MARKETING_SENDER');
   });
 });
+
+/** 029 (contracts/config.md, App. B v1.24): the line's service / version, the level and the output layout. */
+describe('logging settings (029 T002)', () => {
+  const NAMES = ['SERVICE_NAME', 'APP_VERSION', 'LOG_FORMAT', 'LOG_LEVEL', 'NODE_ENV'];
+  const saved: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const name of NAMES) {
+      saved[name] = process.env[name];
+      delete process.env[name];
+    }
+    process.env.NODE_ENV = 'test';
+  });
+  afterEach(() => {
+    for (const name of NAMES) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  });
+
+  const load = (gitHead?: string | Error) => {
+    let loaded: { env: Record<string, unknown> } | undefined;
+    jest.isolateModules(() => {
+      jest.doMock('dotenv', () => ({ config: () => ({}) }));
+      jest.doMock('child_process', () => ({
+        ...jest.requireActual('child_process'),
+        execSync: jest.fn(() => {
+          if (gitHead instanceof Error) throw gitHead;
+          return `${gitHead ?? 'abcdef123456'}\n`;
+        }),
+      }));
+      loaded = require('../../src/config/env');
+    });
+    return loaded!.env;
+  };
+
+  it('defaults outside development: service api, version dev, json, info', () => {
+    const env = load();
+    expect(env.SERVICE_NAME).toBe('api');
+    expect(env.APP_VERSION).toBe('dev');
+    expect(env.LOG_FORMAT).toBe('json');
+    expect(env.LOG_LEVEL).toBe('info');
+  });
+
+  it('defaults in development: pretty, debug, and the version from git when unset', () => {
+    process.env.NODE_ENV = 'development';
+    const env = load('0123456789ab');
+    expect(env.LOG_FORMAT).toBe('pretty');
+    expect(env.LOG_LEVEL).toBe('debug');
+    expect(env.APP_VERSION).toBe('0123456789ab');
+  });
+
+  it('keeps dev as the version in development when git is unavailable', () => {
+    process.env.NODE_ENV = 'development';
+    expect(load(new Error('not a git repository')).APP_VERSION).toBe('dev');
+  });
+
+  it('never asks git outside development', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = saved.JWT_SECRET ?? 'test-secret-not-for-production';
+    // APP_ENV defaults to production only from NODE_ENV=production; keep staging to skip the production refusals.
+    const appEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      expect(load('0123456789ab').APP_VERSION).toBe('dev');
+    } finally {
+      if (appEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = appEnv;
+    }
+  });
+
+  it('accepts a set version, service name, level and format', () => {
+    Object.assign(process.env, { APP_VERSION: '4bc7173a91f2', SERVICE_NAME: 'api-worker', LOG_LEVEL: 'http', LOG_FORMAT: 'pretty' });
+    const env = load();
+    expect([env.APP_VERSION, env.SERVICE_NAME, env.LOG_LEVEL, env.LOG_FORMAT]).toEqual(['4bc7173a91f2', 'api-worker', 'http', 'pretty']);
+  });
+
+  it.each([
+    ['LOG_LEVEL', 'verbose'],
+    ['LOG_LEVEL', 'INFO '],
+    ['LOG_FORMAT', 'text'],
+    ['SERVICE_NAME', 'API'],
+    ['SERVICE_NAME', 'a'],
+    ['SERVICE_NAME', 'has space'],
+    ['APP_VERSION', 'x'.repeat(41)],
+  ])('refuses to start with %s=%s', (name, value) => {
+    process.env[name] = value;
+    expect(() => load()).toThrow(name);
+  });
+});

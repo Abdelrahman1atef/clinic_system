@@ -1,0 +1,29 @@
+# 029 (FR-021, Clarification 1, R16): the log search screen, logs.<domain> — only with the observability override
+# (deploy/compose.observability.yaml mounts this file at /etc/caddy/conf.d/logs.caddy, which deploy/Caddyfile imports).
+#
+# Reachable only from the operator allow-list (the same PLATFORM_ALLOWED_IPS as the console); every other address
+# gets a plain 403 and never reaches Grafana. Behind the allow-list Grafana asks for a personal account (no sign-up,
+# no anonymous access, no default password — see the grafana service in compose.observability.yaml). The access
+# line uses the same definition as every other site (the `access_log` snippet in deploy/Caddyfile).
+
+{$LOGS_HOST:logs.localhost} {
+	encode zstd gzip
+	import access_log
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+	}
+
+	@allowed remote_ip {$PLATFORM_ALLOWED_IPS:127.0.0.1 ::1}
+	handle @allowed {
+		request_header -X-Request-Id
+		reverse_proxy grafana:3000
+	}
+
+	handle {
+		respond 403
+	}
+}

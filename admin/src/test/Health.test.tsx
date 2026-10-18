@@ -64,4 +64,35 @@ describe('<Health>', () => {
     renderPage(<Health />);
     expect(await screen.findByText('كل شيء جاهز.')).toBeInTheDocument();
   });
+
+  /** 029 (FR-027): the owner-only, step-up-gated production log drill — a button that shows the reference. */
+  describe('logging drill', () => {
+    it('is visible only to the platform owner', async () => {
+      renderPage(<Health />);
+      await screen.findByText('Everything is ready.');
+      expect(screen.getByRole('button', { name: 'Run logging drill' })).toBeInTheDocument();
+    });
+
+    it('is hidden from a role without health:drill', async () => {
+      const support: PlatformAdmin = { ...owner, role: 'platform_support' };
+      renderPage(<Health />, { admin: support });
+      await screen.findByText('Everything is ready.');
+      expect(screen.queryByRole('button', { name: 'Run logging drill' })).not.toBeInTheDocument();
+    });
+
+    it('runs the drill and shows the reference with a copy action', async () => {
+      vi.mocked(api.logDrill).mockResolvedValue({ reference: '7K2M9Q4X' });
+      renderPage(<Health />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Run logging drill' }));
+      expect(await screen.findByText(/7K2M9Q4X/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    });
+
+    it('has en and ar keys', async () => {
+      vi.mocked(api.logDrill).mockResolvedValue({ reference: '7K2M9Q4X' });
+      await switchLanguage('ar');
+      renderPage(<Health />);
+      expect(await screen.findByRole('button', { name: 'تشغيل تجربة السجلات' })).toBeInTheDocument();
+    });
+  });
 });

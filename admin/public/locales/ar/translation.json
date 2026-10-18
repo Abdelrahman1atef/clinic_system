@@ -559,6 +559,10 @@
     "all_ready": "كل شيء جاهز.",
     "failing": "غير جاهز: {{parts}}",
     "errors_hour": "أخطاء الخادم في الساعة الأخيرة: {{count}}",
+    "drill": "تشغيل تجربة السجلات",
+    "drill_ran": "مرجع التجربة {{reference}} — ابحث عنه في شاشة السجلات",
+    "drill_copy": "نسخ",
+    "drill_copied": "تم نسخ المرجع",
     "parts": {
       "database": "قاعدة البيانات",
       "redis": "Redis",

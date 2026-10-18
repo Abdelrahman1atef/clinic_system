@@ -192,6 +192,22 @@ Leave `ERROR_TRACKING_DSN` empty and nothing changes — no Sentry SDK is even i
 errors and reported client crashes (scrubbed of personal data first) to a Sentry-compatible tracker; D7 recommends
 a self-hosted or in-region one for the same residency reason as §1.
 
+## 9. Observability (feature 029, optional)
+
+A self-hosted log store, collector and alerting screen next to the application — on by default behaviour is
+unchanged when this is skipped (every service still logs to its own output). Full runbook: `docs/operations/logging.md`.
+
+1. `mkdir deploy/secrets && printf '%s' '<a strong password>' > deploy/secrets/grafana_admin_password` — the stack
+   refuses to start without this file, and the default `admin/admin` never works.
+2. Set `GRAFANA_ALERT_EMAILS` (comma-separated) before go-live, or alerts fire but nothing is sent — see
+   `docs/operations/logging.md#alerts`.
+3. `OBSERVABILITY=true` makes `deploy/scripts/deploy.sh` include `deploy/compose.observability.yaml` automatically and
+   checks `LOG_RETENTION_DAYS` is 7–90.
+4. `LOGS_HOST` (default `logs.localhost`) is reachable only from `PLATFORM_ALLOWED_IPS` — the same allow-list as the
+   console.
+5. Each administrator gets a personal Grafana account (Administration → Users); the platform owner is the only
+   administrator.
+
 ## Reference
 
 Every variable: `deploy/env.production.example`. Every command and file this feature produced: `specs/

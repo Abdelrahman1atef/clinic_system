@@ -15,6 +15,7 @@ import { nowInZone } from '../../shared/time';
 import * as limitService from '../limit/limit.service';
 import * as supportSessionService from '../support-session/support-session.service';
 import { buildAlerts } from './user.alerts';
+import { logEvent } from '../../shared/log/events';
 
 const HASH_ROUNDS = 10;
 
@@ -162,7 +163,10 @@ export const assignRoles = async (id: string, role_ids: string[], actor: Actor) 
   const roles = await resolveRoles(actor, role_ids, previousSlugs);
   const losesOwner = previousSlugs.includes('owner') && !roles.some((r) => r.slug === 'owner');
   if (losesOwner && existing.status === 'active') await assertNotLastOwner(actor, id);
-  return userRepository.setRoles(id, [...new Set(role_ids)]);
+  const result = await userRepository.setRoles(id, [...new Set(role_ids)]);
+  for (const id_ of new Set(role_ids)) logEvent('role.changed', { role_id: id_, change: 'assigned' });
+  for (const role of existing.roles) if (!role_ids.includes(role.id)) logEvent('role.changed', { role_id: role.id, change: 'unassigned' });
+  return result;
 };
 
 /** The signed-in user, as the self-service preferences routes see them (MVP v1.6 §6 rule 9). */

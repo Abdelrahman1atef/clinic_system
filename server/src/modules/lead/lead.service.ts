@@ -620,7 +620,7 @@ export const notifyRequesters = async (specialtyId: string, adminId: string): Pr
     const t = i18next.getFixedT(lead.language === 'ar' ? 'ar' : 'en');
     const options = { name: lead.name ?? '', specialty: lead.language === 'ar' ? specialty.name_ar : specialty.name, interpolation: { escapeValue: false } };
     try {
-      await sendMail({ to: lead.email, subject: t(`mail.specialty_${specialty.status}_subject`, options), text: t(`mail.specialty_${specialty.status}_body`, options) });
+      await sendMail({ to: lead.email, subject: t(`mail.specialty_${specialty.status}_subject`, options), text: t(`mail.specialty_${specialty.status}_body`, options), kind: `specialty_${specialty.status}` });
       await repo.addEvent(lead.id, 'request', { notified_specialty: specialtyId, notified_status: specialty.status }, adminId);
       sent += 1;
     } catch (err) {

@@ -58,7 +58,7 @@ const notify = async (org: TrialRow, notice: TrialNotice, params: { date: string
   const t = i18next.getFixedT(org.locale === 'ar' ? 'ar' : 'en');
   const options = { ...params, interpolation: { escapeValue: false } };
   for (const owner of owners) {
-    await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options) });
+    await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options), kind: notice });
   }
 };
 

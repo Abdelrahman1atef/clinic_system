@@ -34,6 +34,10 @@ COPY --from=build /app/dist ./dist
 # The compose `uploads` named volume mounts here; a volume's first use inherits this directory's ownership from
 # the image, so the unprivileged `node` user can still read/write it (shared/storage.ts `ready()`/`put()`).
 RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
+# 029 (FR-003, R2): the source revision this image was built from — `version` on every log line, in GET /health and
+# the error-tracking release. Passed as a build arg by deploy/scripts/deploy.sh and the CI publish job; `dev` otherwise.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 
 USER node
 EXPOSE 5000

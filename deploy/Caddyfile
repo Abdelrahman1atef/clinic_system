@@ -9,9 +9,52 @@
 #
 # 027: two hosts. {$SITE_ADDRESS} (the clinic app, app.<domain>; compose fills it from APP_ADDRESS) and
 # {$ADMIN_ADDRESS} (the operator console, admin.<domain>) — see the second site block at the end of this file.
+#
+# 029 (FR-002, FR-006, R8, contracts/log-line.md): every site writes one JSON access line per request to stdout —
+# ISO-8601 UTC `timestamp`, `message`, `service: web`, `env`, `version`, and `reference` = the API's X-Request-Id
+# response header, so the proxy line and the API's own lines share one reference. The query string is replaced by
+# `?…` (patient searches put names in `?q=`) and request/response headers are never written. A browser-sent
+# X-Request-Id is removed before proxying (`request_header -X-Request-Id`) so a client can never choose the
+# reference. Optional sites (the log screen, deploy/observability/logs.caddy) are imported from /etc/caddy/conf.d.
+
+# Runtime (non-access) lines in the same shape as the access lines.
+{
+	log {
+		format json {
+			time_format iso8601
+			time_key timestamp
+			message_key message
+		}
+	}
+}
+
+# One access-log definition for every site (imported below and by deploy/observability/logs.caddy).
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json {
+				time_format iso8601
+				time_key timestamp
+				message_key message
+			}
+			fields {
+				request>uri regexp \?.* ?…
+				request>headers delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+	log_append service web
+	log_append env {$APP_ENV:production}
+	log_append version {$APP_VERSION:dev}
+	log_append reference {http.response.header.X-Request-Id}
+}
 
 {$SITE_ADDRESS} {
 encode zstd gzip
+import access_log
 
 # R11: the web application's CSP (no inline scripts — client/vite.config.ts build.modulePreload.polyfill = false;
 # 'unsafe-inline' only for styles — React's inline style attributes). HSTS only matters once TLS is actually
@@ -33,6 +76,7 @@ header @assets Cache-Control "public, max-age=31536000, immutable"
 # healthcheck uses, so Caddy notices an unreachable/restarting API as fast as Docker does.
 @api path /api/* /health /health/*
 handle @api {
+	request_header -X-Request-Id
 	reverse_proxy api:5000 {
 		health_uri /health/ready
 		health_interval 5s
@@ -79,6 +123,7 @@ handle_errors 502 503 504 {
 # platform API and readiness. Its CSP has no third-party source at all (the Meta SDK is loaded by the clinic app only).
 {$ADMIN_ADDRESS:admin.localhost} {
 	encode zstd gzip
+	import access_log
 
 	@denied not client_ip {$PLATFORM_ALLOWED_IPS:127.0.0.1 ::1}
 	handle @denied {
@@ -97,6 +142,7 @@ handle_errors 502 503 504 {
 
 	@platformApi path /api/v1/platform/* /health/ready
 	handle @platformApi {
+		request_header -X-Request-Id
 		reverse_proxy api:5000 {
 			health_uri /health/ready
 			health_interval 5s
@@ -123,3 +169,8 @@ handle_errors 502 503 504 {
 		}
 	}
 }
+
+# ---- 029: optional sites ------------------------------------------------------------------------------------------
+# The web image ships an empty /etc/caddy/conf.d; deploy/compose.observability.yaml mounts the log screen's site
+# (deploy/observability/logs.caddy) there. A glob that matches nothing is not an error, so the base stack is unchanged.
+import /etc/caddy/conf.d/*.caddy

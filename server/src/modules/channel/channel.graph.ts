@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { safeRequest, type SafeRequestOptions, type SafeResponse } from '../../shared/http-guard';
+import { timedCall } from '../../shared/log/outbound';
 
 /**
  * 027 (research R6, R7): every call to Meta's Graph API from the platform — token exchange, subscribing the app,
@@ -24,12 +25,14 @@ export interface GraphReply {
 
 export const graph = async (method: 'GET' | 'POST', path: string, options: { token?: string; query?: Record<string, string>; body?: unknown } = {}): Promise<GraphReply> => {
   const query = options.query ? `?${new URLSearchParams(options.query).toString()}` : '';
-  const response = await transport({
-    url: `${GRAPH_HOST}/${env.META_GRAPH_VERSION}${path}${query}`,
-    method,
-    headers: { Accept: 'application/json', ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  const response = await timedCall('meta_graph', method.toLowerCase(), () =>
+    transport({
+      url: `${GRAPH_HOST}/${env.META_GRAPH_VERSION}${path}${query}`,
+      method,
+      headers: { Accept: 'application/json', ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    })
+  );
   let body: Record<string, unknown> = {};
   try {
     const parsed = JSON.parse(response.body) as unknown;

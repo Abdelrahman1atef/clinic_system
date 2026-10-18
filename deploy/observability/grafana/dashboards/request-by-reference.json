@@ -1,0 +1,114 @@
+{
+  "uid": "request-by-reference",
+  "title": "Request by reference",
+  "description": "029 (FR-026, SC-001): paste the reference from a response header (X-Request-Id) or an error message — every line of that request from every service (proxy, API, jobs it queued), oldest first.",
+  "tags": [
+    "clinic-platform",
+    "saved-search"
+  ],
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "utc",
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "label": "Environment",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "label_values(env)",
+        "definition": "label_values(env)",
+        "refresh": 2,
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "sort": 1
+      },
+      {
+        "name": "reference",
+        "label": "Reference",
+        "type": "textbox",
+        "query": "REFERENCE",
+        "current": {
+          "text": "REFERENCE",
+          "value": "REFERENCE"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "REFERENCE",
+            "value": "REFERENCE"
+          }
+        ],
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Clinic platform",
+      "type": "dashboards",
+      "tags": [
+        "clinic-platform"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "All lines of the request",
+      "description": "Lines whose reference (or origin_reference, for background jobs the request queued) equals the pasted value. Widen the time range for an older request.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 20
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "{env=\"$env\"} |= \"$reference\" | json | reference=\"$reference\" or origin_reference=\"$reference\"",
+          "legendFormat": "",
+          "queryType": "range",
+          "maxLines": 1000
+        }
+      ]
+    }
+  ],
+  "version": 1
+}

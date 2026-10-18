@@ -173,7 +173,7 @@ const send = async (organization_id: string, locale: string, level: NoticeLevel,
   const t = i18next.getFixedT(locale === 'ar' ? 'ar' : 'en');
   const options = { ...params, interpolation: { escapeValue: false } };
   for (const owner of await repo.findOwners(organization_id)) {
-    await sendMail({ to: owner.email, subject: t(`mail.limit_${level}_subject`, options), text: t(`mail.limit_${level}_body`, options) });
+    await sendMail({ to: owner.email, subject: t(`mail.limit_${level}_subject`, options), text: t(`mail.limit_${level}_body`, options), kind: `limit_${level}` });
   }
 };
 

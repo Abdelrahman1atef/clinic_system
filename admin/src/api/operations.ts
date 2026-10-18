@@ -40,3 +40,6 @@ export const health = async (): Promise<HealthData> => (await api.get<HealthData
 
 export const retryFailed = async (queue: string): Promise<{ queue: string; retried: number }> =>
   (await api.post<{ queue: string; retried: number }>(`/queues/${queue}/retry-failed`, {})).data;
+
+/** 029 (FR-027): the owner-only, step-up-gated production log drill — writes one tagged test error and returns its reference. */
+export const logDrill = async (): Promise<{ reference: string }> => (await api.post<{ reference: string }>('/health/log-drill', {})).data;

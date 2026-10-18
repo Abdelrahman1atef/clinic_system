@@ -1,0 +1,11 @@
+# 029 (FR-025, SC-004): every alert goes to the owner's channel quickly (30 s group wait) and is sent again while it
+# keeps firing; a resolved message follows when the condition ends. Provisioned only with contact-points.yaml.
+apiVersion: 1
+
+policies:
+  - orgId: 1
+    receiver: owner-email
+    group_by: ['grafana_folder', 'alertname']
+    group_wait: 30s
+    group_interval: 1m
+    repeat_interval: 4h

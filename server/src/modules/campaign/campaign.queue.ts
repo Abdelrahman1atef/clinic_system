@@ -1,7 +1,6 @@
 import { Queue, Worker, type Job } from 'bullmq';
-import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runWithContext } from '../../shared/request-context';
+import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { runCampaignTick } from './campaign.runner';
 
@@ -22,7 +21,6 @@ let worker: Worker | null = null;
 export const campaignsQueue = (): Queue => {
   if (!queue) {
     queue = new Queue(CAMPAIGNS_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 50 } });
-    queue.on('error', (err) => logger.warn('Campaigns queue error', { error: err.message }));
   }
   return queue;
 };
@@ -32,23 +30,17 @@ export const scheduleCampaignJobs = async (): Promise<void> => {
   await campaignsQueue().upsertJobScheduler(CAMPAIGN_TICK_JOB, { pattern: CAMPAIGN_TICK_PATTERN }, { name: CAMPAIGN_TICK_JOB });
 };
 
-const run = (job: Job) =>
-  runWithContext({ requestId: job.id ?? 'campaign-job' }, async () => {
-    if (job.name !== CAMPAIGN_TICK_JOB) return;
-    const result = await runCampaignTick(new Date());
-    if (result.started + result.cancelled + result.released + result.excluded + result.completed > 0) logger.info('Campaign tick', { ...result });
-  });
+const run = async (job: Job): Promise<void> => {
+  if (job.name !== CAMPAIGN_TICK_JOB) return;
+  await runCampaignTick(new Date());
+};
 
 /** Registers the schedule and starts the worker (server.ts). */
 export const startCampaignJobs = async (): Promise<Worker> => {
   await scheduleCampaignJobs();
   if (!worker) {
-    worker = new Worker(CAMPAIGNS_QUEUE, run, { connection: queueConnection(), concurrency: 1 });
-    worker.on('failed', (job, err) => {
-      logger.error('Campaign job failed', { jobId: job?.id, name: job?.name, error: err.message });
-      void reportError(err, { extra: { queue: 'campaign', jobId: job?.id, name: job?.name } });
-    });
-    worker.on('error', (err) => logger.warn('Campaign worker error', { error: err.message }));
+    worker = instrumentWorker(new Worker(CAMPAIGNS_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'campaigns');
+    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'campaign', jobId: job?.id, name: job?.name } }));
   }
   return worker;
 };

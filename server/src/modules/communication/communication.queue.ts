@@ -1,7 +1,6 @@
 import { Queue, Worker, type Job } from 'bullmq';
-import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runWithContext } from '../../shared/request-context';
+import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { runCleanup, runTick } from './communication.triggers';
 
@@ -24,7 +23,6 @@ let worker: Worker | null = null;
 export const communicationQueue = (): Queue => {
   if (!queue) {
     queue = new Queue(COMMUNICATION_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 50 } });
-    queue.on('error', (err) => logger.warn('Communication queue error', { error: err.message }));
   }
   return queue;
 };
@@ -36,27 +34,17 @@ export const scheduleCommunicationJobs = async (): Promise<void> => {
   await q.upsertJobScheduler(CLEANUP_JOB, { pattern: CLEANUP_PATTERN }, { name: CLEANUP_JOB });
 };
 
-const run = (job: Job) =>
-  runWithContext({ requestId: job.id ?? 'communication-job' }, async () => {
-    if (job.name === TICK_JOB) {
-      const result = await runTick(new Date());
-      if (result.queued + result.skipped + result.duplicates + result.notifications > 0) logger.info('Automatic messages created', { ...result });
-    } else if (job.name === CLEANUP_JOB) {
-      const result = await runCleanup();
-      if (result.notifications > 0) logger.info('Communication cleanup done', { ...result });
-    }
-  });
+const run = async (job: Job): Promise<void> => {
+  if (job.name === TICK_JOB) await runTick(new Date());
+  else if (job.name === CLEANUP_JOB) await runCleanup();
+};
 
 /** Registers the schedules and starts the worker (server.ts). */
 export const startCommunicationJobs = async (): Promise<Worker> => {
   await scheduleCommunicationJobs();
   if (!worker) {
-    worker = new Worker(COMMUNICATION_QUEUE, run, { connection: queueConnection(), concurrency: 1 });
-    worker.on('failed', (job, err) => {
-      logger.error('Communication job failed', { jobId: job?.id, name: job?.name, error: err.message });
-      void reportError(err, { extra: { queue: 'communication', jobId: job?.id, name: job?.name } });
-    });
-    worker.on('error', (err) => logger.warn('Communication worker error', { error: err.message }));
+    worker = instrumentWorker(new Worker(COMMUNICATION_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'communication');
+    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'communication', jobId: job?.id, name: job?.name } }));
   }
   return worker;
 };

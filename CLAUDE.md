@@ -336,6 +336,22 @@ server/src/
                                      #   /admin/plan, /admin/support-access, /factor-setup, sign-in code step, TenantStatusBanner + AnnouncementBanner; admin/: pages Plans,
                                      #   FeatureFlags, Specialties, Leads, Lead, Demand, Funnel, Announcements, Settings, SupportSessions, tenant tabs (Features, Plan & limits,
                                      #   Support), passkeys on MyAccount. New commands: `npm run db:roles`, `node dist/cli/trials-tick.js [--at <ISO>]`, `node dist/cli/rls-check.js`.
+  # 029 (production observability, MVP v1.24 §3 O3–O4, §17 rule 10, §22 — see specs/029-production-observability/tasks.md): every line
+                                     #   carries service/env/version (config/env.ts SERVICE_NAME/APP_VERSION/LOG_FORMAT/LOG_LEVEL, validated) and, in context,
+                                     #   reference/user_id/organization_id/operator_id/support_session/origin_reference; shared/log/ (events.ts catalogue +
+                                     #   logEvent, error-fields.ts, route.ts, outbound.ts timedCall, jobs.ts instrumentWorker/withJobContext/withOrigin,
+                                     #   heartbeat.ts app.heartbeat, process.ts crash/rejection handlers); middleware/request-context.middleware.ts trusts an
+                                     #   incoming X-Request-Id only behind TRUST_PROXY and a well-formed value; access-log.middleware.ts and error.middleware.ts
+                                     #   use routeOf() (survives Express's baseUrl reset on error propagation) and errorFields(); utils/response.ts errorResponse
+                                     #   logs `access.denied` once per 403; shared/redact.ts extended (R13 keys + value patterns, Luhn card check); the development
+                                     #   log channel driver and shared/mailer.ts's "SMTP not configured" fallback fixed (no recipient/text ever logged, `kind`
+                                     #   field on every Mail); modules/platform-health: POST /health/log-drill (`health:drill`, platform owner only, step-up,
+                                     #   rate-limited, platform audit `health.log_drill`) + src/cli/log-drill.ts (`scripts/log-drill.ts` tsx wrapper); admin
+                                     #   Health page *Run logging drill* button. deploy/ (NEW): compose.observability.yaml (self-hosted Grafana Loki + Alloy +
+                                     #   Grafana, optional, `OBSERVABILITY=true` in deploy.sh), observability/ (loki.yaml, alloy.alloy, logs.caddy, Grafana
+                                     #   provisioning/dashboards/alerting); docs/operations/logging.md = the runbook (schema, event catalogue, masking,
+                                     #   alerts, retention, the gap audit appendix). tests/observability/*, tests/architecture/{logging,caddy-logging,
+                                     #   observability-stack,alert-rules}.test.ts, tests/cli/log-drill.test.ts.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -353,7 +369,17 @@ server/src/
                                      # ready() for /health/ready, downloads still stream through fileResponse — no pre-signed/public URLs)
   shared/phone.ts                    # 013: canonicalPhone(raw, country) → E.164 with the branch country's dialling code (SA/AE/KW/QA/BH/OM/EG/JO),
                                      # phoneSearchNeedle (≥ 6 digits); the SQL twin canonical_phone() lives in the phone_normalized migration (parity-tested)
-  utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012)
+  shared/log/                        # 029: events.ts (LOG_EVENTS catalogue + logEvent — the one place a business/security event is named),
+                                     # error-fields.ts (errorFields(err): class/code/scrubbed first line/stack frames, never echoed data), route.ts (routeOf —
+                                     # low-cardinality route pattern from req.params, survives Express's baseUrl reset on error propagation), outbound.ts
+                                     # (timedCall(target, operation, fn) wraps every outside call — WhatsApp/SMS/SMTP/Meta Graph/S3/error-tracking),
+                                     # jobs.ts (instrumentWorker(worker, queue) on all eight BullMQ workers + withJobContext(processor), withOrigin(data)
+                                     # for queue.add call sites), heartbeat.ts (app.heartbeat every 60s — the obs-logs-stopped alert watches this, not traffic),
+                                     # process.ts (onUncaughtException/onUnhandledRejection — flush-then-exit with a 2s cap)
+  shared/redact.ts                   # 026 (keys) + 029 (value patterns: email/phone/national_id/card via Luhn/jwt/URL token params; extended key list —
+                                     # message content, codes, card data, names); config/logger.ts defaultMeta (service/env/version) + 8KB size cap
+  utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012);
+                                     # 029: errorResponse logs `access.denied` once per 403 from a known refusal key
 server/prisma/schema.prisma          # 54 models (snake_case plural via @@map) + 81 enums (023 added the communication + message_send_params migrations; 024 the segmentation migration; 025 reporting_indexes); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
@@ -505,5 +531,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/028-platform-commerce-growth/plan.md
+at specs/029-production-observability/plan.md
 <!-- SPECKIT END -->
