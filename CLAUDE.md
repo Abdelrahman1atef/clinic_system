@@ -474,7 +474,9 @@ client/public/locales/{en,ar}/translation.json
 
 Always drive the extension in the **Windows browser on this machine** only (`isLocal: true`, `osPlatform: Windows`).
 Call `list_connected_browsers` first; if a macOS or other non-local browser is listed, `select_browser` the local one —
-never use another machine's browser (it cannot reach `localhost`).
+never use another machine's browser (it cannot reach `localhost`). Re-check `list_connected_browsers` after any
+reconnect — the active browser can switch mid-session — and stop (don't fall back to another browser) if the local one
+is not connected. Full rule: `docs/rules.md` §11.
 
 ## Conventions that are checked on every plan (see constitution for full text)
 

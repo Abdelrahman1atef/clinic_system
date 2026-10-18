@@ -176,3 +176,11 @@ page), is **not done**.
 4. The `/speckit-specify` prompt MUST name the spec section(s) and the `phases.md` items covered. Ready-to-paste prompts live in `specs/README.md`.
 5. `/speckit-analyze` MUST pass before `/speckit-implement`. Constitution violations MUST be justified in the plan's Complexity Tracking table.
 6. Feature artifacts live in `specs/NNN-short-name/` (`spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `tasks.md`, `checklists/`) and are committed with the code.
+
+---
+
+## 11. Browser automation (Claude-in-Chrome) — MANDATORY
+
+1. Drive the browser extension **only on this machine** (`isLocal: true`, `osPlatform: Windows`). Never use another machine's browser (macOS, a teammate's, or any non-local entry): it cannot reach `localhost`, and acting there would touch someone else's browser.
+2. Call `list_connected_browsers` first and again after any reconnect — the active browser can switch mid-session. If a non-local browser is listed or in use, `select_browser` the local one before the next action; if the local one is not connected, stop and tell the owner instead of using another.
+3. Never open a URL or click anything in a non-local browser, and never test the app against a non-local address. Keep to the local dev servers (`localhost:5173`, `5174`, `5000`).
