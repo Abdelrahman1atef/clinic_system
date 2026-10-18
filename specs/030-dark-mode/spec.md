@@ -29,6 +29,24 @@ Some surfaces must **not** change colour, because their colours carry clinical o
 materials, conditions, anatomy layers), the periodontal graph and heat map, report and research charts, printed and PDF
 documents, and exported images. These stay in their light colours inside a dark page ("light islands").
 
+## Clarifications
+
+### Session 2026-10-19
+
+Answers chosen by the agent on the owner's instruction to proceed without stopping (2026-10-19), after checking current
+practice (three-way Light / Dark / System choice with System as the common default; users expecting the choice to follow
+their account; the `color-scheme` declaration plus a same-origin blocking script as the flash-free option under a strict
+content-security policy; no clinical standard asks for dark chart palettes, so clinical colours keep their validated
+light rendering).
+
+- Q: What theme does someone get before they ever choose one? → A: System — follow the device's light/dark setting; on a
+  device set to light (today's look) nothing changes for existing users.
+- Q: Is the choice saved per account (follows the user everywhere) or per browser? → A: Per account. A user who wants
+  different looks on different machines picks System and sets each device; the per-browser copy is only a first-paint
+  cache (FR-015), never an independent setting.
+- Q: Do photos, X-rays and scanned documents change in Dark? → A: Never — images are shown exactly as stored; only the
+  viewer's frame and controls follow the theme (a dark frame around a radiograph is welcome, the image is untouched).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Work in a dark clinic app (Priority: P1)
@@ -162,6 +180,7 @@ tests fail if a colour token lacks a dark value or a raw colour appears.
 - **Pages printed while Dark**: always print in Light, including the browser's own print of a screen.
 - **The bilingual maintenance page** shown when the API is down stays light (it is a static page outside the apps).
 - **Third-party windows** (e.g. Meta's WhatsApp sign-up pop-up) keep their own look.
+- **Photos, X-rays, scans and avatars**: shown exactly as stored in both themes; only the frame around them changes.
 
 ## Requirements *(mandatory)*
 
@@ -211,6 +230,8 @@ tests fail if a colour token lacks a dark value or a raw colour appears.
 - **FR-019**: Printing, PDF output and exported images (chart images, glTF, QR codes, report documents) MUST be identical
   in both themes.
 - **FR-020**: A light island MUST be visibly separated from the surrounding dark surface.
+- **FR-020a**: Photos, radiographs, scanned documents and avatars MUST be shown unaltered in both themes (no filters or
+  inversion); only the surrounding frame and controls follow the theme.
 
 **Quality gates**
 

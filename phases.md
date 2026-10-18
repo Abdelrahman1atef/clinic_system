@@ -174,7 +174,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 8 — Commercial controls and growth (milestone M3)
 
-> **Feature 028 `platform-commerce-growth`** (MVP v1.23) and **feature 029 increment A** (public site, MVP v1.24).
+> **Feature 028 `platform-commerce-growth`** (MVP v1.23) and **feature 031 increment A** (public site — numbered 029, then 030, before observability and dark mode took those numbers).
 > Exit: plans, limits, entitlements and lifecycle enforced; the public site live with the specialty journey, demand
 > capture and demo requests.
 >
@@ -199,12 +199,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on every plan (028)
 - [x] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
 - [x] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
-- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (030-A)
-- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (030-A)
+- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (031-A)
+- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (031-A)
 
 ## Phase 8b — Production observability ✅ *implemented and merged 2026-10-18 (branch `029-production-observability`; MVP v1.24)*
 
-> Ran right after 028, before the public site (030-A, renumbered — constitution 1.4.2). Source: `docs/production_logging_playbook_extracted.md`
+> Ran right after 028, before the public site (now 031-A, renumbered — constitution 1.4.2 and 030 dark mode). Source: `docs/production_logging_playbook_extracted.md`
 > (structured extraction of "The Production Logging Playbook"). 026 already built the base (JSON logs, `request_id`
 > on every line, access log, redaction, error tracking, immutable audit log); this phase closed the gaps and added the
 > central store. Gap audit first (playbook Step 0), then only what was missing. Took feature number **029**.
@@ -216,10 +216,13 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged, two real leaks fixed), log-injection test, and the acceptance test: find any request by its reference in under 60 seconds, plus an owner-only production drill (observability)
 
 
-## Phase 8c — Dark mode (queued 2026-10-17, owner request)
+## Phase 8c — Dark mode (feature 030 `dark-mode`, MVP v1.25)
 
-> Dark theme across the clinic app, the operator console and the shared `packages/ui` kit. The feature number is taken
-> by `/speckit-specify`; schedule it after production observability, before the public site if the owner wants it for the pilot.
+> Dark theme across the clinic app, the operator console and the shared `packages/ui` kit. *2026-10-19*: took feature
+> number **030** (owner: build and merge every remaining feature) — the public site and every later SaaS feature shift
+> by one more: public site **031**, subscription billing **032**, data lifecycle and domains **033**, identity
+> memberships **034**, second specialty **035**. Spec + clarify (default System, saved per account, images never
+> recoloured), MVP v1.25 §3 *Theming Amendment*.
 
 - [ ] Dark theme tokens — dark values for every existing `@theme` token (no hex outside the tokens), contrast checked to WCAG AA, `tokens.test.ts` and the design-system tests updated (dark mode)
 - [ ] Theme choice — Light / Dark / System stored as a per-user preference (`GET/PATCH /users/me/preferences`, preferences store), following `prefers-color-scheme` for System, applied before first paint (no flash), in both `client/` and `admin/` (dark mode)
@@ -227,37 +230,37 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 9 — Self-service and revenue (milestone M4)
 
-> **Feature 030 increment B** (sign-up, MVP v1.24) and **feature 031 `subscription-billing`** (MVP v1.25). Exit: a
+> **Feature 031 increment B** (sign-up) and **feature 032 `subscription-billing`**. Exit: a
 > clinic signs up, configures and books its first appointment in ≤ 15 minutes and converts to paid by card; operator
 > invoices issued as verified ZATCA Phase 2 e-invoices.
 
-- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (030-B)
-- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (030-B)
-- [ ] Staff invitations — single-use links that set a password and sign the user in (030-B)
-- [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (030)
-- [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (030)
-- [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (030)
-- [ ] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (030)
-- [ ] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (030)
+- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (031-B)
+- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (031-B)
+- [ ] Staff invitations — single-use links that set a password and sign the user in (031-B)
+- [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (032)
+- [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (032)
+- [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (032)
+- [ ] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032)
+- [ ] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 
-> **Feature 031 `tenant-data-lifecycle-domains`** (MVP v1.26) and **feature 032 `identity-memberships`** (MVP v1.27).
+> **Feature 033 `tenant-data-lifecycle-domains`** and **feature 034 `identity-memberships`**.
 > Exit: whole-tenant export and deletion working; clinic subdomains; doctors with memberships in several clinics.
 
-- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (031)
-- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (031)
-- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (031)
-- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (032)
+- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (033)
+- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (033)
+- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (033)
+- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (034)
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 033 `second-specialty`** (MVP v1.28, §27). Exit: the first non-dental organisation live with design-partner
+> **Feature 035 `second-specialty`** (§27). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (033)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (033)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (035)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (035)
 
 ## Later (not scheduled)
 
