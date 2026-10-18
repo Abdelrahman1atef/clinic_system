@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { PerioHistoryExam } from '../../api/perio';
 import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import { ARCH_TEETH, type Arch } from './layout';
-import { Button, cn } from '../ui';
+import { Button, LIGHT_ISLAND, cn, lightIslandClassName } from '../ui';
 
 export type DepthBand = 'none' | 'shallow' | 'moderate' | 'deep';
 
@@ -59,7 +59,7 @@ export function PerioHeatmap({ exams, labelMode, activeIndex, onSelect }: PerioH
   if (exams.length === 0) return null;
 
   return (
-    <div dir="ltr" data-testid="perio-heatmap" className="overflow-x-auto">
+    <div {...LIGHT_ISLAND} dir="ltr" data-testid="perio-heatmap" className={cn('overflow-x-auto', lightIslandClassName)}>
       <div role="grid" aria-label={t('perio.history.heatmap')} style={{ minWidth: `${120 + exams.length * 36}px` }}>
         {(['upper', 'lower'] as Arch[]).map((arch) => (
           <div key={arch} className="mb-ds-2">

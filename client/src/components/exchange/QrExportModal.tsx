@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Alert, Skeleton } from '../ui';
+import { Modal, Alert, Skeleton, LIGHT_ISLAND, lightIslandClassName } from '../ui';
 import { exportPerioQr } from '../../api/exchange';
 import { isApiError } from '../../api/client';
 
@@ -38,7 +38,8 @@ export const QrExportModal = ({ perioExamId, onClose }: QrExportModalProps) => {
     <Modal open onClose={onClose} title={t('exchange.qr.title')} size="sm">
       {error && <Alert variant="error">{error}</Alert>}
       {!error && !svg && <Skeleton />}
-      {!error && svg && <div dangerouslySetInnerHTML={{ __html: svg }} />}
+      {/* 030: scanners need dark modules on a light ground, whatever the theme. */}
+      {!error && svg && <div {...LIGHT_ISLAND} className={`${lightIslandClassName} p-ds-3`} dangerouslySetInnerHTML={{ __html: svg }} />}
     </Modal>
   );
 };

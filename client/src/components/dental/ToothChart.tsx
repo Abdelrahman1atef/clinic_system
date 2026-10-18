@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Skeleton } from '../ui';
+import { LIGHT_ISLAND, Skeleton, lightIslandClassName } from '../ui';
 import { usePreference } from '../../preferences/store';
 import type { ChartStyle, ChartViewProps } from './chartView';
 import Odontogram from './Odontogram';
@@ -14,14 +14,18 @@ export function ToothChart({ style, layers, ...rest }: ChartViewProps & { style?
   const preferredLayers = usePreference('chart_layers');
   const props = { ...rest, layers: layers ?? preferredLayers };
   const current = style ?? preferred;
-  if (current === 'advanced') {
-    return (
-      <Suspense fallback={<Skeleton variant="block" className="h-64" />}>
-        <AnatomicalChart {...props} />
-      </Suspense>
-    );
-  }
-  return <Odontogram {...props} />;
+  // 030 (MVP v1.25 §3 T4): a light island — material, condition and anatomy colours never change with the theme.
+  return (
+    <div {...LIGHT_ISLAND} className={lightIslandClassName} data-testid="tooth-chart-island">
+      {current === 'advanced' ? (
+        <Suspense fallback={<Skeleton variant="block" className="h-64" />}>
+          <AnatomicalChart {...props} />
+        </Suspense>
+      ) : (
+        <Odontogram {...props} />
+      )}
+    </div>
+  );
 }
 
 export default ToothChart;

@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { microbiologyApi, PANEL_CODES, type MicrobiologySample, type PanelCode } from '../../api/microbiology';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Badge, Button, DetailCard, EmptyState, Select } from '../ui';
+import { Alert, Badge, Button, DetailCard, EmptyState, LIGHT_ISLAND, Select, lightIslandClassName } from '../ui';
 import { MicrobiologyDialog } from './MicrobiologyDialog';
 
 export interface MicrobiologyCardProps {
@@ -95,6 +95,8 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
 
           {selected && (
             <svg
+              {...LIGHT_ISLAND}
+              className={lightIslandClassName}
               role="img"
               aria-label={t('perio.micro.radar')}
               viewBox={`0 0 ${SIZE} ${SIZE}`}
@@ -114,7 +116,7 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
               {PANEL_CODES.map((code, i) => {
                 const p = axisPoint(i, PANEL_CODES.length, MAX_VALUE + 1.3);
                 return (
-                  <text key={code} x={p.x} y={p.y} textAnchor="middle" className="text-xs fill-muted-foreground">
+                  <text key={code} x={p.x} y={p.y} textAnchor="middle" className="text-xs fill-text-secondary">
                     {t(`perio.micro.panel.${code}`)}
                   </text>
                 );

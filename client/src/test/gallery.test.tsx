@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import Gallery, { COMPONENTS } from '../pages/dev/Gallery';
 import { ToastProvider } from '../components/ui/Toast';
 import { renderPage } from './render';
@@ -40,5 +41,22 @@ describe('component gallery coverage (FR-011, SC-002)', () => {
     }
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
+  });
+
+  it('030: shows the primitives in a Light and a Dark column and previews the whole gallery in either theme', async () => {
+    await switchLanguage('en');
+    const user = userEvent.setup();
+    renderPage(
+      <ToastProvider>
+        <Gallery />
+      </ToastProvider>,
+      { route: '/dev/gallery', path: '/dev/gallery' }
+    );
+    expect(screen.getByTestId('gallery-theme-light')).toHaveAttribute('data-theme', 'light');
+    expect(screen.getByTestId('gallery-theme-dark')).toHaveAttribute('data-theme', 'dark');
+    expect(within(screen.getByTestId('gallery-theme-dark')).getByRole('button', { name: 'primary' })).toBeInTheDocument();
+    expect(screen.getByTestId('gallery-preview')).toHaveAttribute('data-theme', 'light');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'preview' })).getByRole('radio', { name: 'Dark theme' }));
+    expect(screen.getByTestId('gallery-preview')).toHaveAttribute('data-theme', 'dark');
   });
 });
