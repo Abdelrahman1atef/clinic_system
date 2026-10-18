@@ -15,7 +15,7 @@ mkdir ..\deploy\secrets; Set-Content ..\deploy\secrets\grafana_admin_password "<
 
 ```powershell
 cd server
-npx jest tests/logging --maxWorkers=1 --forceExit           # schema, events catalogue, masking, patient guard, errors, jobs, outbound, drill route
+npx jest tests/observability --maxWorkers=1 --forceExit           # schema, events catalogue, masking, patient guard, errors, jobs, outbound, drill route
 npx jest tests/architecture --maxWorkers=1 --forceExit      # no console.*, literal messages, no bodies/headers/patient in logger calls
 npx jest tests/platform/matrix tests/platform/audit --maxWorkers=1 --forceExit   # health:drill row, platform audit action
 npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit              # whole suite (folder by folder if memory is tight)

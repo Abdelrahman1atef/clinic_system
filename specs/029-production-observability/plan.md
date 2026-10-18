@@ -31,7 +31,7 @@ configuration language; YAML/JSON provisioning.
 **Storage**: none in the application database. Loki filesystem storage (TSDB schema v13) in a Docker volume; Grafana SQLite in
 a volume; Alloy positions in a volume.
 
-**Testing**: Jest 30 + Supertest (server, new folder `tests/logging/`, architecture tests extended, platform matrix/audit
+**Testing**: Jest 30 + Supertest (server, new folder `tests/observability/`, architecture tests extended, platform matrix/audit
 fixtures); Vitest + RTL (admin `Health` page); a compose-level drill script and quickstart walk for the stack.
 
 **Target Platform**: Linux containers (single-server Compose topology, 026); development on Windows with Docker Desktop.
@@ -68,7 +68,7 @@ allow-list; the stack is optional and leaves the base deployment unchanged when 
       Grafana: no default credentials, no anonymous access, allow-list at the proxy; Docker socket read-only for Alloy.
 - [x] **Multi-tenant (VIII)** — no table; logs are operator-only (no clinic sees any line); `organization_id` is a field, never
       a label; jobs keep iterating organisations explicitly (instrumentation reads, never changes, the context).
-- [x] **Tests (IX)** — every FR mapped to tests (`tests/logging/*`, architecture, matrix); acceptance criteria SC-001…007 in the
+- [x] **Tests (IX)** — every FR mapped to tests (`tests/observability/*`, architecture, matrix); acceptance criteria SC-001…007 in the
       quickstart walk; no state machine added.
 - [x] **New runtime dependencies justified** — none in npm; three infrastructure images (Complexity Tracking).
 - [x] **1.2.0** — no migration; the drill is rate-limited; nothing sensitive logged (the purpose of the feature).

@@ -18,7 +18,7 @@ context and are not repeated below.
 | `job.succeeded` | info | `queue`, `job_name`, `job_id`, `attempt`, `ms` | worker instrumentation | — |
 | `job.failed` | error (warn when `will_retry`) | `queue`, `job_name`, `job_id`, `attempt`, `ms`, `will_retry`, error fields | worker instrumentation | error spike |
 | `queue.unavailable` | warn | `queue`, error fields | queue error handlers | dependency failing |
-| `outbound.call` | info (debug for storage reads) / warn on failure | `target`, `operation`, `outcome`, `ms`, `status?`, error fields on failure | `timedCall` | dependency failing |
+| `outbound.call` | info (debug for storage reads) / warn on failure | `target`, `operation`, `outcome`, `ms`; optional `status`, `message_id`, `length`; error fields on failure | `timedCall`, development `log` channel driver | dependency failing |
 | `auth.login.succeeded` | info | `realm` (`clinic`/`platform`), `method` (`password`/`code`/`recovery_code`/`passkey`/`quick_dev`) | auth, mfa, platform-auth services | — |
 | `auth.login.failed` | warn | `realm`, `reason` (`unknown_account`/`wrong_password`/`locked`/`inactive`/`factor_failed`/`challenge_expired`), `ip` | same | sign-in burst |
 | `auth.account.locked` | warn | `realm`, `seconds` | lockout | — |
