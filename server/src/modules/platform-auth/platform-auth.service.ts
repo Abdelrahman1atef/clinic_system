@@ -37,9 +37,13 @@ export interface PublicAdmin {
   email: string;
   role: Admin['role'];
   status: Admin['status'];
+  /** 030: the console theme (Light / Dark / System). */
+  theme: Admin['theme'];
 }
 
-export const publicAdmin = (admin: Admin): PublicAdmin => ({ id: admin.id, name: admin.name, email: admin.email, role: admin.role, status: admin.status });
+export const publicAdmin = (admin: Admin): PublicAdmin => ({
+  id: admin.id, name: admin.name, email: admin.email, role: admin.role, status: admin.status, theme: admin.theme,
+});
 
 export interface PlatformTokenClaims {
   sub: string;
@@ -300,6 +304,12 @@ export const me = async (adminId: string) => {
   const admin = await adminRepository.findById(adminId);
   if (!admin) throw new AppError(401, 'errors.platform_unauthorized');
   return { admin: publicAdmin(admin), recovery_codes_left: recoveryCodesLeft(admin) };
+};
+
+/** 030 (MVP v1.25 §3 T3): the administrator's own console theme — a display setting, no step-up. */
+export const setTheme = async (adminId: string, theme: Admin['theme']) => {
+  const admin = await adminRepository.update(adminId, { theme });
+  return { theme: admin.theme };
 };
 
 // ---- own account ---------------------------------------------------------------------------------------------------------

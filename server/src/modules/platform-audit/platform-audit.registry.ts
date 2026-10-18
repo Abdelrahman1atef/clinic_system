@@ -35,6 +35,7 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'PUT /settings': { action: 'settings.update', targetType: 'platform_setting', fields: ['passkey_required'] },
   'POST /auth/refresh': { action: 'auth.refresh', skip: true },
   'GET /auth/me': { action: 'auth.me', skip: true },
+  'PUT /auth/me/theme': { action: 'auth.theme', targetType: 'platform_admin', fields: ['theme'] },
 
   // Administrators.
   'GET /admins': { action: 'admin.list', targetType: 'platform_admin' },

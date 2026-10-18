@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, Skeleton, useToast } from '@clinic/ui';
+import { Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, Skeleton, ThemeChoiceControl, useToast } from '@clinic/ui';
 import { useAuth } from '../context/AuthContext';
 import * as authApi from '../api/auth';
 import * as passkeyApi from '../api/passkeys';
@@ -11,14 +11,14 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import RecoveryCodes from '../components/RecoveryCodes';
 
 /**
- * My account: who I am, the password, the passkeys (028 US10: add with a name, list, remove), the recovery codes (how many
+ * My account: who I am, the theme (030), the password, the passkeys (028 US10: add with a name, list, remove), the recovery codes (how many
  * are left; regenerate) and sign out. After a code was accepted as recovery under *passkey required*, a notice asks to
  * register a passkey.
  */
 export default function MyAccount() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  const { admin, recoveryCodesLeft, setRecoveryCodesLeft, signOut } = useAuth();
+  const { admin, recoveryCodesLeft, setRecoveryCodesLeft, signOut, setTheme } = useAuth();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   const [current, setCurrent] = useState('');
@@ -123,6 +123,11 @@ export default function MyAccount() {
           <DetailRow label={t('account.email')} value={<span dir="ltr">{admin.email}</span>} />
           <DetailRow label={t('account.role')} value={<Badge variant="primary">{t(`roles.${admin.role}`)}</Badge>} />
         </DetailCard>
+
+        {/* 030 (FR-009): the console theme, saved on this account. */}
+        <Card title={t('theme.label')}>
+          <ThemeChoiceControl value={admin.theme ?? 'system'} onChange={setTheme} size="md" />
+        </Card>
 
         <Card title={t('account.password')}>
           <form className="space-y-ds-4" onSubmit={changePassword} noValidate>

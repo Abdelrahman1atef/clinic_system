@@ -45,7 +45,7 @@ Expected: all green; the token test reports every colour token as dark-valued or
 8. **Support session (FR-014)** — console → clinic → *Start session* → *Open*; in the clinic tab change the theme: the
    view changes, no request to `/users/me/preferences` is sent; the staff member's theme is unchanged afterwards.
 9. **Console (US4)** — console header → theme button → *Dark*: every console page dark; sign in from another browser →
-   Dark; the platform audit log shows `platform_auth.theme`.
+   Dark; the platform audit log shows `auth.theme`.
 10. **Gallery (US6)** — `/dev/gallery`: each component appears in a Light column and a Dark column.
 
 ## Recorded results

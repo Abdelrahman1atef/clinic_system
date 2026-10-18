@@ -2782,6 +2782,13 @@ model OrganizationStatusChange {
 }
 
 /// An operator of the SaaS platform (separate realm from clinic users). Unique on lower(email) in the migration.
+/// 030 (MVP v1.25 §3 T3): Light / Dark / System.
+enum UiTheme {
+  light
+  dark
+  system
+}
+
 model PlatformAdmin {
   id                 String              @id @default(uuid()) @db.Uuid
   name               String              @db.VarChar(120)
@@ -2795,6 +2802,8 @@ model PlatformAdmin {
   factor_enrolled_at DateTime?
   last_login_at      DateTime?
   created_by         String?             @db.Uuid
+  /// 030 (MVP v1.25 §3 T3): the console theme, changed only by the administrator.
+  theme              UiTheme             @default(system)
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
 

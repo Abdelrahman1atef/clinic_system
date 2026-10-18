@@ -10,8 +10,8 @@ All responses use the standard envelope (`utils/response.ts`). Errors are transl
 { "theme": "dark" }
 ```
 
-- `theme` ∈ `light` | `dark` | `system`; any other value → **422** `validation_failed` (field `theme`), like every
-  other preference key.
+- `theme` ∈ `light` | `dark` | `system`; any other value → **400** with one field error `theme`, like every other
+  preference key.
 - **200** → the full cleaned preferences object (existing behaviour), e.g. `{ "theme": "dark", "time_format": "24h" }`.
 - Audited by the user service as an `update` of the user's preferences (existing).
 - During a support session → **403** `support_session_forbidden` (existing deny list `/users/*` writes).
@@ -34,10 +34,10 @@ Request:
 |---|---|---|
 | 200 | saved | `{ "theme": "system" }` |
 | 401 | no / expired platform token | standard |
-| 422 | `theme` missing or not one of `light`, `dark`, `system` | `validation_failed`, field `theme` |
+| 400 | `theme` missing or not one of `light`, `dark`, `system` | one field error, `theme` |
 
 The administrator's own row only (`req.platformAdmin.id`); no id in the path. Platform audit action
-`platform_auth.theme` (target the administrator, no other data).
+`auth.theme` (target the administrator; `changes` keeps only `theme`).
 
 `admin` objects returned by `POST /platform/auth/factor/confirm`, `/factor/verify`, `/passkeys/verify` (sign-in),
 `POST /platform/auth/refresh` and `GET /platform/auth/me` gain:

@@ -1,3 +1,4 @@
+import type { ThemeChoice } from '@clinic/ui';
 import api, { applySession, clearSession, refreshAccessToken } from './client';
 
 export type PlatformRole = 'platform_owner' | 'platform_support' | 'platform_finance' | 'platform_viewer';
@@ -8,6 +9,8 @@ export interface PlatformAdmin {
   email: string;
   role: PlatformRole;
   status: 'invited' | 'pending_factor' | 'active' | 'deactivated';
+  /** 030: the console theme (Light / Dark / System); older servers may omit it — read as System. */
+  theme?: ThemeChoice;
 }
 
 export interface Challenge {
@@ -45,6 +48,9 @@ export const factorVerify = async (challenge_token: string, input: { code?: stri
 
 export const acceptInvite = async (token: string, password: string): Promise<Challenge> =>
   (await api.post<Challenge>('/auth/accept-invite', { token, password })).data;
+
+/** 030: the administrator's own console theme. */
+export const setTheme = async (theme: ThemeChoice): Promise<{ theme: ThemeChoice }> => (await api.put<{ theme: ThemeChoice }>('/auth/me/theme', { theme })).data;
 
 export const me = async (): Promise<{ admin: PlatformAdmin; recovery_codes_left: number }> =>
   (await api.get<{ admin: PlatformAdmin; recovery_codes_left: number }>('/auth/me')).data;

@@ -81,6 +81,9 @@ export const stepUp = async (req: Request, res: Response) => {
 
 export const me = async (req: Request, res: Response) => successResponse(res, await service.me(currentAdmin(req).id));
 
+/** 030: PUT /auth/me/theme — the signed-in administrator's own row only. */
+export const setTheme = async (req: Request, res: Response) => successResponse(res, await service.setTheme(currentAdmin(req).id, req.body.theme));
+
 export const changePassword = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);
   const { current_password, new_password } = req.body as { current_password: string; new_password: string };
