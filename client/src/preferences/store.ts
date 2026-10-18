@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { THEME_CHOICES, type ThemeChoice } from '@clinic/ui';
 import * as usersApi from '../api/users';
 import { APPOINTMENT_SOURCES, type AppointmentSource } from '../api/appointments';
 import { LABEL_MODES, type LabelMode } from '../components/dental/teeth';
@@ -32,6 +33,8 @@ export interface Preferences {
   /** The user's own switch; dictation also needs the organisation setting and browser support. */
   voice_dictation?: boolean;
   sidebar_collapsed?: boolean;
+  /** 030 (MVP v1.25 §3 T3): Light / Dark / System. */
+  theme?: ThemeChoice;
 }
 export type PreferenceKey = keyof Preferences;
 
@@ -84,6 +87,7 @@ export const PREFERENCE_RULES: { [K in PreferenceKey]-?: PreferenceRule } = {
   chart_summary_grouping: { kind: 'enum', values: CHART_SUMMARY_GROUPINGS },
   voice_dictation: BOOLEAN,
   sidebar_collapsed: BOOLEAN,
+  theme: { kind: 'enum', values: THEME_CHOICES },
 };
 
 /** What `getPreference` answers: the stored value or the default — only the custom probing order has none. */
@@ -106,6 +110,7 @@ export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: PreferenceValue<K> }
   chart_summary_grouping: 'quadrant',
   voice_dictation: false,
   sidebar_collapsed: false,
+  theme: 'system',
 };
 
 /** The per-browser keys used before 014, copied to the account once (research R5). */
@@ -157,6 +162,8 @@ export const cleanPreferences = (raw: unknown): Preferences => {
 
 let state: Preferences = {};
 let signedIn = false;
+/** 030 (FR-014): off during a support session — changes show on screen but are never sent to the staff member's account. */
+let saving = true;
 let pending: Preferences = {};
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight: Promise<unknown> = Promise.resolve();
@@ -194,11 +201,29 @@ export const resetPreferences = () => {
   timer = null;
   pending = {};
   signedIn = false;
+  saving = true;
   state = {};
   emit();
 };
 
 export const snapshotPreferences = (): Preferences => ({ ...state });
+
+/** 030 (FR-014): turn sending off (support session) or back on; anything queued while off is dropped. */
+export const setPreferenceSaving = (enabled: boolean) => {
+  saving = enabled;
+  if (!enabled) {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    pending = {};
+  }
+};
+
+/** 030 (FR-011): a value changed in another tab — shown here without sending it again. */
+export const setPreferenceLocally = <K extends PreferenceKey>(key: K, value: NonNullable<Preferences[K]>) => {
+  if (!isAllowed(key, value) || sameValue(state[key], value)) return;
+  state = { ...state, [key]: value };
+  emit();
+};
 
 export const getPreference = <K extends PreferenceKey>(key: K): PreferenceValue<K> => (state[key] ?? PREFERENCE_DEFAULTS[key]) as PreferenceValue<K>;
 
@@ -206,7 +231,7 @@ export const setPreference = <K extends PreferenceKey>(key: K, value: NonNullabl
   if (!isAllowed(key, value) || sameValue(state[key], value)) return;
   state = { ...state, [key]: value };
   emit();
-  if (!signedIn) return;
+  if (!signedIn || !saving) return;
   pending = { ...pending, [key]: value };
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => void flushPreferences(), SAVE_DELAY_MS);

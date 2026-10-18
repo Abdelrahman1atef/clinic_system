@@ -171,3 +171,22 @@ export const checkKitKeys = (localesDir: string): string[] => {
   }
   return missing;
 };
+
+// ---- theme before first paint (030 FR-015, FR-017) -----------------------------------------------------------------
+
+/**
+ * The app's index.html loads `/theme-init.js` as the first script of <head>, before any stylesheet or module script, as a
+ * classic (blocking) same-origin script, and holds no inline script (the CSP allows none).
+ */
+export const checkThemeInitFirst = (indexHtmlPath: string): string[] => {
+  const html = read(indexHtmlPath);
+  const head = /<head>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? '';
+  const issues: string[] = [];
+  const tags = [...head.matchAll(/<(script|link)\b[^>]*>/gi)].map((m) => m[0]);
+  const first = tags.find((tag) => /^<script/i.test(tag) || /rel=["']stylesheet["']/i.test(tag));
+  if (!first || !/^<script\s+src=["']\/theme-init\.js["']\s*>$/i.test(first)) issues.push(`first script/stylesheet in <head> is not <script src="/theme-init.js">: ${first ?? 'none'}`);
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (!/\bsrc=/.test(match[1]) && match[2].trim()) issues.push('inline <script> found');
+  }
+  return issues;
+};

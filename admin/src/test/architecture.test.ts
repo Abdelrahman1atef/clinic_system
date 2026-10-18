@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
-import { checkAxiosOnlyInApiClient, checkKitKeys, checkLocaleParity, checkNoRawTags, checkTokensOnly } from '@clinic/ui/test-kit';
+import { checkAxiosOnlyInApiClient, checkKitKeys, checkLocaleParity, checkNoRawTags, checkThemeInitFirst, checkTokensOnly } from '@clinic/ui/test-kit';
 
 /**
  * 027 T046 (FR-040, FR-041, FR-042): the operator console is held to the same design-system and architecture rules as
@@ -36,6 +36,10 @@ describe('operator console architecture', () => {
 
   it('defines every key the shared kit reads, in both languages', () => {
     expect(checkKitKeys(localesDir)).toEqual([]);
+  });
+
+  it('030: loads the pre-paint theme script first in <head>, with no inline script', () => {
+    expect(checkThemeInitFirst(path.resolve(srcDir, '../index.html'))).toEqual([]);
   });
 
   it('never stores a token or session in browser storage', async () => {

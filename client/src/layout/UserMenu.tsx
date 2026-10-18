@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, KeyRound, LogOut, MonitorOff, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { Button, Modal, Popover } from '../components/ui';
+import { Button, Modal, Popover, ThemeChoiceControl } from '../components/ui';
+import { setPreference, usePreference } from '../preferences/store';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { namePair, personNames } from '../utils/names';
 import LanguageToggle from './LanguageToggle';
@@ -16,7 +17,7 @@ import SecurityDialog from '../components/mfa/SecurityDialog';
 /**
  * 021 US17 (FR-108, research R31): the user button at the end of the control bar — name and role, *My profile*,
  * *Sign out* and *Sign out of all devices* (moved here from the sidebar, which can now be a rail). On narrow screens,
- * where the bar has no room for them, it also holds the time-format and language switches.
+ * where the bar has no room for them, it also holds the time-format and language switches. 030: the theme switch.
  */
 export default function UserMenu() {
   const { t, i18n } = useTranslation();
@@ -31,6 +32,7 @@ export default function UserMenu() {
   // 013 B005-1: ending every session (a lost or shared device) is confirmed first — it signs this device out too.
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const theme = usePreference('theme');
 
   // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
   const fullName = user ? personNames(user, i18n.language).primary : '';
@@ -116,6 +118,10 @@ export default function UserMenu() {
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             {t('mfa.title')}
           </Button>
+          {/* 030 (FR-010): open the menu, pick a theme — two clicks. */}
+          <div className="px-ds-2 py-ds-1">
+            <ThemeChoiceControl value={theme} onChange={(choice) => setPreference('theme', choice)} showLabel />
+          </div>
           <div className="flex flex-wrap items-center gap-ds-2 px-ds-2 py-ds-1 lg:hidden">
             <TimeFormatToggle />
             <LanguageToggle />
