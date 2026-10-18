@@ -121,7 +121,7 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
               <TableHeaderCell>{t('planLimits.plan_value')}</TableHeaderCell>
               <TableHeaderCell>{t('planLimits.applies')}</TableHeaderCell>
               <TableHeaderCell>{t('planLimits.usage')}</TableHeaderCell>
-              {can('tenants:limits') && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
+              {can('tenants:limits') && <TableHeaderCell>{t('plans.actions')}</TableHeaderCell>}
             </TableRow>
           </TableHead>
           <TableBody>
