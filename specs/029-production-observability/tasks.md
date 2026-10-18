@@ -6,7 +6,7 @@ description: "Task list for 029 production observability"
 
 **Input**: `specs/029-production-observability/` — plan.md, spec.md (clarifications 2026-10-18), research.md (gap audit A,
 decisions R1–R16), data-model.md, contracts/{log-line,events,alerts,endpoints,config}.md, quickstart.md. MVP **v1.23 → v1.24**,
-constitution **1.4.0** (+ PATCH wording note).
+constitution **1.4.2** (PATCH applied during analysis, 2026-10-18).
 
 **Tests**: required (constitution IX); write each story's tests first and see them fail.
 
@@ -121,7 +121,9 @@ logged once. **Independent test**: quickstart §2.
   --short=12 HEAD)`; `.github/workflows/ci.yml` publish job passes the build arg (workflow stays disabled).
 - [ ] T023 [US2] `deploy/Caddyfile`: `request_header -X-Request-Id` in every `reverse_proxy` handle; a `log` block per site
   (JSON to stdout, `time_format iso8601`), `format filter` replacing `request>uri` query with `?…` (`regexp \?.* ?…`) and deleting
-  `request>headers`; `log_append service web` and `log_append reference {http.response.header.X-Request-Id}`; `import
+  `request>headers`; `log_append service web` and `log_append reference {http.response.header.X-Request-Id}` — verify with the
+  pinned Caddy that the response-header placeholder is filled at log time; if it is not, keep `resp_headers>X-Request-Id` in the
+  line and have Alloy (T042) copy it to `reference`, and record which path was used in research R8; `import
   /etc/caddy/conf.d/*.caddy` (empty dir in the image); pin `caddy:2.10-alpine` (T001) in `deploy/web.Dockerfile`.
 - [ ] T024 [P] [US2] `server/tests/architecture/caddy-logging.test.ts`: parses `deploy/Caddyfile` and fails if any site lacks a
   `log` block with the query filter, or any `reverse_proxy` lacks `request_header -X-Request-Id`.
@@ -195,7 +197,9 @@ events; nothing sensitive.
   all eight workers — `server/src/modules/{audit/audit,billing/billing,campaign/campaign,communication/communication,
   message/message,patient-import/patient-import,trial/trial,usage/usage}.queue.ts` — and delete their per-queue duplicate
   failure warnings; queue `error` events → `queue.unavailable`; message worker failure → `message.dispatch.failed`
-  (`message_id`, `channel`, `will_retry`, no content).
+  (`message_id`, `channel`, `will_retry`, no content). Producers: every `queue.add(...)` call site made during a request
+  (message send, campaign start, patient-import apply, audit enqueue) adds `origin_reference: currentContext()?.requestId`
+  to the job data (one helper `withOrigin(data)` in `shared/log/jobs.ts`); T034 asserts it end to end.
 - [ ] T038 [US3] `server/src/shared/log/outbound.ts` `timedCall(target, operation, fn)` (R12) and wrap:
   `server/src/shared/channels/post-json.ts` (`whatsapp`, `sms_gateway`), `server/src/shared/channels/smtp-email.ts` and
   `server/src/shared/mailer.ts` (`smtp`), `server/src/modules/channel/channel.graph.ts` (`meta_graph`),
@@ -222,7 +226,8 @@ events; nothing sensitive.
 - [ ] T040 [US5] `deploy/compose.yaml`: `x-logging` anchor (`driver: json-file`, `max-size: ${LOG_MAX_SIZE:-50m}`, `max-file:
   ${LOG_MAX_FILE:-5}`) on every service; empty `/etc/caddy/conf.d` in the web image.
 - [ ] T041 [US5] `deploy/observability/loki.yaml`: single binary, filesystem storage, TSDB schema v13, compactor
-  `retention_enabled: true`, `limits_config.retention_period: ${LOG_RETENTION_DAYS:-30}d` (7–90, documented), auth disabled
+  `retention_enabled: true`, `limits_config.retention_period: ${LOG_RETENTION_DAYS:-30}d` (7–90: `deploy/scripts/deploy.sh`
+  refuses to start the profile with a value outside the range; T045 checks the guard exists), auth disabled
   (internal network only), `reject_old_samples_max_age` 1 week.
 - [ ] T042 [US5] `deploy/observability/alloy.alloy`: `discovery.docker` (socket read-only) + `loki.source.docker`; `loki.process`
   JSON stage, labels `service`, `env`, `level` only (from the line; `container` for infrastructure without them); drop
@@ -288,7 +293,7 @@ events; nothing sensitive.
   `server/src/modules/platform-health/platform-health.{routes,controller,service,validator}.ts`: the drill route (platform chain,
   `requireStepUp`, `rateLimit({ bucket: 'log-drill', limit: 5, windowSeconds: 600, key: operator })`); platform audit registry
   `health.log_drill`; `server/tests/platform/routes.fixture.ts` row; locale keys `en`/`ar` for any new message.
-- [ ] T057 [US7] `admin/src/pages/Health.tsx` + `admin/src/api/health.ts` (or the existing health API file) + `admin/public/locales/{en,ar}/translation.json`:
+- [ ] T057 [US7] `admin/src/pages/Health.tsx` + `admin/src/api/operations.ts` (the console's health API helpers) + `admin/public/locales/{en,ar}/translation.json`:
   the button, step-up dialog reuse, reference display with copy.
 - [ ] T058 [US7] `server/src/cli/log-drill.ts` (+ `server/scripts/log-drill.ts` tsx wrapper): calls the platform drill with
   `LOG_DRILL_TOKEN`, or writes `drill.error` itself only in development/staging; `--errors <n>` writes n non-synthetic test errors
@@ -305,16 +310,21 @@ events; nothing sensitive.
   fields, event names, collector, stack optional); §17 rule 10 (operational logs vs audit logs: purpose, readers, content limits,
   retention); §22 reliability acceptance (60-second test, alert drill, store-outage test); App. B rows from contracts/config.md;
   §25 P27 note (log drill, `health:drill`).
-- [ ] T062 [P] [US7] Numbering note: constitution PATCH (1.4.0 → 1.4.1 wording) in `.specify/memory/constitution.md` — the public
-  site is feature **030** (was "029"); same note in `specs/README.md`, `phases.md` (Phase 9 public site item), and
+- [ ] T062 [P] [US7] Propagate constitution 1.4.2 (applied during analysis: the public site is feature **030**, was "029";
+  while GitHub CI is disabled by the owner the O10 checks run locally and are recorded in `quickstart.md` before a merge) to
+  `specs/README.md` (backlog rows and prompts that say 029 for the public site), `phases.md` (public site item) and the
   `docs/saas-docs` index if it names 029 for the public site.
 
 ---
 
 ## Phase 10: Polish & cross-cutting
 
-- [ ] T063 Full verification: server suite (folder by folder if memory requires), admin tests, client tests only if touched
-  (none expected), lint + typecheck + build for server and admin; record results in `quickstart.md`.
+- [ ] T063 Full verification — the CI O10 checks run locally while the owner keeps GitHub CI disabled: server suite (folder by
+  folder if memory requires), admin tests, client tests only if touched (none expected), lint + typecheck + build for server
+  and admin, migration-safety script; record results in `quickstart.md`. SC-003 sweep: run `tests/observability`,
+  `tests/auth`, `tests/mfa`, `tests/communication` and `tests/platform` with `LOG_LEVEL=debug` and the capture transport writing
+  to a file, then pattern-scan that file (e-mail, phone, national id, card, JWT, `reset-password?token`, patient names from the
+  fixtures) — zero hits.
 - [ ] T064 Performance: `scripts/perf-timing.ts` against the pilot-plus dataset with the new logging (`CACHE_BYPASS=true`) — every
   D14 p95 within budget; record next to 028's numbers in `quickstart.md`.
 - [ ] T065 Quickstart walk §2–§7 incl. the 60-second test ten times; record timings.
@@ -322,7 +332,8 @@ events; nothing sensitive.
   create Grafana accounts, set `GRAFANA_ALERT_EMAILS`, run the production drill, re-enable CI); `specs/README.md` row → done;
   `CLAUDE.md` structure notes for `shared/log/`, `deploy/observability/`, the drill CLI; `docs/todo-later.md` items.
 - [ ] T067 Commit, merge `029-production-observability` into `master` with `--no-ff`, push `master` and the branch (CLAUDE.md
-  rule; CI disabled — the local checks of T063 are the gate).
+  rule) — only after T063's recorded local checks are green (constitution 1.4.2), or the owner has re-enabled CI and it is
+  green on the branch.
 
 ---
 

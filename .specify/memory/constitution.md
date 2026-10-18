@@ -134,7 +134,7 @@ Patient data is sensitive; security is not a later phase (`docs/rules.md` §8; s
   timeout. The allowed-address list MUST be checked by the proxy **and** the API and is required in
   production. Platform screens and answers MUST NOT contain patient data, and every platform request
   (reads included) MUST be written to the immutable platform audit log.
-- *1.3.0* — Feature 029 adds public routes under `/api/public/*` and invitation acceptance; each MUST
+- *1.3.0* — Feature 030 (*1.4.2*: was numbered 029) adds public routes under `/api/public/*` and invitation acceptance; each MUST
   be rate-limited per client address and per contact, CAPTCHA-protected on writes, validated, and
   MUST never echo submitted data.
 - *1.4.0* — **Second factor for privileged clinic staff.** Users holding the Owner or Admin role MUST sign in with a
@@ -225,11 +225,11 @@ illustrative `.js` file names):
 | Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
 | Deployment | *1.2.0*: container images (API; web application served by the Caddy reverse proxy) and a single-server Compose topology in `deploy/` (MVP v1.21 §3 O1) | Provider-agnostic; managed database/Redis/storage optional |
 | File storage | `FileStorage` port: local disk or S3-compatible bucket (*1.2.0*, MVP v1.21 §16 rule 16) | Files only through authorised endpoints |
-| CI | *1.2.0*: GitHub Actions (`.github/workflows/`) — the checks of MVP v1.21 §3 O10 | `master` receives only green commits |
+| CI | *1.2.0*: GitHub Actions (`.github/workflows/`) — the checks of MVP v1.21 §3 O10 | `master` receives only green commits (*1.4.2*: local O10 checks, recorded, while CI is disabled by the owner) |
 | Workspaces | *1.3.0*: root npm workspaces `["client", "admin", "landing", "packages/*"]` with one root lockfile; `server/` and `e2e/` stay standalone with their own lockfiles | Web images build from the repository root |
 | Shared UI | *1.3.0*: `packages/ui` — the design-system kit (`components/ui`), design tokens, base styles and the self-hosted Cairo font, shipped as ESM TypeScript source; React is a **peer** dependency and CI checks a single React copy | Principle IV applies to it; `client/`, `admin/`, `landing/` consume it |
 | Operator console | *1.3.0*: `admin/` — Vite + React (the `client/` stack), its own address `admin.<domain>` (MVP v1.22 §25) | Same kit, i18n, API envelope and one axios instance as `client/` |
-| Public site | *1.3.0*: `landing/` — Astro with React islands, static-first, Arabic at `/`, English at `/en/` (feature 029) | Same tokens and font through `packages/ui` |
+| Public site | *1.3.0*: `landing/` — Astro with React islands, static-first, Arabic at `/`, English at `/en/` (feature 030; *1.4.2*: was 029) | Same tokens and font through `packages/ui` |
 | Front-end checks | *1.3.0*: the design-token, raw-tag, i18n-parity and axios-only-in-`api/client` architecture checks run on **every** front-end workspace | |
 | Web hosting | *1.3.0*: one Caddy reverse proxy serving three hosts from one web image — `app.` (clinic app), `admin.` (console, allowed addresses, only `/api/v1/platform/*` proxied), apex/`www` (public site, only `/api/public/*` proxied); host-only cookies per host | Refines the 1.2.0 deployment row |
 
@@ -283,7 +283,8 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 6. `/speckit-implement` — executes tasks; tests run green before completion.
 7. Tick `phases.md`, commit with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`,
    `refactor:`, `test:`), push, open a PR to `master`. *1.2.0*: the merge into `master` happens only
-   once the CI checks of the feature branch are green (MVP v1.21 §3 O10).
+   once the CI checks of the feature branch are green (MVP v1.21 §3 O10). *1.4.2*: while the owner keeps GitHub CI
+   disabled, the same checks run locally and their results are recorded in the feature's `quickstart.md` first.
 
 **Constitution Check gates** (copy into every plan):
 
@@ -328,7 +329,12 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-14
+**Version**: 1.4.2 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-18
+
+*1.4.2 (2026-10-18, 029 analysis)*: clarifications only — workflow item 7 and the CI row: while the owner keeps GitHub CI
+disabled (owner decision 2026-10-18), the same O10 checks run locally and are recorded in the feature's `quickstart.md`
+before the merge; feature numbering — observability took 029, so the public site and its `/api/public/*` routes are
+feature **030**.
 
 *1.4.1 (2026-10-14, 028 analysis)*: clarification — VII names the clinic routes that run without a JWT in 028 (the
 second sign-in step, authenticated by its challenge token; the support-session exchange, authenticated by its hand-off

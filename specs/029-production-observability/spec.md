@@ -252,8 +252,9 @@ within 60 seconds.
   set size.
 - **Logging loop / flood** (a bug writing thousands of lines a second): a daily volume budget per service raises an alert;
   health-check and static-file lines are dropped at the collector so they do not dominate volume.
-- **Store full or down for long**: the disk buffer is size-capped; when full, the oldest buffered lines are dropped and the
-  drop is itself counted and alerted, the application is never blocked.
+- **Store full or down for long**: the disk buffer is size-capped; the logs-stopped alert fires after 10 minutes without a
+  delivered heartbeat, long before the buffer rotates; only an outage left unattended past the rotation can lose the oldest
+  buffered lines (documented); the application is never blocked.
 - **Clock differences between containers**: lines are ordered by their own UTC timestamps; the store accepts slightly late lines.
 - **Support-session and platform requests**: marked so an operator sees which lines came from a support session or the
   console; still no patient data.
@@ -342,7 +343,9 @@ within 60 seconds.
 - **FR-024**: Alert rules MUST cover: error-rate spike (> 5× baseline over 5 minutes), server-error ratio (> 2 % over
   5 minutes), sign-in failure burst (> 10 per address in 5 minutes), API logs stopped (no heartbeat for 10 minutes — the API
   writes a tagged heartbeat line every minute so a quiet night never triggers it), outside service
-  failing (repeated failures within 5 minutes), daily volume budget exceeded, and buffered lines dropped.
+  failing (repeated failures within 5 minutes), daily volume budget exceeded, and a process crash. The guard against losing
+  buffered lines is the logs-stopped alert: it fires within 10 minutes of no delivery, long before the size-capped buffer
+  rotates.
 - **FR-025**: Alerts MUST go to a notification channel the owner configures (e-mail at minimum); alert text MUST name the
   condition, the service and a link to the matching saved search, and MUST NOT contain personal data.
 - **FR-026**: A provided dashboard MUST show request rate, error rate, response time (median, 95th percentile) and top error

@@ -77,7 +77,7 @@ allow-list; the stack is optional and leaves the base deployment unchanged when 
 - [x] **1.4.0** — no clinic table; no new clinic resource (entitlements unchanged); support-session requests marked in logs;
       privileged sign-in unchanged.
 
-**Post-design re-check (after Phase 1)**: still passing. The design adds no table, no clinic route, one platform route with
+**Post-design re-check (after Phase 1)**: still passing. *Analysis 2026-10-18*: the disabled GitHub CI conflicted with the merge-on-green rule — resolved by constitution 1.4.2 (local O10 checks recorded in quickstart.md while CI is off). The design adds no table, no clinic route, one platform route with
 its matrix row, and only infrastructure images. One documentation drift to fix during implementation: the constitution's
 1.3.0 text and the technology table name the public site "feature 029"; with observability taking 029 the public site becomes
 **030** — a PATCH amendment (wording only) plus the numbering note in `specs/README.md`, `phases.md` and `docs/saas-docs`

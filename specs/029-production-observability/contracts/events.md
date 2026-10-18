@@ -6,7 +6,7 @@ context and are not repeated below.
 
 | Event | Level | Required fields | Emitted by | Alert |
 |---|---|---|---|---|
-| `http.request` | info (http for 2xx/3xx is fine to keep at info) | `method`, `route`, `status`, `ms`, `bytes`, `ip` | access-log middleware | 5xx ratio |
+| `http.request` | info | `method`, `route`, `status`, `ms`, `bytes`, `ip` | access-log middleware | 5xx ratio |
 | `http.error` | error | `method`, `route`, `status`, error fields | error middleware (5xx only) | error spike |
 | `process.crashed` | error | error fields | `uncaughtException` | error spike |
 | `process.unhandled_rejection` | error | error fields | `unhandledRejection` | error spike |
