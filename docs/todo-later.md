@@ -40,5 +40,9 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 
 ## Housekeeping
 
+- [ ] **Re-enable GitHub Actions CI** — the `CI` workflow (`.github/workflows/ci.yml`) was disabled on GitHub on 2026-10-18 at the
+  owner's request (and the run in progress cancelled). Turn it back on with `gh workflow enable CI` (or GitHub → Actions → CI →
+  *Enable workflow*). The workflow file is unchanged; until re-enabled, run the checks locally before pushing.
+
 - [ ] `MFA_ENFORCE_PRIVILEGED` is forced on in production — confirm the production env file sets the Owner/Admin second factor policy you want.
 - [ ] Review the lead-retention default (`LEAD_RETENTION_MONTHS=24`) and trial lengths (`TRIAL_DAYS=14`, `TRIAL_GRACE_DAYS=7`) with the business owner before pilot.
