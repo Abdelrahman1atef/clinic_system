@@ -32,6 +32,25 @@ Two kinds of record stay distinct (amends §17):
   for operators only, never shown to clinics, short-lived (30 days by default), and never carrying patient health data,
   patient names or secrets.
 
+## Clarifications
+
+### Session 2026-10-18
+
+Answers chosen by the agent on the owner's instruction to proceed without stopping, after checking current practice
+(Grafana hardening guidance, GDPR Recital 49 / Breyer on IP addresses in logs, log-pipeline canary practice).
+
+- Q: Who may sign in to the log search screen, and how? → A: Personal accounts only — the platform owner as administrator,
+  other operators read-only — behind the operator address allow-list at the reverse proxy; default administrator password
+  replaced at first start, self sign-up off, never publicly reachable. A shared account is not allowed. (Single sign-on from the
+  operator console is a later option.)
+- Q: Should operational logs keep the caller's full network address? → A: Yes, the full address, only within the hot retention
+  window (30 days default), as a documented security necessity (brute-force detection per address needs it); it is never
+  shown outside the operator search screen.
+- Q: How is "the pipeline works" proven in production, and how is "logs stopped" told apart from a quiet night? → A: The API
+  writes a tagged heartbeat line every minute and the "logs stopped" alert watches the heartbeat, not traffic; and the
+  platform owner can run an on-demand drill from production (owner only, with step-up) that writes a clearly tagged test
+  error and reports its reference. Heartbeat and drill lines are excluded from error-rate and dashboard figures.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Recorded gap audit (Priority: P1)
@@ -215,6 +234,8 @@ within 60 seconds.
    **Then** all lines of that request appear, ordered, with timings and the error.
 2. **Given** the drill is run, **When** it finishes, **Then** it reports the reference and confirms the line was found in the
    store, or fails with the reason.
+3. **Given** production, **When** the platform owner runs the drill from the console's Health page after step-up, **Then** a
+   tagged test error is written with its reference shown to the owner; any other operator role cannot run it.
 
 ---
 
@@ -305,7 +326,10 @@ within 60 seconds.
   and event names MUST stay searchable fields within lines.
 - **FR-021**: Log transport MUST stay on an internal network or be encrypted in transit; the store MUST NOT be reachable from
   the public internet; the search screen MUST be reachable only from the operator address allow-list and require a personal
-  operator account (no shared or default password).
+  operator account (no shared or default password, self sign-up off); the platform owner administers it and every other
+  operator account is read-only.
+- **FR-021a**: Operational lines MAY carry the caller's full network address; it MUST be kept only within the hot retention
+  window and MUST be documented in the runbook as a security necessity.
 - **FR-022**: Hot retention MUST default to 30 days and be configurable (7–90 days); expired lines MUST be deleted
   automatically. Longer tiers (warm, cold archive) are out of scope; audit logs keep their own retention in the database.
 - **FR-023**: Health-check and static-file access lines MUST be dropped or sampled at the collector; error lines MUST never be
@@ -314,7 +338,8 @@ within 60 seconds.
 **Alerts and views (Story 6)**
 
 - **FR-024**: Alert rules MUST cover: error-rate spike (> 5× baseline over 5 minutes), server-error ratio (> 2 % over
-  5 minutes), sign-in failure burst (> 10 per address in 5 minutes), API logs stopped (none for 10 minutes), outside service
+  5 minutes), sign-in failure burst (> 10 per address in 5 minutes), API logs stopped (no heartbeat for 10 minutes — the API
+  writes a tagged heartbeat line every minute so a quiet night never triggers it), outside service
   failing (repeated failures within 5 minutes), daily volume budget exceeded, and buffered lines dropped.
 - **FR-025**: Alerts MUST go to a notification channel the owner configures (e-mail at minimum); alert text MUST name the
   condition, the service and a link to the matching saved search, and MUST NOT contain personal data.
@@ -323,15 +348,16 @@ within 60 seconds.
 
 **Proof and documentation (Story 7)**
 
-- **FR-027**: A drill MUST trigger a harmless test error through the normal request path (refused outside development and
-  staging unless explicitly allowed for an operator) and confirm, by querying the store, that the line arrived with its
-  reference within 60 seconds.
+- **FR-027**: A drill MUST trigger a harmless, clearly tagged test error through the normal request path — from a script in
+  development and staging, and in production only by the platform owner from the operator console with step-up — and confirm,
+  by querying the store, that the line arrived with its reference within 60 seconds. Heartbeat and drill lines MUST be
+  excluded from error-rate alerts and dashboard figures.
 - **FR-028**: An operations runbook MUST document the line schema, event catalogue, settings, local start of the stack, the
   masking list, searching by reference, each alert's meaning and first response, retention, and access management.
 - **FR-029**: The MVP specification MUST be amended: §17 (operational logs vs audit logs, what each may contain), §22
   (reliability acceptance: the 60-second test and the alert drill) and App. B (new settings).
-- **FR-030**: The clinic app and operator console behaviour MUST NOT change; response time budgets (D14) MUST still hold with
-  the new logging.
+- **FR-030**: The clinic app MUST NOT change; the operator console changes only by the logging drill action on its Health page
+  (FR-027); response time budgets (D14) MUST still hold with the new logging.
 
 ### Key Entities *(include if feature involves data)*
 
