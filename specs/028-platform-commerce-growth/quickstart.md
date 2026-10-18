@@ -139,3 +139,18 @@ Console sign-in with a real authenticator (set up on the dev owner through the s
 | 8 Passkeys | Not walked (needs a real authenticator — owner). |
 | 9 Registry & leads | Dermatology already seeded as *requested*; setting *available* without modules → 422 `specialty_modules_missing`. Lead with `0501234567`, second submission `+966 50 123 4567` → attached to the first lead; specialty request + demo request saved; scheduling the demo moved the lead to `demo_scheduled`; merge worked; erase → 204 and the contact fields empty; *Demand* showed Dermatology (score 35, fit/market/risk unrated); *Funnel* counted the steps. |
 | 10 Announcements | Critical notice created in the console (both languages, 24 h); the clinic app showed the red banner and a bell badge; ended afterwards. |
+
+### Third walk (agent, 2026-10-18) — the remaining steps, through the APIs on the dev servers
+
+| Step | Outcome |
+|---|---|
+| 1 RLS with data | As `clinic_app`: no organisation → 0 patients; clinic A → 2; clinic C → 0 (superuser sees 2). |
+| 2 Entitlements | Override `dental.perio` off for clinic A: `/auth/status` lists perio as read-only; reading exams 200; `POST /patients/:id/perio-exams` → 403 `module_not_entitled`; removing the override restores it. |
+| 3 Limits override | On plan *Tiny* (users 2, 9 in use): add user → `plan_limit_reached`; override users = 20 until a date → user created; override removed → refused again. |
+| 4 Messages cap | Override messages = 1: first manual SMS queued, second refused (`plan_limit_reached`, 1 of 1); the bell showed the "Plan limit reached" notice; the *Tiny* plan (no communication module) refuses sends with `module_not_entitled`. Reminders on the clinic's own channel: `tests/limits/messages.test.ts`. |
+| 6 Staff second factor (clinic) | Owner password login → `factor_setup` challenge → secret → generated code → 10 recovery codes; next login asks for a code; a recovery code works once and is refused a second time; a wrong code is refused; forgot-password → reset → code asked before any session; a receptionist's factor reset by the Owner → 204. |
+| 7 Full support access | Operator requests a full session → pending (cannot open); the clinic Owner approves → started; the operator opens it, exchanges the code, creates a patient (write works, audit row carries `support_session_id` and the operator as impersonator); changing a role → `support_session_forbidden`; the Owner ends it → the token answers 401. |
+| 8 Passkeys | Server side verified with the software authenticator against the live API: two passkeys registered, listed, password step offers `factors: [passkey, code]`, passkey sign-in, passkey step-up, *passkey required* on, a code sign-in is accepted as recovery with `register_passkey: true`, setting off again. A real device and the browser prompt: owner walk. |
+| 9 Convert | Creating a clinic from lead *Lina* (trial, `lead_id`) moved the lead to `trial` and linked the clinic. |
+
+Not walked in a browser (the extension tab froze): the support-session tab with its banner, the clinic set-up screens, the WebAuthn browser prompt. These are covered by tests and the first two walks.
