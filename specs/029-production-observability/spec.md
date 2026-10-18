@@ -90,8 +90,9 @@ UTC timestamp with milliseconds and the user and clinic identifiers; the respons
 
 **Acceptance Scenarios**:
 
-1. **Given** a request arriving through the reverse proxy with a reference set by the proxy, **When** the API handles it,
-   **Then** the API reuses that reference in its lines and returns it in the response header.
+1. **Given** a request arriving through the reverse proxy, **When** the API handles it, **Then** the API's lines, the response
+   header and the proxy's access line all carry the same reference; a reference sent by the browser is ignored, and a
+   well-formed one set by a trusted proxy hop is reused.
 2. **Given** a request arriving with a missing, overlong or malformed reference, **When** the API handles it, **Then** the API
    replaces it with a fresh reference (the bad value is never logged as-is).
 3. **Given** a signed-in user, **When** any line is written during their request, **Then** it carries their user id and
@@ -281,9 +282,10 @@ within 60 seconds.
   "debug" in development) without a code change.
 - **FR-005**: Business and security events MUST carry a stable dotted event name from a published catalogue; the catalogue MUST
   be tested so that every event name used in code is listed and every listed name is used.
-- **FR-006**: The reverse proxy MUST create a request reference (or keep a well-formed one it received from a trusted hop),
-  pass it to the API, write it on its own access line and return it in the response header; the API MUST accept a well-formed
-  reference only from a trusted proxy and otherwise create its own, as today.
+- **FR-006**: One reference MUST tie the reverse proxy's access line, every API line and the response header together: the
+  API creates the short, read-aloud reference (as today) unless a well-formed one arrives from a trusted proxy hop; the reverse
+  proxy MUST remove any reference a browser sends (a client cannot choose it) and MUST write the API's reference on its own
+  access line.
 - **FR-007**: After authentication, the user id and clinic id (or operator id) MUST be bound to the request so every later line
   carries them without each call passing them.
 - **FR-008**: Unhandled exceptions MUST be logged once with the stack and then stop the process; unhandled promise
