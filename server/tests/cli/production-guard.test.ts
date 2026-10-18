@@ -25,15 +25,17 @@ describe('production guard (R10, FR-009)', () => {
     else process.env.APP_ENV = appEnv;
     if (appEnv === 'production') Object.assign(process.env, SAFE_PRODUCTION);
     let loaded: typeof import('../../src/shared/deployment');
+    let loggerModule: typeof import('../../src/config/logger');
     jest.isolateModules(() => {
       jest.doMock('dotenv', () => ({ config: () => ({}) }));
       loaded = require('../../src/shared/deployment');
+      loggerModule = require('../../src/config/logger');
     });
     for (const name of NAMES) {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
     }
-    return loaded!;
+    return { ...loaded!, logger: loggerModule!.logger };
   };
 
   it('isProductionDeployment is true only when APP_ENV=production', () => {
@@ -42,13 +44,14 @@ describe('production guard (R10, FR-009)', () => {
     expect(load('development').isProductionDeployment()).toBe(false);
   });
 
-  it('assertNotProduction exits the process and prints the command name when APP_ENV=production', () => {
-    const { assertNotProduction: guard } = load('production');
+  it('assertNotProduction exits the process and logs the command name when APP_ENV=production', () => {
+    // 029 (FR-016): the refusal goes through the logger, not console.error, like every other application line.
+    const { assertNotProduction: guard, logger } = load('production');
     const exit = jest.spyOn(process, 'exit').mockImplementation(((() => undefined) as unknown) as typeof process.exit);
-    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => logger);
     guard('demo-clinic');
     expect(exit).toHaveBeenCalledWith(1);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('demo-clinic'));
+    expect(error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ command: 'demo-clinic' }));
     exit.mockRestore();
     error.mockRestore();
   });

@@ -3,10 +3,12 @@ import { Prisma } from '@prisma/client';
 import { errorResponse } from '../utils/response';
 import { isAppError, isFieldFailureList } from '../shared/errors';
 import { isDevelopment } from '../config/env';
-import { logger } from '../config/logger';
 import { reportError } from '../shared/error-tracking';
 import { currentContext } from '../shared/request-context';
 import { stripQuery } from '../shared/redact';
+import { logEvent } from '../shared/log/events';
+import { errorFields } from '../shared/log/error-fields';
+import { routeOf } from '../shared/log/route';
 
 interface HttpishError extends Error {
   status?: number;
@@ -63,17 +65,9 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return errorResponse(res, 413, 'errors.payload_too_large');
   }
 
-  // 026 (R14, FR-019): request metadata that helps diagnose the failure travels through the logger's redaction
-  // format (config/logger.ts) — nothing sensitive in the body, query or headers ever reaches the transport.
-  logger.error('Unhandled request error', {
-    error: httpish?.message ?? String(err),
-    stack: httpish?.stack,
-    method: req.method,
-    path: req.originalUrl,
-    body: req.body,
-    query: req.query,
-    headers: { cookie: req.get('cookie'), authorization: req.get('authorization') },
-  });
+  // 029 (R10, FR-013, FR-017): method, route pattern and status only — never the request body, query values or
+  // headers; the error itself is reduced to its class, a scrubbed first message line and stack frames.
+  logEvent('http.error', { method: req.method, route: routeOf(req), status: 500, ...errorFields(err) });
   // 026 (D7, FR-020): a truly unexpected 500 is also forwarded to error tracking when one is configured, tagged
   // with the same reference the response and the log line carry.
   const ctx = currentContext();

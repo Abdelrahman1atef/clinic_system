@@ -98,7 +98,8 @@ app.use(auditLog);
 
 // Health check (public)
 app.get('/health', (_req, res) => {
-  return successResponse(res, { status: 'ok', timestamp: new Date().toISOString() });
+  // 029 (FR-003): ties a running process to the exact code that wrote its lines.
+  return successResponse(res, { status: 'ok', timestamp: new Date().toISOString(), version: env.APP_VERSION });
 });
 
 // 026 (FR-017, contracts/endpoints.md *Health*): deep readiness — database, Redis and file storage, each capped

@@ -1,0 +1,107 @@
+// 029 (FR-018 – FR-020, FR-023, R14, R15): the collector. Grafana Alloy reads the standard output of every container
+// of this compose project through the Docker socket (mounted read-only — Alloy can list containers and read their
+// logs, nothing else), turns each line into a Loki entry labelled only by service, env and level, and writes to the
+// store over the internal `observability` network.
+//
+// Buffering (R15): the disk buffer is each container's own capped json-file log (deploy/compose.yaml `x-logging`).
+// While Loki is down, `loki.write` retries forever with back-off and the Docker source stops reading; read positions
+// live in the `alloy-data` volume, so after a Loki or Alloy restart collection resumes where it stopped. The API never
+// waits on any of this — it only writes to its own standard output.
+
+logging {
+  level  = "info"
+  format = "json"
+}
+
+// Every container of this compose project (COMPOSE_PROJECT is passed in by compose.observability.yaml).
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + coalesce(sys.env("COMPOSE_PROJECT"), "deploy")]
+  }
+}
+
+// Starting labels: `service` = the compose service name, `env` = this deployment's APP_ENV. A JSON line that carries
+// its own `service` / `env` / `level` replaces them below; nothing else ever becomes a label (FR-020).
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    target_label = "env"
+    replacement  = coalesce(sys.env("APP_ENV"), "production")
+  }
+}
+
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.containers.output
+  refresh_interval = "15s"
+  forward_to       = [loki.process.lines.receiver]
+}
+
+loki.process "lines" {
+  // JSON lines (API, proxy, Loki, Alloy, Grafana): the label fields, the line's own time, and the proxy's request
+  // path and status (used only by the drop rule below). Plain-text lines (Postgres, Redis) pass through unparsed.
+  stage.json {
+    expressions = {
+      service     = "",
+      env         = "",
+      level       = "",
+      timestamp   = "",
+      request_uri = "request.uri",
+      status      = "",
+    }
+  }
+
+  stage.labels {
+    values = {
+      service = "",
+      env     = "",
+      level   = "",
+    }
+  }
+
+  // Ordered by the line's own UTC timestamp (clock differences between containers); Docker's time otherwise.
+  stage.timestamp {
+    source            = "timestamp"
+    format            = "RFC3339"
+    action_on_failure = "skip"
+  }
+
+  // FR-023: health checks and static files at the proxy dominate volume — dropped when they succeeded. A failed
+  // one (status 4xx/5xx) and every error line are always kept; nothing is sampled.
+  stage.drop {
+    source              = "request_uri,status"
+    separator           = ";"
+    expression          = "^/(health|assets/|fonts/|locales/|licenses/|favicon)[^;]*;[1-3][0-9][0-9]$"
+    drop_counter_reason = "health_or_static"
+  }
+
+  // R3: debug lines are never shipped from production.
+  stage.match {
+    selector            = "{env=\"production\", level=\"debug\"}"
+    action              = "drop"
+    drop_counter_reason = "debug_in_production"
+  }
+
+  forward_to = [loki.write.store.receiver]
+}
+
+loki.write "store" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+
+    // FR-019: 0 = never give up — retry with back-off for as long as the store is unreachable.
+    max_backoff_retries = 0
+    min_backoff_period  = "500ms"
+    max_backoff_period  = "1m"
+  }
+}

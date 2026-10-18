@@ -2,6 +2,9 @@ import { assertStoredKeysResolvable } from './cli/rewrap-secrets';
 import type http from 'http';
 import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
+import { logEvent } from './shared/log/events';
+import { onUncaughtException, onUnhandledRejection } from './shared/log/process';
+import { startHeartbeat, stopHeartbeat } from './shared/log/heartbeat';
 import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
@@ -17,14 +20,9 @@ import { closeTrials, startTrialJobs } from './modules/trial/trial.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
 
-process.on('uncaughtException', (err) => {
-  logger.error('Uncaught exception — shutting down', { error: err.message, stack: err.stack });
-  process.exit(1);
-});
-
-process.on('unhandledRejection', (err: unknown) => {
-  logger.error('Unhandled rejection', { error: err instanceof Error ? err.message : String(err) });
-});
+// 029 (R9, FR-008): logged once with its stack, then the process exits only after the log line has flushed.
+process.on('uncaughtException', (err) => void onUncaughtException(err));
+process.on('unhandledRejection', onUnhandledRejection);
 
 /** The real HTTP server once `startServer` binds it — `undefined` until then (and in every test). */
 let httpServer: http.Server | undefined;
@@ -40,7 +38,8 @@ export const __setHttpServerForTest = (server: http.Server | undefined): void =>
  * being handled never sees its audit write, billing job or database connection vanish mid-response.
  */
 export const gracefulShutdown = async (signal: string, server: http.Server | undefined = httpServer): Promise<void> => {
-  logger.info(`${signal} received — closing connections`);
+  logEvent('process.stopping', { signal });
+  stopHeartbeat();
   if (server) {
     await new Promise<void>((resolve) => {
       let settled = false;
@@ -64,7 +63,7 @@ const startServer = async () => {
     await prisma.$connect();
     logger.info('Database connected');
     // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
-    await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn(message) });
+    await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn('Application database role check', { detail: message }) });
 
     // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
     await provisionAllOrganizations();
@@ -72,7 +71,7 @@ const startServer = async () => {
 
     // 028 (FR-050): flag, never change, a specialty whose module keys do not match the module registry.
     const inconsistent = await inconsistentSlugs();
-    if (inconsistent.length > 0) logger.warn(`Specialties with inconsistent module keys: ${inconsistent.join(', ')}`);
+    if (inconsistent.length > 0) logger.warn('Specialties with inconsistent module keys', { specialties: inconsistent });
 
     await redisClient.ping();
     logger.info('Redis ping successful');
@@ -113,7 +112,9 @@ const startServer = async () => {
     logger.info('Patient-import jobs scheduled');
 
     httpServer = app.listen(env.PORT, () => {
-      logger.info(`Server is running on port ${env.PORT} (${env.NODE_ENV})`);
+      logEvent('process.started', { node: process.version, pid: process.pid, port: env.PORT });
+      // 029 (R16, FR-024): the signal the "logs stopped" alert watches instead of raw traffic.
+      startHeartbeat();
     });
   } catch (error) {
     logger.error('Failed to start server', { error: error instanceof Error ? error.message : String(error) });

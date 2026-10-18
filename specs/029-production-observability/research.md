@@ -150,6 +150,14 @@ schema fields, events, coverage wrappers, the two leak fixes, the scan tests and
   `resp_headers>X-Request-Id`; `log_append service web` and `log_append reference {http.response.header.X-Request-Id}`.
   `caddy:2-alpine` is ≥ 2.8 (has `log_append`); pin `caddy:2.10-alpine` (R14 version rule).
 - **Rationale**: the proxy line is the only record of requests refused before the API (allow-list, 502).
+- **Implementation (2026-10-18, T023)**: verified with `caddy:2.11.7-alpine` against a stub upstream —
+  `log_append reference {http.response.header.X-Request-Id}` **is filled at log time** (the line carried the upstream's
+  reference), so the direct path is used and Alloy needs no copy step; `request_header -X-Request-Id` removed a
+  browser-sent value (the upstream saw none); `request>uri regexp \?.* ?…` turned `/api/v1/patients?q=Sara` into
+  `/api/v1/patients?…`. The JSON encoder is set to `time_key timestamp`, `message_key message`, `time_format iso8601`,
+  and `request>headers`, `resp_headers` and the empty basic-auth `user_id` are deleted. One `(access_log)` snippet is
+  imported by every site (also `logs.caddy`), adding `service`, `env`, `version`, `reference`. Caddy 2.10 is unmaintained
+  (last image rebuild 2026-02-11), so the image is `caddy:2.11.7-alpine` instead of the planned `2.10-alpine`.
 
 ### R9 — Unhandled errors
 
@@ -210,6 +218,19 @@ schema fields, events, coverage wrappers, the two leak fixes, the scan tests and
 - **Versions** (pin exact tags at least two weeks old; verified with `docker pull` in the setup task, recorded in
   `docs/operations/logging.md`): `grafana/loki:3.6.x` (3.6.14, 2026-08-04, security-patched line), `grafana/alloy:v1.17.x`
   or later 1.x stable, `grafana/grafana-oss:12.x` latest patch. Promtail is not used (deprecated, removed in Loki 3.7.3).
+- **Pinned (T001, verified with `docker pull` on 2026-10-18; each ≥ 2 weeks old)**:
+
+  | Image | Tag | Released | Note |
+  |---|---|---|---|
+  | Loki | `grafana/loki:3.6.17` | 2026-09-17 | 3.6.18 (2026-10-15) too new |
+  | Alloy | `grafana/alloy:v1.20.1` | 2026-09-28 | v1.21.0 is still a release candidate |
+  | Grafana | `grafana/grafana:12.4.12` | 2026-09-29 | `grafana/grafana-oss` stopped receiving tags (last push 2026-06-02, 13.0.2; its 12.x line ends at 12.4.3); `grafana/grafana` is the same OSS edition and current. 12.4.13 (2026-10-13) too new |
+  | Caddy (web image) | `caddy:2.11.7-alpine` | 2026-10-03 | see R8 |
+
+- **Grafana provisioning finding**: Grafana 12 does *not* expand `${VAR}` in alert-rule files (contact points are
+  expanded); the Grafana entrypoint (`deploy/observability/grafana/entrypoint.sh`) substitutes `${APP_ENV}` and
+  `${LOG_DAILY_BUDGET_MB}` in its copy of `rules.yaml`, and leaves out the contact point and policy when
+  `GRAFANA_ALERT_EMAILS` is empty.
 - **Rationale**: the playbook's starter recommendation; the smallest self-hosted footprint; label-cheap storage fits a
   single pilot server.
 - **Alternatives**: OpenSearch/ELK (heavy for one host), Vector as collector (good disk buffers, but one more vendor and

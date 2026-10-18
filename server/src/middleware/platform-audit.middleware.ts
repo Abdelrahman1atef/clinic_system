@@ -3,6 +3,7 @@ import type { PlatformRequest } from './platform-auth.middleware';
 import { clientIp, userAgent } from '../shared/request-meta';
 import { matchRule } from '../modules/platform-audit/platform-audit.registry';
 import { auditContextOf, recordQuietly, type PlatformAuditEntry } from '../modules/platform-audit/platform-audit.service';
+import { logEvent } from '../shared/log/events';
 
 const PLATFORM_MOUNT = '/api/v1/platform';
 
@@ -40,6 +41,8 @@ export const platformAudit = (req: PlatformRequest, res: Response, next: NextFun
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : null;
     const kept = rule.fields ? pick(req.body, rule.fields) : null;
     const changes = { ...(kept ?? {}), ...(context.changes ?? {}) };
+    // 029 (FR-011): an operational signal for writes only — the platform audit table (above) is the record of truth.
+    if (req.method !== 'GET') logEvent('platform.action', { action: context.action ?? rule.action, target_type: context.target_type ?? rule.targetType ?? '' });
     recordQuietly({
       platform_admin_id: context.platform_admin_id ?? req.platformAdmin?.id ?? null,
       role: context.role ?? req.platformAdmin?.role ?? null,

@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { errorResponse } from '../utils/response';
 import { logger } from '../config/logger';
+import { logEvent } from '../shared/log/events';
+import { clientIp } from '../shared/request-meta';
 import { hitWindow, peekWindow, type WindowResult } from '../shared/rate-limit';
 
 export interface RateLimitOptions {
@@ -30,8 +32,9 @@ export const setLimitOverride = (bucket: string, limit: number | undefined): voi
 
 const minutesOf = (seconds: number): number => Math.max(1, Math.ceil(seconds / 60));
 
-const refuse = (res: Response, result: WindowResult) => {
+const refuse = (req: Request, res: Response, result: WindowResult, bucket: string) => {
   res.setHeader('Retry-After', String(result.resetSeconds));
+  logEvent('rate_limit.hit', { bucket, ip: clientIp(req) ?? 'unknown' });
   return errorResponse(res, 429, 'errors.too_many_attempts', { retry_after_seconds: result.resetSeconds }, { minutes: minutesOf(result.resetSeconds) });
 };
 
@@ -46,7 +49,7 @@ export const rateLimit = (options: RateLimitOptions) => async (req: Request, res
   const redisKey = `rl:${options.bucket}:${options.key(req)}`;
   try {
     const result = options.countOnly ? await peekWindow(redisKey, limit) : await hitWindow(redisKey, limit, options.windowSeconds);
-    if (!result.allowed) return refuse(res, result);
+    if (!result.allowed) return refuse(req, res, result, options.bucket);
     return next();
   } catch (err) {
     logger.warn('Rate limit check failed', { bucket: options.bucket, error: (err as Error).message });

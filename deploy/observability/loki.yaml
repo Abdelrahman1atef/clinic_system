@@ -1,0 +1,58 @@
+# 029 (FR-018, FR-020, FR-022, R14): the log store — Grafana Loki as one process with filesystem storage on the
+# `loki-data` volume. Reached only by Alloy (writes) and Grafana (reads) over the internal `observability` network:
+# no published port, so authentication stays off (one tenant). Started with `-config.expand-env=true` so the
+# retention below follows LOG_RETENTION_DAYS (7–90, checked by deploy/scripts/deploy.sh; default 30).
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: info
+  log_format: json
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2026-10-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+# Hot retention (FR-022): the compactor deletes chunks older than the retention period; nothing is kept longer.
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: ${LOG_RETENTION_DAYS:-30}d
+  # Lines are stamped with their own UTC timestamp; a backlog delivered after an outage is accepted up to a week late.
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  # Labels are only service, env and level (FR-020) — everything else stays a field inside the line.
+  max_label_names_per_series: 5
+  # Loki 3 would otherwise add a `service_name` label and `detected_level` metadata of its own.
+  discover_service_name: []
+  discover_log_levels: false
+  volume_enabled: true
+
+# Nothing leaves the operator's infrastructure (owner decision 2026-10-18).
+analytics:
+  reporting_enabled: false

@@ -1,0 +1,81 @@
+import { logger } from '../../config/logger';
+import { isProduction, isTest, LogLevel } from '../../config/env';
+
+/**
+ * 029 (R7, FR-005, contracts/events.md): the published event catalogue. A business or security event is written with
+ * `logEvent(name, fields)` — the line carries `event: <name>`, the catalogue's level unless the call raises or lowers
+ * it, and the catalogue's description as its message (so a message is never interpolated). Alert rules and saved
+ * searches match on these names, so a name never changes once released; `tests/architecture/logging.test.ts` fails
+ * when a name used in code is missing here or a name here is never used, and the runbook's event table is checked
+ * against this list.
+ *
+ * Common fields (`reference`, `user_id`, `organization_id`, `operator_id`, `support_session`) come from the request
+ * context and are never listed. `errors: true` = the call spreads `errorFields(err)` (error_class, error_code?,
+ * error_message, stack).
+ */
+export interface LogEventDefinition {
+  level: LogLevel;
+  /** Field names every call must pass (a value may be null when unknown). */
+  fields: readonly string[];
+  description: string;
+  /** The alert rule that counts this event (contracts/alerts.md), if any. */
+  alert?: string;
+  /** The call carries error fields. */
+  errors?: boolean;
+  /** Heartbeat and drill lines — excluded from every alert and dashboard figure but the heartbeat rule. */
+  synthetic?: boolean;
+}
+
+export const LOG_EVENTS = {
+  'http.request': { level: 'info', fields: ['method', 'route', 'status', 'ms', 'bytes', 'ip'], description: 'Request handled', alert: 'obs-5xx-ratio' },
+  'http.error': { level: 'error', fields: ['method', 'route', 'status'], errors: true, description: 'Unhandled request error', alert: 'obs-error-spike' },
+  'process.crashed': { level: 'error', fields: [], errors: true, description: 'Uncaught exception, the process stops', alert: 'obs-process-crash' },
+  'process.unhandled_rejection': { level: 'error', fields: [], errors: true, description: 'Unhandled promise rejection', alert: 'obs-error-spike' },
+  'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },
+  'process.stopping': { level: 'info', fields: ['signal'], description: 'Shutdown signal received, closing connections' },
+  'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
+  'drill.error': { level: 'error', fields: ['requested_by'], synthetic: true, description: 'Logging drill test error (harmless)' },
+  'job.started': { level: 'debug', fields: ['queue', 'job_name', 'job_id', 'attempt'], description: 'Job started' },
+  'job.succeeded': { level: 'info', fields: ['queue', 'job_name', 'job_id', 'attempt', 'ms'], description: 'Job succeeded' },
+  'job.failed': { level: 'error', fields: ['queue', 'job_name', 'job_id', 'attempt', 'ms', 'will_retry'], errors: true, description: 'Job failed', alert: 'obs-error-spike' },
+  'queue.unavailable': { level: 'warn', fields: ['queue'], errors: true, description: 'Queue or worker connection error', alert: 'obs-dependency-failing' },
+  'outbound.call': { level: 'info', fields: ['target', 'operation', 'outcome', 'ms'], description: 'Call to an outside service', alert: 'obs-dependency-failing' },
+  'auth.login.succeeded': { level: 'info', fields: ['realm', 'method'], description: 'Sign-in succeeded' },
+  'auth.login.failed': { level: 'warn', fields: ['realm', 'reason', 'ip'], description: 'Sign-in refused', alert: 'obs-signin-burst' },
+  'auth.account.locked': { level: 'warn', fields: ['realm', 'seconds'], description: 'Account locked after repeated failures' },
+  'auth.logout': { level: 'info', fields: ['realm', 'all_devices'], description: 'Signed out' },
+  'auth.session.reused': { level: 'warn', fields: ['realm'], description: 'Refresh token reused, every session revoked' },
+  'auth.factor.changed': { level: 'info', fields: ['realm', 'change'], description: 'Second factor changed' },
+  'auth.password.reset': { level: 'info', fields: ['realm'], description: 'Password reset' },
+  'access.denied': { level: 'warn', fields: ['reason', 'key', 'method', 'route'], description: 'Request refused (403)' },
+  'rate_limit.hit': { level: 'warn', fields: ['bucket', 'ip'], description: 'Rate limit reached' },
+  'role.changed': { level: 'info', fields: ['role_id', 'change'], description: 'Role or role assignment changed' },
+  'support_session.started': { level: 'info', fields: ['session_id', 'mode'], description: 'Support session started' },
+  'support_session.ended': { level: 'info', fields: ['session_id', 'ended_by'], description: 'Support session ended' },
+  'platform.action': { level: 'info', fields: ['action', 'target_type'], description: 'Platform operator action' },
+  'message.dispatch.failed': { level: 'warn', fields: ['message_id', 'channel', 'will_retry'], errors: true, description: 'Patient message send attempt failed', alert: 'obs-dependency-failing' },
+  'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent' },
+  'client.error': { level: 'warn', fields: ['route', 'error_class', 'client_version'], description: 'Client error reported' },
+} as const satisfies Record<string, LogEventDefinition>;
+
+export type LogEventName = keyof typeof LOG_EVENTS;
+
+type FieldsOf<N extends LogEventName> = { [K in (typeof LOG_EVENTS)[N]['fields'][number]]: unknown } & Record<string, unknown>;
+
+/**
+ * Writes one catalogue event. Outside production an unknown name throws (a typo would silently break an alert), and
+ * under test a missing required field throws too, so every emitter's own test proves its line is complete.
+ */
+export const logEvent = <N extends LogEventName>(name: N, fields: FieldsOf<N>, level?: LogLevel): void => {
+  const entry = (LOG_EVENTS as Record<string, LogEventDefinition>)[name];
+  if (!entry) {
+    if (!isProduction) throw new Error(`Unknown log event "${String(name)}" — add it to LOG_EVENTS (shared/log/events.ts)`);
+    logger.warn('Unknown log event', { event: String(name) });
+    return;
+  }
+  if (isTest) {
+    const missing = entry.fields.filter((field) => !(field in fields));
+    if (missing.length) throw new Error(`Log event "${name}" is missing ${missing.join(', ')}`);
+  }
+  logger.log(level ?? entry.level, entry.description, { ...fields, event: name, ...(entry.synthetic ? { synthetic: true } : {}) });
+};

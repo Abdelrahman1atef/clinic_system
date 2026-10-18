@@ -1,8 +1,7 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import { env } from '../../config/env';
-import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runWithContext } from '../../shared/request-context';
+import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import * as auditRepository from './audit.repository';
 import type { AuditEntry } from './audit.service';
@@ -19,25 +18,20 @@ export const auditQueue = (): Queue<AuditEntry> => {
       connection: queueConnection(),
       defaultJobOptions: { removeOnComplete: true, removeOnFail: 100, attempts: 3, backoff: { type: 'exponential', delay: 500 } },
     });
-    queue.on('error', (err) => logger.warn('Audit queue error', { error: err.message }));
   }
   return queue;
 };
 
-const persist = (job: Job<AuditEntry>) =>
-  runWithContext({ requestId: job.id ?? 'audit-job', organizationId: job.data.organization_id }, async () => {
-      await auditRepository.create(job.data);
-    });
+const persist = (job: Job<AuditEntry>) => auditRepository.create(job.data);
 
 /** Starts the in-process worker (spec §17: writes are queued so they never delay the response). */
 export const startAuditWorker = (): Worker<AuditEntry> => {
   if (!worker) {
-    worker = new Worker<AuditEntry>(AUDIT_QUEUE, persist, { connection: queueConnection(), concurrency: env.AUDIT_QUEUE_CONCURRENCY });
-    worker.on('failed', (job, err) => {
-      logger.error('Audit job failed', { jobId: job?.id, error: err.message });
-      void reportError(err, { extra: { queue: 'audit', jobId: job?.id } });
-    });
-    worker.on('error', (err) => logger.warn('Audit worker error', { error: err.message }));
+    worker = instrumentWorker(
+      new Worker<AuditEntry>(AUDIT_QUEUE, withJobContext(persist), { connection: queueConnection(), concurrency: env.AUDIT_QUEUE_CONCURRENCY }),
+      'audit'
+    );
+    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'audit', jobId: job?.id } }));
   }
   return worker;
 };

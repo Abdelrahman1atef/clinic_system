@@ -12,6 +12,10 @@ export interface RequestContext {
   userId?: string;
   /** 028 (P52): the request runs inside a support session - it never counts towards a plan limit. */
   supportSession?: boolean;
+  /** 029 (R5): the platform operator of a console request (set by `authenticatePlatform`) — `operator_id` on its lines. */
+  operatorId?: string;
+  /** 029 (R6): in a job run, the reference of the request that queued the job — `origin_reference` on its lines. */
+  originReference?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -57,7 +61,16 @@ export const runAsOrganization = <T>(organizationId: string, fn: () => T | Promi
   const current = storage.getStore();
   // `await` inside the scope matters: a Prisma query is a lazy thenable that only runs when awaited, so returning it
   // from `fn` would execute it after the scope has ended — without the organisation.
-  return storage.run({ requestId: current?.requestId ?? newReference(), userId: current?.userId, organizationId, supportSession: current?.supportSession }, async () => await fn());
+  return storage.run(
+    { ...current, requestId: current?.requestId ?? newReference(), organizationId },
+    async () => await fn()
+  );
+};
+
+/** 029 (R5): binds the platform operator once `authenticatePlatform` has verified the token. */
+export const setContextOperator = (operatorId: string): void => {
+  const ctx = storage.getStore();
+  if (ctx) ctx.operatorId = operatorId;
 };
 
 /** 028: marks the current request as made inside a support session (set by `authenticate`). */

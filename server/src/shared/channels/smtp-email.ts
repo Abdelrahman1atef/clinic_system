@@ -28,7 +28,7 @@ export const smtpEmailDriver = (options: SmtpDriverOptions = {}): ChannelDriver 
   mode: 'smtp',
   async send(message) {
     try {
-      const id = await sendMail({ to: message.recipient, subject: message.subject ?? '', text: message.body, fromName: options.fromName, replyTo: options.replyTo }, options.tenant);
+      const id = await sendMail({ to: message.recipient, subject: message.subject ?? '', text: message.body, fromName: options.fromName, replyTo: options.replyTo, kind: 'patient_message' }, options.tenant);
       return id ? { provider_message_id: id } : {};
     } catch (err) {
       const e = err as SmtpError;

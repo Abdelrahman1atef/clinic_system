@@ -83,7 +83,7 @@ export const resetFactor = async (id: string, actorId: string, t: Translate) => 
   if (!target) throw notFound('errors.not_found');
   const updated = await repo.resetFactor(id, target.status === 'active' ? 'pending_factor' : target.status);
   await authService.revokeAllSessions(id);
-  await sendMail({ to: target.email, subject: t('platform_mail.factor_reset_subject'), text: t('platform_mail.factor_reset_body') }).catch((err: unknown) =>
+  await sendMail({ to: target.email, subject: t('platform_mail.factor_reset_subject'), text: t('platform_mail.factor_reset_body'), kind: 'platform_factor_reset' }).catch((err: unknown) =>
     logger.warn('Could not send the factor-reset e-mail', { error: (err as Error).message })
   );
   return present(updated);

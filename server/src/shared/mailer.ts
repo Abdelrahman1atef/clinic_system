@@ -1,6 +1,7 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env, isTest } from '../config/env';
-import { logger } from '../config/logger';
+import { logEvent } from './log/events';
+import { timedCall } from './log/outbound';
 
 export interface Mail {
   to: string;
@@ -10,6 +11,12 @@ export interface Mail {
   /** 027: the clinic's display name on the platform's own sender (`Al Noor <noreply@…>`). */
   fromName?: string;
   replyTo?: string;
+  /**
+   * 029 (FR-015, R13): which template this is (`reset`, `welcome`, `invite`, `factor_<x>`, `limit_<level>`, …) —
+   * never the address, subject or text. Required so the "SMTP not configured" fallback and the outbound-call line
+   * can describe the mail without echoing its content.
+   */
+  kind: string;
 }
 
 /** 027: a clinic's own SMTP account — used instead of the platform's. */
@@ -24,6 +31,15 @@ export interface TenantSmtp {
 /** Messages "sent" under test (memory transport) — assertions read them from here. */
 export const outbox: Mail[] = [];
 export const resetOutbox = () => outbox.splice(0, outbox.length);
+
+/**
+ * 029 (T033, dev-output/patient-guard tests): lets a test exercise the real "SMTP not configured" branch instead of
+ * the memory transport — never set outside a test.
+ */
+let forceReal = false;
+export const __forceRealMailerForTest = (value: boolean): void => {
+  forceReal = value;
+};
 
 let transporter: Transporter | null = null;
 
@@ -47,21 +63,27 @@ const smtp = (): Transporter => {
  * Resolves with the SMTP Message-ID when one was sent (023: kept as the message's provider id).
  */
 export const sendMail = async (mail: Mail, tenant?: TenantSmtp): Promise<string | undefined> => {
-  if (isTest) {
+  if (isTest && !forceReal) {
     outbox.push(tenant ? { ...mail, via: tenant.host } as Mail : mail);
     return undefined;
   }
-  const { fromName, replyTo, ...rest } = mail;
+  const { fromName, replyTo, kind, ...rest } = mail;
   if (tenant) {
-    const transport = nodemailer.createTransport({ host: tenant.host, port: tenant.port, secure: tenant.port === 465, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
-    const info = await transport.sendMail({ from: tenant.from, ...(replyTo ? { replyTo } : {}), ...rest });
-    return typeof info?.messageId === 'string' ? info.messageId : undefined;
+    return timedCall('smtp', 'send', async () => {
+      const transport = nodemailer.createTransport({ host: tenant.host, port: tenant.port, secure: tenant.port === 465, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
+      const info = await transport.sendMail({ from: tenant.from, ...(replyTo ? { replyTo } : {}), ...rest });
+      return typeof info?.messageId === 'string' ? info.messageId : undefined;
+    });
   }
   if (env.SMTP_HOST) {
-    const from = fromName ? { name: fromName, address: env.EMAIL_FROM.replace(/^.*<|>$/g, '') } : env.EMAIL_FROM;
-    const info = await smtp().sendMail({ from, ...(replyTo ? { replyTo } : {}), ...rest });
-    return typeof info?.messageId === 'string' ? info.messageId : undefined;
+    return timedCall('smtp', 'send', async () => {
+      const from = fromName ? { name: fromName, address: env.EMAIL_FROM.replace(/^.*<|>$/g, '') } : env.EMAIL_FROM;
+      const info = await smtp().sendMail({ from, ...(replyTo ? { replyTo } : {}), ...rest });
+      return typeof info?.messageId === 'string' ? info.messageId : undefined;
+    });
   }
-  logger.warn('SMTP not configured — email not sent', { to: mail.to, subject: mail.subject, text: mail.text });
+  // 029 (FR-015): reproduces the 2026-10-18 leak (a reset e-mail's link reaching the log) — never the address,
+  // subject or text, only which template it was and how long the text is.
+  logEvent('mail.not_configured', { kind, length: mail.text.length });
   return undefined;
 };

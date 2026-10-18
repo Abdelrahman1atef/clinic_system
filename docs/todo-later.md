@@ -34,9 +34,23 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 
 ## Queued features (in order)
 
-1. [ ] `production-observability` (Phase 8b) — after the Loki decision above.
-2. [ ] Dark mode across the system (Phase 8c) — prompt in `specs/README.md`.
-3. [ ] 029 public site (numbers of later SaaS features shift by one per feature added before them).
+1. [ ] Dark mode across the system (Phase 8c) — prompt in `specs/README.md`.
+2. [ ] 030 public site (numbers of later SaaS features shift by one per feature added before them — 029 was taken by
+   production-observability, implemented 2026-10-18).
+
+## 029 production-observability follow-ups
+
+- [ ] Create personal Grafana accounts and set `GRAFANA_ALERT_EMAILS` before go-live.
+- [ ] Time the 60-second test once by hand in the Grafana screen and run the console's logging drill against a real
+  deployment with the stack (the agent's 2026-10-18 drill measured the query through Grafana's API and the CLI drill).
+- [ ] Short one-off containers (`docker compose run --rm` jobs that exit within ~15 s) are not collected by Alloy —
+  consider a shorter discovery interval or keeping job containers a minute before removal if their lines matter.
+- [ ] Loki / Grafana lines with their own JSON `service` field (`cluster`, `http`) are labelled with it — consider
+  keeping the compose service name for non-application containers in `deploy/observability/alloy.alloy`.
+- [ ] `message.dispatch.failed`'s `channel` field is `'unknown'` — the send job only carries the message id; fix
+  needs a small repository read in `message.queue.ts`'s failed handler.
+- [ ] `timedCall('s3', …)` logs a normal "not found" read (`open()` returning `null`) as `outcome: 'error'` — consider
+  suppressing that case so it does not count towards `obs-dependency-failing`.
 
 ## Housekeeping
 

@@ -1,0 +1,17 @@
+# 029 (FR-026, R16): the dashboards and saved searches (Grafana OSS has no shared saved-query library — each saved
+# search is a dashboard with a variable). Read-only in the UI: changes go through the repository
+# (deploy/observability/grafana/dashboards/*.json). The entrypoint copies them to /tmp/clinic-grafana/dashboards first.
+apiVersion: 1
+
+providers:
+  - name: clinic-platform
+    orgId: 1
+    folder: Clinic platform
+    folderUid: clinic-platform
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /tmp/clinic-grafana/dashboards
+      foldersFromFilesStructure: false

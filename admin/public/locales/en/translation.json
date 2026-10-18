@@ -547,6 +547,10 @@
     "all_ready": "Everything is ready.",
     "failing": "Not ready: {{parts}}",
     "errors_hour": "Server errors in the last hour: {{count}}",
+    "drill": "Run logging drill",
+    "drill_ran": "Drill reference {{reference}} — search for it in the log screen",
+    "drill_copy": "Copy",
+    "drill_copied": "Reference copied",
     "parts": {
       "database": "Database",
       "redis": "Redis",

@@ -11,6 +11,7 @@ import * as authRepository from '../auth/auth.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import * as repo from './mfa.repository';
+import { logEvent } from '../../shared/log/events';
 
 /**
  * 028 (research R5, MVP v1.23 §6 rule 22, FR-031–FR-035): a second factor for clinic staff — an authenticator code
@@ -74,7 +75,7 @@ export const assertNotLocked = async (userId: string): Promise<void> => {
 
 const mail = async (user: User, kind: 'recovery_used' | 'regenerated' | 'disabled' | 'reset' | 'failed', left?: number): Promise<void> => {
   const t = translatorFor(user);
-  await sendMail({ to: user.email, subject: t(`mail.factor_${kind}_subject`), text: t(`mail.factor_${kind}_body`, { left }) }).catch((err: unknown) =>
+  await sendMail({ to: user.email, subject: t(`mail.factor_${kind}_subject`), text: t(`mail.factor_${kind}_body`, { left }), kind: `factor_${kind}` }).catch((err: unknown) =>
     logger.warn('Could not send a second-factor e-mail', { kind, error: (err as Error).message })
   );
 };
@@ -157,6 +158,7 @@ export const confirmEnrolment = async (userId: string, code: string, meta: Reque
   await repo.enrol(user.id, seal(pending, totpAad(user.id)) as unknown as Prisma.InputJsonValue, step, stored as unknown as Prisma.InputJsonValue);
   await repo.deletePending(user.id);
   await audit(user, 'factor.enrol', { mfa_enrolled: { before: false, after: true } }, meta);
+  logEvent('auth.factor.changed', { realm: 'clinic', change: 'enabled' });
   return { recovery_codes: plain };
 };
 
@@ -171,6 +173,7 @@ export const regenerate = async (userId: string, code: string, meta: RequestMeta
   await repo.setRecoveryCodes(user.id, stored as unknown as Prisma.InputJsonValue);
   await mail(user, 'regenerated');
   await audit(user, 'factor.recovery_codes', { recovery_codes: { before: null, after: 'replaced' } }, meta);
+  logEvent('auth.factor.changed', { realm: 'clinic', change: 'codes_regenerated' });
   return { recovery_codes: plain };
 };
 
@@ -183,6 +186,7 @@ export const disable = async (userId: string, code: string, meta: RequestMeta): 
   await repo.clear(user.id);
   await mail(user, 'disabled');
   await audit(user, 'factor.disable', { mfa_enrolled: { before: true, after: false } }, meta);
+  logEvent('auth.factor.changed', { realm: 'clinic', change: 'disabled' });
 };
 
 /**
@@ -203,6 +207,7 @@ export const reset = async (userId: string, organizationId: string, actor: { id:
     meta,
     actor
   );
+  logEvent('auth.factor.changed', { realm: 'clinic', change: 'reset' });
 };
 
 const audit = (

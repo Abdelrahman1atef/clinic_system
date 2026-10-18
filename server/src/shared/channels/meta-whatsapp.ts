@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { isTemporaryStatus, postJson } from './post-json';
+import { timedCall } from '../log/outbound';
 import { PermanentChannelError, TemporaryChannelError, errorText, type ChannelDriver, type OutgoingMessage } from './types';
 
 export interface MetaWhatsAppConfig {
@@ -55,7 +56,7 @@ export const metaWhatsAppDriver = (config: MetaWhatsAppConfig = configFromEnv())
   mode: 'meta',
   async send(message) {
     const url = `${config.apiUrl.replace(/\/+$/, '')}/${config.phoneNumberId}/messages`;
-    const reply = await postJson(url, whatsAppPayload(message), { Authorization: `Bearer ${config.token}` });
+    const reply = await timedCall('whatsapp', 'send', () => postJson(url, whatsAppPayload(message), { Authorization: `Bearer ${config.token}` }));
     const body = (reply.body ?? {}) as { messages?: { id?: string }[]; error?: MetaError };
     if (reply.ok) {
       const id = body.messages?.[0]?.id;

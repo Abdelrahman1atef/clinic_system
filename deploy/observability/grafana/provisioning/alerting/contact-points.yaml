@@ -1,0 +1,15 @@
+# 029 (FR-025, contracts/alerts.md): the owner's notification channel — e-mail to GRAFANA_ALERT_EMAILS through the
+# deployment's SMTP_* settings. Provisioned only when GRAFANA_ALERT_EMAILS is set (the entrypoint removes this file
+# and policies.yaml otherwise; the API overview dashboard then says "not configured").
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: owner-email
+    receivers:
+      - uid: owner-email
+        type: email
+        disableResolveMessage: false
+        settings:
+          addresses: ${GRAFANA_ALERT_EMAILS}
+          singleEmail: true

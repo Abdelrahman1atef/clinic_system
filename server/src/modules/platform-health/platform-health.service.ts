@@ -2,6 +2,8 @@ import { checkReadiness } from '../../shared/health';
 import { errorsLastHour, recentWebhookErrors } from '../../shared/platform-errors';
 import { queueCounts, retryFailedJobs } from '../../shared/queue';
 import { notFound } from '../../shared/errors';
+import { logEvent } from '../../shared/log/events';
+import { currentContext } from '../../shared/request-context';
 import * as repo from './platform-health.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,4 +32,14 @@ export const retryFailed = async (name: string) => {
   const retried = await retryFailedJobs(name, 500);
   if (retried < 0) throw notFound('errors.not_found');
   return { queue: name, retried };
+};
+
+/**
+ * 029 (FR-027, R16): a harmless, clearly tagged test error through the normal request path — the owner (with
+ * step-up) proves in production that the pipeline from a log line to the store still works, within 60 seconds,
+ * without waiting for a real failure. `synthetic: true` keeps it out of every alert and dashboard figure.
+ */
+export const logDrill = (requestedBy: string): { reference: string | undefined } => {
+  logEvent('drill.error', { requested_by: requestedBy });
+  return { reference: currentContext()?.requestId };
 };

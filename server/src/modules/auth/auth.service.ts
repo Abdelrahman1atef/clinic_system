@@ -19,6 +19,7 @@ import { bannerOf, canSignIn, statusOf, trialDaysLeft } from '../../shared/tenan
 import { runAsOrganization } from '../../shared/request-context';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
+import { logEvent } from '../../shared/log/events';
 
 const HASH_ROUNDS = 10;
 
@@ -194,12 +195,14 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   if (!user) {
     // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
     await recordAddressFailure(ctx);
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
   // Spec §6 rule 8: a locked account refuses even the right password.
   const lockedFor = await authRepository.lockRemainingSeconds(user.id);
   if (lockedFor > 0) {
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
     throw new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(lockedFor / 60)) });
   }
 
@@ -208,9 +211,10 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
     const failures = await authRepository.recordLoginFailure(user.id);
     if (failures >= env.LOGIN_MAX_FAILURES) {
       await authRepository.lockAccount(user.id);
-      logger.warn('Account locked after repeated failed logins', { user_id: user.id });
+      logEvent('auth.account.locked', { realm: 'clinic', seconds: env.LOGIN_LOCK_MINUTES * 60 });
     }
     await recordAddressFailure(ctx);
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'wrong_password', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
@@ -259,11 +263,12 @@ const assertCanSignIn = async (user: SessionUser): Promise<void> => {
 };
 
 /** The session itself — no second step (the development-only quick login and the end of a completed challenge). */
-export const completeLogin = async (user: SessionUser, ctx: SessionContext) => {
+export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' = 'password') => {
   await assertCanSignIn(user);
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
 
+  logEvent('auth.login.succeeded', { realm: 'clinic', method });
   return openSession(user, ctx);
 };
 
@@ -308,6 +313,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   const usedBy = await authRepository.findUsedBy(refreshToken);
   if (usedBy) {
     await revokeUser(usedBy);
+    logEvent('auth.session.reused', { realm: 'clinic' });
     throw new AppError(401, 'errors.session_reused');
   }
 
@@ -353,6 +359,7 @@ export const logout = async (refreshToken: string | undefined, all: boolean): Pr
   if (!session) return null;
   if (all) await revokeUser(session.user_id);
   else await authRepository.revokeRefreshToken(refreshToken);
+  logEvent('auth.logout', { realm: 'clinic', all_devices: all });
   return { userId: session.user_id, organizationId: session.organization_id, branchId: session.branch_id };
 };
 
@@ -367,7 +374,7 @@ export const forgotPassword = async (email: string, t: Translate) => {
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
+  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
@@ -376,7 +383,7 @@ export const sendResetLink = async (user: { id: string; email: string; first_nam
   await authRepository.saveResetToken(token, user.id);
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const text = [t('mail.reset_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text });
+  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
 
 /** 027 (P28): lifts a sign-in lock and the failure count. */
@@ -391,7 +398,7 @@ export const sendSetPasswordLink = async (user: { id: string; email: string; fir
   await authRepository.saveResetToken(token, user.id);
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const text = [t('mail.welcome_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.welcome_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text });
+  await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text, kind: 'welcome' });
 };
 
 const maySignIn = (user: { id: string; organization_id: string }): Promise<boolean> =>
@@ -414,6 +421,7 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   if (!resetUser || !(await maySignIn(resetUser))) throw new AppError(400, 'errors.invalid_reset_token');
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
   await authRepository.updatePasswordById(userId, password_hash);
+  logEvent('auth.password.reset', { realm: 'clinic' });
   // A password change signs every device out (FR-006/FR-005) and lifts any lockout.
   await Promise.all([revokeUser(userId), authRepository.clearLoginFailures(userId)]);
 
@@ -512,11 +520,14 @@ export const verifyFactor = async (token: string, input: { code?: string; recove
   try {
     await runAsOrganization(user.organization_id, () => mfaService.verifyForSignIn(user.id, input));
   } catch (err) {
-    if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') await recordAddressFailure(ctx);
+    if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') {
+      await recordAddressFailure(ctx);
+      logEvent('auth.login.failed', { realm: 'clinic', reason: 'factor_failed', ip: ctx.ip_address ?? null });
+    }
     throw err;
   }
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
-  const session = await completeLogin(user, ctx);
+  const session = await completeLogin(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
   await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
   return session;
 };
@@ -539,7 +550,7 @@ export const confirmFactorSetup = async (token: string, code: string, ctx: Sessi
   }
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
-  const session = await completeLogin(enrolled, ctx);
+  const session = await completeLogin(enrolled, ctx, 'code');
   await loginAudit(enrolled, meta, 'after setting up a second factor');
   return { session, recovery_codes: codes.recovery_codes };
 };

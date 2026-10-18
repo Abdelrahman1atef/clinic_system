@@ -12,6 +12,7 @@ import {
   type ServerSideEncryption,
 } from '@aws-sdk/client-s3';
 import { env } from '../config/env';
+import { timedCall } from './log/outbound';
 
 /**
  * Spec §16 Module 12 (v1.4) rule 3/4, research R4 — a small storage port so the file backend can
@@ -125,21 +126,23 @@ export class S3FileStorage implements FileStorage {
   }
 
   async put(key: string, data: Buffer, contentType?: string): Promise<void> {
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: data,
-        ContentType: contentType,
-        ServerSideEncryption: this.serverSideEncryption,
-        Metadata: { sha256: sha256Hex(data) },
-      })
+    await timedCall('s3', 'put', () =>
+      this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: data,
+          ContentType: contentType,
+          ServerSideEncryption: this.serverSideEncryption,
+          Metadata: { sha256: sha256Hex(data) },
+        })
+      )
     );
   }
 
   async open(key: string): Promise<{ stream: Readable; size: number } | null> {
     try {
-      const result = (await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }))) as {
+      const result = (await timedCall('s3', 'get', () => this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
         Body?: unknown;
         ContentLength?: number;
       };
@@ -151,7 +154,7 @@ export class S3FileStorage implements FileStorage {
   }
 
   async remove(key: string): Promise<void> {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    await timedCall('s3', 'delete', () => this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key })));
   }
 
   async ready(): Promise<boolean> {
@@ -169,7 +172,7 @@ export class S3FileStorage implements FileStorage {
    */
   async head(key: string): Promise<{ size: number; sha256?: string } | null> {
     try {
-      const result = (await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }))) as {
+      const result = (await timedCall('s3', 'head', () => this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
         ContentLength?: number;
         Metadata?: Record<string, string>;
       };

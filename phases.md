@@ -199,22 +199,21 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on every plan (028)
 - [x] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
 - [x] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
-- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (029-A)
-- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (029-A)
+- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (030-A)
+- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (030-A)
 
-## Phase 8b — Production observability (interleaved, runs after 028)
+## Phase 8b — Production observability ✅ *implemented and merged 2026-10-18 (branch `029-production-observability`; MVP v1.24)*
 
-> **Next feature after 028**, before the public site (029-A) brings real traffic. Source: `docs/production_logging_playbook_extracted.md`
+> Ran right after 028, before the public site (030-A, renumbered — constitution 1.4.2). Source: `docs/production_logging_playbook_extracted.md`
 > (structured extraction of "The Production Logging Playbook"). 026 already built the base (JSON logs, `request_id`
-> on every line, access log, redaction, error tracking, immutable audit log); this phase closes the gaps and adds the
-> central store. Gap audit first (playbook Step 0), then only what is missing. The feature number is taken by
-> `/speckit-specify` (029 at the time of writing); the later SaaS numbers shift by one then, as on 2026-10-12.
+> on every line, access log, redaction, error tracking, immutable audit log); this phase closed the gaps and added the
+> central store. Gap audit first (playbook Step 0), then only what was missing. Took feature number **029**.
 
-- [ ] Logging gap audit — current logging compared with the playbook's readiness checklist; findings recorded in the spec's research (observability)
-- [ ] Log schema completion — `LOG_LEVEL` from the environment, `service` / `env` / `version` (git SHA) on every line, stable `event` names, `user_id` / `organization_id` bound after authentication, logs of background jobs, outbound calls (WhatsApp, SMTP, S3) and security events (observability)
-- [ ] Central log stack — Loki + Grafana + a collector (Alloy or Vector) as a compose profile next to `deploy/compose.yaml`, TLS shipping, disk buffer, low-cardinality labels only (observability)
-- [ ] Alerts, retention, dashboard — error-rate spike, 5xx ratio, failed-login bursts, logs stopped; 30-day hot retention configurable; dashboard and saved searches by request id (observability)
-- [ ] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged), log-injection test, and the acceptance test: find any request by its id in under 60 seconds (observability)
+- [x] Logging gap audit — current logging compared with the playbook's readiness checklist; findings recorded in the spec's research and `docs/operations/logging.md` appendix (observability)
+- [x] Log schema completion — `LOG_LEVEL` from the environment, `service` / `env` / `version` (git SHA) on every line, stable `event` names, `user_id` / `organization_id` bound after authentication, logs of background jobs, outbound calls (WhatsApp, SMTP, S3) and security events (observability)
+- [x] Central log stack — Loki + Alloy + Grafana as a compose profile next to `deploy/compose.yaml`, disk buffer, low-cardinality labels only (observability)
+- [x] Alerts, retention, dashboard — error-rate spike, 5xx ratio, failed-login bursts, logs stopped, dependency failing, volume budget, process crash; 30-day hot retention configurable; dashboards and saved searches by reference (observability)
+- [x] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged, two real leaks fixed), log-injection test, and the acceptance test: find any request by its reference in under 60 seconds, plus an owner-only production drill (observability)
 
 
 ## Phase 8c — Dark mode (queued 2026-10-17, owner request)
@@ -228,13 +227,13 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 9 — Self-service and revenue (milestone M4)
 
-> **Feature 029 increment B** (sign-up, MVP v1.24) and **feature 030 `subscription-billing`** (MVP v1.25). Exit: a
+> **Feature 030 increment B** (sign-up, MVP v1.24) and **feature 031 `subscription-billing`** (MVP v1.25). Exit: a
 > clinic signs up, configures and books its first appointment in ≤ 15 minutes and converts to paid by card; operator
 > invoices issued as verified ZATCA Phase 2 e-invoices.
 
-- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (029-B)
-- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (029-B)
-- [ ] Staff invitations — single-use links that set a password and sign the user in (029-B)
+- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (030-B)
+- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (030-B)
+- [ ] Staff invitations — single-use links that set a password and sign the user in (030-B)
 - [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (030)
 - [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (030)
 - [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (030)

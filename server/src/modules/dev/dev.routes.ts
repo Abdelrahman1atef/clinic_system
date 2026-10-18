@@ -37,13 +37,13 @@ const buildRouter = () => {
 export const mountDevRoutes = (app: Express, config: DevRouteConfig = runtimeConfig()): boolean => {
   if (!isQuickLoginEnabled(config)) {
     if (config.DEV_QUICK_LOGIN && config.NODE_ENV !== 'test') {
-      logger.warn(`DEV_QUICK_LOGIN is set but ignored: NODE_ENV is "${config.NODE_ENV ?? 'unset'}", not "development"`);
+      logger.warn('DEV_QUICK_LOGIN is set but ignored (NODE_ENV is not development)', { node_env: config.NODE_ENV ?? 'unset' });
     }
     return false;
   }
-  logger.warn(
-    `DEV_QUICK_LOGIN is ON: ${DEV_ROUTE_PREFIX}/quick-login signs anyone in WITHOUT a password. Development only — never set it on a shared or production server.`
-  );
+  logger.warn('DEV_QUICK_LOGIN is ON: signs anyone in WITHOUT a password — development only, never on a shared or production server', {
+    route: `${DEV_ROUTE_PREFIX}/quick-login`,
+  });
   app.use(DEV_ROUTE_PREFIX, buildRouter());
   return true;
 };

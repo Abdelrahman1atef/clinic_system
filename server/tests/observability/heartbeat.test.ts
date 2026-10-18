@@ -1,0 +1,41 @@
+import { startHeartbeat, stopHeartbeat } from '../../src/shared/log/heartbeat';
+import { captureLogs, LogCapture } from '../setup/log-capture';
+
+/** 029 US6 (FR-024, R16): the heartbeat line that `obs-logs-stopped` watches instead of raw traffic. */
+describe('heartbeat (FR-024)', () => {
+  let capture: LogCapture;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    capture = captureLogs();
+  });
+  afterEach(() => {
+    stopHeartbeat();
+    capture.restore();
+    jest.useRealTimers();
+  });
+
+  it('writes app.heartbeat, synthetic, every interval', async () => {
+    const stop = startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({ audit: 0, messages: 3 }) });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')).toHaveLength(2);
+    const [line] = capture.events('app.heartbeat');
+    expect(line).toMatchObject({ synthetic: true, level: 'info', queues: { audit: 0, messages: 3 } });
+    expect(typeof line.uptime_s).toBe('number');
+    stop();
+  });
+
+  it('stops on stopHeartbeat', async () => {
+    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}) });
+    stopHeartbeat();
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(capture.events('app.heartbeat')).toHaveLength(0);
+  });
+
+  it('tolerates a failing queue-count source', async () => {
+    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => { throw new Error('redis down'); } });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({ queues: {} });
+  });
+});

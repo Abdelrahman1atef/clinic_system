@@ -20,6 +20,8 @@ export const PLATFORM_PERMISSION_KEYS = [
   'channels:verify',
   'support:act',
   'health:read',
+  /** 029 (FR-027, §25 P27): the on-demand production log drill — platform owner only. */
+  'health:drill',
   'queues:retry',
   'audit:read',
   'audit:export',

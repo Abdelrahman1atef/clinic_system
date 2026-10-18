@@ -57,7 +57,7 @@ export interface RequestMeta {
 export const quickLogin = async (userId: string, ctx: SessionContext, meta: RequestMeta) => {
   const user = await devRepository.findUserById(userId);
   if (!user) throw notFound('errors.user_not_found');
-  const session = await authService.completeLogin(user, ctx);
+  const session = await authService.completeLogin(user, ctx, 'quick_dev');
   await auditService.record({
     organization_id: user.organization_id,
     branch_id: user.branch_id,

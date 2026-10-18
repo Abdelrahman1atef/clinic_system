@@ -22,6 +22,8 @@ export const CONTRACT: Record<string, PlatformRole[]> = {
   'channels:verify': ['platform_owner', 'platform_support'],
   'support:act': ['platform_owner', 'platform_support'],
   'health:read': ALL_ROLES,
+  /** 029 (FR-027): the production log drill — owner only. */
+  'health:drill': ['platform_owner'],
   'queues:retry': ['platform_owner', 'platform_support'],
   'audit:read': ['platform_owner', 'platform_support'],
   'audit:export': ['platform_owner'],
@@ -156,6 +158,7 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/support-sessions/${UNKNOWN}/open`, key: 'support:read_only' },
   { method: 'post', path: `/support-sessions/${UNKNOWN}/end`, key: 'support:read_only' },
   { method: 'get', path: '/health', key: 'health:read' },
+  { method: 'post', path: '/health/log-drill', key: 'health:drill', stepUp: true },
   { method: 'post', path: '/queues/messages/retry-failed', key: 'queues:retry' },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },

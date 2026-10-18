@@ -8,6 +8,7 @@
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { redact } from './redact';
+import { timedCall } from './log/outbound';
 
 type SentryModule = typeof import('@sentry/node');
 
@@ -21,6 +22,8 @@ const loadSentry = (): Promise<SentryModule | null> => {
         Sentry.init({
           dsn: env.ERROR_TRACKING_DSN,
           environment: env.APP_ENV,
+          // 029 (R2): ties a tracked event to the exact code that wrote it, same as every log line's `version`.
+          release: env.APP_VERSION,
           // FR-020: personal data scrubbed before anything leaves the process — the same redactor as the logs.
           beforeSend: (event) => redact(event) as typeof event,
         });
@@ -51,15 +54,17 @@ export interface ErrorContext {
 export const reportError = async (error: Error, context: ErrorContext = {}): Promise<void> => {
   if (!env.ERROR_TRACKING_DSN) return;
   try {
-    const Sentry = await loadSentry();
-    if (!Sentry) return;
-    Sentry.withScope((scope) => {
-      if (context.reference) scope.setTag('reference', context.reference);
-      if (context.route) scope.setTag('route', redact(context.route));
-      if (context.organizationId) scope.setTag('organization_id', context.organizationId);
-      if (context.userId) scope.setUser({ id: context.userId });
-      if (context.extra) scope.setExtras(redact(context.extra));
-      Sentry.captureException(error);
+    await timedCall('error_tracking', 'capture', async () => {
+      const Sentry = await loadSentry();
+      if (!Sentry) return;
+      Sentry.withScope((scope) => {
+        if (context.reference) scope.setTag('reference', context.reference);
+        if (context.route) scope.setTag('route', redact(context.route));
+        if (context.organizationId) scope.setTag('organization_id', context.organizationId);
+        if (context.userId) scope.setUser({ id: context.userId });
+        if (context.extra) scope.setExtras(redact(context.extra));
+        Sentry.captureException(error);
+      });
     });
   } catch (err) {
     logger.warn('Error tracking forward failed', { error: err instanceof Error ? err.message : String(err) });

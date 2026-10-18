@@ -10,6 +10,11 @@
 # migration first and gating the rest of this script on its exit code is what actually keeps that promise.
 #
 #   deploy/scripts/deploy.sh <tag>
+#
+# 029 (R2, R14): exports APP_VERSION (the 12-character source revision) so any image compose builds locally carries it;
+# with OBSERVABILITY=true in the env file (or the environment) every compose command also uses
+# compose.observability.yaml and the log stack (Loki, Alloy, Grafana) is started after the web proxy — refused when
+# LOG_RETENTION_DAYS is outside 7–90 or the Grafana administrator password file is missing or empty.
 set -euo pipefail
 
 usage() {
@@ -31,6 +36,36 @@ ENV_FILE="${ENV_FILE:-.env}"
 PREV_FILE=.release-previous
 CURRENT_TAG="$(grep -E '^IMAGE_TAG=' "$ENV_FILE" | head -1 | cut -d= -f2- || true)"
 
+# The last value of NAME in the env file (quotes and a trailing comment stripped), or empty.
+env_value() {
+  grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]#.*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true
+}
+
+# 029 (FR-003, R2): the release version baked into locally built images (CI-published images already carry it).
+export APP_VERSION="${APP_VERSION:-$(git -C "$DEPLOY_DIR/.." rev-parse --short=12 HEAD 2>/dev/null || echo dev)}"
+
+# 029 (R14): the optional log stack.
+OBSERVABILITY="${OBSERVABILITY:-$(env_value OBSERVABILITY)}"
+COMPOSE_FILES=(-f compose.yaml)
+if [ "$OBSERVABILITY" = "true" ]; then
+  COMPOSE_FILES+=(-f compose.observability.yaml)
+  RETENTION="$(env_value LOG_RETENTION_DAYS)"
+  RETENTION="${RETENTION:-30}"
+  if ! [[ "$RETENTION" =~ ^[0-9]+$ ]] || [ "$RETENTION" -lt 7 ] || [ "$RETENTION" -gt 90 ]; then
+    echo "LOG_RETENTION_DAYS must be a whole number from 7 to 90 (got \"$RETENTION\") — not deploying" >&2
+    exit 1
+  fi
+  PASSWORD_FILE="$(env_value GRAFANA_ADMIN_PASSWORD_FILE)"
+  PASSWORD_FILE="${PASSWORD_FILE:-./secrets/grafana_admin_password}"
+  [ -s "$PASSWORD_FILE" ] || {
+    echo "the Grafana administrator password file ($PASSWORD_FILE) is missing or empty — create it before turning OBSERVABILITY on" >&2
+    exit 1
+  }
+fi
+compose() {
+  docker compose "${COMPOSE_FILES[@]}" --env-file "$ENV_FILE" "$@"
+}
+
 set_tag() {
   if grep -qE '^IMAGE_TAG=' "$ENV_FILE"; then
     sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$1/" "$ENV_FILE"
@@ -49,7 +84,7 @@ echo "deploying tag $TAG"
 
 # Pulls the tag's images when a registry is configured; a local-only tag (e.g. the pilot smoke test) just means
 # nothing new to pull — the steps below still use whatever is already tagged locally.
-docker compose -f compose.yaml --env-file "$ENV_FILE" pull migrate api web 2>/dev/null || echo "pull skipped (images may be local-only)"
+compose pull migrate api web 2>/dev/null || echo "pull skipped (images may be local-only)"
 
 abort() {
   echo "$1 for tag $TAG — leaving the previous release running" >&2
@@ -61,11 +96,16 @@ abort() {
 }
 
 echo "applying migrations (tag $TAG)"
-docker compose -f compose.yaml --env-file "$ENV_FILE" run --rm --no-deps migrate || abort "migration failed"
+compose run --rm --no-deps migrate || abort "migration failed"
 
-docker compose -f compose.yaml --env-file "$ENV_FILE" up -d api || abort "API failed to start"
-docker compose -f compose.yaml --env-file "$ENV_FILE" up -d web
+compose up -d api || abort "API failed to start"
+compose up -d web
 # The backup job (R20) is supplementary to the release itself — if its image is not yet buildable (e.g. a fresh
 # clone before deploy/backup/Dockerfile's prerequisites are met) that must never be read as a failed deploy.
-docker compose -f compose.yaml --env-file "$ENV_FILE" up -d backup || echo "warning: backup service did not start — see deploy/backup/ and docs/operations/backup-restore.md" >&2
+compose up -d backup || echo "warning: backup service did not start — see deploy/backup/ and docs/operations/backup-restore.md" >&2
+# 029 (R14): the log stack is supplementary too — a failure here never rolls the release back (the logs-stopped alert
+# and the runbook cover it), but it is reported.
+if [ "$OBSERVABILITY" = "true" ]; then
+  compose up -d loki alloy grafana || echo "warning: the log stack did not start — see docs/operations/logging.md" >&2
+fi
 echo "deploy of $TAG complete"

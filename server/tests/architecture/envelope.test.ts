@@ -16,7 +16,9 @@ describe('every response goes through utils/response.ts (FR-006, constitution V)
 
   for (const file of walk(srcDir)) {
     const relative = rel(file);
-    if (relative === 'utils/response.ts') continue;
+    // 029: src/cli/log-drill.ts's `res` is a fetch Response (the platform route, the Loki query) — never an
+    // Express response, so it is never a candidate for the envelope at all.
+    if (relative === 'utils/response.ts' || relative.startsWith('cli/')) continue;
     const content = fs.readFileSync(file, 'utf8');
     for (const pattern of [/\bres\.json\(/, /\bres\.send\(/, /\bres\.status\(/, /\bres\.sendStatus\(/]) {
       if (pattern.test(content)) offenders.push(`${relative}: ${pattern.source}`);

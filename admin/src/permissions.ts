@@ -6,7 +6,7 @@ import type { PlatformRole } from './api/auth';
  */
 export type PlatformPermission =
   | 'overview:read' | 'tenants:read' | 'tenants:export' | 'tenants:create' | 'tenants:update' | 'tenants:plan' | 'tenants:suspend'
-  | 'tenants:cancel' | 'channels:write' | 'channels:verify' | 'support:act' | 'health:read' | 'queues:retry' | 'audit:read'
+  | 'tenants:cancel' | 'channels:write' | 'channels:verify' | 'support:act' | 'health:read' | 'health:drill' | 'queues:retry' | 'audit:read'
   | 'audit:export' | 'admins:manage'
   // 028
   | 'plans:read' | 'plans:write' | 'tenants:limits' | 'tenants:activate' | 'tenants:trial' | 'features:write'
@@ -15,7 +15,7 @@ export type PlatformPermission =
 
 const ALL: PlatformPermission[] = [
   'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:update', 'tenants:plan', 'tenants:suspend', 'tenants:cancel',
-  'channels:write', 'channels:verify', 'support:act', 'health:read', 'queues:retry', 'audit:read', 'audit:export', 'admins:manage',
+  'channels:write', 'channels:verify', 'support:act', 'health:read', 'health:drill', 'queues:retry', 'audit:read', 'audit:export', 'admins:manage',
   'plans:read', 'plans:write', 'tenants:limits', 'tenants:activate', 'tenants:trial', 'features:write', 'tenants:specialties', 'registry:read', 'registry:write', 'leads:read', 'leads:write', 'leads:erase', 'leads:export', 'demand:read', 'announcements:write', 'support:read_only', 'support:full', 'staff:factor_reset', 'settings:write',
 ];
 

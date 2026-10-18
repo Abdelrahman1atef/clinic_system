@@ -1,8 +1,8 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import type { Prisma } from '@prisma/client';
-import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runAsOrganization, runWithContext } from '../../shared/request-context';
+import { runAsOrganization } from '../../shared/request-context';
+import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { withBypass } from '../../shared/bypass';
 import { organizationsForJob } from '../../shared/jobs';
 import { reportError } from '../../shared/error-tracking';
@@ -34,7 +34,6 @@ let worker: Worker | null = null;
 export const patientImportsQueue = (): Queue => {
   if (!queue) {
     queue = new Queue(PATIENT_IMPORTS_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 100 } });
-    queue.on('error', (err) => logger.warn('Patient-imports queue error', { error: err.message }));
   }
   return queue;
 };
@@ -187,19 +186,16 @@ export const runCleanup = async (now: Date = new Date()): Promise<{ discarded: n
   return { discarded };
 };
 
-const run = (job: Job) =>
-  runWithContext({ requestId: job.id ?? 'patient-import-job' }, async () => {
-    if (job.name === APPLY_JOB) {
-      await processApply((job.data as { id: string }).id);
-    } else if (job.name === CLEANUP_JOB) {
-      const result = await runCleanup();
-      if (result.discarded > 0) logger.info('Patient-import previews expired', { ...result });
-    }
-  });
+const run = async (job: Job) => {
+  if (job.name === APPLY_JOB) {
+    await processApply((job.data as { id: string }).id);
+  } else if (job.name === CLEANUP_JOB) {
+    await runCleanup();
+  }
+};
 
 /** Marks the import `failed` after the last attempt gives up (R32; exported for `tests/patient-imports/apply.test.ts`). */
 export const onFailed = async (job: Job | undefined, err: Error) => {
-  logger.error('Patient-import job failed', { jobId: job?.id, name: job?.name, error: err.message });
   const maxAttempts = job?.opts?.attempts ?? 1;
   if (job?.name === APPLY_JOB && (job?.attemptsMade ?? 0) >= maxAttempts) {
     const importId = job.data.id as string;
@@ -213,9 +209,8 @@ export const onFailed = async (job: Job | undefined, err: Error) => {
 export const startPatientImportJobs = async (): Promise<Worker> => {
   await scheduleCleanup();
   if (!worker) {
-    worker = new Worker(PATIENT_IMPORTS_QUEUE, run, { connection: queueConnection(), concurrency: 1 });
+    worker = instrumentWorker(new Worker(PATIENT_IMPORTS_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'patient-imports');
     worker.on('failed', (job, err) => void onFailed(job, err));
-    worker.on('error', (err) => logger.warn('Patient-import worker error', { error: err.message }));
   }
   return worker;
 };

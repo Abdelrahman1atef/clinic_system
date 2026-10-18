@@ -21,9 +21,16 @@ RUN npm run build -w client
 RUN npm run build -w admin
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
-FROM caddy:2-alpine AS runtime
+# 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.7, released 2026-10-03) — never a
+# floating `2-alpine`.
+FROM caddy:2.11.7-alpine AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin
+# 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.
+RUN mkdir -p /etc/caddy/conf.d
+# 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 
 EXPOSE 80 443

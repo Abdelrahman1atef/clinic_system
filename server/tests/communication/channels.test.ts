@@ -1,5 +1,4 @@
 import { env } from '../../src/config/env';
-import { logger } from '../../src/config/logger';
 import * as mailer from '../../src/shared/mailer';
 import {
   CHANNEL_TIMEOUT_MS, CHANNEL_UNAVAILABLE, PermanentChannelError, TemporaryChannelError, channelModes, driverFor, failNext,
@@ -9,6 +8,7 @@ import { metaWhatsAppDriver, whatsAppPayload } from '../../src/shared/channels/m
 import { httpSmsDriver } from '../../src/shared/channels/http-sms';
 import { smtpEmailDriver } from '../../src/shared/channels/smtp-email';
 import { logDriver } from '../../src/shared/channels/log';
+import { captureLogs } from '../setup/log-capture';
 
 const META = { apiUrl: 'https://graph.example.test/v21.0/', token: 'meta-token', phoneNumberId: '1234567890' };
 const SMS = { apiUrl: 'https://sms.example.test/send', apiKey: 'sms-key', sender: 'CLINIC' };
@@ -164,7 +164,7 @@ describe('channel drivers', () => {
     it('sends the rendered subject and text to the recipient', async () => {
       const email = message({ channel: 'email', recipient: 'sara@example.com', subject: 'Your invoice', body: 'Amount due: 350.00 SAR' });
       await smtpEmailDriver().send(email);
-      expect(mailer.outbox).toEqual([{ to: 'sara@example.com', subject: 'Your invoice', text: 'Amount due: 350.00 SAR' }]);
+      expect(mailer.outbox).toEqual([{ to: 'sara@example.com', subject: 'Your invoice', text: 'Amount due: 350.00 SAR', kind: 'patient_message' }]);
     });
 
     it('keeps the SMTP Message-ID', async () => {
@@ -187,11 +187,20 @@ describe('channel drivers', () => {
   });
 
   describe('log driver', () => {
-    it('accepts the message and writes the channel, the recipient and the first 80 characters to the log', async () => {
-      const info = jest.spyOn(logger, 'info').mockImplementation(() => logger);
-      const long = message({ body: 'x'.repeat(100) });
-      expect(await logDriver('whatsapp').send(long)).toEqual({ provider_message_id: `log-${long.id}` });
-      expect(info).toHaveBeenCalledWith(`[message] whatsapp → +966500000001: ${'x'.repeat(80)}…`, { message_id: long.id });
+    // 029 (FR-015): the line carries the message id, the channel and the text's length — never the recipient or the text.
+    it('accepts the message and logs only its id, channel and length', async () => {
+      const capture = captureLogs();
+      try {
+        const long = message({ body: 'x'.repeat(100) });
+        expect(await logDriver('whatsapp').send(long)).toEqual({ provider_message_id: `log-${long.id}` });
+        expect(capture.events('outbound.call')).toEqual([
+          expect.objectContaining({ target: 'whatsapp', operation: 'send', outcome: 'ok', message_id: long.id, channel: 'whatsapp', length: 100 }),
+        ]);
+        expect(capture.text()).not.toContain('500000001');
+        expect(capture.text()).not.toContain('xxxxxxxxxx');
+      } finally {
+        capture.restore();
+      }
     });
   });
 

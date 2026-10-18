@@ -1,0 +1,137 @@
+# 029 (FR-018 – FR-023, R14 – R16, contracts/config.md): the optional, self-hosted log stack — Grafana Loki (store),
+# Grafana Alloy (collector) and Grafana (search, dashboards, alerts) — layered on top of deploy/compose.yaml:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.observability.yaml --env-file deploy/.env up -d
+#
+# deploy/scripts/deploy.sh adds this file to every compose command when OBSERVABILITY=true (and refuses to start it
+# with LOG_RETENTION_DAYS outside 7–90 or without the Grafana administrator password file). Without this file the
+# application runs exactly as before, logging to its own output.
+#
+# Isolation: Loki and Alloy sit only on the internal `observability` network and publish no port. Grafana joins that
+# network and `logs-proxy`, shared with the reverse proxy alone — the API container cannot reach Grafana or Loki, so it
+# has no read, write or delete access to the store (it only writes to its own standard output). The log screen is
+# served at https://${LOGS_HOST} by Caddy (deploy/observability/logs.caddy), only to PLATFORM_ALLOWED_IPS.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-50m}
+    max-file: '${LOG_MAX_FILE:-5}'
+
+services:
+  # The proxy gains the log screen's site and a route to Grafana.
+  web:
+    environment:
+      LOGS_HOST: ${LOGS_HOST:-logs.localhost}
+    volumes:
+      - ./observability/logs.caddy:/etc/caddy/conf.d/logs.caddy:ro
+    networks:
+      - default
+      - logs-proxy
+
+  loki:
+    image: grafana/loki:3.6.17
+    command: ['-config.file=/etc/loki/loki.yaml', '-config.expand-env=true']
+    environment:
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-30}
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    networks:
+      - observability
+    logging: *default-logging
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.20.1
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      # Only this project's containers are collected (compose exposes the project name for interpolation).
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-deploy}
+    volumes:
+      - ./observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      # Read-only: list containers and read their output, nothing else.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Read positions — collection resumes where it stopped after a restart.
+      - alloy-data:/var/lib/alloy/data
+    networks:
+      - observability
+    depends_on:
+      - loki
+    logging: *default-logging
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.12
+    # Refuses a missing/short/default administrator password; provisions the contact point only when one is configured.
+    entrypoint: ['/bin/sh', '/etc/clinic/grafana/entrypoint.sh']
+    environment:
+      # Read by the provisioned alert rules and contact point (deploy/observability/grafana/provisioning/alerting).
+      APP_ENV: ${APP_ENV:-production}
+      LOG_DAILY_BUDGET_MB: ${LOG_DAILY_BUDGET_MB:-500}
+      GRAFANA_ALERT_EMAILS: ${GRAFANA_ALERT_EMAILS:-}
+      # FR-021 / Clarification 1: personal accounts only — no default password, no sign-up, no anonymous access;
+      # every account the owner creates is a Viewer unless promoted.
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_COOKIE_SECURE: 'true'
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: 'true'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_USERS_ALLOW_ORG_CREATE: 'false'
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: 'false'
+      GF_SERVER_ROOT_URL: https://${LOGS_HOST:-logs.localhost}
+      GF_SERVER_DOMAIN: ${LOGS_HOST:-logs.localhost}
+      # Nothing leaves the operator's infrastructure (owner decision 2026-10-18).
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_LOG_MODE: console
+      GF_LOG_CONSOLE_FORMAT: json
+      # FR-025: alert e-mail through the deployment's own SMTP settings (off when SMTP_HOST is empty).
+      GF_SMTP_ENABLED: ${SMTP_HOST:+true}
+      GF_SMTP_HOST: ${SMTP_HOST:-}:${SMTP_PORT:-587}
+      GF_SMTP_USER: ${SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${EMAIL_FROM:-no-reply@clinic.local}
+      GF_SMTP_FROM_NAME: Clinic platform alerts
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - ./observability/grafana:/etc/clinic/grafana:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - observability
+      - logs-proxy
+    depends_on:
+      - loki
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+    restart: unless-stopped
+
+networks:
+  observability:
+    internal: true
+  logs-proxy: {}
+
+volumes:
+  loki-data:
+  alloy-data:
+  grafana-data:
+
+secrets:
+  grafana_admin_password:
+    file: ${GRAFANA_ADMIN_PASSWORD_FILE:-./secrets/grafana_admin_password}

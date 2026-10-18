@@ -1,10 +1,12 @@
 import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
-import { runAsOrganization, runWithContext } from '../../shared/request-context';
+import { runAsOrganization } from '../../shared/request-context';
 import { withBypass } from '../../shared/bypass';
 import { organizationsForJob } from '../../shared/jobs';
 import { reportError } from '../../shared/error-tracking';
+import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
+import { logEvent } from '../../shared/log/events';
 import { CHANNEL_UNAVAILABLE, errorText } from '../../shared/channels';
 import { driverForOrganization } from '../channel/channel.driver';
 import { emitMessageFailure } from '../../shared/message-events';
@@ -55,7 +57,6 @@ let worker: Worker<SendJobData> | null = null;
 export const messagesQueue = (): Queue<SendJobData> => {
   if (!queue) {
     queue = new Queue<SendJobData>(MESSAGES_QUEUE, { connection: queueConnection() });
-    queue.on('error', (err) => logger.warn('Messages queue error', { error: err.message }));
   }
   return queue;
 };
@@ -218,25 +219,28 @@ export const recoverQueued = async (now: Date = new Date()): Promise<number> => 
   return recovered;
 };
 
-const run = (job: Job<SendJobData>) => runWithContext({ requestId: job.id ?? 'message-job' }, () => processMessage(job.data.id));
+const run = (job: Job<SendJobData>) => processMessage(job.data.id);
 
 /** Starts the in-process send worker (server.ts) and re-enqueues what a crash left queued. */
 export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
   if (!worker) {
-    worker = new Worker<SendJobData>(MESSAGES_QUEUE, run, { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } });
+    worker = instrumentWorker(
+      new Worker<SendJobData>(MESSAGES_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } }),
+      'messages'
+    );
     worker.on('completed', (job) => {
       if (job.data.org) void fairness.release(job.data.org);
     });
     worker.on('failed', (job, err) => {
-      logger.warn('Message send attempt failed', { jobId: job?.id, attempts: job?.attemptsMade, error: err.message });
       // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
       const maxAttempts = job?.opts?.attempts ?? 1;
-      if ((job?.attemptsMade ?? 0) >= maxAttempts || err instanceof UnrecoverableError) {
+      const willRetry = (job?.attemptsMade ?? 0) < maxAttempts && !(err instanceof UnrecoverableError);
+      if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: 'unknown', will_retry: willRetry });
+      if (!willRetry) {
         if (job?.data.org) void fairness.release(job.data.org);
         void reportError(err, { extra: { queue: 'message', jobId: job?.id } });
       }
     });
-    worker.on('error', (err) => logger.warn('Message worker error', { error: err.message }));
   }
   const recovered = await recoverQueued();
   if (recovered > 0) logger.info('Queued messages re-enqueued', { recovered });

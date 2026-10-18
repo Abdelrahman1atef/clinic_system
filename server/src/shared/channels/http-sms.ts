@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { isTemporaryStatus, postJson } from './post-json';
+import { timedCall } from '../log/outbound';
 import { PermanentChannelError, TemporaryChannelError, errorText, type ChannelDriver } from './types';
 
 export interface HttpSmsConfig {
@@ -33,7 +34,7 @@ export const httpSmsDriver = (config: HttpSmsConfig = configFromEnv()): ChannelD
   mode: 'http',
   async send(message) {
     const payload = { to: message.recipient, message: message.body, sender: senderFor(config, message.marketing), reference: message.id };
-    const reply = await postJson(config.apiUrl, payload, { Authorization: `Bearer ${config.apiKey}` }, { guard: config.guard });
+    const reply = await timedCall('sms_gateway', 'send', () => postJson(config.apiUrl, payload, { Authorization: `Bearer ${config.apiKey}` }, { guard: config.guard }));
     const body = (reply.body ?? {}) as { id?: string | number; message_id?: string | number; error?: string; message?: string };
     if (reply.ok) {
       const id = body.id ?? body.message_id;

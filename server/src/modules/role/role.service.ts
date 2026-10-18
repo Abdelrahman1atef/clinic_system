@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { logEvent } from '../../shared/log/events';
 import * as roleRepository from './role.repository';
 import type { Grant } from '../permission/permission.constants';
 
@@ -14,7 +15,9 @@ export const createRole = async (body: Record<string, unknown>, organization_id:
   const sourceId = typeof body.copy_from_role_id === 'string' ? body.copy_from_role_id : null;
   const grants = sourceId ? await roleRepository.findGrantRows(sourceId, organization_id) : null;
   if (sourceId && !grants) throw notFound('errors.role_not_found');
-  return roleRepository.create({ ...data, organization_id }, grants ?? []);
+  const role = await roleRepository.create({ ...data, organization_id }, grants ?? []);
+  logEvent('role.changed', { role_id: role.id, change: 'created' });
+  return role;
 };
 
 export const listRoles = (organization_id: string) => roleRepository.findMany(organization_id);
@@ -32,7 +35,9 @@ export const updateRole = async (id: string, body: Record<string, unknown>, orga
   if (existing.is_system && typeof data.slug === 'string' && data.slug !== existing.slug) {
     throw conflict('errors.system_role_locked');
   }
-  return roleRepository.update(id, data);
+  const role = await roleRepository.update(id, data);
+  logEvent('role.changed', { role_id: id, change: 'updated' });
+  return role;
 };
 
 /** Spec §6 rule 2 + FR-014: never delete a system role or a role somebody still holds. */
@@ -40,7 +45,9 @@ export const deleteRole = async (id: string, organization_id: string) => {
   const existing = await getRole(id, organization_id);
   if (existing.is_system) throw conflict('errors.system_role_locked');
   if (existing.user_count > 0) throw conflict('errors.role_in_use');
-  return roleRepository.remove(id);
+  const result = await roleRepository.remove(id);
+  logEvent('role.changed', { role_id: id, change: 'deleted' });
+  return result;
 };
 
 /** PUT /roles/:id/permissions — replaces the grant set; the owner role is immutable (research R7). */
@@ -52,5 +59,7 @@ export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, 
     const grant: Grant = { resource: g.resource as string, action: g.action as string, scope: g.scope ?? 'all' };
     unique.set(`${grant.resource}:${grant.action}`, grant);
   }
-  return roleRepository.replacePermissions(id, [...unique.values()]);
+  const result = await roleRepository.replacePermissions(id, [...unique.values()]);
+  logEvent('role.changed', { role_id: id, change: 'permissions_updated' });
+  return result;
 };
