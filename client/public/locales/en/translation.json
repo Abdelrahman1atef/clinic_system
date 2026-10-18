@@ -561,7 +561,9 @@
     "title": "Component gallery",
     "subtitle": "Every design-system primitive in every variant — developer reference",
     "toast_action": "Undo",
-    "toast_action_message": "Appointment moved"
+    "toast_action_message": "Appointment moved",
+    "theme_light": "Light theme",
+    "theme_dark": "Dark theme"
   },
   "messages": {
     "user_created": "User created successfully",
@@ -4646,5 +4648,12 @@
     "reset_confirm": "Clear {{name}}'s authenticator and recovery codes? They are told by e-mail and set up a new one at their next sign-in if it is required.",
     "reset_done": "The second factor was reset.",
     "codes_left": "Recovery codes left: {{count}}"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "menu_button": "Change theme"
   }
 }

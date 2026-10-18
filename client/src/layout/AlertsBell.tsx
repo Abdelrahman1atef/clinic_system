@@ -187,7 +187,7 @@ export default function AlertsBell() {
           <span
             aria-hidden="true"
             className={cn(
-              'absolute -end-1 -top-1 min-w-[18px] rounded-pill px-[5px] text-center text-[11px] font-bold leading-[18px] text-white tabular-nums',
+              'absolute -end-1 -top-1 min-w-[18px] rounded-pill px-[5px] text-center text-[11px] font-bold leading-[18px] text-on-primary tabular-nums',
               urgent ? 'bg-danger' : 'bg-primary'
             )}
           >

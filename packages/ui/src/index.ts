@@ -38,3 +38,9 @@ export { Popover, type PopoverProps, type PopoverPoint, type PopoverPlacement } 
 export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { niceMax } from './chartScale';
 export { BarChart, type BarChartProps, type BarChartDatum, type BarChartSeries, type BarChartToken } from './BarChart';
+export {
+  THEME_CHOICES, THEME_STORAGE_KEY, isThemeChoice, readStoredChoice, resolveTheme, applyThemeChoice, startThemeSync,
+  type ThemeChoice, type ResolvedTheme,
+} from './theme';
+export { ThemeChoiceControl, type ThemeChoiceControlProps } from './ThemeChoiceControl';
+export { LIGHT_ISLAND, lightIslandClassName } from './lightIsland';

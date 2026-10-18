@@ -46,7 +46,7 @@ export const FilePicker = ({ name, label, hint, error, accept, multiple, disable
     <FormField htmlFor={inputId} label={label} hint={hint} error={error}>
       <div
         className={cn(
-          'flex flex-col items-center gap-ds-2 rounded-md border border-dashed border-border p-ds-5 text-center',
+          'flex flex-col items-center gap-ds-2 rounded-md border border-dashed border-control-border p-ds-5 text-center',
           disabled && 'opacity-60'
         )}
         onDragOver={handleDragOver}

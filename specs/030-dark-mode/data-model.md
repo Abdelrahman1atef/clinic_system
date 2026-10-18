@@ -60,8 +60,8 @@ Light values are the `@theme` block (`packages/ui/styles/tokens.css`); dark valu
 | `text-faint` | **`#5d6b80`** (was `#94a3b8`) | `#8d9bb0` | |
 | `table-header` | `#f1f5f9` | `#1b263b` | |
 | `sidebar-hover` | `#f1f5f9` | `#1b263b` | |
-| `success` / `-bg` / `-text` | `#1e8a5a` / `#e4f4eb` / `#116b44` | `#3ccf8e` / `#12301f` / `#7fe0b1` | |
-| `warning` / `-bg` / `-text` | **`#b7701a`** (was `#d08a1e`) / `#faf0df` / `#8a5a10` | `#f0b44c` / `#36260c` / `#f6cd85` | |
+| `success` / `-bg` / `-text` | **`#187a4e`** (was `#1e8a5a`) / `#e4f4eb` / `#116b44` | `#3ccf8e` / `#12301f` / `#7fe0b1` | |
+| `warning` / `-bg` / `-text` | **`#a35f0c`** (was `#d08a1e`) / `#faf0df` / `#8a5a10` | `#f0b44c` / `#36260c` / `#f6cd85` | |
 | `info` / `-bg` / `-text` | `#2f6fb2` / `#e7f0f9` / `#1f5285` | `#6aa8ff` / `#12294a` / `#a9cbff` | |
 | `danger` / `-bg` / `-text` | `#b13b32` / `#f9e9e7` / `#922b24` | `#ff7b6e` / `#3a1513` / `#ffaba2` | |
 | `compare-improved` | **`#187a4e`** | `#3ccf8e` | |
@@ -80,11 +80,11 @@ the dark primary).
 
 Text ≥ 4.5:1 — `text`, `text-secondary`, `text-faint` on `bg`, `surface`, `surface-subtle`, `table-header`; `primary`
 on `surface` and `bg`; `on-primary` on `primary` and `primary-hover`; `primary-strong` and `primary-deep` on
-`primary-soft`; `primary` on `primary-light` over `surface`; each status `-text` on its `-bg`; each `visit-*` on its
-`-bg`; `compare-*` and `accent` on `surface`; `text` on `accent-soft`.
+`primary-soft`; `primary` on `primary-light` over `surface`; each status `-text` on its `-bg`; `success`, `warning`, `info`, `danger` on `surface` and `bg` (they are used as text,
+e.g. the danger button); each `visit-*` on its `-bg` and on `surface`; `compare-*` and `accent` on `surface`; `text` on `accent-soft`.
 
-Non-text ≥ 3:1 — `ring` on `surface` and `bg`; `control-border` on `surface` and `bg`; `success`, `warning`, `info`,
-`danger` on `surface`.
+Non-text ≥ 3:1 — `ring` on `surface` and `bg`; `control-border` on `surface` and `bg` (also the off track of the
+toggle).
 
 ## State: the theme choice
 

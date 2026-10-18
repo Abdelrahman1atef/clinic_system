@@ -34,5 +34,12 @@
       "choose": "Choose files",
       "drop_here": "or drop files here"
     }
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "menu_button": "Change theme"
   }
 }

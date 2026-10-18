@@ -24,7 +24,7 @@ const base =
   'disabled:opacity-50 disabled:cursor-not-allowed';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary text-white shadow-primary hover:bg-primary-hover',
+  primary: 'bg-primary text-on-primary shadow-primary hover:bg-primary-hover',
   secondary: 'bg-surface text-text border border-border hover:bg-table-header',
   danger: 'bg-transparent text-danger border border-transparent hover:bg-danger-bg hover:text-danger-text',
   ghost: 'bg-transparent text-text-secondary hover:bg-table-header hover:text-text',

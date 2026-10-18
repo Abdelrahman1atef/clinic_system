@@ -1272,5 +1272,12 @@
     "ended": "Announcement ended",
     "end_title": "End announcement",
     "end_explain": "End \"{{title}}\" now? Clinics stop seeing it right away."
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "menu_button": "Change theme"
   }
 }

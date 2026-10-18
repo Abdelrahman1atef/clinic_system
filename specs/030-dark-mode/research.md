@@ -44,7 +44,8 @@ Light corrections (the light theme must pass too — the owner's prompt asks for
 | Token | Was | Now | Why |
 |---|---|---|---|
 | `text-faint` | `#94a3b8` (2.6:1 on white) | `#5d6b80` (5.4:1) | used for real text (67 places: labels, meta lines) |
-| `warning` | `#d08a1e` (2.6:1) | `#b7701a` (3.6:1) | warning icons and edges are meaningful non-text |
+| `success` | `#1e8a5a` (4.3:1) | `#187a4e` (5.3:1) | `text-success` is used as text (13 places) |
+| `warning` | `#d08a1e` (2.6:1) | `#a35f0c` (5.0:1) | `text-warning` is used as text (12 places), not only icons |
 | `compare-improved`, `compare-stable` | `#1e8a5a`, `#94a3b8` | `#187a4e`, `#5d6b80` | shown as text in the hub and comparison tables |
 | new `control-border` | inputs used `border` `#e2e8f0` (1.2:1) | `#7d8ba0` (3.3:1 on bg) | WCAG 1.4.11: a form control's boundary must be visible |
 | new `on-primary` | buttons used `text-white` | `#ffffff` light / `#08101f` dark | white on the light dark-theme primary would fail |
@@ -166,3 +167,12 @@ opacity (light shadows are invisible on dark surfaces); `--shadow-primary` uses 
 **Decision**: the file name is stable (it must be referenced from `index.html` before the bundle), so Caddy serves it
 with `Cache-Control: no-cache` (revalidated each load — it is ~1 KB) next to `index.html`; hashed assets keep their
 long cache. CSP unchanged.
+
+## R13 — Sweep results (T012, 2026-10-19)
+
+Colour reaches the screens only through token utilities: no inline `style` colours, no SVG `fill`/`stroke` literals,
+no `var(--color-…)` read in TypeScript (except `utils/svgImage.ts`, which copies computed styles on export — R8). The
+only theme-blind classes were four `text-white` (primary button, avatar, segmented control, alerts badge) — now
+`text-on-primary`, and the shared token check refuses `text-/border-/ring-/fill-/stroke-…-white|black` from now on.
+Form-control boundaries (inputs, selects, text areas, check boxes, the file drop zone) and the toggle's off track moved
+to `control-border`. `Perio3DView` sets three.js material colours as numbers inside its light island (unchanged).

@@ -14,7 +14,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(({ label, hi
       ref={ref}
       type="checkbox"
       disabled={disabled}
-      className="mt-[3px] h-4 w-4 shrink-0 rounded border border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="mt-[3px] h-4 w-4 shrink-0 rounded border border-control-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       {...rest}
     />
     <span className="min-w-0">

@@ -14,7 +14,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 export const controlClasses =
   'block w-full rounded-sm border bg-surface px-[14px] py-[10px] text-md text-text placeholder:text-text-faint ' +
   'transition duration-base ease-ds focus:outline-none focus:ring-4 ' +
-  'border-border focus:border-primary focus:ring-primary-light ' +
+  'border-control-border focus:border-primary focus:ring-primary-light ' +
   'aria-invalid:border-danger aria-invalid:focus:ring-danger-bg disabled:opacity-60 disabled:bg-surface-subtle';
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(

@@ -52,6 +52,8 @@ const TOKEN_RULES: Array<{ name: string; re: RegExp }> = [
   { name: 'arbitrary radius/shadow (use tokens)', re: /\b(rounded(-[a-z]+)?|shadow)-\[[^\]]+\]/g },
   { name: 'default palette class', re: PALETTE },
   { name: 'non-token surface colour (use bg-surface/bg-bg)', re: /\bbg-(white|black)\b/g },
+  // 030 (constitution 1.4.3): white/black ignore the theme — text on a primary fill is text-on-primary.
+  { name: 'non-token white/black (use text-on-primary, text-text, border-border …)', re: /\b(text|border|ring|fill|stroke|from|to|via|outline|divide)-(white|black)\b/g },
   { name: 'bare shadow (use shadow-xs…xl)', re: /(?<=[\s"'`])shadow(?=[\s"'`])/g },
 ];
 
