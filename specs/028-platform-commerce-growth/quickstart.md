@@ -123,3 +123,19 @@ The owner's dev database `clinic_system` has not had the 028 migrations applied 
 `platform-bootstrap`, then the console in en and ar), passkeys on a real device, the Owner's authenticator set-up screens,
 the support-session tab with the banner, and the E2E run. Before that, point the dev `DATABASE_URL` at `clinic_app`,
 add `DATABASE_BYPASS_URL`, run `npm run db:roles`, and reset or repair `clinic_system` (stale migration checksum).
+
+### Second walk (agent, 2026-10-18) — console in the browser plus the platform API, fresh dev database
+
+Console sign-in with a real authenticator (set up on the dev owner through the set-up screen; step-up codes generated from the secret). Console writes through the dev quick-login token (step-up granted) for the API steps.
+
+| Step | Outcome |
+|---|---|
+| 6 Second factor (console) | Set-up screen showed the key and QR; a generated code confirmed it; 10 recovery codes shown once; later console writes asked for a code. Clinic-side Owner screens: not walked in the browser (`tests/mfa`). |
+| 2 Entitlements | With the clinic on plan *Tiny*: `/auth/status` carried 4 active modules and 8 read-only; plan editor and plan assignment saved from the console. |
+| 3 Plans & limits | Plan *Tiny* (users 2) created and assigned from the console; adding a user answered `plan_limit_reached` (allowed 2, used 9); nobody deactivated; usage bar red. The *override* path was not walked (`tests/limits`). |
+| 4 Messages cap | Not walked (`tests/limits/messages.test.ts`). |
+| 5 Trial | Clinic C created as trial (14 days, Clinic plan); `trials-tick --at` end+1 d → `past_due`, end+8 d → `suspended`; *Extend trial* → `trialing`; *Activate* → `active`. |
+| 7 Support session | Read-only session for a receptionist: open → one-time code exchanged → reads 200, a write refused (`support_session_read_only`); operator ends it → the token answers 401. Full-access approval and the clinic tab banner: not walked (`tests/support-sessions`). |
+| 8 Passkeys | Not walked (needs a real authenticator — owner). |
+| 9 Registry & leads | Dermatology already seeded as *requested*; setting *available* without modules → 422 `specialty_modules_missing`. Lead with `0501234567`, second submission `+966 50 123 4567` → attached to the first lead; specialty request + demo request saved; scheduling the demo moved the lead to `demo_scheduled`; merge worked; erase → 204 and the contact fields empty; *Demand* showed Dermatology (score 35, fit/market/risk unrated); *Funnel* counted the steps. |
+| 10 Announcements | Critical notice created in the console (both languages, 24 h); the clinic app showed the red banner and a bell badge; ended afterwards. |
