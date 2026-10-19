@@ -32,6 +32,18 @@
 2. **ALL** buttons MUST use `<Button>` from `components/ui/Button`.
 3. New reusable UI components (Modal, Select, Card, Badge, etc.) should be added to `components/ui/` as needed.
 4. **No raw HTML `<input>` or `<button>` tags** in page components.
+5. *(030, MVP v1.25 §3 Theming Amendment)* **Two themes, one token set.** Every colour comes from the kit tokens
+   (`packages/ui/styles/tokens.css` = light, `themes.css` = dark + the light set again for islands). A new colour token
+   needs a dark value, or a place in `SAME_IN_BOTH_THEMES` (`packages/ui/test/themes.test.ts`) when it is drawn only
+   inside a light island; the contrast pairs there must stay ≥ 4.5:1 (text) / 3:1 (focus ring, control border) in
+   both themes. Never `text-white` / `border-black` and friends: text on a primary fill is `text-on-primary`, form
+   control boundaries are `border-control-border`. No screen carries its own dark-mode styling.
+6. *(030)* **Light islands.** A drawing whose colours carry clinical or printed meaning (tooth chart, perio graph and
+   heat map, report and research charts, QR codes) spreads `LIGHT_ISLAND` with `lightIslandClassName` on its root and is
+   listed in `client/src/test/light-islands.test.tsx`. Print is always light; images are never filtered or inverted.
+7. *(030)* **The theme choice** is the kit's `ThemeChoiceControl`; the clinic app keeps it in the `theme` preference
+   (`ThemeSync` applies it), the console on the operator's own row (`PUT /platform/auth/me/theme`); `theme-init.js`
+   (copied by `copy-ui-assets.mjs`) paints the first frame.
 
 ---
 

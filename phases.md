@@ -216,7 +216,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Logging safety test — redaction list verified (passwords, tokens, cookies, national ids, patient health data never logged, two real leaks fixed), log-injection test, and the acceptance test: find any request by its reference in under 60 seconds, plus an owner-only production drill (observability)
 
 
-## Phase 8c — Dark mode (feature 030 `dark-mode`, MVP v1.25)
+## Phase 8c — Dark mode ✅ *implemented and merged 2026-10-19 (branch `030-dark-mode`; MVP v1.25)*
 
 > Dark theme across the clinic app, the operator console and the shared `packages/ui` kit. *2026-10-19*: took feature
 > number **030** (owner: build and merge every remaining feature) — the public site and every later SaaS feature shift
@@ -224,9 +224,9 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 > memberships **034**, second specialty **035**. Spec + clarify (default System, saved per account, images never
 > recoloured), MVP v1.25 §3 *Theming Amendment*.
 
-- [ ] Dark theme tokens — dark values for every existing `@theme` token (no hex outside the tokens), contrast checked to WCAG AA, `tokens.test.ts` and the design-system tests updated (dark mode)
-- [ ] Theme choice — Light / Dark / System stored as a per-user preference (`GET/PATCH /users/me/preferences`, preferences store), following `prefers-color-scheme` for System, applied before first paint (no flash), in both `client/` and `admin/` (dark mode)
-- [ ] Scope rules and gallery — charts, the odontogram, print and PDF reports stay light; RTL unaffected; the component gallery shows both themes (dark mode)
+- [x] Dark theme tokens — dark values for every existing `@theme` token (no hex outside the tokens), contrast checked to WCAG AA, `tokens.test.ts` and the design-system tests updated (dark mode)
+- [x] Theme choice — Light / Dark / System stored as a per-user preference (`GET/PATCH /users/me/preferences`, preferences store), following `prefers-color-scheme` for System, applied before first paint (no flash), in both `client/` and `admin/` (dark mode)
+- [x] Scope rules and gallery — charts, the odontogram, print and PDF reports stay light; RTL unaffected; the component gallery shows both themes (dark mode)
 
 ## Phase 9 — Self-service and revenue (milestone M4)
 

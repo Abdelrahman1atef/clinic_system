@@ -34,9 +34,9 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 
 ## Queued features (in order)
 
-1. [ ] Dark mode across the system (Phase 8c) — prompt in `specs/README.md`.
-2. [ ] 030 public site (numbers of later SaaS features shift by one per feature added before them — 029 was taken by
-   production-observability, implemented 2026-10-18).
+1. [x] Dark mode across the system (Phase 8c) — feature 030, merged 2026-10-19.
+2. [ ] 031 public site, then 032 subscription billing, 033 data lifecycle and domains, 034 identity memberships, 035
+   second specialty (owner 2026-10-19: build and merge each; open decisions handled by flagged placeholders).
 
 ## 029 production-observability follow-ups
 
@@ -51,6 +51,13 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   needs a small repository read in `message.queue.ts`'s failed handler.
 - [ ] `timedCall('s3', …)` logs a normal "not found" read (`open()` returning `null`) as `outcome: 'error'` — consider
   suppressing that case so it does not count towards `obs-dependency-failing`.
+
+## 030 dark mode follow-ups
+
+- [ ] Walk every page of the clinic app and the console in **Dark**, English and Arabic (quickstart scenarios 1–10 in
+  `specs/030-dark-mode/quickstart.md`), especially the throttled reload (no white flash) and the light islands.
+- [ ] The light theme changed slightly for contrast (WCAG AA): faint text, warning/success colours and form-control
+  borders are darker than before — confirm you are happy with the look.
 
 ## Housekeeping
 

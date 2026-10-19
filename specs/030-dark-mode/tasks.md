@@ -104,10 +104,10 @@ export are light.
 
 ## Phase 9: Polish & Cross-Cutting
 
-- [ ] T031 [P] Docs: `docs/rules.md` §3 (two themes, tokens only, `on-primary` / `control-border`, light islands, no `text-white`), `CLAUDE.md` (030 block in the structure section, kit theme files), `phases.md` Phase 8c ticked, `specs/README.md` row ✅, `docs/status-report.md` 030 section (verified / owner walks), `docs/todo-later.md` (owner: walk every page in Dark in en + ar)
-- [ ] T032 Run the local CI gate (constitution 1.4.2) and record it in `specs/030-dark-mode/quickstart.md` *Recorded results*: `packages/ui` tests + lint + typecheck; client tests (`--maxWorkers=3`), lint, typecheck, `build:check`; admin tests, lint, build; server — the touched folders (`tests/users`, `tests/platform` per file, `tests/architecture`, `tests/migrations`) one Jest process per folder, lint, typecheck, `check-migration-safety.mjs`
-- [ ] T033 Manual walk in the local Windows browser only (CLAUDE.md *Browser automation*): quickstart scenarios 1–10 in Dark, English and Arabic; record findings and fixes in quickstart.md; if the local browser is not connected, record that and leave the walk to the owner in `docs/status-report.md`
-- [ ] T034 Commit, `git merge --no-ff` into `master`, push `master` and `030-dark-mode` (CLAUDE.md finishing rule); update the memory note
+- [X] T031 [P] Docs: `docs/rules.md` §3 (two themes, tokens only, `on-primary` / `control-border`, light islands, no `text-white`), `CLAUDE.md` (030 block in the structure section, kit theme files), `phases.md` Phase 8c ticked, `specs/README.md` row ✅, `docs/status-report.md` 030 section (verified / owner walks), `docs/todo-later.md` (owner: walk every page in Dark in en + ar)
+- [X] T032 Run the local CI gate (constitution 1.4.2) and record it in `specs/030-dark-mode/quickstart.md` *Recorded results*: `packages/ui` tests + lint + typecheck; client tests (`--maxWorkers=3`), lint, typecheck, `build:check`; admin tests, lint, build; server — the touched folders (`tests/users`, `tests/platform` per file, `tests/architecture`, `tests/migrations`) one Jest process per folder, lint, typecheck, `check-migration-safety.mjs`
+- [X] T033 *(local browser not connected — only a remote macOS browser; a headless local Chromium probe checked the first paint instead; the walk is an owner item)* Manual walk in the local Windows browser only (CLAUDE.md *Browser automation*): quickstart scenarios 1–10 in Dark, English and Arabic; record findings and fixes in quickstart.md; if the local browser is not connected, record that and leave the walk to the owner in `docs/status-report.md`
+- [X] T034 Commit, `git merge --no-ff` into `master`, push `master` and `030-dark-mode` (CLAUDE.md finishing rule); update the memory note
 
 ## Dependencies & Execution Order
 

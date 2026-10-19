@@ -52,5 +52,7 @@ Expected: all green; the token test reports every colour token as dark-valued or
 
 | Check | Result |
 |---|---|
-| Automated suites | *(filled after the gate)* |
-| Manual walk (Dark, en + ar) | *(filled after the walk)* |
+| Automated suites (2026-10-19) | **Server** 364 suites / 6 553 passed, 10 skipped (S3/MinIO-only, segmentation perf), 0 failed — one Jest process per folder, platform by file. **Clinic** 258 files / 2 594 passed (1 existing skip). **Console** 27 files / 223 passed. **Kit** 29 files, all green (tokens both themes, island parity, WCAG pairs, theme module, pre-paint script, switch control). Lint: warnings only, all in files this feature did not touch; typecheck clean in all four; builds green (clinic bundle 252.2 KB of 267 KB). Migrations: safety check OK for `20261019100000_platform_admin_theme`, drift check "No difference detected" on a shadow database. |
+| Fix found by the gate | `server/scripts/check-migration-safety.mjs` read repo-root paths relative to `server/` (and found nothing from the root) — now `git diff --relative`. |
+| First paint (headless local Chromium, built app via `vite preview`, throttled reload) | Stored dark / device light → dark; stored light / device dark → light; System / device dark → dark; System / device light → light; nothing stored / device dark → dark. Every recorded first frame had the expected `data-theme`, `color-scheme` and page colour (`rgb(11, 18, 32)` dark, `rgb(245, 247, 250)` light). |
+| Manual walk (Dark, en + ar) | **Not done by the agent** — the Chrome extension was connected only to a remote macOS browser (CLAUDE.md: local Windows browser only). Owner item in `docs/status-report.md`. |

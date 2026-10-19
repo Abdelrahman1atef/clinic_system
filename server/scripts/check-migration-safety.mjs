@@ -42,7 +42,8 @@ export function checkMigrationSql(sql) {
 export function listAddedMigrationFiles({ base, migrationsDir = 'prisma/migrations', cwd = process.cwd() }) {
   const output = execFileSync(
     'git',
-    ['diff', '--name-status', '--diff-filter=A', `${base}...HEAD`, '--', migrationsDir],
+    // `--relative`: paths relative to `cwd` (git prints repo-root paths otherwise, so `server/` + `server/prisma/…` broke).
+    ['diff', '--name-status', '--relative', '--diff-filter=A', `${base}...HEAD`, '--', migrationsDir],
     { cwd, encoding: 'utf8' },
   );
   return output
