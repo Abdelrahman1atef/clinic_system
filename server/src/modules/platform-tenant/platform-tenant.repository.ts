@@ -244,7 +244,7 @@ export const findPlanId = async (organization_id: string): Promise<string | null
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { plan_id: true } }))?.plan_id ?? null;
 
 /** Moves the clinic to the plan and writes the history row in one transaction; null when the clinic's plan moved first. */
-export const applyPlanChange = (organization_id: string, from_plan_id: string, to_plan_id: string, reason: string, platform_admin_id: string) =>
+export const applyPlanChange = (organization_id: string, from_plan_id: string, to_plan_id: string, reason: string, platform_admin_id: string | null) =>
   prisma.$transaction(async (tx) => {
     const moved = await tx.organization.updateMany({ where: { id: organization_id, plan_id: from_plan_id }, data: { plan_id: to_plan_id } });
     if (moved.count !== 1) return null;

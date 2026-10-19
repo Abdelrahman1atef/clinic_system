@@ -232,7 +232,21 @@
     "signup_disabled": "Sign-up is not open at the moment.",
     "onboarding_incomplete": "Finish the required setup steps before hiding the checklist.",
     "not_invited": "This user is not waiting for an invitation.",
-    "invitation_invalid": "This invitation link no longer works. Ask your clinic to send a new one."
+    "invitation_invalid": "This invitation link no longer works. Ask your clinic to send a new one.",
+    "payments_unavailable": "Online payment is not available at the moment. Please contact us to pay by bank transfer.",
+    "subscription_exists": "This clinic already has a subscription — change the plan or pay the open invoice instead.",
+    "subscription_none": "This clinic has no subscription yet.",
+    "subscription_not_active": "Only an active subscription can be changed or cancelled.",
+    "subscription_suspended_operator": "This clinic was suspended by the service operator. Please contact support.",
+    "plan_not_available": "This plan cannot be chosen.",
+    "payment_declined": "The payment was declined. Please try again or use another card.",
+    "no_saved_card": "There is no saved card — please add a card first.",
+    "nothing_to_pay": "There is no open invoice to pay.",
+    "platform_invoice_shared": "This invoice was already shared with the tax authority — issue a credit note instead.",
+    "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
+    "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",
+    "refund_exceeds_payment": "The amount is more than what is left to refund on this payment.",
+    "gateway_signature_invalid": "Invalid signature."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -1357,5 +1371,11 @@
   "support_mode": {
     "read_only": "read-only",
     "full": "full"
+  },
+  "billing_platform": {
+    "plan_line": "{{plan}} plan — {{cycle}} ({{from}} – {{to}})",
+    "proration_line": "Upgrade to {{plan}} — {{days}} of {{total}} days",
+    "cycle_monthly": "monthly",
+    "cycle_yearly": "yearly"
   }
 }

@@ -34,10 +34,10 @@ backend + frontend tests for every behaviour).
   document, SHA-256 base64 hash, PIH initial value, ICV, UUID, secp256k1 sandbox signature, TLV tags 1–9, standard →
   cleared, simplified → reported; a switch to make the sandbox fail) + `tests/einvoicing/sandbox.test.ts` (TLV decodes
   back, chain continuity, types)
-- [ ] T008 Repositories: `modules/subscription/subscription.repository.ts` (clinic client: own subscription, invoices,
+- [X] T008 Repositories: `modules/subscription/subscription.repository.ts` (clinic client: own subscription, invoices,
   payment method), `modules/platform-billing/platform-billing.repository.ts` (bypass: cross-clinic lists, run queries,
   counters, chain lock), `modules/billing-webhook/billing-webhook.repository.ts` (gateway events); bypass allow-list test
-- [ ] T009 Invoice issuing `modules/subscription/subscription.invoices.ts`: draft with lines, issue (number
+- [X] T009 Invoice issuing `modules/subscription/subscription.invoices.ts`: draft with lines, issue (number
   `PINV-YYYY-NNNNN`, seller / buyer snapshots, VAT, e-invoice submission in the chain transaction), credit notes
   (`PCN-YYYY-NNNNN`), void rules + `tests/subscriptions/invoices.test.ts`
 - [ ] T010 State transitions `modules/subscription/subscription.state.ts` (R2 table, clinic status through

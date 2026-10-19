@@ -1,0 +1,192 @@
+// 032 (MVP v1.27 §25 part 3): cross-clinic billing reads — the console's lists and the billing run's searches — through
+// the audited bypass client (tests/architecture/bypass-usage.test.ts). Writes to one clinic's rows go through
+// subscription.repository.ts inside that clinic's context.
+import type { Prisma, SubscriptionStatus } from '@prisma/client';
+import prisma from '../../config/db-bypass';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface SubscriptionFilters {
+  status?: SubscriptionStatus;
+  plan_id?: string;
+  cycle?: 'monthly' | 'yearly';
+  method?: 'card' | 'bank_transfer';
+  renewal_before?: Date;
+  dunning?: boolean;
+  q?: string;
+  skip: number;
+  take: number;
+}
+
+const subscriptionWhere = (f: SubscriptionFilters): Prisma.SubscriptionWhereInput => ({
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.plan_id ? { plan_id: f.plan_id } : {}),
+  ...(f.cycle ? { cycle: f.cycle } : {}),
+  ...(f.method ? { method: f.method } : {}),
+  ...(f.renewal_before ? { current_period_end: { lte: f.renewal_before } } : {}),
+  ...(f.dunning ? { status: 'past_due' } : {}),
+  ...(f.q ? { organization: { name: { contains: f.q, mode: 'insensitive' } } } : {}),
+});
+
+const LIST_SELECT = {
+  id: true, status: true, cycle: true, method: true, current_period_start: true, current_period_end: true, cancel_at_period_end: true,
+  past_due_since: true, retry_count: true, next_retry_at: true, hard_declined: true, created_at: true,
+  organization: { select: { id: true, name: true, name_ar: true, status: true } },
+  plan: { select: { id: true, code: true, name: true, name_ar: true, price_monthly: true, price_yearly: true } },
+} as const;
+
+export const listSubscriptions = async (f: SubscriptionFilters) => {
+  const where = subscriptionWhere(f);
+  const [items, total] = await Promise.all([
+    prisma.subscription.findMany({ where, select: LIST_SELECT, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip: f.skip, take: f.take }),
+    prisma.subscription.count({ where }),
+  ]);
+  return { items, total };
+};
+
+export const findSubscriptionDetail = (id: string) =>
+  prisma.subscription.findUnique({
+    where: { id },
+    select: {
+      ...LIST_SELECT,
+      scheduled_plan: { select: { id: true, code: true, name: true, name_ar: true } },
+      scheduled_cycle: true, canceled_at: true, first_paid_at: true, organization_id: true,
+      payment_method: { select: { brand: true, last4: true, exp_month: true, exp_year: true } },
+      events: { orderBy: { created_at: 'desc' }, take: 100 },
+      invoices: { orderBy: { created_at: 'desc' }, take: 50, select: { id: true, number: true, kind: true, status: true, total: true, issue_date: true, due_date: true, einvoice_status: true } },
+    },
+  });
+
+export const findSubscriptionOrg = (id: string) => prisma.subscription.findUnique({ where: { id }, select: { id: true, organization_id: true } });
+
+export interface InvoiceFilters {
+  status?: 'draft' | 'issued' | 'paid' | 'void';
+  einvoice_status?: 'pending' | 'cleared' | 'reported' | 'rejected';
+  organization_id?: string;
+  from?: Date;
+  to?: Date;
+  skip: number;
+  take: number;
+}
+
+export const listInvoices = async (f: InvoiceFilters) => {
+  const where: Prisma.PlatformInvoiceWhereInput = {
+    ...(f.status ? { status: f.status } : { status: { not: 'draft' } }),
+    ...(f.einvoice_status ? { einvoice_status: f.einvoice_status } : {}),
+    ...(f.organization_id ? { organization_id: f.organization_id } : {}),
+    ...(f.from || f.to ? { issue_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.platformInvoice.findMany({
+      where,
+      orderBy: [{ issue_date: 'desc' }, { created_at: 'desc' }],
+      skip: f.skip,
+      take: f.take,
+      select: {
+        id: true, number: true, kind: true, status: true, issue_date: true, due_date: true, total: true, amount_paid: true,
+        einvoice_type: true, einvoice_status: true, einvoice_message: true, subscription_id: true,
+        organization: { select: { id: true, name: true, name_ar: true } },
+      },
+    }),
+    prisma.platformInvoice.count({ where }),
+  ]);
+  return { items, total };
+};
+
+export const findInvoiceDetail = (id: string) =>
+  prisma.platformInvoice.findUnique({
+    where: { id },
+    include: {
+      lines: { orderBy: { sort_order: 'asc' } },
+      payments: { orderBy: { created_at: 'asc' } },
+      credit_notes: { orderBy: { created_at: 'asc' } },
+      organization: { select: { id: true, name: true, name_ar: true } },
+    },
+  });
+
+export const findInvoiceOrg = (id: string) => prisma.platformInvoice.findUnique({ where: { id }, select: { id: true, organization_id: true } });
+
+export const findPaymentOrg = (id: string) => prisma.platformPayment.findUnique({ where: { id }, select: { id: true, organization_id: true, invoice_id: true } });
+
+/** The payment a gateway callback names, to act as its clinic. */
+export const findPaymentByProviderId = (provider_payment_id: string) =>
+  prisma.platformPayment.findUnique({ where: { provider_payment_id }, select: { id: true, organization_id: true } });
+
+export const findPaymentByCheckout = (checkout_session: string) =>
+  prisma.platformPayment.findFirst({ where: { checkout_session }, select: { id: true, organization_id: true } });
+
+// ---- the billing run (research R9) ----------------------------------------------------------------------------------------
+
+const ids = { id: true, organization_id: true } as const;
+const billable: Prisma.SubscriptionWhereInput = { organization: { status: { in: ['active', 'past_due', 'suspended', 'trialing'] } } };
+
+export const dueRenewals = (now: Date) =>
+  prisma.subscription.findMany({ where: { ...billable, status: 'active', current_period_end: { lte: now } }, select: ids, orderBy: { current_period_end: 'asc' } });
+
+export const dueRetries = (now: Date) =>
+  prisma.subscription.findMany({ where: { status: 'past_due', method: 'card', hard_declined: false, next_retry_at: { lte: now } }, select: ids, orderBy: { next_retry_at: 'asc' } });
+
+export const graceEnded = (now: Date, graceDays: number) =>
+  prisma.subscription.findMany({ where: { status: 'past_due', past_due_since: { lte: new Date(now.getTime() - graceDays * DAY_MS) } }, select: ids });
+
+/** Past-due subscriptions one day before their grace ends (the warning notice). */
+export const graceEndingTomorrow = (now: Date, graceDays: number) =>
+  prisma.subscription.findMany({
+    where: {
+      status: 'past_due',
+      past_due_since: { lte: new Date(now.getTime() - (graceDays - 1) * DAY_MS), gt: new Date(now.getTime() - graceDays * DAY_MS) },
+    },
+    select: ids,
+  });
+
+/** Bank-transfer invoices past their due date while the subscription is still active. */
+export const overdueBankInvoices = (now: Date) =>
+  prisma.platformInvoice.findMany({
+    where: { status: 'issued', due_date: { lt: now }, subscription: { method: 'bank_transfer', status: 'active' } },
+    select: { id: true, organization_id: true, subscription_id: true },
+  });
+
+/** Active cards expiring within `days` (the reminder search). */
+export const expiringCards = (now: Date, days: number) => {
+  const limit = new Date(now.getTime() + days * DAY_MS);
+  return prisma.savedPaymentMethod.findMany({
+    where: {
+      status: 'active',
+      OR: [{ exp_year: { lt: limit.getUTCFullYear() } }, { exp_year: limit.getUTCFullYear(), exp_month: { lte: limit.getUTCMonth() + 1 } }],
+      organization: { subscriptions: { some: { status: { in: ['active', 'past_due'] }, method: 'card' } } },
+    },
+    select: { id: true, organization_id: true, exp_month: true, exp_year: true, brand: true, last4: true, expiry_notices: true },
+  });
+};
+
+export const pendingEInvoices = () =>
+  prisma.platformInvoice.findMany({ where: { einvoice_status: 'pending', status: { in: ['issued', 'paid'] } }, select: { id: true, organization_id: true }, take: 200 });
+
+export const pendingCreditNotes = () =>
+  prisma.platformCreditNote.findMany({ where: { einvoice_status: 'pending' }, select: { id: true, organization_id: true }, take: 200 });
+
+// ---- revenue (research R11) ----------------------------------------------------------------------------------------------
+
+export const movementsUntil = (until: Date, plan_id?: string) =>
+  prisma.revenueMovement.findMany({
+    where: { occurred_at: { lt: until }, ...(plan_id ? { plan_id } : {}) },
+    select: { subscription_id: true, organization_id: true, occurred_at: true, month: true, kind: true, plan_id: true, mrr_before: true, mrr_after: true, invoice_id: true },
+    orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }],
+  });
+
+/** Paid subscription revenue (VAT-exclusive subtotals) and credit notes by month of payment, for reconciliation. */
+export const paidInvoicesBetween = (from: Date, to: Date) =>
+  prisma.platformInvoice.findMany({
+    where: { status: 'paid', paid_at: { gte: from, lt: to } },
+    select: { id: true, number: true, subtotal: true, paid_at: true, organization_id: true, subscription_id: true, lines: { select: { plan_id: true }, take: 1 } },
+  });
+
+export const creditNotesBetween = (from: Date, to: Date) =>
+  prisma.platformCreditNote.findMany({ where: { created_at: { gte: from, lt: to } }, select: { id: true, subtotal: true, created_at: true, invoice_id: true } });
+
+/** Clinics whose trial ended in the range, and whether they ever paid for a subscription. */
+export const trialsEndedBetween = (from: Date, to: Date) =>
+  prisma.organization.findMany({
+    where: { trial_ends_at: { gte: from, lt: to } },
+    select: { id: true, trial_ends_at: true, subscriptions: { where: { first_paid_at: { not: null } }, select: { first_paid_at: true }, take: 1 } },
+  });
