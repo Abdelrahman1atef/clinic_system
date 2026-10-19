@@ -3,14 +3,14 @@ import express from 'express';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { env } from '../../src/config/env';
-import { publicAddressLimit, requirePow } from '../../src/public.router';
+import { publicAddressLimit, requirePow } from '../../src/middleware/public.middleware';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { errorHandler } from '../../src/middleware/error.middleware';
 import { solve } from '../setup/pow';
 
 /** 031 (G15, G16, G25; research R6): the public router's CORS, challenge, bot check and address limit. */
 describe('/api/public router', () => {
-  afterAll(() => redis.quit());
+  afterAll(() => redis.quit().catch(() => undefined));
 
   it('answers the public site origin without credentials', async () => {
     const res = await request(app).get('/api/public/challenge').set('Origin', new URL(env.PUBLIC_SITE_URL).origin);

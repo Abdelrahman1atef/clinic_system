@@ -11,7 +11,7 @@ const solve = (c: Challenge): number => {
 };
 
 describe('proof-of-work challenge', () => {
-  afterAll(() => redis.quit());
+  afterAll(() => redis.quit().catch(() => undefined));
 
   it('issues a signed puzzle within the configured work', () => {
     const c = issueChallenge();
