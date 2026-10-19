@@ -52,14 +52,14 @@
 - [ ] T015 [US4] `e2e/screens/{stack.ts,capture.config.ts,capture.spec.ts}` (own DB `clinic_system_capture`, Redis DB 4,
   ar/en light, desktop 1440×900 and phone 390×844 @2×) and `landing/scripts/encode-screens.mjs` (AVIF + WebP, widths,
   manifest `landing/src/data/screens.json`, budget); captured images committed in `landing/public/screens/`
-- [ ] T016 [US4] `Tour.tsx` on `<picture>` from the manifest, phone source, dimensions, lazy, next prefetched, caption
+- [X] T016 [US4] `Tour.tsx` on `<picture>` from the manifest, phone source, dimensions, lazy, next prefetched, caption
   "fictional demo clinic", MockScreen + "Illustrative" fallback; `SpecialtyPage.astro` first step static + tests
 
 ## Phase 7: US5 — not-yet specialty (P2)
 - [X] T017 [US5] `StatusScreen.tsx` on the dark stage (copy kept, count only when published) + test
 
 ## Phase 8: US6 — always current (P2)
-- [ ] T018 [US6] console `admin/src/components/registry/{SpecialtyEditor,RegionDialog}.tsx` (coverage key select,
+- [X] T018 [US6] console `admin/src/components/registry/{SpecialtyEditor,RegionDialog}.tsx` (coverage key select,
   anchor select), *View on site* link (`VITE_PUBLIC_SITE_URL`) + admin tests; `docs/operations/public-site.md`
   (freshness, capture and encode steps, existing-database coverage note)
 

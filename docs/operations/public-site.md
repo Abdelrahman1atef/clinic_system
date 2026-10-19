@@ -48,7 +48,40 @@ PUBLIC_API_URL=https://app.example.com node scripts/snapshot.mjs   # writes src/
 cp src/data/snapshot.json src/data/snapshot.fallback.json          # to ship it with the next image
 ```
 
-The API's own `/api/public/specialties` answer is cached ten minutes; the site changes only when it is rebuilt.
+**033 — the journey reads the registry live.** The static pages (specialty pages, SEO, plans) still come from the
+snapshot, but the journey on the home page reads `/api/public/specialties` once after the first paint (4-second limit,
+shape check) and swaps in the current statuses, coverage and new specialties; when the API cannot be reached it keeps the
+snapshot silently. The server clears its public catalogue cache on every registry or public-plan write in the console,
+and both public reads answer `Cache-Control: public, max-age=60, stale-while-revalidate=300` (weak ETag, 304 when
+unchanged) — a console change reaches the journey within about a minute, no rebuild. Rebuild the image only to refresh
+the static pages.
+
+### Existing databases: anchors, coverage and the not-yet catalogue (033)
+
+The registry seed runs at every API start and is insert-only by slug. 033 adds nine regions (brain, ears-nose-throat,
+heart, lungs, abdomen, kidneys, pelvis, bones-joints, mind) and twelve *requested* specialties, sets an explorer anchor
+on every region and keyed coverage (the workspace cards) on Dentistry, General dentistry and Periodontics. On a database
+created before 033 it **fills only what is still blank** — a region's `anchor_key` while it is null, a specialty's
+coverage while the list is empty — and never touches what an operator set. To give an edited specialty the keyed cards,
+pick *Shown as* for each included line in the console (Specialties → Edit → coverage).
+
+## Tour screenshots (033)
+
+The tour on the home page and the specialty pages shows real screenshots of the **fictional demo clinic** only (never a
+real clinic's data). They are a release step, captured and committed:
+
+```sh
+npm run build -w client                      # the capture serves client/dist
+cd e2e
+DEMO_PASSWORD='<a strong password>' npx playwright test -c screens/capture.config.ts
+cd ../landing && npm run screens:encode      # AVIF + WebP into public/screens/, manifest src/data/screens.json
+```
+
+The capture builds its own world (database `clinic_system_capture`, Redis DB 5, API on 5056, the app on 5196 — needs
+`docker compose up -d`), creates the demo clinic with its showcase story (`demo-clinic --size small --reset --showcase
+--json`) and captures seven steps in Arabic and English, desktop and phone, light theme. The encoder refuses a desktop
+AVIF over 60 KB or a folder over 6 MB. A step without a capture falls back to the drawn screen, captioned *Illustrative*.
+Review the images before committing them (owner approval item).
 
 ## Security headers
 
@@ -79,11 +112,12 @@ npx lighthouse http://localhost:4321/ --preset=perf --form-factor=mobile --chrom
 npx lighthouse http://localhost:4321/en/ --preset=perf --form-factor=mobile --chrome-flags="--headless" --output=json --output-path=./lh-en.json
 ```
 
-Budgets: home page JavaScript ≤ 90 KB gzip (islands load when visible); Lighthouse performance, accessibility and SEO
-≥ 90 on mobile.
+Budgets: home page JavaScript ≤ 90 KB gzip and every on-demand journey chunk ≤ 35 KB gzip — `npm run build` fails
+otherwise (`landing/scripts/check-budget.mjs`); Lighthouse performance, accessibility and SEO ≥ 90 on mobile.
 
 ## Pending the owner
 
 Brand and domain (D12), real prices and which plans are public (D4), legal review of the privacy / terms / DPA drafts
-(marked *pending review* on the pages), clinical review of the specialty coverage texts (D18), real screenshots for the
-tour, and the five-tester timing of the journey.
+(marked *pending review* on the pages), clinical review of the specialty coverage texts (D18), approval of the captured tour
+screenshots, the copy of the twelve not-yet specialties, the art direction of the body figure, and the five-tester timing
+of the journey.

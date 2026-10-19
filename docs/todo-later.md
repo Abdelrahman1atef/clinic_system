@@ -36,8 +36,22 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 
 1. [x] Dark mode across the system (Phase 8c) — feature 030, merged 2026-10-19.
 2. [x] 031 public site and self-service onboarding — merged 2026-10-19.
-3. [ ] 032 subscription billing, 033 data lifecycle and domains, 034 identity memberships, 035 second specialty (owner
-   2026-10-19: build and merge each; open decisions handled by flagged placeholders).
+3. [x] 032 subscription billing — merged 2026-10-19.
+4. [ ] 033 landing experience (your "Hi, Doc" journey), then 034 data lifecycle and domains, 035 identity memberships,
+   036 second specialty (renumbered 2026-10-20; build and merge each, open decisions as flagged placeholders).
+
+## 033 landing experience follow-ups (owner decisions)
+
+- [ ] **Art direction** — the body figure, its colours (stage tokens in `landing/src/styles/scene.css`) and the dental
+  arch are drawn in house as placeholders; approve or send a reference.
+- [ ] **Tour screenshots** — captured from the fictional demo clinic (`docs/operations/public-site.md` *Tour screenshots*);
+  look at all 28 images (7 steps × Arabic/English × desktop/phone) before they go public.
+- [ ] **Not-yet specialties' copy** — twelve specialties seeded as *requested* (cardiology … general practice) with
+  one-line summaries in both languages; edit them in the console (Specialties) if you want other wording.
+- [ ] **3D later?** — the explorer has a renderer seam; a three.js body can replace the drawing on capable devices.
+- [ ] Walk the journey in a browser, both languages: hover the heart → *Cardiology · Not yet*; head → mouth → *Gums*;
+  choose Dentistry → the cards assemble, *Skip*; *Explore your workflow*; Cardiology → *Request my specialty*; change a
+  status in the console and reload the site a minute later.
 
 ## Visit page with buttons (your brother's request, 2026-10-19 — first version built)
 

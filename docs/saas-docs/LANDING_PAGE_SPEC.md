@@ -6,6 +6,14 @@
 
 ---
 
+> **Delivery status (2026-10-20, feature 033, MVP v1.28 §26 G27–G32)**: S0–S2 as specified on a dark stage; S3 as a
+> layered 2.5D SVG explorer (label cards, body → head → mouth zoom, *Whole person*, Escape / *Zoom out*, renderer seam
+> for a later three.js scene); S4/S5a as the workspace scene (dental arch for the Dentistry family, a generic scene
+> otherwise) whose cards are the specialty's included coverage lines; S5b lists what is not included yet after the scene;
+> S5c unchanged copy on the stage; S7 on real screenshots of the fictional demo clinic with the drawn screen as fallback;
+> the registry is read live with the build snapshot as fallback; analytics events of §8 extended (G30). Budgets of §12
+> are enforced at build time. Open: the three.js renderer (owner decision), the five-tester timing.
+
 ## 1. Goal, audience, conversions
 
 **Concept:** *Meet your clinic before you create it.* The site does not list what the system is; it lets a doctor
