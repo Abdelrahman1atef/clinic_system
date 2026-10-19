@@ -160,9 +160,12 @@ const apply = async (message: webhookRepository.ReportedMessage, report: StatusR
   return false;
 };
 
-/** Rule 23 (b): a manual message the provider failed is told to its sender (never an automatic one). */
+/**
+ * Rule 23 (b): a manual message the provider failed is told to its sender — never an automatic one, and never a campaign
+ * message (024 §14 rule 17: the creator gets the campaign's one summary; audit 2026-10-19 A9-1 — the worker already did this).
+ */
 const reportFailure = async (message: webhookRepository.ReportedMessage, error_message: string, failed_at: Date) => {
-  if (message.trigger !== null || message.sent_by === null) return;
+  if (message.campaign_id !== null || message.trigger !== null || message.sent_by === null) return;
   await emitMessageFailure({
     message_id: message.id,
     organization_id: message.branch.organization_id,
