@@ -122,7 +122,8 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
       <div className="mx-auto flex min-h-[70vh] max-w-content flex-col justify-center px-ds-5 py-ds-9">
         {stage === 'intro' && (
           <div className="space-y-ds-4">
-            <p className="rise-in text-h1 font-bold text-text">{d.journey.hi}</p>
+            {/* Painted at once (no fade-in): the greeting is the page's largest text, so the first paint is its LCP. */}
+            <p className="text-h1 font-bold text-text">{d.journey.hi}</p>
             <p className="rise-in text-h2 text-text-secondary [animation-delay:600ms]">{d.journey.dive}</p>
             <p className="rise-in text-lg text-text-secondary [animation-delay:1200ms]">{d.journey.one_system}</p>
             <div className="rise-in flex flex-wrap items-center gap-ds-4 pt-ds-4 [animation-delay:1800ms]">

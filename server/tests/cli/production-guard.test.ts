@@ -15,6 +15,8 @@ describe('production guard (R10, FR-009)', () => {
     PLATFORM_ALLOWED_IPS: '203.0.113.7',
     PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
     DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
+    // 031: the public bot check's signing secret.
+    PUBLIC_CHALLENGE_SECRET: 'c'.repeat(40),
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 

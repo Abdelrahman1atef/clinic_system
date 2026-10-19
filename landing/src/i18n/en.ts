@@ -31,7 +31,7 @@ export const en = {
     book_demo: 'Book a demo',
     start_trial: 'Start free trial',
     language_switch: 'العربية',
-    language_switch_label: 'Read this page in Arabic',
+    language_switch_label: 'العربية — Read this page in Arabic',
     menu: 'Main menu',
   },
   journey: {

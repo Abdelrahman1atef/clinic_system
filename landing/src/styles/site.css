@@ -3,6 +3,27 @@
 @source "../";
 @source "../../../packages/ui/src";
 
+/*
+ * Two font files only (Lighthouse mobile, slow 4G): the kit declares Cairo 400/500/600/700 as four files (~93 KB each);
+ * on the public site 500 reuses the Regular file and 600 the Bold one — a later @font-face with the same descriptors
+ * replaces the kit's, and both files are already preloaded by Base.astro.
+ */
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/cairo/Cairo-Regular.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/cairo/Cairo-Bold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* The journey's stage (LANDING §4): a calm dark band drawn from the dark token set, whatever the visitor's theme. */
 .journey-stage {
   background: radial-gradient(circle at 50% 20%, var(--color-primary-light) 0%, transparent 60%), var(--color-bg);

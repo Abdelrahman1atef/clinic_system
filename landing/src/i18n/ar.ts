@@ -29,7 +29,7 @@ export const ar = {
     book_demo: 'احجز عرضًا توضيحيًا',
     start_trial: 'ابدأ التجربة المجانية',
     language_switch: 'English',
-    language_switch_label: 'اقرأ هذه الصفحة بالإنجليزية',
+    language_switch_label: 'English — اقرأ هذه الصفحة بالإنجليزية',
     menu: 'القائمة الرئيسية',
   },
   journey: {
