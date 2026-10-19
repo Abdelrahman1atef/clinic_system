@@ -233,3 +233,15 @@ export const publicIdOfSlug = async (slug: string): Promise<{ id: string; status
   const found = (await repo.listSpecialties()).find((s) => s.slug === slug);
   return found && found.status !== 'declined' ? { id: found.id, status: found.status } : null;
 };
+
+/** 031 (research R11): Dentistry or one of its sub-specialties — a sign-up with it becomes a dental clinic. */
+export const isDental = async (specialtyId: string): Promise<boolean> => {
+  const all = await repo.listSpecialties();
+  const byId = new Map(all.map((s) => [s.id, s]));
+  let current = byId.get(specialtyId);
+  while (current) {
+    if (current.slug === 'dentistry') return true;
+    current = current.parent_id ? byId.get(current.parent_id) : undefined;
+  }
+  return false;
+};

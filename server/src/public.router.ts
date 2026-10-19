@@ -6,6 +6,8 @@ import { accessLog } from './middleware/access-log.middleware';
 import { issueChallenge } from './shared/pow';
 import { successResponse } from './utils/response';
 import publicRoutes from './modules/public/public.routes';
+import signupRoutes from './modules/signup/signup.routes';
+import siteEventRoutes from './modules/site-event/site-event.routes';
 
 /**
  * 031 (MVP v1.26 §26 G14–G26, research R6): `/api/public` — the public site's and the sign-up pages' API. Outside both
@@ -33,5 +35,7 @@ router.use(accessLog);
 
 router.get('/challenge', (_req, res) => successResponse(res, issueChallenge()));
 router.use(publicRoutes);
+router.use(signupRoutes);
+router.use(siteEventRoutes);
 
 export default router;

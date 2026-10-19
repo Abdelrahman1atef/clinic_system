@@ -60,7 +60,7 @@ and keys are dropped silently. Limited per address (300/hour), no bot check.
 
 ### `POST /signup/verify { token }`
 
-→ 200 login payload (as `POST /api/v1/auth/login`: `access_token`, `user`, … plus the `clinic_rt` cookie) **or** a
+→ 200 login payload (as `POST /api/v1/auth/login`: `token`, `user`, … plus the `clinic_rt` cookie) **or** a
 factor challenge (`{ challenge: 'factor_setup', challenge_token }`) for the new Owner; `{ status: "already_verified" }`
 when the clinic exists; 400 `errors.signup_token_invalid` for an unknown or expired token.
 

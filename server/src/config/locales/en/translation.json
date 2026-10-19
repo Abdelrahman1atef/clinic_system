@@ -222,7 +222,14 @@
     "announcement_ended": "This announcement has ended and cannot be edited.",
     "announcement_not_dismissible": "This announcement cannot be dismissed.",
     "consent_required": "Please allow us to contact you about this request.",
-    "public_specialty_unknown": "Choose a specialty from the list or describe yours."
+    "public_specialty_unknown": "Choose a specialty from the list or describe yours.",
+    "password_too_common": "This password is too common — choose a less predictable one.",
+    "signup_country": "Sign-up is open to clinics in Saudi Arabia, the UAE, Kuwait, Qatar, Bahrain, Oman, Egypt and Jordan.",
+    "signup_accept_terms": "Please accept the terms and the privacy policy.",
+    "signup_terms_changed": "The terms were updated — please reload the page and accept them again.",
+    "signup_specialty": "Choose a specialty that is available or partly covered — or request yours.",
+    "signup_token_invalid": "This link is not valid or has expired. Ask for a new one.",
+    "signup_disabled": "Sign-up is not open at the moment."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -703,7 +710,11 @@
     "limit_stopped_body": "Reminders are no longer sent because the monthly message allowance is used up. $t(upgrade_hint)",
     "progress_subject": "News about {{specialty}}",
     "progress_body": "You asked us to tell you when {{specialty}} is ready. It is now {{status}}.\n\nTo stop these messages, reply \"stop\" or contact support.",
-    "unsubscribe_line": "To stop these e-mails, open: {{link}}"
+    "unsubscribe_line": "To stop these e-mails, open: {{link}}",
+    "signup_subject": "Confirm your e-mail to open your clinic",
+    "signup_greeting": "Hello {{name}},",
+    "signup_body": "Open this link within {{hours}} hours to confirm your e-mail and open your clinic:",
+    "signup_ignore": "If you did not sign up, you can ignore this e-mail."
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
