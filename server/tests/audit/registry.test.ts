@@ -25,6 +25,14 @@ describe('audit registry — commerce and growth (028 T017a)', () => {
     ['POST', `/api/v1/support-access/sessions/${ID}/end`],
     ['POST', '/api/v1/auth/support-session'],
     ['POST', '/api/v1/auth/support-session/end'],
+    // 032: recorded by the subscription service (entity `subscription`).
+    ['POST', '/api/v1/subscription/checkout'],
+    ['POST', '/api/v1/subscription/pay'],
+    ['POST', '/api/v1/subscription/change'],
+    ['DELETE', '/api/v1/subscription/scheduled-change'],
+    ['POST', '/api/v1/subscription/cancel'],
+    ['POST', '/api/v1/subscription/resume'],
+    ['POST', '/api/v1/subscription/card'],
   ])('leaves %s %s to the service that records it', (method, path) => {
     expect(resolveRoute(method, path)).toBeNull();
   });
@@ -38,7 +46,7 @@ describe('audit registry — commerce and growth (028 T017a)', () => {
   });
 
   it('lets the audit log filter by the new entity types, each once', () => {
-    expect(ENTITY_TYPES).toEqual(expect.arrayContaining(['support_access', 'support_session', 'announcement_dismissal', 'user']));
+    expect(ENTITY_TYPES).toEqual(expect.arrayContaining(['support_access', 'support_session', 'announcement_dismissal', 'user', 'subscription']));
     expect(new Set(ENTITY_TYPES).size).toBe(ENTITY_TYPES.length);
   });
 });

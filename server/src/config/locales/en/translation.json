@@ -429,6 +429,9 @@
     "support_session_approved": "The support session was approved and has started.",
     "support_session_declined": "The support request was declined.",
     "support_access_updated": "The support access setting was saved.",
+    "subscription_updated": "Your subscription was updated.",
+    "subscription_cancel_scheduled": "Your subscription will end at the end of the current period.",
+    "subscription_resumed": "Your subscription will renew as usual.",
     "platform_settings_updated": "Settings saved.",
     "passkey_added": "Passkey added.",
     "passkey_removed": "Passkey removed.",
@@ -737,7 +740,29 @@
     "invite_subject": "You are invited to join {{clinic}}",
     "invite_greeting": "Hello {{name}},",
     "invite_body": "{{clinic}} invited you to its clinic system. Open this link within {{hours}} hours to choose your password and sign in:",
-    "invite_ignore": "If you were not expecting this, you can ignore this e-mail."
+    "invite_ignore": "If you were not expecting this, you can ignore this e-mail.",
+    "billing_payment_succeeded_subject": "Payment received — {{number}}",
+    "billing_payment_succeeded_body": "We received your subscription payment of SAR {{total}} (invoice {{number}}). Thank you. Your invoices are on the Subscription page.",
+    "billing_payment_failed_subject": "Your subscription payment failed",
+    "billing_payment_failed_body": "We could not charge SAR {{total}} for your subscription. We will try again on {{next_retry}}. To avoid interruption, update your card or pay on the Subscription page before {{grace_end}}; after that the clinic becomes read-only.",
+    "billing_retry_failed_subject": "Another payment attempt failed",
+    "billing_retry_failed_body": "Another attempt to charge SAR {{total}} failed. We will try again on {{next_retry}}. Update your card or pay on the Subscription page before {{grace_end}}; after that the clinic becomes read-only.",
+    "billing_retries_exhausted_subject": "Final payment attempt failed",
+    "billing_retries_exhausted_body": "The last attempt to charge SAR {{total}} failed. Update your card or pay on the Subscription page before {{grace_end}}; after that the clinic becomes read-only.",
+    "billing_hard_declined_subject": "Your card was declined",
+    "billing_hard_declined_body": "Your card was declined (SAR {{total}}) and we will not retry it. Add a new card or pay on the Subscription page before {{grace_end}}; after that the clinic becomes read-only.",
+    "billing_card_expiring_subject": "Your card expires soon",
+    "billing_card_expiring_body": "The {{brand}} card ending {{last4}} that pays your subscription expires at the end of {{month}}/{{year}}. Add a new card on the Subscription page to keep renewals working.",
+    "billing_grace_ending_subject": "Your clinic becomes read-only tomorrow",
+    "billing_grace_ending_body": "Your subscription is still unpaid. On {{date}} the clinic becomes read-only: records stay readable and exportable, but nothing new can be added. Pay on the Subscription page to keep working.",
+    "billing_suspended_unpaid_subject": "Your clinic is now read-only",
+    "billing_suspended_unpaid_body": "The grace period ended on {{date}} without payment, so the clinic is now read-only. Nothing was deleted. Pay on the Subscription page to restore full access at once.",
+    "billing_bank_invoice_issued_subject": "Invoice {{number}} — due {{due}}",
+    "billing_bank_invoice_issued_body": "Your subscription invoice {{number}} for SAR {{total}} is ready. Please pay it by bank transfer by {{due}}. You can download it from the Subscription page.",
+    "billing_bank_invoice_overdue_subject": "Invoice overdue",
+    "billing_bank_invoice_overdue_body": "Your subscription invoice for SAR {{total}} is past its due date. Please complete the bank transfer before {{grace_end}}; after that the clinic becomes read-only.",
+    "billing_subscription_ended_subject": "Your subscription has ended",
+    "billing_subscription_ended_body": "Your subscription ended on {{date}} as requested. Your records stay readable. You can subscribe again at any time from the Subscription page."
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
@@ -1048,6 +1073,50 @@
     "support_session_ended": {
       "title": "Support session ended",
       "body": "The support session of {{operator}} has ended."
+    },
+    "billing_payment_succeeded": {
+      "title": "Payment received",
+      "body": "SAR {{total}} paid — invoice {{number}}"
+    },
+    "billing_payment_failed": {
+      "title": "Subscription payment failed",
+      "body": "Next attempt {{next_retry}}. Update your card or pay before {{grace_end}}."
+    },
+    "billing_retry_failed": {
+      "title": "Payment attempt failed",
+      "body": "Next attempt {{next_retry}}. Pay before {{grace_end}} to keep full access."
+    },
+    "billing_retries_exhausted": {
+      "title": "Final payment attempt failed",
+      "body": "Pay before {{grace_end}} to keep full access."
+    },
+    "billing_hard_declined": {
+      "title": "Card declined",
+      "body": "Add a new card or pay before {{grace_end}}."
+    },
+    "billing_card_expiring": {
+      "title": "Card expires soon",
+      "body": "{{brand}} ending {{last4}} expires {{month}}/{{year}}. Add a new card."
+    },
+    "billing_grace_ending": {
+      "title": "Read-only from tomorrow",
+      "body": "Pay before {{date}} to keep full access."
+    },
+    "billing_suspended_unpaid": {
+      "title": "Clinic is read-only",
+      "body": "The grace period ended unpaid. Pay to restore access."
+    },
+    "billing_bank_invoice_issued": {
+      "title": "Invoice {{number}} issued",
+      "body": "SAR {{total}} due by {{due}} (bank transfer)."
+    },
+    "billing_bank_invoice_overdue": {
+      "title": "Invoice overdue",
+      "body": "Complete the transfer before {{grace_end}}."
+    },
+    "billing_subscription_ended": {
+      "title": "Subscription ended",
+      "body": "Ended on {{date}}. Subscribe again any time."
     }
   },
   "webhook": {
@@ -1377,5 +1446,16 @@
     "proration_line": "Upgrade to {{plan}} — {{days}} of {{total}} days",
     "cycle_monthly": "monthly",
     "cycle_yearly": "yearly"
+  },
+  "sandbox_pay": {
+    "title": "Test payment",
+    "heading": "Sandbox payment page",
+    "notice": "This is a test page. No real card is charged and no card number is entered — choose a test card.",
+    "amount": "Amount: SAR {{amount}}",
+    "for": "For: {{description}}",
+    "card_setup": "Save a card for renewals",
+    "choose": "Choose a test card",
+    "cancel": "Cancel and go back",
+    "expired": "This payment link has expired or was already used."
   }
 }

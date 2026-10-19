@@ -3806,5 +3806,5 @@ model EInvoiceChain {
   counter   BigInt @default(0)
   last_hash String
 
-  @@map("einvoice_chain")
+  @@map("einvoice_chains")
 }

@@ -43,6 +43,7 @@ const AdminCommunication = lazy(() => import('./pages/AdminCommunication'));
 const PlanUsage = lazy(() => import('./pages/PlanUsage'));
 // 028 US8 (§25 P46, P51): the Owner's page for support access - the setting and the support sessions of the clinic's people.
 const SupportAccess = lazy(() => import('./pages/SupportAccess'));
+const Subscription = lazy(() => import('./pages/Subscription'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -173,6 +174,7 @@ export function AppRoutes() {
         <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
         <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="admin/plan" element={<RequirePermission permission="plan:read"><LazyPage><PlanUsage /></LazyPage></RequirePermission>} />
+        <Route path="admin/subscription" element={<RequirePermission permission="subscription:read"><LazyPage><Subscription /></LazyPage></RequirePermission>} />
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />

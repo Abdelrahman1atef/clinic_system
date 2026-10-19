@@ -62,6 +62,8 @@ import notificationRoutes from './modules/notification/notification.routes';
 import segmentRoutes from './modules/segment/segment.routes';
 import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campaign.routes';
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
+import billingWebhookRoutes from './modules/billing-webhook/billing-webhook.routes';
+import subscriptionRoutes from './modules/subscription/subscription.routes';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
@@ -88,6 +90,8 @@ app.use(corsPolicy());
 app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors are localised too
 // 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
 // and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
+// 032 (MVP v1.27 §25 rule B5): the payment gateway's callbacks and the sandbox gateway's page — same reasons, own parsers.
+app.use('/api/v1/webhooks/payments', billingWebhookRoutes);
 app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 // 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not
 // turn into a total outage for signed-in users; the auth buckets, mounted inside their own router, fail closed).
@@ -205,6 +209,8 @@ app.use('/api/v1/specialties', clinicSpecialtyRoutes);
 app.use('/api/v1/announcements', clinicAnnouncementRoutes);
 // 028 US8 (§25 P46, P51): the Owner's Support access page - the setting, and approve / decline / end for support sessions.
 app.use('/api/v1/support-access', supportAccessRoutes);
+// 032 (MVP v1.27 §25 part 3): the Owner's subscription — plan, payment, card, invoices.
+app.use('/api/v1/subscription', subscriptionRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);

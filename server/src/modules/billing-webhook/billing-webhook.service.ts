@@ -1,0 +1,116 @@
+import crypto from 'crypto';
+import { env } from '../../config/env';
+import { logger } from '../../config/logger';
+import { AppError, notFound, unauthorized } from '../../shared/errors';
+import { gatewayNamed } from '../../shared/payments';
+import { completeSession, readSession, TEST_CARDS, validSessionSignature } from '../../shared/payments/sandbox';
+import { logEvent } from '../../shared/log/events';
+import * as subscriptionService from '../subscription/subscription.service';
+import * as repo from './billing-webhook.repository';
+
+/**
+ * 032 (MVP v1.27 §25 rule B5; research R3, R5; contracts/gateway.md): a payment gateway's callback. Its signature is
+ * checked over the exact bytes; every callback is recorded once by (provider, event id), so a repeat changes nothing;
+ * the body is never trusted — the payment is read back from the gateway and applied by the subscription service. An
+ * unsigned callback is recorded under its own id (never the id it claims, so a forged one cannot block the real one).
+ */
+export type CallbackOutcome = 'applied' | 'ignored' | 'duplicate';
+
+const digestOf = (raw: Buffer) => crypto.createHash('sha256').update(raw).digest('hex');
+const printable = (value: unknown) => (typeof value === 'string' ? value.replace(/[^\w.:-]/g, '').slice(0, 100) : '');
+
+/** The id and type a body claims, read only to describe a refused callback. */
+const claimed = (raw: Buffer): { id: string; type: string } => {
+  try {
+    const parsed = JSON.parse(raw.toString('utf8')) as { eventId?: unknown; type?: unknown };
+    return { id: printable(parsed.eventId), type: printable(parsed.type) || 'unknown' };
+  } catch {
+    return { id: '', type: 'unknown' };
+  }
+};
+
+export const handleCallback = async (provider: string, raw: Buffer, headers: Record<string, string | string[] | undefined>, now: Date = new Date()): Promise<CallbackOutcome> => {
+  const gateway = gatewayNamed(provider);
+  if (!gateway) throw notFound('errors.route_not_found');
+  const payload_digest = digestOf(raw);
+  if (!gateway.verifySignature(raw, headers)) {
+    const claim = claimed(raw);
+    await repo.recordEvent({
+      provider, event_id: `unsigned:${crypto.randomUUID()}`, type: claim.type.slice(0, 60), signature_valid: false, payload_digest, outcome: 'rejected',
+      error: claim.id ? `claimed event ${claim.id}` : null,
+    });
+    logEvent('billing.callback', { provider, type: claim.type, outcome: 'rejected' }, 'warn');
+    throw unauthorized('errors.gateway_signature_invalid');
+  }
+  let event;
+  try {
+    event = gateway.parseEvent(raw);
+  } catch {
+    throw new AppError(400, 'webhook.invalid_payload');
+  }
+  const row =
+    (await repo.recordEvent({ provider, event_id: event.eventId.slice(0, 120), type: event.type.slice(0, 60), signature_valid: true, payload_digest, outcome: 'received' })) ??
+    (await repo.reclaimFailed(provider, event.eventId.slice(0, 120)));
+  if (!row) {
+    logEvent('billing.callback', { provider, type: event.type, outcome: 'duplicate' });
+    return 'duplicate';
+  }
+  try {
+    let outcome: 'applied' | 'ignored' = 'ignored';
+    // A refund is started by us and recorded when it is made; its callback only confirms it.
+    if (event.type !== 'refund.succeeded') {
+      const result = await gateway.retrievePayment(event.providerPaymentId);
+      if (result) {
+        const lookup = result.paymentId ? await repo.findPaymentById(result.paymentId) : await repo.findPaymentByProviderId(event.providerPaymentId);
+        outcome = await subscriptionService.applyGatewayResult(event.providerPaymentId, result, lookup, now);
+      }
+    }
+    await repo.finishEvent(row.id, outcome);
+    logEvent('billing.callback', { provider, type: event.type, outcome });
+    return outcome;
+  } catch (err) {
+    await repo.finishEvent(row.id, 'failed', (err as Error).message).catch(() => undefined);
+    logEvent('billing.callback', { provider, type: event.type, outcome: 'failed' }, 'error');
+    throw err;
+  }
+};
+
+// ---- the sandbox gateway's hosted page (research R4) --------------------------------------------------------------------
+
+const sandboxOnly = () => {
+  if (env.PAYMENT_GATEWAY !== 'sandbox') throw notFound('errors.route_not_found');
+};
+
+export interface SandboxPage {
+  expired: boolean;
+  kind: 'payment' | 'card_setup';
+  amount: string;
+  description: string;
+  cards: typeof TEST_CARDS;
+}
+
+/** What the sandbox page shows for a session (a used or expired session shows a notice). */
+export const sandboxPage = async (sessionId: string, signature: unknown): Promise<SandboxPage> => {
+  sandboxOnly();
+  if (!validSessionSignature(sessionId, signature)) throw notFound('errors.route_not_found');
+  const session = await readSession(sessionId);
+  return { expired: !session, kind: session?.kind ?? 'payment', amount: session?.amount ?? '', description: session?.description ?? '', cards: TEST_CARDS };
+};
+
+/**
+ * The sandbox page's choice: the outcome is recorded by the sandbox gateway, its signed callback is handled exactly as
+ * a real gateway's would be, and the browser goes back to the clinic app. `card` absent or `cancel` = cancelled.
+ */
+export const sandboxChoose = async (sessionId: string, signature: unknown, card: string | null): Promise<string> => {
+  sandboxOnly();
+  if (!validSessionSignature(sessionId, signature)) throw notFound('errors.route_not_found');
+  const completed = await completeSession(sessionId, card && card !== 'cancel' ? card : null);
+  if (!completed) return `${env.CLIENT_URL.replace(/\/$/, '')}/admin/subscription`;
+  try {
+    await handleCallback('sandbox', completed.rawBody, { 'x-signature': completed.signature });
+  } catch (err) {
+    // The return page polls the payment, so a handling error is logged here and shown there as "still pending".
+    logger.warn('Sandbox callback handling failed', { error: (err as Error).message });
+  }
+  return completed.returnUrl;
+};

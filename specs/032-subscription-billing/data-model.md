@@ -120,7 +120,7 @@ Indexes: `(organization_id, created_at desc)`, `(status, due_date)`, `(einvoice_
 
 `name` (PK, e.g. `pinv:2026`, `pcn:2026`), `value` (int).
 
-## einvoice_chain *(platform-level, exempt)*
+## einvoice_chains *(platform-level, exempt)*
 
 `id` (smallint PK = 1), `counter` (bigint), `last_hash` (text) — locked `FOR UPDATE` while an invoice or credit note
 takes its counter and previous hash.

@@ -13,7 +13,13 @@ export const recordEvent = async (data: { provider: string; event_id: string; ty
   }
 };
 
-export const finishEvent = (id: string, outcome: string, error: string | null = null) =>
+/** A repeat of an event whose handling failed is handled again (the gateway retries on our error): true when reclaimed. */
+export const reclaimFailed = async (provider: string, event_id: string): Promise<{ id: string } | null> => {
+  const { count } = await prisma.gatewayEvent.updateMany({ where: { provider, event_id, outcome: 'failed' }, data: { outcome: 'received', error: null } });
+  return count === 1 ? prisma.gatewayEvent.findUnique({ where: { provider_event_id: { provider, event_id } }, select: { id: true } }) : null;
+};
+
+export const finishEvent =(id: string, outcome: string, error: string | null = null) =>
   prisma.gatewayEvent.update({ where: { id }, data: { outcome, error: error ? error.slice(0, 300) : null, processed_at: new Date() } });
 
 export const findPaymentByProviderId = (provider_payment_id: string) =>

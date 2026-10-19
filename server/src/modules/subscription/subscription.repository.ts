@@ -106,6 +106,9 @@ export const listInvoices = (organization_id: string, take = 24) =>
   });
 
 /** The open (issued, unpaid) invoice of a subscription, oldest first. */
+/** Unpaid checkout drafts of a subscription (a new checkout replaces them). */
+export const findDrafts = (subscription_id: string) => prisma.platformInvoice.findMany({ where: { subscription_id, status: 'draft' }, select: { id: true } });
+
 export const findOpenInvoice = (subscription_id: string) =>
   prisma.platformInvoice.findFirst({ where: { subscription_id, status: 'issued' }, orderBy: { created_at: 'asc' }, include: INVOICE_INCLUDE });
 
@@ -131,12 +134,12 @@ export const issueInChain = async <T>(
       ON CONFLICT ("name") DO UPDATE SET "value" = "platform_counters"."value" + 1
       RETURNING "value"`;
     // The chain row is created by the migration; recreated here with the initial hash if it was ever removed (a reset database).
-    await tx.$executeRaw`INSERT INTO "einvoice_chain" ("id", "counter", "last_hash") VALUES (1, 0, ${INITIAL_PIH}) ON CONFLICT ("id") DO NOTHING`;
-    const chain = await tx.$queryRaw<{ counter: bigint; last_hash: string }[]>`SELECT "counter", "last_hash" FROM "einvoice_chain" WHERE "id" = 1 FOR UPDATE`;
+    await tx.$executeRaw`INSERT INTO "einvoice_chains" ("id", "counter", "last_hash") VALUES (1, 0, ${INITIAL_PIH}) ON CONFLICT ("id") DO NOTHING`;
+    const chain = await tx.$queryRaw<{ counter: bigint; last_hash: string }[]>`SELECT "counter", "last_hash" FROM "einvoice_chains" WHERE "id" = 1 FOR UPDATE`;
     const icv = BigInt(chain[0].counter) + 1n;
     const filled = fill({ number: numberOf(counter[0].value), icv, pih: chain[0].last_hash });
     const result = await filled.write(tx);
-    await tx.$executeRaw`UPDATE "einvoice_chain" SET "counter" = ${icv}, "last_hash" = ${filled.hash} WHERE "id" = 1`;
+    await tx.$executeRaw`UPDATE "einvoice_chains" SET "counter" = ${icv}, "last_hash" = ${filled.hash} WHERE "id" = 1`;
     return result;
   });
 

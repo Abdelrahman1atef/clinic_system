@@ -204,5 +204,8 @@ export const ENTITY_TYPES = [
     // approve, decline, end, and — with the operator in `impersonator_id` — every request made inside it) and
     // `announcement_dismissal` (POST /announcements/:id/dismiss). Second-factor events are `update`s of the `user`.
     'support_access', 'support_session', 'announcement_dismissal',
+    // 032 (MVP v1.27 §25 part 3): recorded by the subscription service — `subscription` (checkout, change, cancel,
+    // resume, card) and `platform_invoice` (the Owner's download of a tax invoice is not recorded; issues and payments are).
+    'subscription', 'platform_invoice',
   ]),
 ];

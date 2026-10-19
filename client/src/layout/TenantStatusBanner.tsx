@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, useToast } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
 import * as authApi from '../api/auth';
 import type { TenantBanner } from '../api/auth';
 import { TENANT_READ_ONLY_EVENT } from '../api/client';
@@ -18,6 +20,7 @@ export default function TenantStatusBanner() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const toast = useToast();
+  const { can } = usePermissions();
   const initial = user?.organization?.banner ?? null;
   const initialDays = user?.organization?.trial_days_left ?? null;
   // The last answer of the status endpoint, kept with the sign-in banner it was read against (a new session starts again).
@@ -53,9 +56,16 @@ export default function TenantStatusBanner() {
   if (!banner) return null;
   // 028 (P41): *Trial - N days left* for Owners (the last day has its own wording); *Trial ended - contact us* during the grace.
   const text = banner === 'trial' ? (daysLeft === 0 ? t('tenant_banner.trial_last_day') : t('tenant_banner.trial', { days: daysLeft ?? 0 })) : t(`tenant_banner.${banner}`);
+  // 032 (MVP v1.27 §25 rules B3, B10): the Owner goes from the bar straight to *Choose a plan* or *Pay now*.
+  const action = can('subscription', 'manage') ? (banner === 'trial' || banner === 'trial_ended' || banner === 'cancelled' ? 'choose_plan' : 'pay_now') : null;
   return (
     <Alert variant={banner === 'suspended' ? 'warning' : banner === 'cancelled' || banner === 'trial_ended' ? 'error' : 'info'} className="rounded-none">
-      {text}
+      <span>{text}</span>
+      {action && (
+        <Link to="/admin/subscription" className="ms-ds-2 font-semibold underline">
+          {t(`tenant_banner.${action}`)}
+        </Link>
+      )}
     </Alert>
   );
 }

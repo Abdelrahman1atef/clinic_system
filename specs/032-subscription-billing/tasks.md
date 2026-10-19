@@ -17,7 +17,7 @@ backend + frontend tests for every behaviour).
 - [X] T003 Migrations `20261020090000_status_cause_payment_failed` (enum value) and `20261020100000_subscription_billing`
   (enums and tables of data-model.md, indexes, partial unique live subscription, RLS policies on the clinic-owned
   tables, grants refreshed by `db:roles`); `prisma/schema.prisma`; `tests/architecture/rls.test.ts` exempt list +
-  `gateway_events`, `platform_counters`, `einvoice_chain`
+  `gateway_events`, `platform_counters`, `einvoice_chains`
 - [X] T004 [P] Permissions: `server/src/config/permissions.ts` resource `subscription` (`read`, `manage`) Owner only;
   `config/modules.ts` module `core.subscription` essential; `config/platform-permissions.ts` `billing:read` (owner,
   finance, support, viewer), `billing:write` and `billing:refund` (owner, finance), `revenue:read` (owner, finance);
@@ -43,13 +43,13 @@ backend + frontend tests for every behaviour).
 - [X] T010 State transitions `modules/subscription/subscription.state.ts` (R2 table, clinic status through
   `tenantService.moveStatus` with cause `payment_failed` / system actor, events, revenue movements R11, lead won on first
   paid activation) + `tests/subscriptions/state.test.ts`
-- [ ] T011 Webhook `modules/billing-webhook/*` + `src/app.ts` mount before `express.json` (raw body), signature,
+- [X] T011 Webhook `modules/billing-webhook/*` + `src/app.ts` mount before `express.json` (raw body), signature,
   duplicate event, re-read payment, apply once, sandbox page (`htmlResponse` in `utils/response.ts`) +
   `tests/billing-webhook/webhook.test.ts` (bad signature 401 recorded, ×10 replay = one effect, out-of-order)
 
 ## Phase 3: US1 — Convert my trial by card (P1)
 
-- [ ] T012 [US1] `POST /subscription/checkout`, `POST /subscription/pay`, `GET /subscription/payments/:id`,
+- [X] T012 [US1] `POST /subscription/checkout`, `POST /subscription/pay`, `GET /subscription/payments/:id`,
   `GET /subscription` (contracts/clinic-api.md) — service, controller, validator, routes; audit entries;
   tests `tests/subscriptions/checkout.test.ts` (trial → active with paid invoice; decline keeps trialing; past-due /
   trial-ended suspended → active; operator suspension refused; double payment refunded; Owner only, receptionist /
@@ -57,26 +57,26 @@ backend + frontend tests for every behaviour).
 
 ## Phase 4: US2 — Renewals and dunning (P1)
 
-- [ ] T013 [US2] Billing run `modules/subscription/subscription.run.ts` (R9 steps 1–3, 6–8) + `subscription.queue.ts`
+- [X] T013 [US2] Billing run `modules/platform-billing/platform-billing.run.ts` (R9 steps 1–8, cross-clinic look-ups in the bypass repository) + `platform-billing.queue.ts`
   (`billing:tick` hourly, instrumented) + `src/cli/billing-tick.ts` + `scripts/billing-tick.ts`; notices
-  `subscription.notices.ts` (R12, bell + e-mail en/ar) + tests `tests/subscriptions/renewal.test.ts` (renew, fail →
+  `subscription.notices.ts` (R12, bell + e-mail en/ar) + tests `tests/subscriptions/run.test.ts` (renew, fail →
   past due + notice, retries days 1/3/7, hard decline stops, grace day 14 → suspended, pay → active, idempotent rerun,
   card-expiry reminders 30/7, bank-transfer overdue)
 
 ## Phase 5: US3 — Subscription page (P2)
 
-- [ ] T014 [US3] `GET /subscription/invoices/:id` (409 standard not cleared), `POST /subscription/card` (card setup,
+- [X] T014 [US3] `GET /subscription/invoices/:id` (409 standard not cleared), `POST /subscription/card` (card setup,
   replaces, clears hard decline, retries at once) + tests
-- [ ] T015 [US3] Client `client/src/api/subscription.ts`, `pages/Subscription.tsx` (`/admin/subscription`, Owner,
+- [X] T015 [US3] Client `client/src/api/subscription.ts`, `pages/Subscription.tsx` (`/admin/subscription`, Owner,
   lazy), `components/subscription/{StatusCard,PlanPicker,PaymentMethodCard,InvoicesTable}.tsx`,
   `reports/PlatformInvoiceReport.tsx` (bilingual PDF, QR), return-from-gateway polling, account-menu entry, banner links
   (*Choose a plan*, *Pay now*); locales en/ar; tests
 
 ## Phase 6: US4 — Change plan or cancel (P2)
 
-- [ ] T016 [US4] `POST /subscription/preview-change`, `/change`, `DELETE /scheduled-change`, `/cancel`, `/resume`;
-  run step 4–5 (apply scheduled change, end cancellations) + tests `tests/subscriptions/change.test.ts`
-- [ ] T017 [US4] Client `ChangePlanDialog.tsx` (preview, over-limit warning), `CancelDialog.tsx`, resume and
+- [X] T016 [US4] `POST /subscription/preview-change`, `/change`, `DELETE /scheduled-change`, `/cancel`, `/resume`;
+  run step 4–5 (apply scheduled change, end cancellations) + tests in `tests/subscriptions/{checkout,run,state}.test.ts`
+- [X] T017 [US4] Client `ChangePlanDialog.tsx` (preview, over-limit warning), `CancelDialog.tsx`, resume and
   unschedule actions on the page; tests
 
 ## Phase 7: US5 — Console subscriptions and invoices (P2)

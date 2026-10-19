@@ -118,13 +118,15 @@ export const findPaymentByCheckout = (checkout_session: string) =>
 // ---- the billing run (research R9) ----------------------------------------------------------------------------------------
 
 const ids = { id: true, organization_id: true } as const;
-const billable: Prisma.SubscriptionWhereInput = { organization: { status: { in: ['active', 'past_due', 'suspended', 'trialing'] } } };
+// A clinic an operator suspended or that is cancelled is never charged (rule P10); one suspended for an unpaid
+// subscription has no active subscription to renew.
+const billable: Prisma.SubscriptionWhereInput = { organization: { status: { in: ['active', 'past_due', 'trialing'] } } };
 
 export const dueRenewals = (now: Date) =>
   prisma.subscription.findMany({ where: { ...billable, status: 'active', current_period_end: { lte: now } }, select: ids, orderBy: { current_period_end: 'asc' } });
 
 export const dueRetries = (now: Date) =>
-  prisma.subscription.findMany({ where: { status: 'past_due', method: 'card', hard_declined: false, next_retry_at: { lte: now } }, select: ids, orderBy: { next_retry_at: 'asc' } });
+  prisma.subscription.findMany({ where: { ...billable, status: 'past_due', method: 'card', hard_declined: false, next_retry_at: { lte: now } }, select: ids, orderBy: { next_retry_at: 'asc' } });
 
 export const graceEnded = (now: Date, graceDays: number) =>
   prisma.subscription.findMany({ where: { status: 'past_due', past_due_since: { lte: new Date(now.getTime() - graceDays * DAY_MS) } }, select: ids });
@@ -163,7 +165,7 @@ export const pendingEInvoices = () =>
   prisma.platformInvoice.findMany({ where: { einvoice_status: 'pending', status: { in: ['issued', 'paid'] } }, select: { id: true, organization_id: true }, take: 200 });
 
 export const pendingCreditNotes = () =>
-  prisma.platformCreditNote.findMany({ where: { einvoice_status: 'pending' }, select: { id: true, organization_id: true }, take: 200 });
+  prisma.platformCreditNote.findMany({ where: { einvoice_status: 'pending' }, select: { id: true, organization_id: true, invoice_id: true }, take: 200 });
 
 // ---- revenue (research R11) ----------------------------------------------------------------------------------------------
 

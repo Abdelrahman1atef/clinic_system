@@ -362,6 +362,19 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/approve', permission: 'support_access:manage' },
   { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/decline', permission: 'support_access:manage' },
   { method: 'post', path: () => '/api/v1/support-access/sessions/00000000-0000-4000-8000-0000000000aa/end', permission: 'support_access:manage' },
+  // 032 (MVP v1.27 §20 Subscription Read / Manage — Owner only): the fixture clinic has no subscription, so the Owner's
+  // writes answer 400 / 409 (never 403) and its card set-up opens a sandbox page.
+  { method: 'get', path: () => '/api/v1/subscription', permission: 'subscription:read' },
+  { method: 'get', path: () => '/api/v1/subscription/payments/00000000-0000-4000-8000-0000000000ab', permission: 'subscription:read' },
+  { method: 'get', path: () => '/api/v1/subscription/invoices/00000000-0000-4000-8000-0000000000ab', permission: 'subscription:read' },
+  { method: 'post', path: () => '/api/v1/subscription/checkout', permission: 'subscription:manage', body: () => ({ plan_id: '00000000-0000-4000-8000-0000000000ac', cycle: 'monthly' }) },
+  { method: 'post', path: () => '/api/v1/subscription/pay', permission: 'subscription:manage' },
+  { method: 'post', path: () => '/api/v1/subscription/preview-change', permission: 'subscription:manage', body: () => ({ plan_id: '00000000-0000-4000-8000-0000000000ac', cycle: 'monthly' }) },
+  { method: 'post', path: () => '/api/v1/subscription/change', permission: 'subscription:manage', body: () => ({ plan_id: '00000000-0000-4000-8000-0000000000ac', cycle: 'monthly' }) },
+  { method: 'delete', path: () => '/api/v1/subscription/scheduled-change', permission: 'subscription:manage' },
+  { method: 'post', path: () => '/api/v1/subscription/cancel', permission: 'subscription:manage' },
+  { method: 'post', path: () => '/api/v1/subscription/resume', permission: 'subscription:manage' },
+  { method: 'post', path: () => '/api/v1/subscription/card', permission: 'subscription:manage' },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },
@@ -667,8 +680,8 @@ describe('spec §20 permission matrix', () => {
   it('transcribes §20 faithfully (spot checks on every column)', () => {
     expect(grants('owner').size).toBe(PERMISSION_CATALOGUE.length);
     expect(grants('admin').has('organization:write')).toBe(false);
-    // Admin lacks `organization:write` and, since 028, `support_access:read|manage` (Owner only).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 3);
+    // Admin lacks `organization:write`, since 028 `support_access:read|manage` and since 032 `subscription:read|manage` (Owner only).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 5);
     expect(grants('doctor').has('patients:create')).toBe(false);
     expect(grants('doctor').has('encounters:create')).toBe(true);
     expect(grants('assistant').has('dental_chart:write')).toBe(false);

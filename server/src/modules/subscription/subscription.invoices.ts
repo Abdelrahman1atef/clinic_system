@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import i18next from 'i18next';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';

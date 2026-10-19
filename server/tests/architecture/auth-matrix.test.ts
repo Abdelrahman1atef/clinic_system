@@ -34,6 +34,11 @@ const PUBLIC: Route[] = [
   // 027 US7: a manually connected number's own address — the random token selects the setting, its app secret signs.
   { method: 'get', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
   { method: 'post', path: '/api/v1/webhooks/whatsapp/:endpointToken' },
+  // 032 (MVP v1.27 §25 rule B5): the payment gateway's signed callbacks and the sandbox gateway's page (a server-signed
+  // session link, sandbox only) — no JWT.
+  { method: 'post', path: '/api/v1/webhooks/payments/:provider' },
+  { method: 'get', path: '/api/v1/webhooks/payments/sandbox/pay/:session' },
+  { method: 'post', path: '/api/v1/webhooks/payments/sandbox/pay/:session' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -50,6 +55,18 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/support-access/sessions/:id/approve' },
   { method: 'post', path: '/api/v1/support-access/sessions/:id/decline' },
   { method: 'post', path: '/api/v1/support-access/sessions/:id/end' },
+  // 032 (MVP v1.27 §25 part 3): the Owner's subscription.
+  { method: 'get', path: '/api/v1/subscription' },
+  { method: 'get', path: '/api/v1/subscription/payments/:id' },
+  { method: 'get', path: '/api/v1/subscription/invoices/:id' },
+  { method: 'post', path: '/api/v1/subscription/checkout' },
+  { method: 'post', path: '/api/v1/subscription/pay' },
+  { method: 'post', path: '/api/v1/subscription/preview-change' },
+  { method: 'post', path: '/api/v1/subscription/change' },
+  { method: 'delete', path: '/api/v1/subscription/scheduled-change' },
+  { method: 'post', path: '/api/v1/subscription/cancel' },
+  { method: 'post', path: '/api/v1/subscription/resume' },
+  { method: 'post', path: '/api/v1/subscription/card' },
   // 028 (rule 22): the signed-in user's own second factor (self-service) and an administrator's reset.
   { method: 'get', path: '/api/v1/users/me/factor' },
   { method: 'post', path: '/api/v1/users/me/factor/recovery-codes' },
