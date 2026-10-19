@@ -1,9 +1,9 @@
 # Clinic Management System — User Stories & Operational Workflows Guide
 
 > **Authoritative Operational Reference**
-> **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform
-> **Architecture:** Single-tenant & Multi-branch SaaS — Express/Prisma Backend, React/Vite Frontend
-> **Version Alignment:** MVP Specification v1.21 / Production System Baseline
+> **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
+> **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
+> **Version Alignment:** MVP Specification v1.27 / Production System Baseline
 
 ---
 
@@ -22,6 +22,7 @@
    - [US-REC-08: Follow-Up & Recall Scheduling](#us-rec-08-follow-up--recall-scheduling)
    - [US-REC-09: Front-Desk Invoice Creation & Payment Collection](#us-rec-09-front-desk-invoice-creation--payment-collection)
    - [US-REC-10: Patient Direct Messaging (WhatsApp / SMS)](#us-rec-10-patient-direct-messaging-whatsapp--sms)
+   - [US-REC-11: Front-Desk Workspace — Dashboard Tabs, Waiting Room & Appointment Waitlist](#us-rec-11-front-desk-workspace--dashboard-tabs-waiting-room--appointment-waitlist)
 4. [Persona 2: Dental Assistant / Chairside Nurse](#4-persona-2-dental-assistant--chairside-nurse)
    - [US-AST-01: Operatory Preparation & Daily Queue Inspection](#us-ast-01-operatory-preparation--daily-queue-inspection)
    - [US-AST-02: Chairside Clinical Intake Recording](#us-ast-02-chairside-clinical-intake-recording)
@@ -31,7 +32,7 @@
 5. [Persona 3: Doctor / Dentist / Clinical Provider](#5-persona-3-doctor--dentist--clinical-provider)
    - [US-DOC-01: Reviewing the Patient Hub & Clinical Timeline](#us-doc-01-reviewing-the-patient-hub--clinical-timeline)
    - [US-DOC-02: Starting an Encounter (Scheduled vs. Walk-In)](#us-doc-02-starting-an-encounter-scheduled-vs-walk-in)
-   - [US-DOC-03: Guided Visit Execution & Clinical Step Progression](#us-doc-03-guided-visit-execution--clinical-step-progression)
+   - [US-DOC-03: Working Through the Visit Page — Cards and Section Buttons](#us-doc-03-working-through-the-visit-page--cards-and-section-buttons)
    - [US-DOC-04: Interactive Dental Charting (Odontogram)](#us-doc-04-interactive-dental-charting-odontogram)
    - [US-DOC-05: Diagnostic Coding (Bilingual Catalog & ICD-10)](#us-doc-05-diagnostic-coding-bilingual-catalog--icd-10)
    - [US-DOC-06: Procedure Documentation & Condition Resolution](#us-doc-06-procedure-documentation--condition-resolution)
@@ -59,44 +60,113 @@
    - [US-ADM-07: Patient Segmentation & Marketing Campaigns](#us-adm-07-patient-segmentation--marketing-campaigns)
    - [US-ADM-08: Batch Patient Data Import & Migration](#us-adm-08-batch-patient-data-import--migration)
    - [US-ADM-09: System Audit Log & Forensic Inspection](#us-adm-09-system-audit-log--forensic-inspection)
+   - [US-ADM-10: Inviting Staff by E-mail](#us-adm-10-inviting-staff-by-e-mail)
+   - [US-ADM-11: Connecting the Clinic's WhatsApp Sender](#us-adm-11-connecting-the-clinics-whatsapp-sender)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
    - [US-OWN-03: Reopening Completed Periodontal Examinations](#us-own-03-reopening-completed-periodontal-examinations)
    - [US-OWN-04: Executive Business Intelligence & Clinic Analytics](#us-own-04-executive-business-intelligence--clinic-analytics)
    - [US-OWN-05: Cohort Data Export & Clinical Governance](#us-own-05-cohort-data-export--clinical-governance)
+   - [US-OWN-06: Two-Step Sign-In (Second Factor)](#us-own-06-two-step-sign-in-second-factor)
+   - [US-OWN-07: Onboarding Checklist on the Dashboard](#us-own-07-onboarding-checklist-on-the-dashboard)
+   - [US-OWN-08: Plan and Usage Page](#us-own-08-plan-and-usage-page)
+   - [US-OWN-09: Support Access & Support Session Approval](#us-own-09-support-access--support-session-approval)
+   - [US-OWN-10: Subscribing to a Plan (Trial Conversion)](#us-own-10-subscribing-to-a-plan-trial-conversion)
+   - [US-OWN-11: Paying a Failed Payment & Replacing the Card](#us-own-11-paying-a-failed-payment--replacing-the-card)
+   - [US-OWN-12: Subscription Invoices (PDF with QR Code)](#us-own-12-subscription-invoices-pdf-with-qr-code)
+   - [US-OWN-13: Changing Plan, Cancelling or Resuming the Subscription](#us-own-13-changing-plan-cancelling-or-resuming-the-subscription)
 9. [Persona 7: Patient (Patient Journey & Experience)](#9-persona-7-patient-patient-journey--experience)
    - [US-PAT-01: Appointment Confirmation & Pre-Visit Notice](#us-pat-01-appointment-confirmation--pre-visit-notice)
    - [US-PAT-02: WhatsApp 24-Hour & 2-Hour Arrival Reminders](#us-pat-02-whatsapp-24-hour--2-hour-arrival-reminders)
    - [US-PAT-03: Digital Treatment Plan Proposal Review](#us-pat-03-digital-treatment-plan-proposal-review)
    - [US-PAT-04: Electronic Receipt Delivery & Balance Transparency](#us-pat-04-electronic-receipt-delivery--balance-transparency)
    - [US-PAT-05: Marketing Opt-Out (WhatsApp STOP Protocol)](#us-pat-05-marketing-opt-out-whatsapp-stop-protocol)
-10. [Persona 8: System Automated Background Services](#10-persona-8-system-automated-background-services)
+10. [Persona 8: Every Signed-In Staff Member](#10-persona-8-every-signed-in-staff-member)
+    - [US-ALL-01: Choosing Light, Dark or System Theme](#us-all-01-choosing-light-dark-or-system-theme)
+    - [US-ALL-02: Reading Platform Announcements](#us-all-02-reading-platform-announcements)
+    - [US-ALL-03: Understanding the Clinic Status Banner](#us-all-03-understanding-the-clinic-status-banner)
+11. [Persona 9: Prospective Clinic / Website Visitor](#11-persona-9-prospective-clinic--website-visitor)
+    - [US-VIS-01: Exploring My Specialty on the Public Site](#us-vis-01-exploring-my-specialty-on-the-public-site)
+    - [US-VIS-02: Requesting a Specialty That Is Not Ready](#us-vis-02-requesting-a-specialty-that-is-not-ready)
+    - [US-VIS-03: Booking a Demo](#us-vis-03-booking-a-demo)
+    - [US-VIS-04: Reading Pricing, Security & Legal Pages](#us-vis-04-reading-pricing-security--legal-pages)
+    - [US-VIS-05: Starting a Free Trial (Self-Service Sign-Up)](#us-vis-05-starting-a-free-trial-self-service-sign-up)
+    - [US-VIS-06: Unsubscribing from Lead E-mails](#us-vis-06-unsubscribing-from-lead-e-mails)
+12. [Persona 10: Platform Operator (Operator Console)](#12-persona-10-platform-operator-operator-console)
+    - [US-OPS-01: Signing In to the Operator Console](#us-ops-01-signing-in-to-the-operator-console)
+    - [US-OPS-02: Overview & Clinics List](#us-ops-02-overview--clinics-list)
+    - [US-OPS-03: Reading a Clinic Page](#us-ops-03-reading-a-clinic-page)
+    - [US-OPS-04: Suspending, Reactivating or Cancelling a Clinic](#us-ops-04-suspending-reactivating-or-cancelling-a-clinic)
+    - [US-OPS-05: Creating a New Clinic](#us-ops-05-creating-a-new-clinic)
+    - [US-OPS-06: Clinic Sending Channels](#us-ops-06-clinic-sending-channels)
+    - [US-OPS-07: Staff Search & Sign-In Support Tools](#us-ops-07-staff-search--sign-in-support-tools)
+    - [US-OPS-08: Support Sessions Inside a Clinic](#us-ops-08-support-sessions-inside-a-clinic)
+    - [US-OPS-09: Plans, Limits & Feature Switches](#us-ops-09-plans-limits--feature-switches)
+    - [US-OPS-10: Trials — Extend or Activate](#us-ops-10-trials--extend-or-activate)
+    - [US-OPS-11: Specialty Registry & Clinic Specialties](#us-ops-11-specialty-registry--clinic-specialties)
+    - [US-OPS-12: Leads, Demand & Funnel](#us-ops-12-leads-demand--funnel)
+    - [US-OPS-13: Announcements to Clinics](#us-ops-13-announcements-to-clinics)
+    - [US-OPS-14: System Health & Logging Drill](#us-ops-14-system-health--logging-drill)
+    - [US-OPS-15: Platform Audit Log](#us-ops-15-platform-audit-log)
+    - [US-OPS-16: Administrators, My Account & Passkeys](#us-ops-16-administrators-my-account--passkeys)
+    - [US-OPS-17: Commerce — Subscriptions](#us-ops-17-commerce--subscriptions)
+    - [US-OPS-18: Commerce — Platform Invoices](#us-ops-18-commerce--platform-invoices)
+    - [US-OPS-19: Commerce — Bank-Transfer Subscriptions](#us-ops-19-commerce--bank-transfer-subscriptions)
+    - [US-OPS-20: Commerce — Refunds and Credit Notes](#us-ops-20-commerce--refunds-and-credit-notes)
+    - [US-OPS-21: Commerce — Revenue](#us-ops-21-commerce--revenue)
+13. [Persona 11: System Automated Background Services](#13-persona-11-system-automated-background-services)
     - [US-SYS-01: Automated Message Delivery Queue (BullMQ)](#us-sys-01-automated-message-delivery-queue-bullmq)
     - [US-SYS-02: Appointment Status & Slot Invalidation Engine](#us-sys-02-appointment-status--slot-invalidation-engine)
     - [US-SYS-03: Marketing Campaign Throttling & Dispatch Engine](#us-sys-03-marketing-campaign-throttling--dispatch-engine)
     - [US-SYS-04: Immutable Audit Trail & Change Diff Recorder](#us-sys-04-immutable-audit-trail--change-diff-recorder)
     - [US-SYS-05: Security Defense & Credential Lockout Engine](#us-sys-05-security-defense--credential-lockout-engine)
-11. [Cross-Role Collaborative Scenario: End-to-End Walkthrough](#11-cross-role-collaborative-scenario-end-to-end-walkthrough)
+    - [US-SYS-06: Clinic Status Enforcement](#us-sys-06-clinic-status-enforcement)
+    - [US-SYS-07: Daily Trial Job](#us-sys-07-daily-trial-job)
+    - [US-SYS-08: Usage Metering & Plan Limits](#us-sys-08-usage-metering--plan-limits)
+    - [US-SYS-09: Hourly Subscription Billing Run](#us-sys-09-hourly-subscription-billing-run)
+    - [US-SYS-10: Payment Gateway Callbacks](#us-sys-10-payment-gateway-callbacks)
+    - [US-SYS-11: Row-Level Security Isolation](#us-sys-11-row-level-security-isolation)
+    - [US-SYS-12: Production Logging](#us-sys-12-production-logging)
+14. [Cross-Role Collaborative Scenarios: End-to-End Walkthroughs](#14-cross-role-collaborative-scenarios-end-to-end-walkthroughs)
+    - [Scenario A: A Patient's Emergency Visit](#scenario-a-a-patients-emergency-visit)
+    - [Scenario B: A Clinic From First Visit to Paid Subscription](#scenario-b-a-clinic-from-first-visit-to-paid-subscription)
 
 ---
 
 ## 1. Introduction & Role Architecture
 
-The Clinic Management System is a comprehensive, multi-role, bilingual healthcare platform designed to orchestrate clinical and operational workflows with medical rigor and high-speed responsiveness.
+The Clinic Management System is a comprehensive, multi-role, bilingual healthcare platform designed to orchestrate clinical and operational workflows with medical rigor and high-speed responsiveness. Since v1.22 it runs as one service for many clinics, in three separate apps:
+
+- **Clinic app** — used by each clinic's staff (the personas in sections 3–8 and 10).
+- **Operator console** (`admin.<domain>`) — used only by the platform's own staff (section 12). Platform staff are not clinic users: they have their own accounts, sign-in and audit log, and the console never shows patient data.
+- **Public site** (`<domain>`, Arabic at `/`, English at `/en/`) — used by visitors who have no account (section 11).
 
 ### System Roles & Permission Matrix Reference
 
-The system enforces granular Role-Based Access Control (RBAC). Grants are resolved on every request and carry scope qualifiers (`all`, `own`, `summary`, `financial`).
+The system enforces granular Role-Based Access Control (RBAC). Grants are resolved on every request and carry scope qualifiers (`all`, `own`, `summary`, `financial`). Since v1.23 every grant is also narrowed by the clinic's plan (a module that is not in the plan is hidden; records of a record module stay readable) and by the clinic's status (a suspended clinic is read-only).
 
 | System Role | Slug | Primary Responsibilities | UI Scope & Access Gates |
 | :--- | :--- | :--- | :--- |
-| **Owner** | `owner` | Organization governance, legal entities, RBAC matrix, financial audits, emergency unlocks. | Unrestricted access to all modules and system actions. |
-| **Admin** | `admin` | Daily clinic management, staff accounts, shifts, services, templates, marketing, audit logs. | Unrestricted branch access, user management, audit logs, price lists, communication settings. |
-| **Doctor** | `doctor` | Clinical examinations, dental odontogram, periodontal charting, treatment plans, prescriptions. | Clinical records (`all` or `own`), treatment plans (`all`), own appointments, limited financial summary. |
+| **Owner** | `owner` | Organization governance, legal entities, RBAC matrix, financial audits, emergency unlocks; the clinic's subscription and payment to the platform; who from the platform may help (Support access). | Unrestricted access to all clinic modules. Only role with `subscription:read/manage` and `support_access:read/manage`. Must sign in with two-step sign-in (authenticator). |
+| **Admin** | `admin` | Daily clinic management, staff accounts and invitations, shifts, services, templates, marketing, audit logs. | Unrestricted branch access, user management, audit logs, price lists, communication settings, `plan:read` (Plan and usage). No subscription page. Must sign in with two-step sign-in. |
+| **Doctor** | `doctor` | Clinical examinations, dental odontogram, periodontal charting, treatment plans, prescriptions. | Clinical records (`all` or `own`), treatment plans (`all`), own appointments, limited financial summary. Booked only when marked *Is Provider*. |
 | **Assistant** | `assistant` | Chairside assistance, vital signs recording, symptoms/signs scribing, perio probing data entry. | Clinical read, intake write (`all`), symptoms/signs write (`all`), documents upload. No billing or plan write. |
 | **Receptionist** | `receptionist`| Patient registration, scheduling, waitlist, check-in, vitals intake, follow-ups, POS billing. | Patients CRUD, appointments CRUD, intake write, invoices create, payments create, messages read/send. |
 | **Accountant** | `accountant` | Ledger audit, complex billing, insurance receivables, payments, refunds, cash closings, finance reports. | Invoices CRUD, payments CRUD + refunds, insurance write, financial reports. No clinical records. |
+
+### Platform Roles (Operator Console — Not Clinic Users)
+
+Platform roles are fixed (there is no role editor). The console hides what a role lacks; the API decides. Every console request, even a read, is written to the immutable platform audit log.
+
+| Platform Role | Slug | Primary Responsibilities | Main Limits |
+| :--- | :--- | :--- | :--- |
+| **Platform Owner** | `platform_owner` | Everything: plans and feature switches, the specialty registry, cancelling clinics, channel credentials, administrators and settings, full-access support sessions, lead erasure and export, the logging drill, billing and revenue. | None (the last platform owner cannot be removed or demoted). |
+| **Support** | `platform_support` | Create clinics and edit their profiles, suspend / reactivate, verify channels, staff search and sign-in help, read-only support sessions, second-factor resets, trials, clinic specialties, leads, announcements, retry failed jobs. | Reads billing only; no plan editing, no cancel, no revenue; audit log limited to clinic entries and their own. |
+| **Finance** | `platform_finance` | Change a clinic's plan, limit overrides, activate clinics, extend trials, suspend / reactivate, all billing actions (bank transfer, mark paid, void, resend, retry, refunds), revenue. | No support tools, no audit log, no plan or registry editing. |
+| **Viewer** | `platform_viewer` | Reads the overview, clinics, health, plans, registry, leads, demand and billing. | Read-only. |
+
+A **website visitor** has no account: they use the public site and its forms (section 11) until a self-service sign-up makes them the Owner of a new trial clinic.
 
 ---
 
@@ -137,6 +207,38 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
    │                   │
    └───────────────────┴──► [Cancelled]
 *(Post-payment refund: Paid -> Partially Paid / Issued / Refunded)*
+```
+
+### 5. Clinic (Tenant) Status Lifecycle *(v1.22–v1.27)*
+```
+[Trialing] ──────────► [Active] | [Past Due] | [Suspended] | [Cancelled]
+[Active]   ◄─────────► [Past Due]
+[Active] / [Past Due] ──────────► [Suspended] ──(reactivate)──► [Active]
+Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner only)──► [Active]
+```
+- **Trial end** (daily job): *Trialing → Past Due* (cause `trial_ended`), then 7 days later *→ Suspended* (cause `trial_ended`). Extending the trial returns the clinic to *Trialing*.
+- **Failed subscription payment** (billing run): *Active → Past Due* (cause `payment_failed`), then after the 14-day grace *→ Suspended* (cause `payment_failed`). Paying the open invoice returns the clinic to *Active*.
+- **Operator suspension** (cause `operator`) is lifted only by *Reactivate* in the console — never by a payment.
+- **What each status allows:** *Trialing / Active / Past Due* — everything. *Suspended* — everyone can sign in, read and export; no changes, no patient messages. *Cancelled* — only Owners can sign in, read-only.
+
+### 6. Subscription Lifecycle *(v1.27)*
+```
+[Incomplete] ──(first payment confirmed by the gateway)──► [Active]
+[Active] ──(a charge fails, or a bank-transfer invoice passes its due date)──► [Past Due]
+[Past Due] ──(paid)──► [Active]
+[Past Due] ──(14-day grace ends unpaid)──► [Unpaid]
+[Unpaid] ──(paid)──► [Active]
+[Active] ──(period end after a cancellation)──► [Canceled]
+[Past Due] / [Unpaid] ──(an operator ends it)──► [Canceled]
+*(The clinic follows: Active ↔ active, Past Due ↔ past_due, Unpaid ↔ suspended, Canceled ↔ cancelled)*
+```
+
+### 7. Platform Invoice Lifecycle *(v1.27)*
+```
+[Draft] ──────────► [Issued] ──────────► [Paid]
+   │                   │
+   └───────────────────┴──► [Void]   (only while never shared: a draft, or issued but not yet cleared / reported)
+*(A shared invoice is never voided or changed: a refund or correction is a credit note, PCN-YYYY-NNNNN)*
 ```
 
 ---
@@ -198,6 +300,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **How to Do the Job (Step-by-Step):**
   1. Open **Dashboard** from the sidebar, then the **Appointments** tab (2026-10-19: Dashboard, Appointments, Waitlist, Follow-ups and Visits are one place — tabs across the top). Select **Calendar View** (Day or Week) or **List View**.
   2. Select the target **Date**, **Doctor**, and **Operatory Room**.
+     - Only staff marked **Is Provider** appear in the doctor list. If no doctor can be booked yet, the dialog says so; an Owner or Admin sees an **Open Users** link to switch it on (Users → **Edit roles**, see US-ADM-01).
   3. Click on any free time slot or click **+ New Appointment**.
   4. Search and pick the **Patient** by name, phone, or MRN.
   5. Choose the **Service / Reason for Visit** (e.g., *Consultation*, *Root Canal Treatment*, *Scaling*).
@@ -217,38 +320,40 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Receptionist, I want to mark arriving patients as checked-in so that clinical staff are immediately notified in the operatory that the patient is waiting.*
 - **Permissions Required:** `appointments:update`
-- **UI Route:** `/today` or `/appointments`
+- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/appointments`
 - **How to Do the Job (Step-by-Step):**
-  1. Navigate to **Today's Board** (`/today`) or the calendar.
+  1. Open **Dashboard** → **Appointments** tab and switch to the **Today** board (`/today`), or use the calendar.
   2. Locate the patient in the **Scheduled** column.
   3. Verify patient arrival at the front desk.
   4. Click the **Check-In** button on the appointment card.
   5. The card immediately moves to the **Checked-In** column with an arrival timestamp badge.
+  6. For a walk-in patient with no appointment: open the patient page and click **Walk-in check-in**, pick the provider, and click **Check in** — the patient is booked into that provider's next free slot today and checked in (the doctor list shows only *Is Provider* staff; an empty list explains why).
 - **Expected Outcome & System Side Effects:**
   - Appointment transitions: `Scheduled` -> `Checked-In` (or `Confirmed` -> `Checked-In`).
   - System logs `checked_in_at` timestamp.
-  - The Doctor's and Assistant's queue displays the patient in the active waiting list.
+  - The patient appears in the dashboard's **Waiting room** (patients in the clinic today) and in the Doctor's and Assistant's queue.
 
 ---
 
 ### US-REC-05: Front-Desk Vital Signs Intake
 - **User Story:**
-  > *As a Receptionist, I want to capture basic triage vitals and medical updates while the patient is in the waiting lounge so that the doctor receives a pre-triaged patient.*
-- **Permissions Required:** `encounters:record_intake`
-- **UI Route:** `/appointments` -> Appointment Card -> **Record Intake**
+  > *As a Receptionist, I want to record the patient's vital signs and body measures while they wait so that the doctor receives a pre-triaged patient.*
+- **Permissions Required:** `encounters:record_intake` (with `appointments:read`)
+- **UI Route:** `/appointments` or `/today` → open the appointment → **Intake** section → **Record intake**
 - **How to Do the Job (Step-by-Step):**
-  1. On the checked-in appointment card, click **Actions (⋮)** -> **Record Intake**.
-  2. In the intake dialog, record:
-     - **Blood Pressure (Systolic / Diastolic)** (e.g., `120 / 80 mmHg`).
-     - **Heart Rate** (e.g., `72 bpm`).
-     - **Body Temperature** (e.g., `37.0 °C`).
-     - **Weight (kg)** and **Height (cm)** — BMI is calculated automatically.
-     - **Chief Complaint / Patient Notes** as stated by the patient.
-  3. Click **Save Intake**.
+  1. Open today's appointment (scheduled, confirmed or checked in, or with its visit in progress) from the calendar or the Today board. The appointment dialog has an **Intake** section — the front desk's way to the intake.
+  2. Click **Record intake** (or **Edit intake** when one is already saved).
+  3. Fill in any of the nine values:
+     - **Blood pressure** — systolic / diastolic (e.g., `120 / 80 mmHg`).
+     - **Pulse** (e.g., `72 bpm`), **Respiratory rate**, **Temperature** (e.g., `37.0 °C`), **Oxygen saturation**.
+     - **Blood sugar**, marked *Fasting* or *Random*.
+     - **Weight (kg)** and **Height (cm)** — the **Body-mass index** is calculated live as you type.
+     - Optionally a short **Note**. Allergies, chronic conditions and medications stay in the patient file: the **Patient file** link opens it in a new tab.
+  4. Click **Save Changes** (pressing Enter in a value field also saves).
 - **Expected Outcome & System Side Effects:**
-  - Intake data is attached to the visit record.
-  - Normal ranges are checked; hypertension or fever flags appear in red badges.
-  - Data seamlessly surfaces inside the doctor's Encounter screen upon opening.
+  - The intake is saved on the appointment; when the visit starts, the visit page reads the same intake (patient strip and *Complaint and notes*), and the visit's **Summary** lists it.
+  - Each value is checked against its allowed range (shown under the field), the diastolic must be lower than the systolic, and at least one value or a note is needed.
+  - The chief complaint is not part of the intake: the doctor writes it in the visit's **Complaint and notes** section (US-DOC-03).
 
 ---
 
@@ -349,6 +454,22 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ---
 
+### US-REC-11: Front-Desk Workspace — Dashboard Tabs, Waiting Room & Appointment Waitlist
+- **User Story:**
+  > *As a Receptionist, I want my day's screens in one place, with the two "waiting" lists clearly told apart, so that I never confuse patients sitting in the clinic with patients waiting for a free slot.*
+- **Permissions Required:** none for the Dashboard itself; each tab needs its own grant — Appointments and Waitlist `appointments:read`, Follow-ups `follow_ups:read`, Visits `encounters:read`
+- **UI Route:** `/dashboard`, `/appointments` (and `/today`), `/waitlist`, `/follow-ups`, `/encounters`
+- **How to Do the Job (Step-by-Step):**
+  1. Click **Dashboard** in the sidebar. Tabs run across the top: **Dashboard · Appointments · Waitlist · Follow-ups · Visits**. Each tab keeps its own address and shows only when your role has its grant (a receptionist has no *Visits* tab).
+  2. On the Dashboard, the **Waiting room** card lists the patients who are in the clinic today. Select its title to refresh the list.
+  3. Under it, the **Appointment waitlist (n)** link shows how many patients are waiting for a slot and opens the **Waitlist** tab (US-REC-06).
+  4. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
+- **Expected Outcome & System Side Effects:**
+  - *Waiting room* (Arabic «غرفة الانتظار») always means patients in the building; *Appointment waitlist* («قائمة انتظار الحجز») always means patients waiting for an appointment.
+  - The sidebar shows a single *Dashboard* entry, which stays highlighted on every workspace tab.
+
+---
+
 ## 4. Persona 2: Dental Assistant / Chairside Nurse
 
 **Role Slug:** `assistant`  
@@ -360,9 +481,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Dental Assistant, I want to view my doctor's upcoming queue and operatory room schedule so that instruments, trays, and patient files are pre-loaded prior to seating.*
 - **Permissions Required:** `appointments:read`, `patients:read`
-- **UI Route:** `/today` or `/appointments`
+- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/appointments`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Today's Board** (`/today`).
+  1. Open **Dashboard** → **Appointments** tab and switch to the **Today** board (`/today`).
   2. Filter by the assigned Doctor or Operatory Room.
   3. Review the next scheduled patient's medical alerts:
      - Check for red alert badges (e.g., *Latex Allergy*, *Cardiac Pacemaker*, *Anticoagulant Therapy*).
@@ -372,19 +493,20 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ### US-AST-02: Chairside Clinical Intake Recording
 - **User Story:**
-  > *As a Dental Assistant, I want to measure and record the patient's chairside vital signs and pain score directly in the active encounter.*
+  > *As a Dental Assistant, I want to measure and record the patient's chairside vital signs directly in the active encounter.*
 - **Permissions Required:** `encounters:record_intake`
-- **UI Route:** `/encounters/:id`
+- **UI Route:** `/encounters/:id?panel=complaint` (the visit's **Complaint and notes** button)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the active encounter for the seated patient.
-  2. Navigate to the **Intake & Vitals** panel.
+  1. Open the active encounter for the seated patient and click the **Complaint and notes** button.
+  2. In the **Intake** card, click **Record intake** (or **Edit intake** when the front desk already recorded one — the visit reads the appointment's intake).
   3. Record current readings:
-     - Blood pressure, pulse, temperature, oxygen saturation (SpO2).
-     - **Pain Score** (Visual Analog Scale 0–10).
-  4. Click **Save Intake**.
+     - Blood pressure (systolic / diastolic), pulse, respiratory rate, temperature, oxygen saturation (SpO2).
+     - Blood sugar (*Fasting* or *Random*), weight and height — the body-mass index is calculated as you type.
+     - A short note if needed.
+  4. Click **Save Changes**.
 - **Expected Outcome & System Side Effects:**
-  - Intake values update the active encounter record.
-  - Any abnormal vital sign triggers an inline caution indicator for the treating doctor.
+  - Intake values update the active encounter record (one intake per visit, shared with its appointment).
+  - A value outside the allowed range is refused with the range shown; the visit's **Summary** lists the intake as a row.
 
 ---
 
@@ -392,9 +514,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Dental Assistant, I want to record symptoms and clinical signs as dictated by the dentist during examination so that documentation is completed hands-free for the doctor.*
 - **Permissions Required:** `encounters:record_findings`
-- **UI Route:** `/encounters/:id` (Step 2: Examination & Findings)
+- **UI Route:** `/encounters/:id?panel=findings` (the visit's **Diagnosis** button)
 - **How to Do the Job (Step-by-Step):**
-  1. During the doctor's oral examination, focus on the **Examination & Findings** section.
+  1. During the doctor's oral examination, click the **Diagnosis** button on the visit page to open the findings section.
   2. In the **Symptoms** combobox, type the keywords called out by the doctor (e.g., *Spontaneous toothache*, *Sensitivity to cold*, *Masticatory pain*).
   3. In the **Clinical Signs** field, add findings (e.g., *Deep occlusal caries*, *Tenderness to percussion (TTP)*, *Gingival swelling*, *Tooth mobility*).
   4. Tag the specific tooth number (e.g., `16` FDI / `#3` Universal) if dictated by the doctor.
@@ -426,9 +548,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Dental Assistant, I want to upload periapical, bitewing, or panoramic X-rays and photographs to the patient's record and link them to specific teeth.*
 - **Permissions Required:** `documents:upload`
-- **UI Route:** `/patients/:id` (Documents tab) or inside `/encounters/:id`
+- **UI Route:** `/patients/:id` (Documents tab) or `/encounters/:id?panel=documents` (the visit's **Documents** button)
 - **How to Do the Job (Step-by-Step):**
-  1. In the encounter or patient hub, click **Upload Document / X-Ray**.
+  1. In the visit (click the **Documents** button) or the patient hub, click **Upload Document / X-Ray**.
   2. Drag and drop the image file (JPEG, PNG, TIFF, PDF ≤ 25 MB).
   3. Select **Document Category**: *Periapical X-Ray*, *Panoramic (OPG)*, *CBCT*, *Intraoral Photo*, *Consent Form*.
   4. Tag **Specific Tooth / Teeth** (e.g., Tooth 46) so the X-ray is accessible directly from the odontogram tooth card.
@@ -437,6 +559,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **Expected Outcome & System Side Effects:**
   - File stored securely in local encrypted storage (or S3 storage driver).
   - Thumbnail generated and attached to the patient timeline and tooth history card.
+  - The visit's **Documents** button shows the new count.
 
 ---
 
@@ -468,11 +591,11 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Doctor, I want to start a clinical encounter for a checked-in patient or initiate an emergency walk-in visit so that I can document treatment in real time.*
 - **Permissions Required:** `encounters:create`, `encounters:update`
-- **UI Route:** `/today` or `/patients/:id`
+- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/patients/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. On **Today's Board** (`/today`), locate the patient in the **Checked-In** column.
+  1. On the **Today** board (`/today`), locate the patient in the **Checked-In** column.
   2. Click **Start Visit** (or from the Patient Hub, click **Start Encounter** / **Walk-in Visit**).
-  3. The system creates the encounter and opens the **Guided Encounter Screen** (`/encounters/:id`).
+  3. The system creates the encounter and opens the **visit page** (`/encounters/:id`) on its **Complaint and notes** section (see US-DOC-03).
 - **Expected Outcome & System Side Effects:**
   - Encounter state: `In-Progress`.
   - Linked appointment state: `Checked-In` -> `In-Progress`.
@@ -480,27 +603,24 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ---
 
-### US-DOC-03: Guided Visit Execution & Clinical Step Progression
+### US-DOC-03: Working Through the Visit Page — Cards and Section Buttons
 - **User Story:**
-  > *As a Doctor, I want a structured step-bar navigation during the visit so that I systematically cover chief complaint, examination, charting, procedures, and follow-up without missing legal requirements.*
-- **Permissions Required:** `encounters:update`
-- **UI Route:** `/encounters/:id`
+  > *As a Doctor, I want the visit page to show the patient and this visit at a glance, with one large button per part of the visit, so that I open exactly the section I need and see at once what is already done.*
+- **Permissions Required:** `encounters:read`, `encounters:update` (each button shows only with its own grant: **Dental chart** `dental_chart:read`, **Periodontal chart** `perio_chart:read`, **Treatment plan** `treatment_plans:read`, **Documents** `documents:read` or `documents:upload`)
+- **UI Route:** `/encounters/:id?panel=complaint|findings|procedures|chart|perio|plan|documents|summary`
 - **How to Do the Job (Step-by-Step):**
-  1. Step 1: **Chief Complaint & Intake**:
-     - Review vitals recorded by the front desk or assistant.
-     - Document patient's reason for visit in their own words.
-  2. Step 2: **Examination & Clinical Findings**:
-     - Record intraoral examination notes, soft tissue status, occlusion.
-  3. Step 3: **Dental Charting & Diagnosis**:
-     - Inspect the embedded odontogram, record current pathologies.
-  4. Step 4: **Procedures Performed**:
-     - Record treatments completed during today's visit.
-  5. Step 5: **Treatment Plan & Follow-Up**:
-     - Propose future treatment steps or schedule next recall.
-  6. Step 6: **Visit Summary & Finalize**:
-     - Review all entries in a single consolidated summary card.
+  1. Open the visit (**Start Visit**, or the **Visits** tab). At the top, side by side:
+     - the **patient card** — name, file number, phone, age;
+     - the **This visit** card — date, file type (the visit category), provider, appointment, and the visit's actions (cancel, reopen, *Treatment finished*).
+  2. Under them, **Earlier visits** lists the patient's last five visits with a short summary; each opens that visit, and **All visits** opens the patient file.
+  3. Below is a row of large buttons: **Complaint and notes · Diagnosis · Services · Dental chart · Periodontal chart · Treatment plan · Documents · Summary**. Each shows a tick when its part is done, or a count (diagnoses, services, linked periodontal exams, documents).
+  4. Click a button to show that section alone. The address keeps it (`?panel=`), so a refresh or a shared link opens the same section.
+  5. Switch between sections freely — unsaved notes and drafts in the other sections are kept.
+  6. Finish on **Summary**: review the recap and its soft warnings, set the follow-up, then click **Complete visit** (US-DOC-10).
 - **Expected Outcome & System Side Effects:**
-  - StepBar displays green checkmarks as sections are satisfied. Steps never block the clinician from navigating freely.
+  - An open visit starts on **Complaint and notes**; a finished visit opens on **Summary**.
+  - Ticks follow the saved data (complaint or notes saved, a finding, a chart change or *Mark chart reviewed*, a service, a plan linked to the visit, visit completed) and never block **Complete visit**.
+  - The sticky header keeps the visit actions and the patient strip (alerts, intake). The old sticky step bar and the header's *Dental chart* shortcut are gone (MVP §9 rule 16, revised 2026-10-19).
 
 ---
 
@@ -508,9 +628,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Doctor, I want an interactive graphical dental chart supporting Palmer, FDI, and Universal notations with 2D/3D anatomy to record tooth status, conditions, and existing restorations.*
 - **Permissions Required:** `dental_chart:read`, `dental_chart:write`
-- **UI Route:** `/encounters/:id` or `/patients/:id` (Chart tab)
+- **UI Route:** `/encounters/:id?panel=chart` (the visit's **Dental chart** button) or `/patients/:id` (Chart tab)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the Odontogram. Choose preferred notation via preferences:
+  1. Open the Odontogram (on the visit, click the **Dental chart** button). Choose preferred notation via preferences:
      - **FDI World Dental Federation** (e.g., `11, 21, 36, 47`).
      - **Universal Numbering System** (e.g., `#1` through `#32`).
      - **Palmer Notation** (e.g., `⏌1`, `⎿6`).
@@ -526,6 +646,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
   6. Click **Save Tooth Condition**.
 - **Expected Outcome & System Side Effects:**
   - Odontogram re-renders with standard dental color-coding (Red = Pathology / Needs Treatment; Blue/Grey = Existing Work; Green = Planned Work).
+  - The chart keeps its light colours in dark mode, so clinical colours never change (US-ALL-01).
 
 ---
 
@@ -533,9 +654,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Doctor, I want to assign standardized ICD-10 diagnoses to teeth and encounters with Arabic/English search so that insurance claims and medical records are clinically valid.*
 - **Permissions Required:** `encounters:update`, `clinical_catalog:read`
-- **UI Route:** `/encounters/:id` (Diagnosis section)
+- **UI Route:** `/encounters/:id?panel=findings` (the visit's **Diagnosis** button)
 - **How to Do the Job (Step-by-Step):**
-  1. In the **Diagnoses** panel, click **+ Add Diagnosis**.
+  1. Click the **Diagnosis** button on the visit page. In the **Diagnoses** panel, click **+ Add Diagnosis**.
   2. Type code or keywords in English or Arabic in the combobox:
      - e.g., `K02.1` (*Caries of dentine* / *تسوس العاج*).
      - e.g., `K04.0` (*Pulpitis* / *التهاب لب السن*).
@@ -550,9 +671,9 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Doctor, I want to record completed clinical procedures, link them to treated teeth, and automatically resolve diagnosed conditions so that the dental chart reflects the treated state.*
 - **Permissions Required:** `encounters:update`, `dental_chart:write`
-- **UI Route:** `/encounters/:id` (Step 4: Procedures)
+- **UI Route:** `/encounters/:id?panel=procedures` (the visit's **Services** button)
 - **How to Do the Job (Step-by-Step):**
-  1. In the **Procedures Performed** section, click **+ Add Procedure**.
+  1. Click the **Services** button on the visit page. In the **Procedures Performed** section, click **+ Add Procedure**.
   2. Select the service from the catalog (e.g., *Class II Composite Restoration (MOD)*).
   3. Specify the treated **Tooth** (e.g., Tooth 36) and treated surfaces (`M`, `O`, `D`).
   4. Check the **Resolves Condition** box:
@@ -564,6 +685,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
   - Linked tooth condition status transitions to `Resolved`.
   - Odontogram updates the visual rendering from Red (Pathology) to Blue (Completed Restoration).
   - Billable items become immediately available for invoice generation.
+  - The **Services** button shows the new count and its tick.
 
 ---
 
@@ -608,21 +730,22 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ### US-DOC-09: Treatment Plan Acceptance & Patient Consent
 - **User Story:**
-  > *As a Doctor, I want to present the treatment plan to the patient, obtain signed informed consent, and activate the plan so that procedures can be scheduled.*
-- **Permissions Required:** `treatment_plans:write`
+  > *As a Doctor, I want to present the treatment plan to the patient, record their acknowledgment (verbal, or a signed form), and accept the plan so that procedures can be scheduled.*
+- **Permissions Required:** `treatment_plans:write` (plus `documents:upload` to file a signed form)
 - **UI Route:** `/treatment-plans/:id`
 - **How to Do the Job (Step-by-Step):**
   1. Open the drafted treatment plan.
-  2. Click **Present to Patient** (Transitions `Draft` -> `Presented`).
+  2. Click **Present** (Transitions `Draft` -> `Presented`; the plan needs at least one planned procedure).
   3. Review the phases and total investment with the patient.
-  4. When the patient approves, click **Accept Plan**:
-     - Digital Signature Pad modal opens.
-     - Patient signs using mouse, touch screen, or stylus.
-     - Check informed consent confirmation.
-  5. Click **Confirm Acceptance**.
+  4. When the patient agrees, click **Accept...**. In the *Accept plan* dialog:
+     - **Acknowledgment**: choose *Verbal* or *Signed*.
+     - For *Signed*: optionally attach the scanned form in **Signed form file (optional)** (offered to users who may upload documents).
+     - Optionally add a **Note**.
+  5. Click **Accept plan**. (If the acceptance is refused after the file was uploaded, **Retry** accepts without uploading it again.)
 - **Expected Outcome & System Side Effects:**
-  - Status transitions: `Presented` -> `Accepted` -> `In Progress`.
-  - Signed PDF consent document automatically generated and attached to patient documents.
+  - Status transitions: `Presented` -> `Accepted` (the acceptance time is recorded); the plan moves to `In Progress` when its first planned procedure is scheduled or completed.
+  - Prices and discounts are locked from acceptance; later content changes are made by an Owner or Admin.
+  - A signed form is filed in the patient's documents as a consent form titled *Signed acceptance form {plan number}*, and opens from the plan's **Signed form** button.
   - Reception desk can now book future appointments directly linked to planned procedures.
 
 ---
@@ -631,20 +754,20 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **User Story:**
   > *As a Doctor, I want to specify follow-up recall timing, complete the encounter, and lock clinical notes so that medical and legal records are tamper-proof.*
 - **Permissions Required:** `encounters:update`
-- **UI Route:** `/encounters/:id` (Step 5 & 6)
+- **UI Route:** `/encounters/:id?panel=summary` (the visit's **Summary** button)
 - **How to Do the Job (Step-by-Step):**
-  1. In the **Follow-Up Decision** card:
+  1. Click the **Summary** button on the visit page.
+  2. In the **Follow-Up** card:
      - Toggle: *Follow-up required: Yes*.
      - Select suggested timeframe (e.g., *1 week*, *2 weeks*, *6 months*).
      - Specify reason (e.g., *Suture removal*, *Crown cementation*, *Routine checkup*).
-  2. Proceed to **Step 6: Summary & Complete**:
-     - Review diagnoses, procedures, prescribed medications, and notes.
-     - Resolve any soft warning indicators (e.g., unreviewed chart alert).
-  3. Click **Complete Visit**.
+  3. Review the recap — diagnoses, procedures, intake, linked periodontal exams and documents, and notes:
+     - Resolve any soft warning if you wish (e.g., *No diagnosis recorded*, *Follow-up is needed but no appointment is booked*). Warnings never block completion.
+  4. Click **Complete Visit**.
 - **Expected Outcome & System Side Effects:**
   - Encounter transitions from `In-Progress` -> `Completed`.
   - Appointment transitions from `In-Progress` -> `Completed`.
-  - Clinical encounter record becomes **read-only** (immutable).
+  - Clinical encounter record becomes **read-only** (immutable); opening the finished visit later lands on **Summary**.
   - Follow-up item enters the receptionist's recall dashboard.
   - Billing desk receives notification for checkout.
 
@@ -790,20 +913,19 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ### US-ACC-06: End-of-Day Cash Register Closing (Cash Summary)
 - **User Story:**
-  > *As an Accountant, I want to reconcile physical drawer cash against recorded system payments at the end of each day and print the official shift closing statement.*
+  > *As an Accountant, I want to see everything received and refunded on a day, by payment method and by staff member, and print it, so that I can check the cash drawer against the system at the end of each day.*
 - **Permissions Required:** `payments:read`
 - **UI Route:** `/billing/cash-summary`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Billing -> Cash Summary** (`/billing/cash-summary`).
-  2. Select the branch and date (defaults to today).
-  3. Review the system expected totals:
-     - Expected Cash, Expected Card / POS, Expected Bank Transfers, Total Refunds.
-  4. Input **Actual Cash Counted** in the register drawer.
-  5. The system computes any **Cash Discrepancy** (Shortage / Overage).
-  6. Enter shift handover notes. Click **Close Register & Lock Day**.
-  7. Print the **Daily Cash Summary Report**.
+  1. Open **Billing -> Cash summary** (`/billing/cash-summary`).
+  2. Pick the **Date** (today by default) and, when the clinic has more than one branch, the **Branch** (your own by default).
+  3. Read the day's totals: **Received**, **Refunded** and **Net**.
+  4. Check the two tables **By payment method** and **By receiver** (received, refunded and net for each).
+  5. Review the list of the day's payments and refunds: payment number, invoice (opens it), patient, method, received by and amount (refunds shown as negative amounts).
+  6. Click **Print** to produce the day's PDF with the clinic's letterhead.
 - **Expected Outcome & System Side Effects:**
-  - Day closing record archived; prevents post-dated alterations by front-desk cashiers.
+  - The page reports only: counting the physical drawer and any difference is done outside the system, and nothing is locked or closed.
+  - A day row of the revenue report opens this page on that day and branch.
 
 ---
 
@@ -834,23 +956,26 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 ### US-ADM-01: Staff User Provisioning & Credential Governance
 - **User Story:**
   > *As a Clinic Administrator, I want to create user accounts for doctors, assistants, receptionists, and accountants and assign appropriate system roles and branches.*
-- **Permissions Required:** `users:create`, `users:update`, `roles:read`
+- **Permissions Required:** `users:read`, `users:write`, `roles:read`
 - **UI Route:** `/admin/users`
 - **How to Do the Job (Step-by-Step):**
   1. Navigate to **Administration -> Users** (`/admin/users`).
-  2. Click **+ Add User**.
+  2. Click **+ Add User** (or **Invite by e-mail** to let the person choose their own password — see US-ADM-10).
   3. Enter staff details: First Name, Last Name, Email, Phone, Employee Number.
   4. Assign **Role** (`Doctor`, `Assistant`, `Receptionist`, `Accountant`, or custom role).
   5. If user is a Doctor:
-     - Toggle `is_provider: true`.
+     - Switch on **Is Provider (Doctor/Nurse)** — without it the doctor never appears in the doctor lists of booking and walk-in check-in.
      - Enter Medical Specialty (e.g., *Orthodontics*, *Periodontics*, *Prosthodontics*).
      - Enter Professional License Number.
      - Select **Default Operatory Room**.
   6. Set temporary password (must meet complexity requirements: min 8 characters, mixed case, numbers).
   7. Click **Create User**.
+  8. To change roles or the provider switch later: click **Edit roles** on the user's row (dialog *Roles and booking*). The *Is Provider* switch turns on by itself when the Doctor role is given (2026-10-19).
 - **Expected Outcome & System Side Effects:**
   - User record created; activation email or credentials dispatched.
   - User appears in branch assignment rosters.
+  - The user counts toward the plan's user limit, and a provider toward the provider limit; going over a limit is refused with the plan message (US-OWN-08).
+  - From the same list an Owner or Admin can **Reset second factor** for a person who lost their authenticator (US-OWN-06).
 
 ---
 
@@ -1001,6 +1126,42 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ---
 
+### US-ADM-10: Inviting Staff by E-mail
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to invite a team member by e-mail so that they set their own password and I never have to choose or share one.*
+- **Permissions Required:** `users:write` (Owner, Admin)
+- **UI Route:** `/admin/users` → **Invite by e-mail**; the invited person opens `/invite`
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Users** and click **Invite by e-mail**.
+  2. In *Invite a team member*, enter first name, last name and e-mail, choose the roles, and switch on **Is Provider (Doctor/Nurse)** for a doctor.
+  3. Click **Send invitation**. The person appears in the list with the **Invited** badge.
+  4. If the e-mail was lost or the link expired, click **Send again** on their row — the new link replaces the old one.
+  5. The invited person opens the e-mailed link (`/invite`, *Join your clinic*), chooses a password and clicks **Set password and sign in**.
+- **Expected Outcome & System Side Effects:**
+  - The link is single use, valid 72 hours, in the clinic's language; a used, replaced or expired link says so and asks the clinic for a new invitation.
+  - An invited person cannot sign in until they accept; accepting makes them *Active* and signs them in.
+  - An invitation holds a plan seat (user limit, and provider limit for a provider); an invitation over the limit is refused with the plan message.
+  - Deactivating the invited user cancels the link. An e-mail that already belongs to a user cannot be invited. Invitations, re-sends and acceptances are audited.
+
+---
+
+### US-ADM-11: Connecting the Clinic's WhatsApp Sender
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want patient messages to leave from our own WhatsApp number so that patients recognise the clinic and no other clinic's identity is ever used.*
+- **Permissions Required:** `message_templates:write` (Owner, Admin)
+- **UI Route:** `/admin/communication` → **Sending channels** card
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Communication** (`/admin/communication`).
+  2. In **Sending channels**, read each channel's status — *Connected*, *Not connected*, *Needs attention*, *Disabled* or *Shared sender* — and its sender number or address. Credentials are never shown.
+  3. If WhatsApp is not connected, click **Connect WhatsApp** and finish Meta's window (business account and number).
+  4. If the button is not offered, the card says *To connect your own WhatsApp number, contact support*: the operator then enters it from the console (US-OPS-06). SMS and e-mail senders are always set up by the operator.
+- **Expected Outcome & System Side Effects:**
+  - WhatsApp shows *Connected* with the clinic's number; reminders and messages leave from it.
+  - A channel that stops working shows *Needs attention* and messages are recorded as not sent — nothing ever falls back to another clinic's sender.
+  - The onboarding checklist item *Connect WhatsApp or SMS* ticks itself (US-OWN-07).
+
+---
+
 ## 8. Persona 6: Clinic Owner / Medical Director
 
 **Role Slug:** `owner`  
@@ -1010,18 +1171,22 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ### US-OWN-01: Organization Identity & Legal Setup
 - **User Story:**
-  > *As a Clinic Owner, I want to configure the organization's legal name, commercial tax registration, currency, official logo, and branch portfolio.*
-- **Permissions Required:** `organization:write`
+  > *As a Clinic Owner, I want to set the organization's name, contact details, logo, patient numbering and clinic-wide options so that every screen and billing document shows the clinic correctly.*
+- **Permissions Required:** `organization:read` to open the page (Owner, Admin); `organization:write` to save (Owner)
 - **UI Route:** `/admin/org`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Administration -> Organization Settings** (`/admin/org`).
-  2. Update legal profile:
-     - Organization Legal Name (English & Arabic).
-     - Tax ID / VAT Number.
-     - Default Base Currency (e.g., `EGP`, `SAR`, `AED`, `USD`).
-     - Upload official clinic logo (JPEG/PNG ≤ 2 MB; automatically rendered on invoice PDFs and reports).
-  3. Configure clinic specialties and voice dictation settings.
-  4. Click **Save Organization Profile**.
+  1. Open **Administration -> Settings** (`/admin/org`, page *Organization Settings*).
+  2. In the **Logo** card, click **Upload logo** (or **Replace logo**) — JPEG or PNG, at most 2 MB. It shows in the top bar for everyone and on the letterhead of billing documents.
+  3. In the form, update:
+     - **Organization Name**, **Email Address** and **Phone**.
+     - **Patient number prefix** (1–5 uppercase letters or digits, e.g., `P-`).
+     - **Follow-up window (days)** (1–365): a visit counts as a follow-up when the patient saw the same doctor for a new consultation within this many days.
+     - The **Allow voice dictation** switch.
+     - The **Require two-step sign-in for everyone** switch: every staff member must set up an authenticator before their next sign-in (Owners and Admins always need one — US-OWN-06).
+  4. Click **Save Changes**.
+- **Expected Outcome & System Side Effects:**
+  - The tax number and the currency are not on this page: **Billing settings** (`/admin/billing`) shows them (read-only), and billing documents print the tax number in their letterhead.
+  - *(v1.23)* The clinic's specialties, plan and status are set by the platform (operator console) and cannot be changed here.
 
 ---
 
@@ -1039,6 +1204,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
   5. Click **Save Permission Matrix**.
 - **Expected Outcome & System Side Effects:**
   - Changes synchronised to database; active user sessions immediately enforce updated authorization rules on their next API request.
+  - *(v1.23)* A grant works only when the clinic's plan includes the module of that resource: a module that is off hides its menus, tabs and buttons, while records of a record module stay readable (US-OWN-08).
 
 ---
 
@@ -1087,6 +1253,152 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ---
 
+### US-OWN-06: Two-Step Sign-In (Second Factor)
+- **User Story:**
+  > *As a Clinic Owner, I want every Owner and Admin — and, if I choose, every staff member — to confirm sign-in with an authenticator code, so that a stolen password alone never opens patient records.*
+- **Permissions Required:** one's own factor is self-service (any signed-in user); `organization:write` (Owner) for *Require two-step sign-in for everyone*; `users:write` (Owner, Admin) for *Reset second factor*
+- **UI Route:** `/login` (code step), `/factor-setup`, user menu → **Two-step sign-in**, `/admin/org`, `/admin/users`
+- **How to Do the Job (Step-by-Step):**
+  1. First sign-in as an Owner or Admin without a factor: after the password the app opens **Set up your authenticator** (`/factor-setup`). Scan the QR code with an authenticator app (or type the key), enter the 6-digit code and click **Confirm and continue**.
+  2. Save the ten **Recovery codes**, shown only once (**Copy** or **Download**), then click **I saved these codes**.
+  3. Every later sign-in: after the password, **Enter your code** and click **Verify and sign in** — or **Use a recovery code** if the phone is lost (each code works once).
+  4. Any other staff member can turn it on from the user menu → **Two-step sign-in** → **Turn on**. The same dialog gives **New recovery codes**, and **Turn off** when it is not required.
+  5. Owner only: **Settings** (`/admin/org`) → **Require two-step sign-in for everyone**.
+  6. When someone loses their authenticator, an Owner or Admin opens **Users** and clicks **Reset second factor** on that row (the *Two-step* column shows who has one). An Owner with no other Owner asks platform support, who resets it from the console after checking who is asking (US-OPS-07).
+- **Expected Outcome & System Side Effects:**
+  - Required for Owners and Admins on every plan, trials included; a required factor cannot be turned off. There is no "remember this device".
+  - Wrong codes count toward the normal sign-in lockout. A failed code, using a recovery code, new codes, turning it off and a reset each e-mail the user.
+  - A password reset does not open a session for a user with a factor until a code is given.
+
+---
+
+### US-OWN-07: Onboarding Checklist on the Dashboard
+- **User Story:**
+  > *As the Owner of a new clinic, I want a short checklist on my dashboard that takes me to each setup screen so that I reach my first appointment fast.*
+- **Permissions Required:** `organization:read` (Owner, Admin)
+- **UI Route:** `/dashboard` → **Get your clinic ready** card
+- **How to Do the Job (Step-by-Step):**
+  1. Open the **Dashboard**. The **Get your clinic ready** card shows how many steps are done (e.g. *3 of 9 done*).
+  2. Steps: *Clinic profile — logo or VAT number · Working hours · Rooms or chairs · Services and prices · Invite your staff · Billing settings · Connect WhatsApp or SMS (optional) · Register your first patient · Book your first appointment*.
+  3. Click a step to open the screen where it is done; when you come back, it is ticked by itself.
+  4. Once every required step is done, click **Hide**.
+- **Expected Outcome & System Side Effects:**
+  - Steps are computed from the clinic's own data (services: one added, renamed or priced differently from the starting list; staff: another member, active or invited).
+  - The first appointment booked in the clinic records the minutes since sign-up, shown in the platform funnel (US-OPS-12).
+  - A hidden checklist stays hidden.
+
+---
+
+### US-OWN-08: Plan and Usage Page
+- **User Story:**
+  > *As a Clinic Owner or Admin, I want to see what our plan includes and how much of each limit we use, so that we are never surprised by a refusal.*
+- **Permissions Required:** `plan:read` (Owner, Admin)
+- **UI Route:** `/admin/plan` (Administration → **Plan and usage**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Plan and usage**.
+  2. **Plan** card: the plan's name and, during a trial, the days left.
+  3. **Limits** card: active users, providers, active branches, messages this month, stored files and images — each as "used of allowed" with a bar, marked *Near the limit* at 80 % and *Limit reached* at 100 %. **Raised limits** granted by the operator show their end date.
+  4. **Modules** card: *Included*, *Read only* (existing records stay visible, changes are off) and *Not included*.
+  5. **Change your plan** card: the support contact. (An Owner on a card subscription changes plan on the Subscription page — US-OWN-13.)
+- **Expected Outcome & System Side Effects:**
+  - Creating beyond a limit (user, provider, branch, message, storage) is refused with *Your plan allows X for Y and you have Z* and the way to upgrade; nothing that exists is removed after a downgrade.
+  - Owners are notified once a month when a limit reaches 80 % and 100 %.
+  - Appointment reminders through the clinic's own WhatsApp are counted at the message limit but never blocked.
+
+---
+
+### US-OWN-09: Support Access & Support Session Approval
+- **User Story:**
+  > *As a Clinic Owner, I want to decide when the platform's support team may look inside my clinic, approve any session that can change data, and see every session afterwards.*
+- **Permissions Required:** `support_access:read`, `support_access:manage` (Owner only)
+- **UI Route:** `/admin/support-access` (Administration → **Support access**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Support access**.
+  2. Choose the **Support access** setting:
+     - **Allowed, with notice** (default) — read-only sessions start at once and the Owners are told; sessions that can change data always wait for approval.
+     - **Ask me first** — every session waits until an Owner approves it.
+     - **Off** — no session can start, and any session in progress ends now.
+  3. When support asks (a bell notification and an e-mail arrive), find the row marked *Waiting for approval* under **Support sessions** and click **Approve** or **Decline**. An unanswered request expires after 30 minutes.
+  4. Click **End session** at any time to stop an active session; **View activity** opens its audit entries.
+- **Expected Outcome & System Side Effects:**
+  - Each row shows the support person, the staff member they act as, the mode (read-only / full access), ticket and reason, status and times.
+  - Even a full session can never change passwords, users, roles, second factors or channels, export data or run campaigns, and it never acts as an Owner.
+  - Every request of a session is written to the clinic audit log with the operator's name, and to the platform audit log.
+
+---
+
+### US-OWN-10: Subscribing to a Plan (Trial Conversion)
+- **User Story:**
+  > *As the Owner of a trial clinic, I want to choose a plan and pay by card on a secure payment page, so that the clinic keeps working after the trial.*
+- **Permissions Required:** `subscription:read`, `subscription:manage` (Owner only)
+- **UI Route:** `/admin/subscription` (Administration → **Subscription**, the user menu → **Subscription**, or **Choose a plan** on the trial banner)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Subscription**. *Your subscription* says *You are on a free trial — n days left*.
+  2. Under **Choose a plan**, pick the **Billing cycle** (*Monthly* / *Yearly*) and a plan; each price shows its VAT (15 %).
+  3. Click **Subscribe**. You leave the app for the payment provider's own page — card details are never typed into the clinic app.
+  4. Pay. *Sandbox phase* (until the real gateway is chosen — decision D7): the test page has one button per test card, e.g. Visa •••• 4242 or mada •••• 5000 succeed, Mastercard •••• 0002 is declined.
+  5. Back in the app the page shows *Confirming your payment with the payment provider…*, then *Payment received — thank you. Your subscription is active.*
+- **Expected Outcome & System Side Effects:**
+  - The clinic becomes **Active** on that plan only after the gateway confirms the payment server-to-server (returning to the app is never proof); the period starts on the payment date.
+  - A paid tax invoice is listed (US-OWN-12); the saved card shows only brand, last four digits and expiry.
+  - A declined payment changes nothing and says *The payment was declined. Please try again or use another card.*
+  - The same flow re-activates a past-due clinic or one suspended after its trial ended. If online payment is off, the page says *Online payment is not available right now* (bank transfer is arranged by the operator — US-OPS-19).
+  - Admins and other roles do not see the Subscription page.
+
+---
+
+### US-OWN-11: Paying a Failed Payment & Replacing the Card
+- **User Story:**
+  > *As a Clinic Owner, I want to pay at once when a renewal fails, and to replace an expiring or declined card, so that the clinic never becomes read-only.*
+- **Permissions Required:** `subscription:manage` (Owner only)
+- **UI Route:** `/admin/subscription` (also **Pay now** on the past-due banner, and the link in the bell / e-mail)
+- **How to Do the Job (Step-by-Step):**
+  1. When a renewal fails you get a bell notification and an e-mail with **Pay now**; the past-due banner also links here.
+  2. On **Subscription**, *Your subscription* shows *Payment overdue* with the next retry date and the date the clinic becomes read-only (14 days after the first failure).
+  3. Click **Pay now — amount** and pay on the payment page.
+  4. To change the card: in **Payment method**, click **Replace card** (or **Add a card**) and save the new card on the payment page — *Your new card was saved.* appears.
+- **Expected Outcome & System Side Effects:**
+  - Paying the open invoice makes the subscription and the clinic **Active** at once; the period dates do not move.
+  - A new card on a past-due subscription is charged at once.
+  - A hard decline (expired, lost or stolen card, closed account) stops the automatic retries; the page asks for a new card or **Pay now**.
+  - If 14 days pass unpaid, the clinic becomes read-only (suspended) — everything stays readable and exportable, nothing is deleted — and paying restores full access at once.
+  - Owners are reminded 30 and 7 days before the saved card expires.
+
+---
+
+### US-OWN-12: Subscription Invoices (PDF with QR Code)
+- **User Story:**
+  > *As a Clinic Owner, I want every invoice the platform issues to my clinic as a bilingual tax invoice with its QR code, so that my accountant can file it.*
+- **Permissions Required:** `subscription:read` (Owner only)
+- **UI Route:** `/admin/subscription` → **Invoices**
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Subscription** and scroll to **Invoices** (newest first): number, date, total and status (*Unpaid*, *Paid*, *Void*).
+  2. Click **PDF** on a row to download it.
+- **Expected Outcome & System Side Effects:**
+  - The PDF shows the seller and the buyer (the clinic's legal name, VAT number and address), the lines, subtotal, VAT 15 %, the total in SAR and the ZATCA QR code; numbers look like `PINV-YYYY-NNNNN`.
+  - A clinic with a VAT number gets a *standard* tax invoice, downloadable only once it is cleared (*Being cleared* until then); without one, a *simplified* invoice, available at once.
+  - Until the platform's ZATCA onboarding is done, clearance and reporting go through a sandbox provider.
+
+---
+
+### US-OWN-13: Changing Plan, Cancelling or Resuming the Subscription
+- **User Story:**
+  > *As a Clinic Owner, I want to upgrade, downgrade or switch the billing cycle myself, and to cancel or undo a cancellation, without calling the platform.*
+- **Permissions Required:** `subscription:manage` (Owner only)
+- **UI Route:** `/admin/subscription`
+- **How to Do the Job (Step-by-Step):**
+  1. On an active card subscription, click **Change plan** and pick the plan and **Billing cycle**.
+  2. A higher plan: the dialog says *Applies now. Your saved card is charged … for the rest of this period* — click **Upgrade now**.
+  3. A lower plan or a cycle change: *Applies at your next renewal. Nothing is charged now* — click **Change at renewal**. If the clinic already uses more than the new plan allows, the dialog lists each limit that is over (nothing is removed; new records beyond the limit are refused after the change).
+  4. A scheduled change shows as *Changes to … on …*; click **Keep my current plan** to withdraw it.
+  5. To cancel: click **Cancel subscription**, then **Cancel at period end** (or **Keep subscription**). Until the end date, **Keep my subscription** undoes it.
+- **Expected Outcome & System Side Effects:**
+  - Upgrade: a prorated charge for the days left (VAT included); if the card is declined, nothing changes.
+  - At the period end a cancelled subscription is not charged and the clinic becomes **cancelled**: Owners keep read-only access and export, nothing is deleted. Choosing a plan and paying again re-activates it.
+  - Bank-transfer subscriptions are changed by the operator (US-OPS-17).
+
+---
+
 ## 9. Persona 7: Patient (Patient Journey & Experience)
 
 **Persona:** The Patient / Client  
@@ -1113,18 +1425,19 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **Patient Experience Flow:**
   1. At 24 hours prior: Patient receives reminder with preparation instructions (e.g., *Please arrive 10 minutes early; bring your ID and list of medications*).
   2. At 2 hours prior: Final alert with live GPS clinic navigation pin.
+  3. *(v1.22)* The reminder comes from the clinic's own connected sender (or the platform's shared sender when the operator sets it), never from another clinic's; while the clinic is suspended, reminders are paused.
 
 ---
 
 ### US-PAT-03: Digital Treatment Plan Proposal Review
 - **User Story:**
-  > *As a Patient, I want to review my dental treatment plan, tooth diagram, and estimated costs on a tablet so that I can make an informed decision before signing consent.*
-- **Channel:** Chairside tablet / patient presentation view
+  > *As a Patient, I want to review my dental treatment plan, tooth diagram, and estimated costs with my doctor so that I can make an informed decision before giving my consent.*
+- **Channel:** Chairside screen — the treatment plan presented by the doctor
 - **Patient Experience Flow:**
   1. The doctor presents the proposed treatment on the chairside screen.
   2. The patient sees the visual odontogram highlighting teeth that require treatment.
   3. Patient reviews phase-by-phase costs and available payment options.
-  4. Patient signs the informed consent using digital signature on the tablet.
+  4. The patient agrees verbally, or signs a paper acceptance form; staff record this in the *Accept plan* dialog (*Verbal* / *Signed*) and, for a signed form, upload its scan as the **Signed form file**, which is filed in the patient's documents as *Signed acceptance form {plan number}* (US-DOC-09). There is no tablet or on-screen signature.
 
 ---
 
@@ -1150,10 +1463,522 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 
 ---
 
-## 10. Persona 8: System Automated Background Services
+## 10. Persona 8: Every Signed-In Staff Member
+
+**Persona:** Any user of the clinic app, whatever their role  
+**Primary Mission:** Work comfortably on a light or dark screen, stay informed about the platform, and understand at once when the clinic's account limits what can be done.
+
+---
+
+### US-ALL-01: Choosing Light, Dark or System Theme
+- **User Story:**
+  > *As any staff member, I want to choose a light or a dark screen, or follow my device, so that I can work comfortably in a bright clinic or late in the evening.*
+- **Permissions Required:** none (a personal preference)
+- **UI Route:** user menu (your name in the top bar) → **Theme**
+- **How to Do the Job (Step-by-Step):**
+  1. Click your name in the top bar to open the user menu.
+  2. Under **Theme**, choose **Light**, **Dark** or **System** (follows the device's setting — the default).
+- **Expected Outcome & System Side Effects:**
+  - The whole app switches at once. The choice is saved to your account, so each person keeps their own, also on another computer after signing in there.
+  - The first screen paints in your remembered theme, with no white flash.
+  - Clinical drawings keep their light colours (tooth chart, periodontal graph, heat map and 3-D view, research plots, report charts, QR codes); printouts and PDFs are always light.
+  - During a support session the choice is not saved to the account. Operators have the same choice in the console header and on *My account*.
+
+---
+
+### US-ALL-02: Reading Platform Announcements
+- **User Story:**
+  > *As any staff member, I want notices from the platform (for example a maintenance window or a new feature) to reach me in my own language, so that nothing takes me by surprise.*
+- **Permissions Required:** none (any signed-in user)
+- **UI Route:** the bell (Alerts) in the top bar; the red bar above the page for critical notices
+- **How to Do the Job (Step-by-Step):**
+  1. Open the **bell**. Announcements appear with the other alerts, in your interface language.
+  2. If an announcement can be dismissed, dismiss it — it no longer shows for you.
+  3. A **critical** announcement also shows as a red bar at the top of every page until its time window ends.
+- **Expected Outcome & System Side Effects:**
+  - You see only announcements whose audience matches your clinic (all clinics, its plan, one of its specialties, or the clinic itself) and your role (some are for Owners and Admins only), and only during their window.
+  - Switching the interface language shows the same notices in the new language.
+
+---
+
+### US-ALL-03: Understanding the Clinic Status Banner
+- **User Story:**
+  > *As any staff member, I want a clear bar at the top when the clinic's account is on trial, overdue, read-only or cancelled, so that I know why something cannot be saved and who must act.*
+- **Permissions Required:** none
+- **UI Route:** the bar above every page of the clinic app
+- **How to Do the Job (Step-by-Step):**
+  1. Read the bar:
+     - *Trial — n days left* (Owners only; *Trial — last day…* on the last day, *Trial ended — contact us…* during the grace) — with **Choose a plan**.
+     - *This account is past due. Please settle it to avoid interruption.* (Owners only) — with **Pay now**.
+     - *This clinic is read-only for now: changes and patient reminders are paused. You can still view and export your data.* (everyone) — Owners also see **Pay now**.
+     - *This clinic account has been cancelled. You can still view and export your data.* (Owners — the only ones who can still sign in) — with **Choose a plan**.
+  2. If you try to save while the clinic is read-only, a message says *This clinic is read-only right now — the change was not saved.* and the form keeps what you typed.
+- **Expected Outcome & System Side Effects:**
+  - The bar re-reads the clinic's status every minute; a change made by the platform reaches every open session within 60 seconds.
+  - *Choose a plan* and *Pay now* show only to the Owner and open the Subscription page (US-OWN-10, US-OWN-11).
+
+---
+
+## 11. Persona 9: Prospective Clinic / Website Visitor
+
+**Persona:** A doctor, clinic owner or manager visiting the public site, without an account  
+**Primary Mission:** Find out honestly how the system fits their specialty, ask for what is missing, book a demo, or open a trial clinic on their own.
+
+The public site is static and bilingual: Arabic at `/`, English at `/en/` (every path below also exists under `/en/`). Its forms post to the platform's public API, which needs no sign-in, checks a short in-browser security puzzle on every form, limits submissions per address and per contact, and never echoes back what was typed.
+
+---
+
+### US-VIS-01: Exploring My Specialty on the Public Site
+- **User Story:**
+  > *As a visiting doctor, I want to be guided to my specialty and told honestly what is ready today, so that I know whether the system fits my clinic.*
+- **Access:** public, no account
+- **UI Route:** `/` (journey and home page), `/specialties/`, one page per specialty (e.g. `/dentistry/`)
+- **How to Do the Job (Step-by-Step):**
+  1. Open the site. The intro greets you — *Hi, Doc. Let's dive into your practice.* — with **Explore my specialty** and **Skip intro**.
+  2. Answer *What do you practise?*: **Explore the body** (choose a part of the body, e.g. *Teeth* under *Mouth*) or **Browse all specialties**. Every specialty carries a status chip: *Available*, *Partly covered*, *Early access*, *Coming* or *Not yet*.
+  3. Pick a specialty to see its screen:
+     - *Available* — *Built for {specialty}. This is your clinic.*
+     - *Partly covered* — *Covered by our dental module.* with **Included today** and **Not yet** lists.
+     - Not ready — *We're not there yet. But we want to be.* (with the number of doctors who asked, once there are at least ten).
+  4. On an available or partly covered specialty, click **Take the 2-minute tour** (illustrative screens, step by step).
+  5. Go on with **Start free trial** (US-VIS-05) or **Book a demo** (US-VIS-03); for a specialty that is not ready, **Request my specialty**, **Join as a design partner** or **Apply for early access** (US-VIS-02). **Choose another specialty** goes back.
+- **Expected Outcome & System Side Effects:**
+  - The chosen specialty is kept in the address, so a shared link opens the same screen; the greeting and the full specialty list also work without JavaScript.
+  - Statuses come from the platform's specialty registry (US-OPS-11); a build check stops the site from claiming anything the product cannot do.
+  - Anonymous, cookie-free visit statistics (no address or personal data) feed the visitor steps of the platform funnel (US-OPS-12).
+
+---
+
+### US-VIS-02: Requesting a Specialty That Is Not Ready
+- **User Story:**
+  > *As a doctor whose specialty is not ready, I want to say I need it in a short form, so that the platform builds it next and tells me when it moves forward.*
+- **Access:** public, no account
+- **UI Route:** `/specialties/request/` (from **Request my specialty**, **Tell us what's missing**, **Join as a design partner**, **Apply for early access** or **My specialty isn't listed**)
+- **How to Do the Job (Step-by-Step):**
+  1. The form opens with the specialty already chosen (or type *Your specialty*).
+  2. Fill in your full name, your role, clinic name, country, city, a mobile (WhatsApp) **or** an e-mail — one is enough — and what you would need most; optionally tick *I'd like to be a design partner*.
+  3. Tick *You may contact me about this request* (required); optionally news and offers, and progress notices.
+  4. Click **Send my request**. A short security check (*Checking that you are human…*) runs in the browser.
+- **Expected Outcome & System Side Effects:**
+  - *Thanks — you're on the list.* — nothing you typed is shown back.
+  - The same contact and specialty within 30 days answers *You are already on the list for this specialty.*
+  - The request becomes a lead in the operator console with its source, specialty, consents (with the wording version) and where you came from (US-OPS-12).
+  - Too many submissions from one address (20 an hour) or one contact (5 a day) are refused politely: *Too many attempts — please try again in a few minutes.*
+
+---
+
+### US-VIS-03: Booking a Demo
+- **User Story:**
+  > *As a clinic owner, I want to book a short demo in the way that suits me, so that I can see the system with my own workflow before deciding.*
+- **Access:** public, no account
+- **UI Route:** `/demo/` (from **Book a demo** in the header and on every specialty screen)
+- **How to Do the Job (Step-by-Step):**
+  1. Click **Book a demo**.
+  2. Fill in your name, role, clinic, specialty, country, city, mobile or e-mail, **Preferred time** (morning, afternoon, evening, any time) and *How should we meet?* (phone call, WhatsApp, video call); tick the contact consent.
+  3. Click **Request a demo**.
+- **Expected Outcome & System Side Effects:**
+  - *Thanks — we will contact you to arrange the demo.*
+  - A demo request (status *Requested*) is attached to a lead in the console, where support schedules it; the same security check and limits as US-VIS-02 apply.
+
+---
+
+### US-VIS-04: Reading Pricing, Security & Legal Pages
+- **User Story:**
+  > *As a clinic manager, I want to read what the product does, what it costs and how data is protected, on my phone and in my language, before I contact anyone.*
+- **Access:** public, no account
+- **UI Route:** `/` (sections under the journey), `/pricing/`, `/security/`, `/legal/privacy/`, `/legal/terms/`, `/legal/dpa/`, `/legal/cookies/`, `/legal/subprocessors/`
+- **How to Do the Job (Step-by-Step):**
+  1. Scroll past the journey: *Why clinics choose us*, *What you get*, *Specialties*, *Security*, *Pricing*, *Frequently asked questions*.
+  2. **Pricing**: monthly / yearly plans with their users, doctors, branches, messages and storage; *Prices are indicative and may change before launch.*
+  3. **Security** (*How we protect your data*): every clinic kept apart, protected sign-in with a second factor, encrypted backups, a full audit trail, privacy by design.
+  4. Footer **Legal**: privacy policy, terms of service, data processing agreement, cookie notice, sub-processors.
+  5. Switch language with **العربية** / English in the header.
+- **Expected Outcome & System Side Effects:**
+  - Prices are the public plans the operator maintains (US-OPS-09) — placeholders until real prices are set (decision D4).
+  - Legal pages show *This page is a draft pending legal review* until reviewed texts replace them.
+  - Every page carries a title, description and Arabic/English alternates for search engines.
+
+---
+
+### US-VIS-05: Starting a Free Trial (Self-Service Sign-Up)
+- **User Story:**
+  > *As a clinic owner, I want to open a trial clinic myself in a few minutes, without a card, so that I can try the system with my team.*
+- **Access:** public, no account
+- **UI Route:** `/signup` in the clinic app (opened by **Start free trial**, pre-filled from the site with the specialty `?s=` and the language `?lang=`), then `/signup/verify`
+- **How to Do the Job (Step-by-Step):**
+  1. Click **Start free trial**. On *Start your free trial*, fill in clinic name, first and last name, work e-mail, mobile number, password, country, city and specialty (pre-filled from the journey).
+  2. Accept the terms of service and the privacy policy, then click **Create my clinic**.
+  3. *Check your e-mail*: open the link within 24 hours (**Send a new link** if it does not arrive).
+  4. The link opens `/signup/verify` (*Creating your clinic…*) and you land signed in as the clinic's Owner — *Welcome! Your clinic is ready.* When two-step sign-in is enforced for Owners, you set up your authenticator first (US-OWN-06).
+  5. Follow the onboarding checklist on the dashboard (US-OWN-07).
+- **Expected Outcome & System Side Effects:**
+  - A **trial** clinic (14 days) is created with the chosen specialty as primary, a main branch, the system roles, clinical catalogue, message templates, services and billing defaults; the Owner's password is the one typed at sign-up.
+  - Only *available* or *partly covered* specialties can be chosen; any other choice turns the form into **Request my specialty**.
+  - An e-mail that already has an account answers *This e-mail already has an account. Sign in instead.*; a used or expired link explains and offers a new one.
+  - A lead with source *trial* is linked to the new clinic in the console; the trial-end rules then apply (US-SYS-07). The platform can switch sign-up off — the site then shows *Book a demo* only.
+
+---
+
+### US-VIS-06: Unsubscribing from Lead E-mails
+- **User Story:**
+  > *As someone who asked about the product, I want to stop the platform's news and progress e-mails with one click.*
+- **Access:** public — the link in every marketing or progress e-mail
+- **UI Route:** `/unsubscribe/`
+- **How to Do the Job (Step-by-Step):**
+  1. Click the unsubscribe link at the bottom of the e-mail.
+  2. On *Stop e-mails from us*, click **Unsubscribe**.
+- **Expected Outcome & System Side Effects:**
+  - *You are unsubscribed.* — the marketing and progress consents are withdrawn (their times are kept) and recorded on the lead.
+  - A damaged link shows *This link is not valid.*
+
+---
+
+## 12. Persona 10: Platform Operator (Operator Console)
+
+**Roles:** `platform_owner`, `platform_support`, `platform_finance`, `platform_viewer` (see section 1)  
+**Primary Mission:** Run the service for every clinic — bring clinics in, keep them healthy and safe, help their staff and bill them — without ever seeing patient data.
+
+The console is a separate app (`admin.<domain>`), reachable only from allowed networks. Its menu is grouped into **Operate** (Overview, Clinics, Staff search, Support sessions, Health), **Commerce** (Plans, Feature switches, Subscriptions, Invoices, Revenue), **Growth** (Leads, Specialties, Demand, Funnel) and **Platform** (Announcements, Audit log, Administrators, Settings, My account); each entry shows only for the roles allowed to use it. Risky actions ask for a fresh authenticator code or a passkey (*Confirm with your code* — the "step-up").
+
+---
+
+### US-OPS-01: Signing In to the Operator Console
+- **User Story:**
+  > *As a platform operator, I want a separate, strongly protected sign-in, so that the power over every clinic stays in trusted hands.*
+- **Permissions Required:** any platform role, from an allowed address (`PLATFORM_ALLOWED_IPS`)
+- **UI Route:** `/sign-in`, `/factor-setup`, `/accept-invite`
+- **How to Do the Job (Step-by-Step):**
+  1. The first platform owner is created on the server with `platform-bootstrap` (it refuses a second run). Other operators get an invitation e-mail from a platform owner: open the link (`/accept-invite`, valid 60 minutes) and choose a password.
+  2. On **Operator sign-in**, enter e-mail and password and click **Continue**.
+  3. First time: **Set up your authenticator** (scan, enter the code, **Confirm and continue**), then save the **Recovery codes** (**I saved these codes**).
+  4. Every sign-in: **Enter your code** and click **Sign in** — or **Use passkey** if you added one, or **Use a recovery code**.
+- **Expected Outcome & System Side Effects:**
+  - A clinic session cannot open the console and a console session cannot open the clinic app; the same e-mail may exist in both.
+  - A session ends after 15 minutes without activity; five failures lock the account for 15 minutes, doubling on each further lock-out.
+  - An address outside the allowed list gets "not found"; every console request — reads included — is written to the platform audit log.
+
+---
+
+### US-OPS-02: Overview & Clinics List
+- **User Story:**
+  > *As a platform operator, I want to see every clinic, its status and its usage at a glance, so that I can spot problems without touching the database.*
+- **Permissions Required:** `overview:read`, `tenants:read` (every role); `tenants:export` (owner, support, finance) for the CSV
+- **UI Route:** `/` (Overview), `/tenants` (Clinics)
+- **How to Do the Job (Step-by-Step):**
+  1. **Overview**: clinics by status, new in 7 / 30 days, messages today, server errors in the last hour, background queues, clinics near / over a limit, overrides ending in 14 days, trials ending this week, new leads this week, leads due for anonymisation. A clinic tile opens the filtered list.
+  2. **Clinics**: search by name, address name or Owner e-mail; filter by status, type and country. Columns: branches, active users, patients, messages this month, storage, created, last activity.
+  3. Click **Export CSV** to download the list.
+- **Expected Outcome & System Side Effects:**
+  - No patient or clinical data appears anywhere; staff appear only as names, e-mails, roles and status.
+  - The export is itself recorded in the platform audit log.
+
+---
+
+### US-OPS-03: Reading a Clinic Page
+- **User Story:**
+  > *As a platform operator, I want one page per clinic with everything about its account, so that I can answer any question about it.*
+- **Permissions Required:** `tenants:read`; the *Subscription* tab needs `billing:read`, *Support access* `support:read_only`, *Audit* `audit:read`
+- **UI Route:** `/tenants/:id` (`?tab=` keeps the open tab)
+- **How to Do the Job (Step-by-Step):**
+  1. Open a clinic from the list. The header shows its name, address name, plan, trial end date and status badge, with the actions your role allows.
+  2. Use the tabs: **Profile** (details, Owners, specialties, status history with who and why), **Staff** (names, roles, status, locked, two-step state), **Branches**, **Plan & limits**, **Subscription**, **Features**, **Support access**, **Usage** (daily figures), **Channels**, **Audit**.
+- **Expected Outcome & System Side Effects:**
+  - Browsing is safe for every role and is recorded; nothing clinical is ever shown.
+
+---
+
+### US-OPS-04: Suspending, Reactivating or Cancelling a Clinic
+- **User Story:**
+  > *As a platform operator, I want to control whether a clinic can work, with a recorded reason, so that an unpaid, abusive or closing account is handled safely and nothing is lost.*
+- **Permissions Required:** `tenants:suspend` (owner, support, finance) for **Suspend** and **Reactivate** from suspended; `tenants:cancel` (owner) for **Cancel clinic** and reactivating a cancelled clinic; step-up
+- **UI Route:** `/tenants/:id` (header actions)
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic and click **Suspend**, **Reactivate** or **Cancel clinic**.
+  2. Read the explanation, type the **Reason** (required; kept in the history and the audit log) and confirm.
+  3. Enter a fresh authenticator code (or confirm with a passkey) when asked.
+- **Expected Outcome & System Side Effects:**
+  - **Suspend**: within a minute the clinic becomes read-only — staff can view and export but not change anything; no patient messages are sent (queued ones are skipped, running campaigns pause).
+  - **Cancel**: only Owners can sign in, read-only; other staff are signed out at once; running campaigns end and queued messages are skipped.
+  - **Reactivate**: everything works again. An operator suspension is never lifted by a clinic's payment.
+  - Each change writes the clinic's status history and a platform audit entry; the clinic sees the status bar (US-ALL-03).
+
+---
+
+### US-OPS-05: Creating a New Clinic
+- **User Story:**
+  > *As a platform operator, I want to create a ready-to-use clinic with one form, so that a new customer can start the same day.*
+- **Permissions Required:** `tenants:create` (owner, support); step-up
+- **UI Route:** `/tenants/new` (**New clinic** on Clinics, or **Create clinic** on a lead)
+- **How to Do the Job (Step-by-Step):**
+  1. Click **New clinic**.
+  2. Fill in **Clinic** (names in English and Arabic, address name — lowercase, never reused —, type, country, currency, time zone, language), **First branch** (name and code) and **Owner** (first name, last name, e-mail — no password is chosen here).
+  3. In **Plan and trial**, tick **Start as a trial** if wanted and pick a plan.
+  4. Click **Create clinic** and confirm with your code.
+- **Expected Outcome & System Side Effects:**
+  - One step creates the clinic, its main branch, system roles, clinical catalogue, message templates, services and billing defaults, and the Owner — or nothing at all if any part fails.
+  - The Owner receives an e-mail link to set their own password.
+  - An address name or Owner e-mail already in use is refused before anything is created; a clinic created from a lead is linked to it.
+
+---
+
+### US-OPS-06: Clinic Sending Channels
+- **User Story:**
+  > *As a platform operator, I want to set up and check each clinic's SMS, e-mail and (when needed) WhatsApp sender, so that every clinic messages patients from its own identity.*
+- **Permissions Required:** `tenants:read` to view; `channels:verify` (owner, support) to verify; `channels:write` (owner) to set credentials, disable or use the platform sender; step-up for credential changes
+- **UI Route:** `/tenants/:id?tab=channels`
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic's **Channels** tab: WhatsApp, SMS and e-mail with status, sender, a hint of the stored secret, last error, and whether it was connected *by the clinic* or *by support*.
+  2. Platform owner: **Set credentials** (WhatsApp phone number ID, business account ID, access token, app secret; SMS gateway address and API key; SMTP host, port, user, password, reply-to) and save. Credentials are write-only and stored encrypted.
+  3. Click **Verify** to test the channel; it becomes *Connected*.
+  4. If needed: **Use platform sender** (the platform's shared sender), **Stop using platform sender**, or **Disable**.
+- **Expected Outcome & System Side Effects:**
+  - Messages leave only from the clinic's own channel, or from the platform sender when it is switched on; a disabled or failing channel sends nothing and never borrows another sender.
+  - A gateway address must be a public `https` address. Secrets never appear on a screen, in a file or in a log.
+  - WhatsApp is normally connected by the clinic itself (US-ADM-11).
+
+---
+
+### US-OPS-07: Staff Search & Sign-In Support Tools
+- **User Story:**
+  > *As a support operator, I want to find a clinic staff member and help them sign in, without ever knowing their password.*
+- **Permissions Required:** `support:act` (owner, support); `staff:factor_reset` (owner, support) for second-factor resets; step-up for a reset
+- **UI Route:** `/staff` (Staff search); `/tenants/:id?tab=staff`
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Staff search**, type an e-mail or name (at least 3 characters) and click **Search**. Results show clinic, name, e-mail, status, last sign-in and lock state.
+  2. Choose an action and give the reason: **Unlock** (clears the sign-in lock), **Send reset link** (a single-use link to their own e-mail), **End sessions** (signs them out on every device).
+  3. Lost authenticator: open the clinic's **Staff** tab and click **Reset second factor** on the person's row — only after checking who is asking (support runbook) — give the reason and confirm with your code.
+- **Expected Outcome & System Side Effects:**
+  - The platform never sets, shows or receives a clinic password.
+  - Each action is recorded in both the clinic's and the platform's audit logs; a factor reset e-mails the person, who sets a new one at the next sign-in.
+
+---
+
+### US-OPS-08: Support Sessions Inside a Clinic
+- **User Story:**
+  > *As a support operator, I want to see a clinic's screens as one of its staff for a limited time, so that I can understand a problem without asking for anyone's password.*
+- **Permissions Required:** `support:read_only` (owner, support) for read-only sessions and the session list; `support:full` (owner) for full access; step-up
+- **UI Route:** `/tenants/:id?tab=support` (**Support access** tab), `/support-sessions`
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic's **Support access** tab (it shows the clinic's setting) and click **Start session**.
+  2. Choose **Mode** — *Read-only*, or *Full access (needs an Owner's approval)* for a platform owner; **Act as** a staff member (a full session never acts as an Owner); the **Ticket reference**; **Minutes (1–60)**; a **Reason** of at least 10 characters. Confirm with your code.
+  3. A read-only session starts at once when the clinic allows it; otherwise the request waits for an Owner (*Waiting for an Owner*; it expires after 30 minutes if unanswered).
+  4. Click **Open**: the clinic app opens in a new tab with the banner *Support session: … is acting as … (read-only)*, the time left and **End session**.
+  5. When done, click **End** (console) or **End session** (banner). **Support sessions** lists every session and its status.
+- **Expected Outcome & System Side Effects:**
+  - A read-only session refuses every save. No session can change passwords, users, roles, second factors or channels, export data or run campaigns.
+  - The session ends at its end time, when an Owner ends it, when the clinic turns support access off, or when the operator signs out.
+  - Every request is written to both audit logs; the clinic's Owners are notified when a session starts or is requested (US-OWN-09).
+
+---
+
+### US-OPS-09: Plans, Limits & Feature Switches
+- **User Story:**
+  > *As a platform owner or finance operator, I want to define what each plan includes and allows, adjust one clinic when needed, and switch features on or off safely, so that every clinic gets exactly what it pays for.*
+- **Permissions Required:** `plans:read` (every role); `plans:write` and `features:write` (owner); `tenants:plan` and `tenants:limits` (owner, finance); step-up for changes
+- **UI Route:** `/plans`, `/feature-flags`, `/tenants/:id?tab=plan`, `/tenants/:id?tab=features`
+- **How to Do the Job (Step-by-Step):**
+  1. **Plans** → **New plan** or **Edit**: code, names (English/Arabic), monthly and yearly prices (SAR; placeholders until set), limits (users, providers, branches, messages a month, storage — or unlimited), modules, *Show on the public site*. **Retire** a plan in use (clinics on it keep it), **Restore** a retired one, **Delete** only a plan never assigned.
+  2. Clinic → **Plan & limits**: **Change plan** with a reason (modules and limits follow at once); **Override limit** with a value or *Unlimited*, an end date and a reason; **Remove override**. **Plan history** lists every change.
+  3. **Feature switches** → **Change**: on or off for everyone, with an optional start time. Clinic → **Features**: each module's state (*On / Read-only / Off*) and why (*In plan*, *Not in plan*, *Switched on/off until …*, *Specialty missing*, *Off for everyone*); **Override** switches it for this clinic until an end date.
+- **Expected Outcome & System Side Effects:**
+  - Changes reach every open session within a minute; a clinic's own override beats the global switch until it ends.
+  - Essential modules can never be switched off; a record module that is off stays readable; nothing is deleted.
+  - Every change is in the platform audit log with before and after.
+
+---
+
+### US-OPS-10: Trials — Extend or Activate
+- **User Story:**
+  > *As a platform operator, I want to give a prospect more trial time or switch them to a paid plan by hand, so that a good prospect is never cut off.*
+- **Permissions Required:** `tenants:trial` (owner, support, finance) to extend; `tenants:activate` (owner, finance) to activate, with step-up
+- **UI Route:** `/tenants/:id` (header — **Extend trial**, **Activate**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open a clinic in its trial (trialing, past due after its trial, or suspended because its trial ended). The header shows *Trial ends {date}* while it is trialing.
+  2. **Extend trial**: the days to add (1–90) and a reason.
+  3. **Activate**: choose the plan, give a reason and confirm with your code.
+- **Expected Outcome & System Side Effects:**
+  - Extending returns a past-due or trial-ended clinic to trialing, and patient reminders resume.
+  - Activating makes the clinic active on the plan and ends the trial; the Owner's trial bar disappears.
+  - Neither ever lifts an operator suspension. (A clinic can also convert itself by paying — US-OWN-10.)
+
+---
+
+### US-OPS-11: Specialty Registry & Clinic Specialties
+- **User Story:**
+  > *As a platform owner, I want to keep an honest list of body regions and specialties with their status and coverage, so that the public site, sign-up and each clinic's modules all follow it.*
+- **Permissions Required:** `registry:read` (every role); `registry:write` (owner); `tenants:specialties` (owner, support)
+- **UI Route:** `/specialties`; clinic page **Profile** → specialties card
+- **How to Do the Job (Step-by-Step):**
+  1. **Specialties** → **Body regions** → **New body region** (names, parent, body-map anchor).
+  2. **New specialty**: names and summaries (English/Arabic), parent specialty, body regions, the modules it switches on, coverage lines (included / not yet), ratings (fit, market, risk), order, featured, internal notes.
+  3. **Change status** with a note: *Requested, Planned, In development, Beta, Partial, Available, Declined*. *Available* and *Partial* need module keys that exist.
+  4. When a specialty reaches *Beta* or *Available*, **Notify requesters** e-mails the people who asked to hear about it.
+  5. Clinic page → **Edit specialties**: choose among available, partial and beta specialties, exactly one primary.
+- **Expected Outcome & System Side Effects:**
+  - A clinic's modules follow its specialties within a minute; every status change is kept in the history.
+  - The public site shows the registry from its last build — rebuild the site after a registry change (US-VIS-01).
+
+---
+
+### US-OPS-12: Leads, Demand & Funnel
+- **User Story:**
+  > *As a platform operator, I want every prospect in one list with their requests and consents, and to see which specialties are asked for and where prospects drop off, so that sales and the next specialty are decided on evidence.*
+- **Permissions Required:** `leads:read` and `demand:read` (every role); `leads:write` (owner, support); `leads:erase` and `leads:export` (owner, step-up)
+- **UI Route:** `/leads`, `/leads/new`, `/leads/:id`, `/demand`, `/funnel`
+- **How to Do the Job (Step-by-Step):**
+  1. **Leads**: search by name, clinic, e-mail or phone; filter by status, source (*Demo request, Specialty request, Trial, Entered by hand, Referral*), assignee or *Needs review*. Public-site requests and sign-ups arrive here by themselves.
+  2. **New lead**: contact, interest, why the data is held (lawful basis, where the contact came from) and consents with their wording version; a possible duplicate (same e-mail or phone) is shown first.
+  3. On a lead: move its status (*Mark contacted, Mark qualified, Demo scheduled, Mark won, Mark lost, Move to nurture*), **Assign to me**, write notes, **Add request**, **Add demo** (schedule, mark done or no show), **Merge** another lead into it, **Create clinic** (opens the new-clinic form pre-filled and links the clinic), or **Erase** (platform owner — removes personal data, keeps the counts).
+  4. **Demand**: specialties ranked by score — requests in the last 30 days and in total, qualified leads, design partners, countries, trend; free-text requests get **Map to specialty**.
+  5. **Funnel**: lead steps from *New* to *Won* with conversion and the biggest drop; *Public site visitors* steps (visited, started the journey, chose a specialty, … asked for a demo or started a trial); the median minutes from sign-up to the first appointment.
+- **Expected Outcome & System Side Effects:**
+  - Leads with no clinic and no activity for 24 months are anonymised by the daily job (listed 30 days before).
+  - Merging cannot be undone; an erased lead is read-only and never matched again; exports exclude erased leads and are recorded.
+
+---
+
+### US-OPS-13: Announcements to Clinics
+- **User Story:**
+  > *As a platform operator, I want to post a bilingual notice to all or some clinics for a time window, so that maintenance and new features are announced where staff will see them.*
+- **Permissions Required:** `announcements:write` (owner, support)
+- **UI Route:** `/announcements`
+- **How to Do the Job (Step-by-Step):**
+  1. **Announcements** → **New announcement**.
+  2. Title and text in English and Arabic (with a preview), **Severity** (*Information, Warning, Critical*), **Audience** (all clinics, or chosen plans, specialties or clinics), **Who sees it** (*Everyone* or *Owners and Admins only*), **Starts** and **Ends**, and *Users can dismiss it*.
+  3. Save. To stop it early, click **End**.
+- **Expected Outcome & System Side Effects:**
+  - Matching clinics see it in the bell during the window, each user in their own language (US-ALL-02); a critical one also shows the red bar.
+  - The list shows each announcement as *Scheduled*, *Live* or *Ended*.
+
+---
+
+### US-OPS-14: System Health & Logging Drill
+- **User Story:**
+  > *As a platform operator, I want one page that shows whether the system is healthy and lets me retry failed work, so that incidents are handled without server access.*
+- **Permissions Required:** `health:read` (every role); `queues:retry` (owner, support); `health:drill` (owner, step-up)
+- **UI Route:** `/health`
+- **How to Do the Job (Step-by-Step):**
+  1. **Health** shows the readiness of the database, Redis and file storage, server errors in the last hour, each background queue (waiting / active / delayed / failed), failed messages per clinic in the last 24 hours and webhook problems. **Refresh** reloads it.
+  2. Click **Retry failed** on a queue to run its failed jobs again.
+  3. Platform owner: click **Run logging drill** and confirm with your code; a reference appears (**Copy**) to search for in the log screen.
+- **Expected Outcome & System Side Effects:**
+  - Retries and drills are recorded in the platform audit log.
+  - The drill writes one harmless, tagged test error, proving that logs reach the log store (US-SYS-12).
+
+---
+
+### US-OPS-15: Platform Audit Log
+- **User Story:**
+  > *As a platform owner, I want an unchangeable record of everything operators did, so that the power over every clinic stays accountable.*
+- **Permissions Required:** `audit:read` (owner; support sees clinic entries and their own); `audit:export` (owner, step-up)
+- **UI Route:** `/audit`
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Audit log**.
+  2. Filter by action (starts with, e.g. `tenant.`), outcome (*Succeeded, Refused, Failed*) and dates.
+  3. Read time, operator, clinic, action, reason and address.
+  4. Platform owner: **Export CSV** (your code is asked).
+- **Expected Outcome & System Side Effects:**
+  - One entry exists for every console request, refused ones included; the database refuses any change or deletion of an entry.
+  - The export is itself recorded.
+
+---
+
+### US-OPS-16: Administrators, My Account & Passkeys
+- **User Story:**
+  > *As a platform owner, I want to manage who works in the console and how they sign in, and every operator wants to look after their own account.*
+- **Permissions Required:** `admins:manage` and `settings:write` (owner); *My account* — every operator; step-up for security changes
+- **UI Route:** `/admins`, `/account`, `/settings`
+- **How to Do the Job (Step-by-Step):**
+  1. **Administrators** → **Invite administrator** (name, e-mail, role) → **Send invitation**. Change a role, **Deactivate** / **Reactivate**, or **Reset authenticator**.
+  2. **My account**: change your password, **Generate new recovery codes**, and choose the theme (Light / Dark / System).
+  3. **Passkeys** (on My account): give it a name (e.g. *Work laptop*) and click **Add passkey**; **Remove** one you no longer use. Add at least two. Then sign in with **Use passkey** and confirm risky actions with **Confirm with a passkey instead**.
+  4. **Settings** (platform owner): **Passkey required** — operators with two or more passkeys must use one; a code then counts only as recovery.
+- **Expected Outcome & System Side Effects:**
+  - The last active platform owner can never be deactivated or demoted; resetting another operator's authenticator needs a different platform owner.
+  - Password, factor, recovery-code and passkey changes e-mail the operator and are in the platform audit log.
+
+---
+
+### US-OPS-17: Commerce — Subscriptions
+- **User Story:**
+  > *As a finance operator, I want to see every clinic's subscription, renewal and dunning stage, and act on one when needed, so that paying clinics stay active and failing payments are followed up.*
+- **Permissions Required:** `billing:read` (every role); `billing:write` (owner, finance)
+- **UI Route:** `/subscriptions`, `/subscriptions/:id`
+- **How to Do the Job (Step-by-Step):**
+  1. **Subscriptions**: filter by clinic name, status (*Awaiting payment, Active, Past due, Unpaid, Ended*), method (*Card, Bank transfer*) or *In dunning only*. Each row shows the clinic, plan, renewal (or end) date, MRR and retries.
+  2. Open one: current period, cancellation, scheduled change, saved card, **Dunning** (past due since, retries so far, next retry, hard decline), invoices, payments and **History**.
+  3. **Change plan**: *Now* (no charge — the next invoice carries the new price) or *At renewal*; plans that are not public are allowed. Give a reason.
+  4. On a past-due card subscription: **Retry charge now** (works even after a hard decline).
+- **Expected Outcome & System Side Effects:**
+  - Every action needs a reason and is a platform audit entry; support and viewers only read.
+  - A successful retry makes the subscription and the clinic active again (*Charged — the subscription is active again.*).
+
+---
+
+### US-OPS-18: Commerce — Platform Invoices
+- **User Story:**
+  > *As a finance operator, I want to manage the tax invoices the platform issues to clinics, with their e-invoice status, so that billing stays correct and compliant.*
+- **Permissions Required:** `billing:read` (every role); `billing:write` (owner, finance)
+- **UI Route:** `/platform-invoices`, `/platform-invoices/:id`
+- **How to Do the Job (Step-by-Step):**
+  1. **Invoices**: filter by status (*Draft, Unpaid, Paid, Void*) and e-invoice status (*Pending, Cleared, Reported, Rejected*). Columns: number, clinic, issued, due, total.
+  2. Open one: lines, subtotal, VAT, total, payments, credit notes and e-invoice data (type *standard* or *simplified*, invoice counter, UUID).
+  3. Act, with a reason: **Mark paid** (a bank transfer — enter the **Transfer reference**), **Resend** (tells the clinic's Owners again, by notification and e-mail), **Retry e-invoice** (after fixing a rejection), **Void** (only an invoice never shared).
+- **Expected Outcome & System Side Effects:**
+  - *Mark paid*: the invoice is paid and a past-due or unpaid clinic becomes active at once.
+  - A shared (cleared or reported) invoice cannot be voided — it is corrected with a credit note (US-OPS-20). A rejection shows the e-invoicing provider's message.
+  - Every invoice and credit note is a ZATCA Phase 2 e-invoice (counter, previous-invoice hash, UUID, QR), through a sandbox provider until onboarding.
+
+---
+
+### US-OPS-19: Commerce — Bank-Transfer Subscriptions
+- **User Story:**
+  > *As a finance operator, I want to put a yearly or enterprise clinic on bank-transfer billing, so that clinics that do not pay by card can still subscribe.*
+- **Permissions Required:** `billing:write` (owner, finance)
+- **UI Route:** `/tenants/:id?tab=subscription` → **Set bank transfer**
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic's **Subscription** tab and click **Set bank transfer**: plan, billing cycle and a reason.
+  2. The first invoice is issued at once, due in 14 days, and sent to the Owner.
+  3. When the money arrives, open the invoice and click **Mark paid** with the transfer reference (US-OPS-18).
+- **Expected Outcome & System Side Effects:**
+  - The clinic becomes active on the plan at once; each new period issues its invoice with a due date.
+  - An invoice past its due date makes the clinic past due (no card retries), then suspended after the 14-day grace (US-SYS-09).
+  - For a clinic already subscribed, the action moves its subscription to bank transfer; a different plan or cycle applies at the renewal.
+
+---
+
+### US-OPS-20: Commerce — Refunds and Credit Notes
+- **User Story:**
+  > *As a finance operator, I want to refund all or part of a clinic's payment with a proper credit note, so that refunds are correct for the clinic and for tax.*
+- **Permissions Required:** `billing:refund` (owner, finance); step-up
+- **UI Route:** `/subscriptions/:id` → **Payments** → **Refund**
+- **How to Do the Job (Step-by-Step):**
+  1. Open the subscription; in **Payments**, click **Refund** on the payment.
+  2. Enter the amount (up to what is left), a reason, and your authenticator code.
+- **Expected Outcome & System Side Effects:**
+  - A card payment is refunded through the payment provider first; then a credit note (`PCN-YYYY-NNNNN`) is issued against the invoice and submitted as an e-invoice (*Refunded — credit note …*).
+  - The payment shows *Refunded* or *Partly refunded*.
+
+---
+
+### US-OPS-21: Commerce — Revenue
+- **User Story:**
+  > *As a platform owner or finance operator, I want recurring revenue by month and plan, reconciled to the invoices issued, so that I can run the business by its numbers.*
+- **Permissions Required:** `revenue:read` (owner, finance)
+- **UI Route:** `/revenue`
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Revenue**, choose the months (*From* / *To*) and a plan (or all plans), and click **Apply**.
+  2. Read the latest month (MRR, ARR, ARPA, paying clinics), then each month: net new MRR (new, expansion, contraction, churn, reactivation), logo churn, revenue churn, trial conversion (trials ended / converted) and what was invoiced (net of credit notes); and the split by plan.
+  3. Click **Export CSV**.
+- **Expected Outcome & System Side Effects:**
+  - MRR counts a yearly plan as one twelfth a month; ARR = MRR × 12; each month's movement traces back to the subscription changes and invoices behind it.
+
+---
+
+## 13. Persona 11: System Automated Background Services
 
 **Persona:** Automated Background Workers & Schedulers  
-**Primary Mission:** Execute deterministic, unattended processes ensuring zero communication delays, strict rate limiting, security defense, and continuous audit trails.
+**Primary Mission:** Execute deterministic, unattended processes ensuring zero communication delays, strict rate limiting, security defense, continuous audit trails, clinic isolation, and correct billing of every clinic.
 
 ---
 
@@ -1169,6 +1994,8 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
   3. On HTTP 200: Marks status as `Sent`.
   4. On API failure: Retries up to 3 times with exponential backoff (1 min, 5 min, 15 min).
   5. Listens to delivery receipt webhooks to update status to `Delivered` and `Read`.
+  6. *(v1.22)* Sends only through the clinic's own connected channel (or the platform's shared sender when the operator switched it on); with no working channel the message is marked not sent with a reason and never leaves from another clinic's account. The send queue shares its rate fairly between clinics.
+  7. *(v1.22)* Creates and sends nothing for a suspended or cancelled clinic — queued messages are marked *skipped*; delivery receipts and opt-out replies are still recorded.
 
 ---
 
@@ -1192,6 +2019,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
   3. Chunks recipients and throttles delivery to a strict **60 messages per minute** rate limit.
   4. Enforces the rule: Maximum 1 marketing message per patient per calendar day.
   5. Updates campaign statistics: Total Sent, Delivered, Read, Failed, and Opt-outs.
+  6. *(v1.22–v1.23)* Pauses a running campaign while its clinic is suspended (it resumes on reactivation and is cancelled if the clinic is cancelled), and when the clinic reaches its plan's monthly message limit.
 
 ---
 
@@ -1223,10 +2051,105 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
      - Validates 7-day opaque refresh token in Redis.
      - Rotates refresh token (issues new token, revokes old one).
      - Revokes all sessions on password reset.
+  4. *(v1.23)* For a user with two-step sign-in, the session opens only after a valid authenticator or recovery code; wrong codes count toward the same lockout, and Owners and Admins without a factor can only set one up.
 
 ---
 
-## 11. Cross-Role Collaborative Scenario: End-to-End Walkthrough
+### US-SYS-06: Clinic Status Enforcement
+- **Service Responsibility:**
+  > *Applies each clinic's status (trialing, active, past due, suspended, cancelled) at sign-in, token refresh, every clinic request and every background job.*
+- **System Execution Flow:**
+  1. Reads the clinic's status from a cache kept at most 60 seconds and cleared on every change, so open sessions follow a change within a minute.
+  2. **Suspended**: every change answers 403 `errors.organization_read_only` (the app shows the read-only message and keeps the form's values); reads and exports — including export requests such as the cohort export — still work and stay audited.
+  3. **Cancelled**: non-Owners are refused at sign-in (`errors.organization_cancelled`) and their open sessions are revoked at once; Owners can only read and export.
+  4. Background jobs (automations, campaigns, overdue invoices, waitlist expiry, cleanup) handle one clinic at a time and skip clinics that are not trialing, active or past due; incoming delivery receipts and opt-outs are still processed, and usage keeps being recorded.
+  5. Forgot-password and reset stay available to anyone still allowed to sign in.
+  6. A clinic can never change its own status or plan; only the platform can (console actions, the trial job and the billing run).
+
+---
+
+### US-SYS-07: Daily Trial Job
+- **Service Responsibility:**
+  > *Moves trial clinics through their end dates and sends the notices, once a day (`platform:trials` at 01:20, or by hand: `node dist/cli/trials-tick.js [--at <ISO>]`).*
+- **System Execution Flow:**
+  1. At its trial end date, a trialing clinic becomes **past due** (cause `trial_ended`).
+  2. 7 days later (the grace) it becomes **suspended** (cause `trial_ended`): read-only, nothing deleted.
+  3. Owners are notified in the bell and by e-mail 3 days before the end, on the last day and at the end of the grace; each notice names the date patient reminders stop.
+  4. Each change writes a status-history row and a platform audit entry with the actor *system*.
+  5. The same run expires unanswered support requests and closes support sessions past their end, anonymises leads with no clinic and no activity for 24 months, and deletes expired sign-up links and site events older than 13 months.
+  6. Nothing cancels or deletes a clinic automatically, and an operator suspension is never lifted; a payment (US-OWN-10) or an operator's *Activate* (US-OPS-10) ends the trial.
+
+---
+
+### US-SYS-08: Usage Metering & Plan Limits
+- **Service Responsibility:**
+  > *Counts what each clinic uses — every day for the console, and at every creation for the clinic's plan limits.*
+- **System Execution Flow:**
+  1. A daily run writes one usage row per clinic and day: users, active users, providers, branches, patients, appointments, messages per channel (WhatsApp, SMS, e-mail), documents and stored bytes. A rerun never duplicates a row and a missed day is filled on the next run.
+  2. The console shows these figures in the Clinics list, the clinic's *Usage* tab and the overview's limit tiles.
+  3. On every creation that counts — a user (an invitation, a reactivation or switching on *Is Provider* count too), a provider, a branch, a message, a stored file — the limit check and the creation happen together. Beyond the effective limit (a live override, else the plan's) the request is refused with `errors.plan_limit_reached`, the limit, allowed, used and the upgrade hint.
+  4. Owners are notified once a month when a limit reaches 80 % and 100 %. At the monthly message limit, manual messages, campaigns and most automations stop; confirmations and reminders through the clinic's own channel are counted and never blocked (through the platform's shared sender they continue to 110 %, then are skipped).
+  5. Support-session and platform actions never count toward limits and are never a clinic's "last activity". A lower limit never deactivates or deletes anything.
+
+---
+
+### US-SYS-09: Hourly Subscription Billing Run
+- **Service Responsibility:**
+  > *Renews, retries, warns and suspends on schedule so every clinic is billed correctly — `billing:tick` at minute 5 of every hour under one lock (by hand: `node dist/cli/billing-tick.js [--at <ISO>]`).*
+- **System Execution Flow (every step is safe to repeat):**
+  1. **Renewals**: at the period end, charges the saved card for the next period's invoice; success starts the next period and issues a paid invoice. A subscription set to cancel ends instead (no charge, clinic cancelled); a scheduled plan or cycle change takes effect. Bank transfer: issues the period's invoice, due in 14 days.
+  2. **Failures**: a failed charge makes the subscription and the clinic past due (cause `payment_failed`) and notifies the Owners in the bell and by e-mail with *Pay now*.
+  3. **Retries**: on days 1, 3 and 7 after the first failure the card is charged again and the Owners are told the result; a hard decline (expired, lost or stolen card, closed account) stops the retries and asks for a new card.
+  4. **Grace**: the Owners are warned the day before the 14-day grace ends; when it ends unpaid, the subscription becomes *unpaid* and the clinic suspended (read-only, nothing deleted). An operator suspension is never lifted or overridden.
+  5. **Bank transfer**: an invoice past its due date makes the clinic past due (no retries) and follows the same grace.
+  6. **Card expiry**: Owners are reminded 30 and 7 days before the saved card expires.
+  7. **E-invoices**: pending invoices and credit notes are submitted to the e-invoicing provider again.
+  8. Logs `billing.run` with its counts; each charge, failure and clinic status move has its own log event. Every notice is sent once.
+
+---
+
+### US-SYS-10: Payment Gateway Callbacks
+- **Service Responsibility:**
+  > *Accepts payment results from the payment gateway safely: signature first, recorded once, confirmed with the gateway.*
+- **System Execution Flow:**
+  1. The gateway calls `POST /api/v1/webhooks/payments/:provider` (no sign-in token).
+  2. The signature is checked over the raw body before anything is read; a wrong signature answers 401, is recorded, and changes nothing.
+  3. The event is recorded once by provider and event id: a repeat answers *duplicate* and changes nothing; a callback whose handling failed is handled again when the gateway retries.
+  4. The payment is read back from the gateway — the callback body is never trusted, and the Owner's return to the app is never proof — and only then are the subscription, the invoice and the clinic's status updated.
+  5. A second successful payment of an invoice already paid (for example from two tabs) is refunded at once.
+  6. Card numbers and security codes never reach the system; only a token reference, brand, last four digits and expiry are kept. Each callback logs `billing.callback` with its outcome (*applied, ignored, duplicate, rejected, failed*).
+  7. Sandbox phase: `PAYMENT_GATEWAY=sandbox` serves a test payment page with one button per test card and turns the choice into a signed callback through the same code; production refuses the sandbox unless explicitly allowed, and `none` turns card payment off.
+
+---
+
+### US-SYS-11: Row-Level Security Isolation
+- **Service Responsibility:**
+  > *Keeps every clinic's data apart in the database itself, even if a query forgets to filter by clinic.*
+- **System Execution Flow:**
+  1. Every table holding clinic data has forced row-level rules on `organization_id`; child tables get the value from their parent automatically.
+  2. The app connects as `clinic_app`, which cannot bypass the rules. Each request and each per-clinic job step sets its clinic for its own transaction only, never for the pooled connection.
+  3. With no clinic set, a protected table returns nothing and refuses writes; a write carrying another clinic's id is refused.
+  4. Cross-clinic work (console metadata reads, usage counting, webhook routing, provisioning, seeding) uses a separate bypass role through one helper, and every use is recorded.
+  5. `node dist/cli/rls-check.js` verifies that every clinic table has forced rules; architecture tests fail on a table that is neither covered nor on the exempt list.
+
+---
+
+### US-SYS-12: Production Logging
+- **Service Responsibility:**
+  > *Writes structured, privacy-safe log lines for every request, job and event, so that any user's problem can be traced from a short reference.*
+- **System Execution Flow:**
+  1. Every line is JSON with service, environment and version, plus — when known — the request reference, user, clinic, operator and support-session marker.
+  2. An unexpected error answers with a short `reference` that the screen shows; support finds the whole request from it.
+  3. Personal data is masked before anything is written: e-mails, phone numbers, national IDs, card numbers, tokens, message content, codes and names.
+  4. Every outside call (WhatsApp, SMS, e-mail, Meta, file storage, error tracking) and every background job is timed and logged; a heartbeat line every 60 seconds shows the service is alive.
+  5. An optional self-hosted log store and screens (Loki, Alloy, Grafana) add day-one alerts — for example an error spike or logs that stop arriving — with 30-day default retention.
+  6. Platform owners prove the whole chain with the console's logging drill (US-OPS-14). Operational logs are not the audit log: they hold no patient records and are kept only for a limited time.
+
+---
+
+## 14. Cross-Role Collaborative Scenarios: End-to-End Walkthroughs
+
+### Scenario A: A Patient's Emergency Visit
 
 To demonstrate how these user stories interconnect in daily clinic operations, here is the complete journey of a patient requiring emergency dental treatment:
 
@@ -1275,9 +2198,60 @@ To demonstrate how these user stories interconnect in daily clinic operations, h
 
 ---
 
+### Scenario B: A Clinic From First Visit to Paid Subscription
+
+How a new clinic finds the platform, starts on its own, brings its team in, pays, and recovers from a failed renewal (features 027–032):
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│              SCENARIO B: FROM THE PUBLIC SITE TO A PAID SUBSCRIPTION                   │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                        │
+│ 1. WEBSITE VISITOR (Dr. Huda, clinic owner): Finds the site                            │
+│    - Opens the public site in Arabic -> "Hi, Doc." -> Explore the body -> Gums         │
+│    - Picks Periodontics (Available) -> Takes the 2-minute tour                         │
+│                                                                                        │
+│ 2. WEBSITE VISITOR: Self-service sign-up                                               │
+│    - Start free trial -> /signup, specialty already filled in                          │
+│    - Opens the e-mailed link within 24 h -> 14-day trial clinic created                │
+│    - Sets up her authenticator -> signed in as the clinic's Owner                      │
+│                                                                                        │
+│ 3. OWNER: Gets the clinic ready                                                        │
+│    - Onboarding checklist: profile, hours, rooms, services, billing settings           │
+│    - Users -> Invite by e-mail: a receptionist and a doctor (Is Provider on)           │
+│    - Both open /invite, choose passwords -> Active; the first appointment is booked    │
+│                                                                                        │
+│ 4. OWNER: Subscribes before the trial ends                                             │
+│    - Banner "Trial — 5 days left" -> Choose a plan -> Monthly -> Subscribe             │
+│    - Pays on the gateway's page (sandbox test card Visa •••• 4000)                     │
+│    - Gateway callback confirmed -> clinic Active, paid tax invoice with QR code        │
+│                                                                                        │
+│ 5. SYSTEM: A renewal fails                                                             │
+│    - Hourly billing run charges the saved card at the period end -> declined           │
+│    - Subscription and clinic Past Due; Owner notified in the bell and by e-mail        │
+│    - Day-1 retry declined too; the banner reads "This account is past due"             │
+│                                                                                        │
+│ 6. OWNER: Pays from the banner                                                         │
+│    - Pay now -> Subscription -> "Pay now — amount" -> gateway page                     │
+│    - Callback recorded once -> invoice Paid -> clinic Active, period dates unchanged   │
+│    - Replace card, so the next renewal is charged to the new card                      │
+│                                                                                        │
+│ 7. PLATFORM OPERATOR / SYSTEM: Behind the scenes                                       │
+│    - Lead with source "trial" linked to the clinic; the funnel counts each step        │
+│    - Revenue shows "new" MRR in the first month; invoices cleared or reported          │
+│    - Every console action and clinic status change written to the audit logs           │
+│                                                                                        │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Summary of Operational Standards
 
 1. **Bilingual Parity:** Every system catalog, invoice receipt, notification template, and user interface operates seamlessly in both English and Arabic with full LTR/RTL layout mirroring.
 2. **Clinical Immutability:** Once an encounter is finalized, its medical records, diagnoses, and procedures are sealed to protect legal and medical compliance.
 3. **Financial Consistency:** Invoices and receipts maintain a strict double-entry balance: Gross - Discounts + Taxes = Payments + Credit Balances + Outstanding Receivables.
 4. **Patient Privacy & Consent:** All communication channels strictly enforce patient consent settings and honour opt-out protocols (WhatsApp STOP) at runtime.
+5. **Clinic Isolation:** Each clinic's records are kept apart in the database itself (row-level security); the operator console shows account metadata only, never patient data.
+6. **Accountable Operators:** Every operator request, reads included, is written to an immutable platform audit log, and risky actions need a fresh second-factor confirmation.
+7. **Nothing Deleted for Non-Payment:** A past-due, suspended or cancelled clinic keeps every record readable and exportable; paying, or an operator's reactivation, restores full access.
