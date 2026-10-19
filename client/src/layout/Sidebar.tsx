@@ -1,13 +1,14 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Modal, cn } from '../components/ui';
-import { visibleSections } from './navigation';
+import { isUnder, visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
 function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny } = usePermissions();
+  const { pathname } = useLocation();
   const sections = visibleSections(canAny, canFullyAny);
 
   return (
@@ -27,6 +28,7 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
           {section.items.map((item) => {
             const Icon = item.icon;
             const label = t(item.labelKey);
+            const alsoActive = item.activeFor?.some((base) => isUnder(pathname, base)) ?? false;
             return (
               <NavLink
                 key={item.to}
@@ -38,7 +40,7 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
                   cn(
                     'mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
                     rail ? 'justify-center px-0' : 'px-[14px]',
-                    isActive && 'inset-bar-start bg-primary-light font-bold text-primary'
+                    (isActive || alsoActive) && 'inset-bar-start bg-primary-light font-bold text-primary'
                   )
                 }
               >

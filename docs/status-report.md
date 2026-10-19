@@ -547,9 +547,24 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-11 | 026 pilot-readiness (MVP v1.21; migration `20261009120000_pilot_readiness`; cookie sessions, hardened front door, observability, S3 storage + backups, deploy images/topology, CI + E2E critical path, pilot-plus performance budgets, client connection states, patient import, Help guide, demo clinic, operator runbooks) | yes (2026-10-11, `git merge --no-ff`) | server 265 suites / 4797 tests (+2 skipped perf/S3 suites), client 262 files / 2634 tests (1 pre-existing skip) |
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
+| 2026-10-19 | bugfix/reception-flow (owner's reception walk: US-REC-03 booking and US-REC-04 walk-in check-in showed an empty doctor list — doctors added without *Provider* (and the seed's doctors) could never be booked and no screen could fix it: the switch is now in Users → *Edit roles*, on by itself when the Doctor role is given, the dialogs explain an empty list, the seed marks its doctors; the dashboard's queue and the appointment waitlist were both «قائمة الانتظار» — now «غرفة الانتظار» / «قائمة انتظار الحجز», with a link and count from one to the other; Dashboard, Appointments, Waitlist, Follow-ups and Visits are one sidebar entry with tabs across the top) | yes (2026-10-19, `git merge --no-ff`) | clinic 260 files / 2 604 (1 existing skip), lint/typecheck/build clean |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### Reception walk fixes — hand-off (2026-10-19, `bugfix/reception-flow`)
+
+**Fixed**: (1–2) the doctor list in *Book an appointment* and *Walk-in check-in* came from users marked *Provider*;
+doctors created without that switch — and the two doctors of `npm run seed` — were never listed, and no screen could
+change the switch afterwards. Users → *Edit roles* (now *Roles and booking*) holds the switch, turned on by itself when
+the Doctor role is given; both dialogs say why the list is empty and link an Owner/Admin to Users; the walk-in dialog
+shows a failed load. (3) The dashboard's waiting list (patients in the clinic today) and the Waitlist page (patients
+waiting for a slot) were both «قائمة الانتظار»: the first is now «غرفة الانتظار» / *Waiting room* and shows
+«قائمة انتظار الحجز (n)» linking to the second. (4) Dashboard, Appointments, Waitlist, Follow-ups and Visits are one
+sidebar entry (*Dashboard*) with tabs across the top; each tab keeps its own address and shows only with its grant.
+
+**Owner must still**: in an existing clinic, open Users → *Edit roles* for each doctor and switch on *Is Provider*
+(or re-run `npm run seed` on a seeded development database); walk the booking and walk-in flows again.
 
 ### 030 dark-mode — hand-off (2026-10-19)
 

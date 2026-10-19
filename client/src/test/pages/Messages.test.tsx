@@ -245,9 +245,9 @@ describe('<Messages> — the branch message log (023 US3)', () => {
     };
     expect(navOf(doctor)).not.toContain('/messages');
     expect(navOf(frontDesk)).toContain('/messages');
-    // In the patients section, after Follow-ups.
+    // In the main section, right after Patients (Follow-ups moved into the dashboard workspace tabs, 2026-10-19).
     const items = navOf(frontDesk);
-    expect(items.indexOf('/messages')).toBe(items.indexOf('/follow-ups') + 1);
+    expect(items.indexOf('/messages')).toBe(items.indexOf('/patients') + 1);
     expect(navOf({ ...frontDesk, permissions: frontDesk.permissions.filter((p) => p !== 'messages:read') })).not.toContain('/messages');
   });
 

@@ -128,10 +128,10 @@
       "open_file": "Open file"
     },
     "waiting_list": {
-      "title": "Waiting list",
+      "title": "Waiting room",
       "refresh_hint": "Select the title to refresh the list",
       "updated": "Updated {{time}}",
-      "refresh_failed": "The waiting list could not be refreshed. Showing the list from {{time}}."
+      "refresh_failed": "The waiting room could not be refreshed. Showing the list from {{time}}."
     },
     "glance": {
       "title": "Today at a glance",
@@ -164,7 +164,8 @@
       "mtd_collected": "Collected this month",
       "collection_ratio": "Collection ratio {{ratio}}",
       "quick_links": "Quick links"
-    }
+    },
+    "waitlist_link": "Appointment waitlist ({{count}})"
   },
   "organization": {
     "title": "Organization Settings",
@@ -3280,8 +3281,8 @@
   },
   "topbar": {
     "menu": "Main menu",
-    "queue": "Waiting list",
-    "queue_title": "Today's waiting list",
+    "queue": "Waiting room",
+    "queue_title": "Today's waiting room",
     "queue_open_board": "Open the Today board",
     "user_menu": "Account: {{name}}",
     "my_profile": "My profile",
@@ -4658,5 +4659,8 @@
     "dark": "Dark",
     "system": "System",
     "menu_button": "Change theme"
+  },
+  "workspace": {
+    "tabs_label": "Workspace"
   }
 }

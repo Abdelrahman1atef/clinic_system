@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ThemeSync from './layout/ThemeSync';
+import WorkspaceLayout from './layout/WorkspaceTabs';
 import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
@@ -127,7 +128,16 @@ export function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
+        {/* Reception walk (owner request 2026-10-19): one workspace — Dashboard, Appointments, Waitlist, Follow-ups, Visits as tabs. */}
+        <Route element={<WorkspaceLayout />}>
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
+          {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
+          <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
+          <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
+          <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
+          <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
+        </Route>
         <Route path="reports" element={<RequirePermission permission="reports:read"><LazyPage><Reports /></LazyPage></RequirePermission>} />
         <Route path="patients" element={<PatientsList />} />
         <Route path="patients/import" element={<RequirePermission permission="patients:import"><LazyPage><PatientImport /></LazyPage></RequirePermission>} />
@@ -139,13 +149,7 @@ export function AppRoutes() {
         <Route path="patients/:patientId/perio/:examId" element={<RequirePermission permission="perio_chart:read"><LazyPage><PerioExam /></LazyPage></RequirePermission>} />
         {/* 021 US15 (FR-093-095): research analytics — surface areas, calibration, change statistics. */}
         <Route path="patients/:patientId/perio/research" element={<RequirePermission permission="perio_chart:analyze"><LazyPage><PerioResearch /></LazyPage></RequirePermission>} />
-        <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
-        {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
-        <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
-        <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
-        <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
         <Route path="messages" element={<RequirePermission permission="messages:read" fullScope><LazyPage><Messages /></LazyPage></RequirePermission>} />
-        <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
         <Route path="encounters/:id" element={<RequirePermission permission="encounters:read"><LazyPage><Encounter /></LazyPage></RequirePermission>} />
         <Route path="treatment-plans" element={<RequirePermission permission="treatment_plans:read"><TreatmentPlans /></RequirePermission>} />
         <Route path="treatment-plans/:id" element={<RequirePermission permission="treatment_plans:read"><LazyPage><TreatmentPlan /></LazyPage></RequirePermission>} />

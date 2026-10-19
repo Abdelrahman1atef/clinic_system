@@ -223,7 +223,7 @@ describe('<ClinicDashboard>', () => {
       renderDashboard(doctor);
       await waitFor(() => expect(appointmentsApi.todayStats).toHaveBeenCalledTimes(1));
       vi.mocked(appointmentsApi.todayStats).mockResolvedValue({ ...OWN_STATS, waiting: 3 });
-      await userEvent.click(screen.getByRole('button', { name: 'Waiting list' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Waiting room' }));
       await waitFor(() => expect(appointmentsApi.todayStats).toHaveBeenCalledTimes(2));
       const stats = await region('My patients today');
       await waitFor(() => expect(within(stats).getByText('Waiting', { selector: 'dt' }).nextElementSibling).toHaveTextContent('3'));
@@ -304,32 +304,32 @@ describe('<ClinicDashboard>', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(2026, 9, 2, 9, 5));
       renderDashboard(doctor);
-      const list = await region('Waiting list');
+      const list = await region('Waiting room');
       expect(await within(list).findByText('Updated 09:05')).toBeInTheDocument();
       expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
 
       vi.setSystemTime(new Date(2026, 9, 2, 9, 12));
-      await userEvent.click(within(list).getByRole('button', { name: 'Waiting list' }));
+      await userEvent.click(within(list).getByRole('button', { name: 'Waiting room' }));
       expect(await within(list).findByText('Updated 09:12')).toBeInTheDocument();
       expect(appointmentsApi.today).toHaveBeenCalledTimes(2);
 
       vi.mocked(appointmentsApi.today).mockRejectedValueOnce(new ApiError(0, 'Cannot reach the server'));
       vi.setSystemTime(new Date(2026, 9, 2, 9, 20));
-      await userEvent.click(within(list).getByRole('button', { name: 'Waiting list' }));
-      expect(await within(list).findByRole('alert')).toHaveTextContent('The waiting list could not be refreshed. Showing the list from 09:12.');
+      await userEvent.click(within(list).getByRole('button', { name: 'Waiting room' }));
+      expect(await within(list).findByRole('alert')).toHaveTextContent('The waiting room could not be refreshed. Showing the list from 09:12.');
       expect(within(list).getByText('Updated 09:12')).toBeInTheDocument();
       expect(within(list).getByRole('article', { name: /Sara Ali/ })).toBeInTheDocument();
 
       // The next good answer clears the warning.
       vi.setSystemTime(new Date(2026, 9, 2, 9, 25));
-      await userEvent.click(within(list).getByRole('button', { name: 'Waiting list' }));
+      await userEvent.click(within(list).getByRole('button', { name: 'Waiting room' }));
       expect(await within(list).findByText('Updated 09:25')).toBeInTheDocument();
       expect(within(list).queryByRole('alert')).toBeNull();
     });
 
     it('colours each row by visit category with a text label and a legend', async () => {
       renderDashboard(doctor);
-      const list = await region('Waiting list');
+      const list = await region('Waiting room');
       const legend = await within(list).findByRole('list', { name: 'Visit types' });
       expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['New consultation', 'Follow-up', 'Emergency']);
 
@@ -359,7 +359,7 @@ describe('<ClinicDashboard>', () => {
 
     it('shows the list in one column with the provider named on each row', async () => {
       renderDashboard(receptionistUser);
-      const list = await region('Waiting list');
+      const list = await region('Waiting room');
       expect(await within(list).findByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
       expect(within(await rowOf('Omar Hasan')).getByText('Dina Doctor')).toBeInTheDocument();
     });
@@ -370,7 +370,7 @@ describe('<ClinicDashboard>', () => {
     expect(screen.queryByTestId('clinic-dashboard')).toBeNull();
     expect(screen.getByTestId('welcome-dashboard')).toBeInTheDocument();
     expect(screen.queryByText("Today's Appointments")).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Waiting list' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Waiting room' })).toBeNull();
     expect(appointmentsApi.today).not.toHaveBeenCalled();
     expect(appointmentsApi.todayStats).not.toHaveBeenCalled();
   });
@@ -388,7 +388,7 @@ describe('<ClinicDashboard>', () => {
       expect(reportsApi.dashboard).toHaveBeenCalledWith({ date: localToday(), fresh: false });
       expect(screen.queryByRole('region', { name: 'The branch today' })).toBeNull();
       expect(appointmentsApi.todayStats).not.toHaveBeenCalled();
-      expect(await region('Waiting list')).toBeInTheDocument();
+      expect(await region('Waiting room')).toBeInTheDocument();
       // Each figure is one click from what is behind it.
       expect(within(within(glance).getByTestId('glance-no_show')).getByRole('link')).toHaveAttribute('href', '/reports?tab=appointments&period=today#no-shows');
       expect(within(within(glance).getByTestId('glance-revenue_today')).getByRole('link')).toHaveAttribute('href', '/reports?tab=revenue&period=today');
