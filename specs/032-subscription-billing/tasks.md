@@ -25,7 +25,7 @@ backend + frontend tests for every behaviour).
 
 ## Phase 2: Foundational
 
-- [ ] T005 [P] `server/src/shared/subscription-math.ts` (period end by cycle with month-end clamp, monthly-equivalent,
+- [X] T005 [P] `server/src/shared/subscription-math.ts` (period end by cycle with month-end clamp, monthly-equivalent,
   VAT half up, proration of an upgrade, plan price with VAT) + `tests/shared/subscription-math.test.ts` (hand cases)
 - [ ] T006 [P] Gateway seam `server/src/shared/payments/{gateway,index,sandbox,none}.ts` (contracts/gateway.md;
   sandbox sessions in Redis 30 min; test cards; token behaviour; refunds; HMAC signature; `timedCall('payment-gateway', …)`)
