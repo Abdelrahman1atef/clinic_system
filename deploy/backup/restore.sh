@@ -53,14 +53,19 @@ fetch "$MANIFEST_REF" "$WORK/manifest.json.age"
 age -d -i "$KEY_FILE" -o "$WORK/backup.dump" "$WORK/backup.dump.age"
 age -d -i "$KEY_FILE" -o "$WORK/manifest.json" "$WORK/manifest.json.age"
 
-echo "restore: pg_restore into $TARGET_URL"
+# Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
+SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
+echo "restore: pg_restore into $SAFE_TARGET"
 pg_restore --clean --if-exists --no-owner --dbname "$TARGET_URL" "$WORK/backup.dump"
 
 echo "restore: verifying"
 VERIFY_STATUS=0
 # verify-restore.js (like the rest of the server) reads its database from DATABASE_URL — point it at the
 # database we just restored into, which is $TARGET_URL, not whatever this container's own env otherwise carries.
-DATABASE_URL="$TARGET_URL" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || VERIFY_STATUS=$?
+# Audit 2026-10-19 (AUD-07): verify-restore counts through the bypass client (DATABASE_BYPASS_URL first) — point both at the
+# restored database, or it would count the live one. The target role must bypass row-level security (superuser or
+# clinic_bypass), as the dump's own role did.
+DATABASE_URL="$TARGET_URL" DATABASE_BYPASS_URL="$TARGET_URL" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || VERIFY_STATUS=$?
 
 END="$(date +%s)"
 echo "restore: done in $((END - START))s"
