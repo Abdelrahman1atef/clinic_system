@@ -5283,8 +5283,9 @@ daily.
   the PendingSignup and answers with the login payload (cookie session, §6 rule 14). A used or expired token is refused;
   a token whose clinic already exists answers `already_verified`.
 - **G22** — **Onboarding checklist** (`GET /api/v1/onboarding`, Owner and Admin): items computed from the clinic's data
-  — profile (logo or VAT number), working hours on at least one day, at least one room, at least one active service,
-  another staff member (active or invited), billing settings saved, a messaging channel connected (optional), first
+  — profile (logo or VAT number), working hours on at least one day, at least one room, at least one active service of
+  the clinic's own (added, renamed or priced differently from the seeded default list, which every clinic starts with),
+  another staff member (active or invited), billing settings saved (a recorded save), a messaging channel connected (optional), first
   patient, first appointment — each with its screen; `POST /api/v1/onboarding/hide` sets `onboarding_hidden_at`, allowed
   once every required item is done.
 - **G23** — The first appointment booked in a clinic sets `first_appointment_at` once; the funnel reports minutes from
@@ -5301,6 +5302,7 @@ GET    /api/public/specialties | /plans | /challenge
 POST   /api/public/specialty-requests | /demo-requests       # bot check, limits, no echo (G15–G18)
 GET    /api/public/unsubscribe ; POST /api/public/unsubscribe # G19
 POST   /api/public/events                                     # G20
+GET    /api/public/signup                                     # G21 — the terms version the page sends back (404 when off)
 POST   /api/public/signup | /signup/resend | /signup/verify   # G21
 POST   /api/public/invitations/accept                         # §6 rule 25
 GET    /api/v1/onboarding ; POST /api/v1/onboarding/hide      # G22 (Owner, Admin)

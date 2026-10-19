@@ -165,6 +165,15 @@ page), is **not done**.
    name, decide whether it fails open or closed, and add the pair to `config/env.ts`'s `RATE_LIMIT_*` defaults. The
    general `api` bucket (mounted after the webhook router) is the floor every authenticated route already gets; a
    new public route needs its own, tighter bucket on top, not just the floor.
+5. **031 — `/api/public` (the public site and the sign-up / invitation pages):** no token and no session middleware —
+   mounted in `app.ts` before the credentialed CORS policy, with its own (`PUBLIC_SITE_URL` + `CLIENT_URL`, never
+   credentials). Every **write** carries the solved proof-of-work puzzle (`requirePow`, `pow` field) and passes
+   `publicAddressLimit`; a write about a contact also passes `publicContactLimit(bucket, n, window)`. Exceptions: a
+   write whose single-use token is the proof (unsubscribe, sign-up verification, invitation accept) skips the puzzle
+   but keeps the address limit; site statistics (`POST /events`) have their own 300/hour bucket. Answers **never echo**
+   what was submitted (field names only in validation errors; `received` / `already_listed` / `check_email` /
+   `sign_in_instead` statuses that reveal nothing about other accounts). Tables written here without a clinic
+   (`pending_signups`, `site_events`) are on the row-level-security exempt list with a reason.
 
 ---
 

@@ -552,6 +552,30 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
 
+### 031 public-site-onboarding — hand-off (2026-10-19)
+
+**What is built** (MVP v1.26 §26 G14–G26, §6 rule 25): the public site `landing/` (Astro static build, Arabic at `/`,
+English at `/en/`) — the specialty journey (intro → choose → body explorer or list → status screen → tour), honest
+status chips, request and demo forms, specialty pages, classic page, pricing (placeholder prices), legal drafts marked
+*pending review*, a build-time claims guardrail, privacy-first statistics; `/api/public` (no token): registry and plan
+reads, a self-hosted proof-of-work bot check on every write, per-address and per-contact limits, requests and demos
+through the lead rules, unsubscribe links, site events; self-service sign-up (`/signup` in the clinic app, pre-filled
+from `?s=` / `?lang=`, only *available* / *partial* specialties) with a 24-hour e-mailed link that provisions a
+**trial** clinic through the console's provisioning (main branch, roles, catalogue, templates, services, a lead with
+source *trial*) and signs the Owner in — or sends them to set up the second factor first; the onboarding checklist on
+the dashboard (nine steps computed from the clinic's data, hideable once the required ones are done; the first booking
+stamps the minutes from sign-up); staff invitations (Users → *Invite by e-mail*, *Invited* badge, *Send again*, `/invite`
+page; an invitation holds a plan seat; deactivating kills the link); the console funnel's visitor steps and median
+minutes to the first appointment; deployment as a third Caddy site (`PUBLIC_SITE_ADDRESS`, `docs/operations/public-site.md`).
+
+**Verified by the agent**: see the 031 row of the feature log (§6).
+
+**Owner must still**: decide the brand and domain (D12 — placeholders `Clinic System` / «نظام العيادة»), real prices
+and which plans are public (D4), have the privacy / terms / DPA drafts reviewed (legal), have the specialty coverage
+texts reviewed clinically (D18), supply real screenshots for the tour, time the journey with five testers, set
+`PUBLIC_CHALLENGE_SECRET` (≥ 32 characters) and the `PUBLIC_*` build arguments in production, and walk the site, a
+sign-up (open the e-mailed link) and an invitation in a browser in both languages — the agent had no local browser.
+
 ### Reception walk fixes — hand-off (2026-10-19, `bugfix/reception-flow`)
 
 **Fixed**: (1–2) the doctor list in *Book an appointment* and *Walk-in check-in* came from users marked *Provider*;
