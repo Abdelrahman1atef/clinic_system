@@ -53,7 +53,7 @@ Indexes: `(status, current_period_end)`, `(status, next_retry_at)`, `(organizati
 `data` jsonb (no card data), `actor` (`system` / `owner` / `operator`), `actor_id` uuid NULL, `created_at`. The
 subscription's history (console) and the clinic audit trail's detail.
 
-## payment_methods
+## saved_payment_methods (model `SavedPaymentMethod` — `PaymentMethod` is the clinic payment enum)
 
 `id`, `organization_id`, `provider` (varchar 30), `token_sealed` (text — secret-box envelope, never returned),
 `brand` (varchar 20), `last4` (char 4), `exp_month` (int), `exp_year` (int), `status` (`active` / `replaced`),

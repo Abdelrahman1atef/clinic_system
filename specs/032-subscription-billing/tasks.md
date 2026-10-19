@@ -14,7 +14,7 @@ backend + frontend tests for every behaviour).
   `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY`, `BILLING_VAT_RATE` (15),
   `BILLING_RETRY_DAYS` (`1,3,7`), `BILLING_GRACE_DAYS` (14), `BANK_TRANSFER_DUE_DAYS` (14); production refuses sandbox
   without `ALLOW_SANDBOX_BILLING=true`; `deploy/env.production.example`; `tests/config/env-production.test.ts`
-- [ ] T003 Migrations `20261020090000_status_cause_payment_failed` (enum value) and `20261020100000_subscription_billing`
+- [X] T003 Migrations `20261020090000_status_cause_payment_failed` (enum value) and `20261020100000_subscription_billing`
   (enums and tables of data-model.md, indexes, partial unique live subscription, RLS policies on the clinic-owned
   tables, grants refreshed by `db:roles`); `prisma/schema.prisma`; `tests/architecture/rls.test.ts` exempt list +
   `gateway_events`, `platform_counters`, `einvoice_chain`

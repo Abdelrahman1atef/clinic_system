@@ -559,6 +559,15 @@ model Organization {
   finding_suggestion_dismissals FindingSuggestionDismissal[]
   role_permissions              RolePermission[]
   user_roles                    UserRole[]
+  // 032 (MVP v1.27 §25 part 3): subscription billing
+  subscriptions                 Subscription[]
+  subscription_events           SubscriptionEvent[]
+  saved_payment_methods         SavedPaymentMethod[]
+  platform_invoices             PlatformInvoice[]
+  platform_invoice_lines        PlatformInvoiceLine[]
+  platform_credit_notes         PlatformCreditNote[]
+  platform_payments             PlatformPayment[]
+  revenue_movements             RevenueMovement[]
 
   @@index([status])
   @@index([plan_id])
@@ -2918,6 +2927,8 @@ enum LimitKey {
 enum StatusCause {
   operator
   trial_ended
+  /// 032 (MVP v1.27 §25 rules B2, B8–B9): past due or suspended because a subscription payment failed.
+  payment_failed
 }
 
 enum SupportAccess {
@@ -3052,6 +3063,8 @@ model Plan {
   organizations Organization[]
   changes_to    OrganizationPlanChange[] @relation("PlanTo")
   changes_from  OrganizationPlanChange[] @relation("PlanFrom")
+  subscriptions Subscription[]           @relation("SubscriptionPlan")
+  scheduled_in  Subscription[]           @relation("SubscriptionScheduledPlan")
 
   @@map("plans")
 }
@@ -3465,4 +3478,333 @@ model SiteEvent {
   @@index([occurred_on, name])
   @@index([created_at])
   @@map("site_events")
+}
+
+// ---- 032 (MVP v1.27 §25 part 3): subscription billing ------------------------------------------------------------------
+
+enum SubscriptionStatus {
+  incomplete
+  active
+  past_due
+  unpaid
+  canceled
+}
+
+enum BillingCycle {
+  monthly
+  yearly
+}
+
+enum BillingMethod {
+  card
+  bank_transfer
+}
+
+enum PlatformInvoiceStatus {
+  draft
+  issued
+  paid
+  void
+}
+
+enum PlatformInvoiceKind {
+  subscription
+  proration
+  manual
+}
+
+enum EInvoiceType {
+  standard
+  simplified
+}
+
+enum EInvoiceStatus {
+  pending
+  cleared
+  reported
+  rejected
+}
+
+enum PlatformPaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+  partially_refunded
+  canceled
+}
+
+enum DeclineKind {
+  soft
+  hard
+}
+
+enum RevenueMovementKind {
+  new
+  expansion
+  contraction
+  churn
+  reactivation
+}
+
+/// One live subscription per clinic (partial unique index in the migration: status <> canceled).
+model Subscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  organization_id      String             @db.Uuid
+  plan_id              String             @db.Uuid
+  cycle                BillingCycle
+  method               BillingMethod
+  status               SubscriptionStatus @default(incomplete)
+  current_period_start DateTime?
+  current_period_end   DateTime?
+  cancel_at_period_end Boolean            @default(false)
+  canceled_at          DateTime?
+  scheduled_plan_id    String?            @db.Uuid
+  scheduled_cycle      BillingCycle?
+  past_due_since       DateTime?
+  retry_count          Int                @default(0)
+  next_retry_at        DateTime?
+  hard_declined        Boolean            @default(false)
+  payment_method_id    String?            @db.Uuid
+  first_paid_at        DateTime?
+  created_by_user_id   String?            @db.Uuid
+  created_by_admin_id  String?            @db.Uuid
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @default(now()) @updatedAt
+
+  organization   Organization        @relation(fields: [organization_id], references: [id])
+  plan           Plan                @relation("SubscriptionPlan", fields: [plan_id], references: [id])
+  scheduled_plan Plan?               @relation("SubscriptionScheduledPlan", fields: [scheduled_plan_id], references: [id])
+  payment_method SavedPaymentMethod? @relation(fields: [payment_method_id], references: [id])
+  events         SubscriptionEvent[]
+  invoices       PlatformInvoice[]
+  movements      RevenueMovement[]
+
+  @@index([organization_id])
+  @@index([status, current_period_end])
+  @@index([status, next_retry_at])
+  @@map("subscriptions")
+}
+
+model SubscriptionEvent {
+  id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @db.Uuid
+  subscription_id String              @db.Uuid
+  kind            String              @db.VarChar(40)
+  from_status     SubscriptionStatus?
+  to_status       SubscriptionStatus?
+  data            Json                @default("{}")
+  actor           String              @db.VarChar(20)
+  actor_id        String?             @db.Uuid
+  created_at      DateTime            @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  subscription Subscription @relation(fields: [subscription_id], references: [id])
+
+  @@index([subscription_id, created_at])
+  @@map("subscription_events")
+}
+
+/// The gateway's token (sealed — never returned) and what may be shown of the card. No card number, no security code.
+model SavedPaymentMethod {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  provider        String   @db.VarChar(30)
+  token_sealed    String
+  brand           String   @db.VarChar(20)
+  last4           String   @db.Char(4)
+  exp_month       Int
+  exp_year        Int
+  status          String   @default("active") @db.VarChar(20)
+  expiry_notices  Json     @default("{}")
+  created_at      DateTime @default(now())
+
+  organization  Organization   @relation(fields: [organization_id], references: [id])
+  subscriptions Subscription[]
+
+  @@index([organization_id, status])
+  @@map("saved_payment_methods")
+}
+
+model PlatformInvoice {
+  id                    String                @id @default(uuid()) @db.Uuid
+  organization_id       String                @db.Uuid
+  subscription_id       String?               @db.Uuid
+  number                String?               @unique @db.VarChar(20)
+  kind                  PlatformInvoiceKind
+  status                PlatformInvoiceStatus @default(draft)
+  issue_date            DateTime?
+  due_date              DateTime?
+  period_start          DateTime?
+  period_end            DateTime?
+  subtotal              Decimal               @db.Decimal(12, 2)
+  vat_rate              Decimal               @db.Decimal(5, 2)
+  vat_amount            Decimal               @db.Decimal(12, 2)
+  total                 Decimal               @db.Decimal(12, 2)
+  amount_paid           Decimal               @default(0) @db.Decimal(12, 2)
+  currency              String                @default("SAR") @db.Char(3)
+  seller                Json                  @default("{}")
+  buyer                 Json                  @default("{}")
+  einvoice_type         EInvoiceType?
+  einvoice_status       EInvoiceStatus?
+  einvoice_uuid         String?               @db.Uuid
+  einvoice_icv          BigInt?
+  einvoice_pih          String?
+  einvoice_hash         String?
+  einvoice_qr           String?
+  einvoice_message      String?
+  einvoice_submitted_at DateTime?
+  einvoice_reported_at  DateTime?
+  void_reason           String?               @db.VarChar(300)
+  paid_at               DateTime?
+  created_at            DateTime              @default(now())
+  updated_at            DateTime              @default(now()) @updatedAt
+
+  organization Organization          @relation(fields: [organization_id], references: [id])
+  subscription Subscription?         @relation(fields: [subscription_id], references: [id])
+  lines        PlatformInvoiceLine[]
+  payments     PlatformPayment[]
+  credit_notes PlatformCreditNote[]
+  movements    RevenueMovement[]
+
+  @@index([organization_id, created_at(sort: Desc)])
+  @@index([status, due_date])
+  @@index([einvoice_status])
+  @@map("platform_invoices")
+}
+
+model PlatformInvoiceLine {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @db.Uuid
+  invoice_id      String    @db.Uuid
+  description     String    @db.VarChar(200)
+  description_ar  String    @db.VarChar(200)
+  plan_id         String?   @db.Uuid
+  period_start    DateTime?
+  period_end      DateTime?
+  quantity        Decimal   @default(1) @db.Decimal(10, 4)
+  unit_amount     Decimal   @db.Decimal(12, 2)
+  amount          Decimal   @db.Decimal(12, 2)
+  sort_order      Int       @default(0)
+
+  organization Organization    @relation(fields: [organization_id], references: [id])
+  invoice      PlatformInvoice @relation(fields: [invoice_id], references: [id])
+
+  @@index([invoice_id])
+  @@map("platform_invoice_lines")
+}
+
+model PlatformCreditNote {
+  id                    String          @id @default(uuid()) @db.Uuid
+  organization_id       String          @db.Uuid
+  invoice_id            String          @db.Uuid
+  number                String          @unique @db.VarChar(20)
+  subtotal              Decimal         @db.Decimal(12, 2)
+  vat_amount            Decimal         @db.Decimal(12, 2)
+  total                 Decimal         @db.Decimal(12, 2)
+  reason                String          @db.VarChar(300)
+  payment_id            String?         @db.Uuid
+  einvoice_type         EInvoiceType?
+  einvoice_status       EInvoiceStatus?
+  einvoice_uuid         String?         @db.Uuid
+  einvoice_icv          BigInt?
+  einvoice_pih          String?
+  einvoice_hash         String?
+  einvoice_qr           String?
+  einvoice_message      String?
+  einvoice_submitted_at DateTime?
+  einvoice_reported_at  DateTime?
+  created_by_admin_id   String?         @db.Uuid
+  created_at            DateTime        @default(now())
+
+  organization Organization    @relation(fields: [organization_id], references: [id])
+  invoice      PlatformInvoice @relation(fields: [invoice_id], references: [id])
+
+  @@index([invoice_id])
+  @@index([einvoice_status])
+  @@map("platform_credit_notes")
+}
+
+model PlatformPayment {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organization_id     String                @db.Uuid
+  invoice_id          String                @db.Uuid
+  amount              Decimal               @db.Decimal(12, 2)
+  method              BillingMethod
+  status              PlatformPaymentStatus @default(pending)
+  provider            String?               @db.VarChar(30)
+  provider_payment_id String?               @unique @db.VarChar(100)
+  checkout_session    String?               @db.VarChar(80)
+  save_card           Boolean               @default(false)
+  attempt             Int                   @default(1)
+  decline_code        String?               @db.VarChar(40)
+  decline_kind        DeclineKind?
+  transfer_reference  String?               @db.VarChar(100)
+  refunded_amount     Decimal               @default(0) @db.Decimal(12, 2)
+  received_at         DateTime?
+  created_by_admin_id String?               @db.Uuid
+  created_at          DateTime              @default(now())
+  updated_at          DateTime              @default(now()) @updatedAt
+
+  organization Organization    @relation(fields: [organization_id], references: [id])
+  invoice      PlatformInvoice @relation(fields: [invoice_id], references: [id])
+
+  @@index([invoice_id])
+  @@index([organization_id, created_at])
+  @@map("platform_payments")
+}
+
+/// Platform-level (no clinic): every gateway callback — the payload itself is never stored.
+model GatewayEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  provider        String    @db.VarChar(30)
+  event_id        String    @db.VarChar(120)
+  type            String    @db.VarChar(60)
+  signature_valid Boolean
+  payload_digest  String    @db.VarChar(64)
+  outcome         String    @db.VarChar(20)
+  error           String?   @db.VarChar(300)
+  received_at     DateTime  @default(now())
+  processed_at    DateTime?
+
+  @@unique([provider, event_id])
+  @@map("gateway_events")
+}
+
+model RevenueMovement {
+  id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @db.Uuid
+  subscription_id String              @db.Uuid
+  occurred_at     DateTime            @default(now())
+  month           DateTime            @db.Date
+  kind            RevenueMovementKind
+  plan_id         String              @db.Uuid
+  mrr_before      Decimal             @db.Decimal(12, 2)
+  mrr_after       Decimal             @db.Decimal(12, 2)
+  invoice_id      String?             @db.Uuid
+
+  organization Organization     @relation(fields: [organization_id], references: [id])
+  subscription Subscription     @relation(fields: [subscription_id], references: [id])
+  invoice      PlatformInvoice? @relation(fields: [invoice_id], references: [id])
+
+  @@index([month])
+  @@index([subscription_id, occurred_at])
+  @@map("revenue_movements")
+}
+
+/// Platform-level yearly counters (`pinv:2026`, `pcn:2026`).
+model PlatformCounter {
+  name  String @id @db.VarChar(40)
+  value Int    @default(0)
+
+  @@map("platform_counters")
+}
+
+/// Platform-level ZATCA chain state: the last counter and hash, locked while a document takes its place (rule B16).
+model EInvoiceChain {
+  id        Int    @id @db.SmallInt
+  counter   BigInt @default(0)
+  last_hash String
+
+  @@map("einvoice_chain")
 }
