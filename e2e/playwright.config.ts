@@ -10,6 +10,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
+  // 033: the tour screenshot capture is a release step with its own stack (screens/capture.config.ts), never part of the suite.
+  testIgnore: ['screens/**'],
   fullyParallel: false, // the critical path is one continuous story against one shared organisation
   workers: 1,
   forbidOnly: !!process.env.CI,

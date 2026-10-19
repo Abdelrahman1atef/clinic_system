@@ -15,7 +15,8 @@
     "pretest": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
     "test": "vitest run",
     "lint": "oxlint src scripts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "screens:encode": "node scripts/encode-screens.mjs"
   },
   "dependencies": {
     "@astrojs/react": "~7.0.1",
