@@ -190,8 +190,15 @@ export const findRecurringHolidays = (branch_id: string) => prisma.holiday.findM
 export const findProviderSchedule = (user_id: string, branch_id: string, day_of_week: number, db: Db = prisma) =>
   db.providerSchedule.findMany({ where: { user_id, branch_id, day_of_week, is_available: true } });
 
+/** Audit 2026-10-19 (A2-1): any schedule row at the branch, available or not — once set, the schedule is the whole week. */
 export const providerHasSchedule = async (user_id: string, branch_id: string) =>
   (await prisma.providerSchedule.count({ where: { user_id, branch_id } })) > 0;
+
+/** The same for several providers at once (the calendar). */
+export const findScheduledProviderIds = async (user_ids: string[], branch_id: string): Promise<Set<string>> =>
+  new Set(
+    (await prisma.providerSchedule.findMany({ where: { user_id: { in: user_ids }, branch_id }, select: { user_id: true }, distinct: ['user_id'] })).map((r) => r.user_id)
+  );
 
 // ---- next available / calendar availability (015) ----------------------------------------------
 

@@ -162,14 +162,15 @@ const loadContext = async (input: { branch_id: string; patient_id: string; provi
 
 const loadAvailability = async (branch_id: string, provider_id: string, date: string, excludeId?: string): Promise<availability.AvailabilityInput> => {
   const day = weekdayOf(date);
-  const [hours, schedule, exact, recurring, bookings] = await Promise.all([
+  const [hours, schedule, exact, recurring, bookings, scheduled] = await Promise.all([
     repo.findWorkingHours(branch_id, day),
     repo.findProviderSchedule(provider_id, branch_id, day),
     repo.findHoliday(branch_id, parseDate(date)),
     repo.findRecurringHolidays(branch_id),
     repo.findProviderBookings(provider_id, parseDate(date), excludeId),
+    repo.providerHasSchedule(provider_id, branch_id),
   ]);
-  return { hours, schedule, holiday: !!exact || availability.matchesRecurring(date, recurring), bookings };
+  return { hours, schedule, scheduled, holiday: !!exact || availability.matchesRecurring(date, recurring), bookings };
 };
 
 /** Spec §8 rule 2: explicit duration → service duration → provider slot_duration → 30. */
@@ -436,11 +437,12 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
       ? await repo.findActiveProviders(actor.organization_id, branch_id)
       : [];
   const candidates = candidateRows.map((p) => p.id);
-  const [hours, exactHolidays, recurring, schedules] = await Promise.all([
+  const [hours, exactHolidays, recurring, schedules, scheduledIds] = await Promise.all([
     repo.findOpenHoursAllDays(branch_id),
     repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
     repo.findRecurringHolidaysNamed(branch_id),
     candidates.length ? repo.findSchedulesOf(candidates, branch_id) : Promise.resolve([]),
+    candidates.length ? repo.findScheduledProviderIds(candidates, branch_id) : Promise.resolve(new Set<string>()),
   ]);
   const holidayName = (date: string) =>
     exactHolidays.find((h) => isoDate(h.date) === date)?.name ?? recurring.find((h) => isoDate(h.date).slice(5) === date.slice(5))?.name ?? null;
@@ -449,6 +451,7 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
     return {
       hours: hours.filter((h) => h.day_of_week === day),
       schedule: providerId ? schedules.filter((s) => s.user_id === providerId && s.day_of_week === day) : [],
+      scheduled: providerId ? scheduledIds.has(providerId) : false,
       holiday: holidayName(date) !== null,
       bookings: [],
     };
@@ -536,12 +539,13 @@ export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
   const now = nowInZone(branch.organization.timezone);
   const from = q.from && q.from > now.date ? q.from : now.date;
   const to = addDays(from, NEXT_AVAILABLE_DAYS - 1);
-  const [hours, schedule, exact, recurring, bookings] = await Promise.all([
+  const [hours, schedule, exact, recurring, bookings, scheduled] = await Promise.all([
     repo.findOpenHoursAllDays(branch_id),
     repo.findScheduleAllDays(q.provider_id, branch_id),
     repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
     repo.findRecurringHolidays(branch_id),
     repo.findProviderBookingsBetween(q.provider_id, parseDate(from), parseDate(to)),
+    repo.providerHasSchedule(q.provider_id, branch_id),
   ]);
   const exactDates = new Set(exact.map((h) => isoDate(h.date)));
   const duration = q.duration ?? service?.duration ?? availability.slotStep(schedule, DEFAULT_DURATION);
@@ -555,6 +559,7 @@ export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
         input: {
           hours: hours.filter((h) => h.day_of_week === day),
           schedule: schedule.filter((s) => s.day_of_week === day),
+          scheduled,
           holiday: exactDates.has(date) || availability.matchesRecurring(date, recurring),
           bookings: bookings.filter((b) => isoDate(b.date) === date),
         },
