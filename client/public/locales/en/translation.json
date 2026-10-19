@@ -450,7 +450,14 @@
     "details_title": "Details — {{name}}",
     "details_saved": "Details saved",
     "photo_failed": "The details were saved, but the photo was not: {{reason}}",
-    "provider_hint": "Only users marked as providers appear in the doctor lists when booking or checking in a walk-in."
+    "provider_hint": "Only users marked as providers appear in the doctor lists when booking or checking in a walk-in.",
+    "invite": "Invite by e-mail",
+    "invite_title": "Invite a team member",
+    "invite_hint": "They get an e-mail with a link to choose their own password (valid 72 hours). You can send a new link from the list.",
+    "invite_send": "Send invitation",
+    "invite_sent": "Invitation sent to {{email}}",
+    "invite_again": "Send again",
+    "status_invited": "Invited"
   },
   "roles": {
     "title": "Roles & permissions",
@@ -4723,5 +4730,14 @@
       "first_patient": "Register your first patient",
       "first_appointment": "Book your first appointment"
     }
+  },
+  "invite": {
+    "title": "Join your clinic",
+    "hint": "Choose a password to finish setting up your account.",
+    "password": "Choose a password",
+    "submit": "Set password and sign in",
+    "welcome": "Welcome to the team!",
+    "invalid_title": "This invitation no longer works",
+    "invalid_body": "The link was used, replaced by a newer one, or is more than 72 hours old. Ask your clinic to send you a new invitation."
   }
 }

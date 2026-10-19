@@ -8,6 +8,7 @@ import { successResponse } from './utils/response';
 import publicRoutes from './modules/public/public.routes';
 import signupRoutes from './modules/signup/signup.routes';
 import siteEventRoutes from './modules/site-event/site-event.routes';
+import { invitationAcceptRoutes } from './modules/user/user.routes';
 
 /**
  * 031 (MVP v1.26 §26 G14–G26, research R6): `/api/public` — the public site's and the sign-up pages' API. Outside both
@@ -37,5 +38,6 @@ router.get('/challenge', (_req, res) => successResponse(res, issueChallenge()));
 router.use(publicRoutes);
 router.use(signupRoutes);
 router.use(siteEventRoutes);
+router.use(invitationAcceptRoutes);
 
 export default router;

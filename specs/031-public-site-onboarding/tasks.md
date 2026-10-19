@@ -61,9 +61,9 @@
 
 ## Phase 8: User Story 6 — Invite staff (P2)
 
-- [ ] T031 [P] [US6] Tests `server/tests/invitations/invitations.test.ts`: invite creates `invited` user with roles/provider flag, counted by the user limit (403 at the limit), e-mail with link in the clinic language; existing e-mail → 409; invited cannot sign in; accept sets password, activates, signs in (or factor challenge for Owner/Admin roles); token single use; resend replaces (old refused); deactivating kills the link; non-invited resend → 409; audit descriptions
-- [ ] T032 [US6] Implement `server/src/modules/user/user.invitation.ts` + routes/validators (`POST /users/invitations`, `POST /users/:id/invitation`) + public `POST /api/public/invitations/accept`; login refuses `invited`; user lists/filters accept `invited`; T031 passes; §20 matrix replay updated
-- [ ] T033 [US6] Client: `InviteUserDialog.tsx` + *Invite* button on `AdminUsers.tsx` (next to *Add User*), *Invited* status badge, *Send again* action; `AcceptInvitation.tsx` (`/invite?token=`) with the password form → session / factor set-up; `api/users.ts` (`invite`, `resendInvitation`), `api/public.ts` (`acceptInvitation`); locales; tests
+- [X] T031 [P] [US6] Tests `server/tests/invitations/invitations.test.ts`: invite creates `invited` user with roles/provider flag, counted by the user limit (403 at the limit), e-mail with link in the clinic language; existing e-mail → 409; invited cannot sign in; accept sets password, activates, signs in (or factor challenge for Owner/Admin roles); token single use; resend replaces (old refused); deactivating kills the link; non-invited resend → 409; audit descriptions
+- [X] T032 [US6] Implement `server/src/modules/user/user.invitation.ts` + routes/validators (`POST /users/invitations`, `POST /users/:id/invitation`) + public `POST /api/public/invitations/accept`; login refuses `invited`; user lists/filters accept `invited`; T031 passes; §20 matrix replay updated
+- [X] T033 [US6] Client: `InviteUserDialog.tsx` + *Invite* button on `AdminUsers.tsx` (next to *Add User*), *Invited* status badge, *Send again* action; `AcceptInvitation.tsx` (`/invite?token=`) with the password form → session / factor set-up; `api/users.ts` (`invite`, `resendInvitation`), `api/public.ts` (`acceptInvitation`); locales; tests
 
 ## Phase 9: User Story 7 — Visitors in the funnel (P3)
 

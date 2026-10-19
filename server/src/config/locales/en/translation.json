@@ -230,7 +230,9 @@
     "signup_specialty": "Choose a specialty that is available or partly covered — or request yours.",
     "signup_token_invalid": "This link is not valid or has expired. Ask for a new one.",
     "signup_disabled": "Sign-up is not open at the moment.",
-    "onboarding_incomplete": "Finish the required setup steps before hiding the checklist."
+    "onboarding_incomplete": "Finish the required setup steps before hiding the checklist.",
+    "not_invited": "This user is not waiting for an invitation.",
+    "invitation_invalid": "This invitation link no longer works. Ask your clinic to send a new one."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -239,6 +241,8 @@
     "patient_updated": "Patient updated successfully",
     "patient_deleted": "Patient deleted successfully",
     "user_created": "User created successfully",
+    "user_invited": "Invitation sent",
+    "invitation_sent": "A new invitation link was sent",
     "user_updated": "User updated successfully",
     "user_deleted": "User deactivated successfully",
     "organization_created": "Organization created successfully",
@@ -715,7 +719,11 @@
     "signup_subject": "Confirm your e-mail to open your clinic",
     "signup_greeting": "Hello {{name}},",
     "signup_body": "Open this link within {{hours}} hours to confirm your e-mail and open your clinic:",
-    "signup_ignore": "If you did not sign up, you can ignore this e-mail."
+    "signup_ignore": "If you did not sign up, you can ignore this e-mail.",
+    "invite_subject": "You are invited to join {{clinic}}",
+    "invite_greeting": "Hello {{name}},",
+    "invite_body": "{{clinic}} invited you to its clinic system. Open this link within {{hours}} hours to choose your password and sign in:",
+    "invite_ignore": "If you were not expecting this, you can ignore this e-mail."
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",

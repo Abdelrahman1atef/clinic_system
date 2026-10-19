@@ -450,6 +450,15 @@ export const signInAfterPasswordSet = async (userId: string, ctx: SessionContext
   return session;
 };
 
+/** 031 (§6 rule 25): whether any user, in any clinic, has this e-mail — an address signs in to one clinic only. */
+export const emailInUse = async (email: string): Promise<boolean> => Boolean(await authRepository.findUserByEmail(email));
+
+/** 031: the user behind an invitation link — found across organisations, as a reset link's user is. */
+export const userForInvitation = async (id: string) => {
+  const user = await authRepository.findUserById(id);
+  return user ? { id: user.id, organization_id: user.organization_id, status: user.status } : null;
+};
+
 /** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */
 export const changePassword = async (
   actor: { id: string; email: string; branch_id: string; organization_id: string },

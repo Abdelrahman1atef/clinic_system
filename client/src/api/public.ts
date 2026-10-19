@@ -58,6 +58,12 @@ export type VerifyResult = LoginResult | FactorChallenge | { status: 'already_ve
 const isStatus = (data: unknown): data is { status: 'already_verified' | 'sign_in_instead' } =>
   typeof data === 'object' && data !== null && 'status' in data && !('token' in data);
 
+/** `POST /invitations/accept` (§6 rule 25) — the person's own password; a session (cookie set by the API) or a factor challenge. */
+export const acceptInvitation = async (token: string, password: string): Promise<LoginResult | FactorChallenge> => {
+  const data = (await publicApi.post<SessionPayload | FactorChallenge>('/invitations/accept', { token, password })).data;
+  return isChallengePayload(data) ? data : openSession(data);
+};
+
 /** `POST /signup/verify` — the new Owner's session (kept in memory, the cookie set by the API), a factor challenge, or a status. */
 export const verifySignup = async (token: string): Promise<VerifyResult> => {
   const data = (await publicApi.post<SessionPayload | FactorChallenge | { status: 'already_verified' | 'sign_in_instead' }>('/signup/verify', { token })).data;

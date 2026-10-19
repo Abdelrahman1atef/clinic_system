@@ -17,7 +17,8 @@ export interface User {
   branch_id?: string;
   is_provider: boolean;
   specialty?: string | null;
-  status: 'active' | 'inactive' | 'suspended';
+  /** 031: `invited` until the person accepts the e-mailed link. */
+  status: 'active' | 'inactive' | 'suspended' | 'invited';
   created_at: string;
   roles: UserRole[];
   /** 021 US18 (MVP v1.16 §6 rule 13): the staff number, unique in the organisation. */
@@ -50,6 +51,20 @@ export const list = async (): Promise<User[]> => (await api.get<User[]>('/users'
 export const get = async (id: string): Promise<User> => (await api.get<User>(`/users/${id}`)).data;
 
 export const create = async (input: CreateUserInput): Promise<User> => (await api.post<User>('/users', input)).data;
+
+/** 031 (MVP v1.26 §6 rule 25): invite by e-mail — the person chooses a password from the link. */
+export interface InviteInput {
+  first_name: string;
+  last_name: string;
+  email: string;
+  role_ids: string[];
+  is_provider?: boolean;
+}
+
+export const invite = async (input: InviteInput): Promise<User> => (await api.post<User>('/users/invitations', input)).data;
+
+/** A new link for a user still invited (the previous one stops working). */
+export const resendInvitation = async (id: string): Promise<{ status: 'sent' }> => (await api.post<{ status: 'sent' }>(`/users/${id}/invitation`)).data;
 
 export const update = async (id: string, input: Partial<Omit<CreateUserInput, 'role_ids'>>): Promise<User> =>
   (await api.put<User>(`/users/${id}`, input)).data;

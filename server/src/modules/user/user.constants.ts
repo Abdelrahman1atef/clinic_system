@@ -2,6 +2,8 @@ import { $Enums } from '@prisma/client';
 
 export const USER_STATUSES = Object.values($Enums.UserStatus) as readonly $Enums.UserStatus[];
 export type UserStatus = $Enums.UserStatus;
+/** 031 (§6 rule 25): `invited` is set only by an invitation, never by a create or an update. */
+export const SETTABLE_USER_STATUSES = USER_STATUSES.filter((status) => status !== 'invited');
 
 /**
  * Fields a caller may set. 021 (MVP v1.16 §6 rule 13): `avatar` is no longer free text — it is the storage key of a
