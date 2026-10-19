@@ -198,7 +198,7 @@
     "support_session_ended": "The support session has ended",
     "mfa_code_invalid": "The code is not valid",
     "mfa_required": "Two-step sign-in is required for your account and cannot be turned off",
-    "challenge_invalid": "This sign-in step has expired — sign in again",
+    "challenge_invalid": "The security check did not pass — please try again.",
     "passkey_invalid": "The passkey could not be verified",
     "announcement_window": "The announcement must end in the future, after it starts.",
     "lead_contact_required": "Enter an e-mail address or a phone number",
