@@ -29,11 +29,12 @@ const sites = (text: string): string[] => {
 describe('theme-init.js delivery (030)', () => {
   const blocks = sites(caddyfile);
 
-  it('finds the app and admin sites', () => {
-    expect(blocks.length).toBe(2);
+  // 031: the public site is the third (it ships the same theme-init.js through copy-ui-assets).
+  it('finds the app, admin and public sites', () => {
+    expect(blocks.length).toBe(3);
   });
 
-  it.each([0, 1])('site %i serves /theme-init.js with Cache-Control: no-cache', (index) => {
+  it.each([0, 1, 2])('site %i serves /theme-init.js with Cache-Control: no-cache', (index) => {
     expect(blocks[index]).toMatch(/@themeInit path \/theme-init\.js/);
     expect(blocks[index]).toMatch(/header @themeInit Cache-Control "no-cache"/);
   });

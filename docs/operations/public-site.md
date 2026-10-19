@@ -1,0 +1,89 @@
+# Public site and self-service sign-up — operations (031)
+
+Feature 031 (MVP v1.26 §26 G14–G26). The public site is a static bilingual Astro build (`landing/`, Arabic at `/`,
+English at `/en/`) served by Caddy as a third site from the web image. It has no server of its own: its forms post to
+the app host's `/api/public/*` (CORS-allowed for `PUBLIC_SITE_URL` and `CLIENT_URL`, never with credentials).
+
+## Hosts
+
+| Host | Caddy site | Serves |
+|---|---|---|
+| `APP_ADDRESS` (app.&lt;domain&gt;) | `{$SITE_ADDRESS}` | clinic app, `/api/v1/*`, `/api/public/*` |
+| `ADMIN_ADDRESS` (admin.&lt;domain&gt;) | `{$ADMIN_ADDRESS}` | operator console (allowed addresses only) |
+| `PUBLIC_SITE_ADDRESS` (&lt;domain&gt;, www) | `{$PUBLIC_SITE_ADDRESS:localhost:8443}` | `/srv/landing` (this site) |
+
+Locally (no domain) the site answers on `https://localhost:8443` (Caddy's internal CA); compose publishes port 8443.
+
+## Environment
+
+API (`deploy/.env`, validated by `server/src/config/env.ts`):
+
+- `PUBLIC_SITE_URL` — the site's origin: CORS for `/api/public`, links in lead e-mails (unsubscribe).
+- `PUBLIC_CHALLENGE_SECRET` — **required in production**, at least 32 random characters (`openssl rand -hex 32`);
+  signs the bot-check puzzles. Rotating it invalidates puzzles issued in the last five minutes only.
+- `POW_MAX_NUMBER` — puzzle difficulty (default about a second of browser work).
+- `SIGNUP_ENABLED` — `false` answers 404 on every `/api/public/signup*` route (the site hides *Start free trial* when
+  built with `PUBLIC_SIGNUP_ENABLED=false`).
+- `TERMS_VERSION`, `CONSENT_TEXT_VERSION` — bump when the terms or the consent wording change; a sign-up with an older
+  terms version is refused (`terms_version`), and every lead records the consent text version it agreed to.
+
+Web image build arguments (baked into the static build — a change needs a rebuild of the web image):
+
+`PUBLIC_SITE_URL`, `PUBLIC_APP_URL` (trial links → `${PUBLIC_APP_URL}/signup?s=&lang=`), `PUBLIC_API_URL` (the app
+origin the forms post to; also the CSP `connect-src`), `PUBLIC_SIGNUP_ENABLED`, `PUBLIC_SUPPORT_PHONE` /
+`_WHATSAPP` / `_EMAIL`, `PUBLIC_BRAND_NAME` / `_AR` (placeholders until decision D12). The clinic app gets
+`VITE_PUBLIC_SITE_URL` from `PUBLIC_SITE_URL` (sign-up page links to the request form, terms and privacy).
+
+## Content: the registry snapshot
+
+The specialty registry, request counts and plans shown on the site come from a snapshot taken at build time
+(`landing/scripts/snapshot.mjs` reads `${PUBLIC_API_URL}/api/public/specialties` and `/plans`). When the API cannot be
+reached during the build (the usual case inside `docker build`), the bundled `landing/src/data/snapshot.fallback.json`
+is used and the build prints a warning. **After a registry or plan change in the console, rebuild the web image with
+the API reachable** (or refresh `snapshot.fallback.json` from a running API and commit it):
+
+```sh
+cd landing
+PUBLIC_API_URL=https://app.example.com node scripts/snapshot.mjs   # writes src/data/snapshot.json
+cp src/data/snapshot.json src/data/snapshot.fallback.json          # to ship it with the next image
+```
+
+The API's own `/api/public/specialties` answer is cached ten minutes; the site changes only when it is rebuilt.
+
+## Security headers
+
+- The app and console sites keep their header CSP. The public site sends **no CSP header**: Astro writes a
+  `<meta http-equiv="content-security-policy">` into every page with the SHA-256 hashes of its inline island loaders
+  (`landing/astro.config.mjs` `security.csp`). A header CSP would be intersected with it and block those loaders.
+  Framing is refused with `X-Frame-Options: DENY` (a meta CSP cannot carry `frame-ancestors`).
+- `/_astro/*` (content-hashed) is cached for a year; pages for five minutes; `/theme-init.js` revalidates.
+- The build fails when a forbidden product claim appears in the output (`landing/scripts/check-claims.mjs`).
+
+## Public API limits
+
+Every write needs a solved puzzle (`GET /api/public/challenge`) and passes 20 writes an hour per address. Requests and
+demos: 5 a day per contact; sign-up and new links: 3 an hour per e-mail; site statistics (`POST /events`): 300 an hour
+per address, no puzzle. A refused write answers 429 with `retry_after`. Answers never echo what was typed.
+
+## Daily job
+
+`trials-tick` (daily) also deletes pending sign-ups whose 24-hour link expired and site events older than 13 months.
+
+## Checks before a release
+
+```sh
+cd landing && npm test && npm run typecheck && npm run lint && npm run build
+# Lighthouse (mobile) against the built site, Arabic and English:
+npx astro preview --port 4321 &
+npx lighthouse http://localhost:4321/ --preset=perf --form-factor=mobile --chrome-flags="--headless" --output=json --output-path=./lh-ar.json
+npx lighthouse http://localhost:4321/en/ --preset=perf --form-factor=mobile --chrome-flags="--headless" --output=json --output-path=./lh-en.json
+```
+
+Budgets: home page JavaScript ≤ 90 KB gzip (islands load when visible); Lighthouse performance, accessibility and SEO
+≥ 90 on mobile.
+
+## Pending the owner
+
+Brand and domain (D12), real prices and which plans are public (D4), legal review of the privacy / terms / DPA drafts
+(marked *pending review* on the pages), clinical review of the specialty coverage texts (D18), real screenshots for the
+tour, and the five-tester timing of the journey.

@@ -175,6 +175,44 @@ handle_errors 502 503 504 {
 	}
 }
 
+# ---- 031: the public site -----------------------------------------------------------------------------------------
+# <domain> / www: the static bilingual site (Arabic at /, English at /en/), no API of its own — its forms post to the
+# app host's /api/public (CORS-allowed there). Its Content-Security-Policy is the <meta> tag Astro writes into every
+# page with the hashes of its own inline island loaders (landing/astro.config.mjs `security.csp`); a header CSP here
+# would be intersected with it and block those loaders, so this site sends none — only what a <meta> cannot carry
+# (framing is refused with X-Frame-Options). Hashed /_astro/* files are cached for a year; unknown paths get the 404 page.
+{$PUBLIC_SITE_ADDRESS:localhost:8443} {
+	encode zstd gzip
+	import access_log
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	@astro path /_astro/*
+	header @astro Cache-Control "public, max-age=31536000, immutable"
+	@themeInit path /theme-init.js
+	header @themeInit Cache-Control "no-cache"
+	@pages path / /en /en/ *.html */
+	header @pages Cache-Control "public, max-age=300"
+
+	handle {
+		root * /srv/landing
+		try_files {path} {path}/index.html {path}.html
+		file_server
+	}
+
+	handle_errors 404 {
+		root * /srv/landing
+		rewrite * /404.html
+		file_server
+	}
+}
+
 # ---- 029: optional sites ------------------------------------------------------------------------------------------
 # The web image ships an empty /etc/caddy/conf.d; deploy/compose.observability.yaml mounts the log screen's site
 # (deploy/observability/logs.caddy) there. A glob that matches nothing is not an error, so the base stack is unchanged.
