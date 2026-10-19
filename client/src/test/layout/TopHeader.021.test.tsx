@@ -198,8 +198,8 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     const main = document.getElementById('app-main') as HTMLElement;
     main.scrollTop = 640;
 
-    await userEvent.click(screen.getByRole('button', { name: 'Waiting list' }));
-    const sheet = await screen.findByRole('dialog', { name: "Today's waiting list" });
+    await userEvent.click(screen.getByRole('button', { name: 'Waiting room' }));
+    const sheet = await screen.findByRole('dialog', { name: "Today's waiting room" });
     expect(sheet).toHaveAttribute('data-variant', 'sheet');
     expect(within(sheet).getByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
     expect(await within(sheet).findByText('Sara Ali')).toBeInTheDocument();
@@ -209,14 +209,14 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
 
     main.scrollTop = 0; // whatever moved the page while the panel was open
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Today's waiting list" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Today's waiting room" })).toBeNull());
     await waitFor(() => expect(main.scrollTop).toBe(640));
     expect(screen.getByTestId('where')).toHaveTextContent('/encounters/e1');
   });
 
   it('hides the waiting-list button from users who cannot read appointments', async () => {
     await renderShell('/dashboard', { ...owner, permissions: ['patients:read'] });
-    expect(screen.queryByRole('button', { name: 'Waiting list' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Waiting room' })).toBeNull();
   });
 
   it('keeps profile, sign out and sign out of all devices in the user menu', async () => {

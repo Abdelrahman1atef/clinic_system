@@ -12,6 +12,8 @@ export interface NavItem {
   permissions?: string[];
   /** 023: the grant must be held with full scope — own-records / summary holders (a doctor's Messages Read) do not see the item. */
   fullScope?: boolean;
+  /** Reception walk: the item also shows as current on these paths (and below them) — the workspace tabs. */
+  activeFor?: string[];
 }
 
 export interface NavSection {
@@ -24,18 +26,15 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: 'nav.main',
     items: [
-      { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true },
+      // Reception walk (owner request 2026-10-19): Dashboard, Appointments, Waitlist, Follow-ups and Visits are one place —
+      // the dashboard entry, with the others as tabs across its top (WORKSPACE_TABS, layout/WorkspaceTabs.tsx).
+      { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true, activeFor: ['/appointments', '/today', '/waitlist', '/follow-ups', '/encounters'] },
       // 025 (MVP v1.20 §15, FR-040): the reports, right after the dashboard — Reports Read (Owner, Admin, Doctor, Accountant).
       { to: '/reports', labelKey: 'nav.reports', icon: ChartColumn, permissions: ['reports:read'] },
       { to: '/patients', labelKey: 'common.patients', icon: Users, permissions: ['patients:read'] },
-      { to: '/appointments', labelKey: 'appointments.title', icon: CalendarDays, permissions: ['appointments:read'] },
-      { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },
-      // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
-      { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
       // 023 US3 (contracts/ui.md *Navigation*): the branch's message log — Messages Read at full scope (Owner, Admin,
       // Receptionist); a doctor's summary scope reads only their own patients' history in the patient hub.
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
-      { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
       { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },
     ],
@@ -89,6 +88,29 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+/**
+ * Reception walk (owner request 2026-10-19): the tabs of the dashboard workspace, in order. Each shows only with its
+ * grant; a tab is current on its path and below it (`also` adds more — the Today board is the Appointments tab).
+ */
+export interface WorkspaceTab extends NavItem {
+  also?: string[];
+}
+
+export const WORKSPACE_TABS: WorkspaceTab[] = [
+  { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true },
+  { to: '/appointments', labelKey: 'appointments.title', icon: CalendarDays, permissions: ['appointments:read'], also: ['/today'] },
+  { to: '/waitlist', labelKey: 'waitlist.title', icon: ListOrdered, permissions: ['appointments:read'] },
+  // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
+  { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
+  { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
+];
+
+export const visibleWorkspaceTabs = (canAny: (pairs: string[]) => boolean): WorkspaceTab[] =>
+  WORKSPACE_TABS.filter((tab) => !tab.permissions || canAny(tab.permissions));
+
+/** True when `pathname` is `base` or a page below it (`/encounters/123` is under `/encounters`). */
+export const isUnder = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
 /**
  * Sections and items the given grants allow (sections with no visible item disappear). A `fullScope` item asks

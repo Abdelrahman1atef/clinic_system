@@ -5,6 +5,7 @@ import * as providersApi from '../../api/providers';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
 import { Alert, Button, Input, Modal, Select } from '../ui';
+import { NoProvidersNotice } from './NoProvidersNotice';
 
 export interface WalkInCheckInDialogProps {
   open: boolean;
@@ -22,6 +23,7 @@ export interface WalkInCheckInDialogProps {
 export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkInCheckInDialogProps) {
   const { t, i18n } = useTranslation();
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
+  const [providersLoaded, setProvidersLoaded] = useState(false);
   const [providerId, setProviderId] = useState('');
   const [complaint, setComplaint] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,14 +33,20 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
     if (!open) return;
     setError(null);
     setComplaint('');
+    setProvidersLoaded(false);
     providersApi
       .list()
       .then((rows) => {
         setProviders(rows);
         setProviderId((current) => current || rows[0]?.id || '');
+        setProvidersLoaded(true);
       })
-      .catch(() => setProviders([]));
-  }, [open]);
+      .catch((err) => {
+        // Reception walk (US-REC-04): a failed load used to leave a silent empty list.
+        setProviders([]);
+        setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      });
+  }, [open, t]);
 
   const submit = async () => {
     if (!providerId || busy) return;
@@ -86,6 +94,7 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
       <div className="space-y-ds-4">
         <p className="text-md text-text-secondary">{t('patient_profile.walk_in_checkin.hint')}</p>
         {error && <Alert variant="error">{error}</Alert>}
+        {providersLoaded && providers.length === 0 && <NoProvidersNotice />}
         <Select
           name="walk_in_provider"
           label={t('appointments.provider')}

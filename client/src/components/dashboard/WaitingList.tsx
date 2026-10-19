@@ -1,11 +1,40 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw } from 'lucide-react';
+import { ListOrdered, RefreshCw } from 'lucide-react';
+import * as waitlistApi from '../../api/waitlist';
 import type { TodayCard } from '../../api/appointments';
 import type { TodayBoardState } from '../appointments/useTodayBoard';
 import { TodayBoard } from '../appointments/TodayBoard';
 import { useFormatTime } from '../../utils/time';
 import { Alert, Button, Skeleton, cn } from '../ui';
+
+/**
+ * Reception walk (owner request 2026-10-19): today's waiting room and the appointment waitlist were both called «قائمة
+ * الانتظار» and looked unrelated. The waiting room now names itself and points at the waitlist with its count of people
+ * still waiting for a slot — one click to the Waitlist tab.
+ */
+function WaitlistLink({ reloadKey }: { reloadKey: unknown }) {
+  const { t } = useTranslation();
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    waitlistApi
+      .list('waiting')
+      .then((rows) => !cancelled && setCount(rows.length))
+      .catch(() => !cancelled && setCount(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+  if (count === null) return null;
+  return (
+    <Link to="/waitlist" className="inline-flex items-center gap-ds-1 text-sm font-semibold text-primary hover:underline">
+      <ListOrdered className="h-4 w-4" aria-hidden="true" />
+      {t('dashboard.waitlist_link', { count })}
+    </Link>
+  );
+}
 
 const hhmm = (at: Date) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 
@@ -56,9 +85,12 @@ export function WaitingList({ board, onOpen }: WaitingListProps) {
             <span className="text-h3">{t('dashboard.waiting_list.title')}</span>
           </Button>
         </h2>
-        <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
-          {updated ? t('dashboard.waiting_list.updated', { time: updated }) : t('dashboard.waiting_list.refresh_hint')}
-        </p>
+        <div className="flex flex-wrap items-center gap-ds-4">
+          <WaitlistLink reloadKey={board.updatedAt?.getTime()} />
+          <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
+            {updated ? t('dashboard.waiting_list.updated', { time: updated }) : t('dashboard.waiting_list.refresh_hint')}
+          </p>
+        </div>
       </header>
 
       {board.error && (

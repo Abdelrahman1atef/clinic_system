@@ -117,7 +117,7 @@ describe('<Waitlist>', () => {
   it('renders in Arabic', async () => {
     await switchLanguage('ar');
     renderWaitlist();
-    expect(await screen.findByRole('heading', { level: 1, name: /قائمة الانتظار/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /قائمة انتظار الحجز/ })).toBeInTheDocument();
     await screen.findByText('Sara Ali');
     const rows = screen.getAllByRole('row').slice(1);
     expect(within(rows[0]).getByText('في الانتظار')).toBeInTheDocument();

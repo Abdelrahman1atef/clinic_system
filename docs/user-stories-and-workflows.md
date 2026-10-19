@@ -196,7 +196,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **Permissions Required:** `appointments:create`, `appointments:read`
 - **UI Route:** `/appointments`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Appointments** from the sidebar. Select **Calendar View** (Day or Week) or **List View**.
+  1. Open **Dashboard** from the sidebar, then the **Appointments** tab (2026-10-19: Dashboard, Appointments, Waitlist, Follow-ups and Visits are one place — tabs across the top). Select **Calendar View** (Day or Week) or **List View**.
   2. Select the target **Date**, **Doctor**, and **Operatory Room**.
   3. Click on any free time slot or click **+ New Appointment**.
   4. Search and pick the **Patient** by name, phone, or MRN.
@@ -258,7 +258,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **Permissions Required:** `appointments:create`, `appointments:update`
 - **UI Route:** `/waitlist`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Waitlist** from the sidebar.
+  1. Open **Dashboard** → **Waitlist** tab (or the *Appointment waitlist (n)* link on the dashboard's *Waiting room*).
   2. Click **+ Add to Waitlist** when a patient requests an unavailable slot:
      - Select Patient, Preferred Doctor, Preferred Day/Time range, and Urgency priority.
   3. When an existing appointment is cancelled:
@@ -297,7 +297,7 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 - **Permissions Required:** `follow_ups:read`, `appointments:create`
 - **UI Route:** `/follow-ups`
 - **How to Do the Job (Step-by-Step):**
-  1. Navigate to **Follow-ups** in the main sidebar.
+  1. Open **Dashboard** → **Follow-ups** tab.
   2. Filter by **Due Date Range** (e.g., *Due This Week*, *Overdue*), **Doctor**, or **Reason** (e.g., *Suture Removal*, *Prosthetic Delivery*, *Periodontal Re-evaluation*).
   3. Click **Call / Message Patient**.
   4. Upon reaching the patient, click **Book Follow-up**.

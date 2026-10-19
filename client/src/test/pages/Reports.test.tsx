@@ -227,7 +227,8 @@ describe('Reports navigation and route (FR-040)', () => {
 
   it('sends a user without the grant to the dashboard', async () => {
     renderPage(<AppRoutes />, { route: '/reports', path: '*', user: receptionistUser });
-    await waitFor(() => expect(screen.getByRole('link', { name: /Dashboard/ })).toHaveAttribute('aria-current', 'page'));
+    // The dashboard is current in the menu (and its workspace tab — two links, one name).
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /Dashboard/ }).some((link) => link.getAttribute('aria-current') === 'page')).toBe(true));
     expect(screen.queryByRole('heading', { name: t('reports.page.title'), level: 1 })).toBeNull();
     expect(screen.queryByRole('link', { name: /Reports/ })).toBeNull();
   });

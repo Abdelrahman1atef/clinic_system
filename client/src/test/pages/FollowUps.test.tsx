@@ -6,7 +6,7 @@ import FollowUps from '../../pages/FollowUps';
 import { AppRoutes } from '../../App';
 import { followUpsApi, type FollowUpPage, type FollowUpRow } from '../../api/follow-ups';
 import * as providersApi from '../../api/providers';
-import { visibleSections } from '../../layout/navigation';
+import { visibleSections, visibleWorkspaceTabs } from '../../layout/navigation';
 import { renderPage } from '../render';
 import { accountantLike, makeRow } from './followUps.fixtures';
 import { adminUser, assistantUser, doctorUser, makeApiError, receptionistUser } from '../mocks/api';
@@ -235,13 +235,16 @@ describe('Follow-ups navigation and route (FR-015)', () => {
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
   });
 
-  it('shows the nav entry after Waitlist, only with follow_ups:read', () => {
-    const owner = navOf(adminUser);
+  // Reception walk (2026-10-19): Follow-ups moved from the menu into the dashboard workspace tabs, after Waitlist.
+  it('is a dashboard workspace tab after Waitlist, only with follow_ups:read', () => {
+    const tabsOf = (user: { permissions: string[] }) => visibleWorkspaceTabs((pairs) => pairs.some((p) => user.permissions.includes(p))).map((tab) => tab.to);
+    const owner = tabsOf(adminUser);
     expect(owner.indexOf('/follow-ups')).toBe(owner.indexOf('/waitlist') + 1);
-    expect(navOf(receptionistUser)).toContain('/follow-ups');
-    expect(navOf(doctorUser)).toContain('/follow-ups');
-    expect(navOf(assistantUser)).not.toContain('/follow-ups');
-    expect(navOf(accountantLike)).not.toContain('/follow-ups');
+    expect(tabsOf(receptionistUser)).toContain('/follow-ups');
+    expect(tabsOf(doctorUser)).toContain('/follow-ups');
+    expect(tabsOf(assistantUser)).not.toContain('/follow-ups');
+    expect(tabsOf(accountantLike)).not.toContain('/follow-ups');
+    expect(navOf(adminUser)).not.toContain('/follow-ups');
   });
 
   it('opens the page at /follow-ups for a holder of follow_ups:read', async () => {
@@ -254,7 +257,8 @@ describe('Follow-ups navigation and route (FR-015)', () => {
 
   it('sends a user without the right to the dashboard, with no request and no nav entry', async () => {
     renderPage(<AppRoutes />, { route: '/follow-ups', path: '*', user: assistantUser });
-    await waitFor(() => expect(screen.getByRole('link', { name: /Dashboard/ })).toHaveAttribute('aria-current', 'page'));
+    // The dashboard is current in the menu (and its workspace tab — two links, one name).
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /Dashboard/ }).some((link) => link.getAttribute('aria-current') === 'page')).toBe(true));
     expect(screen.queryByRole('heading', { name: 'Follow-ups', level: 1 })).toBeNull();
     expect(screen.queryByRole('link', { name: /Follow-ups/ })).toBeNull();
     expect(followUpsApi.list).not.toHaveBeenCalled();

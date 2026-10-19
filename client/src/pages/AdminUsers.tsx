@@ -87,6 +87,9 @@ export default function AdminUsers() {
   // Edit-roles dialog
   const [editing, setEditing] = useState<usersApi.User | null>(null);
   const [editRoles, setEditRoles] = useState<string[]>([]);
+  // Reception walk (US-REC-03/04): a doctor added without *Provider* could never be booked — the flag is editable here.
+  const [editProvider, setEditProvider] = useState(false);
+  const [editProviderTouched, setEditProviderTouched] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [scheduleFor, setScheduleFor] = useState<usersApi.User | null>(null);
@@ -175,6 +178,8 @@ export default function AdminUsers() {
   const openEditRoles = (u: usersApi.User) => {
     setEditError(null);
     setEditRoles(u.roles.map((r) => r.id));
+    setEditProvider(u.is_provider);
+    setEditProviderTouched(false);
     setEditing(u);
   };
 
@@ -188,6 +193,7 @@ export default function AdminUsers() {
     setEditSaving(true);
     setEditError(null);
     try {
+      if (editProvider !== editing.is_provider) await usersApi.update(editing.id, { is_provider: editProvider });
       await usersApi.setRoles(editing.id, editRoles);
       setEditing(null);
       toast.show({ variant: 'success', message: t('users.roles_saved') });
@@ -409,7 +415,27 @@ export default function AdminUsers() {
       >
         <form id="edit-roles-form" onSubmit={handleSaveRoles} className="space-y-ds-4" noValidate>
           {editError && <Alert variant="error">{editError}</Alert>}
-          <RolePicker roles={roles} selected={editRoles} onChange={setEditRoles} disabledSlugs={lockedSlugs} />
+          <RolePicker
+            roles={roles}
+            selected={editRoles}
+            onChange={(ids) => {
+              // Same rule as the add form: giving someone the Doctor role makes them bookable unless the switch was set by hand.
+              const doctorId = roles.find((r) => r.slug === 'doctor')?.id;
+              if (doctorId && !editProviderTouched && ids.includes(doctorId) && !editRoles.includes(doctorId)) setEditProvider(true);
+              setEditRoles(ids);
+            }}
+            disabledSlugs={lockedSlugs}
+          />
+          <Toggle
+            name="edit_is_provider"
+            label={t('common.is_provider_label')}
+            checked={editProvider}
+            onChange={(checked) => {
+              setEditProviderTouched(true);
+              setEditProvider(checked);
+            }}
+          />
+          <p className="text-sm text-text-secondary">{t('users.provider_hint')}</p>
         </form>
       </Modal>
 
