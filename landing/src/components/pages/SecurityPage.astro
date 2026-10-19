@@ -1,0 +1,28 @@
+---
+/** 031 (LANDING §7 *Security*, §14): how data is protected — no compliance claims. */
+import Base from '../../layouts/Base.astro';
+import { dict } from '../../i18n';
+import type { Lang } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+const points = Object.values(t.security.points);
+---
+
+<Base lang={lang} path="/security/" title={t.meta.security_title} description={t.meta.security_description}>
+  <div class="mx-auto max-w-content px-ds-5 py-ds-8">
+    <h1 class="text-h1 text-text">{t.security.title}</h1>
+    <ul class="mt-ds-6 grid gap-ds-5 md:grid-cols-2">
+      {points.map((p) => (
+        <li class="rounded-md border border-border bg-surface p-ds-5">
+          <h2 class="text-h3 text-text">{p.title}</h2>
+          <p class="mt-ds-2 text-md text-text-secondary">{p.text}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</Base>

@@ -1,0 +1,55 @@
+---
+/**
+ * 031 (LANDING §7 *Pricing*; MVP §26 G14): the public plans of the snapshot — monthly prices with the yearly price and
+ * the limits that matter; placeholders until decision D4 (said under the table). No public plan → "pricing on request".
+ */
+import { buttonClassName } from '@clinic/ui';
+import { dict, fill, localePath } from '../../i18n';
+import { signupEnabled, signupUrl } from '../../data/config';
+import { nameOf, plans, type Lang } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang).pricing;
+const list = plans();
+const money = (amount: string, currency: string) =>
+  new Intl.NumberFormat(lang === 'ar' ? 'ar-SA' : 'en-SA', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(amount));
+const limit = (value: number | null | undefined, key: 'users' | 'providers' | 'branches' | 'messages' | 'storage') => {
+  if (value === undefined) return null;
+  if (value === null) return `${t.unlimited} — ${fill(t[key], lang, { count: '' }).trim()}`;
+  const count = key === 'storage' ? Math.round(value / 1024 ** 3) : value;
+  return fill(t[key], lang, { count: new Intl.NumberFormat(lang === 'ar' ? 'ar-SA' : 'en').format(count) });
+};
+---
+
+{list.length === 0 ? (
+  <p class="mt-ds-4 text-md text-text-secondary">
+    {t.on_request} <a href={localePath('/demo/', lang)} class="font-semibold text-primary underline">{dict(lang).nav.book_demo}</a>
+  </p>
+) : (
+  <>
+    <ul class="mt-ds-5 grid gap-ds-5 md:grid-cols-3">
+      {list.map((plan) => (
+        <li class="flex flex-col rounded-md border border-border bg-surface-subtle p-ds-5">
+          <h3 class="text-h3 text-text">{nameOf(plan, lang)}</h3>
+          <p class="mt-ds-2 text-h2 font-bold text-text">
+            {money(plan.price_monthly, plan.currency)} <span class="text-md font-normal text-text-secondary">{t.per_month}</span>
+          </p>
+          <p class="text-sm text-text-secondary">{money(plan.price_yearly, plan.currency)} {t.per_year}</p>
+          <ul class="mt-ds-4 flex-1 space-y-ds-1 text-md text-text">
+            {[limit(plan.limits.users, 'users'), limit(plan.limits.providers, 'providers'), limit(plan.limits.branches, 'branches'), limit(plan.limits.messages_per_month, 'messages'), limit(plan.limits.storage_bytes, 'storage')]
+              .filter(Boolean)
+              .map((line) => <li>{line}</li>)}
+          </ul>
+          {signupEnabled() && (
+            <a href={signupUrl(lang)} class={buttonClassName({ variant: 'secondary', className: 'mt-ds-5' })}>{fill(t.choose, lang, { plan: nameOf(plan, lang) })}</a>
+          )}
+        </li>
+      ))}
+    </ul>
+    <p class="mt-ds-4 text-sm text-text-secondary">{t.placeholder_note}</p>
+  </>
+)}

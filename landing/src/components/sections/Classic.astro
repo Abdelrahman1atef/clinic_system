@@ -1,0 +1,100 @@
+---
+/**
+ * 031 (LANDING §7): the classic page below the journey — hero, value points, feature blocks, the specialties grid,
+ * security, pricing, FAQ and the final call to action. Every word comes from the dictionaries; no claim the product
+ * cannot back (the build's claims check).
+ */
+import { buttonClassName } from '@clinic/ui';
+import { dict, localePath } from '../../i18n';
+import { signupEnabled, signupUrl } from '../../data/config';
+import { specialties, type Lang } from '../../data/site';
+import PricingTable from './PricingTable.astro';
+import Faq from './Faq.astro';
+import SpecialtyCard from './SpecialtyCard.astro';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+const values = Object.values(t.home.values);
+const features = Object.values(t.home.features);
+const featured = specialties().filter((s) => !s.parent);
+---
+
+<section class="mx-auto max-w-content px-ds-5 py-ds-9">
+  <h1 class="text-h1 text-text">{t.home.hero_title}</h1>
+  <p class="mt-ds-3 max-w-3xl text-lg text-text-secondary">{t.home.hero_text}</p>
+  <div class="mt-ds-5 flex flex-wrap gap-ds-3">
+    {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({})}>{t.nav.start_trial}</a>}
+    <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
+  </div>
+</section>
+
+<section class="bg-surface py-ds-9" aria-labelledby="values-title">
+  <div class="mx-auto max-w-content px-ds-5">
+    <h2 id="values-title" class="text-h2 text-text">{t.home.value_title}</h2>
+    <ul class="mt-ds-5 grid gap-ds-5 md:grid-cols-3">
+      {values.map((v) => (
+        <li class="rounded-md border border-border bg-surface-subtle p-ds-5">
+          <h3 class="text-h3 text-text">{v.title}</h3>
+          <p class="mt-ds-2 text-md text-text-secondary">{v.text}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<section class="mx-auto max-w-content px-ds-5 py-ds-9" aria-labelledby="features-title">
+  <h2 id="features-title" class="text-h2 text-text">{t.home.features_title}</h2>
+  <ul class="mt-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-3">
+    {features.map((f) => (
+      <li class="rounded-md border border-border bg-surface p-ds-5">
+        <h3 class="text-lg font-semibold text-text">{f.title}</h3>
+        <p class="mt-ds-1 text-md text-text-secondary">{f.text}</p>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<section class="bg-surface py-ds-9" aria-labelledby="specialties-title">
+  <div class="mx-auto max-w-content px-ds-5">
+    <h2 id="specialties-title" class="text-h2 text-text">{t.home.specialties_title}</h2>
+    <ul class="mt-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-4">
+      {featured.map((s) => <li><SpecialtyCard specialty={s} lang={lang} /></li>)}
+    </ul>
+    <p class="mt-ds-5 text-md">
+      <a href={localePath('/specialties/request/', lang)} class="font-semibold text-primary underline">{t.home.specialties_cta}</a>
+    </p>
+  </div>
+</section>
+
+<section class="mx-auto max-w-content px-ds-5 py-ds-9" aria-labelledby="security-title">
+  <h2 id="security-title" class="text-h2 text-text">{t.home.security_title}</h2>
+  <p class="mt-ds-3 max-w-3xl text-md text-text-secondary">{t.home.security_text}</p>
+  <a href={localePath('/security/', lang)} class="mt-ds-3 inline-block font-semibold text-primary underline">{t.home.security_link}</a>
+</section>
+
+<section id="pricing" class="bg-surface py-ds-9" aria-labelledby="pricing-title">
+  <div class="mx-auto max-w-content px-ds-5">
+    <h2 id="pricing-title" class="text-h2 text-text">{t.home.pricing_title}</h2>
+    <PricingTable lang={lang} />
+  </div>
+</section>
+
+<section id="faq" class="mx-auto max-w-content px-ds-5 py-ds-9" aria-labelledby="faq-title">
+  <h2 id="faq-title" class="text-h2 text-text">{t.home.faq_title}</h2>
+  <Faq lang={lang} />
+</section>
+
+<section class="bg-surface py-ds-9" aria-labelledby="final-title">
+  <div class="mx-auto max-w-content px-ds-5 text-center">
+    <h2 id="final-title" class="text-h2 text-text">{t.home.final_title}</h2>
+    <p class="mt-ds-2 text-md text-text-secondary">{t.convert.trust}</p>
+    <div class="mt-ds-5 flex flex-wrap justify-center gap-ds-3">
+      {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({})}>{t.nav.start_trial}</a>}
+      <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
+    </div>
+  </div>
+</section>

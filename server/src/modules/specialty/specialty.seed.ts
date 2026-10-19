@@ -6,9 +6,9 @@ import * as repo from './specialty.repository';
  * gums / jaw*, *face*, *eyes*, *skin*, *whole body*; Dentistry and its sub-specialties; dermatology, ophthalmology and
  * pediatrics as *requested*. An existing row is never changed, so the operator's edits survive every run.
  */
-interface RegionSeed { slug: string; name: string; name_ar: string; parent?: string; sort: number }
+export interface RegionSeed { slug: string; name: string; name_ar: string; parent?: string; sort: number }
 
-const REGIONS: RegionSeed[] = [
+export const REGIONS: RegionSeed[] = [
   { slug: 'head-and-neck', name: 'Head and neck', name_ar: 'الرأس والرقبة', sort: 10 },
   { slug: 'mouth', name: 'Mouth', name_ar: 'الفم', parent: 'head-and-neck', sort: 10 },
   { slug: 'teeth', name: 'Teeth', name_ar: 'الأسنان', parent: 'mouth', sort: 10 },
@@ -20,14 +20,14 @@ const REGIONS: RegionSeed[] = [
   { slug: 'whole-body', name: 'Whole body', name_ar: 'الجسم كله', sort: 50 },
 ];
 
-interface SpecialtySeed {
+export interface SpecialtySeed {
   slug: string; name: string; name_ar: string; parent?: string; region: string; status: SpecialtyStatus; modules: string[];
   summary: string; summary_ar: string; coverage?: { text: string; text_ar: string; included: boolean }[]; featured?: boolean; sort: number;
 }
 
 const DENTAL = ['dental.chart', 'dental.perio'];
 
-const SPECIALTIES: SpecialtySeed[] = [
+export const SPECIALTIES: SpecialtySeed[] = [
   {
     slug: 'dentistry', name: 'Dentistry', name_ar: 'طب الأسنان', region: 'teeth', status: 'available', modules: DENTAL, featured: true, sort: 10,
     summary: 'Charting, treatment plans, periodontal exams and billing for dental clinics.',

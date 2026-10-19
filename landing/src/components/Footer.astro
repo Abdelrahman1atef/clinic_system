@@ -1,0 +1,42 @@
+---
+/** 031 (LANDING §13): legal links and the support contacts from configuration. */
+import { brand, dict, localePath } from '../i18n';
+import { support, whatsappLink } from '../data/config';
+import type { Lang } from '../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+const legal = (['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'] as const).map((page) => ({ href: localePath(`/legal/${page}/`, lang), label: t.legal.pages[page].title }));
+const contacts = support();
+const whatsapp = whatsappLink();
+const year = new Date().getFullYear();
+---
+
+<footer class="mt-ds-10 border-t border-border bg-surface">
+  <div class="mx-auto grid max-w-content gap-ds-6 px-ds-5 py-ds-8 md:grid-cols-3">
+    <div>
+      <p class="text-lg font-bold text-text">{brand(lang)}</p>
+      <p class="mt-ds-2 text-sm text-text-secondary">© {year} {brand(lang)}. {t.footer.rights}</p>
+    </div>
+    <nav aria-label={t.footer.legal}>
+      <p class="mb-ds-2 text-sm font-semibold text-text">{t.footer.legal}</p>
+      <ul class="space-y-ds-1">
+        {legal.map((link) => <li><a href={link.href} class="text-sm text-text-secondary hover:text-text">{link.label}</a></li>)}
+      </ul>
+    </nav>
+    {(contacts.phone || contacts.email || whatsapp) && (
+      <div>
+        <p class="mb-ds-2 text-sm font-semibold text-text">{t.footer.contact}</p>
+        <ul class="space-y-ds-1 text-sm text-text-secondary">
+          {contacts.phone && <li><a href={`tel:${contacts.phone}`} dir="ltr" class="hover:text-text">{contacts.phone}</a></li>}
+          {whatsapp && <li><a href={whatsapp} class="hover:text-text">{t.convert.whatsapp}</a></li>}
+          {contacts.email && <li><a href={`mailto:${contacts.email}`} dir="ltr" class="hover:text-text">{contacts.email}</a></li>}
+        </ul>
+      </div>
+    )}
+  </div>
+</footer>

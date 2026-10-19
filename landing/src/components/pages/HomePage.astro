@@ -1,0 +1,46 @@
+---
+/** 031 (LANDING §2): the journey (S0–S8) above the classic page; the greeting is in the first paint (LCP is text). */
+import Base from '../../layouts/Base.astro';
+import Journey from '../../islands/Journey';
+import Classic from '../sections/Classic.astro';
+import { copyFor, dict } from '../../i18n';
+import { apiUrl, signupEnabled, signupUrl, siteUrl, whatsappLink } from '../../data/config';
+import { plans, type Lang, type Snapshot } from '../../data/site';
+import snapshot from '../../data/snapshot.json';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+const structuredData = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: lang === 'ar' ? (import.meta.env.PUBLIC_BRAND_NAME_AR || 'نظام العيادة') : (import.meta.env.PUBLIC_BRAND_NAME || 'Clinic System'),
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    url: siteUrl(),
+    offers: plans().map((p) => ({ '@type': 'Offer', name: lang === 'ar' ? p.name_ar : p.name, price: p.price_monthly, priceCurrency: p.currency })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: Object.values(t.faq.items).map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+  },
+];
+---
+
+<Base lang={lang} path="/" title={t.meta.home_title} description={t.meta.home_description} structuredData={structuredData}>
+  <Journey
+    client:visible
+    lang={lang}
+    copy={copyFor(lang)}
+    snapshot={snapshot as unknown as Snapshot}
+    apiBase={apiUrl()}
+    signupBase={signupEnabled() ? signupUrl(lang) : null}
+    whatsapp={whatsappLink()}
+  />
+  <Classic lang={lang} />
+</Base>

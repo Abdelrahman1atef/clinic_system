@@ -1,0 +1,35 @@
+---
+/** 031 (LANDING §3 `/specialties/`): every specialty grouped by status — also the explorer's no-JS fallback. */
+import Base from '../../layouts/Base.astro';
+import SpecialtyCard from '../sections/SpecialtyCard.astro';
+import { dict, localePath } from '../../i18n';
+import { specialties, type Lang, type SpecialtyStatus } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+const order: SpecialtyStatus[] = ['available', 'partial', 'beta', 'planned', 'in_development', 'requested'];
+const groups = order
+  .map((status) => ({ status, items: specialties().filter((s) => s.status === status) }))
+  .filter((g) => g.items.length > 0);
+---
+
+<Base lang={lang} path="/specialties/" title={t.meta.specialties_title} description={t.meta.specialties_description}>
+  <div class="mx-auto max-w-content px-ds-5 py-ds-8">
+    <h1 class="text-h1 text-text">{t.home.specialties_title}</h1>
+    {groups.map((group) => (
+      <section class="mt-ds-7" aria-labelledby={`group-${group.status}`}>
+        <h2 id={`group-${group.status}`} class="text-h2 text-text">{t.status[group.status]}</h2>
+        <ul class="mt-ds-4 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-3">
+          {group.items.map((s) => <li><SpecialtyCard specialty={s} lang={lang} /></li>)}
+        </ul>
+      </section>
+    ))}
+    <p class="mt-ds-7">
+      <a href={localePath('/specialties/request/', lang)} class="font-semibold text-primary underline">{t.journey.request_unlisted}</a>
+    </p>
+  </div>
+</Base>
