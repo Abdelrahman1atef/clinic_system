@@ -54,9 +54,9 @@ function MockScreen({ step }: { step: TourStep }) {
   );
 }
 
-export function Tour({ lang, onFinish }: { lang: Lang; onFinish?: () => void }) {
+export function Tour({ lang, onFinish, start = null }: { lang: Lang; onFinish?: () => void; /** 033: a workspace card opens the tour at its step. */ start?: TourStep | null }) {
   const t = useCopy().tour;
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.max(0, start ? TOUR_STEPS.indexOf(start) : 0));
   const touchX = useRef<number | null>(null);
   const step = TOUR_STEPS[index];
   const last = index === TOUR_STEPS.length - 1;

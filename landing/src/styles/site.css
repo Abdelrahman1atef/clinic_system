@@ -1,5 +1,6 @@
 /* 031: the public site uses the same tokens, Cairo and base styles as the apps (@clinic/ui), plus its own sources. */
 @import "@clinic/ui/styles/index.css";
+@import "./scene.css";
 @source "../";
 @source "../../../packages/ui/src";
 
@@ -22,11 +23,6 @@
   font-weight: 600;
   font-style: normal;
   font-display: swap;
-}
-
-/* The journey's stage (LANDING §4): a calm dark band drawn from the dark token set, whatever the visitor's theme. */
-.journey-stage {
-  background: radial-gradient(circle at 50% 20%, var(--color-primary-light) 0%, transparent 60%), var(--color-bg);
 }
 
 @media (prefers-reduced-motion: no-preference) {

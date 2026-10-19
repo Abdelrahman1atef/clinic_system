@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node ../packages/ui/scripts/copy-ui-assets.mjs public && node scripts/snapshot.mjs && astro dev",
     "prebuild": "node ../packages/ui/scripts/copy-ui-assets.mjs public && node scripts/snapshot.mjs",
-    "build": "astro build && node scripts/check-claims.mjs dist",
+    "build": "astro build && node scripts/check-claims.mjs dist && node scripts/check-budget.mjs dist",
     "preview": "astro preview",
     "pretest": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
     "test": "vitest run",
@@ -39,6 +39,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "jsdom": "^26.1.0",
     "oxlint": "^1.81.0",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vitest": "^3.2.0"

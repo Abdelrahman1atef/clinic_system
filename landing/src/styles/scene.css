@@ -1,0 +1,41 @@
+/*
+ * 033 (LANDING §4; MVP v1.28): the journey's stage — the only colour values of the scenes, as tokens (Tailwind v4
+ * @theme → fill-scene-*, stroke-scene-*, bg-scene-* utilities). Near-black stage, a calm cyan figure, soft glow and
+ * glass cards; content sections stay on the light token set. Imported by site.css.
+ */
+@theme {
+  --color-scene-deep: #07090c;
+  --color-scene-glow: #38bdf8;
+  --color-scene-line: #7dd3fc;
+  --color-scene-figure: #1e3a5f;
+  --color-scene-region: #38bdf8;
+  --color-scene-region-active: #a5f3fc;
+  --color-scene-glass: rgb(148 163 184 / 0.12);
+  --color-scene-glass-strong: rgb(148 163 184 / 0.22);
+  --color-scene-glass-border: rgb(226 232 240 / 0.16);
+  --duration-scene: 560ms;
+}
+
+.journey-stage {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 30%, color-mix(in srgb, var(--color-scene-glow) 14%, transparent) 0%, transparent 70%),
+    var(--color-scene-deep);
+}
+
+.scene-glass {
+  background: var(--color-scene-glass);
+  border: 1px solid var(--color-scene-glass-border);
+  backdrop-filter: blur(10px);
+}
+
+/* Cards waiting for their turn in the assembly are hidden until WAAPI plays them in (reduced motion: shown at once). */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-card-pending {
+    opacity: 0;
+  }
+}
+
+.anatomy-body,
+.anatomy-arch {
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--color-scene-glow) 25%, transparent));
+}

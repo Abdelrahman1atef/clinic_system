@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, buttonClassName, cn } from '@clinic/ui';
 import { localePath } from '../i18n/fill';
 import type { Copy } from '../i18n';
 import { CopyProvider } from './copy';
 import { bySlug, type Lang, type Snapshot, type Specialty } from '../data/site';
-import { BodyExplorer } from './BodyExplorer';
-import { SpecialtyList } from './SpecialtyList';
-import { StatusScreen } from './StatusScreen';
-import { Tour } from './Tour';
+import { useLiveRegistry } from './registry';
+import { BodyExplorer, DentalArchScene, RegionScene, SpecialtyList, StatusScreen, Tour, prefetchJourney, prefetchWhenIdle, sceneOf } from './scenes';
+import type { TourStep } from './workspace/workspace';
 import { configureTracking, track } from './track';
 
 /**
  * 031 (MVP v1.26 §26 G24; LANDING §2, §5; contracts/landing.md *Journey island state*): the "Hi, Doc" journey —
- * intro → choose → body | list → specialty (by status) → tour → convert. The chosen specialty lives in the address
- * (`?s=`, back button works); *Skip intro* and a returning visitor start at *choose*; nothing traps the visitor (the
- * classic page is right below). Reduced motion turns the intro's animation off (CSS).
+ * intro → choose → body | list → specialty → tour → convert. The chosen specialty lives in the address (`?s=`, back
+ * button works); *Skip intro* and a returning visitor start at *choose*; nothing traps the visitor (the classic page is
+ * right below). Reduced motion turns the intro's animation off (CSS).
+ *
+ * 033 (MVP v1.28 G27–G30): a dark stage; an available or partial specialty opens its workspace scene (the dental arch
+ * for Dentistry, a generic scene otherwise), any other status the honest not-yet screen; the explorer, list, scenes,
+ * status screen and tour are separate chunks loaded on demand (warmed on hover / focus / idle); the registry is read
+ * live after the first paint (the build snapshot until then, and whenever the API cannot be reached).
  */
 export type Stage = 'intro' | 'choose' | 'body' | 'list' | 'specialty' | 'tour' | 'convert';
 
@@ -54,6 +58,14 @@ const setAddress = (slug: string | null, push: boolean) => {
   window.history[push ? 'pushState' : 'replaceState']({ s: slug }, '', url);
 };
 
+const hasWorkspace = (s: Specialty) => s.status === 'available' || s.status === 'partial';
+
+/** Holds the stage's height while a chunk loads, so nothing below it jumps. */
+const Loading = () => <div className="min-h-[28rem]" aria-busy="true" />;
+
+/** Props that warm the journey's chunks when the visitor points at or focuses a way in. */
+const warm = { onPointerEnter: prefetchJourney, onFocus: prefetchJourney };
+
 export function Journey(props: JourneyProps) {
   return (
     <CopyProvider copy={props.copy}>
@@ -64,20 +76,24 @@ export function Journey(props: JourneyProps) {
 
 function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: JourneyProps) {
   const d = copy;
+  const live = useLiveRegistry(snapshot, apiBase);
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const [stage, setStage] = useState<Stage>('intro');
   const [specialty, setSpecialty] = useState<Specialty | null>(null);
   const [via, setVia] = useState<'body' | 'list'>('list');
+  const [tourStart, setTourStart] = useState<TourStep | null>(null);
 
   const fromAddress = useCallback(() => {
     const slug = new URL(window.location.href).searchParams.get('s');
-    const found = slug ? bySlug(slug, snapshot) : undefined;
+    const found = slug ? bySlug(slug, liveRef.current) : undefined;
     if (found) {
       setSpecialty(found);
       setStage('specialty');
       return true;
     }
     return false;
-  }, [snapshot]);
+  }, []);
 
   useEffect(() => {
     configureTracking(apiBase);
@@ -90,8 +106,17 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
       }
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    const cancelIdle = prefetchWhenIdle();
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      cancelIdle();
+    };
   }, [apiBase, fromAddress]);
+
+  // The live registry arrived: the chosen specialty takes its current status and coverage.
+  useEffect(() => {
+    setSpecialty((current) => (current ? (bySlug(current.slug, live) ?? current) : current));
+  }, [live]);
 
   const start = (skipped: boolean) => {
     markReturning();
@@ -105,17 +130,25 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
     setStage('specialty');
     setAddress(s.slug, true);
     track('specialty_selected', { specialty: s.slug, status: s.status, via: how });
-    if (s.status === 'available' || s.status === 'partial') track('workspace_preview_viewed', { specialty: s.slug, status: s.status });
+    if (hasWorkspace(s)) track('workspace_preview_viewed', { specialty: s.slug, status: s.status });
     else track('specialty_request_opened', { specialty: s.slug });
   };
 
   const back = () => {
+    track('journey_back', { stage: specialty && hasWorkspace(specialty) ? 'workspace' : 'not_yet' });
     setSpecialty(null);
     setStage(via);
     setAddress(null, true);
   };
 
+  const openTour = (step: TourStep | null) => {
+    if (specialty) track('demo_started', { specialty: specialty.slug, ...(step ? { step } : {}) });
+    setTourStart(step);
+    setStage('tour');
+  };
+
   const signupHref = signupBase && specialty ? `${signupBase}&s=${encodeURIComponent(specialty.slug)}` : signupBase;
+  const Scene = specialty && sceneOf(specialty, live) === 'dental' ? DentalArchScene : RegionScene;
 
   return (
     <div data-theme="dark" className="journey-stage text-text">
@@ -127,8 +160,8 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
             <p className="rise-in text-h2 text-text-secondary [animation-delay:600ms]">{d.journey.dive}</p>
             <p className="rise-in text-lg text-text-secondary [animation-delay:1200ms]">{d.journey.one_system}</p>
             <div className="rise-in flex flex-wrap items-center gap-ds-4 pt-ds-4 [animation-delay:1800ms]">
-              <Button onClick={() => start(false)}>{d.journey.explore_cta}</Button>
-              <Button variant="ghost" onClick={() => start(true)}>{d.journey.skip_intro}</Button>
+              <Button {...warm} onClick={() => start(false)}>{d.journey.explore_cta}</Button>
+              <Button variant="ghost" {...warm} onClick={() => start(true)}>{d.journey.skip_intro}</Button>
             </div>
           </div>
         )}
@@ -137,34 +170,40 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
           <div className="rise-in space-y-ds-5">
             <h2 className="text-h1 text-text">{d.journey.what_do_you_practise}</h2>
             <div className="flex flex-wrap gap-ds-3">
-              <Button onClick={() => { setStage('body'); track('explore_mode_selected', { mode: 'body' }); }}>{d.journey.explore_body}</Button>
-              <Button variant="secondary" onClick={() => { setStage('list'); track('explore_mode_selected', { mode: 'list' }); }}>{d.journey.browse_all}</Button>
+              <Button {...warm} onClick={() => { setStage('body'); track('explore_mode_selected', { mode: 'body' }); }}>{d.journey.explore_body}</Button>
+              <Button variant="secondary" {...warm} onClick={() => { setStage('list'); track('explore_mode_selected', { mode: 'list' }); }}>{d.journey.browse_all}</Button>
             </div>
           </div>
         )}
 
-        {(stage === 'body' || stage === 'list') && (
-          <div className="space-y-ds-4">
-            <div className="flex items-center justify-between gap-ds-3">
-              <h2 className="text-h2 text-text">{d.journey.what_do_you_practise}</h2>
-              <Button variant="ghost" size="sm" onClick={() => setStage('choose')}>{d.journey.back}</Button>
+        <Suspense fallback={<Loading />}>
+          {(stage === 'body' || stage === 'list') && (
+            <div className="space-y-ds-4">
+              <div className="flex items-center justify-between gap-ds-3">
+                <h2 className="text-h2 text-text">{d.journey.what_do_you_practise}</h2>
+                <Button variant="ghost" size="sm" onClick={() => { track('journey_back', { stage }); setStage('choose'); }}>{d.journey.back}</Button>
+              </div>
+              {stage === 'body' ? (
+                <BodyExplorer lang={lang} snapshot={live} onSelect={(s) => choose(s, 'body')} />
+              ) : (
+                <SpecialtyList lang={lang} snapshot={live} onSelect={(s) => choose(s, 'list')} />
+              )}
+              <a href={localePath('/specialties/request/', lang)} className="inline-block text-md text-primary underline">
+                {d.journey.request_unlisted}
+              </a>
             </div>
-            {stage === 'body' ? (
-              <BodyExplorer lang={lang} snapshot={snapshot} onSelect={(s) => choose(s, 'body')} onRegion={(r) => track('body_region_selected', { region: r.slug })} />
+          )}
+
+          {stage === 'specialty' && specialty && (
+            hasWorkspace(specialty) ? (
+              <Scene key={specialty.slug} lang={lang} specialty={specialty} signupHref={signupHref} onTour={openTour} onBack={back} />
             ) : (
-              <SpecialtyList lang={lang} snapshot={snapshot} onSelect={(s) => choose(s, 'list')} />
-            )}
-            <a href={localePath('/specialties/request/', lang)} className="inline-block text-md text-primary underline">
-              {d.journey.request_unlisted}
-            </a>
-          </div>
-        )}
+              <StatusScreen lang={lang} specialty={specialty} signupHref={signupHref} onTour={() => openTour(null)} onBack={back} />
+            )
+          )}
 
-        {stage === 'specialty' && specialty && (
-          <StatusScreen lang={lang} specialty={specialty} signupHref={signupHref} onTour={() => setStage('tour')} onBack={back} />
-        )}
-
-        {stage === 'tour' && <Tour lang={lang} onFinish={() => setStage('convert')} />}
+          {stage === 'tour' && <Tour lang={lang} start={tourStart} onFinish={() => setStage('convert')} />}
+        </Suspense>
 
         {stage === 'convert' && (
           <section className="rise-in space-y-ds-4" aria-labelledby="convert-title">
