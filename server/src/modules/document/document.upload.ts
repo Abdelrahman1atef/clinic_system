@@ -2,11 +2,12 @@ import multer from 'multer';
 import type { Request, Response, NextFunction } from 'express';
 import { env } from '../../config/env';
 import { AppError, badRequest } from '../../shared/errors';
+import { MULTIPART_FIELD_LIMITS } from '../../shared/multipart';
 
 /** Research R2 — memory storage; the buffer feeds the signature check (R3) and the storage port (R4). */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: env.MAX_FILE_SIZE, files: 1, fields: 20, fieldSize: 64 * 1024 },
+  limits: { fileSize: env.MAX_FILE_SIZE, files: 1, fields: 20, fieldSize: 64 * 1024, ...MULTIPART_FIELD_LIMITS },
 }).single('file');
 
 /** Wraps multer so its errors become `AppError`s the global handler already knows how to render. */
