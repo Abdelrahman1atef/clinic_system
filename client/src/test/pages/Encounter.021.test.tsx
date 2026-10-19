@@ -151,14 +151,14 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
 
   // ---- FR-026: the patient strip -----------------------------------------------------------------------------
   describe('patient strip', () => {
-    it('sits in the sticky header under the step bar with the name, age, gender and alerts', async () => {
+    it('sits in the sticky header, above the section buttons, with the name, age, gender and alerts', async () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       const el = screen.getByTestId('patient-strip');
+      expect(el.closest('[data-testid="visit-header"]')).not.toBeNull();
+      // Reception walk 2026-10-19: the section buttons sit under the cards, below the sticky header.
       const stepBar = document.querySelector('[data-testid="step-bar"]') as HTMLElement;
-      expect(el.closest('.sticky')).not.toBeNull();
-      expect(el.closest('.sticky')).toBe(stepBar.closest('.sticky'));
-      expect(stepBar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(el.compareDocumentPosition(stepBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       expect(strip().getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1?tab=visits');
       expect(strip().getByText('P-00001')).toBeInTheDocument();
@@ -226,7 +226,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       vi.mocked(perioApi.list).mockResolvedValue(rows);
       renderVisit();
       const card = within(await waitFor(() => screen.getByTestId('encounter-perio-card')));
-      expect(document.getElementById('step-chart')!.contains(screen.getByTestId('encounter-perio-card'))).toBe(true);
+      expect(document.getElementById('step-perio')!.contains(screen.getByTestId('encounter-perio-card'))).toBe(true);
       await waitFor(() => expect(perioApi.list).toHaveBeenCalledWith('p1'));
 
       const linked = within(await card.findByTestId('perio-linked'));

@@ -39,6 +39,16 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 3. [ ] 032 subscription billing, 033 data lifecycle and domains, 034 identity memberships, 035 second specialty (owner
    2026-10-19: build and merge each; open decisions handled by flagged placeholders).
 
+## Visit page with buttons (your brother's request, 2026-10-19 — first version built)
+
+- [ ] **Review session with your brother**: open any visit — patient card and *This visit* card side by side,
+  *Earlier visits* under them, then the buttons *Complaint and notes · Diagnosis · Services · Dental chart ·
+  Periodontal chart · Treatment plan · Documents · Summary* (one section open at a time, ticks and counts on the
+  buttons). Decide what to cancel or move (he mentioned removing some items); I adjust in a follow-up.
+- [x] Quick-login doctors made bookable — `npm run seed` re-run on the dev database (it turns *Provider* on for the
+  seeded doctors). Restart the dev servers (`npm run dev` in server/ and client/) to see today's changes — the API on
+  :5000 was still running old code, which is why the old waitlist naming still showed.
+
 ## 031 public site and onboarding follow-ups (owner decisions)
 
 - [ ] **Brand and domain (D12)** — the site, e-mails and sign-up say `Clinic System` / «نظام العيادة» until decided; set

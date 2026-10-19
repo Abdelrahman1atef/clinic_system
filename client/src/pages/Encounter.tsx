@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, CheckCircle2, ClipboardList, FileText, Paperclip, Plus, Receipt, RotateCcw, Stethoscope, XCircle } from 'lucide-react';
+import {
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MessageSquareText, Paperclip, Plus, Receipt, RotateCcw, Smile, Stethoscope, Syringe,
+  XCircle,
+} from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
@@ -13,7 +16,6 @@ import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
-import { useScrollSpy } from '../hooks/useScrollSpy';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
@@ -39,14 +41,17 @@ import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
+import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
+import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
+import { ageParts, localToday } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, StepBar, Table, TableActions, TableBody, TableCell,
-  TableHead, TableHeaderCell, TableRow, Textarea, Toggle, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
+  TableHead, TableHeaderCell, TableRow, Textarea, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -56,7 +61,20 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
-const STEP_IDS: readonly StepId[] = ['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary'];
+/** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
+type PanelId = StepId | 'perio' | 'documents';
+const PANEL_ORDER: readonly PanelId[] = ['complaint', 'findings', 'procedures', 'chart', 'perio', 'plan', 'documents', 'summary'];
+const PANEL_ICONS: Record<PanelId, ReactNode> = {
+  complaint: <MessageSquareText className="h-5 w-5" />,
+  findings: <ClipboardCheck className="h-5 w-5" />,
+  procedures: <Syringe className="h-5 w-5" />,
+  chart: <Smile className="h-5 w-5" />,
+  perio: <Activity className="h-5 w-5" />,
+  plan: <ClipboardList className="h-5 w-5" />,
+  documents: <Paperclip className="h-5 w-5" />,
+  summary: <CheckCircle2 className="h-5 w-5" />,
+};
+const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -65,7 +83,18 @@ const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.
 export default function Encounter() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Reception walk 2026-10-19: the open section (`?panel=`); none chosen yet = the default for the visit's status.
+  const [panelChoice, setPanelChoice] = useState<PanelId | null>(() => {
+    const fromAddress = searchParams.get('panel');
+    return isPanelId(fromAddress) ? fromAddress : null;
+  });
+  const selectPanel = (panel: PanelId) => {
+    setPanelChoice(panel);
+    const next = new URLSearchParams(searchParams);
+    next.set('panel', panel);
+    setSearchParams(next, { replace: true });
+  };
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
@@ -242,8 +271,6 @@ export default function Encounter() {
   }, [id, visitCompleted, canReadInvoices]);
 
   const canChart = can('dental_chart', 'read');
-  const stepIds = STEP_IDS.filter((s) => (s === 'chart' ? canChart : s === 'plan' ? canReadPlans : true));
-  const currentStep = useScrollSpy(stepIds.map((s) => `step-${s}`), headerHeight);
 
   if (loading) {
     return (
@@ -530,21 +557,44 @@ export default function Encounter() {
   );
 
   const steps = visitSteps({ encounter, findings: encounter.diagnoses, teeth, plans, reviewed: chartReviewed, canSee: { chart: canChart, plan: canReadPlans } });
+  // An open visit starts on Complaint, a finished one on its Summary (unless the address names a section).
+  const activePanel: PanelId = panelChoice ?? (isOpen ? 'complaint' : 'summary');
 
-  /** 018 R2: scroll a step's section just under the sticky header and move focus to it. */
-  const goToStep = (step: StepId) => {
+  /**
+   * Reception walk 2026-10-19: one section at a time, chosen from the button bar (kept in the address as `?panel=`).
+   * 018 R2 kept: the opened section scrolls just under the sticky header and takes focus.
+   */
+  const goToStep = (step: PanelId) => {
+    selectPanel(step);
     const section = document.getElementById(`step-${step}`);
     if (!section) return;
     section.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     section.focus({ preventScroll: true });
   };
 
-  const sectionProps = (step: StepId) => ({
+  // Every section stays mounted (drafts and loaded data survive a switch); only the open one is shown.
+  const sectionProps = (step: PanelId) => ({
     id: `step-${step}`,
     tabIndex: -1,
-    'aria-label': t(`encounter.steps.${step}`),
-    className: 'scroll-mt-[var(--visit-header-h)] space-y-ds-5 focus:outline-none',
+    'aria-label': t(`encounter.panels.${step}`),
+    'data-panel-open': activePanel === step ? 'true' : 'false',
+    className: cn('scroll-mt-[var(--visit-header-h)] space-y-ds-5 focus:outline-none', activePanel !== step && 'hidden'),
   });
+
+  const panelCounts: Partial<Record<PanelId, number>> = {
+    findings: encounter.diagnoses.length,
+    procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
+    perio: linkedExams.length,
+    documents: documents.length,
+  };
+  const stepDone = new Map(steps.map((step) => [step.id as PanelId, step.done]));
+  const panels: VisitPanel[] = PANEL_ORDER.filter((id) => {
+    if (id === 'chart') return canChart;
+    if (id === 'plan') return canReadPlans;
+    if (id === 'perio') return canReadPerio;
+    if (id === 'documents') return can('documents', 'read') || can('documents', 'upload');
+    return true;
+  }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
 
   // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
   const categoryBadge = encounter.visit_category ? <VisitCategoryBadge category={encounter.visit_category} /> : undefined;
@@ -575,7 +625,7 @@ export default function Encounter() {
     <DocumentsRefreshProvider>
     <div style={{ '--visit-header-h': `${headerHeight}px` } as CSSProperties}>
       {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
-      <div ref={setHeaderEl} className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
+      <div ref={setHeaderEl} data-testid="visit-header" className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
       <PageHeader
         className="mb-ds-2"
         title={t('encounter.title', { number: encounter.encounter_number })}
@@ -618,24 +668,12 @@ export default function Encounter() {
                 {t('encounter.attach_document')}
               </FileTrigger>
             )}
-            {canChart && (
-              <Button variant="secondary" size="sm" onClick={() => goToStep('chart')}>
-                {t('encounter.dental_chart')}
-              </Button>
-            )}
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
             </Button>
           </div>
         }
-      />
-      {/* 018: the visit as steps — guidance, never a gate (§9 rule 16). */}
-      <StepBar
-        label={t('encounter.steps.label')}
-        steps={steps.map((step) => ({ id: step.id, label: t(`encounter.steps.${step.id}`), done: step.done }))}
-        current={currentStep?.replace('step-', '') ?? null}
-        onSelect={(step) => goToStep(step as StepId)}
       />
       {/* 021 FR-026 (MVP v1.16 §9 rule 16): the patient stays in view — alerts, intake, appointment, read-only notice. */}
       <PatientStrip
@@ -665,13 +703,24 @@ export default function Encounter() {
         />
       )}
 
-      <div className="grid gap-ds-6 md:grid-cols-3">
-        <div className="space-y-ds-5 md:col-span-1">
-          <DetailCard title={t('encounter.patient')}>
-            <DetailRow label={t('encounters.patient')} value={patientName} full />
-            <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
-            <DetailRow label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
-            <DetailRow label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} full />
+      {/* Reception walk 2026-10-19: the patient and the visit side by side, the earlier visits under them, then one button per section. */}
+      <div className="mb-ds-5 grid gap-ds-5 md:grid-cols-2">
+        <DetailCard title={t('encounter.patient')}>
+          <DetailRow label={t('encounters.patient')} value={patientName} full />
+          <DetailRow label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{encounter.patient.patient_number}</span>} />
+          <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
+          {encounter.patient.date_of_birth && (
+            <DetailRow
+              label={t('encounter.age')}
+              value={t('patient_profile.age_years', { count: ageParts(encounter.patient.date_of_birth.slice(0, 10), localToday())?.years ?? 0 })}
+            />
+          )}
+        </DetailCard>
+
+        <DetailCard title={t('encounter.visit_card')}>
+          <DetailRow label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
+          <DetailRow label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
+          <DetailRow label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} full />
             <DetailRow
               label={t('encounter.appointment')}
               value={
@@ -692,13 +741,9 @@ export default function Encounter() {
               }
               full
             />
-          </DetailCard>
-
-          {form.banner && <Alert variant="error">{form.banner}</Alert>}
-
           {canUpdate && (
-            <DetailCard title={t('common.actions')}>
-              <div className="flex flex-col gap-ds-2 md:col-span-2">
+            <div className="space-y-ds-2 border-t border-border pt-ds-3 md:col-span-2" data-testid="visit-actions">
+              <div className="flex flex-col gap-ds-2">
                 {isOpen && (
                   <Button variant="danger" onClick={() => setCancelOpen(true)}>
                     <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -726,11 +771,18 @@ export default function Encounter() {
                   </div>
                 )}
               </div>
-            </DetailCard>
+            </div>
           )}
-        </div>
+        </DetailCard>
+      </div>
 
-        <div className="space-y-ds-5 md:col-span-2">
+      {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
+
+      <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} />
+
+      <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
+
+      <div className="space-y-ds-5">
           <section {...sectionProps('complaint')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
             <EncounterIntakeCard
@@ -801,15 +853,11 @@ export default function Encounter() {
                   )}
                 </div>
               )}
-              {perioCard}
-              {documentsCard}
             </section>
-          ) : (
-            <>
-              {perioCard}
-              {documentsCard}
-            </>
-          )}
+          ) : null}
+
+          {perioCard && <section {...sectionProps('perio')}>{perioCard}</section>}
+          {documentsCard && <section {...sectionProps('documents')}>{documentsCard}</section>}
 
           <section {...sectionProps('procedures')}>
             <Card
@@ -921,7 +969,6 @@ export default function Encounter() {
               onGoTo={goToStep}
             />
           </section>
-        </div>
       </div>
 
       <CreditNoteDialog
