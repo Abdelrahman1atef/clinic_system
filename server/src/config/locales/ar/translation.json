@@ -220,7 +220,9 @@
     "request_already_mapped": "هذا الطلب يحدد تخصصاً بالفعل.",
     "announcement_not_found": "الإعلان غير موجود.",
     "announcement_ended": "انتهى هذا الإعلان ولا يمكن تعديله.",
-    "announcement_not_dismissible": "لا يمكن إخفاء هذا الإعلان."
+    "announcement_not_dismissible": "لا يمكن إخفاء هذا الإعلان.",
+    "consent_required": "يُرجى السماح لنا بالتواصل معك بخصوص هذا الطلب.",
+    "public_specialty_unknown": "اختر تخصصًا من القائمة أو صِف تخصصك."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -700,7 +702,8 @@
     "limit_stopped_subject": "توقفت تذكيرات المواعيد",
     "limit_stopped_body": "لم تعد التذكيرات تُرسل لأن حصة الرسائل الشهرية استُهلكت. $t(upgrade_hint)",
     "progress_subject": "أخبار عن {{specialty}}",
-    "progress_body": "طلبت أن نخبرك عندما يصبح {{specialty}} جاهزاً. حالته الآن: {{status}}.\n\nلإيقاف هذه الرسائل، رد بكلمة \"إيقاف\" أو تواصل مع الدعم."
+    "progress_body": "طلبت أن نخبرك عندما يصبح {{specialty}} جاهزاً. حالته الآن: {{status}}.\n\nلإيقاف هذه الرسائل، رد بكلمة \"إيقاف\" أو تواصل مع الدعم.",
+    "unsubscribe_line": "لإيقاف هذه الرسائل افتح الرابط: {{link}}"
   },
   "appointment": {
     "visit_open": "الزيارة {{number}} ما زالت قيد التنفيذ — يكتمل الموعد عند إكمال الزيارة",

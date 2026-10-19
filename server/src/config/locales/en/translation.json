@@ -220,7 +220,9 @@
     "request_already_mapped": "This request already names a specialty.",
     "announcement_not_found": "Announcement not found.",
     "announcement_ended": "This announcement has ended and cannot be edited.",
-    "announcement_not_dismissible": "This announcement cannot be dismissed."
+    "announcement_not_dismissible": "This announcement cannot be dismissed.",
+    "consent_required": "Please allow us to contact you about this request.",
+    "public_specialty_unknown": "Choose a specialty from the list or describe yours."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -700,7 +702,8 @@
     "limit_stopped_subject": "Appointment reminders stopped",
     "limit_stopped_body": "Reminders are no longer sent because the monthly message allowance is used up. $t(upgrade_hint)",
     "progress_subject": "News about {{specialty}}",
-    "progress_body": "You asked us to tell you when {{specialty}} is ready. It is now {{status}}.\n\nTo stop these messages, reply \"stop\" or contact support."
+    "progress_body": "You asked us to tell you when {{specialty}} is ready. It is now {{status}}.\n\nTo stop these messages, reply \"stop\" or contact support.",
+    "unsubscribe_line": "To stop these e-mails, open: {{link}}"
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",

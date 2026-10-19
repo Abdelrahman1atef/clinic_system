@@ -227,3 +227,9 @@ export const publicRegistry = async () => {
     })),
   };
 };
+
+/** 031: a registry specialty's id by slug for a public form (`null` when unknown or declined). */
+export const publicIdOfSlug = async (slug: string): Promise<{ id: string; status: string } | null> => {
+  const found = (await repo.listSpecialties()).find((s) => s.slug === slug);
+  return found && found.status !== 'declined' ? { id: found.id, status: found.status } : null;
+};
