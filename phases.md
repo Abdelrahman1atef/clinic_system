@@ -230,7 +230,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 9 — Self-service and revenue (milestone M4)
 
-> **Feature 031 increment B** (sign-up) and **feature 032 `subscription-billing`**. Exit: a
+> **Feature 031 increment B** (sign-up, MVP v1.26 — in progress on branch `031-public-site-onboarding`) and **feature 032 `subscription-billing`**. Exit: a
 > clinic signs up, configures and books its first appointment in ≤ 15 minutes and converts to paid by card; operator
 > invoices issued as verified ZATCA Phase 2 e-invoices.
 
