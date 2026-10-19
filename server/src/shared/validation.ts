@@ -76,6 +76,17 @@ export const requiredEmail = (field = 'email'): ValidationChain =>
     .isEmail()
     .withMessage(msg('validation.invalid_email', field));
 
+/** An IANA time zone the runtime knows (`Asia/Riyadh`); audit 2026-10-19 A1-7 — an unknown one broke every zoned job. */
+export const isTimeZone = (value: unknown): boolean => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** MVP v1.29 §6 rule 26 (audit AUD-04): a person's sign-in e-mail is stored and compared in lower case. */
 export const requiredUserEmail = (field = 'email'): ValidationChain => requiredEmail(field).toLowerCase();
 export const optionalUserEmail = (field = 'email'): ValidationChain => optionalEmail(field).toLowerCase();
