@@ -122,6 +122,9 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // the plan and usage page — Owner and Admin. Existing organisations get these grants from the commerce_growth migration.
   row('support_access', 'read',                    true,  false, false,      false,     false,     false),
   row('support_access', 'manage',                  true,  false, false,      false,     false,     false),
+  // 032 (MVP v1.27 §25 rule B1): the clinic's subscription, invoices and card — the Owner only.
+  row('subscription', 'read',                      true,  false, false,      false,     false,     false),
+  row('subscription', 'manage',                    true,  false, false,      false,     false,     false),
   row('plan', 'read',                              true,  true,  false,      false,     false,     false),
 ];
 

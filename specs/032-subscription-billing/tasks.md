@@ -18,7 +18,7 @@ backend + frontend tests for every behaviour).
   (enums and tables of data-model.md, indexes, partial unique live subscription, RLS policies on the clinic-owned
   tables, grants refreshed by `db:roles`); `prisma/schema.prisma`; `tests/architecture/rls.test.ts` exempt list +
   `gateway_events`, `platform_counters`, `einvoice_chain`
-- [ ] T004 [P] Permissions: `server/src/config/permissions.ts` resource `subscription` (`read`, `manage`) Owner only;
+- [X] T004 [P] Permissions: `server/src/config/permissions.ts` resource `subscription` (`read`, `manage`) Owner only;
   `config/modules.ts` module `core.subscription` essential; `config/platform-permissions.ts` `billing:read` (owner,
   finance, support, viewer), `billing:write` and `billing:refund` (owner, finance), `revenue:read` (owner, finance);
   rbac matrix replay data
