@@ -23,6 +23,7 @@ import specialtyRoutes from '../../src/modules/specialty/specialty.routes';
 import leadRoutes from '../../src/modules/lead/lead.routes';
 import announcementRoutes from '../../src/modules/announcement/announcement.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
+import platformBillingRoutes from '../../src/modules/platform-billing/platform-billing.routes';
 
 /**
  * 027 T036 (FR-023, contracts/platform-matrix.md, MVP v1.22 §25): the platform permission matrix replayed against
@@ -32,7 +33,7 @@ import platformTenantRoutes from '../../src/modules/platform-tenant/platform-ten
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', specialtyRoutes], ['', leadRoutes], ['', announcementRoutes], ['', platformSettingsRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', specialtyRoutes], ['', leadRoutes], ['', announcementRoutes], ['', platformSettingsRoutes], ['', platformBillingRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
