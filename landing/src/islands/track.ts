@@ -20,15 +20,21 @@ export type SiteEventName =
   | 'demo_request_submitted'
   | 'pricing_viewed'
   | 'plan_selected'
-  | 'signup_started';
+  | 'signup_started'
+  // 033 (MVP v1.28 G30)
+  | 'body_zoom_out'
+  | 'workspace_card_opened'
+  | 'workspace_build_skipped'
+  | 'journey_back';
 
 export const EVENT_NAMES: readonly SiteEventName[] = [
   'landing_view', 'journey_started', 'journey_skipped', 'explore_mode_selected', 'body_region_selected', 'specialty_selected',
   'workspace_preview_viewed', 'specialty_request_opened', 'specialty_request_submitted', 'demo_started', 'demo_step_viewed',
   'demo_completed', 'cta_clicked', 'demo_request_submitted', 'pricing_viewed', 'plan_selected', 'signup_started',
+  'body_zoom_out', 'workspace_card_opened', 'workspace_build_skipped', 'journey_back',
 ];
 
-export const PROP_KEYS =['specialty', 'status', 'via', 'mode', 'region', 'step', 'cta', 'location', 'plan', 'design_partner', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_domain', 'device'] as const;
+export const PROP_KEYS =['specialty', 'status', 'via', 'mode', 'region', 'step', 'cta', 'location', 'plan', 'design_partner', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_domain', 'device', 'card', 'depth', 'skipped', 'stage'] as const;
 export type PropKey = (typeof PROP_KEYS)[number];
 export type EventProps = Partial<Record<PropKey, string | number | boolean>>;
 

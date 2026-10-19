@@ -45,6 +45,15 @@ export const successResponse = <T>(res: Response, data: T, messageKey?: string, 
   return res.status(200).json(body);
 };
 
+/**
+ * 033 (MVP v1.28 §26 G27): a public read that shared caches and browsers may keep briefly (`Cache-Control: public`) —
+ * Express adds a weak ETag, so an unchanged answer revalidates as 304. Only for answers the same for every visitor.
+ */
+export const publicCachedResponse = <T>(res: Response, data: T, maxAgeSeconds: number, staleWhileRevalidateSeconds: number) => {
+  res.set('Cache-Control', `public, max-age=${maxAgeSeconds}, stale-while-revalidate=${staleWhileRevalidateSeconds}`);
+  return successResponse(res, data);
+};
+
 export const createdResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
   const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
   return res.status(201).json(body);

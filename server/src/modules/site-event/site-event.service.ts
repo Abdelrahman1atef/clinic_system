@@ -9,10 +9,14 @@ export const EVENT_NAMES = [
   'landing_view', 'journey_started', 'journey_skipped', 'explore_mode_selected', 'body_region_selected', 'specialty_selected',
   'workspace_preview_viewed', 'specialty_request_opened', 'specialty_request_submitted', 'demo_started', 'demo_step_viewed',
   'demo_completed', 'cta_clicked', 'demo_request_submitted', 'pricing_viewed', 'plan_selected', 'signup_started',
+  // 033 (MVP v1.28 G30)
+  'body_zoom_out', 'workspace_card_opened', 'workspace_build_skipped', 'journey_back',
 ] as const;
 
 export const PROP_KEYS = [
   'specialty', 'status', 'via', 'mode', 'region', 'step', 'cta', 'location', 'plan', 'design_partner', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_domain', 'device',
+  // 033 (MVP v1.28 G30)
+  'card', 'depth', 'skipped', 'stage',
 ] as const;
 
 export const MAX_EVENTS = 20;
@@ -64,10 +68,12 @@ export const cleanup = (now: Date = new Date()) => {
 export const VISITOR_STEPS: { step: string; events: readonly string[] }[] = [
   { step: 'visit', events: ['landing_view'] },
   { step: 'engaged', events: ['journey_started', 'journey_skipped', 'explore_mode_selected'] },
+  { step: 'explored', events: ['body_region_selected'] },
   { step: 'specialty_chosen', events: ['specialty_selected'] },
   { step: 'fit_shown', events: ['workspace_preview_viewed'] },
   { step: 'demand_captured', events: ['specialty_request_submitted'] },
   { step: 'proof', events: ['demo_started'] },
+  { step: 'proof_completed', events: ['demo_completed'] },
   { step: 'intent', events: ['cta_clicked', 'demo_request_submitted', 'signup_started'] },
 ];
 

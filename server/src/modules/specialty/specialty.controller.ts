@@ -6,7 +6,9 @@ import { setAuditContext } from '../platform-audit/platform-audit.service';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
 import { currentUser } from '../../middleware/auth.middleware';
 
-const bodyOf = <T>(req: Request) => matchedData(req, { locations: ['body'] }) as T;
+// includeOptionals: an explicit null (clear the parent or the anchor) is skipped by `optional({ values: 'null' })`, so a
+// patch must ask for optional fields too to see it; absent fields stay undefined and Prisma leaves them alone.
+const bodyOf = <T>(req: Request, includeOptionals = false) => matchedData(req, { locations: ['body'], includeOptionals }) as T;
 
 export const listRegions = async (_req: Request, res: Response) => successResponse(res, await service.listRegions());
 
@@ -17,7 +19,7 @@ export const createRegion = async (req: Request, res: Response) => {
 };
 
 export const updateRegion = async (req: Request, res: Response) =>
-  successResponse(res, await service.updateRegion(req.params.id as string, bodyOf<service.RegionPatch>(req)), 'messages.body_region_updated');
+  successResponse(res, await service.updateRegion(req.params.id as string, bodyOf<service.RegionPatch>(req, true)), 'messages.body_region_updated');
 
 export const listSpecialties = async (_req: Request, res: Response) => successResponse(res, await service.listSpecialties());
 
@@ -28,7 +30,7 @@ export const createSpecialty = async (req: Request, res: Response) => {
 };
 
 export const updateSpecialty = async (req: Request, res: Response) =>
-  successResponse(res, await service.updateSpecialty(req.params.id as string, bodyOf<service.SpecialtyPatch>(req)), 'messages.specialty_updated');
+  successResponse(res, await service.updateSpecialty(req.params.id as string, bodyOf<service.SpecialtyPatch>(req, true)), 'messages.specialty_updated');
 
 export const changeStatus = async (req: Request, res: Response) => {
   const input = bodyOf<{ status: Parameters<typeof service.changeStatus>[1]; note: string }>(req);

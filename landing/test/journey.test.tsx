@@ -36,8 +36,10 @@ describe('<Journey>', () => {
     renderJourney();
     await userEvent.click(screen.getByRole('button', { name: 'Explore my specialty' }));
     await userEvent.click(screen.getByRole('button', { name: 'Explore the body' }));
-    const regions = screen.getByRole('list', { name: 'Choose a part of the body' });
-    await userEvent.click(within(regions).getByRole('button', { name: 'Mouth' }));
+    // 033 (G29): the body, then the head, then the mouth
+    await userEvent.click(within(screen.getByRole('list', { name: 'Choose a part of the body' })).getByRole('button', { name: 'Head and neck' }));
+    expect(screen.getByRole('heading', { name: 'Choose a part of the head' })).toHaveFocus();
+    await userEvent.click(within(screen.getByRole('list', { name: 'Choose a part of the body' })).getByRole('button', { name: 'Mouth' }));
     const periodontics = screen.getByRole('button', { name: /Periodontics/ });
     expect(within(periodontics).getByText('Available')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Orthodontics/ })).toHaveTextContent('Partly covered');

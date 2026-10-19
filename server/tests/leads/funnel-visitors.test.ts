@@ -21,6 +21,7 @@ describe('platform funnel — visitor steps', () => {
       event('landing_view', SESSIONS[1]),
       event('landing_view', SESSIONS[2], 'ar'),
       event('journey_started', SESSIONS[0]),
+      event('body_region_selected', SESSIONS[0]),
       event('specialty_selected', SESSIONS[0]),
       event('specialty_selected', SESSIONS[0]),
       event('demo_started', SESSIONS[2], 'ar'),
@@ -44,8 +45,8 @@ describe('platform funnel — visitor steps', () => {
     const res = await funnel();
     expect(res.status).toBe(200);
     const steps = Object.fromEntries(res.body.data.visitor_steps.map((s: { step: string; sessions: number }) => [s.step, s.sessions]));
-    expect(res.body.data.visitor_steps.map((s: { step: string }) => s.step)).toEqual(['visit', 'engaged', 'specialty_chosen', 'fit_shown', 'demand_captured', 'proof', 'intent']);
-    expect(steps).toMatchObject({ visit: 3, engaged: 1, specialty_chosen: 1, fit_shown: 0, proof: 1, intent: 1 });
+    expect(res.body.data.visitor_steps.map((s: { step: string }) => s.step)).toEqual(['visit', 'engaged', 'explored', 'specialty_chosen', 'fit_shown', 'demand_captured', 'proof', 'proof_completed', 'intent']);
+    expect(steps).toMatchObject({ visit: 3, engaged: 1, explored: 1, specialty_chosen: 1, fit_shown: 0, proof: 1, proof_completed: 0, intent: 1 });
     expect(res.body.data.minutes_to_first_appointment).toBe(20);
     expect(res.body.data.steps.length).toBeGreaterThan(0);
   });

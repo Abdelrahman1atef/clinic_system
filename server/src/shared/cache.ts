@@ -121,3 +121,11 @@ export const notificationCountKey = (organizationId: string, userId: string): st
 // are read by anonymous visitors. Built here so the tenancy rule (every module key comes from a builder) still holds.
 export const publicCatalogPrefix = (): string => 'public:catalog:';
 export const publicCatalogKey = (part: 'specialties' | 'plans'): string => `${publicCatalogPrefix()}${part}`;
+
+/**
+ * 033 (MVP v1.28 §26 G27): clears the public catalogue after a registry or public-plan write, so the site's live read shows
+ * the change within seconds instead of after the ten-minute expiry. Never throws.
+ */
+export const invalidatePublicCatalog = async (): Promise<void> => {
+  await invalidatePrefix(publicCatalogPrefix());
+};

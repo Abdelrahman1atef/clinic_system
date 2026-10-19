@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import type { Plan, PlanStatus } from '@prisma/client';
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { invalidatePublicCatalog } from '../../shared/cache';
 import { MODULES, SUB_FEATURES, isFeatureKey } from '../../config/modules';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as repo from './plan.repository';
@@ -69,6 +70,7 @@ export const create = async (input: PlanInput, adminId: string) => {
     },
     adminId
   );
+  await invalidatePublicCatalog();
   return present(plan);
 };
 
@@ -86,12 +88,15 @@ export const update = async (id: string, patch: PlanPatch) => {
   if (!(await repo.update(id, updated_at, data))) throw conflict('errors.stale_version');
   // What a clinic on this plan may use just changed: every cached resolution is stale.
   await entitlementService.bustAll();
+  // 033 (G27): the public plans may show it.
+  await invalidatePublicCatalog();
   return present(await mustFind(id));
 };
 
 export const setStatus = async (id: string, status: PlanStatus) => {
   await mustFind(id);
   const plan = await repo.setStatus(id, status);
+  await invalidatePublicCatalog();
   return present(plan);
 };
 
@@ -99,6 +104,7 @@ export const remove = async (id: string) => {
   await mustFind(id);
   if (await repo.isUsed(id)) throw conflict('errors.plan_in_use');
   await repo.remove(id);
+  await invalidatePublicCatalog();
 };
 
 /** 031 (MVP v1.26 §26 G14): the active public plans as a visitor sees them — prices as two-decimal strings. */

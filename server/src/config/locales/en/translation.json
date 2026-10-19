@@ -185,6 +185,7 @@
     "specialty_not_found": "Specialty not found.",
     "body_region_not_found": "Body region not found.",
     "specialty_modules_missing": "A specialty can be set to available or partial only when its modules exist",
+    "coverage_module_missing": "An included coverage line can name a specialty module only when the specialty has that module",
     "specialty_not_assignable": "A clinic can only be given specialties that are available, partial or in beta",
     "stale_version": "This item was changed by someone else — reload and try again",
     "trial_not_extendable": "This clinic is not in a trial that can be extended",
