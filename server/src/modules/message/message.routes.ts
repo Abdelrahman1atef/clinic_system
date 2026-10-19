@@ -14,7 +14,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
  */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('messages', 'read'), validateListMessages, validate422, listMessages);
 router.post('/preview', requirePermission('messages', 'send'), validateComposeMessage, validate422, preview);
@@ -27,6 +27,6 @@ export default router;
  * Mounted at /api/v1/patients/:id/messages before the patients router: the patient's history (Messages Read — the
  * doctor's summary scope: own patients, payment texts withheld; research R10).
  */
-export const patientMessageRoutes = Router({ mergeParams: true });
+export const patientMessageRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientMessageRoutes.use(authenticate);
 patientMessageRoutes.get('/', requirePermission('messages', 'read'), validatePatientMessages, validate422, patientMessages);

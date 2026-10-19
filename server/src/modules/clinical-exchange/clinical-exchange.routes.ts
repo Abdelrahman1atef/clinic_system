@@ -14,7 +14,7 @@ import { uploadImportFile } from './clinical-exchange.upload';
  * Mounted at /api/v1/report-events (spec §16, contracts/endpoints.md). US14 adds the export/import
  * routes to this same `clinical-exchange` module (FR-088 — FR-092, §20).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 
 /**
@@ -30,7 +30,7 @@ export default router;
 
 /** GET /patients/:id/clinical-export — Owner/Admin (`clinical_data:export`) or a doctor restricted to
  * their own patients and always anonymised (`clinical_data:export_anonymised`, scope own). */
-export const patientClinicalExportRoutes = Router({ mergeParams: true });
+export const patientClinicalExportRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientClinicalExportRoutes.use(authenticate);
 patientClinicalExportRoutes.get(
   '/',
@@ -41,7 +41,7 @@ patientClinicalExportRoutes.get(
 );
 
 /** GET /perio-exams/:id/export — always-anonymised QR payload (FR-090). */
-export const perioExportRoutes = Router({ mergeParams: true });
+export const perioExportRoutes = Router({ mergeParams: true, caseSensitive: true });
 perioExportRoutes.use(authenticate);
 perioExportRoutes.get(
   '/',
@@ -52,7 +52,7 @@ perioExportRoutes.get(
 );
 
 /** POST /clinical-exports/cohort — Owner/Admin only, always anonymised. */
-export const cohortExportRoutes = Router();
+export const cohortExportRoutes = Router({ caseSensitive: true });
 cohortExportRoutes.use(authenticate);
 cohortExportRoutes.post(
   '/',
@@ -63,7 +63,7 @@ cohortExportRoutes.post(
 );
 
 /** POST /patients/:id/clinical-imports — Owner/Admin only (`clinical_data:import`). */
-export const patientClinicalImportRoutes = Router({ mergeParams: true });
+export const patientClinicalImportRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientClinicalImportRoutes.use(authenticate);
 patientClinicalImportRoutes.post(
   '/',
@@ -75,7 +75,7 @@ patientClinicalImportRoutes.post(
 );
 
 /** POST /clinical-imports/:id/apply | /discard — Owner/Admin only. */
-export const clinicalImportActionRoutes = Router({ mergeParams: true });
+export const clinicalImportActionRoutes = Router({ mergeParams: true, caseSensitive: true });
 clinicalImportActionRoutes.use(authenticate);
 clinicalImportActionRoutes.post(
   '/apply',

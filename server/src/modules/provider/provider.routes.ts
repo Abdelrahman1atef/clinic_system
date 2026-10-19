@@ -5,7 +5,7 @@ import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(authenticate);
 

@@ -12,7 +12,7 @@ import { requireAllowedAddress } from '../../middleware/allowed-address.middlewa
 import * as supportSession from '../support-session/support-session.controller';
 import { validateExchange } from '../support-session/support-session.validator';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /** D5 (R8): the sign-in bucket only *peeks* — `auth.service` increments it, and only on a failed attempt. */
 export const signinLimit = rateLimit({ bucket: 'signin', limit: env.RATE_LIMIT_SIGNIN, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, countOnly: true });

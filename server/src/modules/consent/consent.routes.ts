@@ -12,7 +12,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
  */
 const validate422 = validateRequestWith(422);
 
-export const patientConsentRoutes = Router({ mergeParams: true });
+export const patientConsentRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientConsentRoutes.use(authenticate);
 patientConsentRoutes.get('/', requirePermission('patients', 'read'), validateConsentPatient, validate422, getConsent);
 patientConsentRoutes.put('/', requirePermission('patients', 'update'), validateUpdateConsent, validate422, updateConsent);

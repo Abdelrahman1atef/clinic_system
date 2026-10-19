@@ -16,7 +16,7 @@ import { IMPORT_PREVIEW_RATE_LIMIT, IMPORT_PREVIEW_RATE_WINDOW_SECONDS } from '.
 const validate422 = validateRequestWith(422);
 const holders = requirePermission('patients', 'import');
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', holders, validateListImports, validate422, c.list);
 router.post(

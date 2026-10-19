@@ -14,7 +14,7 @@ import { platformCan } from '../../config/platform-permissions';
  * 027 (contracts/platform-api.md *Operate*): the operator's read routes. Mounted at the platform root, so the paths are
  * `/overview` and `/tenants…`. Lifecycle, channel, creation and support routes join in later stories.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /** The CSV form of the clinics list needs `tenants:export` on top of `tenants:read`. */
 const csvGuard = (req: PlatformRequest, res: Response, next: NextFunction) => {

@@ -12,13 +12,13 @@ import { validateRequest } from '../../middleware/validate.middleware';
 const challengeOrAuth = (req: Request, res: Response, next: NextFunction) => (req.body?.challenge_token ? next() : authenticate(req, res, next));
 
 /** `/api/v1/auth/factor/*` — public like `/auth/login`: the challenge token (or a session) is the credential. */
-export const authFactorRoutes = Router();
+export const authFactorRoutes = Router({ caseSensitive: true });
 authFactorRoutes.post('/verify', signinLimit, validateVerify, validateRequest, verifyFactor);
 authFactorRoutes.post('/setup', signinLimit, challengeOrAuth, validateSetup, validateRequest, controller.setup);
 authFactorRoutes.post('/confirm', signinLimit, challengeOrAuth, validateConfirm, validateRequest, controller.confirm);
 
 /** `/api/v1/users/me/factor*` (self-service, no role grant) and `/users/:id/factor/reset` (Users Write) — mounted before the users router. */
-export const userFactorRoutes = Router();
+export const userFactorRoutes = Router({ caseSensitive: true });
 userFactorRoutes.get('/me/factor', authenticate, controller.myFactor);
 userFactorRoutes.post('/me/factor/recovery-codes', authenticate, validateCurrentCode, validateRequest, controller.regenerate);
 userFactorRoutes.delete('/me/factor', authenticate, validateCurrentCode, validateRequest, controller.disable);

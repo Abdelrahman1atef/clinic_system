@@ -6,12 +6,12 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 
 /** Mounted at /api/v1/holidays (spec §5: DELETE /holidays/:id). */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.delete('/:id', requirePermission('branches', 'write'), validateHolidayId, validateRequest, deleteHoliday);
 
 /** Mounted at /api/v1/branches/:branchId/holidays (spec §5: POST/GET). */
-export const branchHolidayRoutes = Router({ mergeParams: true });
+export const branchHolidayRoutes = Router({ mergeParams: true, caseSensitive: true });
 branchHolidayRoutes.use(authenticate);
 branchHolidayRoutes.post('/', requirePermission('branches', 'write'), validateCreateHoliday, validateRequest, createHoliday);
 branchHolidayRoutes.post('/range', requirePermission('branches', 'write'), validateHolidayRange, validateRequest, createHolidayRange);

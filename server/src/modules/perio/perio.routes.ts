@@ -19,7 +19,7 @@ import {
  * `perioRoutes` -> `/perio-exams`. Every route is `authenticate` + `requirePermission('perio_chart', …)` +
  * validator + `validateRequest`, responding through `successResponse`/`createdResponse` only.
  */
-export const patientPerioRoutes = Router({ mergeParams: true });
+export const patientPerioRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientPerioRoutes.use(authenticate);
 patientPerioRoutes.get('/', requirePermission('perio_chart', 'read'), validatePatientExams, validateRequest, c.listForPatient);
 patientPerioRoutes.post('/', requirePermission('perio_chart', 'write'), validateStartExam, validateRequest, c.start);
@@ -29,11 +29,11 @@ patientPerioRoutes.post('/', requirePermission('perio_chart', 'write'), validate
  * literal prefix (same pattern as `patientPerioRoutes`): every completed exam, oldest first, for the graph/
  * history/comparison views.
  */
-export const patientPerioHistoryRoutes = Router({ mergeParams: true });
+export const patientPerioHistoryRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientPerioHistoryRoutes.use(authenticate);
 patientPerioHistoryRoutes.get('/', requirePermission('perio_chart', 'read'), validatePatientExams, validateRequest, c.getHistory);
 
-export const perioRoutes = Router();
+export const perioRoutes = Router({ caseSensitive: true });
 perioRoutes.use(authenticate);
 perioRoutes.get('/:id', requirePermission('perio_chart', 'read'), validateExamId, validateRequest, c.getOne);
 perioRoutes.put('/:id', requirePermission('perio_chart', 'write'), validateUpdateExam, validateRequest, c.updateHeader);

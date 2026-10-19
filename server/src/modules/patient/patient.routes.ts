@@ -11,7 +11,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
 import { uploadImage } from '../../shared/images';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(authenticate);
 

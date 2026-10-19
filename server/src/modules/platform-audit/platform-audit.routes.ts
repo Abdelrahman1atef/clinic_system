@@ -9,7 +9,7 @@ import { requireStepUp } from '../../middleware/step-up.middleware';
 import { errorResponse } from '../../utils/response';
 import { platformCan } from '../../config/platform-permissions';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /** The CSV form of the list needs `audit:export` (owners) and a fresh code; the JSON form only `audit:read`. */
 const csvGuard = (req: PlatformRequest, res: Response, next: NextFunction) => {

@@ -10,7 +10,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 
 /** Mounted at /api/v1/clinical-catalog (spec §9 v1.10, §20 `clinical_catalog`). */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('clinical_catalog', 'read'), validateSearchCatalog, validateRequest, searchCatalog);
 router.post('/', requirePermission('clinical_catalog', 'write'), validateCreateCatalogItem, validateRequest, createCatalogItem);

@@ -20,7 +20,7 @@ const validate422 = validateRequestWith(422);
  * and issuing it need Invoices Create (owner decision 2026-10-07: the front desk issues the draft it reviewed, SC-001); cancel and
  * credit notes, which undo billed money, keep Invoices Update.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('invoices', 'read'), validateListInvoices, validate422, listInvoices);
 router.post('/', requirePermission('invoices', 'create'), validateCreateInvoice, validate422, createInvoice);
@@ -34,13 +34,13 @@ router.get('/:id/credit-notes', requirePermission('invoices', 'read'), validateI
 router.post('/:id/credit-notes', requirePermission('invoices', 'update'), validateCreateCreditNote, validate422, createCreditNote);
 
 /** Mounted at /api/v1/invoice-items: a draft's lines (Invoices Create, as above). */
-export const invoiceItemRoutes = Router();
+export const invoiceItemRoutes = Router({ caseSensitive: true });
 invoiceItemRoutes.use(authenticate);
 invoiceItemRoutes.put('/:id', requirePermission('invoices', 'create'), validateUpdateItem, validate422, updateItem);
 invoiceItemRoutes.delete('/:id', requirePermission('invoices', 'create'), validateInvoiceId, validate422, deleteItem);
 
 /** Mounted at /api/v1/encounters/:encounterId/invoice, before the encounter router (as the intake routes are). */
-export const encounterInvoiceRoutes = Router({ mergeParams: true });
+export const encounterInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterInvoiceRoutes.use(authenticate);
 encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateEncounterInvoice, validate422, invoiceForEncounter);
 
@@ -48,7 +48,7 @@ encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), valida
  * Mounted at /api/v1/encounters/:encounterId/no-charge, before the encounter router (MVP v1.17 §12 rule 27, revised 2026-10-08):
  * *Mark no charge* — a waiver with a note, Invoices Update (the accounts desk and the managers; never the front desk or a doctor).
  */
-export const encounterNoChargeRoutes = Router({ mergeParams: true });
+export const encounterNoChargeRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterNoChargeRoutes.use(authenticate);
 encounterNoChargeRoutes.post('/', requirePermission('invoices', 'update'), validateWaiveVisit, validate422, waiveVisit);
 
@@ -56,7 +56,7 @@ encounterNoChargeRoutes.post('/', requirePermission('invoices', 'update'), valid
  * Mounted at /api/v1/patients/:id, before the patient router (as the intake routes are): what the patient owes. Invoices Read
  * (a doctor's is `summary`) — it replaces 021's placeholder, which sat behind Patients Read (MVP v1.17 §12 rule 24).
  */
-export const patientBillingRoutes = Router({ mergeParams: true });
+export const patientBillingRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientBillingRoutes.get('/balance', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientBalance);
 patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientOutstanding);
 // 022 review (contracts/ui.md *Hub tab billing*): the credit notes of the patient's invoices.
@@ -66,7 +66,7 @@ patientBillingRoutes.get('/credit-notes', authenticate, requirePermission('invoi
  * Mounted at /api/v1/treatment-plans/:id/invoices, before the treatment-plan router (as the intake routes are): invoicing a plan
  * (Invoices Create) and the plan page's billed / paid / remaining (Invoices Read; a doctor's is `summary`).
  */
-export const planInvoiceRoutes = Router({ mergeParams: true });
+export const planInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true });
 planInvoiceRoutes.use(authenticate);
 planInvoiceRoutes.get('/', requirePermission('invoices', 'read'), validatePlanInvoices, validate422, getPlanInvoices);
 planInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validatePlanInvoice, validate422, createPlanInvoice);

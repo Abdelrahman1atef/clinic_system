@@ -9,7 +9,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
 const validate422 = validateRequestWith(422);
 
 /** Mounted at /api/v1/billing (022 US9-US10, MVP v1.17 §12 rule 23, §20 *Payments* / *Invoices*). */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/cash-summary', requirePermission('payments', 'read'), validateCashSummary, validate422, getCashSummary);
 router.get('/provider-income', requirePermission('invoices', 'read'), validateProviderIncome, validate422, getProviderIncome);

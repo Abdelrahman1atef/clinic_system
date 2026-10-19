@@ -8,7 +8,7 @@ import { requireStepUp } from '../../middleware/step-up.middleware';
 import { rateLimit } from '../../middleware/rate-limit.middleware';
 
 /** 027 US10 (MVP v1.22 §25 P27): system health and a retry of failed background jobs. */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /** 029 (FR-027): at most 5 drills per operator per 10 minutes. */
 const drillLimit = rateLimit({ bucket: 'log-drill', limit: 5, windowSeconds: 600, key: (req) => (req as PlatformRequest).platformAdmin?.id ?? 'unknown', failOpen: false });
