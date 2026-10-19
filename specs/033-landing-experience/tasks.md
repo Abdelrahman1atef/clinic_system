@@ -47,7 +47,7 @@
   specialty; skip; partial not-yet list; scene strings + `landing/test/workspace-scene.test.tsx`
 
 ## Phase 6: US4 — real screens (P2)
-- [ ] T014 [US4] `server/src/cli/demo/showcase.ts` + `demo-clinic --showcase --json` (full perio exam, accepted phased
+- [X] T014 [US4] `server/src/cli/demo/showcase.ts` + `demo-clinic --showcase --json` (full perio exam, accepted phased
   plan, insurer share, open visit with intake — through the services) + `tests/cli/demo-showcase.test.ts`
 - [ ] T015 [US4] `e2e/screens/{stack.ts,capture.config.ts,capture.spec.ts}` (own DB `clinic_system_capture`, Redis DB 4,
   ar/en light, desktop 1440×900 and phone 390×844 @2×) and `landing/scripts/encode-screens.mjs` (AVIF + WebP, widths,

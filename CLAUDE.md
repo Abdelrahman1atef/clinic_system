@@ -84,7 +84,7 @@ npm run seed                         # idempotent: org/branch/permissions/system
 npm run typecheck                    # tsc --noEmit (src + tests)
 node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
-node dist/cli/demo-clinic.js [--size small|full] [--reset]   # fictional bilingual demo clinic, refused in production (026)
+node dist/cli/demo-clinic.js [--size small|full] [--reset] [--showcase] [--json]   # fictional bilingual demo clinic, refused in production (026; 033 showcase story + ids for the tour capture)
 node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
 node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
 npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
