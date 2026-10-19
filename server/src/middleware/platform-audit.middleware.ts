@@ -4,6 +4,7 @@ import { clientIp, userAgent } from '../shared/request-meta';
 import { matchRule } from '../modules/platform-audit/platform-audit.registry';
 import { auditContextOf, recordQuietly, type PlatformAuditEntry } from '../modules/platform-audit/platform-audit.service';
 import { logEvent } from '../shared/log/events';
+import { logger } from '../config/logger';
 
 const PLATFORM_MOUNT = '/api/v1/platform';
 
@@ -34,6 +35,17 @@ const pathOf = (req: Request): string => {
  */
 export const platformAudit = (req: PlatformRequest, res: Response, next: NextFunction) => {
   res.on('finish', () => {
+    // Audit 2026-10-19 (AUD-21): a listener that throws becomes an uncaught exception and stops the process.
+    try {
+      recordRequest(req, res);
+    } catch (err) {
+      logger.error('Platform audit could not record a request', { error: (err as Error).message });
+    }
+  });
+  next();
+};
+
+const recordRequest = (req: PlatformRequest, res: Response) => {
     const match = matchRule(req.method, pathOf(req));
     if (!match || match.rule.skip) return;
     const { rule, params } = match;
@@ -56,6 +68,4 @@ export const platformAudit = (req: PlatformRequest, res: Response, next: NextFun
       ip_address: clientIp(req),
       user_agent: userAgent(req),
     });
-  });
-  next();
 };

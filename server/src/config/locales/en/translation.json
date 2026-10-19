@@ -7,6 +7,7 @@
     "role_not_found": "Role not found",
     "not_found": "Resource not found",
     "route_not_found": "The requested route does not exist",
+    "malformed_url": "The address is not valid",
     "unauthorized": "Authentication required",
     "forbidden": "Insufficient permissions",
     "internal_server_error": "Internal Server Error",

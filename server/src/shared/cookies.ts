@@ -15,7 +15,13 @@ export const readCookie = (req: Request, name: string): string | undefined => {
     const index = part.indexOf('=');
     if (index === -1) continue;
     const key = part.slice(0, index).trim();
-    if (key === name) return decodeURIComponent(part.slice(index + 1).trim());
+    if (key !== name) continue;
+    // Audit 2026-10-19 (AUD-21): a malformed escape is no cookie of ours (`decodeURIComponent` would throw).
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 };

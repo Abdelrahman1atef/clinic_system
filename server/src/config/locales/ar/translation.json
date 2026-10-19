@@ -7,6 +7,7 @@
     "role_not_found": "الدور غير موجود",
     "not_found": "المورد غير موجود",
     "route_not_found": "المسار المطلوب غير موجود",
+    "malformed_url": "العنوان غير صالح",
     "unauthorized": "مطلوب تسجيل الدخول",
     "forbidden": "صلاحيات غير كافية",
     "internal_server_error": "خطأ داخلي في الخادم",
