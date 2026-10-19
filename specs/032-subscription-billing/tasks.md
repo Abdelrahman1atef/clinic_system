@@ -27,7 +27,7 @@ backend + frontend tests for every behaviour).
 
 - [X] T005 [P] `server/src/shared/subscription-math.ts` (period end by cycle with month-end clamp, monthly-equivalent,
   VAT half up, proration of an upgrade, plan price with VAT) + `tests/shared/subscription-math.test.ts` (hand cases)
-- [ ] T006 [P] Gateway seam `server/src/shared/payments/{gateway,index,sandbox,none}.ts` (contracts/gateway.md;
+- [X] T006 [P] Gateway seam `server/src/shared/payments/{gateway,index,sandbox,none}.ts` (contracts/gateway.md;
   sandbox sessions in Redis 30 min; test cards; token behaviour; refunds; HMAC signature; `timedCall('payment-gateway', …)`)
   + `tests/billing-webhook/sandbox-gateway.test.ts`
 - [ ] T007 [P] E-invoicing seam `server/src/shared/einvoicing/{provider,index,sandbox,tlv,chain}.ts` (R8: canonical
