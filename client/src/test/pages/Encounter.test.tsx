@@ -85,7 +85,9 @@ const service: servicesApi.Service = { id: 's1', name: 'Composite filling', dura
 /** 018: the visit repeats its content in *Summary* — look inside one step's section (call after the page has loaded). */
 const step = (id: string) => within(document.getElementById(`step-${id}`) as HTMLElement);
 /** The sticky header (title, actions and the step bar). */
-const header = () => within(document.querySelector('[data-testid="step-bar"]')!.closest('.sticky') as HTMLElement);
+const header = () => within(screen.getByTestId('visit-header'));
+/** Reception walk 2026-10-19: the section buttons under the patient and visit cards. */
+const panelBar = () => within(screen.getByTestId('step-bar'));
 
 const renderEncounter = (user = doctorUser) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
 
@@ -361,8 +363,8 @@ describe('<Encounter>', () => {
     // Initial load, the procedure dialog's own read, then the in-place refresh after the save.
     await waitFor(() => expect(vi.mocked(dentalApi.listTeeth).mock.calls.length).toBeGreaterThanOrEqual(3));
     expect(screen.getByText('Tooth 14')).toBeInTheDocument();
-    await waitFor(() => expect(header().getByRole('button', { name: /Chart/ })).toHaveAttribute('data-done', 'true'));
-    expect(header().getByRole('button', { name: /Procedures/ })).toHaveAttribute('data-done', 'true');
+    await waitFor(() => expect(panelBar().getByRole('button', { name: /Dental chart/ })).toHaveAttribute('data-done', 'true'));
+    expect(panelBar().getByRole('button', { name: /Services/ })).toHaveAttribute('data-done', 'true');
   });
 
   it('does not offer Treat without dental_chart:write', async () => {
@@ -892,21 +894,42 @@ describe('<Encounter>', () => {
       Element.prototype.scrollIntoView = scrollSpy;
     });
 
-    it('shows six steps in the sticky header for a doctor with chart and plan access', async () => {
+    it('shows one button per section under the patient and visit cards (reception walk 2026-10-19)', async () => {
       renderEncounter(full);
       await screen.findByText('Visit ENC-00001');
-      expect(stepButton('complaint').closest('.sticky')).not.toBeNull();
-      expect(stepIds()).toEqual(['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary']);
+      expect(stepButton('complaint').closest('.sticky')).toBeNull();
+      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'chart', 'perio', 'plan', 'documents', 'summary']);
+    });
+
+    it('opens one section at a time and keeps the choice in the address', async () => {
+      const user = userEvent.setup();
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      expect(stepButton('complaint')).toHaveAttribute('aria-pressed', 'true');
+      expect(document.getElementById('step-complaint')).toHaveAttribute('data-panel-open', 'true');
+      expect(document.getElementById('step-findings')).toHaveClass('hidden');
+      await user.click(stepButton('findings'));
+      expect(stepButton('findings')).toHaveAttribute('aria-pressed', 'true');
+      expect(stepButton('complaint')).toHaveAttribute('aria-pressed', 'false');
+      expect(document.getElementById('step-findings')).not.toHaveClass('hidden');
+      expect(document.getElementById('step-complaint')).toHaveClass('hidden');
+    });
+
+    it('opens a finished visit on its Summary', async () => {
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+      renderEncounter(full);
+      await screen.findByText('Visit ENC-00001');
+      expect(stepButton('summary')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('drops Plan without treatment_plans:read and Chart without dental_chart:read', async () => {
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
-      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'summary']);
+      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'perio', 'documents', 'summary']);
       cleanup();
       renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] });
       await screen.findByText('Visit ENC-00001');
-      expect(stepIds()).toEqual(['complaint', 'findings', 'chart', 'procedures', 'summary']);
+      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'chart', 'perio', 'documents', 'summary']);
     });
 
     it('ticks Complaint only for a saved complaint, Findings and Procedures as they are recorded (FR-005)', async () => {
@@ -967,12 +990,13 @@ describe('<Encounter>', () => {
       expect(document.activeElement).toBe(section);
     });
 
-    it('the header Dental chart button is a shortcut to the Chart step', async () => {
+    it('the Dental chart button opens the chart section', async () => {
       const user = userEvent.setup();
       renderEncounter(full);
       await screen.findByText('Visit ENC-00001');
-      await user.click(header().getByRole('button', { name: 'Dental chart' }));
+      await user.click(panelBar().getByRole('button', { name: /Dental chart/ }));
       expect(scrollSpy.mock.contexts[0]).toBe(document.getElementById('step-chart'));
+      expect(document.getElementById('step-chart')).toHaveAttribute('data-panel-open', 'true');
     });
 
     it('never blocks: completes a visit with unticked steps', async () => {
@@ -1055,7 +1079,7 @@ describe('<Encounter>', () => {
     });
 
     // ---- 019: New perio exam from the Chart step ---------------------------------------------------------------
-    it('starts a linked periodontal exam from the Chart step and opens it, without touching any step tick', async () => {
+    it('starts a linked periodontal exam from the Periodontal chart section and opens it, without touching any step tick', async () => {
       const user = userEvent.setup();
       await withChart();
       vi.mocked(perioApi.create).mockReset().mockResolvedValue({ id: 'px1' } as never);
@@ -1067,7 +1091,7 @@ describe('<Encounter>', () => {
       });
       await screen.findByTestId('odontogram');
       const chartTick = done('chart');
-      await user.click(step('chart').getByRole('button', { name: 'New perio exam' }));
+      await user.click(step('perio').getByRole('button', { name: 'New perio exam' }));
       expect(perioApi.create).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
       expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
       expect(chartTick).toBe(false);

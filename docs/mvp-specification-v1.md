@@ -1559,6 +1559,12 @@ Appointment → Completed
 16. *v1.11* — **Guided encounter**: the encounter page presents the flow as steps — *Complaint*, *Findings*,
     *Chart*, *Procedures*, *Plan*, *Summary* — in a sticky step bar. A click scrolls to the step, and the step on
     screen is marked current.
+    *Revised 2026-10-19 (owner's reception walk)*: the page opens with the patient card and a short visit card (date,
+    file type = visit category, provider, appointment, the visit's actions) side by side, the patient's earlier visits
+    under them, then one large button per section — *Complaint and notes*, *Diagnosis* (findings), *Services*
+    (procedures), *Dental chart*, *Periodontal chart*, *Treatment plan*, *Documents*, *Summary* — each showing its
+    completion mark or count. One section is shown at a time (kept in the address as `?panel=`; an open visit starts on
+    *Complaint*, a finished one on *Summary*); switching keeps unsaved drafts. The marks below are unchanged.
     - **Completion marks**:
 
       | Step | Marked when |

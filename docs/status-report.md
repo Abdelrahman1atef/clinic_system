@@ -577,6 +577,20 @@ texts reviewed clinically (D18), supply real screenshots for the tour, time the 
 `PUBLIC_CHALLENGE_SECRET` (≥ 32 characters) and the `PUBLIC_*` build arguments in production, and walk the site, a
 sign-up (open the e-mailed link) and an invitation in a browser in both languages — the agent had no local browser.
 
+### Visit page with buttons — hand-off (2026-10-19, `bugfix/visit-buttons`)
+
+**Built (first version of the owner's tester's request)**: the visit opens with the patient card (name, file
+number, phone, age) and a *This visit* card (date, file type = visit category, provider, appointment, cancel / reopen /
+treatment finished) side by side; *Earlier visits* (last five, each opening its visit, *All visits* to the patient
+file) under them; then a row of large buttons — *Complaint and notes, Diagnosis, Services, Dental chart, Periodontal
+chart, Treatment plan, Documents, Summary* — each with its tick (018 marks) or count. One section shows at a time
+(`?panel=` in the address; open visit → Complaint, finished → Summary); every section stays mounted so drafts survive a
+switch. The old sticky step bar and the header's *Dental chart* shortcut are gone; the sticky header keeps the actions
+and the patient strip. MVP §9 rule 16 revised. Dev database: 031 migrations applied, `npm run seed` re-run (the
+quick-login doctors are now providers), `npm run db:roles` refreshed.
+
+**Owner must still**: sit with the tester on the new layout and list what to remove or move (`docs/todo-later.md`).
+
 ### Reception walk fixes — hand-off (2026-10-19, `bugfix/reception-flow`)
 
 **Fixed**: (1–2) the doctor list in *Book an appointment* and *Walk-in check-in* came from users marked *Provider*;

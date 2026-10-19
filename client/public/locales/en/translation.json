@@ -1216,6 +1216,29 @@
         "follow_up_no_date": "Follow-up is needed but has no date",
         "follow_up_not_booked": "Follow-up is needed but no appointment is booked"
       }
+    },
+    "visit_card": "This visit",
+    "file_number": "File number",
+    "file_type": "File type",
+    "age": "Age",
+    "panels": {
+      "label": "Visit sections",
+      "complaint": "Complaint and notes",
+      "findings": "Diagnosis",
+      "procedures": "Services",
+      "chart": "Dental chart",
+      "perio": "Periodontal chart",
+      "plan": "Treatment plan",
+      "documents": "Documents",
+      "summary": "Summary"
+    },
+    "history": {
+      "title": "Earlier visits",
+      "all": "All visits",
+      "failed": "Earlier visits could not be loaded.",
+      "none": "No earlier visits",
+      "no_complaint": "No complaint recorded",
+      "counts": "{{findings}} findings · {{services}} services"
     }
   },
   "dental": {
