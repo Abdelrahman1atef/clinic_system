@@ -14,11 +14,13 @@ export interface SubscriptionFilters {
   renewal_before?: Date;
   dunning?: boolean;
   q?: string;
+  organization_id?: string;
   skip: number;
   take: number;
 }
 
 const subscriptionWhere = (f: SubscriptionFilters): Prisma.SubscriptionWhereInput => ({
+  ...(f.organization_id ? { organization_id: f.organization_id } : {}),
   ...(f.status ? { status: f.status } : {}),
   ...(f.plan_id ? { plan_id: f.plan_id } : {}),
   ...(f.cycle ? { cycle: f.cycle } : {}),
@@ -54,6 +56,17 @@ export const findSubscriptionDetail = (id: string) =>
       payment_method: { select: { brand: true, last4: true, exp_month: true, exp_year: true } },
       events: { orderBy: { created_at: 'desc' }, take: 100 },
       invoices: { orderBy: { created_at: 'desc' }, take: 50, select: { id: true, number: true, kind: true, status: true, total: true, issue_date: true, due_date: true, einvoice_status: true } },
+    },
+  });
+
+export const paymentsOfSubscription = (subscription_id: string) =>
+  prisma.platformPayment.findMany({
+    where: { invoice: { subscription_id } },
+    orderBy: { created_at: 'desc' },
+    take: 100,
+    select: {
+      id: true, invoice_id: true, amount: true, method: true, status: true, provider: true, attempt: true, decline_code: true, decline_kind: true,
+      transfer_reference: true, refunded_amount: true, received_at: true, created_at: true,
     },
   });
 
@@ -169,6 +182,9 @@ export const pendingCreditNotes = () =>
 
 // ---- revenue (research R11) ----------------------------------------------------------------------------------------------
 
+export const plansByIds = (ids: string[]) =>
+  ids.length ? prisma.plan.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, name_ar: true } }) : Promise.resolve([]);
+
 export const movementsUntil = (until: Date, plan_id?: string) =>
   prisma.revenueMovement.findMany({
     where: { occurred_at: { lt: until }, ...(plan_id ? { plan_id } : {}) },
@@ -186,9 +202,12 @@ export const paidInvoicesBetween = (from: Date, to: Date) =>
 export const creditNotesBetween = (from: Date, to: Date) =>
   prisma.platformCreditNote.findMany({ where: { created_at: { gte: from, lt: to } }, select: { id: true, subtotal: true, created_at: true, invoice_id: true } });
 
-/** Clinics whose trial ended in the range, and whether they ever paid for a subscription. */
+/**
+ * Clinics whose trial ended in the range — their status left *trialing* (converted by a payment, or ended by the trial
+ * job; the trial end date itself is cleared on conversion) — and whether they have a paid subscription.
+ */
 export const trialsEndedBetween = (from: Date, to: Date) =>
-  prisma.organization.findMany({
-    where: { trial_ends_at: { gte: from, lt: to } },
-    select: { id: true, trial_ends_at: true, subscriptions: { where: { first_paid_at: { not: null } }, select: { first_paid_at: true }, take: 1 } },
+  prisma.organizationStatusChange.findMany({
+    where: { from_status: 'trialing', to_status: { not: 'trialing' }, created_at: { gte: from, lt: to } },
+    select: { organization_id: true, created_at: true, organization: { select: { subscriptions: { where: { first_paid_at: { not: null } }, select: { id: true }, take: 1 } } } },
   });

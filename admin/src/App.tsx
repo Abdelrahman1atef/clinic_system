@@ -27,6 +27,11 @@ import LeadNew from './pages/LeadNew';
 import Lead from './pages/Lead';
 import Settings from './pages/Settings';
 import SupportSessions from './pages/SupportSessions';
+import Subscriptions from './pages/Subscriptions';
+import Subscription from './pages/Subscription';
+import PlatformInvoices from './pages/PlatformInvoices';
+import PlatformInvoice from './pages/PlatformInvoice';
+import Revenue from './pages/Revenue';
 
 /** The landing page after sign-in: the overview (every role may read it). */
 function Home() {
@@ -189,6 +194,46 @@ export function AppRoutes() {
           element={
             <RequireAuth permission="settings:write">
               <Settings />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/subscriptions"
+          element={
+            <RequireAuth permission="billing:read">
+              <Subscriptions />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/subscriptions/:id"
+          element={
+            <RequireAuth permission="billing:read">
+              <Subscription />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/platform-invoices"
+          element={
+            <RequireAuth permission="billing:read">
+              <PlatformInvoices />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/platform-invoices/:id"
+          element={
+            <RequireAuth permission="billing:read">
+              <PlatformInvoice />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/revenue"
+          element={
+            <RequireAuth permission="revenue:read">
+              <Revenue />
             </RequireAuth>
           }
         />

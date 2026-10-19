@@ -10,6 +10,7 @@ import specialtyRoutes from './modules/specialty/specialty.routes';
 import leadRoutes from './modules/lead/lead.routes';
 import announcementRoutes from './modules/announcement/announcement.routes';
 import platformTenantRoutes from './modules/platform-tenant/platform-tenant.routes';
+import platformBillingRoutes from './modules/platform-billing/platform-billing.routes';
 import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
 import supportSessionRoutes from './modules/support-session/support-session.routes';
@@ -43,6 +44,8 @@ platform.use('/', featureFlagRoutes);
 platform.use('/', specialtyRoutes);
 platform.use('/', leadRoutes);
 platform.use('/', announcementRoutes);
+// 032 (MVP v1.27 §25 part 3): subscriptions, platform invoices and payments, revenue.
+platform.use('/', platformBillingRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

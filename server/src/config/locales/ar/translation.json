@@ -432,6 +432,7 @@
     "subscription_updated": "تم تحديث اشتراكك.",
     "subscription_cancel_scheduled": "سينتهي اشتراكك بنهاية الفترة الحالية.",
     "subscription_resumed": "سيتجدد اشتراكك كالمعتاد.",
+    "platform_billing_saved": "تم الحفظ.",
     "platform_settings_updated": "تم حفظ الإعدادات.",
     "passkey_added": "تمت إضافة مفتاح المرور.",
     "passkey_removed": "تمت إزالة مفتاح المرور.",

@@ -142,6 +142,22 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
 
   // The audit log itself.
   'GET /audit-logs': { action: 'audit.list', targetType: 'platform_audit_log' },
+
+  // 032 billing (rule B19): the reason comes from the body; the controller names the clinic and the safe fields.
+  'GET /subscriptions': { action: 'billing.subscription_list' },
+  'GET /subscriptions/:id': { action: 'billing.subscription_view', targetType: 'subscription', targetParam: 'id' },
+  'POST /subscriptions/:id/change-plan': { action: 'billing.change_plan', targetType: 'subscription', targetParam: 'id' },
+  'POST /subscriptions/:id/retry': { action: 'billing.retry', targetType: 'subscription', targetParam: 'id' },
+  'PUT /tenants/:id/subscription': { action: 'billing.bank_transfer', targetType: 'subscription', organizationParam: 'id' },
+  'GET /platform-invoices': { action: 'billing.invoice_list' },
+  'GET /platform-invoices/:id': { action: 'billing.invoice_view', targetType: 'platform_invoice', targetParam: 'id' },
+  'POST /platform-invoices/:id/mark-paid': { action: 'billing.mark_paid', targetType: 'platform_invoice', targetParam: 'id' },
+  'POST /platform-invoices/:id/void': { action: 'billing.void', targetType: 'platform_invoice', targetParam: 'id' },
+  'POST /platform-invoices/:id/resend': { action: 'billing.resend', targetType: 'platform_invoice', targetParam: 'id' },
+  'POST /platform-invoices/:id/einvoice-retry': { action: 'billing.einvoice_retry', targetType: 'platform_invoice', targetParam: 'id' },
+  'POST /platform-payments/:id/refund': { action: 'billing.refund', targetType: 'platform_payment', targetParam: 'id' },
+  'GET /revenue': { action: 'billing.revenue_view' },
+  'GET /revenue/export': { action: 'billing.revenue_export' },
 };
 
 export const ruleFor = (method: string, pattern: string): PlatformAuditRule | undefined => PLATFORM_AUDIT_REGISTRY[`${method.toUpperCase()} ${pattern}`];

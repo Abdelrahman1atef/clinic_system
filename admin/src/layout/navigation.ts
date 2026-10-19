@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Megaphone, Building2, Filter, Stethoscope, Contact, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, CreditCard, FileText, TrendingUp, Megaphone, Building2, Filter, Stethoscope, Contact, LayoutDashboard, Layers, LifeBuoy, ScrollText, Settings as SettingsIcon, ToggleRight, Users, UserCog, type LucideIcon } from 'lucide-react';
 import type { PlatformPermission } from '../permissions';
 
 export interface NavItem {
@@ -26,6 +26,10 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/health', label: 'health', icon: Activity, permission: 'health:read', group: 'operate' },
   { to: '/plans', label: 'plans', icon: Layers, permission: 'plans:read', group: 'commerce' },
   { to: '/feature-flags', label: 'feature_flags', icon: ToggleRight, permission: 'plans:read', group: 'commerce' },
+  // 032: subscriptions, platform invoices and revenue.
+  { to: '/subscriptions', label: 'subscriptions', icon: CreditCard, permission: 'billing:read', group: 'commerce' },
+  { to: '/platform-invoices', label: 'platform_invoices', icon: FileText, permission: 'billing:read', group: 'commerce' },
+  { to: '/revenue', label: 'revenue', icon: TrendingUp, permission: 'revenue:read', group: 'commerce' },
   { to: '/leads', label: 'leads', icon: Contact, permission: 'leads:read', group: 'growth' },
   { to: '/specialties', label: 'specialties', icon: Stethoscope, permission: 'registry:read', group: 'growth' },
   { to: '/demand', label: 'demand', icon: BarChart3, permission: 'demand:read', group: 'growth' },

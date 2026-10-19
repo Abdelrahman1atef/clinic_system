@@ -432,6 +432,7 @@
     "subscription_updated": "Your subscription was updated.",
     "subscription_cancel_scheduled": "Your subscription will end at the end of the current period.",
     "subscription_resumed": "Your subscription will renew as usual.",
+    "platform_billing_saved": "Saved.",
     "platform_settings_updated": "Settings saved.",
     "passkey_added": "Passkey added.",
     "passkey_removed": "Passkey removed.",

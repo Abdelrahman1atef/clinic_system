@@ -89,6 +89,19 @@ export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string
   return true;
 };
 
+/**
+ * A bank-transfer subscription set up by finance (rule B12): active from now with its first invoice issued and due —
+ * the period starts at once and the clinic becomes active on the plan; an unpaid invoice past its date makes it past due.
+ */
+export const applyStarted = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
+  if (!(await repo.updateIfStatus(sub.id, 'incomplete', { status: 'active', current_period_start: at, current_period_end: addPeriod(at, sub.cycle) }))) return false;
+  await addEvent(sub, 'activated', 'incomplete', 'active', actor, { invoice_id: invoice.id, method: sub.method });
+  await recordMovement(sub, 'new', sub.plan_id, 0, mrrOf(sub.plan, sub.cycle), at, invoice.id);
+  await assignPlan(sub.organization_id, sub.plan_id, 'Bank-transfer subscription');
+  await syncClinic(sub.organization_id, 'active', 'Bank-transfer subscription started', at);
+  return true;
+};
+
 /** Starts the next period after a successful renewal (rule B7), applying a scheduled plan or cycle change (rule B13). */
 export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date) => {
   const start = sub.current_period_end ?? at;
