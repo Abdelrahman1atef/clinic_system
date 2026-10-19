@@ -56,6 +56,12 @@ export const LOG_EVENTS = {
   'message.dispatch.failed': { level: 'warn', fields: ['message_id', 'channel', 'will_retry'], errors: true, description: 'Patient message send attempt failed', alert: 'obs-dependency-failing' },
   'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent' },
   'client.error': { level: 'warn', fields: ['route', 'error_class', 'client_version'], description: 'Client error reported' },
+  // 032 (MVP v1.27 §25 part 3): subscription billing — ids and outcomes only, never card details or names.
+  'billing.subscription_paid': { level: 'info', fields: ['organization_id', 'subscription_id', 'first'], description: 'Subscription payment confirmed' },
+  'billing.payment_failed': { level: 'warn', fields: ['organization_id', 'subscription_id', 'decline', 'retry'], description: 'Subscription charge failed (dunning)' },
+  'billing.clinic_status': { level: 'info', fields: ['organization_id', 'from', 'to'], description: 'Clinic status moved by its subscription' },
+  'billing.callback': { level: 'info', fields: ['provider', 'type', 'outcome'], description: 'Payment gateway callback handled' },
+  'billing.run': { level: 'info', fields: ['renewed', 'failed', 'suspended', 'canceled'], description: 'Hourly billing run finished' },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventName = keyof typeof LOG_EVENTS;

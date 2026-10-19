@@ -40,7 +40,7 @@ backend + frontend tests for every behaviour).
 - [X] T009 Invoice issuing `modules/subscription/subscription.invoices.ts`: draft with lines, issue (number
   `PINV-YYYY-NNNNN`, seller / buyer snapshots, VAT, e-invoice submission in the chain transaction), credit notes
   (`PCN-YYYY-NNNNN`), void rules + `tests/subscriptions/invoices.test.ts`
-- [ ] T010 State transitions `modules/subscription/subscription.state.ts` (R2 table, clinic status through
+- [X] T010 State transitions `modules/subscription/subscription.state.ts` (R2 table, clinic status through
   `tenantService.moveStatus` with cause `payment_failed` / system actor, events, revenue movements R11, lead won on first
   paid activation) + `tests/subscriptions/state.test.ts`
 - [ ] T011 Webhook `modules/billing-webhook/*` + `src/app.ts` mount before `express.json` (raw body), signature,
