@@ -120,6 +120,42 @@ describe('<Specialties>', () => {
     );
   });
 
+  it('033: ties a coverage line to a card and puts a new region on the body map', async () => {
+    vi.mocked(registryApi.createSpecialty).mockResolvedValue(specialty('ortho'));
+    vi.mocked(registryApi.createRegion).mockResolvedValue(region('r-chest', 'chest', 'Chest', 'الصدر'));
+    renderPage(<Specialties />);
+    await screen.findByTestId('specialty-dentistry');
+    await userEvent.click(screen.getByRole('button', { name: 'New specialty' }));
+    let dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Address name'), 'ortho');
+    await userEvent.type(within(dialog).getByLabelText('Name (English)'), 'Ortho');
+    await userEvent.type(within(dialog).getByLabelText('Name (Arabic)'), 'تقويم');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add a line' }));
+    await userEvent.type(within(dialog).getByLabelText('Line (English)'), 'Chart');
+    await userEvent.type(within(dialog).getByLabelText('Line (Arabic)'), 'المخطط');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Shown as'), 'dental_chart');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(registryApi.createSpecialty).toHaveBeenCalledWith(expect.objectContaining({ coverage: [{ text: 'Chart', text_ar: 'المخطط', included: true, key: 'dental_chart' }] })));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New body region' }));
+    dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Address name'), 'chest');
+    await userEvent.type(within(dialog).getByLabelText('Name (English)'), 'Chest');
+    await userEvent.type(within(dialog).getByLabelText('Name (Arabic)'), 'الصدر');
+    expect(within(dialog).getByRole('option', { name: 'Kidneys' })).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText('Body-map anchor'), 'chest');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(registryApi.createRegion).toHaveBeenCalledWith(expect.objectContaining({ slug: 'chest', anchor_key: 'chest' })));
+  });
+
+  it('033: links each listed specialty to its screen on the public site', async () => {
+    vi.mocked(registryApi.specialties).mockResolvedValue([specialty('dentistry'), specialty('old', { status: 'declined' })]);
+    renderPage(<Specialties />);
+    const row = await screen.findByTestId('specialty-dentistry');
+    expect(within(row).getByRole('link', { name: 'View on site' })).toHaveAttribute('href', 'http://localhost:4321/?s=dentistry');
+    expect(within(screen.getByTestId('specialty-old')).queryByRole('link', { name: 'View on site' })).toBeNull();
+  });
+
   it('adds a body region', async () => {
     vi.mocked(registryApi.createRegion).mockResolvedValue(region('r-new', 'chest', 'Chest', 'الصدر'));
     renderPage(<Specialties />);

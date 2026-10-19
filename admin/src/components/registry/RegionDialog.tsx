@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, Modal, Select } from '@clinic/ui';
 import * as registryApi from '../../api/registry';
-import type { BodyRegion } from '../../api/registry';
+import { BODY_ANCHORS, type BodyRegion } from '../../api/registry';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 
 interface RegionDialogProps {
@@ -49,7 +49,7 @@ export default function RegionDialog({ open, region, all, onClose, onSaved }: Re
         name: form.name.trim(),
         name_ar: form.name_ar.trim(),
         parent_id: form.parent_id || null,
-        anchor_key: form.anchor_key.trim() || null,
+        anchor_key: form.anchor_key || null,
         sort_order: Number(form.sort_order) || 0,
       };
       if (region) await registryApi.updateRegion(region.id, common);
@@ -94,7 +94,16 @@ export default function RegionDialog({ open, region, all, onClose, onSaved }: Re
           error={fieldErrors.parent_id}
           onChange={(e) => set('parent_id', e.target.value)}
         />
-        <Input name="anchor_key" label={t('registry.regions.anchor_key')} hint={t('registry.regions.anchor_hint')} dir="ltr" value={form.anchor_key} error={fieldErrors.anchor_key} onChange={(e) => set('anchor_key', e.target.value)} />
+        <Select
+          name="anchor_key"
+          label={t('registry.regions.anchor_key')}
+          hint={t('registry.regions.anchor_hint')}
+          placeholder={t('registry.regions.no_anchor')}
+          value={form.anchor_key}
+          options={BODY_ANCHORS.map((key) => ({ value: key, label: t(`registry.anchors.${key}`) }))}
+          error={fieldErrors.anchor_key}
+          onChange={(e) => set('anchor_key', e.target.value)}
+        />
         <Input name="sort_order" type="number" min={0} label={t('registry.editor.sort_order')} value={form.sort_order} error={fieldErrors.sort_order} onChange={(e) => set('sort_order', e.target.value)} />
       </form>
     </Modal>

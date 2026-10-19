@@ -106,8 +106,8 @@ describe('<Funnel>', () => {
       steps,
       biggest_drop: null,
       visitor_steps: [
-        { step: 'visit', sessions: 1200 }, { step: 'engaged', sessions: 600 }, { step: 'specialty_chosen', sessions: 300 }, { step: 'fit_shown', sessions: 200 },
-        { step: 'demand_captured', sessions: 40 }, { step: 'proof', sessions: 90 }, { step: 'intent', sessions: 30 },
+        { step: 'visit', sessions: 1200 }, { step: 'engaged', sessions: 600 }, { step: 'explored', sessions: 450 }, { step: 'specialty_chosen', sessions: 300 }, { step: 'fit_shown', sessions: 200 },
+        { step: 'demand_captured', sessions: 40 }, { step: 'proof', sessions: 90 }, { step: 'proof_completed', sessions: 50 }, { step: 'intent', sessions: 30 },
       ],
       minutes_to_first_appointment: 14,
     });
@@ -116,6 +116,9 @@ describe('<Funnel>', () => {
     expect(within(visit).getByText('Visited the site')).toBeInTheDocument();
     expect(within(visit).getByText('1,200')).toBeInTheDocument();
     expect(within(screen.getByTestId('visitor-intent')).getByText('Asked for a demo or started a trial')).toBeInTheDocument();
+    // 033 (G30): the explorer and the finished tour
+    expect(within(screen.getByTestId('visitor-explored')).getByText('Explored the body')).toBeInTheDocument();
+    expect(within(screen.getByTestId('visitor-proof_completed')).getByText('Finished the demo tour')).toBeInTheDocument();
     expect(screen.getByTestId('minutes-to-first-appointment')).toHaveTextContent('after 14 minutes');
   });
 

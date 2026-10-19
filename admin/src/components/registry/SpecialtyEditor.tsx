@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Trash2 } from 'lucide-react';
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, Toggle } from '@clinic/ui';
 import * as registryApi from '../../api/registry';
-import type { BodyRegion, CoverageLine, Specialty } from '../../api/registry';
+import { COVERAGE_KEYS, type BodyRegion, type CoverageLine, type Specialty } from '../../api/registry';
 import type { ModuleInfo } from '../../api/plans';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 
@@ -208,6 +208,15 @@ export default function SpecialtyEditor({ open, specialty, regions, all, modules
             <div key={index} className="flex flex-wrap items-end gap-ds-3" data-testid="coverage-line">
               <Input name={`coverage_text_${index}`} label={t('registry.editor.coverage_en')} value={line.text} className="min-w-48 flex-1" onChange={(e) => setLine(index, { text: e.target.value })} />
               <Input name={`coverage_text_ar_${index}`} label={t('registry.editor.coverage_ar')} dir="rtl" value={line.text_ar} className="min-w-48 flex-1" onChange={(e) => setLine(index, { text_ar: e.target.value })} />
+              <Select
+                name={`coverage_key_${index}`}
+                label={t('registry.editor.coverage_key')}
+                placeholder={t('registry.editor.no_key')}
+                value={line.key ?? ''}
+                className="min-w-40"
+                options={COVERAGE_KEYS.map((key) => ({ value: key, label: t(`registry.coverage_keys.${key}`) }))}
+                onChange={(e) => setLine(index, { key: e.target.value || null })}
+              />
               <Toggle name={`coverage_included_${index}`} label={t('registry.editor.included')} checked={line.included} onChange={(on) => setLine(index, { included: on })} />
               <Button type="button" variant="secondary" size="sm" aria-label={t('registry.editor.remove_line')} onClick={() => set('coverage', form.coverage.filter((_, i) => i !== index))}>
                 <Trash2 className="h-4 w-4" aria-hidden="true" />

@@ -64,7 +64,7 @@
   (freshness, capture and encode steps, existing-database coverage note)
 
 ## Phase 9: US7 — measure (P3)
-- [ ] T019 [US7] console Funnel steps `explored`, `proof_completed` (`admin/src/pages/Funnel.tsx`, `api/demand.ts`,
+- [X] T019 [US7] console Funnel steps `explored`, `proof_completed` (`admin/src/pages/Funnel.tsx`, `api/demand.ts`,
   locales) + test
 
 ## Phase 10: Polish
