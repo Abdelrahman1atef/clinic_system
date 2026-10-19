@@ -11,6 +11,8 @@ const HOUR = 60 * 60;
 /** G16: three sign-ups (or new links) an hour per e-mail, on top of the address limit. */
 const signupContactLimit = publicContactLimit('public-signup-contact', 3, HOUR);
 
+// The sign-up page's own read: the terms version it must send back (and 404 while sign-up is off).
+router.get('/signup', controller.requireSignupEnabled, controller.options);
 router.post('/signup', controller.requireSignupEnabled, publicAddressLimit, requirePow, signupContactLimit, validateSignup, validateRequest, controller.signup);
 router.post('/signup/resend', controller.requireSignupEnabled, publicAddressLimit, requirePow, signupContactLimit, validateResend, validateRequest, controller.resend);
 // The token is the proof (no bot check); the address limit still slows guessing.

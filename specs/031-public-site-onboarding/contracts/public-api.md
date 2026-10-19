@@ -44,6 +44,8 @@ channel: 'call'|'whatsapp'|'video', specialty?, consents: { contact: true, marke
 `{ events: [{ name, props?, session_id, language, path }] }` (1–20) → 202 `{ status: "accepted", stored }`. Unknown names
 and keys are dropped silently. Limited per address (300/hour), no bot check.
 
+### `GET /signup` → `{ terms_version, link_hours }` (404 when `SIGNUP_ENABLED=false`) — the sign-up page's read.
+
 ### `POST /signup`
 
 ```json

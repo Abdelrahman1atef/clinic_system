@@ -196,7 +196,9 @@
     "sign_in": "Sign in",
     "signing_in": "Signing in...",
     "error": "Sign in failed",
-    "forgot_password": "Forgot your password?"
+    "forgot_password": "Forgot your password?",
+    "new_clinic": "New clinic?",
+    "start_trial": "Start a free trial"
   },
   "dev_login": {
     "title": "Quick sign-in (development)",
@@ -4662,5 +4664,44 @@
   },
   "workspace": {
     "tabs_label": "Workspace"
+  },
+  "signup": {
+    "title": "Start your free trial",
+    "intro": "Set up your clinic in a few minutes. No card needed.",
+    "clinic_name": "Clinic name",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "email": "Work e-mail",
+    "phone": "Mobile number",
+    "password": "Password",
+    "password_hint": "At least 8 characters with upper and lower case letters and a number.",
+    "country": "Country",
+    "city": "City",
+    "specialty": "Specialty",
+    "specialty_placeholder": "Choose your specialty",
+    "specialty_missing": "My specialty is not listed — request it",
+    "not_ready": "{{specialty}} is not ready for clinics yet. Tell us you need it and we will keep you posted.",
+    "request_specialty": "Request my specialty",
+    "accept_before": "I accept the",
+    "terms": "terms of service",
+    "accept_and": "and the",
+    "privacy": "privacy policy",
+    "submit": "Create my clinic",
+    "trial_note": "Your trial starts when you confirm your e-mail.",
+    "have_account": "Already have an account? Sign in",
+    "closed": "Sign-up is closed for now. Contact us to open a clinic.",
+    "sign_in_instead": "This e-mail already has an account. Sign in instead.",
+    "check_title": "Check your e-mail",
+    "check_body": "We sent a link to {{email}}. Open it within 24 hours to create your clinic.",
+    "resend": "Send a new link",
+    "resent": "If a sign-up is waiting for this e-mail, a new link is on its way.",
+    "wrong_email": "Wrong e-mail? Start again",
+    "verifying": "Creating your clinic…",
+    "welcome": "Welcome! Your clinic is ready.",
+    "ready_title": "Your clinic is ready",
+    "ready_body": "This link was already used — your clinic exists. Sign in to continue.",
+    "invalid_title": "This link no longer works",
+    "invalid_body": "The link was used, replaced by a newer one, or is more than 24 hours old. Enter your e-mail for a new one.",
+    "start_again": "Start the sign-up again"
   }
 }

@@ -50,6 +50,9 @@ export interface SignupInput {
   attribution?: Record<string, unknown> | null;
 }
 
+/** `GET /api/public/signup` — what the sign-up page sends back unchanged (a stale copy is refused as `terms_version`). */
+export const options = () => ({ terms_version: env.TERMS_VERSION, link_hours: TOKEN_TTL_HOURS });
+
 const fieldError = (field: string, key: string) => new AppError(400, 'errors.validation_error', [{ field, key }]);
 
 const sendLink = async (to: string, name: string, token: string, language: string) => {

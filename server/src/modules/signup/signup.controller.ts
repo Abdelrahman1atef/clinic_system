@@ -8,6 +8,8 @@ import * as service from './signup.service';
 export const requireSignupEnabled = (_req: Request, res: Response, next: NextFunction) =>
   service.signupEnabled() ? next() : errorResponse(res, 404, 'errors.signup_disabled');
 
+export const options = (_req: Request, res: Response) => successResponse(res, service.options());
+
 export const signup = async (req: Request, res: Response) => successResponse(res, await service.signup(req.body));
 
 export const resend = async (req: Request, res: Response) => successResponse(res, await service.resend(String(req.body.email)));

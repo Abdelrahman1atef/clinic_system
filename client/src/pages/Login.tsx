@@ -14,16 +14,16 @@ import { Alert, Button, Input } from '../components/ui';
 const DevQuickLogin = import.meta.env.DEV ? lazy(() => import('../components/auth/DevQuickLogin')) : null;
 
 export default function Login() {
-  // 014 R6: after a session expiry the email is already there.
-  const [email, setEmail] = useState(lastEmail);
+  const location = useLocation();
+  const state = location.state as { notice?: string; challenge?: FactorChallenge; email?: string } | null;
+  // 014 R6: after a session expiry the email is already there; 031: so is the one a sign-up found already in use.
+  const [email, setEmail] = useState(() => state?.email ?? lastEmail());
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
   const { login, isAuthenticated, sessionExpired } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
-  const state = location.state as { notice?: string; challenge?: FactorChallenge } | null;
   const notice = state?.notice;
   // 028 (MVP v1.23 §6 rule 22): after a correct password (or a password reset) the second step — a code or a recovery code.
   const [challenge, setChallenge] = useState<FactorChallenge | null>(() => (state?.challenge?.challenge === 'code' ? state.challenge : null));
@@ -141,9 +141,18 @@ export default function Login() {
     <AuthLayout
       title={t('login.title')}
       footer={
-        <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
-          {t('login.forgot_password')}
-        </Link>
+        <>
+          <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
+            {t('login.forgot_password')}
+          </Link>
+          {/* 031 US4: a new clinic starts its own trial. */}
+          <span className="text-text-secondary">
+            {t('login.new_clinic')}{' '}
+            <Link to="/signup" className="font-semibold text-primary hover:underline">
+              {t('login.start_trial')}
+            </Link>
+          </span>
+        </>
       }
       below={
         DevQuickLogin && (

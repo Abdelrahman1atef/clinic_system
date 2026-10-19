@@ -1,0 +1,173 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider, Routes, Route, useLocation } from 'react-router-dom';
+import Signup from '../../pages/Signup';
+import SignupVerify from '../../pages/SignupVerify';
+import Login from '../../pages/Login';
+import * as publicApi from '../../api/public';
+import { AuthProvider } from '../../context/AuthContext';
+import { ToastProvider } from '../../components/ui/Toast';
+import { adminUser, makeApiError } from '../mocks/api';
+import { switchLanguage } from '../setup';
+
+/** 031 (MVP v1.26 §26 G21; spec US4): the clinic app's sign-up and the e-mailed link. */
+vi.mock('../../api/public', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/public')>();
+  return { ...actual, specialties: vi.fn(), signupOptions: vi.fn(), solvedPow: vi.fn(), signup: vi.fn(), resendSignup: vi.fn(), verifySignup: vi.fn() };
+});
+
+const POW = { id: 'p', salt: 's', challenge: 'c', max_number: 10, expires_at: 1, signature: 'x', number: 3 };
+const REGISTRY: publicApi.PublicSpecialty[] = [
+  { slug: 'dentistry', name: 'Dentistry', name_ar: 'طب الأسنان', status: 'available', parent: null, sort_order: 1 },
+  { slug: 'periodontics', name: 'Periodontics', name_ar: 'علاج اللثة', status: 'partial', parent: 'dentistry', sort_order: 2 },
+  { slug: 'dermatology', name: 'Dermatology', name_ar: 'الجلدية', status: 'requested', parent: null, sort_order: 3 },
+];
+
+const FactorProbe = () => <p>factor setup {(useLocation().state as { challenge_token?: string } | null)?.challenge_token}</p>;
+
+const renderAt = (entry: string) =>
+  render(
+    <AuthProvider bootstrap={null}>
+      <ToastProvider>
+        <RouterProvider
+          router={createMemoryRouter(
+            [
+              {
+                path: '*',
+                element: (
+                  <Routes>
+                    <Route path="/signup" element={<Signup />} />
+                    <Route path="/signup/verify" element={<SignupVerify />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/dashboard" element={<p>dashboard page</p>} />
+                    <Route path="/factor-setup" element={<FactorProbe />} />
+                  </Routes>
+                ),
+              },
+            ],
+            { initialEntries: [entry] }
+          )}
+        />
+      </ToastProvider>
+    </AuthProvider>
+  );
+
+const fill = async () => {
+  await userEvent.type(screen.getByLabelText(/Clinic name/), 'Bright Smile');
+  await userEvent.type(screen.getByLabelText(/First name/), 'Huda');
+  await userEvent.type(screen.getByLabelText(/Last name/), 'Saleh');
+  await userEvent.type(screen.getByLabelText(/Work e-mail/), 'huda@bright.test');
+  await userEvent.type(screen.getByLabelText(/Mobile number/), '0503334455');
+  await userEvent.type(screen.getByLabelText(/^Password/), 'Clinic-Pass9');
+  await userEvent.type(screen.getByLabelText(/City/), 'Riyadh');
+};
+
+describe('<Signup>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(publicApi.specialties).mockResolvedValue(REGISTRY);
+    vi.mocked(publicApi.signupOptions).mockResolvedValue({ terms_version: '2026-10-19', link_hours: 24 });
+    vi.mocked(publicApi.solvedPow).mockResolvedValue(POW);
+    vi.mocked(publicApi.signup).mockReset();
+    vi.mocked(publicApi.resendSignup).mockReset();
+  });
+
+  it('offers only specialties a clinic can start with, pre-fills ?s= and sends the form with the terms version and the puzzle', async () => {
+    vi.mocked(publicApi.signup).mockResolvedValue({ status: 'check_email' });
+    renderAt('/signup?s=periodontics');
+    const specialty = await screen.findByLabelText(/^Specialty/);
+    expect(specialty).toHaveValue('periodontics');
+    const options = Array.from((specialty as HTMLSelectElement).options).map((o) => o.value);
+    expect(options).toEqual(expect.arrayContaining(['dentistry', 'periodontics']));
+    expect(options).not.toContain('dermatology');
+
+    await fill();
+    await userEvent.click(screen.getByLabelText(/I accept the/));
+    await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
+    await waitFor(() =>
+      expect(publicApi.signup).toHaveBeenCalledWith(
+        expect.objectContaining({ clinic_name: 'Bright Smile', email: 'huda@bright.test', country: 'SA', specialty: 'periodontics', terms_version: '2026-10-19', accept_terms: true, language: 'en' }),
+        POW
+      )
+    );
+    expect(await screen.findByRole('heading', { name: 'Check your e-mail' })).toBeInTheDocument();
+    expect(screen.getByText(/huda@bright\.test/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new link' }));
+    await waitFor(() => expect(publicApi.resendSignup).toHaveBeenCalledWith('huda@bright.test', POW));
+    expect(await screen.findByText(/a new link is on its way/)).toBeInTheDocument();
+  });
+
+  it('turns a specialty that is not ready into Request my specialty on the public site', async () => {
+    renderAt('/signup?s=dermatology&lang=en');
+    const link = await screen.findByRole('link', { name: 'Request my specialty' });
+    expect(link.getAttribute('href')).toMatch(/\/en\/specialties\/request\/\?s=dermatology$/);
+    expect(screen.getByLabelText(/^Specialty/)).toHaveValue('');
+  });
+
+  it('shows server field errors and sends an existing e-mail to sign in', async () => {
+    vi.mocked(publicApi.signup).mockRejectedValueOnce(makeApiError(400, 'Validation failed', { password: 'This password is too common' }));
+    renderAt('/signup');
+    await screen.findByLabelText(/^Specialty/);
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
+    expect(await screen.findByText('This password is too common')).toBeInTheDocument();
+
+    vi.mocked(publicApi.signup).mockResolvedValueOnce({ status: 'sign_in_instead' });
+    await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
+    expect(await screen.findByText(/already has an account/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Sign in' }));
+    expect(await screen.findByLabelText(/Email address/)).toHaveValue('huda@bright.test');
+  });
+
+  it('says sign-up is closed when the API has it switched off', async () => {
+    vi.mocked(publicApi.signupOptions).mockRejectedValue(makeApiError(404, 'Sign-up is not available'));
+    renderAt('/signup');
+    expect(await screen.findByText(/Sign-up is closed/)).toBeInTheDocument();
+  });
+
+  it('renders in Arabic', async () => {
+    await switchLanguage('ar');
+    renderAt('/signup');
+    expect(await screen.findByRole('heading', { name: 'ابدأ تجربتك المجانية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'أنشئ عيادتي' })).toBeInTheDocument();
+  });
+});
+
+describe('<SignupVerify>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(publicApi.verifySignup).mockReset();
+    vi.mocked(publicApi.solvedPow).mockResolvedValue(POW);
+  });
+
+  it('signs the new Owner in and opens the dashboard', async () => {
+    vi.mocked(publicApi.verifySignup).mockResolvedValue({ user: adminUser, support: null });
+    renderAt('/signup/verify?token=good-1');
+    expect(await screen.findByText('dashboard page')).toBeInTheDocument();
+    expect(publicApi.verifySignup).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends an Owner who needs a second factor to set it up', async () => {
+    vi.mocked(publicApi.verifySignup).mockResolvedValue({ challenge: 'factor_setup', challenge_token: 'ch-1', expires_in: 600 });
+    renderAt('/signup/verify?token=good-2');
+    expect(await screen.findByText('factor setup ch-1')).toBeInTheDocument();
+  });
+
+  it('offers a new link for a used or expired one', async () => {
+    vi.mocked(publicApi.verifySignup).mockRejectedValue(makeApiError(400, 'invalid'));
+    vi.mocked(publicApi.resendSignup).mockResolvedValue();
+    renderAt('/signup/verify?token=old-1');
+    expect(await screen.findByRole('heading', { name: 'This link no longer works' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Work e-mail/), 'huda@bright.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new link' }));
+    await waitFor(() => expect(publicApi.resendSignup).toHaveBeenCalledWith('huda@bright.test', POW));
+  });
+
+  it('tells a returning visitor the clinic already exists', async () => {
+    vi.mocked(publicApi.verifySignup).mockResolvedValue({ status: 'already_verified' });
+    renderAt('/signup/verify?token=used-1');
+    expect(await screen.findByRole('heading', { name: 'Your clinic is ready' })).toBeInTheDocument();
+  });
+});

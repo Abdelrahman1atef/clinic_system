@@ -94,8 +94,14 @@ describe('POST /api/public/signup', () => {
     expect(outbox.filter((m) => m.to === 'nobody@x.test')).toHaveLength(0);
   });
 
+  it('tells the page the current terms version', async () => {
+    const res = await request(app).get(`${API}/signup`);
+    expect(res.body.data).toEqual({ terms_version: env.TERMS_VERSION, link_hours: 24 });
+  });
+
   it('is off with SIGNUP_ENABLED=false', async () => {
     setSignupEnabled(false);
+    expect((await request(app).get(`${API}/signup`)).status).toBe(404);
     expect((await signUp({ email: 'off@x.test' })).status).toBe(404);
     expect((await request(app).post(`${API}/signup/verify`).send({ token: 'x'.repeat(43) })).status).toBe(404);
   });
