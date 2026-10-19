@@ -30,7 +30,7 @@ backend + frontend tests for every behaviour).
 - [X] T006 [P] Gateway seam `server/src/shared/payments/{gateway,index,sandbox,none}.ts` (contracts/gateway.md;
   sandbox sessions in Redis 30 min; test cards; token behaviour; refunds; HMAC signature; `timedCall('payment-gateway', …)`)
   + `tests/billing-webhook/sandbox-gateway.test.ts`
-- [ ] T007 [P] E-invoicing seam `server/src/shared/einvoicing/{provider,index,sandbox,tlv,chain}.ts` (R8: canonical
+- [X] T007 [P] E-invoicing seam `server/src/shared/einvoicing/{provider,index,sandbox,tlv,chain}.ts` (R8: canonical
   document, SHA-256 base64 hash, PIH initial value, ICV, UUID, secp256k1 sandbox signature, TLV tags 1–9, standard →
   cleared, simplified → reported; a switch to make the sandbox fail) + `tests/einvoicing/sandbox.test.ts` (TLV decodes
   back, chain continuity, types)
