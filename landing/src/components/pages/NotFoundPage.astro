@@ -1,0 +1,21 @@
+---
+/** 031: the bilingual not-found page (served for any unknown path). */
+import { buttonClassName } from '@clinic/ui';
+import Base from '../../layouts/Base.astro';
+import { dict } from '../../i18n';
+
+const ar = dict('ar');
+const en = dict('en');
+---
+
+<Base lang="ar" path="/404.html" title={ar.meta.not_found_title} description={ar.not_found.text} noindex>
+  <div class="mx-auto max-w-content px-ds-5 py-ds-10 text-center">
+    <h1 class="text-h1 text-text">{ar.not_found.title}</h1>
+    <p class="mt-ds-2 text-md text-text-secondary">{ar.not_found.text}</p>
+    <a href="/" class={buttonClassName({ className: 'mt-ds-5' })}>{ar.not_found.home}</a>
+    <div lang="en" dir="ltr" class="mt-ds-8">
+      <p class="text-h3 text-text">{en.not_found.title}</p>
+      <a href="/en/" class={buttonClassName({ variant: 'secondary', className: 'mt-ds-3' })}>{en.not_found.home}</a>
+    </div>
+  </div>
+</Base>

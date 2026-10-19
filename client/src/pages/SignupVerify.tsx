@@ -1,0 +1,135 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import * as publicApi from '../api/public';
+import { isChallenge } from '../api/mfa';
+import { useAuth } from '../context/AuthContext';
+import { useFieldErrors } from '../hooks/useFieldErrors';
+import AuthLayout from '../layout/AuthLayout';
+import { Alert, Button, Input, Skeleton, useToast } from '../components/ui';
+
+/**
+ * 031 (MVP v1.26 §26 G21; spec US4 scenarios 2–3): the e-mailed link. Opening it creates the trial clinic and signs the
+ * new Owner in — or sends them to set up the second factor first (every Owner needs one when it is enforced). A used or
+ * expired link offers a new one right here.
+ */
+const inFlight = new Map<string, Promise<publicApi.VerifyResult>>();
+
+/** One request per token even when React runs the effect twice (development) — a second one would race the first. */
+const verifyOnce = (token: string) => {
+  if (!inFlight.has(token)) inFlight.set(token, publicApi.verifySignup(token));
+  return inFlight.get(token)!;
+};
+
+type Phase = 'verifying' | 'ready' | 'invalid';
+
+export default function SignupVerify() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { login } = useAuth();
+  const [params] = useSearchParams();
+  const token = params.get('token') ?? '';
+  const [phase, setPhase] = useState<Phase>(token ? 'verifying' : 'invalid');
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    verifyOnce(token)
+      .then((result) => {
+        if (cancelled) return;
+        if (isChallenge(result)) {
+          if (result.challenge === 'factor_setup') navigate('/factor-setup', { replace: true, state: { challenge_token: result.challenge_token } });
+          else navigate('/login', { replace: true, state: { challenge: result } });
+        } else if ('status' in result) {
+          setPhase('ready');
+        } else {
+          login(result);
+          toast.show({ variant: 'success', message: t('signup.welcome') });
+          navigate('/dashboard', { replace: true });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPhase('invalid');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, navigate, login, toast, t]);
+
+  const handleResend = async (e: FormEvent) => {
+    e.preventDefault();
+    reset();
+    setLoading(true);
+    try {
+      await publicApi.resendSignup(email.trim(), await publicApi.solvedPow());
+      setSent(true);
+    } catch (err) {
+      setFromError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (phase === 'verifying') {
+    return (
+      <AuthLayout title={t('signup.verifying')}>
+        <Skeleton variant="block" />
+      </AuthLayout>
+    );
+  }
+
+  if (phase === 'ready') {
+    return (
+      <AuthLayout title={t('signup.ready_title')}>
+        <Alert variant="success">{t('signup.ready_body')}</Alert>
+        <Link to="/login" className="mt-ds-5 block text-center font-semibold text-primary hover:underline">
+          {t('login.sign_in')}
+        </Link>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout
+      title={t('signup.invalid_title')}
+      footer={
+        <Link to="/signup" className="text-primary hover:underline">
+          {t('signup.start_again')}
+        </Link>
+      }
+    >
+      <form className="space-y-ds-5" onSubmit={handleResend} noValidate>
+        <Alert variant="error">{t('signup.invalid_body')}</Alert>
+        {banner && <Alert variant="error">{banner}</Alert>}
+        {sent && !banner ? (
+          <Alert variant="success">{t('signup.resent')}</Alert>
+        ) : (
+          <>
+            <Input
+              type="email"
+              name="email"
+              required
+              autoComplete="email"
+              dir="ltr"
+              label={t('signup.email')}
+              value={email}
+              error={fieldErrors.email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearField('email');
+              }}
+            />
+            <Button type="submit" isLoading={loading} className="w-full">
+              {t('signup.resend')}
+            </Button>
+          </>
+        )}
+      </form>
+    </AuthLayout>
+  );
+}

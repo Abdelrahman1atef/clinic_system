@@ -100,6 +100,25 @@ describe('<Funnel>', () => {
     expect(within(screen.getByTestId('step-new')).getByText('—')).toBeInTheDocument();
   });
 
+  it('031: shows the public site visitor steps and the median minutes to the first appointment', async () => {
+    vi.mocked(demandApi.funnel).mockResolvedValue({
+      period: { from: '2026-07-01T00:00:00.000Z', to: '2026-10-01T00:00:00.000Z' },
+      steps,
+      biggest_drop: null,
+      visitor_steps: [
+        { step: 'visit', sessions: 1200 }, { step: 'engaged', sessions: 600 }, { step: 'specialty_chosen', sessions: 300 }, { step: 'fit_shown', sessions: 200 },
+        { step: 'demand_captured', sessions: 40 }, { step: 'proof', sessions: 90 }, { step: 'intent', sessions: 30 },
+      ],
+      minutes_to_first_appointment: 14,
+    });
+    renderPage(<Funnel />);
+    const visit = await screen.findByTestId('visitor-visit');
+    expect(within(visit).getByText('Visited the site')).toBeInTheDocument();
+    expect(within(visit).getByText('1,200')).toBeInTheDocument();
+    expect(within(screen.getByTestId('visitor-intent')).getByText('Asked for a demo or started a trial')).toBeInTheDocument();
+    expect(screen.getByTestId('minutes-to-first-appointment')).toHaveTextContent('after 14 minutes');
+  });
+
   it('sends the filters set in the address', async () => {
     renderPage(<Funnel />, { path: '/funnel', route: '/funnel?country=SA&source=trial&language=ar&campaign=spring&from=2026-09-01' });
     await waitFor(() => expect(demandApi.funnel).toHaveBeenCalled());

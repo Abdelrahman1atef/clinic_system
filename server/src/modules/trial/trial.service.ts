@@ -10,6 +10,8 @@ import * as platformAuditService from '../platform-audit/platform-audit.service'
 import * as tenantService from '../platform-tenant/platform-tenant.service';
 import * as supportSessionService from '../support-session/support-session.service';
 import * as leadService from '../lead/lead.service';
+import * as signupService from '../signup/signup.service';
+import * as siteEventService from '../site-event/site-event.service';
 import * as repo from './trial.repository';
 
 /**
@@ -133,6 +135,13 @@ export const runDaily = async (now: Date = new Date()): Promise<TrialRunResult> 
     await leadService.anonymiseDue(now);
   } catch (err) {
     logger.error('Lead anonymisation failed', { error: (err as Error).message });
+  }
+  // 031 (MVP v1.26 §26 G20–G21): expired sign-up links and site events older than 13 months.
+  try {
+    await signupService.cleanupExpired(now);
+    await siteEventService.cleanup(now);
+  } catch (err) {
+    logger.error('Public-site cleanup failed', { error: (err as Error).message });
   }
   return result;
 };

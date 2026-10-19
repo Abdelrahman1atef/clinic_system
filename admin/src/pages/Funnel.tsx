@@ -144,6 +144,47 @@ export default function Funnel() {
         </Table>
       </TableCard>
       <p className="mt-ds-3 text-sm text-text-faint">{t('funnel.note')}</p>
+
+      {/* 031 (§26 G12, G20, G23): the public site before anyone is a lead, and how fast a new clinic books. */}
+      {data?.visitor_steps && (
+        <TableCard title={t('funnel.visitors_title')} className="mt-ds-6">
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('funnel.step')}</TableHeaderCell>
+                <TableHeaderCell align="end">{t('funnel.sessions')}</TableHeaderCell>
+                <TableHeaderCell>
+                  <span className="sr-only">{t('funnel.share')}</span>
+                </TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data.visitor_steps.map((row) => {
+                const top = Math.max(1, ...(data.visitor_steps ?? []).map((s) => s.sessions));
+                return (
+                  <TableRow key={row.step} data-testid={`visitor-${row.step}`}>
+                    <TableCell>{t(`funnel.visitor_steps.${row.step}`)}</TableCell>
+                    <TableCell align="end">{number.format(row.sessions)}</TableCell>
+                    <TableCell>
+                      <div className="h-2 w-40 rounded-full bg-table-header" aria-hidden="true">
+                        <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.round((row.sessions / top) * 100)}%` }} />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableCard>
+      )}
+      {data && data.minutes_to_first_appointment !== undefined && (
+        <p className="mt-ds-3 text-md text-text" data-testid="minutes-to-first-appointment">
+          {data.minutes_to_first_appointment === null
+            ? t('funnel.first_appointment_none')
+            : t('funnel.first_appointment_minutes', { minutes: number.format(data.minutes_to_first_appointment) })}
+        </p>
+      )}
+      <p className="mt-ds-2 text-sm text-text-faint">{t('funnel.visitors_note')}</p>
     </>
   );
 }

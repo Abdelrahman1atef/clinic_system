@@ -11,6 +11,8 @@ const EXEMPT = new Set([
   '_prisma_migrations', 'permissions', 'plans', 'feature_flags', 'platform_settings', 'body_regions', 'specialties',
   'specialty_status_changes', 'leads', 'lead_events', 'specialty_requests', 'demo_requests', 'platform_admins',
   'platform_audit_logs', 'platform_passkeys', 'announcements',
+  // 031: a sign-up before its clinic exists, and the public site's anonymous statistics.
+  'pending_signups', 'site_events',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */

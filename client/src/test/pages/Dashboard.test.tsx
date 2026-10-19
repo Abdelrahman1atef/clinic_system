@@ -12,6 +12,8 @@ import { t } from '../setup';
 import { dashboardAnswer } from '../components/reports/fixtures';
 import { accountantUser } from '../components/reports/users';
 
+// 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
+vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
   return { ...actual, today: vi.fn(), todayStats: vi.fn() };

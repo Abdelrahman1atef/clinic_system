@@ -1,0 +1,26 @@
+---
+/** 031 (LANDING §3 `/pricing/`): the public plans (placeholders until D4) and the FAQ. */
+import Base from '../../layouts/Base.astro';
+import PricingTable from '../sections/PricingTable.astro';
+import Faq from '../sections/Faq.astro';
+import { dict } from '../../i18n';
+import type { Lang } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang);
+---
+
+<Base lang={lang} path="/pricing/" title={t.meta.pricing_title} description={t.meta.pricing_description}>
+  <div class="mx-auto max-w-content px-ds-5 py-ds-8" data-track-view="pricing_viewed">
+    <h1 class="text-h1 text-text">{t.home.pricing_title}</h1>
+    <PricingTable lang={lang} />
+    <section class="mt-ds-8">
+      <h2 class="text-h2 text-text">{t.home.faq_title}</h2>
+      <Faq lang={lang} />
+    </section>
+  </div>
+</Base>

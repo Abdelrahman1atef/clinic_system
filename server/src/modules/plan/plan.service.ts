@@ -100,3 +100,20 @@ export const remove = async (id: string) => {
   if (await repo.isUsed(id)) throw conflict('errors.plan_in_use');
   await repo.remove(id);
 };
+
+/** 031 (MVP v1.26 §26 G14): the active public plans as a visitor sees them — prices as two-decimal strings. */
+export const publicPlans = async () =>
+  (await repo.findAll('active'))
+    .filter((plan) => plan.is_public)
+    .sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code))
+    .map((plan) => ({
+      code: plan.code,
+      name: plan.name,
+      name_ar: plan.name_ar,
+      price_monthly: Number(plan.price_monthly).toFixed(2),
+      price_yearly: Number(plan.price_yearly).toFixed(2),
+      currency: plan.currency,
+      limits: plan.limits,
+      module_keys: plan.module_keys,
+      sort_order: plan.sort_order,
+    }));

@@ -10,15 +10,36 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
 COPY admin/package.json admin/package.json
+COPY landing/package.json landing/package.json
 COPY packages/ui/package.json packages/ui/package.json
 RUN npm ci
 COPY client client
 COPY admin admin
+COPY landing landing
 COPY packages packages
 # The API is always reached through the same origin's reverse proxy in every deployed environment (D1).
 ENV VITE_API_URL=/api/v1
+# 031 (R18): the public site's addresses are baked into the static build — its canonical URLs, the trial links into the
+# app and the API it posts to (the app host's /api/public, CORS-allowed). The registry and plans come from a snapshot of
+# PUBLIC_API_URL taken at build time (the bundled fallback when it cannot be reached — rebuild after registry changes,
+# docs/operations/public-site.md).
+ARG PUBLIC_SITE_URL=https://localhost:8443
+ARG PUBLIC_APP_URL=https://localhost
+ARG PUBLIC_API_URL=https://localhost
+ARG PUBLIC_SIGNUP_ENABLED=true
+ARG PUBLIC_SUPPORT_PHONE=
+ARG PUBLIC_SUPPORT_WHATSAPP=
+ARG PUBLIC_SUPPORT_EMAIL=
+# Brand placeholders until decision D12.
+ARG PUBLIC_BRAND_NAME="Clinic System"
+ARG PUBLIC_BRAND_NAME_AR="نظام العيادة"
+ENV PUBLIC_BRAND_NAME=$PUBLIC_BRAND_NAME PUBLIC_BRAND_NAME_AR=$PUBLIC_BRAND_NAME_AR
+ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_API_URL=$PUBLIC_API_URL PUBLIC_SIGNUP_ENABLED=$PUBLIC_SIGNUP_ENABLED \
+    PUBLIC_SUPPORT_PHONE=$PUBLIC_SUPPORT_PHONE PUBLIC_SUPPORT_WHATSAPP=$PUBLIC_SUPPORT_WHATSAPP PUBLIC_SUPPORT_EMAIL=$PUBLIC_SUPPORT_EMAIL \
+    VITE_PUBLIC_SITE_URL=$PUBLIC_SITE_URL
 RUN npm run build -w client
 RUN npm run build -w admin
+RUN npm run build -w landing
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
 # 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.7, released 2026-10-03) — never a
@@ -27,6 +48,8 @@ FROM caddy:2.11.7-alpine AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin
+# 031: the public site (Astro static build), served on its own host by deploy/Caddyfile.
+COPY --from=build /app/landing/dist /srv/landing
 # 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.
 RUN mkdir -p /etc/caddy/conf.d
 # 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).

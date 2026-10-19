@@ -69,6 +69,8 @@ enum UserStatus {
   active
   inactive
   suspended
+  /// 031 (MVP v1.26 §6 rule 25): created by an invitation — cannot sign in until it is accepted.
+  invited
 }
 
 enum PatientStatus {
@@ -463,6 +465,10 @@ model Organization {
   slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
   country                      String             @default("SA") @db.VarChar(2)
   status_changed_at            DateTime?
+  /// 031 (MVP v1.26 §26 G21–G23): self-service sign-up time, first appointment booked, onboarding checklist hidden.
+  signup_at                    DateTime?
+  first_appointment_at         DateTime?
+  onboarding_hidden_at         DateTime?
   /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
   patient_number_prefix        String             @default("P-") @db.VarChar(6)
   /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
@@ -3243,6 +3249,8 @@ model BodyRegion {
 /// Global. coverage: [{ text, text_ar, included }]; ratings 0-5 (hand-written CHECK).
 model Specialty {
   id              String          @id @default(uuid()) @db.Uuid
+  /// 031: sign-ups waiting for their e-mail link with this specialty.
+  pending_signups PendingSignup[]
   slug            String          @unique @db.VarChar(60)
   name            String          @db.VarChar(120)
   name_ar         String          @db.VarChar(120)
@@ -3411,4 +3419,50 @@ model DemoRequest {
 
   @@index([lead_id])
   @@map("demo_requests")
+}
+
+// ---- 031 public site and self-service onboarding (MVP v1.26 §26 G20–G21) -------------------------------------------------
+
+/// Platform-level (no organisation): a sign-up waiting for its e-mail link. The password is a bcrypt hash; the token is
+/// stored as its SHA-256. One per e-mail — a new sign-up replaces it. Removed when verified or by the daily job once expired.
+model PendingSignup {
+  id               String   @id @default(uuid()) @db.Uuid
+  email_normalized String   @unique @db.VarChar(255)
+  clinic_name      String   @db.VarChar(150)
+  clinic_name_ar   String?  @db.VarChar(150)
+  owner_first_name String   @db.VarChar(100)
+  owner_last_name  String   @db.VarChar(100)
+  phone_e164       String   @db.VarChar(20)
+  country          String   @db.VarChar(2)
+  city             String   @db.VarChar(100)
+  specialty_id     String   @db.Uuid
+  password_hash    String   @db.VarChar(100)
+  terms_version    String   @db.VarChar(40)
+  language         String   @db.VarChar(2)
+  attribution      Json     @default("{}")
+  token_hash       String   @unique @db.VarChar(64)
+  expires_at       DateTime
+  created_at       DateTime @default(now())
+
+  specialty Specialty @relation(fields: [specialty_id], references: [id])
+
+  @@index([expires_at])
+  @@map("pending_signups")
+}
+
+/// Platform-level, anonymous first-party site analytics (G20): allow-listed names and property keys, a random per-tab
+/// session id — never personal data or an address. Rows older than 13 months are removed by the daily job.
+model SiteEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(40)
+  props       Json     @default("{}")
+  session_id  String   @db.VarChar(36)
+  language    String   @db.VarChar(2)
+  path        String   @db.VarChar(200)
+  occurred_on DateTime @db.Date
+  created_at  DateTime @default(now())
+
+  @@index([occurred_on, name])
+  @@index([created_at])
+  @@map("site_events")
 }

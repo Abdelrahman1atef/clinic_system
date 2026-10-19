@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { CalendarClock, IdCard, Inbox, ShieldCheck, ShieldOff, UserCog, UserPlus } from 'lucide-react';
+import { CalendarClock, IdCard, Inbox, Mail, Send, ShieldCheck, ShieldOff, UserCog, UserPlus } from 'lucide-react';
 import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { UserDetailsDialog } from '../components/users/UserDetailsDialog';
+import { InviteUserDialog } from '../components/users/InviteUserDialog';
+import { RolePicker } from '../components/users/RolePicker';
 import { useBranchRooms } from '../components/users/useBranchRooms';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { usePermissions, roleDisplayName, roleDescription } from '../hooks/usePermissions';
+import { usePermissions, roleDisplayName } from '../hooks/usePermissions';
 import * as mfaApi from '../api/mfa';
 import * as usersApi from '../api/users';
 import * as rolesApi from '../api/roles';
@@ -16,8 +18,6 @@ import {
   Alert,
   Badge,
   Button,
-  Checkbox,
-  FormField,
   Input,
   Modal,
   PageHeader,
@@ -38,32 +38,6 @@ import {
 
 const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
 const COLUMNS = 6;
-
-/** Checkbox list of the organisation's roles (spec §6 rule 3: at least one). */
-function RolePicker({
-  roles, selected, onChange, error, disabledSlugs = [],
-}: { roles: rolesApi.Role[]; selected: string[]; onChange: (ids: string[]) => void; error?: string; disabledSlugs?: string[] }) {
-  const { t } = useTranslation();
-  const toggle = (id: string, checked: boolean) => onChange(checked ? [...selected, id] : selected.filter((r) => r !== id));
-  return (
-    <FormField label={t('users.roles')} required error={error}>
-      <div className="grid grid-cols-1 gap-ds-2 md:grid-cols-2" role="group" aria-label={t('users.roles')}>
-        {roles.map((role) => (
-          <Checkbox
-            key={role.id}
-            name="role_ids"
-            value={role.id}
-            label={roleDisplayName(role.slug, t)}
-            hint={roleDescription(role.slug, role.description, t)}
-            checked={selected.includes(role.id)}
-            disabled={disabledSlugs.includes(role.slug)}
-            onChange={(e) => toggle(role.id, e.target.checked)}
-          />
-        ))}
-      </div>
-    </FormField>
-  );
-}
 
 export default function AdminUsers() {
   const { t } = useTranslation();
@@ -98,6 +72,9 @@ export default function AdminUsers() {
   // 028 (FR-035): clearing another member's second factor is confirmed first.
   const [resetFactorFor, setResetFactorFor] = useState<usersApi.User | null>(null);
   const [resettingFactor, setResettingFactor] = useState(false);
+  // 031 (§6 rule 25): the invite dialog and the row whose link is being sent again.
+  const [inviting, setInviting] = useState(false);
+  const [resendingFor, setResendingFor] = useState<string | null>(null);
   // The add form's rooms: the new user joins the administrator's branch.
   const addRooms = useBranchRooms(open ? user?.branch_id : null);
 
@@ -220,8 +197,21 @@ export default function AdminUsers() {
     }
   };
 
+  const handleResendInvitation = async (u: usersApi.User) => {
+    setResendingFor(u.id);
+    try {
+      await usersApi.resendInvitation(u.id);
+      toast.show({ variant: 'success', message: t('users.invite_sent', { email: u.email }) });
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setResendingFor(null);
+    }
+  };
+
   const statusLabel = (status: usersApi.User['status']) => t(`users.status_${status}`);
-  const statusVariant = (status: usersApi.User['status']) => (status === 'active' ? 'success' : status === 'suspended' ? 'warning' : 'danger');
+  const statusVariant = (status: usersApi.User['status']) =>
+    status === 'active' ? 'success' : status === 'invited' ? 'info' : status === 'suspended' ? 'warning' : 'danger';
 
   return (
     <div>
@@ -230,10 +220,17 @@ export default function AdminUsers() {
         icon={<UserCog />}
         actions={
           canWrite && (
-            <Button onClick={openModal}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              {t('users.add_user')}
-            </Button>
+            <>
+              {/* 031 (§6 rule 25): the person sets their own password from an e-mailed link. */}
+              <Button onClick={() => setInviting(true)}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                {t('users.invite')}
+              </Button>
+              <Button variant="secondary" onClick={openModal}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {t('users.add_user')}
+              </Button>
+            </>
           )
         }
       />
@@ -308,6 +305,18 @@ export default function AdminUsers() {
                   <TableCell align="end">
                     {canWrite && (
                       <TableActions>
+                        {u.status === 'invited' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            isLoading={resendingFor === u.id}
+                            onClick={() => void handleResendInvitation(u)}
+                            aria-label={`${t('users.invite_again')}: ${u.first_name} ${u.last_name}`}
+                          >
+                            <Send className="h-4 w-4" aria-hidden="true" />
+                            {t('users.invite_again')}
+                          </Button>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${u.first_name} ${u.last_name}`}>
                           <IdCard className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_details')}
@@ -438,6 +447,19 @@ export default function AdminUsers() {
           <p className="text-sm text-text-secondary">{t('users.provider_hint')}</p>
         </form>
       </Modal>
+
+      {inviting && (
+        <InviteUserDialog
+          open
+          roles={roles}
+          lockedSlugs={lockedSlugs}
+          onClose={() => setInviting(false)}
+          onInvited={() => {
+            setInviting(false);
+            void fetchUsers();
+          }}
+        />
+      )}
 
       <UserDetailsDialog user={detailsFor} onClose={() => setDetailsFor(null)} onSaved={() => void fetchUsers()} />
 

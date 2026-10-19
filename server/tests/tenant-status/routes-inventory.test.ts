@@ -60,7 +60,7 @@ describe('tenant status covers every clinic write route', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const router = (app as any).router ?? (app as any)._router;
   const writes = walk(router.stack).filter(
-    (r) => !['get', 'head', 'options'].includes(r.method) && !r.path.startsWith('/api/v1/platform') && !NOT_AUTHENTICATED.has(`${r.method.toUpperCase()} ${r.path}`)
+    (r) => !['get', 'head', 'options'].includes(r.method) && !r.path.startsWith('/api/v1/platform') && !r.path.startsWith('/api/public') && !NOT_AUTHENTICATED.has(`${r.method.toUpperCase()} ${r.path}`)
   );
 
   beforeAll(async () => {

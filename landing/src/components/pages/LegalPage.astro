@@ -1,0 +1,35 @@
+---
+/** 031 (LANDING §13; MVP §26 G24): a legal page — drafts with a visible *pending legal review* notice until reviewed. */
+import { Alert } from '@clinic/ui';
+import Base from '../../layouts/Base.astro';
+import { dict, fill } from '../../i18n';
+import { initIslandI18n } from '../../islands/i18n';
+import type { Lang } from '../../data/site';
+
+export type LegalPageKey = 'privacy' | 'terms' | 'dpa' | 'cookies' | 'subprocessors';
+
+interface Props {
+  lang: Lang;
+  page: LegalPageKey;
+}
+
+const { lang, page } = Astro.props;
+initIslandI18n(lang, dict(lang).kit);
+const t = dict(lang);
+const content = t.legal.pages[page];
+const sections = Object.values(t.legal.sections);
+---
+
+<Base lang={lang} path={`/legal/${page}/`} title={fill(t.meta.legal_title, lang, { page: content.title })} description={content.intro}>
+  <article class="mx-auto max-w-3xl px-ds-5 py-ds-8">
+    <h1 class="text-h1 text-text">{content.title}</h1>
+    <div class="mt-ds-4"><Alert variant="warning">{t.legal.pending}</Alert></div>
+    <p class="mt-ds-5 text-lg text-text">{content.intro}</p>
+    {sections.map((heading) => (
+      <section class="mt-ds-6">
+        <h2 class="text-h3 text-text">{heading}</h2>
+        <p class="mt-ds-2 text-md text-text-secondary">{t.legal.placeholder}</p>
+      </section>
+    ))}
+  </article>
+</Base>

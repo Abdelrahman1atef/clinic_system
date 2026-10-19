@@ -257,6 +257,20 @@ export const env = {
   LOG_DRILL_TOKEN: process.env.LOG_DRILL_TOKEN || undefined,
   /** The log store's query address, for the drill script to poll. */
   LOKI_QUERY_URL: optional('LOKI_QUERY_URL', 'http://localhost:3100'),
+
+  // ---- 031 (MVP v1.26 §26 G14–G26): the public site, its API and self-service sign-up ---------------------------------
+  /** The public site's origin — CORS for `/api/public/*` and the links in lead e-mails. */
+  PUBLIC_SITE_URL: optional('PUBLIC_SITE_URL', 'http://localhost:4321'),
+  /** HMAC secret of the proof-of-work challenge (G15); required (≥ 32 characters) in production. */
+  PUBLIC_CHALLENGE_SECRET: process.env.PUBLIC_CHALLENGE_SECRET || (nodeEnv === 'production' ? '' : 'dev-only-public-challenge-secret-0123456789'),
+  /** Upper bound of the challenge's secret number — the work a browser does (tests set it low). */
+  POW_MAX_NUMBER: intIn('POW_MAX_NUMBER', 10, 1_000_000, 100_000),
+  /** Self-service sign-up on or off (G26). */
+  SIGNUP_ENABLED: flag('SIGNUP_ENABLED', true),
+  /** The terms and privacy version a sign-up accepts (G21). */
+  TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
+  /** The consent text version recorded with public lead forms (G18). */
+  CONSENT_TEXT_VERSION: optional('CONSENT_TEXT_VERSION', '2026-10-19'),
 } as const;
 
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {
@@ -334,6 +348,9 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.DATABASE_BYPASS_URL) {
     throw new Error('DATABASE_BYPASS_URL is required in production (the audited bypass role of row-level security)');
+  }
+  if (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET)) {
+    throw new Error('PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check');
   }
 };
 

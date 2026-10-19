@@ -1,0 +1,60 @@
+---
+/**
+ * 031 (LANDING §2 rule 5, §11): the static page of a published specialty — summary, coverage, the tour, calls to action
+ * and the FAQ; indexable in both languages.
+ */
+import { buttonClassName } from '@clinic/ui';
+import Base from '../../layouts/Base.astro';
+import Faq from '../sections/Faq.astro';
+import Tour from '../../islands/Tour';
+import { copyFor, dict, fill, localePath } from '../../i18n';
+import { signupEnabled, signupUrl } from '../../data/config';
+import { nameOf, pagePath, SIGNUP_STATUSES, type Lang, type Specialty } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+  specialty: Specialty;
+}
+
+const { lang, specialty } = Astro.props;
+const t = dict(lang);
+const name = nameOf(specialty, lang);
+const path = pagePath(specialty, 'ar');
+const included = specialty.coverage.filter((c) => c.included);
+const missing = specialty.coverage.filter((c) => !c.included);
+const summary = lang === 'ar' ? specialty.summary_ar : specialty.summary;
+---
+
+<Base lang={lang} path={path} title={`${name} · {brand}`} description={summary || t.meta.specialties_description}>
+  <article class="mx-auto max-w-content px-ds-5 py-ds-8">
+    <a href={localePath('/specialties/', lang)} class="text-sm text-text-secondary underline">{t.specialty_page.back_to_all}</a>
+    <h1 class="mt-ds-3 text-h1 text-text">{specialty.status === 'available' ? fill(t.screens.available_title, lang, { specialty: name }) : name}</h1>
+    <p class="mt-ds-1 text-lg text-text-secondary">{t.status[specialty.status]}</p>
+    {summary && <p class="mt-ds-3 max-w-3xl text-md text-text-secondary">{summary}</p>}
+    {included.length > 0 && (
+      <section class="mt-ds-6">
+        <h2 class="text-h2 text-text">{t.specialty_page.included_title}</h2>
+        <ul class="mt-ds-3 list-disc space-y-ds-1 ps-ds-6 text-md text-text">{included.map((c) => <li>{lang === 'ar' ? c.text_ar : c.text}</li>)}</ul>
+      </section>
+    )}
+    {missing.length > 0 && (
+      <section class="mt-ds-6">
+        <h2 class="text-h2 text-text">{t.specialty_page.missing_title}</h2>
+        <ul class="mt-ds-3 list-disc space-y-ds-1 ps-ds-6 text-md text-text">{missing.map((c) => <li>{lang === 'ar' ? c.text_ar : c.text}</li>)}</ul>
+      </section>
+    )}
+    <section class="mt-ds-7">
+      <h2 class="text-h2 text-text">{t.specialty_page.tour_title}</h2>
+      <div class="mt-ds-4"><Tour client:visible lang={lang} copy={copyFor(lang)} /></div>
+    </section>
+    <div class="mt-ds-7 flex flex-wrap gap-ds-3">
+      {signupEnabled() && SIGNUP_STATUSES.includes(specialty.status) && <a href={signupUrl(lang, specialty.slug)} class={buttonClassName({})} data-track="signup_started" data-track-location="specialty_page" data-track-specialty={specialty.slug}>{t.nav.start_trial}</a>}
+      <a href={`${localePath('/demo/', lang)}?s=${specialty.slug}`} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
+      {missing.length > 0 && <a href={`${localePath('/specialties/request/', lang)}?s=${specialty.slug}`} class={buttonClassName({ variant: 'ghost' })}>{t.screens.tell_us_missing}</a>}
+    </div>
+    <section class="mt-ds-8">
+      <h2 class="text-h2 text-text">{t.home.faq_title}</h2>
+      <Faq lang={lang} />
+    </section>
+  </article>
+</Base>

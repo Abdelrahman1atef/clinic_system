@@ -51,10 +51,17 @@ export interface FunnelQuery extends DemandQuery {
   language?: 'ar' | 'en' | '';
 }
 
+/** 031 (§26 G20): the public site's anonymous steps, before anyone leaves a contact. */
+export type VisitorStepKey = 'visit' | 'engaged' | 'specialty_chosen' | 'fit_shown' | 'demand_captured' | 'proof' | 'intent';
+
 export interface Funnel {
   period: { from: string; to: string };
   steps: { key: FunnelStepKey; count: number; conversion: number | null }[];
   biggest_drop: { from: FunnelStepKey; to: FunnelStepKey; lost: number; conversion: number } | null;
+  /** 031: distinct site sessions per step (period and language filters only); absent from an older API. */
+  visitor_steps?: { step: VisitorStepKey; sessions: number }[];
+  /** 031 (G23): median minutes from self-service sign-up to the first appointment, `null` when no such clinic booked. */
+  minutes_to_first_appointment?: number | null;
 }
 
 export const funnel = async (query: FunnelQuery = {}): Promise<Funnel> => (await api.get<Funnel>('/funnel', { params: clean(query) })).data;

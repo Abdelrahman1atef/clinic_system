@@ -1,0 +1,408 @@
+{
+  "version": "fallback",
+  "specialties": {
+    "regions": [
+      {
+        "slug": "head-and-neck",
+        "name": "Head and neck",
+        "name_ar": "الرأس والرقبة",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 10,
+        "specialties": []
+      },
+      {
+        "slug": "mouth",
+        "name": "Mouth",
+        "name_ar": "الفم",
+        "anchor_key": null,
+        "parent": "head-and-neck",
+        "sort_order": 10,
+        "specialties": []
+      },
+      {
+        "slug": "teeth",
+        "name": "Teeth",
+        "name_ar": "الأسنان",
+        "anchor_key": null,
+        "parent": "mouth",
+        "sort_order": 10,
+        "specialties": [
+          "dentistry",
+          "general-dentistry",
+          "endodontics",
+          "prosthodontics",
+          "orthodontics",
+          "pediatric-dentistry"
+        ]
+      },
+      {
+        "slug": "gums",
+        "name": "Gums",
+        "name_ar": "اللثة",
+        "anchor_key": null,
+        "parent": "mouth",
+        "sort_order": 20,
+        "specialties": [
+          "periodontics"
+        ]
+      },
+      {
+        "slug": "jaw",
+        "name": "Jaw",
+        "name_ar": "الفك",
+        "anchor_key": null,
+        "parent": "mouth",
+        "sort_order": 30,
+        "specialties": [
+          "oral-surgery"
+        ]
+      },
+      {
+        "slug": "face",
+        "name": "Face",
+        "name_ar": "الوجه",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 20,
+        "specialties": []
+      },
+      {
+        "slug": "eyes",
+        "name": "Eyes",
+        "name_ar": "العيون",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 30,
+        "specialties": [
+          "ophthalmology"
+        ]
+      },
+      {
+        "slug": "skin",
+        "name": "Skin",
+        "name_ar": "الجلد",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 40,
+        "specialties": [
+          "dermatology"
+        ]
+      },
+      {
+        "slug": "whole-body",
+        "name": "Whole body",
+        "name_ar": "الجسم كله",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 50,
+        "specialties": [
+          "pediatrics"
+        ]
+      }
+    ],
+    "specialties": [
+      {
+        "slug": "dentistry",
+        "name": "Dentistry",
+        "name_ar": "طب الأسنان",
+        "status": "available",
+        "parent": null,
+        "children": [
+          "general-dentistry",
+          "periodontics",
+          "endodontics",
+          "prosthodontics",
+          "orthodontics",
+          "oral-surgery",
+          "pediatric-dentistry"
+        ],
+        "summary": "Charting, treatment plans, periodontal exams and billing for dental clinics.",
+        "summary_ar": "مخطط الأسنان وخطط العلاج وفحوصات اللثة والفوترة لعيادات الأسنان.",
+        "coverage": [],
+        "is_featured": true,
+        "sort_order": 10,
+        "request_count": null
+      },
+      {
+        "slug": "general-dentistry",
+        "name": "General dentistry",
+        "name_ar": "طب الأسنان العام",
+        "status": "available",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Everyday dental care: charting, fillings, extractions and plans.",
+        "summary_ar": "الرعاية اليومية للأسنان: المخطط والحشوات والخلع وخطط العلاج.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 10,
+        "request_count": null
+      },
+      {
+        "slug": "periodontics",
+        "name": "Periodontics",
+        "name_ar": "أمراض اللثة",
+        "status": "available",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Periodontal charting, comparison and research tools.",
+        "summary_ar": "مخطط اللثة والمقارنة وأدوات البحث.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 20,
+        "request_count": null
+      },
+      {
+        "slug": "endodontics",
+        "name": "Endodontics",
+        "name_ar": "علاج الجذور",
+        "status": "partial",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Root canal work on the dental chart.",
+        "summary_ar": "علاج قنوات الجذور على مخطط الأسنان.",
+        "coverage": [
+          {
+            "text": "Chart and procedures",
+            "text_ar": "المخطط والإجراءات",
+            "included": true
+          },
+          {
+            "text": "Canal measurements",
+            "text_ar": "قياسات القنوات",
+            "included": false
+          }
+        ],
+        "is_featured": false,
+        "sort_order": 30,
+        "request_count": null
+      },
+      {
+        "slug": "prosthodontics",
+        "name": "Prosthodontics",
+        "name_ar": "التركيبات",
+        "status": "partial",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Crowns, bridges and dentures on the chart.",
+        "summary_ar": "التيجان والجسور وأطقم الأسنان على المخطط.",
+        "coverage": [
+          {
+            "text": "Chart, bridges and plans",
+            "text_ar": "المخطط والجسور والخطط",
+            "included": true
+          },
+          {
+            "text": "Lab orders",
+            "text_ar": "طلبات المختبر",
+            "included": false
+          }
+        ],
+        "is_featured": false,
+        "sort_order": 40,
+        "request_count": null
+      },
+      {
+        "slug": "orthodontics",
+        "name": "Orthodontics",
+        "name_ar": "تقويم الأسنان",
+        "status": "partial",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Treatment plans and visits for braces and aligners.",
+        "summary_ar": "خطط العلاج والزيارات للتقويم.",
+        "coverage": [
+          {
+            "text": "Plans, visits and billing",
+            "text_ar": "الخطط والزيارات والفوترة",
+            "included": true
+          },
+          {
+            "text": "Cephalometric analysis",
+            "text_ar": "تحليل الأشعة السيفالومترية",
+            "included": false
+          }
+        ],
+        "is_featured": false,
+        "sort_order": 50,
+        "request_count": null
+      },
+      {
+        "slug": "oral-surgery",
+        "name": "Oral surgery",
+        "name_ar": "جراحة الفم",
+        "status": "partial",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Extractions and surgical procedures on the chart.",
+        "summary_ar": "الخلع والإجراءات الجراحية على المخطط.",
+        "coverage": [
+          {
+            "text": "Chart and procedures",
+            "text_ar": "المخطط والإجراءات",
+            "included": true
+          },
+          {
+            "text": "Implant planning",
+            "text_ar": "تخطيط الزراعة",
+            "included": false
+          }
+        ],
+        "is_featured": false,
+        "sort_order": 60,
+        "request_count": null
+      },
+      {
+        "slug": "pediatric-dentistry",
+        "name": "Pediatric dentistry",
+        "name_ar": "أسنان الأطفال",
+        "status": "partial",
+        "parent": "dentistry",
+        "children": [],
+        "summary": "Primary-teeth charting and visits for children.",
+        "summary_ar": "مخطط الأسنان اللبنية وزيارات الأطفال.",
+        "coverage": [
+          {
+            "text": "Primary-teeth chart",
+            "text_ar": "مخطط الأسنان اللبنية",
+            "included": true
+          },
+          {
+            "text": "Growth tracking",
+            "text_ar": "متابعة النمو",
+            "included": false
+          }
+        ],
+        "is_featured": false,
+        "sort_order": 70,
+        "request_count": null
+      },
+      {
+        "slug": "dermatology",
+        "name": "Dermatology",
+        "name_ar": "الأمراض الجلدية",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "",
+        "summary_ar": "",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 100,
+        "request_count": null
+      },
+      {
+        "slug": "ophthalmology",
+        "name": "Ophthalmology",
+        "name_ar": "طب العيون",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "",
+        "summary_ar": "",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 110,
+        "request_count": null
+      },
+      {
+        "slug": "pediatrics",
+        "name": "Pediatrics",
+        "name_ar": "طب الأطفال",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "",
+        "summary_ar": "",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 120,
+        "request_count": null
+      }
+    ]
+  },
+  "plans": {
+    "plans": [
+      {
+        "code": "starter",
+        "name": "Starter",
+        "name_ar": "المبتدئ",
+        "price_monthly": "249.00",
+        "price_yearly": "2988.00",
+        "currency": "SAR",
+        "limits": {
+          "users": 3,
+          "providers": 2,
+          "branches": 1,
+          "messages_per_month": 500,
+          "storage_bytes": 2147483648
+        },
+        "module_keys": [
+          "core.patients",
+          "core.scheduling",
+          "core.encounters",
+          "core.billing",
+          "core.reports",
+          "dental.chart"
+        ],
+        "sort_order": 10
+      },
+      {
+        "code": "clinic",
+        "name": "Clinic",
+        "name_ar": "العيادة",
+        "price_monthly": "549.00",
+        "price_yearly": "6588.00",
+        "currency": "SAR",
+        "limits": {
+          "users": 10,
+          "providers": 5,
+          "branches": 1,
+          "messages_per_month": 3000,
+          "storage_bytes": 10737418240
+        },
+        "module_keys": [
+          "core.patients",
+          "core.scheduling",
+          "core.encounters",
+          "core.billing",
+          "core.billing.insurance",
+          "core.segmentation",
+          "core.reports",
+          "dental.chart",
+          "dental.perio"
+        ],
+        "sort_order": 20
+      },
+      {
+        "code": "multi_branch",
+        "name": "Multi-branch",
+        "name_ar": "متعدد الفروع",
+        "price_monthly": "1199.00",
+        "price_yearly": "14388.00",
+        "currency": "SAR",
+        "limits": {
+          "users": 40,
+          "providers": 20,
+          "branches": 5,
+          "messages_per_month": 15000,
+          "storage_bytes": 53687091200
+        },
+        "module_keys": [
+          "core.patients",
+          "core.scheduling",
+          "core.encounters",
+          "core.billing",
+          "core.billing.insurance",
+          "core.segmentation",
+          "core.reports",
+          "dental.chart",
+          "dental.perio",
+          "dental.perio.research",
+          "org.multibranch"
+        ],
+        "sort_order": 30
+      }
+    ]
+  }
+}

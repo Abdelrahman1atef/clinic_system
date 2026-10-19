@@ -79,12 +79,12 @@ export interface LoginResult {
 }
 
 /** Stores the access token in memory (026 R4) and returns the rest of the payload. */
-const openSession = (payload: SessionPayload): LoginResult => {
+export const openSession = (payload: SessionPayload): LoginResult => {
   applySession(payload.token, payload.expires_in);
   return { user: payload.user, support: payload.support };
 };
 
-const isChallengePayload = (data: unknown): data is FactorChallenge => typeof data === 'object' && data !== null && 'challenge' in data;
+export const isChallengePayload = (data: unknown): data is FactorChallenge => typeof data === 'object' && data !== null && 'challenge' in data;
 
 /** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
 export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge> => {

@@ -114,3 +114,10 @@ export const platformPrefix = (): string => cacheKey('platform', '');
 
 export const notificationCountKey = (organizationId: string, userId: string): string =>
   cacheKey(organizationId, 'notif', 'count', userId);
+
+// ---- 031 (MVP v1.26 §26 G14): the public catalogue — platform-level, the same for every visitor ----------------------
+//
+// The only cache keys without an organisation: the public specialty registry and public plans hold no clinic data and
+// are read by anonymous visitors. Built here so the tenancy rule (every module key comes from a builder) still holds.
+export const publicCatalogPrefix = (): string => 'public:catalog:';
+export const publicCatalogKey = (part: 'specialties' | 'plans'): string => `${publicCatalogPrefix()}${part}`;

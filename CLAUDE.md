@@ -89,7 +89,7 @@ node dist/cli/storage-copy.js [--dry-run]                    # local → S3 uplo
 node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
 npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
 node dist/cli/rls-check.js                                    # 028: every clinic table has forced row-level security
-node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once
+node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once (031: + expired sign-ups, old site events)
 npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
 npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
@@ -100,6 +100,11 @@ npm run build:check                  # build + check-bundle-size.mjs against the
 npm test                             # Vitest + RTL (jsdom)
 npm run lint                         # oxlint
 npm run typecheck                    # tsc -b
+
+cd ../landing                        # 031: the public site (Astro static, http://localhost:4321; Arabic at /, English at /en/)
+npm run dev                          # PUBLIC_API_URL (default http://localhost:5000) / PUBLIC_APP_URL (default http://localhost:5173)
+npm run build                        # snapshot.mjs (registry + plans from the API, fallback JSON otherwise) → astro build → check-claims
+npm test ; npm run lint ; npm run typecheck
 
 cd ../e2e                            # 026: Playwright against the real built images (needs docker compose — see global-setup.ts)
 npx playwright test                  # critical-path.spec.ts (MVP §22, 23 steps) + arabic.spec.ts + console / support-session / entitlements (027-028)
@@ -369,6 +374,28 @@ server/src/
                                      #   Console: platform_admins.theme (enum UiTheme, migration 20261019100000_platform_admin_theme),
                                      #   PUT /platform/auth/me/theme (audit `auth.theme`), admin.theme on every admin payload, layout/ThemeMenu.tsx in
                                      #   the header, My account theme card. deploy/Caddyfile: /theme-init.js Cache-Control no-cache on both sites.
+  # 031 (public site + self-service onboarding, MVP v1.26 §26 G14–G26, §6 rule 25 — see specs/031-public-site-onboarding/
+                                     #   tasks.md): src/public.router.ts = `/api/public` (mounted in app.ts BEFORE the credentialed CORS; own CORS
+                                     #   PUBLIC_SITE_URL + CLIENT_URL, no credentials; 32 KB JSON; GET /challenge); middleware/public.middleware.ts
+                                     #   (publicAddressLimit 20/h, publicEventsLimit 300/h, publicContactLimit, requirePow); shared/pow.ts (HMAC-signed
+                                     #   SHA-256 puzzle, Redis used-marker), shared/operating-countries.ts (SA/AE/KW/QA/BH/OM/EG/JO currency/timezone),
+                                     #   shared/session-response.ts sendSignInResult (challenge as is, else refresh token → clinic_rt cookie);
+                                     #   modules/public (reads cached 10 min under publicCatalogKey; specialty/demo requests → leadService
+                                     #   .submitFromPublicSite; unsubscribe), modules/signup (pending_signups, 24 h e-mailed link, verify → tenantService
+                                     #   .provisionTenant(input, null, { ownerPasswordHash, source: 'signup' }) trial + authService.signInAfterPasswordSet;
+                                     #   GET /signup = terms version; SIGNUP_ENABLED), modules/site-event (allow-listed anonymous events, 13-month
+                                     #   cleanup, visitorSteps for the funnel), modules/onboarding (GET /api/v1/onboarding + POST /hide, Organization
+                                     #   Read; appointment.service marks first_appointment_at once), user invitations (user.invitation.ts Redis tokens
+                                     #   `invite:<sha256>` 72 h; POST /users/invitations, /users/:id/invitation; POST /api/public/invitations/accept;
+                                     #   status `invited` holds a plan seat, SETTABLE_USER_STATUSES excludes it); lead.funnel visitor_steps +
+                                     #   minutes_to_first_appointment; trials-tick also sweeps expired pending sign-ups and old site events;
+                                     #   pending_signups / site_events are RLS-exempt. client: api/client.ts `publicApi` instance, api/public.ts
+                                     #   (+ @clinic/ui/pow solveChallenge), pages Signup (/signup ?s= ?lang=), SignupVerify, AcceptInvitation (/invite),
+                                     #   components/dashboard/OnboardingChecklist, components/users/{InviteUserDialog,RolePicker}, utils/public-site.ts
+                                     #   (VITE_PUBLIC_SITE_URL). admin: Funnel visitor steps. landing/ (Astro 7 static, React islands, i18n ar default
+                                     #   + /en/, snapshot.mjs build-time registry snapshot with fallback, check-claims.mjs, track.ts + data-track
+                                     #   attributes, CSP via Astro's hashed meta tag). deploy: web image builds landing → /srv/landing, Caddy third
+                                     #   site {$PUBLIC_SITE_ADDRESS:localhost:8443}; runbook docs/operations/public-site.md.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -548,5 +575,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/030-dark-mode/plan.md
+at specs/031-public-site-onboarding/plan.md
 <!-- SPECKIT END -->

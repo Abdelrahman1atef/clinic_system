@@ -13,6 +13,8 @@ import { adminUser, assistantUser, doctorUser, makeApiError, receptionistUser } 
 import { addDays, localToday } from '../../utils/date';
 import { switchLanguage } from '../setup';
 
+// 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
+vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
 vi.mock('../../api/follow-ups', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/follow-ups')>();
   const fns = { list: vi.fn() };

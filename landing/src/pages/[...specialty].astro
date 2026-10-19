@@ -1,0 +1,12 @@
+---
+/** 031 (LANDING §2 rule 5): one static page per published specialty — `/<slug>/`, sub-specialties at `/<parent>/<slug>/`. */
+import SpecialtyPage from '../components/pages/SpecialtyPage.astro';
+import { published } from '../data/site';
+
+export const getStaticPaths = () =>
+  published().map((specialty) => ({ params: { specialty: specialty.parent ? `${specialty.parent}/${specialty.slug}` : specialty.slug }, props: { specialty } }));
+
+const { specialty } = Astro.props;
+---
+
+<SpecialtyPage lang="ar" specialty={specialty} />

@@ -13,6 +13,7 @@ import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
 import { PreVisitPanel } from '../patients/PreVisitPanel';
 import { MyCard } from './MyCard';
+import { OnboardingChecklist } from './OnboardingChecklist';
 import { TodayAtAGlance } from './TodayAtAGlance';
 import { TodayStats } from './TodayStats';
 import { WaitingList } from './WaitingList';
@@ -63,6 +64,9 @@ export const ClinicDashboard = () => {
           )
         }
       />
+
+      {/* 031 (MVP v1.26 §26 G22): a self-service clinic's first steps, until the Owner or Admin hides them. */}
+      <OnboardingChecklist />
 
       <div className="mb-ds-6 grid items-start gap-ds-5 lg:grid-cols-2 xl:grid-cols-3">
         <MyCard />

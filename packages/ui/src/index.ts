@@ -44,3 +44,4 @@ export {
 } from './theme';
 export { ThemeChoiceControl, type ThemeChoiceControlProps } from './ThemeChoiceControl';
 export { LIGHT_ISLAND, lightIslandClassName } from './lightIsland';
+export { solveChallenge, type PowChallenge, type PowSolution } from './pow';

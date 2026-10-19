@@ -3,7 +3,8 @@ import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredEmail, requiredString, strongPassword, uuidBody, uuidParam,
   uuidArray,
 } from '../../shared/validation';
-import { EMPLOYEE_NUMBER_MAX, USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
+import { EMPLOYEE_NUMBER_MAX, SETTABLE_USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
+import { isWeakPassword } from '../../shared/weak-passwords';
 
 export const validateUserId = [uuidParam('id')];
 
@@ -33,7 +34,7 @@ export const validateCreateUser = [
   optionalBoolean('is_provider'),
   optionalString('specialty', 100),
   optionalString('license_number', 50),
-  enumIn('status', USER_STATUSES),
+  enumIn('status', SETTABLE_USER_STATUSES),
   ...STAFF_DETAILS,
 ];
 
@@ -50,11 +51,30 @@ export const validateUpdateUser = [
   optionalBoolean('is_provider'),
   optionalString('specialty', 100),
   optionalString('license_number', 50),
-  enumIn('status', USER_STATUSES),
+  enumIn('status', SETTABLE_USER_STATUSES),
   ...STAFF_DETAILS,
 ];
 
 export const validateAssignRoles = [uuidParam('id'), uuidArray('role_ids', 1)];
+
+/** 031 (contracts/clinic-api.md *Staff invitations*): who is invited, with which roles. */
+export const validateInvite = [
+  requiredString('first_name', 100),
+  requiredString('last_name', 100),
+  requiredEmail('email'),
+  uuidArray('role_ids', 1),
+  optionalBoolean('is_provider'),
+  uuidBody('branch_id', true),
+];
+
+export const validateResendInvitation = [uuidParam('id')];
+
+/** `POST /api/public/invitations/accept` — the link's token and a strong, uncommon password. */
+export const validateAcceptInvitation = [
+  body('token').isString().withMessage(msg('validation.required', 'token')).bail().isLength({ min: 20, max: 100 }).withMessage(msg('errors.invitation_invalid', 'token')),
+  strongPassword('password'),
+  body('password').custom((value: string) => !isWeakPassword(String(value ?? ''))).withMessage(msg('errors.password_too_common', 'password')),
+];
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);

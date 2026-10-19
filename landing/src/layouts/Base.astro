@@ -1,0 +1,72 @@
+---
+/**
+ * 031 (MVP v1.26 §26 G24; LANDING §11–§12): every page's frame — language and direction, title and description,
+ * canonical and Arabic/English alternates, Open Graph, the Cairo preload, skip link, header and footer.
+ */
+import '../styles/site.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { dict, fill, localePath } from '../i18n';
+import { siteUrl } from '../data/config';
+import type { Lang } from '../data/site';
+
+interface Props {
+  lang: Lang;
+  /** The page's path without the language prefix, e.g. `/pricing/`. */
+  path: string;
+  title: string;
+  description: string;
+  noindex?: boolean;
+  structuredData?: object[];
+}
+
+const { lang, path, title, description, noindex = false, structuredData = [] } = Astro.props;
+const t = dict(lang);
+const site = siteUrl();
+const canonical = `${site}${localePath(path, lang)}`;
+const arUrl = `${site}${localePath(path, 'ar')}`;
+const enUrl = `${site}${localePath(path, 'en')}`;
+const pageTitle = fill(title, lang);
+const pageDescription = fill(description, lang);
+---
+
+<!doctype html>
+<html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDescription} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="ar" href={arUrl} />
+    <link rel="alternate" hreflang="en" href={enUrl} />
+    <link rel="alternate" hreflang="x-default" href={arUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
+    <meta property="og:image" content={`${site}/og/${lang}.png`} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" as="font" type="font/ttf" crossorigin href="/fonts/cairo/Cairo-Regular.ttf" />
+    <link rel="preload" as="font" type="font/ttf" crossorigin href="/fonts/cairo/Cairo-Bold.ttf" />
+    {structuredData.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
+  </head>
+  <body class="min-h-dvh bg-bg text-text">
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:start-ds-3 focus:top-ds-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:p-ds-3">
+      {t.nav.skip_to_content}
+    </a>
+    <Header lang={lang} path={path} />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer lang={lang} />
+    <script>
+      // 031 (G20): static CTAs and page views marked with data-track / data-track-view (bundled as a module file — CSP self).
+      import { trackMarkedElements } from '../islands/track';
+      import { apiUrl } from '../data/config';
+      trackMarkedElements(apiUrl());
+    </script>
+  </body>
+</html>

@@ -78,6 +78,10 @@ const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
 // 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
 const Help = lazy(() => import('./pages/Help'));
+// 031 US4: opened once per clinic — kept off the main chunk (the bot-check solver comes with it).
+const Signup = lazy(() => import('./pages/Signup'));
+const SignupVerify = lazy(() => import('./pages/SignupVerify'));
+const AcceptInvitation = lazy(() => import('./pages/AcceptInvitation'));
 
 const LazyPage = ({ children }: { children: ReactNode }) => (
   <Suspense
@@ -116,6 +120,11 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/factor-setup" element={<FactorSetup />} />
+      {/* 031 US4: self-service sign-up, outside the app shell (the public site links here with ?s= and ?lang=). */}
+      <Route path="/signup" element={<LazyPage><Signup /></LazyPage>} />
+      <Route path="/signup/verify" element={<LazyPage><SignupVerify /></LazyPage>} />
+      {/* 031 US6: an invited person sets a password from the e-mailed link. */}
+      <Route path="/invite" element={<LazyPage><AcceptInvitation /></LazyPage>} />
       {/* 028 US8: outside the app shell - it trades the one-time code first and is the "session ended" screen after. */}
       <Route path="/support-session" element={<SupportSession />} />
 

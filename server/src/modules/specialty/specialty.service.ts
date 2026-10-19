@@ -189,3 +189,59 @@ export const assignInitial = async (organizationId: string, items: AssignmentInp
 /** `GET /specialties/mine`: the signed-in clinic's own specialties, primary first. */
 export const mine = async (organizationId: string) =>
   (await repo.mine(organizationId)).map((r) => ({ id: r.specialty.id, slug: r.specialty.slug, name: r.specialty.name, name_ar: r.specialty.name_ar, is_primary: r.is_primary }));
+
+// ---- 031 (MVP v1.26 §26 G14): the public registry snapshot ---------------------------------------------------------------
+
+/**
+ * The regions and every specialty not *declined*, flat, with slugs for parents, children and region membership — only
+ * what a visitor may see (no module keys, notes or ratings). The public module adds the request counts and caches it.
+ */
+export const publicRegistry = async () => {
+  const [regions, specialties] = await Promise.all([repo.listRegions(), repo.listSpecialties()]);
+  const regionSlug = new Map(regions.map((r) => [r.id, r.slug]));
+  const visible = specialties.filter((s) => s.status !== 'declined');
+  const specialtySlug = new Map(visible.map((s) => [s.id, s.slug]));
+  return {
+    regions: regions.map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      name_ar: r.name_ar,
+      anchor_key: r.anchor_key,
+      parent: r.parent_id ? (regionSlug.get(r.parent_id) ?? null) : null,
+      sort_order: r.sort_order,
+      specialties: visible.filter((s) => s.body_region_ids.includes(r.id)).map((s) => s.slug),
+    })),
+    specialties: visible.map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      name: s.name,
+      name_ar: s.name_ar,
+      status: s.status,
+      parent: s.parent_id ? (specialtySlug.get(s.parent_id) ?? null) : null,
+      children: visible.filter((c) => c.parent_id === s.id).map((c) => c.slug),
+      summary: s.summary,
+      summary_ar: s.summary_ar,
+      coverage: Array.isArray(s.coverage) ? s.coverage : [],
+      is_featured: s.is_featured,
+      sort_order: s.sort_order,
+    })),
+  };
+};
+
+/** 031: a registry specialty's id by slug for a public form (`null` when unknown or declined). */
+export const publicIdOfSlug = async (slug: string): Promise<{ id: string; status: string } | null> => {
+  const found = (await repo.listSpecialties()).find((s) => s.slug === slug);
+  return found && found.status !== 'declined' ? { id: found.id, status: found.status } : null;
+};
+
+/** 031 (research R11): Dentistry or one of its sub-specialties — a sign-up with it becomes a dental clinic. */
+export const isDental = async (specialtyId: string): Promise<boolean> => {
+  const all = await repo.listSpecialties();
+  const byId = new Map(all.map((s) => [s.id, s]));
+  let current = byId.get(specialtyId);
+  while (current) {
+    if (current.slug === 'dentistry') return true;
+    current = current.parent_id ? byId.get(current.parent_id) : undefined;
+  }
+  return false;
+};

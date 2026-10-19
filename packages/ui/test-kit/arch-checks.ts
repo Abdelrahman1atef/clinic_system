@@ -28,9 +28,9 @@ const RAW_TAGS = /<(input|select|textarea|button)[\s>]/g;
  * Raw form controls and buttons are forbidden in the app's pages, layout and components — only the shared kit may
  * render them. `scanned` lets a test assert the check really looked at files.
  */
-export const checkNoRawTags = (srcRoot: string, folders: readonly string[] = ['pages', 'layout', 'components']) => {
+export const checkNoRawTags = (srcRoot: string, folders: readonly string[] = ['pages', 'layout', 'components'], extensions: RegExp = /\.tsx$/) => {
   const files = folders
-    .flatMap((folder) => walk(path.join(srcRoot, folder), /\.tsx$/))
+    .flatMap((folder) => walk(path.join(srcRoot, folder), extensions))
     // components/ui/ in an app is only the re-export shim of the kit.
     .filter((file) => !relativeTo(srcRoot, file).startsWith('components/ui/'));
   const offenders = files
@@ -58,8 +58,9 @@ const TOKEN_RULES: Array<{ name: string; re: RegExp }> = [
 ];
 
 /** Colours, radii and shadows must be tokens (arbitrary *sizes* such as w-[46px] are allowed). */
-export const checkTokensOnly = (srcRoot: string, folders: readonly string[] = ['components', 'layout', 'pages']) => {
-  const files = folders.flatMap((folder) => walk(path.join(srcRoot, folder), /\.tsx?$/));
+/** 031: `extensions` lets the public site scan its `.astro` files too. */
+export const checkTokensOnly = (srcRoot: string, folders: readonly string[] = ['components', 'layout', 'pages'], extensions: RegExp = /\.tsx?$/) => {
+  const files = folders.flatMap((folder) => walk(path.join(srcRoot, folder), extensions));
   const offenders: string[] = [];
   for (const file of files) {
     const content = read(file);

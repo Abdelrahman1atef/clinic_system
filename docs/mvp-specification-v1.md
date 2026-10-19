@@ -1,6 +1,13 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.25 (1.25 — 2026-10-19, feature 030 (dark mode): §3 *Theming Amendment* T1–T6 (a light
+> **Document Version:** 1.26 (1.26 — 2026-10-19, feature 031 (public site and self-service onboarding): §26 part 2 —
+> public read and write endpoints `/api/public/*` with a self-hosted proof-of-work challenge, per-address and
+> per-contact limits and no echo; the bilingual static public site and its claims guardrail; first-party anonymous site
+> events and the funnel's visitor steps; the lead unsubscribe link; self-service sign-up with a 24-hour e-mail link,
+> trial provisioning and the Owner signed in; the onboarding checklist; rules G14–G26, entities `PublicChallenge`,
+> `PendingSignup`, `SiteEvent`; §5 `signup_at`, `first_appointment_at`, `onboarding_hidden_at`; §6 user status
+> `invited`, rule 25 (staff invitations, 72-hour single-use link, accepted like rule 10) and endpoints; App. B public-site
+> variables) (1.25 — 2026-10-19, feature 030 (dark mode): §3 *Theming Amendment* T1–T6 (a light
 > and a dark colour set of the same design tokens, WCAG 2.2 AA in both, the choice Light / Dark / System with System as
 > the default, first paint in the right theme, light islands for clinical charts, print, PDF and exported images,
 > images never recoloured); §6 rule 9 `theme` interface preference; §25 `PlatformAdmin.theme` and
@@ -44,7 +51,7 @@
 23. [Out of Scope (Post-MVP)](#23-out-of-scope-post-mvp)
 24. [Phased Execution Plan](#24-phased-execution-plan)
 25. [Platform (SaaS) Administration](#25-platform-saas-administration) — *v1.22, v1.23*
-26. [Public Site, Specialty Registry & Growth](#26-public-site-specialty-registry--growth) — *v1.23 part 1; part 2 reserved (029)*
+26. [Public Site, Specialty Registry & Growth](#26-public-site-specialty-registry--growth) — *v1.23 part 1; v1.26 part 2 (031)*
 
 ---
 
@@ -453,7 +460,10 @@ erDiagram
 | type               | Enum      | dental_clinic / clinic / medical_center / hospital / group, default dental_clinic | *v1.22* — kind of organisation (§25) |
 | slug               | String    | Required, unique, lowercase a–z 0–9 and `-`, 3–40 | *v1.22* — URL-safe name; existing rows generated from the English name; reserved for life (also after cancel) |
 | country            | String    | Required, ISO 3166-1 alpha-2 | *v1.22* — existing rows take the main branch's country |
-| status_changed_at  | Timestamp | Optional             | *v1.22* — last status change (§25 P10; starts 031's retention clock on cancel) |
+| status_changed_at  | Timestamp | Optional             | *v1.22* — last status change (§25 P10; starts 033's retention clock on cancel) |
+| signup_at          | Timestamp | Optional             | *v1.26* — set when the clinic was created by self-service sign-up (§26 G21) |
+| first_appointment_at | Timestamp | Optional           | *v1.26* — the first appointment booked in the clinic (funnel, §26 G23) |
+| onboarding_hidden_at | Timestamp | Optional           | *v1.26* — the Owner/Admin hid the onboarding checklist (§26 G22) |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -615,7 +625,7 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | is_provider        | Boolean   | Default: false       | Is this user a clinical provider?  |
 | specialty          | String    | Optional             | Medical specialty (if provider)    |
 | license_number     | String    | Optional             | Professional license               |
-| status             | Enum      | active / inactive / suspended |                           |
+| status             | Enum      | active / inactive / suspended / invited | *v1.26* `invited`: created by an invitation, cannot sign in until it is accepted (rule 25) |
 | last_login_at      | Timestamp | Optional             |                                    |
 | preferences        | JSON      | Default: {}          | *v1.6* — per-user interface preferences (rule 9) |
 | totp_secret        | Encrypted | Optional             | *v1.23* — second factor (rule 22), envelope-encrypted (§25 rule P24) |
@@ -789,6 +799,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     time-boxed support session (§25 rules P45–P52); such a session is not a user session: it has no refresh token or
     cookie, cannot change passwords, users, roles, second factors or channels, export or run campaigns, and every
     request is recorded with the administrator in `impersonator_id`.
+25. *v1.26* — **Staff invitations.** A Users Write holder may invite a person instead of choosing their password: name,
+    e-mail, roles, provider flag (`POST /users/invitations`). The user is created with status `invited` (counted in the
+    plan's user limit, providers in the provider limit), cannot sign in, and receives a single-use link valid 72 hours in
+    the clinic's language. Sending again (`POST /users/:id/invitation`) replaces the link; deactivating the invited user
+    cancels it. Accepting (`POST /api/public/invitations/accept` with the token and a password meeting rule 7) sets the
+    password, makes the user `active` and signs them in like rule 10; a used, replaced or expired link is refused. An
+    e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 034). Invitations,
+    re-sends and acceptances are audited.
 
 ### Authentication Flow
 
@@ -835,6 +853,8 @@ GET    /api/v1/users/me/factor                      # v1.23 — enrolled?, requi
 POST   /api/v1/users/me/factor/recovery-codes       # v1.23 — new set (current code required)
 DELETE /api/v1/users/me/factor                      # v1.23 — turn off (current code; refused when required)
 POST   /api/v1/users/:id/factor/reset               # v1.23 — Users Write
+POST   /api/v1/users/invitations                    # v1.26 — Users Write: invite (rule 25)
+POST   /api/v1/users/:id/invitation                 # v1.26 — Users Write: send a new link to an invited user
 GET    /api/v1/plan                                 # v1.23 — Plan and usage (Owner, Admin — §25 rule P40)
 
 GET    /api/v1/roles                               # List roles
@@ -5115,8 +5135,8 @@ POST   /api/v1/announcements/:id/dismiss                    # any signed-in user
 ## 26. Public Site, Specialty Registry & Growth
 
 > *v1.23 — feature 028, part 1*: the specialty registry, organisation specialties, leads and demand, used by the
-> operator console. *Part 2 reserved for feature 029*: public endpoints `/api/public/*`, the public site, sign-up,
-> onboarding checklist, staff invitations — they call the services defined here. See
+> operator console. *v1.26 — feature 031, part 2*: public endpoints `/api/public/*`, the public site, sign-up,
+> onboarding checklist (staff invitations are §6 rule 25) — they call the services defined here. See
 > `docs/saas-docs/LANDING_PAGE_SPEC.md` and `SUPER_ADMIN_SPEC.md`.
 
 ### Entities
@@ -5215,7 +5235,77 @@ POST   /api/v1/platform/specialty-requests/:id/map         # { specialty_id }
 GET    /api/v1/platform/specialty-demand                   # ?from&to&country
 GET    /api/v1/platform/funnel                             # ?from&to&country&specialty&source&campaign&language
 GET    /api/v1/specialties/mine                            # clinic realm: the organisation's specialties (any signed-in user)
-# Reserved for 029: /api/public/specialties, /api/public/plans, /api/public/specialty-requests, /api/public/demo-requests
+```
+
+### Public Site & Self-Service Onboarding (*v1.26*, feature 031)
+
+**PublicChallenge** (Redis, not a table) — a proof-of-work puzzle: `salt`, `challenge` (SHA-256 of salt + secret
+number), `max_number`, `expires_at` (5 minutes), `signature` (HMAC with `PUBLIC_CHALLENGE_SECRET`); a solved puzzle is
+remembered until it expires so it cannot be used twice.
+
+**PendingSignup** — `id`, `email_normalized` (unique), `clinic_name`, `clinic_name_ar`, `owner_first_name`,
+`owner_last_name`, `phone_e164`, `country`, `city`, `specialty_id`, `password_hash`, `terms_version`, `language`,
+`attribution` JSONB, `token_hash` (unique), `expires_at`, `created_at`. Platform-level (no organisation).
+
+**SiteEvent** — `id`, `name` (allow-listed), `props` JSONB (allow-listed keys, no personal data), `session_id` (random
+per tab), `language`, `path`, `occurred_on` (date), `created_at`. Platform-level; rows older than 13 months are removed
+daily.
+
+- **G14** — **Public reads** (`GET /api/public/specialties`, `GET /api/public/plans`) need no sign-in. Specialties: the
+  regions and every specialty not *declined*, with status, bilingual names and summary, coverage, parent and children,
+  featured flag and order, and `request_count` only when the specialty has at least 10 distinct qualified leads
+  (rounded down to the ten; otherwise `null`). Plans: the active public plans with bilingual names, prices, currency,
+  limits and module keys. Cached for 10 minutes.
+- **G15** — **Bot check**: `GET /api/public/challenge` issues a PublicChallenge; every public write carries the solved
+  `{ challenge_id, number, signature }` and is refused (`errors.challenge_invalid`) when the signature, the answer or the
+  expiry fails or the puzzle was already used.
+- **G16** — **Limits**: public writes are limited per client address (20 an hour) and per contact (e-mail or canonical
+  phone; 5 a day for requests, 3 an hour for sign-ups), answering 429 with the waiting time (§6 rule 17 mechanism).
+- **G17** — **No echo**: public write answers carry only `{ status }` (`received`, `already_listed`, `check_email`…);
+  validation errors name fields with translated messages, never the submitted values.
+- **G18** — **Specialty and demo requests** (`POST /api/public/specialty-requests`, `/demo-requests`) go through the lead
+  submission of G5–G6 and G10 with source `specialty_request` / `demo_request`, lawful basis `own_request`, the consents
+  with their text version, the attribution (`utm`, first touch) and `contact_origin = public_site`; a repeat of the
+  same contact and specialty within 30 days answers `already_listed`.
+- **G19** — **Unsubscribe**: every lead marketing or progress e-mail carries a link with a signed, non-expiring token;
+  `GET /api/public/unsubscribe?token=` shows a confirmation page and `POST /api/public/unsubscribe` withdraws the
+  marketing and progress consents (times kept) and writes a `consent` lead event.
+- **G20** — **Site events** (`POST /api/public/events`): batched, allow-listed names (the LANDING §8 visitor events),
+  allow-listed property keys, values truncated, no IP address stored; the console funnel (G12) shows the visitor steps
+  per period and language from them.
+- **G21** — **Sign-up** (`POST /api/public/signup`): clinic name, owner names, work e-mail, mobile, password (§6 rule 7
+  plus the weak-password list), country, city, specialty (*available* or *partial* only), terms and privacy acceptance
+  (version), bot check. An e-mail of an existing user answers `sign_in_instead` (nothing more); otherwise a PendingSignup
+  is stored (an earlier pending one for the e-mail is replaced) and a single-use link valid 24 hours is e-mailed in the
+  chosen language; `POST /api/public/signup/resend` sends a new link. `POST /api/public/signup/verify` with a valid
+  token provisions the clinic through §25 rule P15 as a **trial** with the chosen specialty as primary, the owner's
+  password from the sign-up (no set-password e-mail), `signup_at`, a lead with source `trial` linked to it (G9), deletes
+  the PendingSignup and answers with the login payload (cookie session, §6 rule 14). A used or expired token is refused;
+  a token whose clinic already exists answers `already_verified`.
+- **G22** — **Onboarding checklist** (`GET /api/v1/onboarding`, Owner and Admin): items computed from the clinic's data
+  — profile (logo or VAT number), working hours on at least one day, at least one room, at least one active service of
+  the clinic's own (added, renamed or priced differently from the seeded default list, which every clinic starts with),
+  another staff member (active or invited), billing settings saved (a recorded save), a messaging channel connected (optional), first
+  patient, first appointment — each with its screen; `POST /api/v1/onboarding/hide` sets `onboarding_hidden_at`, allowed
+  once every required item is done.
+- **G23** — The first appointment booked in a clinic sets `first_appointment_at` once; the funnel reports minutes from
+  `signup_at`.
+- **G24** — **Public site**: a static bilingual site (Arabic at `/`, English at `/en/`) built from snapshots of G14's
+  reads; brand name, addresses and contacts from configuration; legal pages marked *pending legal review*; a build check
+  fails on the LANDING §14 claims guardrail phrases.
+- **G25** — CORS for `/api/public/*` allows the public site's origin (`PUBLIC_SITE_URL`) and the app's origin; the
+  routes are outside the clinic and platform realms and need no token.
+- **G26** — `SIGNUP_ENABLED=false` turns sign-up off (the endpoints answer 404 and the site shows *Book a demo* only).
+
+```
+GET    /api/public/specialties | /plans | /challenge
+POST   /api/public/specialty-requests | /demo-requests       # bot check, limits, no echo (G15–G18)
+GET    /api/public/unsubscribe ; POST /api/public/unsubscribe # G19
+POST   /api/public/events                                     # G20
+GET    /api/public/signup                                     # G21 — the terms version the page sends back (404 when off)
+POST   /api/public/signup | /signup/resend | /signup/verify   # G21
+POST   /api/public/invitations/accept                         # §6 rule 25
+GET    /api/v1/onboarding ; POST /api/v1/onboarding/hide      # G22 (Owner, Admin)
 ```
 
 ---
@@ -5364,6 +5454,18 @@ GRAFANA_ALERT_EMAILS=           # comma-separated; empty = no alerts are sent (s
 LOG_DAILY_BUDGET_MB=500         # per-service daily volume alert threshold
 LOG_MAX_SIZE=50m                # Docker log rotation per container (the on-disk buffer)
 LOG_MAX_FILE=5
+
+# Public site and sign-up (v1.26, §26 G14–G26, feature 031)
+PUBLIC_SITE_URL=http://localhost:4321   # the public site's origin (CORS for /api/public/*, links in e-mails)
+PUBLIC_CHALLENGE_SECRET=                # HMAC secret for the proof-of-work challenge (required in production, ≥ 32 chars)
+SIGNUP_ENABLED=true                     # false = self-service sign-up off (G26)
+TERMS_VERSION=2026-10-19                # the terms and privacy version a sign-up accepts
+CONSENT_TEXT_VERSION=2026-10-19         # the lead consent text version of the public forms
+# landing/ build (PUBLIC_* are inlined into the static site at build time)
+PUBLIC_BRAND_NAME=Clinic System         # placeholder until decision D12
+PUBLIC_BRAND_NAME_AR=نظام العيادة
+PUBLIC_APP_URL=http://localhost:5173    # sign-in / sign-up links
+PUBLIC_API_URL=http://localhost:5000    # snapshot reads at build time and form posts from the browser
 
 # Development only (never set on a shared or production server)
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).

@@ -1,0 +1,43 @@
+---
+/** 031 (LANDING §5 S0): logo, Specialties, Pricing, FAQ, language switch, Sign in (the app), Book a demo. No JS. */
+import { buttonClassName } from '@clinic/ui';
+import { brand, dict, localePath, switchPath } from '../i18n';
+import { appUrl } from '../data/config';
+import type { Lang } from '../data/site';
+
+interface Props {
+  lang: Lang;
+  path: string;
+}
+
+const { lang, path } = Astro.props;
+const t = dict(lang);
+const links = [
+  { href: localePath('/specialties/', lang), label: t.nav.specialties },
+  { href: localePath('/pricing/', lang), label: t.nav.pricing },
+  { href: `${localePath('/', lang)}#faq`, label: t.nav.faq },
+];
+const other = switchPath(localePath(path, lang), lang);
+---
+
+<header class="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
+  <div class="mx-auto flex h-header max-w-content items-center justify-between gap-ds-4 px-ds-5">
+    <a href={localePath('/', lang)} class="flex items-center gap-ds-2 text-lg font-bold text-text no-underline">
+      <svg viewBox="0 0 24 24" class="h-7 w-7 text-primary" aria-hidden="true" fill="currentColor"><path d="M12 2c-3 0-5 1.5-6.5 1.5S3 3 3 6c0 4 1.5 6 2.5 10 .5 2 1 6 3 6s2-4 3.5-4 1.5 4 3.5 4 2.5-4 3-6c1-4 2.5-6 2.5-10 0-3-1-2.5-2.5-2.5S15 2 12 2z" /></svg>
+      {brand(lang)}
+    </a>
+    <nav aria-label={t.nav.menu} class="hidden items-center gap-ds-5 md:flex">
+      {links.map((link) => <a href={link.href} class="text-md font-medium text-text-secondary no-underline hover:text-text">{link.label}</a>)}
+    </nav>
+    <div class="flex items-center gap-ds-2">
+      <a href={other} hreflang={lang === 'ar' ? 'en' : 'ar'} lang={lang === 'ar' ? 'en' : 'ar'} aria-label={t.nav.language_switch_label} class={buttonClassName({ variant: 'ghost', size: 'sm' })}>
+        {t.nav.language_switch}
+      </a>
+      <a href={`${appUrl()}/login`} class={buttonClassName({ variant: 'secondary', size: 'sm', className: 'hidden sm:inline-flex' })}>{t.nav.sign_in}</a>
+      <a href={localePath('/demo/', lang)} class={buttonClassName({ size: 'sm' })}>{t.nav.book_demo}</a>
+    </div>
+  </div>
+  <nav aria-label={t.nav.menu} class="flex justify-center gap-ds-5 border-t border-border px-ds-5 py-ds-2 md:hidden">
+    {links.map((link) => <a href={link.href} class="text-sm font-medium text-text-secondary no-underline">{link.label}</a>)}
+  </nav>
+</header>

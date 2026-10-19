@@ -1217,7 +1217,21 @@
       "first_appointment": "First appointment booked",
       "activated": "Clinic activated",
       "won": "Won"
-    }
+    },
+    "visitors_title": "Public site visitors",
+    "sessions": "Sessions",
+    "visitor_steps": {
+      "visit": "Visited the site",
+      "engaged": "Started the journey or explored",
+      "specialty_chosen": "Chose a specialty",
+      "fit_shown": "Saw the workspace preview",
+      "demand_captured": "Requested a specialty",
+      "proof": "Started the demo tour",
+      "intent": "Asked for a demo or started a trial"
+    },
+    "first_appointment_minutes": "Clinics that signed up in this period booked their first appointment after {{minutes}} minutes (median).",
+    "first_appointment_none": "No clinic that signed up in this period has booked an appointment yet.",
+    "visitors_note": "Visitor steps count anonymous browser sessions — no address, device or personal data is stored. Only the period and language filters apply to them."
   },
   "announcements": {
     "title": "Announcements",

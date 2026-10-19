@@ -1,0 +1,22 @@
+---
+/** 031 (LANDING §6.2, §7 *Specialties* block): a registry card with its honest status; published ones link to their page. */
+import { Badge, type BadgeVariant } from '@clinic/ui';
+import { dict, localePath } from '../../i18n';
+import { nameOf, pagePath, PUBLISHED, type Lang, type Specialty } from '../../data/site';
+
+interface Props {
+  specialty: Specialty;
+  lang: Lang;
+}
+
+const { specialty, lang } = Astro.props;
+const t = dict(lang);
+const variant: Record<Specialty['status'], BadgeVariant> = { available: 'success', partial: 'info', beta: 'primary', planned: 'warning', in_development: 'warning', requested: 'neutral' };
+const href = PUBLISHED.includes(specialty.status) ? pagePath(specialty, lang) : `${localePath('/specialties/request/', lang)}?s=${specialty.slug}`;
+---
+
+<a href={href} class="flex h-full flex-col gap-ds-2 rounded-md border border-border bg-surface p-ds-4 no-underline hover:border-primary">
+  <span class="text-lg font-semibold text-text">{nameOf(specialty, lang)}</span>
+  <Badge variant={variant[specialty.status]}>{t.status[specialty.status]}</Badge>
+  {(lang === 'ar' ? specialty.summary_ar : specialty.summary) && <span class="text-sm text-text-secondary">{lang === 'ar' ? specialty.summary_ar : specialty.summary}</span>}
+</a>

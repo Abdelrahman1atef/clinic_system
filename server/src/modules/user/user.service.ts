@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { Prisma } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound, validationError } from '../../shared/errors';
@@ -15,7 +16,9 @@ import { nowInZone } from '../../shared/time';
 import * as limitService from '../limit/limit.service';
 import * as supportSessionService from '../support-session/support-session.service';
 import { buildAlerts } from './user.alerts';
+import * as invitation from './user.invitation';
 import { logEvent } from '../../shared/log/events';
+import { runAsOrganization } from '../../shared/request-context';
 
 const HASH_ROUNDS = 10;
 
@@ -108,6 +111,92 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
   return limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)])));
 };
 
+// ---- 031 staff invitations (MVP v1.26 §6 rule 25; research R13) -------------------------------------------------
+
+export interface InviteActor extends Actor {
+  branch_id: string;
+}
+
+export interface InviteMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+const inviteAudit = (actor: InviteActor, meta: InviteMeta, action: 'create' | 'update', userId: string, description: string, created: Record<string, unknown> | null) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action,
+    entity_type: 'user',
+    entity_id: userId,
+    description,
+    changes: created ? Object.fromEntries(Object.entries(created).map(([field, after]) => [field, { before: null, after }])) : null,
+    ...meta,
+  });
+
+const mailInvitation = async (user: { id: string; email: string; first_name: string; last_name: string }, organization_id: string) => {
+  const clinic = await userRepository.findOrganizationBrief(organization_id);
+  if (!clinic) throw notFound('errors.not_found');
+  await invitation.sendInvitation(user, clinic, await invitation.issueInvitation(user.id));
+};
+
+/**
+ * `POST /users/invitations` (Users Write): the person is created `invited` — roles and provider flag set, a password
+ * nobody holds — and counts against the plan like an active user; the e-mail carries a 72-hour single-use link.
+ */
+export const inviteUser = async (body: Record<string, unknown>, actor: InviteActor, meta: InviteMeta) => {
+  const email = String(body.email).trim().toLowerCase();
+  // Any user anywhere (the address signs in to one clinic only) — the cross-organisation look-up of sign-in.
+  if (await authService.emailInUse(email)) throw conflict('errors.email_taken');
+  const role_ids = [...new Set(body.role_ids as string[])];
+  await resolveRoles(actor, role_ids);
+  const data = {
+    organization_id: actor.organization_id,
+    branch_id: typeof body.branch_id === 'string' ? body.branch_id : actor.branch_id,
+    email,
+    first_name: String(body.first_name).trim(),
+    last_name: String(body.last_name).trim(),
+    is_provider: body.is_provider === true,
+    status: 'invited' as const,
+  };
+  await checkStaffDetails(data, actor.organization_id);
+  const password_hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), HASH_ROUNDS);
+  const needs = [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider ? 1 : 0 }];
+  const user = await limitService.guard(actor.organization_id, needs, () => userRepository.create({ ...data, password_hash }, role_ids));
+  await mailInvitation(user, actor.organization_id);
+  await inviteAudit(actor, meta, 'create', user.id, 'invite', { email, first_name: data.first_name, last_name: data.last_name, is_provider: data.is_provider, status: 'invited', role_ids });
+  return user;
+};
+
+/** `POST /users/:id/invitation` — a new link (the old one dies); only for a user still `invited` (409 otherwise). */
+export const resendInvitation = async (id: string, actor: InviteActor, meta: InviteMeta) => {
+  const user = await getUser(id, actor.organization_id);
+  if (user.status !== 'invited') throw conflict('errors.not_invited');
+  await mailInvitation(user, actor.organization_id);
+  await inviteAudit(actor, meta, 'update', user.id, 'invite_resend', null);
+  return { status: 'sent' as const };
+};
+
+/**
+ * `POST /api/public/invitations/accept` — a valid link and a strong password activate the user and sign them in like a
+ * password reset (a factor challenge first for Owners and Admins when it is required).
+ */
+export const acceptInvitation = async (token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta) => {
+  const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
+  const userId = await invitation.userOfInvitation(token);
+  if (!userId) throw refused();
+  const user = await authService.userForInvitation(userId);
+  if (!user || user.status !== 'invited') {
+    await invitation.revokeInvitation(userId);
+    throw refused();
+  }
+  const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
+  await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { password_hash, status: 'active' }));
+  await invitation.consumeInvitation(token, user.id);
+  return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept');
+};
+
 export const listUsers = (organization_id: string) => userRepository.findMany(organization_id);
 
 export const getUser = async (id: string, organization_id: string) => {
@@ -128,17 +217,22 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
     data.password_hash = await bcrypt.hash(body.password, HASH_ROUNDS);
   }
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
+  // 031: an invited user moved to any other status (deactivated, or activated by hand) — the e-mailed link dies.
+  const leavesInvited = existing.status === 'invited' && data.status !== undefined && data.status !== 'invited';
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const passwordSet = typeof data.password_hash === 'string';
   // 028 (P36): reactivating a user, or switching *provider* on for an active one, adds to the plan's counts.
   const nextActive = (data.status ?? existing.status) === 'active';
   const nextProvider = (data.is_provider ?? existing.is_provider) === true;
-  const wasProvider = existing.status === 'active' && existing.is_provider;
+  // 031: an invited user already holds a seat (and a provider seat when flagged).
+  const holdsSeat = existing.status === 'active' || existing.status === 'invited';
+  const heldProvider = holdsSeat && existing.is_provider;
   const needs = [
-    { kind: 'users' as const, add: nextActive && existing.status !== 'active' ? 1 : 0 },
-    { kind: 'providers' as const, add: nextActive && nextProvider && !wasProvider ? 1 : 0 },
+    { kind: 'users' as const, add: nextActive && !holdsSeat ? 1 : 0 },
+    { kind: 'providers' as const, add: nextActive && nextProvider && !heldProvider ? 1 : 0 },
   ];
   const updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
+  if (leavesInvited) await invitation.revokeInvitation(id);
   // 026 (R6, D4, FR-005): an administrator setting a password, or moving the account away from `active`, ends
   // every one of its sessions and refuses its current access token on the very next request.
   if (passwordSet || deactivating) await authService.revokeUser(id);
@@ -152,6 +246,7 @@ export const deleteUser = async (id: string, actor: Actor) => {
   if (existing.status === 'active' && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const removed = await userRepository.softDelete(id);
   await authService.revokeUser(id);
+  await invitation.revokeInvitation(id);
   await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return removed;
 };

@@ -1,0 +1,9 @@
+---
+import LegalPage, { type LegalPageKey } from '../../components/pages/LegalPage.astro';
+
+export const getStaticPaths = () => (['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'] as const).map((page) => ({ params: { page } }));
+
+const page = Astro.params.page as LegalPageKey;
+---
+
+<LegalPage lang="ar" page={page} />

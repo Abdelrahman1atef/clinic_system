@@ -199,8 +199,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] MFA for clinic Owners and Admins — optional for all staff, required for Owners and Admins on every plan (028)
 - [x] Passkeys for operators — WebAuthn as an additional, phishing-resistant console factor (NIST SP 800-63B-4; 027 clarify P5) (028)
 - [x] Database row-level security — on clinical and personal tables, transaction-scoped clinic setting, audited bypass for jobs / migrations / platform; before a second paying clinic (027 clarify P1, AWS pooled-model guidance) (028)
-- [ ] Public API — `/api/public/*` with per-address and per-contact limits, CAPTCHA on writes, no data echo (031-A)
-- [ ] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (031-A)
+- [x] Public API — `/api/public/*` with per-address and per-contact limits, a self-hosted proof-of-work bot check on writes (no third-party CAPTCHA), no data echo (031)
+- [x] Public site — Arabic-first static site in `landing/` (Astro + React islands): "Hi, Doc" specialty journey, body explorer and specialty list, honest statuses, guided tours, specialty and demo request forms, static specialty pages, pricing, FAQ, legal pages, privacy-first analytics; Lighthouse ≥ 90 in both languages (031)
 
 ## Phase 8b — Production observability ✅ *implemented and merged 2026-10-18 (branch `029-production-observability`; MVP v1.24)*
 
@@ -230,13 +230,13 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 9 — Self-service and revenue (milestone M4)
 
-> **Feature 031 increment B** (sign-up) and **feature 032 `subscription-billing`**. Exit: a
+> **Feature 031 increment B** (sign-up, MVP v1.26 — implemented on branch `031-public-site-onboarding`, 2026-10-19) and **feature 032 `subscription-billing`**. Exit: a
 > clinic signs up, configures and books its first appointment in ≤ 15 minutes and converts to paid by card; operator
 > invoices issued as verified ZATCA Phase 2 e-invoices.
 
-- [ ] Self-service sign-up — e-mail and/or SMS verification, specialty pre-filled from the journey, tenant provisioned automatically (031-B)
-- [ ] Onboarding checklist — profile, hours and rooms, specialties and services, staff, billing, messaging, first appointment (031-B)
-- [ ] Staff invitations — single-use links that set a password and sign the user in (031-B)
+- [x] Self-service sign-up — e-mail verification (24-hour single-use link; SMS later), specialty pre-filled from the journey, trial clinic provisioned automatically and the Owner signed in (031)
+- [x] Onboarding checklist — profile, hours and rooms, services, staff, billing, messaging (optional), first patient, first appointment; minutes to the first appointment in the funnel (031)
+- [x] Staff invitations — single-use links (72 hours) that set a password and sign the user in; an invitation holds a plan seat (031)
 - [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (032)
 - [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (032)
 - [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (032)

@@ -384,6 +384,14 @@ export interface ProvisionInput {
   lead_id?: string;
 }
 
+/** 031 (MVP v1.26 §26 G21, research R11): how a clinic is made other than from the console. */
+export interface ProvisionOptions {
+  /** Self-service sign-up: the Owner's password chosen at sign-up (bcrypt) — no set-password e-mail is sent. */
+  ownerPasswordHash?: string;
+  /** `signup` stamps `signup_at` and records the clinic as created by self-service sign-up (no operator). */
+  source?: 'console' | 'signup';
+}
+
 /**
  * Creates a clinic complete: organisation (`active`, history `null -> active`), main branch, the system roles and §20
  * grants, the clinical catalogue, message templates and automations, the branch's default services, three channels that
@@ -391,7 +399,8 @@ export interface ProvisionInput {
  * set-password link in the clinic's language — no password is ever chosen or sent. All or nothing: if any step fails,
  * everything created so far is removed and the error is rethrown.
  */
-export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole }) => {
+export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole } | null, options: ProvisionOptions = {}) => {
+  const signup = options.source === 'signup';
   const email = input.owner.email.trim().toLowerCase();
   if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
   if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
@@ -417,16 +426,17 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     status_changed_at: now,
     trial_ends_at: trial ? new Date(now.getTime() + env.TRIAL_DAYS * DAY_MS) : null,
     plan_id: plan?.id ?? ENTERPRISE_PLAN_ID,
+    ...(signup ? { signup_at: now } : {}),
   });
   try {
     // 028: everything after the organisation row is that organisation's own data — written under its policies.
     return await runAsOrganization(organization.id, async () => {
-      await repo.recordCreated(organization.id, 'Created from the operator console', actor.id, trial ? 'trialing' : 'active');
+      await repo.recordCreated(organization.id, signup ? 'Created by self-service sign-up' : 'Created from the operator console', actor?.id ?? null, trial ? 'trialing' : 'active');
       await specialtyService.assignInitial(organization.id, initialSpecialties);
       await permissionService.provisionDefaultRoles(organization.id);
       await clinicalCatalogService.seedOrganization(organization.id);
       await communicationService.seedOrganization(organization.id);
-      await channelRepository.ensureSettings(organization.id, actor.id);
+      await channelRepository.ensureSettings(organization.id, actor?.id ?? null);
       const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
       await serviceService.seedBranchServices(branch.id, organization.id);
       const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
@@ -438,13 +448,14 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
           email,
           first_name: input.owner.first_name.trim(),
           last_name: input.owner.last_name.trim(),
-          // Unusable until the Owner follows the set-password link (a random value nobody holds).
-          password_hash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+          // Console: unusable until the Owner follows the set-password link (a random value nobody holds).
+          // Sign-up (031): the password the Owner chose, hashed at sign-up.
+          password_hash: options.ownerPasswordHash ?? (await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)),
         },
         [ownerRole.id]
       );
       await invalidateReads();
-      await sendOwnerLink(owner, organization.locale);
+      if (!options.ownerPasswordHash) await sendOwnerLink(owner, organization.locale);
       // 028 US12 (FR-057): a clinic made from a lead is linked to it; a trial clinic without one gets a lead of its own.
       const leadId = input.lead_id ?? (trial ? await leadService.ensureForTrial({
         organization_name: organization.name,
@@ -452,8 +463,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
         owner_email: email,
         country: organization.country ?? input.organization.country,
         language: organization.locale,
-      }, actor.id) : null);
-      if (leadId) await leadService.link(leadId, organization.id, trial, actor.id);
+      }, actor?.id ?? null, signup ? 'Self-service sign-up' : undefined) : null);
+      if (leadId) await leadService.link(leadId, organization.id, trial, actor?.id ?? null);
       return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email } };
     });
   } catch (err) {
@@ -467,3 +478,6 @@ const sendOwnerLink = async (owner: { id: string; email: string; first_name: str
   const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar') as unknown as (key: string, options?: Record<string, unknown>) => string;
   await authService.sendSetPasswordLink(owner, t);
 };
+
+/** 031: whether an organisation slug is already used (sign-up picks a free one). */
+export const slugTaken = (slug: string) => repo.slugTaken(slug);

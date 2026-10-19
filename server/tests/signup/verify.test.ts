@@ -1,0 +1,108 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { env } from '../../src/config/env';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { freshPow } from '../setup/pow';
+import { seedRegistry } from '../../src/modules/specialty/specialty.seed';
+import { outbox } from '../../src/shared/mailer';
+import * as tenantService from '../../src/modules/platform-tenant/platform-tenant.service';
+
+/** 031 (MVP v1.26 §26 G21; research R10–R12): opening the link provisions a trial clinic and signs the Owner in. */
+const API = '/api/public';
+const setEnforcement = (value: boolean) => Object.assign(env as unknown as Record<string, boolean>, { MFA_ENFORCE_PRIVILEGED: value });
+
+const body = (over: Record<string, unknown> = {}) => ({
+  clinic_name: 'Bright Smile Dental', clinic_name_ar: null, first_name: 'Huda', last_name: 'Saleh', email: 'huda@brightsmile.test', phone: '0503334455',
+  password: 'Clinic-Pass9', country: 'SA', city: 'Riyadh', specialty: 'periodontics', terms_version: env.TERMS_VERSION, accept_terms: true, language: 'en', ...over,
+});
+
+/** Signs up and returns the token from the e-mailed link. */
+const signUpAndGetToken = async (over: Record<string, unknown> = {}) => {
+  outbox.length = 0;
+  const res = await request(app).post(`${API}/signup`).send({ ...body(over), pow: await freshPow(app) });
+  expect(res.body.data).toEqual({ status: 'check_email' });
+  const link = outbox.at(-1)!.text.match(/token=([\w-]+)/);
+  return link![1];
+};
+
+describe('POST /api/public/signup/verify', () => {
+  beforeAll(async () => {
+    await resetDb();
+    await seedRegistry();
+    await prisma.plan.create({ data: { code: 'clinic', name: 'Clinic', name_ar: 'العيادة', is_public: true, limits: { users: 10, providers: 5, branches: 1 }, module_keys: ['core.patients', 'core.scheduling', 'dental.chart', 'dental.perio'] } });
+  });
+  afterEach(() => setEnforcement(false));
+  afterAll(disconnectDb);
+
+  it('provisions a trialing dental clinic with the chosen specialty and signs the Owner in', async () => {
+    const token = await signUpAndGetToken();
+    outbox.length = 0;
+    const res = await request(app).post(`${API}/signup/verify`).send({ token });
+    expect(res.status).toBe(200);
+    expect(res.body.data.token).toEqual(expect.any(String));
+    expect(res.body.data.user).toMatchObject({ email: 'huda@brightsmile.test', first_name: 'Huda' });
+    expect(res.body.data).not.toHaveProperty('refreshToken');
+    expect((res.headers['set-cookie'] as unknown as string[]).some((c) => c.startsWith('clinic_rt='))).toBe(true);
+
+    const org = await prisma.organization.findFirstOrThrow({ where: { name: 'Bright Smile Dental' }, include: { plan: true } });
+    expect(org).toMatchObject({ status: 'trialing', type: 'dental_clinic', country: 'SA', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en' });
+    expect(org.signup_at).not.toBeNull();
+    expect(org.trial_ends_at).not.toBeNull();
+    expect(org.plan.code).toBe('clinic');
+    expect(org.slug).toMatch(/^bright-smile-dental/);
+    const specialties = await prisma.organizationSpecialty.findMany({ where: { organization_id: org.id }, include: { specialty: true } });
+    expect(specialties.find((s) => s.is_primary)?.specialty.slug).toBe('periodontics');
+    expect(await prisma.branch.count({ where: { organization_id: org.id } })).toBe(1);
+    expect(await prisma.messageTemplate.count({ where: { organization_id: org.id } })).toBeGreaterThan(0);
+    const history = await prisma.organizationStatusChange.findFirstOrThrow({ where: { organization_id: org.id } });
+    expect(history).toMatchObject({ reason: 'Created by self-service sign-up', platform_admin_id: null, to_status: 'trialing' });
+
+    const lead = await prisma.lead.findFirstOrThrow({ where: { organization_id: org.id } });
+    expect(lead).toMatchObject({ source: 'trial', status: 'trial', email_normalized: 'huda@brightsmile.test' });
+    expect(await prisma.pendingSignup.count({ where: { email_normalized: 'huda@brightsmile.test' } })).toBe(0);
+    expect(outbox.some((m) => m.to === 'huda@brightsmile.test' && /reset-password/.test(m.text))).toBe(false);
+  });
+
+  it('answers already_verified for the same link and refuses an unknown one', async () => {
+    const token = await signUpAndGetToken({ email: 'second@clinic.test', clinic_name: 'Second Clinic' });
+    expect((await request(app).post(`${API}/signup/verify`).send({ token })).status).toBe(200);
+    const again = await request(app).post(`${API}/signup/verify`).send({ token });
+    expect(again.body.data).toEqual({ status: 'already_verified' });
+    const unknown = await request(app).post(`${API}/signup/verify`).send({ token: 'z'.repeat(43) });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.map((e: { field: string }) => e.field)).toEqual(['token']);
+  });
+
+  it('refuses an expired link', async () => {
+    const token = await signUpAndGetToken({ email: 'late@clinic.test', clinic_name: 'Late Clinic' });
+    await prisma.pendingSignup.update({ where: { email_normalized: 'late@clinic.test' }, data: { expires_at: new Date(Date.now() - 1000) } });
+    expect((await request(app).post(`${API}/signup/verify`).send({ token })).status).toBe(400);
+  });
+
+  it('asks the new Owner to set up the second factor when it is required', async () => {
+    setEnforcement(true);
+    const token = await signUpAndGetToken({ email: 'owner-mfa@clinic.test', clinic_name: 'Factor Clinic' });
+    const res = await request(app).post(`${API}/signup/verify`).send({ token });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
+    expect(res.body.data).not.toHaveProperty('token');
+  });
+
+  it('makes a non-dental specialty a general clinic', async () => {
+    await prisma.specialty.update({ where: { slug: 'dermatology' }, data: { status: 'partial' } });
+    const token = await signUpAndGetToken({ email: 'skin@clinic.test', clinic_name: 'Skin Care', specialty: 'dermatology' });
+    await request(app).post(`${API}/signup/verify`).send({ token });
+    expect((await prisma.organization.findFirstOrThrow({ where: { name: 'Skin Care' } })).type).toBe('clinic');
+  });
+
+  it('leaves nothing behind when provisioning fails', async () => {
+    const token = await signUpAndGetToken({ email: 'fail@clinic.test', clinic_name: 'Fail Clinic' });
+    const spy = jest.spyOn(tenantService, 'provisionTenant').mockRejectedValueOnce(new Error('boom'));
+    const res = await request(app).post(`${API}/signup/verify`).send({ token });
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(res.body.reference).toEqual(expect.any(String));
+    expect(await prisma.organization.count({ where: { name: 'Fail Clinic' } })).toBe(0);
+    expect(await prisma.pendingSignup.count({ where: { email_normalized: 'fail@clinic.test' } })).toBe(1);
+  });
+});

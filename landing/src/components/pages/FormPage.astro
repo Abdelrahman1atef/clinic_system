@@ -1,0 +1,46 @@
+---
+/**
+ * 031 (LANDING §5 S6, S9; MVP §26 G19): the request, demo and unsubscribe pages — a short intro and the form island.
+ * Without JavaScript the form explains the bot check needs it and offers WhatsApp (G15 edge case).
+ */
+import Base from '../../layouts/Base.astro';
+import RequestForm from '../../islands/RequestForm';
+import DemoForm from '../../islands/DemoForm';
+import Unsubscribe from '../../islands/Unsubscribe';
+import { copyFor, dict } from '../../i18n';
+import { apiUrl, whatsappLink } from '../../data/config';
+import type { Lang, Snapshot } from '../../data/site';
+import snapshot from '../../data/snapshot.json';
+
+interface Props {
+  lang: Lang;
+  kind: 'request' | 'demo' | 'unsubscribe';
+}
+
+const { lang, kind } = Astro.props;
+const t = dict(lang);
+const meta = {
+  request: { path: '/specialties/request/', title: t.meta.request_title, description: t.meta.request_description, heading: t.screens.request_my_specialty },
+  demo: { path: '/demo/', title: t.meta.demo_title, description: t.meta.demo_description, heading: t.nav.book_demo },
+  unsubscribe: { path: '/unsubscribe/', title: t.meta.unsubscribe_title, description: t.unsubscribe.text, heading: t.unsubscribe.title },
+}[kind];
+const data = snapshot as unknown as Snapshot;
+const whatsapp = whatsappLink();
+---
+
+<Base lang={lang} path={meta.path} title={meta.title} description={meta.description} noindex={kind === 'unsubscribe'}>
+  <div class="mx-auto max-w-3xl px-ds-5 py-ds-8">
+    <h1 class="text-h1 text-text">{meta.heading}</h1>
+    {kind !== 'unsubscribe' && <p class="mt-ds-2 text-md text-text-secondary">{meta.description}</p>}
+    <noscript>
+      <p class="mt-ds-4 rounded-md border border-border bg-surface p-ds-4 text-md text-text">
+        {t.forms.errors.no_js} {whatsapp && <a href={whatsapp} class="font-semibold text-primary underline">{t.convert.whatsapp}</a>}
+      </p>
+    </noscript>
+    <div class="mt-ds-6">
+      {kind === 'request' && <RequestForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiUrl()} />}
+      {kind === 'demo' && <DemoForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiUrl()} />}
+      {kind === 'unsubscribe' && <Unsubscribe client:load lang={lang} copy={copyFor(lang)} apiBase={apiUrl()} />}
+    </div>
+  </div>
+</Base>

@@ -47,7 +47,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     // 028 (MVP v1.23 §6 rule 22, §17 rule 9): POST /users/:id/factor/reset is recorded by the factor service as an `update`
     // of the user (no secret, no code in the entry); the self-service `/users/me/factor*` routes and `/auth/factor/*`
     // lie outside the middleware's resource paths and are recorded by the same service.
-    selfAudited: ['factor'],
+    selfAudited: ['factor', 'invitation'],
+    // 031 (§6 rule 25): POST /users/invitations is recorded by the user service as a `create` of the user (description
+    // `invite`), POST /users/:id/invitation as an `update` (`invite_resend`); accepting on the public router is
+    // `invite_accept` (auth.service signInAfterPasswordSet).
+    unaudited: ['invitations'],
   },
   {
     route: 'roles',

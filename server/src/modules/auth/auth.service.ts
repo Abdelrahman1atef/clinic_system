@@ -425,13 +425,22 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   // A password change signs every device out (FR-006/FR-005) and lifts any lockout.
   await Promise.all([revokeUser(userId), authRepository.clearLoginFailures(userId)]);
 
+  return signInAfterPasswordSet(userId, ctx, meta, 'password_reset');
+};
+
+/**
+ * After a password was set by a single-use link — a reset (015 R4), an accepted invitation or a verified sign-up (031,
+ * §6 rule 25, §26 G21): records the change and, for an active account, opens a session — or first asks for the second
+ * factor when the user has, or must set up, one (028 FR-033). `null` for an account that may not sign in.
+ */
+export const signInAfterPasswordSet = async (userId: string, ctx: SessionContext, meta: ResetMeta, description: string) => {
   const user = await authRepository.findUserById(userId);
   if (!user) return null;
   const entry = { organization_id: user.organization_id, branch_id: user.branch_id, user_id: user.id, entity_type: 'user', entity_id: user.id, changes: null, ...meta };
-  await auditService.record({ ...entry, action: 'update', description: 'password_reset' });
+  await auditService.record({ ...entry, action: 'update', description });
   if (user.status !== 'active') return null;
 
-  // 028 (FR-033): a reset never opens a session for someone who has — or must set up — a second factor without that step.
+  // 028 (FR-033): never a session for someone who has — or must set up — a second factor without that step.
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
   if (challenge) return issueFactorChallenge(user, challenge);
 
@@ -439,6 +448,15 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   const session = await openSession(user, ctx);
   await auditService.record({ ...entry, action: 'login', description: auditService.describe('login', 'user', user.id) });
   return session;
+};
+
+/** 031 (§6 rule 25): whether any user, in any clinic, has this e-mail — an address signs in to one clinic only. */
+export const emailInUse = async (email: string): Promise<boolean> => Boolean(await authRepository.findUserByEmail(email));
+
+/** 031: the user behind an invitation link — found across organisations, as a reset link's user is. */
+export const userForInvitation = async (id: string) => {
+  const user = await authRepository.findUserById(id);
+  return user ? { id: user.id, organization_id: user.organization_id, status: user.status } : null;
 };
 
 /** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */

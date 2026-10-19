@@ -89,3 +89,12 @@ export const mapRequest = async (id: string, specialtyId: string, adminId: strin
   await leadRepo.touch(request.lead_id, new Date());
   return row;
 };
+
+/**
+ * 031 (MVP v1.26 §26 G14, LANDING §6.4): the social-proof number of each specialty — distinct qualified leads that asked
+ * for it, shown only from 10 and rounded down to the ten; `null` otherwise. Never seeded, never inflated.
+ */
+export const publicRequestCounts = async (): Promise<Map<string, number | null>> => {
+  const rows = await repo.demandRows({ from: null, to: null, country: null });
+  return new Map(rows.map((r) => [r.id, r.qualified >= 10 ? Math.floor(r.qualified / 10) * 10 : null]));
+};

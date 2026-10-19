@@ -36,6 +36,7 @@ import billingRoutes from './modules/billing/billing.routes';
 import reportRoutes from './modules/report/report.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
+import onboardingRoutes from './modules/onboarding/onboarding.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
 import { documentRoutes, patientDocumentRoutes } from './modules/document/document.routes';
@@ -65,6 +66,7 @@ import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
 import platformRouter from './platform.router';
+import publicRouter from './public.router';
 
 const app = express();
 
@@ -77,6 +79,9 @@ app.set('trust proxy', env.TRUST_PROXY);
 app.use(requestContext);
 // 026 (R11, FR-011): security headers (helmet + Permissions-Policy) on every response, success or error.
 app.use(securityHeaders);
+// 031 (MVP v1.26 §26 G25, research R6): the public site's API — its own CORS (site + app origins, no credentials),
+// parser, limits and bot check — mounted before the app's credentialed CORS policy and the /api/v1 ceiling.
+app.use('/api/public', publicRouter);
 // 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
 // never carries a wider Access-Control-Allow-Origin than this.
 app.use(corsPolicy());
@@ -159,6 +164,8 @@ app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/services', serviceRoutes);
 app.use('/api/v1/service-categories', serviceCategoryRoutes);
 app.use('/api/v1/billing-settings', billingSettingsRoutes);
+// 031 (MVP v1.26 §26 G22): the onboarding checklist on the dashboard.
+app.use('/api/v1/onboarding', onboardingRoutes);
 app.use('/api/v1/invoices/:id/payments', invoicePaymentRoutes);
 app.use('/api/v1/invoices', invoiceRoutes);
 app.use('/api/v1/payments', paymentRoutes);

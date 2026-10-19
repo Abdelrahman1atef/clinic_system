@@ -548,9 +548,34 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
 | 2026-10-19 | bugfix/reception-flow (owner's reception walk: US-REC-03 booking and US-REC-04 walk-in check-in showed an empty doctor list — doctors added without *Provider* (and the seed's doctors) could never be booked and no screen could fix it: the switch is now in Users → *Edit roles*, on by itself when the Doctor role is given, the dialogs explain an empty list, the seed marks its doctors; the dashboard's queue and the appointment waitlist were both «قائمة الانتظار» — now «غرفة الانتظار» / «قائمة انتظار الحجز», with a link and count from one to the other; Dashboard, Appointments, Waitlist, Follow-ups and Visits are one sidebar entry with tabs across the top) | yes (2026-10-19, `git merge --no-ff`) | clinic 260 files / 2 604 (1 existing skip), lint/typecheck/build clean |
+| 2026-10-19 | 031 public-site-onboarding (MVP v1.26; migrations `20261019110000_user_status_invited`, `20261019120000_public_site_onboarding`; `landing/` Astro site, `/api/public` with proof-of-work bot check and limits, self-service sign-up → trial clinic, onboarding checklist, staff invitations, funnel visitor steps, third Caddy site) | yes (2026-10-19, `git merge --no-ff`) | server 374 suites / 6 642 tests (10 skipped), clinic 263 files / 2 624, console 224, kit 191, site 33 (all green); lint/typecheck/builds clean; migration safety + drift clean; Lighthouse mobile ar 94/100/96/100, en 97/100/96/100; headless walk 10/10 |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### 031 public-site-onboarding — hand-off (2026-10-19)
+
+**What is built** (MVP v1.26 §26 G14–G26, §6 rule 25): the public site `landing/` (Astro static build, Arabic at `/`,
+English at `/en/`) — the specialty journey (intro → choose → body explorer or list → status screen → tour), honest
+status chips, request and demo forms, specialty pages, classic page, pricing (placeholder prices), legal drafts marked
+*pending review*, a build-time claims guardrail, privacy-first statistics; `/api/public` (no token): registry and plan
+reads, a self-hosted proof-of-work bot check on every write, per-address and per-contact limits, requests and demos
+through the lead rules, unsubscribe links, site events; self-service sign-up (`/signup` in the clinic app, pre-filled
+from `?s=` / `?lang=`, only *available* / *partial* specialties) with a 24-hour e-mailed link that provisions a
+**trial** clinic through the console's provisioning (main branch, roles, catalogue, templates, services, a lead with
+source *trial*) and signs the Owner in — or sends them to set up the second factor first; the onboarding checklist on
+the dashboard (nine steps computed from the clinic's data, hideable once the required ones are done; the first booking
+stamps the minutes from sign-up); staff invitations (Users → *Invite by e-mail*, *Invited* badge, *Send again*, `/invite`
+page; an invitation holds a plan seat; deactivating kills the link); the console funnel's visitor steps and median
+minutes to the first appointment; deployment as a third Caddy site (`PUBLIC_SITE_ADDRESS`, `docs/operations/public-site.md`).
+
+**Verified by the agent**: see the 031 row of the feature log (§6).
+
+**Owner must still**: decide the brand and domain (D12 — placeholders `Clinic System` / «نظام العيادة»), real prices
+and which plans are public (D4), have the privacy / terms / DPA drafts reviewed (legal), have the specialty coverage
+texts reviewed clinically (D18), supply real screenshots for the tour, time the journey with five testers, set
+`PUBLIC_CHALLENGE_SECRET` (≥ 32 characters) and the `PUBLIC_*` build arguments in production, and walk the site, a
+sign-up (open the e-mailed link) and an invitation in a browser in both languages — the agent had no local browser.
 
 ### Reception walk fixes — hand-off (2026-10-19, `bugfix/reception-flow`)
 

@@ -39,18 +39,32 @@ services:
       dockerfile: deploy/web.Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-dev}
+        # 031 (R18): baked into the public site's static build (docs/operations/public-site.md).
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://localhost:8443}
+        PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://localhost}
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-https://localhost}
+        PUBLIC_SIGNUP_ENABLED: ${PUBLIC_SIGNUP_ENABLED:-true}
+        PUBLIC_SUPPORT_PHONE: ${PUBLIC_SUPPORT_PHONE:-}
+        PUBLIC_SUPPORT_WHATSAPP: ${PUBLIC_SUPPORT_WHATSAPP:-}
+        PUBLIC_SUPPORT_EMAIL: ${PUBLIC_SUPPORT_EMAIL:-}
+        PUBLIC_BRAND_NAME: ${PUBLIC_BRAND_NAME:-Clinic System}
+        PUBLIC_BRAND_NAME_AR: ${PUBLIC_BRAND_NAME_AR:-نظام العيادة}
     image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
     logging: *default-logging
     environment:
       # 027: the clinic app host (APP_ADDRESS, falling back to the pre-027 SITE_ADDRESS) and the console host.
       SITE_ADDRESS: ${APP_ADDRESS:-${SITE_ADDRESS:-localhost}}
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
+      # 031: the public site host (<domain>, e.g. "clinic.example, www.clinic.example"); localhost:8443 when unset.
+      PUBLIC_SITE_ADDRESS: ${PUBLIC_SITE_ADDRESS:-localhost:8443}
       PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
       # 029 (FR-002): `env` on every proxy access line (deploy/Caddyfile `access_log` snippet).
       APP_ENV: ${APP_ENV:-production}
     ports:
       - '80:80'
       - '443:443'
+      # 031: the public site's local default address (with a real domain it shares 443).
+      - '8443:8443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./maintenance:/srv/maintenance:ro

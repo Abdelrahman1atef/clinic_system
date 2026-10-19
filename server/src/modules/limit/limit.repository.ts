@@ -54,8 +54,9 @@ export const countEndingSoon = async (from: Date, to: Date): Promise<number> => 
 
 // ---- counts ------------------------------------------------------------------------------------------------------------
 
-export const countActiveUsers = (organization_id: string) => prisma.user.count({ where: { organization_id, status: 'active' } });
-export const countActiveProviders = (organization_id: string) => prisma.user.count({ where: { organization_id, status: 'active', is_provider: true } });
+// 031 (§6 rule 25): an invited person holds a seat from the invitation on, so a link cannot overrun the plan when accepted.
+export const countActiveUsers = (organization_id: string) => prisma.user.count({ where: { organization_id, status: { in: ['active', 'invited'] } } });
+export const countActiveProviders = (organization_id: string) => prisma.user.count({ where: { organization_id, status: { in: ['active', 'invited'] }, is_provider: true } });
 export const countActiveBranches = (organization_id: string) => prisma.branch.count({ where: { organization_id, status: 'active' } });
 
 /** Messages created in [from, to) that were written (a skipped one never left the clinic and is not counted). */

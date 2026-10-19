@@ -4,6 +4,7 @@ import * as userService from './user.service';
 import { successResponse, createdResponse, fileResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { IMAGE_CACHE_CONTROL } from '../../shared/images';
+import { sendSignInResult } from '../../shared/session-response';
 
 const actorOf = (req: Request) => {
   const { id, organization_id } = currentUser(req);
@@ -13,6 +14,26 @@ const actorOf = (req: Request) => {
 export const createUser = async (req: Request, res: Response) => {
   const user = await userService.createUser(req.body, actorOf(req));
   return createdResponse(res, user, 'messages.user_created');
+};
+
+// ---- 031 staff invitations (MVP v1.26 §6 rule 25) -------------------------------------------------------------
+
+const inviteActorOf = (req: Request) => {
+  const { id, organization_id, branch_id } = currentUser(req);
+  return { id, organization_id, branch_id };
+};
+const metaOf = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
+
+export const inviteUser = async (req: Request, res: Response) =>
+  createdResponse(res, await userService.inviteUser(req.body, inviteActorOf(req), metaOf(req)), 'messages.user_invited');
+
+export const resendInvitation = async (req: Request, res: Response) =>
+  successResponse(res, await userService.resendInvitation(req.params.id as string, inviteActorOf(req), metaOf(req)), 'messages.invitation_sent');
+
+/** Public (`/api/public/invitations/accept`): the session goes to the cookie, or the factor challenge comes back as is. */
+export const acceptInvitation = async (req: Request, res: Response) => {
+  const result = await userService.acceptInvitation(String(req.body.token), String(req.body.password), { user_agent: userAgent(req), ip_address: clientIp(req) }, metaOf(req));
+  return sendSignInResult(res, result);
 };
 
 export const getUsers = async (req: Request, res: Response) => {

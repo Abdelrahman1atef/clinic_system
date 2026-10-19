@@ -212,7 +212,7 @@ export const ownerEmailTaken = async (email: string): Promise<boolean> => (await
 export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
 
 /** The first history row of a new clinic: `null -> active`, with the creating operator. */
-export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string, to_status: OrganizationStatus = 'active') =>
+export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string | null, to_status: OrganizationStatus = 'active') =>
   prisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status, reason, platform_admin_id } });
 
 /**

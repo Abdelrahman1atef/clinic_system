@@ -396,4 +396,33 @@ api.interceptors.response.use(
   },
 );
 
+// ---- 031 (research R16): the public API — sign-up and invitations, before anyone is signed in -------------------
+
+/** `/api/public` next to `VITE_API_URL`'s `/api/v1` (same origin, so a session cookie the API sets is kept). */
+export const PUBLIC_API_BASE_URL: string = API_BASE_URL.replace(/\/api\/v1\/?$/, '/api/public');
+
+/** No token, no refresh, no retries (every public call is a write or a one-off read); the same envelope handling. */
+export const publicApi = axios.create({ baseURL: PUBLIC_API_BASE_URL, withCredentials: true });
+
+publicApi.interceptors.request.use((config) => {
+  config.headers.set('Accept-Language', i18n.language || 'en');
+  return config;
+});
+
+publicApi.interceptors.response.use(
+  (response: AxiosResponse) => {
+    if (isEnvelope(response.data) && 'data' in response.data) response.data = response.data.data;
+    return response;
+  },
+  (error: AxiosError<ErrorEnvelope>) => {
+    if (!error.response) return Promise.reject(new ApiError(0, i18n.t('errors.network')));
+    const body = error.response.data as ErrorEnvelope | undefined;
+    const status = error.response.status;
+    const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
+    const retryAfterHeader = error.response.headers?.['retry-after'];
+    const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
+    return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterHeader ? Number(retryAfterHeader) : undefined));
+  },
+);
+
 export default api;

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import i18next from 'i18next';
 import type { DemoChannel, DemoStatus, LawfulBasis, LeadSource, LeadStatus, Prisma } from '@prisma/client';
 import { env } from '../../config/env';
@@ -421,7 +422,7 @@ export const update = async (id: string, input: UpdateInput, adminId: string) =>
   return detail(id);
 };
 
-export const addNote = async (id: string, kind: 'note' | 'call', text: string, adminId: string) => {
+export const addNote = async (id: string, kind: 'note' | 'call', text: string, adminId: string | null) => {
   await requireEditable(id);
   const event = await repo.addEvent(id, kind, { text: text.trim() }, adminId);
   await repo.touch(id, new Date());
@@ -439,7 +440,7 @@ export interface DemoInput {
   preferred_slot?: string | null; channel: DemoChannel; scheduled_at?: Date | null;
 }
 
-export const addDemo = async (id: string, input: DemoInput, adminId: string) => {
+export const addDemo = async (id: string, input: DemoInput, adminId: string | null) => {
   await requireEditable(id);
   const demo = await repo.createDemo({
     lead_id: id, preferred_slot: trimmed(input.preferred_slot), channel: input.channel, status: input.scheduled_at ? 'scheduled' : 'requested', scheduled_at: input.scheduled_at ?? null,
@@ -578,13 +579,17 @@ export const link = async (leadId: string, organizationId: string, asTrial: bool
 };
 
 /** A trial clinic created without a lead gets one (source *trial*), attaching to an open lead with the same e-mail or phone. */
-export const ensureForTrial = async (input: { organization_name: string; owner_name: string; owner_email: string; country: string; language: string }, adminId: string): Promise<string> => {
+export const ensureForTrial = async (
+  input: { organization_name: string; owner_name: string; owner_email: string; country: string; language: string },
+  adminId: string | null,
+  origin = 'Trial clinic created from the console'
+): Promise<string> => {
   const result = await submit(
     {
       source: 'trial',
       contact: { name: input.owner_name, clinic_name: input.organization_name, email: input.owner_email, country: input.country, language: input.language },
       lawful_basis: 'own_request',
-      contact_origin: 'Trial clinic created from the console',
+      contact_origin: origin,
     },
     adminId
   );
@@ -620,7 +625,11 @@ export const notifyRequesters = async (specialtyId: string, adminId: string): Pr
     const t = i18next.getFixedT(lead.language === 'ar' ? 'ar' : 'en');
     const options = { name: lead.name ?? '', specialty: lead.language === 'ar' ? specialty.name_ar : specialty.name, interpolation: { escapeValue: false } };
     try {
-      await sendMail({ to: lead.email, subject: t(`mail.specialty_${specialty.status}_subject`, options), text: t(`mail.specialty_${specialty.status}_body`, options), kind: `specialty_${specialty.status}` });
+      // 031 (G19): every progress e-mail ends with the one-click unsubscribe link.
+      const text = `${t(`mail.specialty_${specialty.status}_body`, options)}
+
+${t('mail.unsubscribe_line', { link: unsubscribeLink(lead.id, lead.language), interpolation: { escapeValue: false } })}`;
+      await sendMail({ to: lead.email, subject: t(`mail.specialty_${specialty.status}_subject`, options), text, kind: `specialty_${specialty.status}` });
       await repo.addEvent(lead.id, 'request', { notified_specialty: specialtyId, notified_status: specialty.status }, adminId);
       sent += 1;
     } catch (err) {
@@ -628,4 +637,66 @@ export const notifyRequesters = async (specialtyId: string, adminId: string): Pr
     }
   }
   return { sent };
+};
+
+// ---- 031 (MVP v1.26 §26 G18–G19): the public site ------------------------------------------------------------------------
+
+export const ALREADY_LISTED_DAYS = 30;
+
+/**
+ * A request or demo from the public site, through the ordinary lead rules (G5–G6, G10). `already_listed` when the same
+ * contact had already asked for the same specialty in the last 30 days (the request is then only refreshed, G18).
+ */
+export const submitFromPublicSite = async (input: SubmitInput, extra: { demo?: DemoInput; note?: string | null } = {}): Promise<{ status: 'received' | 'already_listed' }> => {
+  const startedAt = new Date();
+  const { lead } = await submit(input, null);
+  const demo = extra.demo;
+  if (demo) await addDemo(lead.id, demo, null);
+  if (extra.note?.trim()) await addNote(lead.id, 'note', extra.note, null);
+  const specialtyId = input.request?.specialty_id ?? null;
+  const listed =
+    !demo &&
+    !!specialtyId &&
+    lead.requests.some((r) => r.specialty?.id === specialtyId && r.created_at < startedAt && startedAt.getTime() - r.created_at.getTime() < ALREADY_LISTED_DAYS * DAY_MS);
+  return { status: listed ? 'already_listed' : 'received' };
+};
+
+const unsubscribeSignature = (leadId: string) => crypto.createHmac('sha256', env.PUBLIC_CHALLENGE_SECRET).update(`unsubscribe:${leadId}`).digest('base64url');
+
+/** G19: the token of a lead's one-click unsubscribe link — the lead id and its signature; it never expires. */
+export const unsubscribeToken = (leadId: string) => `${Buffer.from(leadId).toString('base64url')}.${unsubscribeSignature(leadId)}`;
+
+export const unsubscribeLink = (leadId: string, language?: string | null) =>
+  `${env.PUBLIC_SITE_URL.replace(/\/$/, '')}${language === 'en' ? '/en' : ''}/unsubscribe/?token=${unsubscribeToken(leadId)}`;
+
+const leadOfToken = (token: unknown): string | null => {
+  if (typeof token !== 'string' || token.length > 200) return null;
+  const [idPart, signature] = token.split('.');
+  if (!idPart || !signature) return null;
+  const leadId = Buffer.from(idPart, 'base64url').toString('utf8');
+  const expected = unsubscribeSignature(leadId);
+  if (expected.length !== signature.length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature))) return null;
+  return leadId;
+};
+
+export const unsubscribeStatus = async (token: unknown): Promise<'valid' | 'invalid'> => {
+  const leadId = leadOfToken(token);
+  if (!leadId) return 'invalid';
+  const lead = await repo.findById(leadId);
+  return lead && !lead.erased_at ? 'valid' : 'invalid';
+};
+
+/** G19: withdraws the marketing and progress consents (their times kept) and records a `consent` event. */
+export const unsubscribe = async (token: unknown): Promise<boolean> => {
+  const leadId = leadOfToken(token);
+  if (!leadId) return false;
+  const lead = await repo.findById(leadId);
+  if (!lead || lead.erased_at) return false;
+  const now = new Date();
+  const data: Prisma.LeadUncheckedUpdateInput = {};
+  if (lead.marketing_consent_at && !lead.marketing_consent_withdrawn_at) data.marketing_consent_withdrawn_at = now;
+  if (lead.progress_consent_at && !lead.progress_consent_withdrawn_at) data.progress_consent_withdrawn_at = now;
+  if (Object.keys(data).length) await repo.update(lead.id, data);
+  await repo.addEvent(lead.id, 'consent', { withdrawn: ['marketing', 'progress'], via: 'unsubscribe_link' }, null);
+  return true;
 };

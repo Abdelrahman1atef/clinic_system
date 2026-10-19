@@ -35,8 +35,24 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 ## Queued features (in order)
 
 1. [x] Dark mode across the system (Phase 8c) — feature 030, merged 2026-10-19.
-2. [ ] 031 public site, then 032 subscription billing, 033 data lifecycle and domains, 034 identity memberships, 035
-   second specialty (owner 2026-10-19: build and merge each; open decisions handled by flagged placeholders).
+2. [x] 031 public site and self-service onboarding — merged 2026-10-19.
+3. [ ] 032 subscription billing, 033 data lifecycle and domains, 034 identity memberships, 035 second specialty (owner
+   2026-10-19: build and merge each; open decisions handled by flagged placeholders).
+
+## 031 public site and onboarding follow-ups (owner decisions)
+
+- [ ] **Brand and domain (D12)** — the site, e-mails and sign-up say `Clinic System` / «نظام العيادة» until decided; set
+  `PUBLIC_BRAND_NAME(_AR)`, `PUBLIC_SITE_ADDRESS`, `PUBLIC_SITE_URL`, `PUBLIC_APP_URL`, `PUBLIC_API_URL` and rebuild the web image.
+- [ ] **Prices and public plans (D4)** — the pricing page shows the placeholder plans marked public; set real prices and
+  `is_public` in the console, then rebuild the web image (the site reads a build-time snapshot).
+- [ ] **Legal review** — privacy, terms, DPA, cookies and sub-processors pages are drafts marked *pending review*; bump
+  `TERMS_VERSION` / `CONSENT_TEXT_VERSION` when the reviewed texts go live.
+- [ ] **Clinical review of coverage texts (D18)** and real screenshots for the tour (the tour uses illustrated placeholders).
+- [ ] **Five-tester timing** of the journey (SC-001) and the 15-minute first-appointment target (SC-004) with real people.
+- [ ] Set `PUBLIC_CHALLENGE_SECRET` (≥ 32 random characters) in production — the API refuses to start without it.
+- [ ] Walk in a browser, both languages: the site journey, a specialty request, a sign-up (open the e-mailed link), the
+  checklist, an invitation (accept the link), the console funnel's visitor steps.
+- [ ] SMS verification at sign-up (the roadmap's "e-mail and/or SMS") — e-mail only for now.
 
 ## 029 production-observability follow-ups
 
