@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.26 (1.26 — 2026-10-19, feature 031 (public site and self-service onboarding): §26 part 2 —
+> **Document Version:** 1.27 (1.27 — 2026-10-19, feature 032 (subscription billing): §25 part 3 — subscriptions
+> with their state machine and the clinic status they drive (`status_cause` `payment_failed`), card payments on the
+> gateway's own page with tokenised renewals behind a gateway seam (sandbox driver until decision D7), bank transfer for
+> yearly and enterprise clinics, renewals and dunning (retries on days 1, 3, 7, grace 14 days, hard declines, card-expiry
+> reminders), plan changes with proration, cancellation at the period end, platform tax invoices and credit notes issued
+> as ZATCA Phase 2 e-invoices behind an e-invoicing seam (sandbox provider until onboarding), signed idempotent gateway
+> callbacks, revenue movements and figures; rules B1–B20, entities, endpoints; §18 Subscription and Platform Invoice
+> states; §5 `status_cause`; §20 *Subscription Read / Manage* (Owner) and platform billing rows; App. B billing
+> variables) (1.26 — 2026-10-19, feature 031 (public site and self-service onboarding): §26 part 2 —
 > public read and write endpoints `/api/public/*` with a self-hosted proof-of-work challenge, per-address and
 > per-contact limits and no echo; the bilingual static public site and its claims guardrail; first-party anonymous site
 > events and the funnel's visitor steps; the lead unsubscribe link; self-service sign-up with a 24-hour e-mail link,
@@ -453,7 +461,7 @@ erDiagram
 | status             | Enum      | trialing / active / past_due / suspended / cancelled (*v1.22*; existing rows `active`) | Organization status — *v1.22*: **platform-owned**, changed only from the platform (§25 rules P10–P14) |
 | plan_id            | UUID      | FK → Plan, required  | *v1.23* — replaces the `subscription_plan` label (§25 rule P34); platform-owned; existing rows get the Enterprise placeholder |
 | trial_ends_at      | Timestamp | Optional             | *v1.23* — end of the trial (§25 rules P41–P43) |
-| status_cause       | Enum      | operator / trial_ended, default operator | *v1.23* — why the current status was set (§25 rule P42) |
+| status_cause       | Enum      | operator / trial_ended / payment_failed, default operator | *v1.23* — why the current status was set (§25 rule P42); *v1.27* `payment_failed` (rules B2, B8–B9) |
 | logo_bytes         | Integer   | Optional             | *v1.23* — stored size of the logo (storage limit, §25 rule P35) |
 | support_access     | Enum      | allowed_with_notice / approval_required / off, default allowed_with_notice | *v1.23* — the Owner's *Support access* setting (§25 rule P46) |
 | mfa_required_for_all | Boolean | Default: false      | *v1.23* — the Owner requires a second factor for every staff member (§6 rule 22) |
@@ -3728,6 +3736,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | Campaign       | *v1.19*: Scheduled -> Sending -> Completed; Scheduled / Sending -> Cancelled (§14 rules 15–18) |
 | Campaign Recipient | *v1.19*: Pending -> Released / Excluded (§14 rules 15–16) |
 | Waitlist       | Waiting -> Contacted -> Booked -> (Expired)                   |
+| Subscription   | *v1.27*: Incomplete -> Active -> Past due -> Active / Unpaid; Unpaid -> Active; Active -> Canceled (period end after a cancellation); Past due / Unpaid -> Canceled (operator) (§25 rule B2) |
+| Platform Invoice | *v1.27*: Draft -> Issued -> Paid; Draft / Issued (not yet shared) -> Void; a shared invoice is corrected by a credit note (§25 rules B16–B17) |
 | Patient Import | *v1.21*: Previewed -> Applying -> Applied / Failed; Previewed -> Discarded (by the holder or 24 h after the preview); Applied / Failed -> Undone (once, within 30 days) (§7 rules 16–18) |
 
 ---
@@ -3887,6 +3897,8 @@ migrations/
 | ----------------- | ------ | ----- | ----- | ------ | --------- | ------------ | ---------- |
 | Organization      | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Organization      | Write  | ✅     | ❌     | ❌      | ❌         | ❌            | ❌          |
+| Subscription      | Read   | ✅     | ❌     | ❌      | ❌         | ❌            | ❌          |
+| Subscription      | Manage | ✅     | ❌     | ❌      | ❌         | ❌            | ❌          |
 | Branch            | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Branch            | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Users             | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
@@ -4030,6 +4042,9 @@ migrations/
   here. `POST /organizations` is removed (§5 rule 12). The clinic-side channel routes of §25 (`GET
   /communication/channels`, `POST /communication/channels/whatsapp/connect`) need Message Templates Write, like the
   communication settings. Every grant is further narrowed by the organisation's status (§25 rule P11).
+- *v1.27*: *Subscription Read / Manage* (§25 rules B1–B18) belong to the Owner only and to an essential module (never
+  switched off by a plan). Platform billing keys: `billing:read` (owner, finance, support, viewer), `billing:write` and
+  `billing:refund` (owner, finance; refunds need step-up), `revenue:read` (owner, finance).
 - *v1.23*: every grant is also narrowed by the organisation's **entitlements** (§6 rule 23, §25 rules P31–P33): each
   resource belongs to a module (§25 *Module registry*); a non-entitled module refuses its routes with 403
   `errors.module_not_entitled`, except reads of a record-holding module's existing records. New rows: **Support
@@ -4610,8 +4625,8 @@ Even though these are excluded from MVP, the architecture must support future ad
 > *v1.22 — feature 027 (platform core), part 1.* The operator of the service ("the platform") manages organisations
 > ("tenants") from a separate realm and a separate application (the operator console, `admin.<domain>`), without
 > database access and without seeing patient data. *v1.23*: plans, limits, entitlements, feature flags, trials,
-> support sessions, announcements, passkeys and row-level security are part 2 below (feature 028). Reserved:
-> subscriptions and platform invoices (030); tenant export, deletion and domains (031).
+> support sessions, announcements, passkeys and row-level security are part 2 below (feature 028). *v1.27*:
+> subscriptions, platform invoices and revenue are part 3 (feature 032). Reserved: tenant export, deletion and domains (033).
 
 ### Entities
 
@@ -5138,6 +5153,139 @@ POST   /api/v1/announcements/:id/dismiss                    # any signed-in user
 
 ---
 
+### Subscriptions, Platform Invoices and Revenue (*v1.27*, feature 032)
+
+> *v1.27 — feature 032 (subscription billing), part 3.* Pending owner decisions are built behind seams and flagged:
+> the payment gateway (D7 — a **sandbox gateway** until then), ZATCA Phase 2 onboarding (a **sandbox e-invoicing
+> provider** until then), prices (D4), the operator's seller details (D12) and VAT for clinics outside Saudi Arabia
+> (15 % applied to every invoice until tax advice).
+
+#### Entities
+
+**Subscription** — `organization_id` (one live subscription per organisation: unique where status ≠ *canceled*),
+`plan_id`, `cycle` (*monthly / yearly*), `method` (*card / bank_transfer*), `status` (*incomplete / active / past_due /
+unpaid / canceled*), `current_period_start` / `_end`, `cancel_at_period_end`, `canceled_at`, `scheduled_plan_id`,
+`scheduled_cycle`, `past_due_since`, `retry_count`, `next_retry_at`, `hard_declined`, `payment_method_id`,
+`first_paid_at`, creator (Owner or platform administrator), timestamps. **SubscriptionEvent** — one row per change
+(kind, from / to status, data without card details, actor *system / owner / operator*).
+
+**PaymentMethod** — the gateway's token reference (sealed like channel credentials, never returned), `brand`, `last4`,
+`exp_month`, `exp_year`, `status` (*active / replaced*). Card numbers and security codes are never received, stored or
+logged.
+
+**PlatformInvoice** — `number` (`PINV-YYYY-NNNNN`, year in Asia/Riyadh, set on issue), `kind` (*subscription /
+proration / manual*), `status` (*draft / issued / paid / void*), `issue_date`, `due_date` (bank transfer), period,
+lines (description en / ar, plan, period, quantity, unit and line amount), `subtotal`, `vat_rate`, `vat_amount`,
+`total`, `amount_paid`, `currency` (SAR), seller and buyer snapshots, e-invoice data (`type` *standard / simplified*,
+`status` *pending / cleared / reported / rejected*, `uuid`, invoice counter `icv`, previous hash `pih`, own `hash`,
+Phase 2 `qr`, provider message, submitted / reported times), `void_reason`, `paid_at`. **PlatformCreditNote** —
+`number` (`PCN-YYYY-NNNNN`), linked invoice, `subtotal`, `vat_amount`, `total`, `reason`, the refund it records, the
+same e-invoice data. **PlatformPayment** — invoice, `amount`, `method`, `status` (*pending / succeeded / failed /
+refunded / partially_refunded / canceled*), gateway payment id (unique) or transfer reference, `attempt`, decline code
+and kind (*soft / hard*), `refunded_amount`, `received_at`. **GatewayEvent** — provider, event id (unique per provider),
+type, signature valid, payload digest (never the payload), outcome. **RevenueMovement** — subscription, month,
+kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before / after, causing invoice.
+
+#### Business Rules
+
+**Subscriptions and status**
+
+- **B1** — The clinic Owner subscribes, changes and cancels (permission *Subscription Manage*, Owner only); Admins keep
+  028's read of plan and usage. Platform owners and finance manage billing in the console; support and viewers read.
+- **B2** — Subscription transitions: *incomplete → active* (first payment confirmed), *active → past_due* (a charge
+  fails or a bank-transfer invoice passes its due date), *past_due → active* (paid), *past_due → unpaid* (grace ended),
+  *unpaid → active* (paid), *active → canceled* (period end after a cancellation; also *past_due / unpaid → canceled*
+  when an operator ends it). The clinic follows: *active* ↔ active; *past_due* ↔ past_due (cause `payment_failed`);
+  *unpaid* ↔ suspended (cause `payment_failed`); *canceled* ↔ cancelled. A payment never lifts a suspension whose cause
+  is `operator` (rule P10). 028's trial run handles only cause `trial_ended`.
+- **B3** — Converting a trialing, past-due or trial-ended suspended clinic by card starts a period of the chosen cycle on
+  the confirmed payment date. Monthly periods end on the same day next month (clamped to the month's last day), yearly
+  on the same date next year.
+
+**Payments**
+
+- **B4** — Card details are entered only on the gateway's own page; the system keeps a token reference and the card's
+  brand, last four digits and expiry. The Owner's return to the app is never proof of payment: the server confirms the
+  payment with the gateway before applying it.
+- **B5** — Gateway callbacks (`/api/v1/webhooks/payments/:provider`) are checked for their signature before the payload
+  is read (refused and recorded otherwise), recorded by event id and applied once; a repeat or a stale event changes
+  nothing. A second successful payment of the same invoice is refunded automatically.
+- **B6** — Upgrades charge the saved card off-session; a decline changes nothing (402 `errors.payment_declined`).
+
+**Renewals and dunning**
+
+- **B7** — At the period end an active card subscription is charged for the next period's invoice; success starts the
+  next period and issues a paid invoice.
+- **B8** — A failed charge makes the subscription and clinic past due (grace counted from that moment) and notifies the
+  Owners (bell and e-mail, *Pay now*). The charge is retried on days 1, 3 and 7 (`BILLING_RETRY_DAYS`), each result
+  notified. A hard decline (expired, lost or stolen card, closed account) stops the retries and asks for a new card.
+- **B9** — When `BILLING_GRACE_DAYS` (14) pass unpaid the subscription becomes *unpaid* and the clinic suspended
+  (read-only, records readable and exportable, nothing deleted); the Owners are told the day before and on the day.
+- **B10** — Paying the open invoice (Owner by card, or finance marking a bank transfer paid) makes a past-due or unpaid
+  subscription active; the period dates do not move. A new card on a past-due subscription is charged at once.
+- **B11** — Owners are reminded 30 and 7 days before the saved card expires.
+- **B12** — Bank-transfer subscriptions issue each period's invoice at its start with a due date of
+  `BANK_TRANSFER_DUE_DAYS` (14); an unpaid invoice past its due date makes the clinic past due (B8–B9, no retries).
+
+**Plan changes and cancellation**
+
+- **B13** — An upgrade (higher monthly-equivalent price; yearly counted as ÷ 12) applies at once and charges
+  (new period price − old period price) × days left ÷ days in the period, VAT added. Downgrades and cycle changes are
+  scheduled for the next renewal and can be unscheduled; a downgrade below current usage warns with the limits exceeded
+  and removes nothing (rule P36 refuses new records beyond the limit afterwards).
+- **B14** — The Owner cancels at the period end and may resume before it; at the period end the subscription is
+  *canceled*, nothing is charged and the clinic becomes cancelled (Owner read-only and export). Subscribing again
+  creates a new subscription.
+
+**Invoices and e-invoicing**
+
+- **B15** — Every charge is backed by a platform invoice. Plan prices are VAT-exclusive; VAT (`BILLING_VAT_RATE`, 15 %)
+  is computed on the subtotal and rounded half up; amounts are SAR with two decimals. The seller snapshot comes from
+  configuration (`SELLER_*`), the buyer snapshot from the organisation (name, Arabic name, tax id) and its main branch.
+- **B16** — Every platform invoice and credit note is submitted as a ZATCA Phase 2 e-invoice: *standard* (cleared in
+  real time before it is shared) when the buyer has a VAT number, *simplified* (shared at once, reported within 24
+  hours) otherwise; each takes the next invoice counter and the previous document's hash under one lock, a UUID, its own
+  hash and the Phase 2 QR code (TLV, tags 1–9). A provider failure leaves it *pending* and the billing run retries it;
+  a rejection is shown to finance with the provider's message.
+- **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
+  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason).
+- **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
+  invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before).
+
+**Console and revenue**
+
+- **B19** — Console actions (bank-transfer subscription, change plan, retry, mark paid with the transfer reference,
+  void, resend, e-invoice retry, refund) need a reason; refunds also need step-up; each is a platform audit entry.
+- **B20** — A revenue movement is recorded whenever a subscription's monthly-recurring amount changes: *new* (first
+  activation), *expansion*, *contraction*, *churn* (canceled or unpaid), *reactivation* (unpaid → active), with the
+  causing invoice. MRR at a month end = sum of the latest monthly-recurring amounts of live subscriptions; ARR = MRR × 12;
+  ARPA = MRR ÷ paying clinics; net new MRR = new + expansion + reactivation − contraction − churn; logo churn = churned
+  clinics ÷ paying clinics at the month start; revenue churn = churned MRR ÷ MRR at the month start; trial conversion =
+  clinics whose trial ended in the month and that have a first paid subscription ÷ clinics whose trial ended in the
+  month. The console shows each month's figures next to the paid invoices net of credit notes.
+
+#### API Endpoints
+
+```
+# Clinic realm (Owner — Subscription Read / Manage)
+GET    /api/v1/subscription
+POST   /api/v1/subscription/checkout | /pay | /preview-change | /change | /cancel | /resume | /card
+DELETE /api/v1/subscription/scheduled-change
+GET    /api/v1/subscription/payments/:id ; GET /api/v1/subscription/invoices/:id
+# Gateway callbacks (signature first — no token)
+POST   /api/v1/webhooks/payments/:provider
+GET    /api/v1/webhooks/payments/sandbox/pay/:session ; POST …   # sandbox hosted page (PAYMENT_GATEWAY=sandbox only)
+# Platform realm
+GET    /api/v1/platform/subscriptions[/:id] ; PUT /api/v1/platform/tenants/:id/subscription
+POST   /api/v1/platform/subscriptions/:id/change-plan | /retry
+GET    /api/v1/platform/platform-invoices[/:id]
+POST   /api/v1/platform/platform-invoices/:id/mark-paid | /void | /resend | /einvoice-retry
+POST   /api/v1/platform/platform-payments/:id/refund        # step-up
+GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
+```
+
+---
+
 ## 26. Public Site, Specialty Registry & Growth
 
 > *v1.23 — feature 028, part 1*: the specialty registry, organisation specialties, leads and demand, used by the
@@ -5437,6 +5585,17 @@ META_EMBEDDED_SIGNUP_CONFIG_ID= # the Embedded Signup configuration id
 # Commerce, support and row-level security (v1.23, §25 part 2, §26)
 TRIAL_DAYS=14                   # default trial length (rule P41, decision D5)
 TRIAL_GRACE_DAYS=7              # past-due grace after a trial ends, then suspended (rule P42)
+# v1.27 — subscription billing (§25 part 3)
+PAYMENT_GATEWAY=sandbox        # sandbox | none — the real driver after decision D7; production refuses sandbox unless ALLOW_SANDBOX_BILLING=true
+PAYMENT_WEBHOOK_SECRET=        # HMAC secret of gateway callbacks (production: at least 32 characters)
+ALLOW_SANDBOX_BILLING=false    # pilot only: allow the sandbox gateway in production
+EINVOICE_PROVIDER=sandbox      # sandbox — the real ZATCA provider after onboarding
+EINVOICE_SANDBOX_KEY=          # sandbox signing key (PEM, secp256k1); generated in development when empty
+SELLER_NAME= SELLER_NAME_AR= SELLER_VAT_NUMBER= SELLER_CR_NUMBER= SELLER_ADDRESS= SELLER_CITY=   # operator's details (D12 placeholders)
+BILLING_VAT_RATE=15            # percent
+BILLING_RETRY_DAYS=1,3,7       # retries after the first failed charge (rule B8)
+BILLING_GRACE_DAYS=14          # past due → unpaid / suspended (rule B9)
+BANK_TRANSFER_DUE_DAYS=14      # due date of bank-transfer invoices (rule B12)
 LEAD_RETENTION_MONTHS=24        # unconverted leads without activity are anonymised (§26 rule G8)
 WEBAUTHN_RP_NAME=               # passkey relying-party display name (the relying-party id is ADMIN_URL's host — rule P53)
 DATABASE_MIGRATION_URL=         # owner role: migrations only (rule P58); DATABASE_URL is the application role (no bypass)

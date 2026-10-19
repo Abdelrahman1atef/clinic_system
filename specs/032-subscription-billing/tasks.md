@@ -5,7 +5,7 @@ backend + frontend tests for every behaviour).
 
 ## Phase 1: Setup
 
-- [ ] T001 Amend `docs/mvp-specification-v1.md` to v1.27: §25 part 3 (subscriptions, payment method, platform invoices,
+- [X] T001 Amend `docs/mvp-specification-v1.md` to v1.27: §25 part 3 (subscriptions, payment method, platform invoices,
   credit notes, payments, gateway events, revenue movements; rules B1–B20 from spec FR-001…FR-028 and research R2–R12;
   endpoints from contracts), §18 Subscription and Platform Invoice state machines, §5 `status_cause` `payment_failed`,
   §20 *Subscription Read / Manage* (Owner) row and platform matrix rows, App. B billing variables; version note at the top
