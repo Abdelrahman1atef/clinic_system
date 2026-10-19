@@ -9,6 +9,7 @@ import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
+import * as onboardingService from '../onboarding/onboarding.service';
 import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
 import { branchInScope } from '../branch/branch.service';
 import {
@@ -318,7 +319,11 @@ export const createAppointment = async (
     }
     await invalidate(actor.organization_id, ctx.branch.id, ctx.patient.id);
     if (opts.rescheduledFrom) announce('rescheduled', created, actor, opts.previous);
-    else announce('created', created, actor);
+    else {
+      announce('created', created, actor);
+      // 031 (MVP v1.26 §26 G23): the clinic's first booking, once — the funnel's minutes from sign-up.
+      await onboardingService.markFirstAppointment(actor.organization_id);
+    }
     return serialize(created);
   } catch (err) {
     if (err instanceof repo.BookingConflict) throw conflict(err.key);

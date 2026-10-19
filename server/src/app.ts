@@ -36,6 +36,7 @@ import billingRoutes from './modules/billing/billing.routes';
 import reportRoutes from './modules/report/report.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
+import onboardingRoutes from './modules/onboarding/onboarding.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
 import { documentRoutes, patientDocumentRoutes } from './modules/document/document.routes';
@@ -163,6 +164,8 @@ app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/services', serviceRoutes);
 app.use('/api/v1/service-categories', serviceCategoryRoutes);
 app.use('/api/v1/billing-settings', billingSettingsRoutes);
+// 031 (MVP v1.26 §26 G22): the onboarding checklist on the dashboard.
+app.use('/api/v1/onboarding', onboardingRoutes);
 app.use('/api/v1/invoices/:id/payments', invoicePaymentRoutes);
 app.use('/api/v1/invoices', invoiceRoutes);
 app.use('/api/v1/payments', paymentRoutes);

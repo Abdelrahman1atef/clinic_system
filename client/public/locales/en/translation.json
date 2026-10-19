@@ -4703,5 +4703,25 @@
     "invalid_title": "This link no longer works",
     "invalid_body": "The link was used, replaced by a newer one, or is more than 24 hours old. Enter your e-mail for a new one.",
     "start_again": "Start the sign-up again"
+  },
+  "onboarding": {
+    "title": "Get your clinic ready",
+    "intro": "A few steps to your first appointment. Each one opens the screen where it is done and ticks itself.",
+    "progress": "{{done}} of {{total}} done",
+    "hide": "Hide",
+    "done": "done",
+    "open": "not done yet",
+    "optional": "(optional)",
+    "items": {
+      "profile": "Clinic profile — logo or VAT number",
+      "hours": "Working hours",
+      "rooms": "Rooms or chairs",
+      "services": "Services and prices",
+      "staff": "Invite your staff",
+      "billing": "Billing settings",
+      "messaging": "Connect WhatsApp or SMS",
+      "first_patient": "Register your first patient",
+      "first_appointment": "Book your first appointment"
+    }
   }
 }

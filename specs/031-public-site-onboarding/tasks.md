@@ -55,9 +55,9 @@
 
 ## Phase 7: User Story 5 — Onboarding checklist (P2)
 
-- [ ] T028 [P] [US5] Tests `server/tests/onboarding/onboarding.test.ts`: items and paths for a fresh sign-up clinic (all open), each item ticks after its data exists, `messaging` optional, hide refused (409) until required done then allowed, Organization Read only (receptionist 403), `first_appointment_at` set once by the first booking with `minutes_to_first_appointment`
-- [ ] T029 [US5] `server/src/modules/onboarding/*` (R14) + `appointment.service` first-appointment mark (R15); routes mounted at `/api/v1/onboarding`; audit registry entry for hide; §20 note; T028 passes
-- [ ] T030 [US5] Client `client/src/api/onboarding.ts` + `client/src/components/dashboard/OnboardingChecklist.tsx` on `ClinicDashboard` for Organization Read holders when `signup_at` is set and not hidden (progress bar, items with links, *Hide* when allowed); locales; test `client/src/test/components/dashboard/OnboardingChecklist.test.tsx`
+- [X] T028 [P] [US5] Tests `server/tests/onboarding/onboarding.test.ts`: items and paths for a fresh sign-up clinic (all open), each item ticks after its data exists, `messaging` optional, hide refused (409) until required done then allowed, Organization Read only (receptionist 403), `first_appointment_at` set once by the first booking with `minutes_to_first_appointment`
+- [X] T029 [US5] `server/src/modules/onboarding/*` (R14) + `appointment.service` first-appointment mark (R15); routes mounted at `/api/v1/onboarding`; audit registry entry for hide; §20 note; T028 passes
+- [X] T030 [US5] Client `client/src/api/onboarding.ts` + `client/src/components/dashboard/OnboardingChecklist.tsx` on `ClinicDashboard` for Organization Read holders when `signup_at` is set and not hidden (progress bar, items with links, *Hide* when allowed); locales; test `client/src/test/components/dashboard/OnboardingChecklist.test.tsx`
 
 ## Phase 8: User Story 6 — Invite staff (P2)
 
