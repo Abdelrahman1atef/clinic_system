@@ -41,6 +41,12 @@ export function WorkspaceScene({ lang, specialty, signupHref, onTour, onBack, pi
   const art = useRef<SVGSVGElement>(null);
   const cardRefs = useRef<(HTMLLIElement | null)[]>([]);
   const skipped = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // The new stage's heading takes focus, so keyboard and screen-reader users land on it.
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (done) return;
@@ -70,7 +76,7 @@ export function WorkspaceScene({ lang, specialty, signupHref, onTour, onBack, pi
   return (
     <section className="space-y-ds-5" aria-labelledby="scene-title">
       <div className="flex flex-wrap items-center justify-between gap-ds-3">
-        <h2 id="scene-title" tabIndex={-1} className="text-h1 text-text outline-none">{fill(t.title, lang, { specialty: nameOf(specialty, lang) })}</h2>
+        <h2 id="scene-title" ref={heading} tabIndex={-1} className="text-h1 text-text outline-none">{fill(t.title, lang, { specialty: nameOf(specialty, lang) })}</h2>
         {!done ? (
           <Button variant="ghost" size="sm" onClick={skip}>{t.skip}</Button>
         ) : (

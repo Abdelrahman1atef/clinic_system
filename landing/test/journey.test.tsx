@@ -78,7 +78,7 @@ describe('<Journey>', () => {
     renderJourney();
     await browse();
     await userEvent.click(await screen.findByRole('button', { name: /Periodontics/ }));
-    expect(await screen.findByRole('heading', { name: 'Built for Periodontics.' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Built for Periodontics.' })).toHaveFocus();
     const periodontics = snapshot.specialties.specialties.find((s) => s.slug === 'periodontics')!;
     const cards = within(screen.getByRole('list', { name: 'Included today' })).getAllByRole('button');
     expect(cards).toHaveLength(periodontics.coverage.filter((c) => c.included).length);
@@ -116,6 +116,20 @@ describe('<Journey>', () => {
     expect(screen.getByRole('link', { name: 'Request my specialty' })).toHaveAttribute('href', '/en/specialties/request/?s=cardiology');
     expect(screen.queryByRole('link', { name: 'Start free trial' })).not.toBeInTheDocument();
     expect(screen.queryByText(/doctors have asked/)).not.toBeInTheDocument();
+  });
+
+  it('shows how many doctors asked only when the registry publishes a count, and focuses the heading', async () => {
+    const live = structuredClone(snapshot.specialties);
+    live.specialties.find((s) => s.slug === 'neurology')!.request_count = 20;
+    stubApi(live);
+    window.history.replaceState(null, '', '/?s=cardiology');
+    renderJourney();
+    const heading = await screen.findByRole('heading', { name: "We're not there yet." });
+    expect(heading).toHaveFocus();
+    expect(screen.queryByText(/doctors have asked/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose another specialty' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Neurology/ }));
+    expect(await screen.findByText('20 doctors have asked for Neurology.')).toBeInTheDocument();
   });
 
   it('opens on the specialty named in the address', async () => {
