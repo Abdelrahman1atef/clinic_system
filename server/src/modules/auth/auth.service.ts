@@ -22,6 +22,11 @@ import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
 
 const HASH_ROUNDS = 10;
+/**
+ * Audit 2026-10-19 (AUD-05; 2026-10 review F3): an unknown e-mail costs the same bcrypt round as a wrong password, so
+ * the time of a refusal does not tell whether the account exists (the platform sign-in does the same).
+ */
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-clinic-password', HASH_ROUNDS);
 
 /** 028 (research R5): the clinic sign-in's challenge namespace in `shared/challenge.ts`. */
 const CHALLENGE_NAMESPACE = 'clinic';
@@ -194,6 +199,7 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   const user = await authRepository.findUserByEmail(email);
   if (!user) {
     // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
+    await bcrypt.compare(password, DUMMY_HASH);
     await recordAddressFailure(ctx);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
@@ -374,7 +380,10 @@ export const forgotPassword = async (email: string, t: Translate) => {
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
+  // Audit 2026-10-19 (AUD-05): not awaited — waiting for the mail server only for real accounts told them apart by time.
+  void sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' }).catch((err: unknown) =>
+    logger.warn('Password-reset e-mail failed', { error: (err as Error).message })
+  );
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */

@@ -1,8 +1,9 @@
 import { runAsOrganization } from '../../shared/request-context';
+import { forbidden } from '../../shared/errors';
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
 import * as channelService from '../channel/channel.service';
-import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey } from './permission.constants';
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, isOwnerOnlyResource, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
@@ -45,9 +46,11 @@ const loadGrants = async (userId: string) => {
   if (!found) return null;
   const best = new Map<string, EffectivePermission>();
   for (const g of found.grants) {
+    // MVP v1.29 §6 rule 26 (audit AUD-19): an Owner-only grant counts only when it comes from the owner role.
+    if (g.role_slug !== 'owner' && isOwnerOnlyResource(g.resource)) continue;
     const key = permissionKey(g.resource, g.action);
     const current = best.get(key);
-    if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, g);
+    if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, { resource: g.resource, action: g.action, scope: g.scope });
   }
   return { organizationId: found.organization_id, all: [...best.values()] };
 };
@@ -94,6 +97,18 @@ export const permissionScopes = (permissions: EffectivePermission[]): Record<str
   Object.fromEntries(permissions.map((p) => [permissionKey(p.resource, p.action), p.scope]));
 
 export const rolesOfUser = (userId: string) => permissionRepository.findRoleSlugsOfUser(userId);
+
+/**
+ * Spec §6 rule 26 (MVP v1.29, project audit AUD-18): an Owner's e-mail, password, status, deletion and second factor are
+ * changed only by an Owner — an Admin who could set them could sign in as the Owner. Current roles from the database,
+ * not the token (as for the owner role itself, `user.service resolveRoles`).
+ */
+export const assertMayChangeOwnerAccount = async (actorId: string, targetId: string, targetSlugs?: readonly string[]) => {
+  const slugs = targetSlugs ?? (await rolesOfUser(targetId));
+  if (!slugs.includes('owner')) return;
+  if ((await rolesOfUser(actorId)).includes('owner')) return;
+  throw forbidden('errors.owner_account_restricted');
+};
 
 /** 023 (rule 23 (c)): the active users of the organisation holding a grant (any scope) — e.g. who gets the daily summary. */
 export const holdersOf = (organization_id: string, resource: string, action: string): Promise<{ id: string; branch_id: string }[]> =>

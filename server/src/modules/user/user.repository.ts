@@ -30,7 +30,9 @@ export const findById = async (id: string, organization_id: string) => {
   return user ? toPublic(user) : null;
 };
 
-export const findByEmail = (email: string) => prisma.user.findUnique({ where: { email }, select: { id: true } });
+/** MVP v1.29 §6 rule 26 (audit AUD-04): the e-mail is taken whatever its case. */
+export const findByEmail = (email: string) =>
+  prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, select: { id: true } });
 
 /** 031: the clinic's name and language — an invitation e-mail is written in them. */
 export const findOrganizationBrief = (organization_id: string) =>

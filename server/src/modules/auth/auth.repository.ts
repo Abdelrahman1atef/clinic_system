@@ -11,7 +11,9 @@ import {
 
 // 028: sign-in, refresh and reset look a user up before any organisation is known — the audited bypass client
 // (tests/architecture/bypass-usage.test.ts allow-lists this file). The caller continues inside `runAsOrganization`.
-export const findUserByEmail = (email: string) => bypassDb.user.findUnique({ where: { email } });
+/** MVP v1.29 §6 rule 26 (audit AUD-04): e-mail is matched without regard to case (rows written before the rule may carry capitals). */
+export const findUserByEmail = (email: string) =>
+  bypassDb.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, orderBy: { created_at: 'asc' } });
 
 export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { id } });
 

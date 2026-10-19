@@ -197,6 +197,9 @@ export const disable = async (userId: string, code: string, meta: RequestMeta): 
 export const reset = async (userId: string, organizationId: string, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
   const user = await repo.findFactorUserIn(userId, organizationId);
   if (!user) throw new AppError(404, 'errors.user_not_found');
+  // Spec §6 rule 26 (MVP v1.29, audit AUD-18): a clinic actor resets an Owner's factor only as an Owner; platform
+  // support (no clinic actor id) still resets it from the console after the identity check (§25 P39).
+  if (actor.id) await permissionService.assertMayChangeOwnerAccount(actor.id, user.id);
   await repo.clear(user.id);
   await authRepository.clearLoginFailures(user.id);
   await mail(user, 'reset');

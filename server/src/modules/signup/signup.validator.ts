@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { msg, optionalString, requiredEmail, requiredString, strongPassword } from '../../shared/validation';
+import { msg, optionalString, requiredString, requiredUserEmail, strongPassword } from '../../shared/validation';
 import { isWeakPassword } from '../../shared/weak-passwords';
 import { OPERATING_COUNTRY_CODES } from '../../shared/operating-countries';
 
@@ -9,7 +9,7 @@ export const validateSignup = [
   optionalString('clinic_name_ar', 150),
   requiredString('first_name', 100),
   requiredString('last_name', 100),
-  requiredEmail('email'),
+  requiredUserEmail('email'),
   body('phone').isString().withMessage(msg('validation.required', 'phone')).bail().trim().isLength({ min: 6, max: 30 }).withMessage(msg('validation.phone_format', 'phone')),
   strongPassword('password'),
   body('password').custom((value: string) => !isWeakPassword(String(value ?? ''))).withMessage(msg('errors.password_too_common', 'password')),
@@ -22,6 +22,6 @@ export const validateSignup = [
   body('attribution').optional({ values: 'null' }).isObject().withMessage(msg('validation.invalid_value', 'attribution')),
 ];
 
-export const validateResend = [requiredEmail('email')];
+export const validateResend = [requiredUserEmail('email')];
 
 export const validateVerify = [body('token').isString().withMessage(msg('validation.required', 'token')).bail().isLength({ min: 20, max: 200 }).withMessage(msg('errors.signup_token_invalid', 'token'))];

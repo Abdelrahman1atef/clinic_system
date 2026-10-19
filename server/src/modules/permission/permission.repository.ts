@@ -6,6 +6,8 @@ export interface EffectiveGrant {
   resource: string;
   action: string;
   scope: PermissionScope;
+  /** The slug of the role the grant comes from (MVP v1.29 §6 rule 26: Owner-only grants count only on the owner role). */
+  role_slug: string;
 }
 
 export const findAll = () => prisma.permission.findMany({ orderBy: [{ resource: 'asc' }, { action: 'asc' }] });
@@ -48,7 +50,7 @@ export const findEffectiveGrants = async (userId: string): Promise<{ organizatio
   return {
     organization_id: user.organization_id,
     grants: user.user_roles.flatMap((ur) =>
-      ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope }))
+      ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope, role_slug: ur.role.slug }))
     ),
   };
 };

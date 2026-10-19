@@ -172,6 +172,14 @@ export const findCatalogueEntry = (resource: string, action: string) =>
   PERMISSION_CATALOGUE.find((p) => p.resource === resource && p.action === action);
 
 /**
+ * MVP v1.29 §6 rule 26 (project audit AUD-19): resources whose grants belong to the Owner role only (§20: Subscription
+ * B1, Support Access §5 rule 15). No other role may be given them — directly or by copying a role — and such a grant
+ * found on another role (made before this rule) is ignored when permissions are resolved.
+ */
+export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access'];
+export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RESOURCES.includes(resource);
+
+/**
  * Rank used to pick the most permissive scope when several roles grant the same pair. 025 (MVP v1.20 §15 rule 3,
  * FR-028): `financial` ranks above `summary`, so a user holding Reports Read (b) and (c) through two roles is (c) —
  * `reports:read` is the only pair whose grants carry both qualifiers, so nothing else changes.

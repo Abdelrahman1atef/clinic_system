@@ -76,6 +76,10 @@ export const requiredEmail = (field = 'email'): ValidationChain =>
     .isEmail()
     .withMessage(msg('validation.invalid_email', field));
 
+/** MVP v1.29 §6 rule 26 (audit AUD-04): a person's sign-in e-mail is stored and compared in lower case. */
+export const requiredUserEmail = (field = 'email'): ValidationChain => requiredEmail(field).toLowerCase();
+export const optionalUserEmail = (field = 'email'): ValidationChain => optionalEmail(field).toLowerCase();
+
 export const enumIn = (field: string, values: readonly string[], optional = true): ValidationChain => {
   const chain = body(field);
   return (optional ? chain.optional({ values: 'null' }) : chain)

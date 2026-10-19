@@ -1,9 +1,9 @@
 import type { Prisma } from '@prisma/client';
-import { conflict, notFound } from '../../shared/errors';
+import { conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { logEvent } from '../../shared/log/events';
 import * as roleRepository from './role.repository';
-import type { Grant } from '../permission/permission.constants';
+import { isOwnerOnlyResource, type Grant } from '../permission/permission.constants';
 
 const CREATE_FIELDS = ['name', 'slug', 'description'] as const;
 const UPDATE_FIELDS = ['name', 'slug', 'description'] as const;
@@ -15,7 +15,9 @@ export const createRole = async (body: Record<string, unknown>, organization_id:
   const sourceId = typeof body.copy_from_role_id === 'string' ? body.copy_from_role_id : null;
   const grants = sourceId ? await roleRepository.findGrantRows(sourceId, organization_id) : null;
   if (sourceId && !grants) throw notFound('errors.role_not_found');
-  const role = await roleRepository.create({ ...data, organization_id }, grants ?? []);
+  // MVP v1.29 §6 rule 26 (audit AUD-19): copying a role never carries the Owner-only grants.
+  const copied = (grants ?? []).filter((g) => !isOwnerOnlyResource(g.resource)).map(({ permission_id, scope }) => ({ permission_id, scope }));
+  const role = await roleRepository.create({ ...data, organization_id }, copied);
   logEvent('role.changed', { role_id: role.id, change: 'created' });
   return role;
 };
@@ -54,6 +56,10 @@ export const deleteRole = async (id: string, organization_id: string) => {
 export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, organization_id: string) => {
   const existing = await getRole(id, organization_id);
   if (existing.slug === 'owner') throw conflict('errors.owner_role_locked');
+  // MVP v1.29 §6 rule 26 (audit AUD-19): Subscription and Support Access grants belong to the owner role only.
+  if (grants.some((g) => typeof g.resource === 'string' && isOwnerOnlyResource(g.resource))) {
+    throw validationError([{ field: 'permissions', key: 'errors.owner_only_grant' }]);
+  }
   const unique = new Map<string, Grant>();
   for (const g of grants) {
     const grant: Grant = { resource: g.resource as string, action: g.action as string, scope: g.scope ?? 'all' };
