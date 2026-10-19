@@ -21,6 +21,28 @@ listed for review.
 | Seller details (D12) | The operator's legal name, VAT number, commercial registration and address come from configuration with placeholder values | Real company details |
 | VAT outside Saudi Arabia | 15 % VAT on every platform invoice, in SAR, whatever the clinic's country | Tax advice on clinics in the other operating countries (zero-rating of exported services) |
 
+## Clarifications
+
+### Session 2026-10-19
+
+Answered by the agent after checking current practice online (owner preference: auto-pick the recommendation once
+verified), each listed for the owner's review.
+
+- Q: How often is a failed renewal retried, and how long before the clinic becomes read-only? → A: Retries on days 1, 3
+  and 7 after the first failure; grace period 14 days (suspended on day 14 if still unpaid). A *hard* decline (expired,
+  lost or stolen card, closed account) stops the retries and asks the Owner for a new card at once. Owners are reminded
+  30 days and 7 days before the saved card expires. (Common SaaS practice: spaced retries over about two weeks, a 7–14
+  day grace with reduced access, a card-update flow for expired cards; read-only, never deletion.)
+- Q: Which ZATCA Phase 2 track applies to each platform invoice? → A: A clinic with a VAT number receives a *standard*
+  tax invoice, cleared in real time before it is shared; a clinic without one receives a *simplified* tax invoice,
+  shared at once and reported within 24 hours. Both carry UUID, invoice counter (ICV), previous-invoice hash (PIH) and
+  the Phase 2 QR code (TLV, base64); credit notes follow their invoice's track.
+- Q: What happens when a cancellation reaches the period end? → A: No charge; the clinic becomes *cancelled* (027: the
+  Owner keeps read-only access and export, nothing deleted); choosing a plan and paying reactivates it.
+- Q: How are mid-period plan changes priced? → A: Upgrades apply at once with a prorated charge for the days left (VAT
+  included); downgrades and cycle changes apply at the next renewal, with no refund for the current period.
+- Q: Who manages the subscription in the clinic? → A: The Owner only; Admins keep 028's read of plan and usage.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Convert my trial by card (Priority: P1)
@@ -57,7 +79,7 @@ again after paying).
 **Acceptance Scenarios**:
 
 1. **Given** an active subscription at its period end, **When** the renewal charge succeeds, **Then** a new period starts and a paid invoice is issued.
-2. **Given** a failing card, **When** the renewal charge fails, **Then** the clinic becomes past due and the Owner is notified in the bell and by e-mail with a *Pay now* link.
+2. **Given** a failing card, **When** the renewal charge fails, **Then** the clinic becomes past due and the Owner is notified in the bell and by e-mail with a *Pay now* link (an expired or blocked card asks for a new card instead of retrying).
 3. **Given** a past-due subscription, **When** each retry day comes, **Then** the charge is tried again and the Owner is told the result.
 4. **Given** the grace period has ended unpaid, **When** the daily run passes, **Then** the clinic becomes suspended (read-only, records readable and exportable, nothing deleted).
 5. **Given** a past-due or suspended clinic, **When** the Owner pays the open invoice, **Then** the clinic becomes active and the period continues.
@@ -217,9 +239,12 @@ hand calculations, and each month's MRR movement can be traced to the invoices b
 - **FR-010**: At the period end an active card subscription MUST be charged with the saved token for the next period's
   invoice; success starts the next period.
 - **FR-011**: A failed charge MUST make the subscription and clinic past due, notify the Owner (bell and e-mail with a
-  *Pay now* link) and retry on days 1, 3 and 5 after the failure (configurable); each retry result is notified.
-- **FR-012**: When the grace period (7 days after the first failure, configurable) ends unpaid, the subscription MUST
+  *Pay now* link) and retry on days 1, 3 and 7 after the first failure (configurable); each retry result is notified.
+  A hard decline (expired, lost or stolen card, closed account) MUST stop the retries and ask for a new card.
+- **FR-012**: When the grace period (14 days after the first failure, configurable) ends unpaid, the subscription MUST
   become unpaid and the clinic suspended (read-only, records readable and exportable, nothing deleted).
+- **FR-012a**: The Owner MUST be reminded (bell and e-mail) 30 days and 7 days before the saved card expires, with a
+  *Replace card* link.
 - **FR-013**: Paying the open invoice (Owner by card, or finance marking a bank transfer paid) MUST make a past-due or
   payment-suspended clinic active again; the period dates do not move.
 - **FR-014**: A bank-transfer subscription MUST issue each period's invoice at the period start with a due date (14 days,
@@ -240,9 +265,10 @@ hand calculations, and each month's MRR movement can be traced to the invoices b
   VAT at 15 %, total in SAR, a yearly sequence number, seller and buyer details (the clinic's legal name, VAT number and
   address when known), status *draft → issued → paid* or *void*, and a bilingual PDF.
 - **FR-019**: Every platform invoice and credit note MUST be submitted to the e-invoicing provider as a ZATCA Phase 2
-  e-invoice: standard (cleared before it is shared) when the buyer has a VAT number, simplified (reported) otherwise,
-  with a unique id, an invoice counter, the previous invoice's hash, a QR code and the provider's status; a provider
-  failure leaves it pending and retried.
+  e-invoice: standard (cleared in real time before it is shared) when the buyer has a VAT number, simplified (shared
+  at once, reported within 24 hours) otherwise, with a unique id, an invoice counter, the previous invoice's hash, the
+  Phase 2 QR code and the provider's status; a provider failure leaves it pending and retried (a simplified invoice is
+  still reported within the 24 hours).
 - **FR-020**: A refund or a correction of a cleared or reported invoice MUST be issued as a credit note linked to it;
   only an invoice never shared (draft, or pending clearance) may be voided.
 - **FR-021**: A sandbox e-invoicing provider MUST be available and selected by configuration; the real provider plugs
@@ -315,7 +341,7 @@ hand calculations, and each month's MRR movement can be traced to the invoices b
   main branch address; a missing VAT number makes the invoice simplified.
 - 028's trial rules stay: a trial that is not converted becomes past due, then suspended (cause *trial_ended*);
   conversion is US1. A new cause *payment_failed* joins *operator* and *trial_ended*.
-- The dunning schedule (retries on days 1, 3, 5; grace 7 days) and the bank-transfer due date (14 days) are
+- The dunning schedule (retries on days 1, 3, 7; grace 14 days) and the bank-transfer due date (14 days) are
   configurable defaults.
 - Coupons, discounts, metered billing, multiple currencies, and patient e-invoicing (D15) are out of scope.
 - Only the clinic Owner manages the subscription; Admins keep 028's read of plan and usage (`GET /plan`).
