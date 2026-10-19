@@ -553,6 +553,33 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
 
+### 032 subscription-billing — hand-off (2026-10-19)
+
+**What is built** (MVP v1.27 §25 part 3 rules B1–B20, §18): clinics pay for the platform. The Owner's *Subscription*
+page (Administration menu, account menu, and *Choose a plan* / *Pay now* on the status bar) shows the plans with VAT,
+sends a choice to the gateway's own page (sandbox driver with test cards — the real KSA gateway waits for D7), confirms
+the payment on the way back from the gateway's signed callback (never from the browser), and then shows the status,
+next charge, saved card (brand / last four / expiry only) and the tax invoices as a bilingual PDF with the ZATCA QR.
+Plan changes: an upgrade applies at once with a prorated charge on the saved card (402 and nothing changed on a
+decline); a downgrade or cycle change waits for the renewal (with a warning listing limits already exceeded) and can be
+withdrawn; cancel at the period end and resume. The hourly billing run renews, retries failed card charges on days 1,
+3 and 7 (a hard decline stops them), warns the day before and suspends the clinic read-only after 14 days (cause
+`payment_failed`; an operator suspension is never lifted by a payment), issues bank-transfer invoices due in 14 days
+and marks them overdue, reminds Owners of expiring cards (30 / 7 days) and resubmits pending e-invoices; every notice in
+the bell and by e-mail, once. The console's *Commerce → Subscriptions / Invoices / Revenue* and the clinic's
+*Subscription* tab: bank-transfer subscriptions, *Mark paid* with the transfer reference, retry, operator plan change,
+void (refused once shared), resend, e-invoice retry, refunds with a step-up code and a credit note; revenue by month
+(MRR, ARR, ARPA, flows, logo / revenue churn, trial conversion) next to what was invoiced, CSV. The operator's invoices
+and credit notes are ZATCA Phase 2 documents (counter + previous hash under one lock, UUID, hash, TLV QR; standard =
+cleared before sharing, simplified = reported) through a sandbox provider until onboarding. Runbook:
+`docs/operations/billing.md`.
+
+**Verified by the agent**: see the 032 row of the feature log (§6).
+
+**Owner must still** (all listed in `docs/todo-later.md` → *032*): choose the gateway (D7), onboard with ZATCA, fill
+the `SELLER_*` details, set real prices (D4), decide VAT for clinics outside KSA, confirm the dunning schedule, and walk
+the Owner's and the console's screens in a browser in both languages.
+
 ### 031 public-site-onboarding — hand-off (2026-10-19)
 
 **What is built** (MVP v1.26 §26 G14–G26, §6 rule 25): the public site `landing/` (Astro static build, Arabic at `/`,

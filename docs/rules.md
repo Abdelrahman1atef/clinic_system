@@ -174,6 +174,16 @@ page), is **not done**.
    what was submitted (field names only in validation errors; `received` / `already_listed` / `check_email` /
    `sign_in_instead` statuses that reveal nothing about other accounts). Tables written here without a clinic
    (`pending_signups`, `site_events`) are on the row-level-security exempt list with a reason.
+6. **032 — payments:** card data never reaches our servers. Card details are typed only on the payment gateway's own
+   page (`shared/payments/gateway.ts` — `createCheckout` / `createCardSetup` return its address); the system keeps a
+   gateway token **sealed** (`shared/secret-box.ts`, `token_sealed`) and the brand, last four digits and expiry — no
+   column, log line or response ever holds a card number or security code (`tests/security/card-data.test.ts`). The
+   browser coming back is never proof of payment: only a gateway callback (`/api/v1/webhooks/payments/:provider`,
+   signature checked over the raw bytes **before** the body is read, recorded once by event id in `gateway_events`)
+   or a direct read from the gateway moves money state, and the payment is re-read from the gateway, never trusted from
+   the callback body. Every money write is idempotent (conditional updates on the current status). Amounts are
+   computed in integer halalas (`shared/subscription-math.ts`), VAT added on the VAT-exclusive price, half up. A shared
+   e-invoice (cleared / reported) is never changed — corrections are credit notes.
 
 ---
 

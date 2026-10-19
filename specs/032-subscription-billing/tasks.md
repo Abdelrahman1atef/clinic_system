@@ -81,30 +81,30 @@ backend + frontend tests for every behaviour).
 
 ## Phase 7: US5 — Console subscriptions and invoices (P2)
 
-- [ ] T018 [US5] `modules/platform-billing/*` routes of contracts/platform-api.md (lists, detail, bank-transfer setup,
+- [X] T018 [US5] `modules/platform-billing/*` routes of contracts/platform-api.md (lists, detail, bank-transfer setup,
   change plan, retry, mark paid, void, resend, e-invoice retry, refund with step-up), platform audit, routes fixture,
-  matrix + tests `tests/platform-billing/*.test.ts`
-- [ ] T019 [US5] Console `admin/src/api/billing.ts`, pages `Subscriptions.tsx`, `Subscription.tsx`,
+  matrix + tests `tests/platform-billing/console.test.ts`
+- [X] T019 [US5] Console `admin/src/api/billing.ts`, pages `Subscriptions.tsx`, `Subscription.tsx`,
   `PlatformInvoices.tsx` (filters, actions with reason dialogs, step-up for refund), *Subscription* tab on the tenant
   page, navigation (Commerce); locales; tests
 
 ## Phase 8: US6 — E-invoices (P2)
 
-- [ ] T020 [US6] Pending / rejected handling, retry in the run (simplified reported within 24 h), credit note
+- [X] T020 [US6] Pending / rejected handling, retry in the run (simplified reported within 24 h), credit note
   e-invoices, Owner download gating; console e-invoice status filter and *Retry e-invoice* + tests
   `tests/einvoicing/lifecycle.test.ts`
 
 ## Phase 9: US7 — Revenue (P3)
 
-- [ ] T021 [US7] `platform-billing.revenue.ts` (R11 figures, reconciliation with invoices), `GET /revenue`,
+- [X] T021 [US7] `platform-billing.revenue.ts` (R11 figures, reconciliation with invoices), `GET /revenue`,
   `GET /revenue/export` + tests `tests/platform-billing/revenue.test.ts` (hand-computed months, SC-004)
-- [ ] T022 [US7] Console `Revenue.tsx` (figure cards, months by plan, reconciliation, CSV); tests
+- [X] T022 [US7] Console `Revenue.tsx` (figure cards, months by plan, reconciliation, CSV); tests
 
 ## Phase 10: Polish
 
-- [ ] T023 SC-006 card-data scan test (`tests/security/card-data.test.ts`) and log-event catalogue entries
+- [X] T023 SC-006 card-data scan test (`tests/security/card-data.test.ts`) and log-event catalogue entries
   (`billing.*`) in `shared/log/events.ts`
-- [ ] T024 Docs: CLAUDE.md 032 block, `docs/rules.md` (payments: no card data, callbacks), phases ticks,
+- [X] T024 Docs: CLAUDE.md 032 block, `docs/rules.md` (payments: no card data, callbacks), phases ticks,
   `specs/README.md` row, `docs/status-report.md` hand-off, `docs/todo-later.md` (D7, ZATCA onboarding, seller details,
   VAT outside KSA), `docs/operations/billing.md` (sandbox, real-driver checklist, run, refunds)
 - [ ] T025 Local CI gate (server per folder — one runner, lint, typecheck, migration safety + drift; client / console /

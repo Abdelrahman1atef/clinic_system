@@ -49,6 +49,26 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   seeded doctors). Restart the dev servers (`npm run dev` in server/ and client/) to see today's changes — the API on
   :5000 was still running old code, which is why the old waitlist naming still showed.
 
+## 032 subscription billing follow-ups (owner decisions)
+
+- [ ] **Payment gateway (D7)** — choose the KSA gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals). Until then
+  `PAYMENT_GATEWAY=sandbox` (test cards on a page of our own, no real money) in dev/staging and `none` in production
+  (subscribing answers *online payment is not available — contact us*; bank transfer from the console still works). The
+  real driver implements `server/src/shared/payments/gateway.ts`; the checklist is in `docs/operations/billing.md`.
+- [ ] **ZATCA onboarding** — the operator's own e-invoices use a sandbox provider (hash chain, QR, signature with a test
+  key). Onboard with ZATCA (CSID, production certificate) and replace `EINVOICE_PROVIDER=sandbox`; see
+  `docs/operations/billing.md` *E-invoicing*.
+- [ ] **Seller details** — `SELLER_NAME(_AR)`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` are
+  placeholders on every platform invoice until set (D12 brand + the company's registration).
+- [ ] **Prices (D4)** — subscription amounts come from the plans (VAT added at 15 %); the placeholder plans' prices are
+  charged until you set real ones in the console.
+- [ ] **VAT outside KSA** — every clinic is charged Saudi VAT 15 %; decide the rule for GCC clinics (reverse charge / zero rate).
+- [ ] **Dunning schedule** — retries on days 1, 3, 7 and a 14-day grace (`BILLING_RETRY_DAYS`, `BILLING_GRACE_DAYS`); bank
+  transfer due in 14 days (`BANK_TRANSFER_DUE_DAYS`). Confirm with the business.
+- [ ] Walk in a browser, both languages: a trial clinic subscribes (sandbox page, Visa •••• 4242), downloads the invoice
+  PDF (QR), changes plan, cancels and resumes; a declined card (Mastercard •••• 0002) → *Pay now*; the console's
+  Subscriptions / Invoices / Revenue, a bank-transfer subscription and *Mark paid*, a refund (asks for the code).
+
 ## 031 public site and onboarding follow-ups (owner decisions)
 
 - [ ] **Brand and domain (D12)** — the site, e-mails and sign-up say `Clinic System` / «نظام العيادة» until decided; set

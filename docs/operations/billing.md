@@ -1,0 +1,110 @@
+# Subscription billing — operations (032)
+
+How clinics pay for the platform: subscriptions, the payment gateway, the hourly billing run, dunning, bank transfers,
+refunds and the operator's own ZATCA e-invoices. Authoritative rules: MVP spec §25 part 3 (rules B1–B20), §18 state
+machines. Feature folder: `specs/032-subscription-billing/`.
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PAYMENT_GATEWAY` | `sandbox` (dev/test), `none` (production) | The gateway driver. `none`: subscribing by card answers 503 *online payment is not available*; bank transfer from the console still works. |
+| `PAYMENT_WEBHOOK_SECRET` | dev value | HMAC secret of gateway callbacks (and of the sandbox page's links). Production refuses fewer than 32 characters. |
+| `ALLOW_SANDBOX_BILLING` | `false` | Production refuses `PAYMENT_GATEWAY=sandbox` unless this is `true` (a staging that looks like production). |
+| `EINVOICE_PROVIDER` / `EINVOICE_SANDBOX_KEY` | `sandbox` | The e-invoicing provider; the sandbox signs with a test key (secp256k1). |
+| `SELLER_NAME(_AR)`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` | placeholders | The seller block of every platform invoice. **Set before go-live.** |
+| `BILLING_VAT_RATE` | `15` | VAT % added to VAT-exclusive plan prices (half up, integer halalas). |
+| `BILLING_RETRY_DAYS` | `1,3,7` | Days after the first failure on which a card charge is retried. |
+| `BILLING_GRACE_DAYS` | `14` | Days past due before the subscription is *unpaid* and the clinic suspended (read-only). |
+| `BANK_TRANSFER_DUE_DAYS` | `14` | Due date of a bank-transfer invoice. |
+
+## The sandbox gateway (dev, staging)
+
+`PAYMENT_GATEWAY=sandbox` serves its own hosted page at `/api/v1/webhooks/payments/sandbox/pay/<session>?sig=…` — no
+card field, one button per test card:
+
+| Card | Behaviour |
+|---|---|
+| Visa •••• 4242, mada •••• 5000 | Succeed now and on every renewal |
+| Visa •••• 4000 | Succeeds now, every renewal declined (insufficient funds — soft, retried) |
+| Visa •••• 4100 | Succeeds now, expires before the renewal (hard — no retries) |
+| Mastercard •••• 0002 | Declined now (soft) |
+| Visa •••• 0069 | Declined now (hard, expired) |
+
+A choice is turned into a signed callback exactly like a real gateway's and handled by the same code path.
+
+## The billing run
+
+`billing:tick` (BullMQ job scheduler, minute 5 of every hour, one Redis lock) — or once by hand:
+
+```bash
+node dist/cli/billing-tick.js [--at 2026-11-01T10:05:00Z]     # in the API image
+npx tsx scripts/billing-tick.ts --at 2026-11-01T10:05:00Z       # local
+```
+
+Steps, each safe to repeat: renew subscriptions at their period end (cancel those set to end; bank transfer: issue the
+invoice with its due date); retry past-due card charges on their day; warn one day before the grace ends; suspend after
+the grace (cause `payment_failed` — never lifts or overrides an operator suspension); mark overdue bank-transfer invoices
+past due; card-expiry reminders 30 and 7 days ahead; resubmit pending e-invoices and credit notes. The run logs
+`billing.run` with its counts; each charge logs `billing.subscription_paid` / `billing.payment_failed`, each clinic
+status move `billing.clinic_status`.
+
+## Callbacks
+
+`POST /api/v1/webhooks/payments/:provider` — raw body, signature first (401 and a `gateway_events` row with
+`signature_valid=false` under its own id otherwise), then recorded once by `(provider, event_id)`: a repeat answers
+`duplicate`; a callback whose handling failed is handled again when the gateway retries. The payment is read back from
+the gateway; the callback body is never trusted. A second successful payment of an invoice already paid (two tabs) is
+refunded at once. Each callback logs `billing.callback` (`applied` / `ignored` / `duplicate` / `rejected` / `failed`).
+
+## Console (finance)
+
+*Commerce → Subscriptions / Invoices / Revenue* and the clinic's *Subscription* tab. Every change asks for a reason and
+is a platform audit entry (`billing.*`); a refund also asks for the authenticator code.
+
+- **Bank transfer** (yearly / enterprise): clinic → *Subscription* → *Set bank transfer* (plan, cycle). The subscription
+  starts now and the first invoice is issued, due in 14 days. When the money arrives: invoice → *Mark paid* with the
+  transfer reference — a past-due or unpaid clinic becomes active at once.
+- **Retry now**: a past-due card subscription → *Retry charge now* (works after a hard decline too).
+- **Change plan**: now (no charge — the next invoice carries the new price) or at the renewal; non-public plans allowed.
+- **Void**: only an invoice never shared (a draft, or issued but not yet cleared / reported). A shared one is corrected
+  with a credit note — i.e. a refund.
+- **Refund**: payment → *Refund* (amount ≤ what is left). A card payment is refunded through the gateway first, then a
+  credit note (`PCN-YYYY-NNNNN`) is issued against the invoice and submitted as an e-invoice.
+- **Revenue**: MRR, ARR, ARPA, paying clinics, the month's flows, logo and revenue churn, trial conversion, and what was
+  invoiced (paid VAT-exclusive subtotals net of credit notes) — CSV export.
+
+## E-invoicing (ZATCA Phase 2)
+
+Every platform invoice and credit note takes the next counter (ICV) and the previous document's hash (PIH) under one
+lock (`einvoice_chains`), a UUID, its own hash and the TLV QR code. A buyer with a VAT number gets a **standard**
+invoice — cleared before it may be shared (the Owner's download answers 409 until cleared); otherwise **simplified** —
+shared at once and reported. A provider outage leaves the document *pending* (the billing run retries it); a rejection
+is shown to finance with the provider's message (*Retry e-invoice* after fixing the cause).
+
+**Going live with ZATCA** (owner item): onboard the seller (CSR → compliance CSID → compliance checks → production CSID),
+store the certificate and private key as secrets, implement the provider in `server/src/shared/einvoicing/` against the
+`EInvoicingProvider` interface (UBL 2.1 XML, XAdES signature, clearance / reporting APIs), switch `EINVOICE_PROVIDER`.
+The chain, counters and QR fields are already in place.
+
+## A real gateway driver (decision D7)
+
+Implement `PaymentGateway` (`server/src/shared/payments/gateway.ts`) in a new driver file and select it in
+`shared/payments/index.ts`:
+
+1. `createCheckout` / `createCardSetup` — the gateway's hosted page (or its embedded fields served from the gateway's
+   origin), saving the card as a token; pass our payment id as metadata so `retrievePayment` returns it.
+2. `chargeToken` — off-session charge with a stored token (renewals, retries, upgrades); map decline codes to
+   `soft` (retry) / `hard` (stop, ask for a new card).
+3. `retrievePayment` — the authoritative read used after every callback.
+4. `refund`, `verifySignature` (the gateway's own scheme over the raw body), `parseEvent`.
+5. Add the provider name to the callback URL in the gateway dashboard: `https://<app host>/api/v1/webhooks/payments/<name>`.
+6. Run `tests/billing-webhook/*` and `tests/subscriptions/*` with the driver's test keys; walk a checkout, a decline and
+   a refund on the gateway's test environment.
+
+## Troubleshooting
+
+- **A clinic paid but is still past due** — open its subscription in the console: the payment list shows the callback
+  outcome; check `gateway_events` for a `failed` row (the gateway's retry handles it, or *Retry charge now*).
+- **Owner cannot download an invoice** — a standard invoice not yet cleared: see its e-invoice status in the console.
+- **Run did nothing** — another run holds the lock (`billing:tick:lock`, 50 minutes); the CLI prints `skipped_locked`.
