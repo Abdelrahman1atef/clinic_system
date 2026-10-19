@@ -43,6 +43,7 @@ cd admin;   npm test; npm run build
 
 | Check | Result |
 |---|---|
-| Automated suites | *(after the gate)* |
-| Lighthouse (mobile) | *(after the gate)* |
-| Sign-up → first appointment (agent timing) | *(after the walk)* |
+| Automated suites (2026-10-19) | server 374 suites / 6 642 tests (10 skipped: S3/MinIO-only, segmentation perf), one Jest process per folder, platform by file; clinic 263 files / 2 624 (1 skipped); console 27 / 224; kit 29 / 191; site 6 / 33 — all green. Server lint (2 existing warnings) and typecheck clean; migration safety OK; `prisma migrate diff` against a shadow database: no difference; client `build:check` 254.6 KB of 267 KB; console and site builds clean (claims check passes) |
+| Lighthouse (mobile, `astro preview`, Playwright Chromium) | Arabic `/`: performance 94, accessibility 100, best practices 96, SEO 100 (LCP 2.7 s); English `/en/`: 97 / 100 / 96 / 100 (LCP 2.6 s). Best practices lose 4 only to the console error of the statistics call when no API is running. First run was 85 / 88: four Cairo files (≈ 93 KB each) on the LCP path — the site now maps 500/600 to the preloaded Regular/Bold files |
+| Headless walk (local Chromium, own database `clinic_system_walk`, Redis DB 3) | 10/10: English home; specialty request through the browser-solved bot check → lead stored; trial link carries `s` and `lang`; sign-up form → *Check your e-mail*; the e-mailed link (token written as its SHA-256, the dev mailer keeps no link) → trialing clinic, Owner on the dashboard with the checklist; *Invite by e-mail* → *Invited* row; checklist ticks *staff*; accepting the invitation signs the person in; Arabic sign-up page and Arabic home are right-to-left. Console: only the anonymous silent-refresh 401s and a new clinic's missing logo (404) |
+| Sign-up → first appointment (agent timing) | Sign-up to a signed-in Owner on the dashboard: ~8 s of scripted time. The 15-minute first-appointment target (SC-004) and the journey timing (SC-001) need real people — owner items |
