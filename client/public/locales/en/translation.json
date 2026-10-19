@@ -415,7 +415,9 @@
     "warnings": {
       "walk_in_overlap": "The walk-in visit overlaps another appointment of yours — it was added to the calendar anyway"
     },
-    "owes_warning": "This patient owes {{amount}}."
+    "owes_warning": "This patient owes {{amount}}.",
+    "no_providers": "No doctor can be booked yet. An Owner or Admin can switch on “Is Provider” for each doctor under Users → Edit roles.",
+    "no_providers_link": "Open Users"
   },
   "users": {
     "title": "Users Management",
@@ -433,7 +435,7 @@
     "cancel": "Cancel",
     "roles": "Roles",
     "edit_roles": "Edit roles",
-    "edit_roles_title": "Edit roles for {{name}}",
+    "edit_roles_title": "Roles and booking for {{name}}",
     "roles_required": "At least one role is required",
     "roles_saved": "Roles updated",
     "no_roles": "No roles",
@@ -444,7 +446,8 @@
     "edit_details": "Edit details",
     "details_title": "Details — {{name}}",
     "details_saved": "Details saved",
-    "photo_failed": "The details were saved, but the photo was not: {{reason}}"
+    "photo_failed": "The details were saved, but the photo was not: {{reason}}",
+    "provider_hint": "Only users marked as providers appear in the doctor lists when booking or checking in a walk-in."
   },
   "roles": {
     "title": "Roles & permissions",

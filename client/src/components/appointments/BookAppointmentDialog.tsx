@@ -15,6 +15,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../
 import PatientPicker from '../patients/PatientPicker';
 import QuickPatientDialog from '../patients/QuickPatientDialog';
 import type { WaitlistPrefill } from './WaitlistEntryDialog';
+import { NoProvidersNotice } from './NoProvidersNotice';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
 import { bookingHint, bookingTypeOf, isRuleType } from '../encounters/visitCategory';
@@ -301,6 +302,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           </Alert>
         )}
 
+        {providers.length === 0 && <NoProvidersNotice />}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select
             name="provider_id"

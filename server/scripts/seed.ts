@@ -104,9 +104,12 @@ async function main() {
       const firstName = item.title;
       const lastName = `User ${i}`;
 
+      // Reception walk (US-REC-03/04): seeded doctors are bookable — without the provider flag the booking and walk-in
+      // doctor lists were empty. An existing seeded doctor is repaired on the next run.
+      const isProvider = item.slug === 'doctor';
       const seededUser = await prisma.user.upsert({
         where: { email },
-        update: { status: 'active' },
+        update: { status: 'active', ...(isProvider ? { is_provider: true } : {}) },
         create: {
           organization_id: org.id,
           branch_id: branch.id,
@@ -114,6 +117,7 @@ async function main() {
           last_name: lastName,
           email,
           password_hash: defaultPasswordHash,
+          is_provider: isProvider,
         },
       });
 

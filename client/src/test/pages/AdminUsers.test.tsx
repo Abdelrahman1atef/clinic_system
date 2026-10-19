@@ -95,13 +95,46 @@ describe('<AdminUsers>', () => {
     await screen.findByText('Dina Ahmed');
     await userEvent.click(screen.getByRole('button', { name: /Edit roles: Dina Ahmed/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName('Edit roles for Dina Ahmed');
+    expect(dialog).toHaveAccessibleName('Roles and booking for Dina Ahmed');
     expect(within(dialog).getByRole('checkbox', { name: /^Doctor/ })).toBeChecked();
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(usersApi.setRoles).toHaveBeenCalledWith('u2', ['r-reception']));
     expect(await screen.findByText('Roles updated')).toBeInTheDocument();
+  });
+
+  // Reception walk (US-REC-03/04): a doctor added without the provider switch never appeared in the booking lists.
+  it('switches on Provider for an existing doctor so they can be booked', async () => {
+    const notBookable = { ...users[1], status: 'active' as const, is_provider: false };
+    vi.mocked(usersApi.list).mockResolvedValue([users[0], notBookable]);
+    vi.mocked(usersApi.update).mockReset().mockResolvedValue({ ...notBookable, is_provider: true });
+    vi.mocked(usersApi.setRoles).mockResolvedValue({ ...notBookable, is_provider: true });
+    renderUsers();
+    await screen.findByText('Dina Ahmed');
+    await userEvent.click(screen.getByRole('button', { name: /Edit roles: Dina Ahmed/ }));
+    const dialog = await screen.findByRole('dialog');
+    const toggle = within(dialog).getByRole('checkbox', { name: /Is Provider/ });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(usersApi.update).toHaveBeenCalledWith('u2', { is_provider: true }));
+    expect(usersApi.setRoles).toHaveBeenCalledWith('u2', ['r-doctor']);
+  });
+
+  it('turns Provider on by itself when the Doctor role is given, and sends no change when nothing moved', async () => {
+    const receptionist = { ...users[1], id: 'u3', first_name: 'Rana', status: 'active' as const, is_provider: false, roles: [{ id: 'r-reception', name: 'Receptionist', slug: 'receptionist' }] };
+    vi.mocked(usersApi.list).mockResolvedValue([users[0], receptionist]);
+    vi.mocked(usersApi.update).mockReset().mockResolvedValue({ ...receptionist, is_provider: true });
+    vi.mocked(usersApi.setRoles).mockResolvedValue(receptionist);
+    renderUsers();
+    await screen.findByText('Rana Ahmed');
+    await userEvent.click(screen.getByRole('button', { name: /Edit roles: Rana Ahmed/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Doctor/ }));
+    expect(within(dialog).getByRole('checkbox', { name: /Is Provider/ })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(usersApi.update).toHaveBeenCalledWith('u3', { is_provider: true }));
   });
 
   // ---- 014 US3 (S003-1) -----------------------------------------------------------------------------
