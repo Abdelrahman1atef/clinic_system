@@ -107,10 +107,10 @@ backend + frontend tests for every behaviour).
 - [X] T024 Docs: CLAUDE.md 032 block, `docs/rules.md` (payments: no card data, callbacks), phases ticks,
   `specs/README.md` row, `docs/status-report.md` hand-off, `docs/todo-later.md` (D7, ZATCA onboarding, seller details,
   VAT outside KSA), `docs/operations/billing.md` (sandbox, real-driver checklist, run, refunds)
-- [ ] T025 Local CI gate (server per folder — one runner, lint, typecheck, migration safety + drift; client / console /
+- [X] T025 Local CI gate (server per folder — one runner, lint, typecheck, migration safety + drift; client / console /
   kit suites, lint, builds) recorded in quickstart.md
-- [ ] T026 Headless walk (scenarios 1, 3, 6 on a walk database) recorded in quickstart.md
-- [ ] T027 Commit, `git merge --no-ff` into `master`, push both branches; memory note
+- [X] T026 Headless walk (scenarios 1, 3, 6 on a walk database) recorded in quickstart.md
+- [X] T027 Commit, `git merge --no-ff` into `master`, push both branches; memory note
 
 ## Dependencies
 

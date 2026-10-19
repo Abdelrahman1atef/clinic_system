@@ -37,5 +37,5 @@ builds; the card-data scan (SC-006); callback replay ×10 (SC-002).
 
 | Check | Result |
 |---|---|
-| Automated suites | *(after the gate)* |
-| Walk | *(after the walk)* |
+| Automated suites (2026-10-20) | Server: one runner per test folder, platform per file, `--forceExit` (the RBAC suite passed but its Jest process did not exit) — 410 suites, 7,232 tests passed, 10 skipped (the platform matrix needed the billing router in its list; rerun 448/448). Clinic app 265 files; console 28 files / 231 tests; kit 29 files; site 6 files. Lint and typecheck clean (server, clinic app, console). Builds: clinic app 254.9 KB of the 267 KB budget, console built. Migration safety (the `einvoice_chains` rename marked rollback-safe — the table was created earlier in this unreleased feature) and schema drift clean. |
+| Walk (2026-10-20) | Headless Chromium, own walk database (`clinic_system_walk_test`, Redis DB 3), built clinic app and console behind an `/api` proxy, sandbox gateway and e-invoicing — 9/9: trial Owner opens *Subscription* from the account menu; Mastercard •••• 0002 declined, trial kept; Visa •••• 4242 → active, card shown, paid `PINV-` invoice; invoice PDF downloads; card replaced with Visa •••• 4000 → the billing run at the period end fails → *Pay now* → Visa •••• 4242 → active again; Arabic page right-to-left; console finance signs in (password + authenticator code), sees the subscription, resends an invoice with a reason, Revenue shows the month. No console errors. |
