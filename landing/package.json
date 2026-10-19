@@ -1,0 +1,46 @@
+{
+  "name": "landing",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Public site — Arabic-first bilingual static site with the specialty journey (feature 031, Astro + React islands).",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "node ../packages/ui/scripts/copy-ui-assets.mjs public && node scripts/snapshot.mjs && astro dev",
+    "prebuild": "node ../packages/ui/scripts/copy-ui-assets.mjs public && node scripts/snapshot.mjs",
+    "build": "astro build && node scripts/check-claims.mjs dist",
+    "preview": "astro preview",
+    "pretest": "node ../packages/ui/scripts/copy-ui-assets.mjs public",
+    "test": "vitest run",
+    "lint": "oxlint src scripts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@astrojs/react": "~7.0.1",
+    "@astrojs/sitemap": "~3.7.0",
+    "@clinic/ui": "*",
+    "astro": "~7.3.0",
+    "i18next": "^26.4.2",
+    "lucide-react": "^1.47.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-i18next": "^17.0.14"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/jest-dom": "^6.6.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^26.1.0",
+    "oxlint": "^1.81.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.2",
+    "vitest": "^3.2.0"
+  }
+}

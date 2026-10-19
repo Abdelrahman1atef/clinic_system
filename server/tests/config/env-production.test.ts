@@ -16,12 +16,15 @@ const BASE = {
   PLATFORM_ALLOWED_IPS: '203.0.113.7',
   PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
   DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
+  // 031 (G15): the proof-of-work challenge's signing secret
+  PUBLIC_CHALLENGE_SECRET: 'f3a9c1d2e4b5a6978877665544332211aabbccddeeff00112233445566778899',
 };
 
 const NAMES = [
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
+  'PUBLIC_CHALLENGE_SECRET',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -72,6 +75,11 @@ describe('production environment refusals (FR-034)', () => {
   it('refuses a well-known example JWT_SECRET', () => {
     const error = load({ JWT_SECRET: 'change-me-change-me-change-me-change-me' });
     expect((error as Error)?.message).toMatch(/JWT_SECRET/);
+  });
+
+  it('031: refuses a missing or short PUBLIC_CHALLENGE_SECRET', () => {
+    expect((load({ PUBLIC_CHALLENGE_SECRET: '' }) as Error)?.message).toMatch(/PUBLIC_CHALLENGE_SECRET/);
+    expect((load({ PUBLIC_CHALLENGE_SECRET: 'short' }) as Error)?.message).toMatch(/PUBLIC_CHALLENGE_SECRET/);
   });
 
   it('refuses a missing CLIENT_URL', () => {

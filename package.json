@@ -8,12 +8,14 @@
   "workspaces": [
     "client",
     "admin",
+    "landing",
     "packages/*"
   ],
   "scripts": {
     "test:ui": "npm test -w packages/ui",
     "test:client": "npm test -w client",
     "test:admin": "npm test -w admin",
-    "lint:web": "npm run lint -w client && npm run lint -w admin && npm run lint -w packages/ui"
+    "lint:web": "npm run lint -w client && npm run lint -w admin && npm run lint -w landing && npm run lint -w packages/ui",
+    "test:landing": "npm test -w landing"
   }
 }

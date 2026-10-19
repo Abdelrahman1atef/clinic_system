@@ -80,3 +80,10 @@ admin/public/theme-init.js
 
 # 027: platform master key files (deploy/secrets/platform-master-key.json) and any other mounted secret
 deploy/secrets/
+
+# 031: the public site
+landing/dist/
+landing/.astro/
+landing/src/data/snapshot.json
+landing/public/fonts/cairo/
+landing/public/theme-init.js

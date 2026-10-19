@@ -25,6 +25,8 @@ if (preset.REDIS_DB !== undefined) process.env.REDIS_DB = preset.REDIS_DB;
 process.env.NODE_ENV = 'test';
 // 028 (rule 22): the owner / admin second-factor requirement is exercised by tests/mfa; every other test signs in with a password only.
 process.env.MFA_ENFORCE_PRIVILEGED = 'false';
+// 031 (G15): public writes need a solved proof-of-work challenge — keep the work tiny in tests.
+process.env.POW_MAX_NUMBER = '50';
 
 // 012-documents: keep test uploads out of the development UPLOAD_DIR. Always overridden: the global setup imports
 // Prisma first, which loads server/.env (UPLOAD_DIR=./uploads), and the global setup empties this folder on every run.

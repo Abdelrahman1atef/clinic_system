@@ -10,7 +10,9 @@
     "./i18n-keys": "./src/i18n-keys.ts",
     "./styles/index.css": "./styles/index.css",
     "./test-kit": "./test-kit/arch-checks.ts",
-    "./scripts/copy-ui-assets.mjs": "./scripts/copy-ui-assets.mjs"
+    "./scripts/copy-ui-assets.mjs": "./scripts/copy-ui-assets.mjs",
+    "./pow": "./src/pow.ts",
+    "./styles/*": "./styles/*"
   },
   "scripts": {
     "test": "vitest run",
