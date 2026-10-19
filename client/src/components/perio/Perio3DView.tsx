@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PerioExamDetail } from '../../api/perio';
-import { Alert, Button } from '../ui';
+import { Alert, Button, LIGHT_ISLAND, cn, lightIslandClassName } from '../ui';
 
 export interface Perio3DViewProps {
   exam: PerioExamDetail;
@@ -125,7 +125,7 @@ export function Perio3DView({ exam }: Perio3DViewProps) {
   return (
     <div className="space-y-ds-3">
       {error && <Alert variant="error">{error}</Alert>}
-      <div ref={containerRef} data-testid="perio-3d-canvas" className="h-80 w-full rounded-md border border-border" />
+      <div {...LIGHT_ISLAND} ref={containerRef} data-testid="perio-3d-canvas" className={cn('h-80 w-full border border-border', lightIslandClassName)} />
       <Button variant="secondary" size="sm" isLoading={exporting} onClick={downloadGlb}>
         {t('perio.research.download_glb')}
       </Button>

@@ -5,10 +5,11 @@ import { LogOut, ShieldCheck } from 'lucide-react';
 import { Badge, Button, cn } from '@clinic/ui';
 import { useAuth } from '../context/AuthContext';
 import LanguageToggle from './LanguageToggle';
+import ThemeMenu from './ThemeMenu';
 import { NAV_ITEMS } from './navigation';
 
 /**
- * The console's frame: a header across the top (name, role, language, sign out), the menu beside it (above the page on
+ * The console's frame: a header across the top (name, role, theme, language, sign out), the menu beside it (above the page on
  * a narrow screen) and the page. The menu shows only what the administrator's role may open.
  */
 export default function AppShell() {
@@ -36,6 +37,7 @@ export default function AppShell() {
               <Badge variant="primary">{t(`roles.${admin.role}`)}</Badge>
             </span>
           )}
+          <ThemeMenu />
           <LanguageToggle />
           <Button variant="secondary" size="sm" onClick={() => void signOut()}>
             <LogOut className="h-4 w-4" aria-hidden="true" />

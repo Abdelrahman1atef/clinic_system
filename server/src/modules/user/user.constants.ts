@@ -63,6 +63,8 @@ export const PREFERENCE_RULES = {
   chart_summary_grouping: { kind: 'enum', values: ['jaw', 'quadrant', 'sextant'] },
   voice_dictation: BOOLEAN,
   sidebar_collapsed: BOOLEAN,
+  /** 030 (MVP v1.25 §3 T3): Light / Dark / System; missing means System. */
+  theme: { kind: 'enum', values: ['light', 'dark', 'system'] },
 } as const satisfies Record<string, PreferenceRule>;
 
 export type PreferenceKey = keyof typeof PREFERENCE_RULES;

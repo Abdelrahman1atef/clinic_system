@@ -8,7 +8,7 @@ import { isApiError } from '../api/client';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
-import { Alert, Button, Card, PageHeader, Select, Skeleton, StatCard, StatsGrid } from '../components/ui';
+import { Alert, Button, Card, LIGHT_ISLAND, PageHeader, Select, Skeleton, StatCard, StatsGrid, lightIslandClassName } from '../components/ui';
 
 /** `three` is a separate lazy chunk — never pulled into the main bundle (research R26). */
 const Perio3DView = lazy(() => import('../components/perio/Perio3DView'));
@@ -161,6 +161,8 @@ export default function PerioResearch() {
           {blandAltmanPlots?.map(({ measure, ba }) => (
             <svg
               key={measure}
+              {...LIGHT_ISLAND}
+              className={lightIslandClassName}
               role="img"
               aria-label={t('perio.research.bland_altman_plot')}
               data-testid={`bland-altman-${measure}`}

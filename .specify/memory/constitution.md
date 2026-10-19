@@ -69,6 +69,9 @@ UI consistency is enforced through shared primitives (`docs/rules.md` §3).
 - A missing primitive (Modal, Select, Table, Badge, Card, DatePicker, …) MUST be added to the kit
   (`packages/ui`) first, then consumed — never inlined in a page.
 - Styling MUST use Tailwind CSS utility classes; no ad-hoc CSS files per page.
+- *1.4.3*: colours come only from the design tokens, and every colour token MUST have a dark value (MVP §3
+  *Theming Amendment*, feature 030) or be marked *same in both themes* because it is used only inside a light island
+  (clinical charts, print). A screen never carries its own dark-mode styling; the token tests check both themes.
 
 ### V. One API Envelope
 
@@ -229,7 +232,7 @@ illustrative `.js` file names):
 | Workspaces | *1.3.0*: root npm workspaces `["client", "admin", "landing", "packages/*"]` with one root lockfile; `server/` and `e2e/` stay standalone with their own lockfiles | Web images build from the repository root |
 | Shared UI | *1.3.0*: `packages/ui` — the design-system kit (`components/ui`), design tokens, base styles and the self-hosted Cairo font, shipped as ESM TypeScript source; React is a **peer** dependency and CI checks a single React copy | Principle IV applies to it; `client/`, `admin/`, `landing/` consume it |
 | Operator console | *1.3.0*: `admin/` — Vite + React (the `client/` stack), its own address `admin.<domain>` (MVP v1.22 §25) | Same kit, i18n, API envelope and one axios instance as `client/` |
-| Public site | *1.3.0*: `landing/` — Astro with React islands, static-first, Arabic at `/`, English at `/en/` (feature 030; *1.4.2*: was 029) | Same tokens and font through `packages/ui` |
+| Public site | *1.3.0*: `landing/` — Astro with React islands, static-first, Arabic at `/`, English at `/en/` (feature 031; *1.4.2*: was 029; *1.4.3*: was 030) | Same tokens and font through `packages/ui` |
 | Front-end checks | *1.3.0*: the design-token, raw-tag, i18n-parity and axios-only-in-`api/client` architecture checks run on **every** front-end workspace | |
 | Web hosting | *1.3.0*: one Caddy reverse proxy serving three hosts from one web image — `app.` (clinic app), `admin.` (console, allowed addresses, only `/api/v1/platform/*` proxied), apex/`www` (public site, only `/api/public/*` proxied); host-only cookies per host | Refines the 1.2.0 deployment row |
 
@@ -329,7 +332,12 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.2 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-18
+**Version**: 1.4.3 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-19
+
+*1.4.3 (2026-10-19, 030 dark mode)*: clarification — IV: every colour token has a dark value or is marked *same in
+both themes* (light islands); feature numbering — dark mode took 030, so the public site and its `/api/public/*` routes
+are feature **031**, and later SaaS features shift by one (billing 032, data lifecycle 033, identity 034, second
+specialty 035).
 
 *1.4.2 (2026-10-18, 029 analysis)*: clarifications only — workflow item 7 and the CI row: while the owner keeps GitHub CI
 disabled (owner decision 2026-10-18), the same O10 checks run locally and are recorded in the feature's `quickstart.md`

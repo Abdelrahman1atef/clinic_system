@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from './cn';
+import { LIGHT_ISLAND, lightIslandClassName } from './lightIsland';
 import { niceMax } from './chartScale';
 
 export type BarChartToken = 'chart-1' | 'chart-2' | 'chart-3';
@@ -116,7 +117,7 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
 
   if (orientation === 'horizontal') {
     return (
-      <figure className={cn('m-0 flex flex-col gap-ds-3', className)}>
+      <figure {...LIGHT_ISLAND} className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', lightIslandClassName, className)}>
         {legend}
         <div role="img" aria-label={ariaLabel} className="flex flex-col gap-ds-2">
           {data.map((datum, index) => (
@@ -157,7 +158,7 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
   }
 
   return (
-    <figure className={cn('m-0 flex flex-col gap-ds-3', className)}>
+    <figure {...LIGHT_ISLAND} className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', lightIslandClassName, className)}>
       {legend}
       <div className="flex gap-ds-2">
         <div className="relative h-48 shrink-0 text-sm text-text-faint tabular-nums" aria-hidden="true" data-testid="bar-chart-axis">

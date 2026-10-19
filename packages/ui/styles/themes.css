@@ -1,0 +1,129 @@
+/*
+  030 (MVP v1.25 §3 T1–T4, research R1–R3): the two colour sets of the design tokens.
+
+  - <html data-theme="dark|light"> carries the resolved theme (theme/theme-init.js before first paint, then
+    src/theme.ts). Custom properties inherit, so the nearest ancestor with the attribute decides the values.
+  - [data-theme='dark'] holds the dark value of every colour token except the light-island-only ones
+    (test/themes.test.ts SAME_IN_BOTH_THEMES — clinical chart colours validated on a light surface).
+  - [data-theme='light'] repeats the light values exactly (tested) so a light island (LIGHT_ISLAND) inside a dark
+    page, or the gallery's light column, is light again.
+  - Both blocks are screen-only: printing always uses the :root light values (FR-019).
+  Contrast of the documented pairs is checked for both sets (WCAG 2.2 AA, test/themes.test.ts).
+*/
+@media screen {
+  [data-theme='dark'] {
+    /* Brand */
+    --color-primary: #6aa8ff;
+    --color-primary-hover: #94c0ff;
+    --color-primary-strong: #b9d5ff;
+    --color-primary-light: rgba(106, 168, 255, 0.14);
+    --color-primary-soft: #1c3358;
+    --color-primary-deep: #dbe8ff;
+    --color-accent: #94a3b8;
+    --color-accent-soft: #1b263b;
+    --color-ring: #6aa8ff;
+    --color-on-primary: #08101f;
+    /* Surfaces & text */
+    --color-bg: #0b1220;
+    --color-surface: #131c2e;
+    --color-surface-subtle: #172236;
+    --color-border: #2a3852;
+    --color-control-border: #5f7090;
+    --color-text: #e6ebf2;
+    --color-text-secondary: #b0bccd;
+    --color-text-faint: #8d9bb0;
+    --color-table-header: #1b263b;
+    --color-sidebar-hover: #1b263b;
+    --color-backdrop: rgba(2, 6, 16, 0.66);
+    /* Status */
+    --color-success: #3ccf8e;
+    --color-success-bg: #12301f;
+    --color-success-text: #7fe0b1;
+    --color-warning: #f0b44c;
+    --color-warning-bg: #36260c;
+    --color-warning-text: #f6cd85;
+    --color-info: #6aa8ff;
+    --color-info-bg: #12294a;
+    --color-info-text: #a9cbff;
+    --color-danger: #ff7b6e;
+    --color-danger-bg: #3a1513;
+    --color-danger-text: #ffaba2;
+    /* Exam comparison (shown as text outside charts) */
+    --color-compare-improved: #3ccf8e;
+    --color-compare-stable: #8d9bb0;
+    --color-compare-worse: #ff7b6e;
+    /* Visit category */
+    --color-visit-new: #8ab4ff;
+    --color-visit-new-bg: #16294a;
+    --color-visit-followup: #c3a6ff;
+    --color-visit-followup-bg: #2a1d47;
+    --color-visit-emergency: #ff9a6b;
+    --color-visit-emergency-bg: #3d1d10;
+    /* Shadows (black, deeper — light shadows vanish on dark surfaces) */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.35);
+    --shadow-xl: 0 20px 48px rgba(0, 0, 0, 0.55), 0 8px 16px rgba(0, 0, 0, 0.4);
+    --shadow-primary: 0 4px 14px rgba(106, 168, 255, 0.25);
+    color-scheme: dark;
+  }
+
+  [data-theme='light'] {
+    /* Brand */
+    --color-primary: #2563eb;
+    --color-primary-hover: #1d4ed8;
+    --color-primary-strong: #1e40af;
+    --color-primary-light: rgba(37, 99, 235, 0.08);
+    --color-primary-soft: #dbeafe;
+    --color-primary-deep: #172554;
+    --color-accent: #64748b;
+    --color-accent-soft: #f1f5f9;
+    --color-ring: #2563eb;
+    --color-on-primary: #ffffff;
+    /* Surfaces & text */
+    --color-bg: #f5f7fa;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #fafbfc;
+    --color-border: #e2e8f0;
+    --color-control-border: #7d8ba0;
+    --color-text: #0f172a;
+    --color-text-secondary: #475569;
+    --color-text-faint: #5d6b80;
+    --color-table-header: #f1f5f9;
+    --color-sidebar-hover: #f1f5f9;
+    --color-backdrop: rgba(15, 23, 42, 0.45);
+    /* Status */
+    --color-success: #187a4e;
+    --color-success-bg: #e4f4eb;
+    --color-success-text: #116b44;
+    --color-warning: #a35f0c;
+    --color-warning-bg: #faf0df;
+    --color-warning-text: #8a5a10;
+    --color-info: #2f6fb2;
+    --color-info-bg: #e7f0f9;
+    --color-info-text: #1f5285;
+    --color-danger: #b13b32;
+    --color-danger-bg: #f9e9e7;
+    --color-danger-text: #922b24;
+    /* Exam comparison (shown as text outside charts) */
+    --color-compare-improved: #187a4e;
+    --color-compare-stable: #5d6b80;
+    --color-compare-worse: #b13b32;
+    /* Visit category */
+    --color-visit-new: #1d5fc4;
+    --color-visit-new-bg: #e7effc;
+    --color-visit-followup: #6d3fc0;
+    --color-visit-followup-bg: #efe9fa;
+    --color-visit-emergency: #b9461a;
+    --color-visit-emergency-bg: #fcebe3;
+    /* Shadows (black, deeper — light shadows vanish on dark surfaces) */
+    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.03);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(15, 23, 42, 0.04);
+    --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.12), 0 8px 16px rgba(15, 23, 42, 0.05);
+    --shadow-primary: 0 4px 14px rgba(37, 99, 235, 0.22);
+    color-scheme: light;
+  }
+}

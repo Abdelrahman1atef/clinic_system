@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import * as controller from './platform-auth.controller';
 import {
   validatePasskeyId, validatePasskeyName, validatePasskeyOptions, validatePasskeyVerify, validateAcceptInvite, validateFactorConfirm, validateFactorSetup, validateFactorVerify, validatePlatformChangePassword, validatePlatformLogin,
-  validatePlatformRefresh, validateStepUp,
+  validatePlatformRefresh, validateStepUp, validateTheme,
 } from './platform-auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticatePlatform } from '../../middleware/platform-auth.middleware';
@@ -51,6 +51,7 @@ router.post('/passkey/verify', signInOrSession, validatePasskeyVerify, validateR
 // Signed-in routes of one's own account (every role).
 router.post('/step-up', authenticatePlatform, validateStepUp, validateRequest, controller.stepUp);
 router.get('/me', authenticatePlatform, controller.me);
+router.put('/me/theme', authenticatePlatform, validateTheme, validateRequest, controller.setTheme);
 router.post('/change-password', authenticatePlatform, requireStepUp, validatePlatformChangePassword, validateRequest, controller.changePassword);
 router.post('/recovery-codes', authenticatePlatform, requireStepUp, controller.recoveryCodes);
 router.get('/passkeys', authenticatePlatform, controller.passkeys);

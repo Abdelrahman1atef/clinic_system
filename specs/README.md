@@ -20,6 +20,11 @@ match (`NNN-short-name`).
 > landing/onboarding 029 → **030**, subscription billing 030 → **031**, data lifecycle/domains 031 → **032**,
 > identity memberships 032 → **033**, second specialty 033 → **034**. Where `docs/saas-docs` says 028–032, read
 > **030–034** (one more than the 2026-10-12 note alone gives).
+>
+> **Numbering note (2026-10-19, constitution 1.4.3)**: dark mode took **030** (owner: build and merge every remaining
+> feature), so the SaaS features shift by one more: public site/onboarding **031**, subscription billing **032**, data
+> lifecycle/domains **033**, identity memberships **034**, second specialty **035**. Where `docs/saas-docs` says 028–032,
+> read **031–035**. The prompt headings below keep their historical numbers; the table is authoritative.
 
 Every prompt below already cites the sections of `docs/mvp-specification-v1.md` it implements and the
 `phases.md` items it covers — keep that when you paste it. Read the cited sections before running
@@ -58,15 +63,15 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 027 | platform-core ✅ *implemented and merged into `master` (2026-10-12, T001–T103)* — tenancy hardening, tenant lifecycle, per-tenant channels, platform realm with a second factor, operator console (`admin/`), usage, support tools, health, platform audit, shared `packages/ui` | §25 part 1 (new), §5, §6, §13 r21, §17, §19, §20, §23, App. B (MVP v1.22) | Phase 7: all items |
 | 028 | platform-commerce-growth ✅ *implemented and merged into `master` (2026-10-17, T001–T113; owner walks pending)* — plans, limits, entitlements, module registry, flags, trials, specialty registry, leads and demand, support sessions, announcements, MFA for clinic Owners/Admins | §25 part 2, §26 part 1, §5, §6, §17, §19, §20 (MVP v1.23) | Phase 8: all items except the public API and site |
 | 029 | production-observability ✅ *implemented 2026-10-18 (branch `029-production-observability`; MVP v1.24)* — gap audit against the logging playbook, schema completion (service/env/version, event catalogue), job/outbound/security-event coverage, safety (masking, patient guard, two leaks fixed), optional self-hosted Loki + Alloy + Grafana stack, day-one alerts, heartbeat, owner-only production drill | §17 rule 10, §22 (reliability), §3 O3–O4, App. B (MVP v1.24) | Phase 8b: all items |
-| next | dark-mode *proposed* — client + admin console + shared `packages/ui`: token-based dark theme, Light / Dark / System per-user preference, no flash on load (the number is assigned by `/speckit-specify`) | §2, §6 (preferences), App. A (next amendment) | Phase 8c: all items |
-| 030 | public-site-onboarding *proposed* (was numbered 029 before observability took it, constitution 1.4.2) — A: `landing/` (Astro + React islands) specialty journey, demand capture, public API; B: sign-up, verification, onboarding checklist, invitations | §26 part 2, §6 (MVP v1.25) | Phase 8: Public API, Public site; Phase 9: Self-service sign-up, Onboarding checklist, Staff invitations |
-| 031 | subscription-billing *proposed* — subscriptions, KSA gateway, dunning, operator ZATCA e-invoices, revenue metrics | §25 part 3, §18 (MVP v1.26) | Phase 9: Subscription billing, Payment gateway, Dunning, Operator e-invoices, Revenue metrics |
-| 032 | tenant-data-lifecycle-domains *proposed* — whole-tenant export and deletion, subdomains, custom domains | §25 part 4, §5 (MVP v1.27) | Phase 10: Tenant export, Tenant deletion, Tenant domains |
-| 033 | identity-memberships *proposed* — one sign-in, memberships per clinic, clinic chooser | §6, §5 (MVP v1.28) | Phase 10: Identity memberships |
-| 034 | second-specialty *proposed* — first non-dental module, chosen from measured demand | §27 (new, MVP v1.29) | Phase 11: all items |
+| 030 | dark-mode ✅ *implemented and merged 2026-10-19 (branch `030-dark-mode`; MVP v1.25)* — client + admin console + shared `packages/ui`: token-based dark theme, Light / Dark / System per person, no flash on load, light islands for clinical charts and print | §3 (Theming Amendment), §6 rule 9, §25 PlatformAdmin, §23 (MVP v1.25) | Phase 8c: all items |
+| 031 | public-site-onboarding *proposed* (numbered 029, then 030, before observability and dark mode took those) — A: `landing/` (Astro + React islands) specialty journey, demand capture, public API; B: sign-up, verification, onboarding checklist, invitations | §26 part 2, §6 | Phase 8: Public API, Public site; Phase 9: Self-service sign-up, Onboarding checklist, Staff invitations |
+| 032 | subscription-billing *proposed* — subscriptions, KSA gateway, dunning, operator ZATCA e-invoices, revenue metrics | §25 part 3, §18 | Phase 9: Subscription billing, Payment gateway, Dunning, Operator e-invoices, Revenue metrics |
+| 033 | tenant-data-lifecycle-domains *proposed* — whole-tenant export and deletion, subdomains, custom domains | §25 part 4, §5 | Phase 10: Tenant export, Tenant deletion, Tenant domains |
+| 034 | identity-memberships *proposed* — one sign-in, memberships per clinic, clinic chooser | §6, §5 | Phase 10: Identity memberships |
+| 035 | second-specialty *proposed* — first non-dental module, chosen from measured demand | §27 (new) | Phase 11: all items |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
-7–11 (features 027–033) are the SaaS platform; MVP versions after v1.22 are indicative.
+7–11 (features 027–035, with 029 observability and 030 dark mode interleaved) are the SaaS platform.
 
 **SaaS roadmap (owner decisions 2026-10-12)**:
 - **Separate front-ends:** `client/` stays the clinic app; the operator console is `admin/` (Vite + React, its own

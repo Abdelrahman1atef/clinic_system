@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { PerioExamDetail, PerioTooth } from '../../api/perio';
 import { PERMANENT_TEETH, toothLabel, type LabelMode } from '../dental/teeth';
 import { SIDE_TEMPLATES, SIDE_TEMPLATE_OF } from '../dental/anatomical/toothSideShapes';
-import { cn } from '../ui';
+import { LIGHT_ISLAND, cn, lightIslandClassName } from '../ui';
 import { ARCH_TEETH, TYPICAL_LENGTH_MM, screenSites, type Arch } from './layout';
 import { furcationEntrances, type FurcationEntrance, type PerioSide } from './metrics';
 
@@ -215,7 +215,7 @@ export function PerioGraph({ exam, labelMode, mirror = false, compareWith = null
   };
 
   return (
-    <div className="space-y-ds-3">
+    <div {...LIGHT_ISLAND} className={cn('space-y-ds-3', lightIslandClassName)}>
       <div dir="ltr" data-testid="perio-graph" className="overflow-x-auto">
         <svg role="img" aria-label={t('perio.exam.graph')} viewBox={`0 0 ${width} ${height}`} style={{ minWidth: `${width}px` }} className="w-full">
           {(['upper', 'lower'] as Arch[]).map((arch) => (

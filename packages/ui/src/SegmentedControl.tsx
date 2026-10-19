@@ -141,7 +141,7 @@ export function SegmentedControl<V extends string = string>({
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                 'disabled:cursor-not-allowed disabled:opacity-50',
                 sizes[size],
-                checked ? 'bg-primary text-white' : 'text-text-secondary hover:bg-table-header hover:text-text'
+                checked ? 'bg-primary text-on-primary' : 'text-text-secondary hover:bg-table-header hover:text-text'
               )}
             >
               {option.icon}

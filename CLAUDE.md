@@ -32,7 +32,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 10 | Module 6 — Dental (odontogram) | 22 | Acceptance criteria |
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
-| 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 029) |
+| 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
 | App. A | Naming conventions | App. B | Environment variables |
 
 **SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
@@ -352,6 +352,23 @@ server/src/
                                      #   provisioning/dashboards/alerting); docs/operations/logging.md = the runbook (schema, event catalogue, masking,
                                      #   alerts, retention, the gap audit appendix). tests/observability/*, tests/architecture/{logging,caddy-logging,
                                      #   observability-stack,alert-rules}.test.ts, tests/cli/log-drill.test.ts.
+  # 030 (dark mode, MVP v1.25 §3 Theming Amendment T1–T6, §6 rule 9 `theme`, §25 PlatformAdmin.theme — see
+                                     #   specs/030-dark-mode/tasks.md): packages/ui/styles/themes.css = @media screen { [data-theme='dark'] dark
+                                     #   values + color-scheme; [data-theme='light'] the light values again for light islands } (print always light);
+                                     #   tokens.css light corrections (text-faint, success, warning, compare-*) + new on-primary / control-border /
+                                     #   backdrop; packages/ui/src/theme.ts (ThemeChoice, applyThemeChoice, startThemeSync, localStorage
+                                     #   `clinic-ui.theme`), ThemeChoiceControl.tsx, lightIsland.ts (LIGHT_ISLAND + lightIslandClassName);
+                                     #   packages/ui/theme/theme-init.js = pre-paint classic script copied to each app's public/ by
+                                     #   copy-ui-assets.mjs, first in <head> (checkThemeInitFirst in the test-kit; CSP has no inline script);
+                                     #   test-kit refuses text-/border-/…-white|black; tests: packages/ui/test/{themes,theme,theme-init,
+                                     #   ThemeChoiceControl}.test.ts(x) (every colour token dark-valued or SAME_IN_BOTH_THEMES, island parity,
+                                     #   WCAG pairs both themes). Clinic: `theme` preference (server user.constants + client store, setPreferenceSaving
+                                     #   off in support sessions, setPreferenceLocally for other tabs), layout/ThemeSync.tsx (App root), UserMenu theme
+                                     #   control, islands on ToothChart / PerioGraph / PerioHeatmap / Perio3DView / MicrobiologyCard radar /
+                                     #   PerioResearch plots / QrExportModal / kit BarChart (client/src/test/light-islands.test.tsx), gallery Preview.
+                                     #   Console: platform_admins.theme (enum UiTheme, migration 20261019100000_platform_admin_theme),
+                                     #   PUT /platform/auth/me/theme (audit `auth.theme`), admin.theme on every admin payload, layout/ThemeMenu.tsx in
+                                     #   the header, My account theme card. deploy/Caddyfile: /theme-init.js Cache-Control no-cache on both sites.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -531,5 +548,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/029-production-observability/plan.md
+at specs/030-dark-mode/plan.md
 <!-- SPECKIT END -->

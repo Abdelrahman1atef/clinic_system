@@ -69,3 +69,6 @@ export const validatePasskeyName = [
 export const validatePasskeyId = [param('id').isUUID().withMessage(msg('validation.invalid_uuid', 'id'))];
 export const validatePasskeyOptions = [optionalChallengeToken];
 export const validatePasskeyVerify = [optionalChallengeToken, responseObject];
+
+/** 030 (MVP v1.25 §3 T3): Light / Dark / System. */
+export const validateTheme = [body('theme').isIn(['light', 'dark', 'system']).withMessage(msg('validation.invalid_value', 'theme'))];

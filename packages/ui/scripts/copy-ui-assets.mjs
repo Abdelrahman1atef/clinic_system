@@ -1,4 +1,5 @@
-// Copies the shared Cairo font files into an app's public folder (`/fonts/cairo/*` is what fonts.css points at).
+// Copies the shared Cairo font files into an app's public folder (`/fonts/cairo/*` is what fonts.css points at),
+// and (030) the pre-paint theme script to `/theme-init.js` (index.html loads it first in <head>).
 // Usage: node ../packages/ui/scripts/copy-ui-assets.mjs <app-public-dir>   (idempotent; the copy is git-ignored)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,4 +27,11 @@ for (const name of fs.readdirSync(source)) {
     copied += 1;
   }
 }
-console.log(`copy-ui-assets: ${copied} file(s) copied to ${path.relative(process.cwd(), destination)}`);
+const themeScript = path.resolve(here, '../theme/theme-init.js');
+const themeTarget = path.resolve(process.cwd(), target, 'theme-init.js');
+const themeWanted = fs.readFileSync(themeScript);
+if (!fs.existsSync(themeTarget) || !fs.readFileSync(themeTarget).equals(themeWanted)) {
+  fs.writeFileSync(themeTarget, themeWanted);
+  copied += 1;
+}
+console.log(`copy-ui-assets: ${copied} file(s) copied to ${path.relative(process.cwd(), path.resolve(process.cwd(), target))}`);

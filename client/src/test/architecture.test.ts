@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkAxiosOnlyInApiClient } from '@clinic/ui/test-kit';
+import { checkAxiosOnlyInApiClient, checkThemeInitFirst } from '@clinic/ui/test-kit';
 
 const srcDir = path.resolve(__dirname, '..');
 
@@ -30,6 +30,10 @@ describe('client architecture', () => {
 
   it('never mutates axios.defaults', () => {
     expect(checked.axiosDefaultsMutations).toEqual([]);
+  });
+
+  it('030: loads the pre-paint theme script first in <head>, with no inline script', () => {
+    expect(checkThemeInitFirst(path.resolve(srcDir, '../index.html'))).toEqual([]);
   });
 
   /**

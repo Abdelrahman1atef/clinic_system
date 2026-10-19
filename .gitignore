@@ -74,6 +74,9 @@ deploy/.release-previous
 # 027: copied from packages/ui by scripts/copy-ui-assets.mjs (predev/prebuild)
 client/public/fonts/cairo/
 admin/public/fonts/cairo/
+# 030: copied from packages/ui/theme by copy-ui-assets.mjs
+client/public/theme-init.js
+admin/public/theme-init.js
 
 # 027: platform master key files (deploy/secrets/platform-master-key.json) and any other mounted secret
 deploy/secrets/

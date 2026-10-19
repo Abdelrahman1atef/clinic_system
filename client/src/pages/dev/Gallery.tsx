@@ -49,8 +49,10 @@ import {
   TimeField,
   Timeline,
   TimelineItem,
+  ThemeChoiceControl,
   Toggle,
   useToast,
+  type ThemeChoice,
   type BadgeVariant,
   type IconWrapperVariant,
   type ToastVariant,
@@ -70,7 +72,7 @@ export const COMPONENTS = [
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
   'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
-  'Tabs', 'TabPanel', 'Popover', 'BarChart', 'ProgressBar',
+  'Tabs', 'TabPanel', 'Popover', 'BarChart', 'ProgressBar', 'ThemeChoiceControl',
 ] as const;
 
 const GALLERY_TABS = ['overview', 'plans', 'chart', 'documents', 'timeline'] as const;
@@ -98,6 +100,34 @@ const Section = ({ name, children }: { name: string; children: ReactNode }) => (
   </Card>
 );
 
+/** 030 (FR-023): the primitives most touched by the theme, drawn in one theme regardless of the page's. */
+const ThemeSample = ({ theme, title }: { theme: 'light' | 'dark'; title: string }) => (
+  <div data-theme={theme} data-testid={`gallery-theme-${theme}`} className="flex flex-col gap-ds-3 rounded-lg border border-border bg-bg p-ds-4 text-text">
+    <h3 className="text-h3">{title}</h3>
+    <div className="flex flex-wrap gap-ds-2">
+      <Button size="sm">primary</Button>
+      <Button size="sm" variant="secondary">secondary</Button>
+      <Button size="sm" variant="danger">danger</Button>
+      <Button size="sm" variant="ghost">ghost</Button>
+    </div>
+    <div className="flex flex-wrap gap-ds-2">
+      {BADGES.map((variant) => (
+        <Badge key={variant} variant={variant}>
+          {variant}
+        </Badge>
+      ))}
+    </div>
+    <Card className="flex flex-col gap-ds-3">
+      <Input name={`g-theme-input-${theme}`} label="Input" placeholder="placeholder" />
+      <Checkbox name={`g-theme-check-${theme}`} label="Checkbox" checked onChange={() => {}} />
+      <Toggle name={`g-theme-toggle-${theme}`} label="Toggle" checked={false} onChange={() => {}} />
+      <p className="text-sm text-text-secondary">text-secondary</p>
+      <p className="text-sm text-text-faint">text-faint</p>
+    </Card>
+    <Alert variant="warning">warning</Alert>
+  </div>
+);
+
 const Row = ({ caption, children }: { caption: string; children: ReactNode }) => (
   <div className="flex flex-wrap items-center gap-ds-3">
     <code className="min-w-[110px] text-[12px] text-text-faint">{caption}</code>
@@ -122,10 +152,35 @@ export default function Gallery() {
   const popoverEnd = useRef<HTMLButtonElement>(null);
   const popoverAnchors = { bottom: popoverBottom, end: popoverEnd };
   const firstField = useRef<HTMLInputElement>(null);
+  // 030 (FR-023): the whole gallery can be previewed in either theme without changing the user's own choice.
+  const [preview, setPreview] = useState<'light' | 'dark'>('light');
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>('system');
 
   return (
-    <div>
+    <div data-theme={preview} data-testid="gallery-preview" className="rounded-lg bg-bg p-ds-3 text-text">
       <PageHeader title={t('gallery.title')} subtitle={t('gallery.subtitle')} icon={<Stethoscope />} />
+
+      <Section name="ThemeChoiceControl">
+        <Row caption="preview">
+          <SegmentedControl
+            name="g-theme-preview"
+            aria-label="preview"
+            options={[
+              { value: 'light', label: t('gallery.theme_light') },
+              { value: 'dark', label: t('gallery.theme_dark') },
+            ]}
+            value={preview}
+            onChange={(value) => value && setPreview(value as 'light' | 'dark')}
+          />
+        </Row>
+        <Row caption="control">
+          <ThemeChoiceControl value={themeChoice} onChange={setThemeChoice} showLabel />
+        </Row>
+        <div className="grid gap-ds-4 md:grid-cols-2">
+          <ThemeSample theme="light" title={t('gallery.theme_light')} />
+          <ThemeSample theme="dark" title={t('gallery.theme_dark')} />
+        </div>
+      </Section>
 
       <Section name="Button">
         <Row caption="variant">

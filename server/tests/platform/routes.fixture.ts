@@ -67,6 +67,7 @@ export const UNKNOWN = '00000000-0000-4000-8000-0000000000aa';
 /** Every route of the platform realm that needs a platform token (the sign-in routes have no role to check). */
 export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'get', path: '/auth/me', key: null },
+  { method: 'put', path: '/auth/me/theme', key: null, body: { theme: 'dark' } },
   { method: 'post', path: '/auth/step-up', key: null, body: { code: '000000' }, reached: [401] },
   { method: 'post', path: '/auth/change-password', key: null, stepUp: true, body: {} },
   { method: 'post', path: '/auth/recovery-codes', key: null, stepUp: true },

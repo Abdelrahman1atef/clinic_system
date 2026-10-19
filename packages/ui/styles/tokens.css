@@ -4,6 +4,10 @@
   CSS variables (var(--color-primary)). Nothing outside src/styles/ may use raw values
   (enforced by src/test/tokens.test.ts).
 
+  030 (MVP v1.25 §3 T1): these are the LIGHT values. themes.css holds the dark value of every colour token
+  (and repeats the light ones for light islands); `<html data-theme>` picks the set. A colour token used only
+  inside light islands (clinical charts) is listed as same-in-both in test/themes.test.ts.
+
   Palette: project blue as primary, neutral cool greys, status colours from the reference kit.
   Scales (type, spacing, radii, shadows, layout) mirror the reference design system.
 */
@@ -18,23 +22,29 @@
   --color-accent: #64748b;
   --color-accent-soft: #f1f5f9;
   --color-ring: #2563eb;
+  /* 030: text and icons on a primary fill (white here, dark on the dark theme's light primary) */
+  --color-on-primary: #ffffff;
 
   /* === Colour — surfaces & text === */
   --color-bg: #f5f7fa;
   --color-surface: #ffffff;
   --color-surface-subtle: #fafbfc;
   --color-border: #e2e8f0;
+  /* 030 (WCAG 1.4.11): the visible boundary of inputs, selects and check boxes — ≥ 3:1 on bg and surface */
+  --color-control-border: #7d8ba0;
   --color-text: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-faint: #94a3b8;
+  --color-text-faint: #5d6b80;
   --color-table-header: #f1f5f9;
   --color-sidebar-hover: #f1f5f9;
+  /* 030: behind an open dialog */
+  --color-backdrop: rgba(15, 23, 42, 0.45);
 
-  /* === Colour — status === */
-  --color-success: #1e8a5a;
+  /* === Colour — status ===  030: success / warning darkened so they read as text (≥ 4.5:1) as well as icons */
+  --color-success: #187a4e;
   --color-success-bg: #e4f4eb;
   --color-success-text: #116b44;
-  --color-warning: #d08a1e;
+  --color-warning: #a35f0c;
   --color-warning-bg: #faf0df;
   --color-warning-text: #8a5a10;
   --color-info: #2f6fb2;
@@ -75,8 +85,8 @@
   --color-heatmap-5: #0d366b;
 
   /* === Colour — exam comparison classes (021): always shown with an arrow or a label === */
-  --color-compare-improved: #1e8a5a;
-  --color-compare-stable: #94a3b8;
+  --color-compare-improved: #187a4e;
+  --color-compare-stable: #5d6b80;
   --color-compare-worse: #b13b32;
 
   /* === Colour — research chart series (021): fixed order, at most three series per chart === */

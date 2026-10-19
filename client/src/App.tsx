@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import ThemeSync from './layout/ThemeSync';
 import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
@@ -193,6 +194,7 @@ const router = createBrowserRouter([{ path: '*', element: <AppRoutes />, errorEl
 function App() {
   return (
     <AuthProvider>
+      <ThemeSync />
       <KitPreferences>
         <ToastProvider>
           <RouterProvider router={router} />

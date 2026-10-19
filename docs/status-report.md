@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-18 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-19 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -547,8 +547,29 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-11 | 026 pilot-readiness (MVP v1.21; migration `20261009120000_pilot_readiness`; cookie sessions, hardened front door, observability, S3 storage + backups, deploy images/topology, CI + E2E critical path, pilot-plus performance budgets, client connection states, patient import, Help guide, demo clinic, operator runbooks) | yes (2026-10-11, `git merge --no-ff`) | server 265 suites / 4797 tests (+2 skipped perf/S3 suites), client 262 files / 2634 tests (1 pre-existing skip) |
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
+| 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### 030 dark-mode — hand-off (2026-10-19)
+
+**What is built**: a dark value for every colour token of the shared kit (`packages/ui/styles/themes.css`, screen-only
+so printing stays light) switched by `<html data-theme>`; four light-token corrections and two new tokens so both
+themes reach WCAG 2.2 AA (faint text, success and warning are darker; `on-primary` replaces `text-white`; form
+controls use `control-border`); the Light / Dark / System choice — a clinic `theme` preference (user menu, two clicks,
+saved to the account, never saved during a support session) and an operator column (`platform_admins.theme`,
+`PUT /platform/auth/me/theme`, header button + *My account* card); `theme-init.js` paints the first frame from the
+browser's remembered choice (same-origin, CSP unchanged); light islands keep the tooth chart, perio graph / heat map /
+3D view / radar, research plots, report bar charts and QR codes in their light colours; a theme preview in
+`/dev/gallery`. MVP v1.25, constitution 1.4.3.
+
+**Verified by the agent**: see the 030 row of the feature log (§6) — kit, clinic, console and server suites, lint,
+typecheck, builds, migration safety; the contrast test computes every documented pair in both themes; a headless
+local Chromium probe of the built sign-in page (throttled reload) recorded the first frames in the remembered theme.
+
+**Owner must still**: walk every page in Dark, English and Arabic (`specs/030-dark-mode/quickstart.md` scenarios 1–10)
+— the Chrome extension was connected only to a remote macOS browser, so the agent did not click through the app;
+confirm the slightly darker light-theme faint text, warning colour and input borders (accessibility fixes).
 
 ### 029 production-observability — hand-off (2026-10-18)
 

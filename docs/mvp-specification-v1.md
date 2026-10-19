@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.24 (1.24 — 2026-10-18, feature 029 (production observability): §3 *Deployment & Operations
+> **Document Version:** 1.25 (1.25 — 2026-10-19, feature 030 (dark mode): §3 *Theming Amendment* T1–T6 (a light
+> and a dark colour set of the same design tokens, WCAG 2.2 AA in both, the choice Light / Dark / System with System as
+> the default, first paint in the right theme, light islands for clinical charts, print, PDF and exported images,
+> images never recoloured); §6 rule 9 `theme` interface preference; §25 `PlatformAdmin.theme` and
+> `PUT /platform/auth/me/theme`; §23 dark mode moves into scope (colour themes and per-clinic branding stay out))
+> (1.24 — 2026-10-18, feature 029 (production observability): §3 *Deployment & Operations
 > Amendment* — O3/O4 extended (service/env/version on every line, operator id and support-session marker, a
 > published event catalogue, extended masking, an optional self-hosted log store/collector/alerting screen with
 > day-one alerts, 30-day default retention and an owner-only on-demand drill); §17 rule 10 (operational logs vs
@@ -292,6 +297,30 @@ depends on a specific provider.
   is offline; *Service restarting* on 502/503/504 or no answer — reads are retried automatically with increasing waits,
   writes are not repeated automatically and the user retries; the waiting time on 429; the reference and the support
   contact on unexpected errors. Values typed into an open form are kept in every case.
+
+### Theming Amendment (*v1.25*, feature 030)
+
+- **T1 — Two colour sets, one set of tokens.** Every colour of the clinic app and the operator console comes from the
+  shared design tokens; each colour token has a light and a dark value (or is marked *same in both themes* when it is
+  used only inside a light island, T4). Switching theme changes token values only — layout, sizes, fonts and
+  right-to-left mirroring never change.
+- **T2 — Contrast.** In both themes normal text reaches 4.5:1 on its background and large text, control borders,
+  focus rings, icons and status indicators 3:1 (WCAG 2.2 AA). Status colours keep their meaning and are never the only
+  signal.
+- **T3 — The choice.** Light, Dark or System, per person: a clinic user's `theme` interface preference (§6 rule 9), an
+  operator's `theme` on their own account (§25). Default System (the device's light/dark setting, followed live; a
+  device without one reads as Light). Reached from the account menu in two clicks, applied at once in every open tab
+  of that app, saved to the account so it follows the person to any browser. During a support session (§6 rule 24) the
+  operator may switch their own view but nothing is saved to the staff member.
+- **T4 — Light islands.** The tooth chart (both styles, legend and selection drawing), periodontal graph, heat map,
+  comparison and 3D view, report and research charts keep their light colours on a light panel in Dark, visibly
+  separated from the dark page. Printing, PDF documents and exported images (chart images, glTF, QR codes, report
+  documents) are identical in both themes.
+- **T5 — Images.** Photos, radiographs, scans and avatars are shown exactly as stored; only their frame follows the
+  theme.
+- **T6 — First paint.** Each browser keeps the last applied choice (the word only, no personal data) and applies it
+  before the first frame of any page, signed in or not, through a same-origin script (the content-security policy
+  allows no inline script); after sign-in or session restore the account's choice replaces it.
 
 ---
 
@@ -679,7 +708,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    `recession`), `perio_graph_mirror` (boolean), `hide_wisdom_teeth` (boolean), `chart_layers` (any of `pulp`,
    `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean) and
    `voice_dictation` (boolean; has
-   effect only when the organisation allows it, §5). A missing value means the screen's normal default.
+   effect only when the organisation allows it, §5) and, *v1.25*, `theme` (`light` / `dark` / `system`, default
+   `system` — §3 T3). A missing value means the screen's normal default.
    Preferences are returned with the login payload, and changes are audited like any write. They are conveniences:
    no business rule depends on them.
 10. *v1.7*: a successful password reset (valid, unused link) of an **active** account signs the user in — the
@@ -4354,7 +4384,7 @@ Before a real clinic uses a production deployment (added to the pilot acceptance
 | ----------------------- | -------------------------------------------------- |
 | Hospital Management     | Beds, admission, discharge, OR, ICU, nursing       |
 | External Integrations   | Pharmacy, laboratory, radiology, insurance, national health (*v1.16*: recording a patient's file type and insurance coverage, §7 rule 13, is in scope; claims, approvals and connections to insurers stay out) |
-| Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then) |
+| Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then). *v1.25*: dark mode is in scope (§3 *Theming Amendment*); further colour themes and per-clinic branding stay out |
 | Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
 | Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals (*v1.19*: one-off campaigns to a saved segment on one channel, §14 rules 12–18, are in scope; recurring or triggered campaigns, channel fallback within a campaign, A/B tests, link tracking, e-mail unsubscribe links and SMS stop replies stay out) |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI (*v1.16*: browser voice dictation of periodontal values, §10 rule P17, is in scope; free-text voice documentation stays out) |
@@ -4573,6 +4603,7 @@ Even though these are excluded from MVP, the architecture must support future ad
 | totp_last_step | BigInt | Optional | Last accepted 30-second step (replay protection) |
 | recovery_codes | JSONB | Hashed, single use | Ten per set |
 | factor_enrolled_at, last_login_at, created_by | Timestamp, Timestamp, UUID | Optional | |
+| theme | Enum | light / dark / system, default system | *v1.25* — the console theme (§3 T3); changed only by the administrator themselves |
 | created_at, updated_at | Timestamp | Auto | |
 
 Failed-attempt counters and locks (rule P3), sessions, step-up and idle markers are kept in Redis, not in the table.
@@ -4784,6 +4815,7 @@ POST   /api/v1/platform/auth/refresh | /logout         # cookie; same-site check
 POST   /api/v1/platform/auth/accept-invite             # set-password link of rule P7 → factor set-up
 # Signed in
 GET    /api/v1/platform/auth/me
+PUT    /api/v1/platform/auth/me/theme                  # v1.25 — { theme: light | dark | system }, any role, own account only (§3 T3)
 POST   /api/v1/platform/auth/step-up                   # fresh code → step-up valid 5 minutes
 POST   /api/v1/platform/auth/change-password | /recovery-codes   # step-up
 
