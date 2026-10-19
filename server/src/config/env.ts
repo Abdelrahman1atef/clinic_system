@@ -271,6 +271,40 @@ export const env = {
   TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
   /** The consent text version recorded with public lead forms (G18). */
   CONSENT_TEXT_VERSION: optional('CONSENT_TEXT_VERSION', '2026-10-19'),
+
+  // ---- 032 (MVP v1.27 §25 part 3): subscription billing --------------------------------------------------------------
+  /** The payment gateway driver: `sandbox` until decision D7 (refused in production unless ALLOW_SANDBOX_BILLING), `none` = payments off. */
+  PAYMENT_GATEWAY: oneOf('PAYMENT_GATEWAY', ['sandbox', 'none'] as const, process.env.APP_ENV === 'production' ? 'none' : 'sandbox'),
+  /** HMAC secret of gateway callbacks and sandbox page links (rule B5). */
+  PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET || (process.env.APP_ENV === 'production' ? '' : 'dev-only-payment-webhook-secret-0123456789'),
+  /** Pilot only: allow the sandbox gateway in a production deployment. */
+  ALLOW_SANDBOX_BILLING: flag('ALLOW_SANDBOX_BILLING', false),
+  /** The e-invoicing provider: `sandbox` until ZATCA onboarding (rule B16). */
+  EINVOICE_PROVIDER: oneOf('EINVOICE_PROVIDER', ['sandbox'] as const, 'sandbox'),
+  /** The sandbox provider's signing key (PEM, secp256k1); generated per process when empty. */
+  EINVOICE_SANDBOX_KEY: optional('EINVOICE_SANDBOX_KEY', ''),
+  /** The operator's own details on platform invoices (D12 placeholders until decided). */
+  SELLER_NAME: optional('SELLER_NAME', 'Clinic System Co.'),
+  SELLER_NAME_AR: optional('SELLER_NAME_AR', 'شركة نظام العيادة'),
+  SELLER_VAT_NUMBER: optional('SELLER_VAT_NUMBER', '300000000000003'),
+  SELLER_CR_NUMBER: optional('SELLER_CR_NUMBER', '1010000000'),
+  SELLER_ADDRESS: optional('SELLER_ADDRESS', 'King Fahd Road'),
+  SELLER_CITY: optional('SELLER_CITY', 'Riyadh'),
+  /** VAT on platform invoices, percent (rule B15). */
+  BILLING_VAT_RATE: intIn('BILLING_VAT_RATE', 0, 100, 15),
+  /** Days after the first failed charge on which it is retried (rule B8). */
+  BILLING_RETRY_DAYS: optional('BILLING_RETRY_DAYS', '1,3,7')
+    .split(',')
+    .map((part) => {
+      const n = Number(part.trim());
+      if (!Number.isInteger(n) || n < 1 || n > 60) throw new Error(`BILLING_RETRY_DAYS must list whole days from 1 to 60 (got "${process.env.BILLING_RETRY_DAYS}")`);
+      return n;
+    })
+    .sort((a, b) => a - b),
+  /** Days a past-due subscription keeps its clinic writable before it becomes unpaid / suspended (rule B9). */
+  BILLING_GRACE_DAYS: intIn('BILLING_GRACE_DAYS', 1, 90, 14),
+  /** Due date of bank-transfer invoices, days after issue (rule B12). */
+  BANK_TRANSFER_DUE_DAYS: intIn('BANK_TRANSFER_DUE_DAYS', 1, 90, 14),
 } as const;
 
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {
@@ -351,6 +385,13 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET)) {
     throw new Error('PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check');
+  }
+  // 032 (rule B5, research R4/R15): a sandbox gateway takes no real money — production allows it only for a pilot.
+  if (vars.PAYMENT_GATEWAY === 'sandbox' && !vars.ALLOW_SANDBOX_BILLING) {
+    throw new Error('PAYMENT_GATEWAY=sandbox is refused in production — set the real gateway (decision D7) or ALLOW_SANDBOX_BILLING=true for a pilot');
+  }
+  if (vars.PAYMENT_GATEWAY !== 'none' && (vars.PAYMENT_WEBHOOK_SECRET.length < 32 || isKnownExampleSecret(vars.PAYMENT_WEBHOOK_SECRET))) {
+    throw new Error('PAYMENT_WEBHOOK_SECRET is required in production (at least 32 characters) — it checks gateway callbacks');
   }
 };
 

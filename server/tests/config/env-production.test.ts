@@ -24,7 +24,7 @@ const NAMES = [
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
-  'PUBLIC_CHALLENGE_SECRET',
+  'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -80,6 +80,13 @@ describe('production environment refusals (FR-034)', () => {
   it('031: refuses a missing or short PUBLIC_CHALLENGE_SECRET', () => {
     expect((load({ PUBLIC_CHALLENGE_SECRET: '' }) as Error)?.message).toMatch(/PUBLIC_CHALLENGE_SECRET/);
     expect((load({ PUBLIC_CHALLENGE_SECRET: 'short' }) as Error)?.message).toMatch(/PUBLIC_CHALLENGE_SECRET/);
+  });
+
+  it('032: payments are off by default in production; the sandbox gateway needs ALLOW_SANDBOX_BILLING and a webhook secret', () => {
+    expect(load()).toBeUndefined();
+    expect((load({ PAYMENT_GATEWAY: 'sandbox' }) as Error)?.message).toMatch(/PAYMENT_GATEWAY=sandbox/);
+    expect((load({ PAYMENT_GATEWAY: 'sandbox', ALLOW_SANDBOX_BILLING: 'true' }) as Error)?.message).toMatch(/PAYMENT_WEBHOOK_SECRET/);
+    expect(load({ PAYMENT_GATEWAY: 'sandbox', ALLOW_SANDBOX_BILLING: 'true', PAYMENT_WEBHOOK_SECRET: 'w'.repeat(40) })).toBeUndefined();
   });
 
   it('refuses a missing CLIENT_URL', () => {
