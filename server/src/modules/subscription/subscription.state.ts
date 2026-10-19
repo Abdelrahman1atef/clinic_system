@@ -1,0 +1,160 @@
+import type { OrganizationStatus, SubscriptionStatus } from '@prisma/client';
+import { logger } from '../../config/logger';
+import { env } from '../../config/env';
+import { addPeriod, fromHalalas, monthlyEquivalent, type Cycle } from '../../shared/subscription-math';
+import { logEvent } from '../../shared/log/events';
+import * as tenantService from '../platform-tenant/platform-tenant.service';
+import * as leadService from '../lead/lead.service';
+import * as repo from './subscription.repository';
+
+/**
+ * 032 (MVP v1.27 §25 rules B2, B7–B10, B13–B14, B20; research R2, R11): the subscription's transitions and the clinic
+ * status each one drives — active ↔ active, past_due ↔ past_due (cause `payment_failed`), unpaid ↔ suspended (cause
+ * `payment_failed`), canceled ↔ cancelled. A clinic an operator suspended is never moved by a payment (rule P10). Every
+ * change writes a subscription event and, when the monthly-recurring amount moves, a revenue movement. Callers run in
+ * the clinic's context (`runAsOrganization`).
+ */
+export type Actor = { kind: 'system' } | { kind: 'owner'; id: string } | { kind: 'operator'; id: string };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const actorFields = (actor: Actor) => ({ actor: actor.kind, actor_id: actor.kind === 'system' ? null : actor.id });
+
+export const mrrOf = (plan: { price_monthly: unknown; price_yearly: unknown }, cycle: Cycle): number =>
+  monthlyEquivalent(plan as { price_monthly: string; price_yearly: string }, cycle);
+
+const firstOfMonth = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
+
+export const recordMovement = async (
+  sub: { id: string; organization_id: string },
+  kind: 'new' | 'expansion' | 'contraction' | 'churn' | 'reactivation',
+  plan_id: string,
+  before: number,
+  after: number,
+  at: Date,
+  invoice_id: string | null = null
+) => {
+  if (before === after && kind !== 'new') return;
+  await repo.addMovement({
+    organization_id: sub.organization_id, subscription_id: sub.id, occurred_at: at, month: firstOfMonth(at), kind, plan_id,
+    mrr_before: fromHalalas(before), mrr_after: fromHalalas(after), invoice_id,
+  });
+};
+
+export const addEvent = (sub: { id: string; organization_id: string }, kind: string, from: SubscriptionStatus | null, to: SubscriptionStatus | null, actor: Actor, data: object = {}) =>
+  repo.addEvent({ organization_id: sub.organization_id, subscription_id: sub.id, kind, from_status: from, to_status: to, data, ...actorFields(actor) });
+
+/** Moves the clinic's lifecycle status to follow the subscription (never out of an operator suspension). */
+export const syncClinic = async (organization_id: string, to: OrganizationStatus, reason: string, at: Date): Promise<boolean> => {
+  const org = await repo.findOrganization(organization_id);
+  if (!org || org.status === to) return false;
+  if (org.status === 'suspended' && org.status_cause === 'operator') return false;
+  const cause = to === 'past_due' || to === 'suspended' ? 'payment_failed' : 'operator';
+  const moved = await tenantService.moveStatus(organization_id, org.status, to, reason, null, { cause, at, ...(to === 'active' ? { trialEndsAt: null } : {}) });
+  if (moved) logEvent('billing.clinic_status', { organization_id, from: org.status, to });
+  return moved;
+};
+
+/** The clinic's plan follows its subscription (history row with no operator). */
+export const assignPlan = async (organization_id: string, plan_id: string, reason: string) => {
+  try {
+    await tenantService.changePlan(organization_id, plan_id, reason, null);
+  } catch (err) {
+    logger.warn('Plan assignment from a subscription failed', { organization_id, error: (err as Error).message });
+  }
+};
+
+/**
+ * A confirmed payment of the subscription's open invoice (rules B3, B10): the first one starts the period and converts
+ * the trial; later ones recover a past-due or unpaid subscription without moving its dates.
+ */
+export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
+  const from = sub.status;
+  const mrr = mrrOf(sub.plan, sub.cycle);
+  const first = sub.status === 'incomplete';
+  const data = first
+    ? { status: 'active' as const, current_period_start: at, current_period_end: addPeriod(at, sub.cycle), first_paid_at: sub.first_paid_at ?? at }
+    : { status: 'active' as const };
+  if (!(await repo.updateIfStatus(sub.id, { in: ['incomplete', 'past_due', 'unpaid'] }, { ...data, past_due_since: null, retry_count: 0, next_retry_at: null, hard_declined: false }))) return false;
+  await addEvent(sub, first ? 'activated' : 'recovered', from, 'active', actor, { invoice_id: invoice.id });
+  if (first) {
+    await recordMovement(sub, 'new', sub.plan_id, 0, mrr, at, invoice.id);
+    await assignPlan(sub.organization_id, sub.plan_id, 'Subscription paid');
+    await leadService.markWon(sub.organization_id, null).catch(() => undefined);
+  } else if (from === 'unpaid') {
+    await recordMovement(sub, 'reactivation', sub.plan_id, 0, mrr, at, invoice.id);
+  }
+  await syncClinic(sub.organization_id, 'active', first ? 'Subscription paid' : 'Subscription payment recovered', at);
+  logEvent('billing.subscription_paid', { organization_id: sub.organization_id, subscription_id: sub.id, first });
+  return true;
+};
+
+/**
+ * A bank-transfer subscription set up by finance (rule B12): active from now with its first invoice issued and due —
+ * the period starts at once and the clinic becomes active on the plan; an unpaid invoice past its date makes it past due.
+ */
+export const applyStarted = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
+  if (!(await repo.updateIfStatus(sub.id, 'incomplete', { status: 'active', current_period_start: at, current_period_end: addPeriod(at, sub.cycle) }))) return false;
+  await addEvent(sub, 'activated', 'incomplete', 'active', actor, { invoice_id: invoice.id, method: sub.method });
+  await recordMovement(sub, 'new', sub.plan_id, 0, mrrOf(sub.plan, sub.cycle), at, invoice.id);
+  await assignPlan(sub.organization_id, sub.plan_id, 'Bank-transfer subscription');
+  await syncClinic(sub.organization_id, 'active', 'Bank-transfer subscription started', at);
+  return true;
+};
+
+/** Starts the next period after a successful renewal (rule B7), applying a scheduled plan or cycle change (rule B13). */
+export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date) => {
+  const start = sub.current_period_end ?? at;
+  const plan = sub.scheduled_plan ?? sub.plan;
+  const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
+  const before = mrrOf(sub.plan, sub.cycle);
+  const after = mrrOf(plan, cycle);
+  await repo.update(sub.id, {
+    plan_id: plan.id, cycle, scheduled_plan_id: null, scheduled_cycle: null, current_period_start: start, current_period_end: addPeriod(start, cycle),
+    past_due_since: null, retry_count: 0, next_retry_at: null,
+  });
+  await addEvent(sub, sub.scheduled_plan_id || sub.scheduled_cycle ? 'change_applied' : 'renewed', 'active', 'active', { kind: 'system' }, { invoice_id: invoice.id });
+  if (after !== before) await recordMovement(sub, after > before ? 'expansion' : 'contraction', plan.id, before, after, at, invoice.id);
+  if (plan.id !== sub.plan_id) await assignPlan(sub.organization_id, plan.id, 'Scheduled subscription change');
+};
+
+/** A failed charge (rule B8): past due with the next retry scheduled — or, after a hard decline, no retries at all. */
+export const applyFailed = async (sub: repo.SubscriptionRow, at: Date, decline: { kind: 'soft' | 'hard'; code: string | null }) => {
+  const since = sub.past_due_since ?? at;
+  const retries = sub.status === 'past_due' ? sub.retry_count + 1 : 0;
+  const nextDay = env.BILLING_RETRY_DAYS[retries];
+  const next = decline.kind === 'hard' || nextDay === undefined ? null : new Date(since.getTime() + nextDay * DAY_MS);
+  await repo.update(sub.id, { status: 'past_due', past_due_since: since, retry_count: retries, next_retry_at: next, hard_declined: decline.kind === 'hard' });
+  await addEvent(sub, sub.status === 'past_due' ? 'retry' : 'payment_failed', sub.status, 'past_due', { kind: 'system' }, { decline: decline.kind, code: decline.code });
+  await syncClinic(sub.organization_id, 'past_due', 'Subscription payment failed', at);
+  logEvent('billing.payment_failed', { organization_id: sub.organization_id, subscription_id: sub.id, decline: decline.kind, retry: retries });
+  return { next_retry_at: next };
+};
+
+/** The grace period ended unpaid (rule B9): unpaid, clinic suspended, the recurring amount churned. */
+export const applyUnpaid = async (sub: repo.SubscriptionRow, at: Date) => {
+  if (!(await repo.updateIfStatus(sub.id, 'past_due', { status: 'unpaid', next_retry_at: null }))) return false;
+  await addEvent(sub, 'unpaid', 'past_due', 'unpaid', { kind: 'system' });
+  await recordMovement(sub, 'churn', sub.plan_id, mrrOf(sub.plan, sub.cycle), 0, at);
+  await syncClinic(sub.organization_id, 'suspended', 'Subscription grace period ended unpaid', at);
+  return true;
+};
+
+/** A cancellation reaching the period end, or an operator ending the subscription (rule B14). */
+export const applyCanceled = async (sub: repo.SubscriptionRow, at: Date, actor: Actor) => {
+  if (!(await repo.updateIfStatus(sub.id, { in: ['active', 'past_due', 'unpaid'] }, { status: 'canceled', canceled_at: at, next_retry_at: null }))) return false;
+  await addEvent(sub, 'canceled', sub.status, 'canceled', actor);
+  if (sub.status !== 'unpaid') await recordMovement(sub, 'churn', sub.plan_id, mrrOf(sub.plan, sub.cycle), 0, at);
+  await syncClinic(sub.organization_id, 'cancelled', 'Subscription ended', at);
+  return true;
+};
+
+/** An upgrade paid now (rule B13): the plan changes at once, the period stays (no invoice when nothing was left to prorate). */
+export const applyUpgrade = async (sub: repo.SubscriptionRow, plan: { id: string; price_monthly: unknown; price_yearly: unknown }, invoice: { id: string } | null, at: Date, actor: Actor) => {
+  const before = mrrOf(sub.plan, sub.cycle);
+  const after = mrrOf(plan, sub.cycle);
+  await repo.update(sub.id, { plan_id: plan.id, scheduled_plan_id: null, scheduled_cycle: null });
+  await addEvent(sub, 'upgraded', sub.status, sub.status, actor, { from_plan: sub.plan_id, to_plan: plan.id, invoice_id: invoice?.id ?? null });
+  await recordMovement(sub, 'expansion', plan.id, before, after, at, invoice?.id ?? null);
+  await assignPlan(sub.organization_id, plan.id, 'Subscription upgraded');
+};

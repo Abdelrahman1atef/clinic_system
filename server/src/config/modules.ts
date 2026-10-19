@@ -31,7 +31,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.patients', 'essential', 'core', ['patients']),
   mod('core.scheduling', 'essential', 'core', ['appointments']),
   mod('core.encounters', 'essential', 'core', ['encounters', 'clinical_catalog']),
-  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan']),
+  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription']),
   mod('core.intake', 'records', 'core'),
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),

@@ -13,6 +13,11 @@ export const READ_LIKE_WRITES: readonly string[] = [
   'POST /client-errors',
   'POST /auth/logout',
   'POST /auth/support-session/end',
+  // 032 (MVP v1.27 §25 rules B9, B14): a clinic suspended for an unpaid subscription, or cancelled, can still pay, save a
+  // new card or subscribe again — the only way out (an operator suspension is refused by the subscription service).
+  'POST /subscription/checkout',
+  'POST /subscription/pay',
+  'POST /subscription/card',
 ];
 
 const compiled = READ_LIKE_WRITES.map((entry) => {

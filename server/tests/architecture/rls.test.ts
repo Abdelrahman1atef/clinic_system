@@ -13,6 +13,8 @@ const EXEMPT = new Set([
   'platform_audit_logs', 'platform_passkeys', 'announcements',
   // 031: a sign-up before its clinic exists, and the public site's anonymous statistics.
   'pending_signups', 'site_events',
+  // 032: platform-level billing state — gateway callbacks (no clinic), yearly counters and the ZATCA chain.
+  'gateway_events', 'platform_counters', 'einvoice_chains',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */

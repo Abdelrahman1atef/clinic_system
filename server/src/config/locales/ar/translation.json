@@ -232,7 +232,21 @@
     "signup_disabled": "التسجيل غير متاح حاليًا.",
     "onboarding_incomplete": "أكمل خطوات الإعداد المطلوبة قبل إخفاء قائمة البدء.",
     "not_invited": "هذا المستخدم ليس بانتظار دعوة.",
-    "invitation_invalid": "رابط الدعوة هذا لم يعد صالحًا. اطلب من عيادتك إرسال رابط جديد."
+    "invitation_invalid": "رابط الدعوة هذا لم يعد صالحًا. اطلب من عيادتك إرسال رابط جديد.",
+    "payments_unavailable": "الدفع الإلكتروني غير متاح حاليًا. تواصل معنا للدفع بالتحويل البنكي.",
+    "subscription_exists": "لهذه العيادة اشتراك بالفعل — غيّر الباقة أو ادفع الفاتورة المفتوحة.",
+    "subscription_none": "لا يوجد اشتراك لهذه العيادة بعد.",
+    "subscription_not_active": "لا يمكن تغيير أو إلغاء إلا اشتراك نشط.",
+    "subscription_suspended_operator": "أوقف مشغّل الخدمة هذه العيادة. تواصل مع الدعم.",
+    "plan_not_available": "لا يمكن اختيار هذه الباقة.",
+    "payment_declined": "رُفضت عملية الدفع. حاول مرة أخرى أو استخدم بطاقة أخرى.",
+    "no_saved_card": "لا توجد بطاقة محفوظة — أضف بطاقة أولًا.",
+    "nothing_to_pay": "لا توجد فاتورة مفتوحة للدفع.",
+    "platform_invoice_shared": "أُرسلت هذه الفاتورة إلى هيئة الزكاة والضريبة — أصدر إشعارًا دائنًا بدلًا من ذلك.",
+    "credit_exceeds_invoice": "المبلغ أكبر من المتبقي على هذه الفاتورة.",
+    "einvoice_not_cleared": "ما زالت هذه الفاتورة الضريبية قيد الاعتماد — حاول بعد دقائق.",
+    "refund_exceeds_payment": "المبلغ أكبر من المتبقي للاسترداد من هذه الدفعة.",
+    "gateway_signature_invalid": "توقيع غير صالح."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -415,6 +429,10 @@
     "support_session_approved": "تمت الموافقة على جلسة الدعم وبدأت.",
     "support_session_declined": "تم رفض طلب الدعم.",
     "support_access_updated": "تم حفظ إعداد وصول الدعم.",
+    "subscription_updated": "تم تحديث اشتراكك.",
+    "subscription_cancel_scheduled": "سينتهي اشتراكك بنهاية الفترة الحالية.",
+    "subscription_resumed": "سيتجدد اشتراكك كالمعتاد.",
+    "platform_billing_saved": "تم الحفظ.",
     "platform_settings_updated": "تم حفظ الإعدادات.",
     "passkey_added": "تمت إضافة مفتاح المرور.",
     "passkey_removed": "تمت إزالة مفتاح المرور.",
@@ -723,7 +741,29 @@
     "invite_subject": "دعوة للانضمام إلى {{clinic}}",
     "invite_greeting": "مرحبًا {{name}}،",
     "invite_body": "دعتك {{clinic}} إلى نظام العيادة. افتح هذا الرابط خلال {{hours}} ساعة لاختيار كلمة المرور وتسجيل الدخول:",
-    "invite_ignore": "إذا لم تكن تتوقع هذه الدعوة فيمكنك تجاهل هذه الرسالة."
+    "invite_ignore": "إذا لم تكن تتوقع هذه الدعوة فيمكنك تجاهل هذه الرسالة.",
+    "billing_payment_succeeded_subject": "تم استلام الدفعة — {{number}}",
+    "billing_payment_succeeded_body": "استلمنا دفعة اشتراكك بمبلغ {{total}} ر.س (الفاتورة {{number}}). شكرًا لك. تجد فواتيرك في صفحة الاشتراك.",
+    "billing_payment_failed_subject": "تعذّر تحصيل دفعة اشتراكك",
+    "billing_payment_failed_body": "لم نتمكن من تحصيل {{total}} ر.س لاشتراكك. سنحاول مرة أخرى في {{next_retry}}. لتجنّب التوقف، حدّث بطاقتك أو ادفع من صفحة الاشتراك قبل {{grace_end}}؛ بعد ذلك تصبح العيادة للقراءة فقط.",
+    "billing_retry_failed_subject": "فشلت محاولة أخرى لتحصيل الدفعة",
+    "billing_retry_failed_body": "فشلت محاولة أخرى لتحصيل {{total}} ر.س. سنحاول مرة أخرى في {{next_retry}}. حدّث بطاقتك أو ادفع من صفحة الاشتراك قبل {{grace_end}}؛ بعد ذلك تصبح العيادة للقراءة فقط.",
+    "billing_retries_exhausted_subject": "فشلت آخر محاولة لتحصيل الدفعة",
+    "billing_retries_exhausted_body": "فشلت آخر محاولة لتحصيل {{total}} ر.س. حدّث بطاقتك أو ادفع من صفحة الاشتراك قبل {{grace_end}}؛ بعد ذلك تصبح العيادة للقراءة فقط.",
+    "billing_hard_declined_subject": "رُفضت بطاقتك",
+    "billing_hard_declined_body": "رُفضت بطاقتك ({{total}} ر.س) ولن نعيد المحاولة عليها. أضف بطاقة جديدة أو ادفع من صفحة الاشتراك قبل {{grace_end}}؛ بعد ذلك تصبح العيادة للقراءة فقط.",
+    "billing_card_expiring_subject": "بطاقتك على وشك الانتهاء",
+    "billing_card_expiring_body": "بطاقة {{brand}} المنتهية بـ {{last4}} التي يُدفع بها اشتراكك تنتهي صلاحيتها في نهاية {{month}}/{{year}}. أضف بطاقة جديدة من صفحة الاشتراك ليستمر التجديد.",
+    "billing_grace_ending_subject": "ستصبح عيادتك للقراءة فقط غدًا",
+    "billing_grace_ending_body": "ما زال اشتراكك غير مدفوع. في {{date}} تصبح العيادة للقراءة فقط: تبقى السجلات متاحة للقراءة والتصدير، لكن لا يمكن إضافة شيء جديد. ادفع من صفحة الاشتراك لتستمر في العمل.",
+    "billing_suspended_unpaid_subject": "أصبحت عيادتك للقراءة فقط",
+    "billing_suspended_unpaid_body": "انتهت مهلة السداد في {{date}} دون دفع، فأصبحت العيادة للقراءة فقط. لم يُحذف شيء. ادفع من صفحة الاشتراك لاستعادة الوصول الكامل فورًا.",
+    "billing_bank_invoice_issued_subject": "الفاتورة {{number}} — تستحق في {{due}}",
+    "billing_bank_invoice_issued_body": "فاتورة اشتراكك {{number}} بمبلغ {{total}} ر.س جاهزة. يُرجى سدادها بتحويل بنكي قبل {{due}}. يمكنك تنزيلها من صفحة الاشتراك.",
+    "billing_bank_invoice_overdue_subject": "فاتورة متأخرة السداد",
+    "billing_bank_invoice_overdue_body": "تجاوزت فاتورة اشتراكك بمبلغ {{total}} ر.س تاريخ استحقاقها. يُرجى إتمام التحويل البنكي قبل {{grace_end}}؛ بعد ذلك تصبح العيادة للقراءة فقط.",
+    "billing_subscription_ended_subject": "انتهى اشتراكك",
+    "billing_subscription_ended_body": "انتهى اشتراكك في {{date}} كما طلبت. تبقى سجلاتك متاحة للقراءة. يمكنك الاشتراك مجددًا في أي وقت من صفحة الاشتراك."
   },
   "appointment": {
     "visit_open": "الزيارة {{number}} ما زالت قيد التنفيذ — يكتمل الموعد عند إكمال الزيارة",
@@ -1042,6 +1082,50 @@
     "support_session_ended": {
       "title": "انتهت جلسة الدعم",
       "body": "انتهت جلسة الدعم الخاصة بـ {{operator}}."
+    },
+    "billing_payment_succeeded": {
+      "title": "تم استلام الدفعة",
+      "body": "دُفع {{total}} ر.س — الفاتورة {{number}}"
+    },
+    "billing_payment_failed": {
+      "title": "تعذّر تحصيل دفعة الاشتراك",
+      "body": "المحاولة التالية {{next_retry}}. حدّث بطاقتك أو ادفع قبل {{grace_end}}."
+    },
+    "billing_retry_failed": {
+      "title": "فشلت محاولة الدفع",
+      "body": "المحاولة التالية {{next_retry}}. ادفع قبل {{grace_end}} للحفاظ على الوصول الكامل."
+    },
+    "billing_retries_exhausted": {
+      "title": "فشلت آخر محاولة للدفع",
+      "body": "ادفع قبل {{grace_end}} للحفاظ على الوصول الكامل."
+    },
+    "billing_hard_declined": {
+      "title": "رُفضت البطاقة",
+      "body": "أضف بطاقة جديدة أو ادفع قبل {{grace_end}}."
+    },
+    "billing_card_expiring": {
+      "title": "البطاقة على وشك الانتهاء",
+      "body": "بطاقة {{brand}} المنتهية بـ {{last4}} تنتهي في {{month}}/{{year}}. أضف بطاقة جديدة."
+    },
+    "billing_grace_ending": {
+      "title": "للقراءة فقط بدءًا من الغد",
+      "body": "ادفع قبل {{date}} للحفاظ على الوصول الكامل."
+    },
+    "billing_suspended_unpaid": {
+      "title": "العيادة للقراءة فقط",
+      "body": "انتهت مهلة السداد دون دفع. ادفع لاستعادة الوصول."
+    },
+    "billing_bank_invoice_issued": {
+      "title": "صدرت الفاتورة {{number}}",
+      "body": "{{total}} ر.س تستحق قبل {{due}} (تحويل بنكي)."
+    },
+    "billing_bank_invoice_overdue": {
+      "title": "فاتورة متأخرة السداد",
+      "body": "أتمّ التحويل قبل {{grace_end}}."
+    },
+    "billing_subscription_ended": {
+      "title": "انتهى الاشتراك",
+      "body": "انتهى في {{date}}. يمكنك الاشتراك مجددًا في أي وقت."
     }
   },
   "webhook": {
@@ -1365,5 +1449,22 @@
   "support_mode": {
     "read_only": "قراءة فقط",
     "full": "كاملة"
+  },
+  "billing_platform": {
+    "plan_line": "باقة {{plan}} — {{cycle}} ({{from}} – {{to}})",
+    "proration_line": "الترقية إلى {{plan}} — {{days}} من {{total}} يومًا",
+    "cycle_monthly": "شهري",
+    "cycle_yearly": "سنوي"
+  },
+  "sandbox_pay": {
+    "title": "دفع تجريبي",
+    "heading": "صفحة الدفع التجريبية",
+    "notice": "هذه صفحة تجريبية. لا تُخصم أي بطاقة حقيقية ولا يُدخل رقم بطاقة — اختر بطاقة تجريبية.",
+    "amount": "المبلغ: {{amount}} ر.س",
+    "for": "مقابل: {{description}}",
+    "card_setup": "حفظ بطاقة للتجديد",
+    "choose": "اختر بطاقة تجريبية",
+    "cancel": "إلغاء والعودة",
+    "expired": "انتهت صلاحية رابط الدفع هذا أو استُخدم من قبل."
   }
 }

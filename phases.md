@@ -237,11 +237,11 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Self-service sign-up — e-mail verification (24-hour single-use link; SMS later), specialty pre-filled from the journey, trial clinic provisioned automatically and the Owner signed in (031)
 - [x] Onboarding checklist — profile, hours and rooms, services, staff, billing, messaging (optional), first patient, first appointment; minutes to the first appointment in the funnel (031)
 - [x] Staff invitations — single-use links (72 hours) that set a password and sign the user in; an invitation holds a plan seat (031)
-- [ ] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (032)
-- [ ] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (032)
-- [ ] Dunning — retries on a schedule, Owner notified, read-only after the grace period (032)
-- [ ] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032)
-- [ ] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
+- [x] Subscription billing — subscriptions, plan changes with proration, trial conversion, renewals (032)
+- [x] Payment gateway — one KSA-capable gateway (mada, Visa, Mastercard, Apple Pay, tokenised renewals); bank-transfer invoices for yearly and enterprise plans; card data never on our servers (032 — sandbox driver; the real gateway waits for decision D7)
+- [x] Dunning — retries on a schedule, Owner notified, read-only after the grace period (032)
+- [x] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032 — sandbox provider until ZATCA onboarding)
+- [x] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 

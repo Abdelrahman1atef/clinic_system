@@ -50,6 +50,9 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/support-session',
   'POST /api/v1/webhooks/whatsapp',
   'POST /api/v1/webhooks/whatsapp/:endpointToken',
+  // 032: the payment gateway's signed callbacks and the sandbox gateway's page.
+  'POST /api/v1/webhooks/payments/:provider',
+  'POST /api/v1/webhooks/payments/sandbox/pay/:session',
 ]);
 
 const concrete = (p: string) => p.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');

@@ -351,14 +351,15 @@ export const activate = async (id: string, planId: string, reason: string, actor
  * plan the clinic already has changes nothing. The history row is written with the move; the entitlement cache is cleared
  * so the clinic's next request sees the new modules (limits are read live; the month's threshold notices are re-armed).
  */
-export const changePlan = async (id: string, planId: string, reason: string, actor: { id: string }) => {
+export const changePlan = async (id: string, planId: string, reason: string, actor: { id: string } | null) => {
   const currentId = await repo.findPlanId(id);
   if (!currentId) throw notFound('errors.organization_not_found');
   const plan = await repo.findPlan(planId);
   if (!plan) throw notFound('errors.plan_not_found');
   if (currentId === planId) return { plan, history_entry: null };
   if (plan.status === 'retired') throw new AppError(409, 'errors.plan_retired');
-  const entry = await repo.applyPlanChange(id, currentId, planId, reason, actor.id);
+  // 032: a subscription payment or a scheduled change moves the plan with no operator (actor null).
+  const entry = await repo.applyPlanChange(id, currentId, planId, reason, actor?.id ?? null);
   if (!entry) throw new AppError(409, 'errors.stale_version');
   await entitlementService.bust(id);
   // The limits follow the plan at once (nothing is cached), and a clinic that moved plan gets its threshold notices afresh.

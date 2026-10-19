@@ -90,6 +90,7 @@ node dist/cli/verify-restore.js <manifest.json>              # row/migration/sto
 npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
 node dist/cli/rls-check.js                                    # 028: every clinic table has forced row-level security
 node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once (031: + expired sign-ups, old site events)
+node dist/cli/billing-tick.js [--at <ISO>]                    # 032: the hourly subscription billing run, once (renewals, retries, grace, bank transfer, reminders, e-invoice retries)
 npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
 npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
@@ -396,6 +397,31 @@ server/src/
                                      #   + /en/, snapshot.mjs build-time registry snapshot with fallback, check-claims.mjs, track.ts + data-track
                                      #   attributes, CSP via Astro's hashed meta tag). deploy: web image builds landing → /srv/landing, Caddy third
                                      #   site {$PUBLIC_SITE_ADDRESS:localhost:8443}; runbook docs/operations/public-site.md.
+  # 032 (subscription billing, MVP v1.27 §25 part 3 rules B1–B20, §18 — see specs/032-subscription-billing/tasks.md,
+                                     #   runbook docs/operations/billing.md): shared/subscription-math.ts (integer halalas, VAT half up, periods,
+                                     #   proration, changeKind); shared/payments/ (gateway.ts = THE PaymentGateway port; sandbox.ts hosted page +
+                                     #   tokens that encode their test behaviour; index.ts paymentGateway()/setPaymentGateway/gatewayNamed — `none`
+                                     #   answers 503 payments_unavailable); shared/einvoicing/ (tlv.ts, chain.ts ICV/PIH/hash/QR, sandbox.ts
+                                     #   setSandboxFailure, provider.ts port). modules/subscription (clinic realm, app client): repository
+                                     #   (issueInChain = counter + `einvoice_chains` row FOR UPDATE), invoices (PINV/PCN numbering, issue, void rules,
+                                     #   credit notes, downloadable), state (transitions → tenantService.moveStatus cause payment_failed, never out of
+                                     #   an operator suspension; subscription_events; revenue_movements), service (GET/checkout/pay/payment status/
+                                     #   preview-change/change/unschedule/cancel/resume/card/invoice + applyGatewayResult + run steps renew/
+                                     #   retryCharge/endGrace/warnGraceEnding/markOverdue/remindExpiringCard/retryEInvoice), operator (finance actions
+                                     #   in the clinic's context), notices (bell + e-mail, Redis-claimed once). /api/v1/subscription = Subscription
+                                     #   Read/Manage (Owner only, essential core.admin, permission data step 20261020110000), support sessions denied
+                                     #   writes, checkout/pay/card are tenant-status READ_LIKE_WRITES. modules/billing-webhook: POST
+                                     #   /api/v1/webhooks/payments/:provider (raw body, mounted before the WhatsApp webhook router; signature first,
+                                     #   gateway_events once per (provider,event_id), payment re-read) + the sandbox page GET/POST
+                                     #   /webhooks/payments/sandbox/pay/:session (utils/response htmlResponse + redirectResponse). modules/
+                                     #   platform-billing (bypass reads): console routes /platform/subscriptions, /tenants/:id/subscription,
+                                     #   /platform-invoices, /platform-payments/:id/refund (step-up), /revenue[/export] (billing:* / revenue:*);
+                                     #   platform-billing.run.ts runBillingTick (Redis lock) + platform-billing.queue.ts `billing:tick` hourly +
+                                     #   src/cli/billing-tick.ts; platform-billing.revenue.ts (R11 figures). Client: pages/Subscription.tsx
+                                     #   (/admin/subscription), components/subscription/*, reports/PlatformInvoiceReport.tsx (vector QR), account
+                                     #   menu + banner *Choose a plan* / *Pay now*. Console: Subscriptions, Subscription, PlatformInvoices,
+                                     #   PlatformInvoice, Revenue, tenant *Subscription* tab, components/billing/BillingDialog (reason 3–300).
+                                     #   Placeholders: real gateway (D7), ZATCA onboarding, SELLER_*, prices (D4) — docs/todo-later.md.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -575,5 +601,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/031-public-site-onboarding/plan.md
+at specs/032-subscription-billing/plan.md
 <!-- SPECKIT END -->

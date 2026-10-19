@@ -1,0 +1,271 @@
+import crypto from 'crypto';
+import i18next from 'i18next';
+import type { Prisma } from '@prisma/client';
+import { env } from '../../config/env';
+import { logger } from '../../config/logger';
+import { AppError, conflict, notFound } from '../../shared/errors';
+import { fromHalalas, toHalalas, withVat } from '../../shared/subscription-math';
+import { einvoicingProvider, prepare, typeFor, type EInvoiceDocument, type Party } from '../../shared/einvoicing';
+import * as repo from './subscription.repository';
+
+/**
+ * 032 (MVP v1.27 §25 rules B15–B18; research R7–R8): platform invoices and credit notes. A draft holds its lines and
+ * totals; issuing numbers it (`PINV-YYYY-NNNNN`, year in Asia/Riyadh), snapshots seller and buyer, gives it its place in
+ * the ZATCA chain and submits it — standard (buyer with a VAT number) cleared before it may be shared, simplified shared
+ * at once and reported. A shared document never changes: corrections are credit notes (`PCN-YYYY-NNNNN`).
+ */
+export interface DraftLine {
+  description: string;
+  description_ar: string;
+  plan_id?: string | null;
+  period_start?: Date | null;
+  period_end?: Date | null;
+  quantity?: string;
+  unit_halalas: number;
+  amount_halalas: number;
+}
+
+export interface DraftInput {
+  organization_id: string;
+  subscription_id: string | null;
+  kind: 'subscription' | 'proration' | 'manual';
+  period_start?: Date | null;
+  period_end?: Date | null;
+  due_date?: Date | null;
+  lines: DraftLine[];
+}
+
+const riyadhYear = (at: Date): number => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric' }).format(at));
+
+export const sellerSnapshot = (): Party => ({
+  name: env.SELLER_NAME,
+  name_ar: env.SELLER_NAME_AR,
+  vat_number: env.SELLER_VAT_NUMBER,
+  cr_number: env.SELLER_CR_NUMBER,
+  address: env.SELLER_ADDRESS,
+  city: env.SELLER_CITY,
+  country: 'SA',
+});
+
+export const buyerSnapshot = async (organization_id: string): Promise<Party> => {
+  const org = await repo.findOrganization(organization_id);
+  if (!org) throw notFound('errors.organization_not_found');
+  const branch = org.branches[0];
+  return {
+    name: org.name,
+    name_ar: org.name_ar,
+    vat_number: org.tax_id?.trim() || null,
+    address: branch?.address ?? null,
+    city: branch?.city ?? null,
+    country: branch?.country ?? org.country ?? null,
+  };
+};
+
+export const createDraft = async (input: DraftInput) => {
+  const subtotal = input.lines.reduce((sum, line) => sum + line.amount_halalas, 0);
+  const amount = withVat(subtotal, env.BILLING_VAT_RATE);
+  return repo.createInvoice(
+    {
+      organization_id: input.organization_id,
+      subscription_id: input.subscription_id,
+      kind: input.kind,
+      status: 'draft',
+      period_start: input.period_start ?? null,
+      period_end: input.period_end ?? null,
+      due_date: input.due_date ?? null,
+      subtotal: amount.subtotal,
+      vat_rate: String(env.BILLING_VAT_RATE),
+      vat_amount: amount.vat,
+      total: amount.total,
+    },
+    input.lines.map((line, index) => ({
+      description: line.description.slice(0, 200),
+      description_ar: line.description_ar.slice(0, 200),
+      plan_id: line.plan_id ?? null,
+      period_start: line.period_start ?? null,
+      period_end: line.period_end ?? null,
+      quantity: line.quantity ?? '1',
+      unit_amount: fromHalalas(line.unit_halalas),
+      amount: fromHalalas(line.amount_halalas),
+      sort_order: index,
+    }))
+  );
+};
+
+const money = (value: Prisma.Decimal | string | number) => fromHalalas(toHalalas(String(value)));
+
+/** The document the chain hashes — rebuilt the same way from the stored invoice when it is resubmitted. */
+export const invoiceDocument = (invoice: repo.InvoiceRow): EInvoiceDocument => ({
+  kind: 'invoice',
+  number: invoice.number ?? '',
+  issued_at: invoice.issue_date ?? new Date(0),
+  type: (invoice.einvoice_type ?? 'simplified') as EInvoiceDocument['type'],
+  seller: invoice.seller as unknown as Party,
+  buyer: invoice.buyer as unknown as Party,
+  lines: invoice.lines.map((line) => ({ description: line.description, quantity: String(line.quantity), unit_amount: money(line.unit_amount), amount: money(line.amount) })),
+  subtotal: money(invoice.subtotal),
+  vat: money(invoice.vat_amount),
+  total: money(invoice.total),
+  currency: 'SAR',
+  reference: null,
+});
+
+/** Submits a numbered invoice's e-invoice and stores the provider's answer; an unreachable provider leaves it pending. */
+export const submitInvoice = async (invoice: repo.InvoiceRow): Promise<repo.InvoiceRow> => {
+  if (!invoice.einvoice_uuid || invoice.einvoice_icv === null || !invoice.einvoice_hash || !invoice.einvoice_qr) return invoice;
+  const place = { icv: invoice.einvoice_icv, pih: invoice.einvoice_pih ?? '', uuid: invoice.einvoice_uuid };
+  try {
+    const answer = await einvoicingProvider().submit(invoiceDocument(invoice), place, { hash: invoice.einvoice_hash, signature: '', qr: invoice.einvoice_qr });
+    return repo.updateInvoice(invoice.id, {
+      einvoice_status: answer.status,
+      einvoice_message: answer.message ?? null,
+      einvoice_submitted_at: new Date(),
+      einvoice_reported_at: answer.status === 'reported' ? new Date() : null,
+    });
+  } catch (err) {
+    logger.warn('E-invoice submission failed — left pending', { invoice_id: invoice.id, error: (err as Error).message });
+    return repo.updateInvoice(invoice.id, { einvoice_status: 'pending', einvoice_submitted_at: new Date() });
+  }
+};
+
+/** Issues a draft: number, snapshots, chain place, e-invoice data — then submits it (rule B16). */
+export const issue = async (invoiceId: string, organization_id: string, now: Date = new Date()): Promise<repo.InvoiceRow> => {
+  const draft = await repo.findInvoice(invoiceId, organization_id);
+  if (!draft) throw notFound('errors.not_found');
+  if (draft.status !== 'draft') return draft;
+  const [seller, buyer] = [sellerSnapshot(), await buyerSnapshot(organization_id)];
+  const type = typeFor(buyer);
+  const year = riyadhYear(now);
+  const issued = await repo.issueInChain(`pinv:${year}`, (n) => `PINV-${year}-${String(n).padStart(5, '0')}`, (place) => {
+    const uuid = crypto.randomUUID();
+    const numbered = { ...draft, number: place.number, issue_date: now, seller, buyer, einvoice_type: type } as unknown as repo.InvoiceRow;
+    const prepared = prepare(invoiceDocument(numbered), { icv: place.icv, pih: place.pih, uuid });
+    return {
+      hash: prepared.hash,
+      write: (tx) =>
+        tx.platformInvoice.update({
+          where: { id: draft.id },
+          data: {
+            number: place.number, status: 'issued', issue_date: now, seller: seller as object, buyer: buyer as object,
+            einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
+            einvoice_hash: prepared.hash, einvoice_qr: prepared.qr,
+          },
+        }),
+    };
+  });
+  const row = await repo.findInvoice(issued.id, organization_id);
+  return submitInvoice(row!);
+};
+
+/** Whether the Owner may download the invoice now (rule B18). */
+export const downloadable = (invoice: { status: string; einvoice_type: string | null; einvoice_status: string | null }) =>
+  (invoice.status === 'issued' || invoice.status === 'paid') && (invoice.einvoice_type === 'simplified' || invoice.einvoice_status === 'cleared');
+
+/** A shared invoice (cleared or reported) can no longer be voided (rule B17). */
+const shared = (invoice: { einvoice_status: string | null }) => invoice.einvoice_status === 'cleared' || invoice.einvoice_status === 'reported';
+
+export const voidInvoice = async (invoiceId: string, organization_id: string, reason: string): Promise<repo.InvoiceRow> => {
+  const invoice = await repo.findInvoice(invoiceId, organization_id);
+  if (!invoice) throw notFound('errors.not_found');
+  if (invoice.status === 'void') return invoice;
+  if (invoice.status === 'paid' || shared(invoice) || invoice.payments.some((p) => p.status === 'succeeded')) {
+    throw conflict('errors.platform_invoice_shared');
+  }
+  return repo.updateInvoice(invoice.id, { status: 'void', void_reason: reason.slice(0, 300) });
+};
+
+/**
+ * A credit note against an issued or paid invoice for `totalHalalas` (VAT included — the VAT part is derived at the
+ * invoice's rate), numbered and chained like an invoice, of the invoice's e-invoice type (rule B17).
+ */
+export const creditNote = async (
+  invoiceId: string,
+  organization_id: string,
+  input: { total_halalas: number; reason: string; payment_id?: string | null; admin_id?: string | null },
+  now: Date = new Date()
+) => {
+  const invoice = await repo.findInvoice(invoiceId, organization_id);
+  if (!invoice || invoice.status === 'draft' || invoice.status === 'void') throw notFound('errors.not_found');
+  const credited = invoice.credit_notes.reduce((sum, note) => sum + toHalalas(String(note.total)), 0);
+  const total = toHalalas(String(invoice.total));
+  if (input.total_halalas <= 0 || credited + input.total_halalas > total) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.credit_exceeds_invoice' }]);
+  const rate = Number(invoice.vat_rate);
+  const subtotal = Math.floor((input.total_halalas * 100 * 2 + (100 + rate)) / (2 * (100 + rate)));
+  const vat = input.total_halalas - subtotal;
+  const year = riyadhYear(now);
+  const type = (invoice.einvoice_type ?? 'simplified') as EInvoiceDocument['type'];
+  const note = await repo.issueInChain(`pcn:${year}`, (n) => `PCN-${year}-${String(n).padStart(5, '0')}`, (place) => {
+    const uuid = crypto.randomUUID();
+    const document: EInvoiceDocument = {
+      kind: 'credit_note',
+      number: place.number,
+      issued_at: now,
+      type,
+      seller: invoice.seller as unknown as Party,
+      buyer: invoice.buyer as unknown as Party,
+      lines: [{ description: input.reason.slice(0, 200), quantity: '1', unit_amount: fromHalalas(subtotal), amount: fromHalalas(subtotal) }],
+      subtotal: fromHalalas(subtotal),
+      vat: fromHalalas(vat),
+      total: fromHalalas(input.total_halalas),
+      currency: 'SAR',
+      reference: { number: invoice.number ?? '', uuid: invoice.einvoice_uuid },
+    };
+    const prepared = prepare(document, { icv: place.icv, pih: place.pih, uuid });
+    return {
+      hash: prepared.hash,
+      write: (tx) =>
+        tx.platformCreditNote.create({
+          data: {
+            organization_id, invoice_id: invoice.id, number: place.number, subtotal: fromHalalas(subtotal), vat_amount: fromHalalas(vat),
+            total: fromHalalas(input.total_halalas), reason: input.reason.slice(0, 300), payment_id: input.payment_id ?? null,
+            einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
+            einvoice_hash: prepared.hash, einvoice_qr: prepared.qr, created_by_admin_id: input.admin_id ?? null, created_at: now,
+          },
+        }),
+    };
+  });
+  return submitCreditNote(note, invoice);
+};
+
+export const submitCreditNote = async (note: Prisma.PlatformCreditNoteGetPayload<object>, invoice: repo.InvoiceRow) => {
+  const document: EInvoiceDocument = {
+    kind: 'credit_note',
+    number: note.number,
+    issued_at: note.created_at,
+    type: (note.einvoice_type ?? 'simplified') as EInvoiceDocument['type'],
+    seller: invoice.seller as unknown as Party,
+    buyer: invoice.buyer as unknown as Party,
+    lines: [{ description: note.reason, quantity: '1', unit_amount: money(note.subtotal), amount: money(note.subtotal) }],
+    subtotal: money(note.subtotal),
+    vat: money(note.vat_amount),
+    total: money(note.total),
+    currency: 'SAR',
+    reference: { number: invoice.number ?? '', uuid: invoice.einvoice_uuid },
+  };
+  try {
+    const answer = await einvoicingProvider().submit(document, { icv: note.einvoice_icv ?? 0n, pih: note.einvoice_pih ?? '', uuid: note.einvoice_uuid ?? '' }, {
+      hash: note.einvoice_hash ?? '', signature: '', qr: note.einvoice_qr ?? '',
+    });
+    return repo.updateCreditNote(note.id, {
+      einvoice_status: answer.status, einvoice_message: answer.message ?? null, einvoice_submitted_at: new Date(),
+      einvoice_reported_at: answer.status === 'reported' ? new Date() : null,
+    });
+  } catch (err) {
+    logger.warn('Credit note e-invoice submission failed — left pending', { credit_note_id: note.id, error: (err as Error).message });
+    return repo.updateCreditNote(note.id, { einvoice_status: 'pending', einvoice_submitted_at: new Date() });
+  }
+};
+
+/** Bilingual line text for a plan period (stored on the line in both languages). */
+export const planLine = (plan: { name: string; name_ar: string }, cycle: 'monthly' | 'yearly', start: Date, end: Date) => {
+  const fmt = (lng: 'en' | 'ar', at: Date) => at.toLocaleDateString(lng === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'short', year: 'numeric' });
+  const text = (lng: 'en' | 'ar') =>
+    i18next.getFixedT(lng)('billing_platform.plan_line', { plan: lng === 'ar' ? plan.name_ar : plan.name, cycle: i18next.getFixedT(lng)(`billing_platform.cycle_${cycle}`), from: fmt(lng, start), to: fmt(lng, end), interpolation: { escapeValue: false } });
+  return { description: text('en'), description_ar: text('ar') };
+};
+
+export const prorationLine = (plan: { name: string; name_ar: string }, days: number, total: number) => {
+  const text = (lng: 'en' | 'ar') =>
+    i18next.getFixedT(lng)('billing_platform.proration_line', { plan: lng === 'ar' ? plan.name_ar : plan.name, days, total, interpolation: { escapeValue: false } });
+  return { description: text('en'), description_ar: text('ar') };
+};

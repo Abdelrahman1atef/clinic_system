@@ -68,6 +68,20 @@ export const textResponse = (res: Response, text: string, status = 200) => {
   return res.status(status).type('text/plain').send(text);
 };
 
+/**
+ * 032 (research R4): the sandbox payment gateway's own page — the only HTML the API serves. Its policy allows inline
+ * styles and a form posting back to itself, nothing else (no scripts, no frames, no outside resources).
+ */
+export const htmlResponse = (res: Response, html: string, status = 200) => {
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.status(status).type('text/html; charset=utf-8').send(html);
+};
+
+/** 303 See Other — the sandbox page sends the browser back to the clinic app after a choice (never to a caller's URL). */
+export const redirectResponse = (res: Response, url: string) => res.redirect(303, url);
+
 /** 029 (FR-011): `errors.<key>` → the `reason` an operator searches by. */
 const DENIED_REASONS: Record<string, string> = {
   forbidden: 'permission',

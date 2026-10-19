@@ -79,6 +79,11 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `message.dispatch.failed` | warn | `message_id`, `channel`, `will_retry` | yes | — | Patient message send attempt failed |
 | `mail.not_configured` | warn | `kind`, `length` | — | — | SMTP not configured, e-mail not sent |
 | `client.error` | warn | `route`, `error_class`, `client_version` | — | — | Client error reported |
+| `billing.subscription_paid` | info | `organization_id`, `subscription_id`, `first` | — | — | Subscription payment confirmed |
+| `billing.payment_failed` | warn | `organization_id`, `subscription_id`, `decline`, `retry` | — | — | Subscription charge failed (dunning) |
+| `billing.clinic_status` | info | `organization_id`, `from`, `to` | — | — | Clinic status moved by its subscription |
+| `billing.callback` | info | `provider`, `type`, `outcome` | — | — | Payment gateway callback handled |
+| `billing.run` | info | `renewed`, `failed`, `suspended`, `canceled` | — | — | Hourly billing run finished |
 
 Names never change once released; a renamed event keeps the old name as deprecated for one release.
 

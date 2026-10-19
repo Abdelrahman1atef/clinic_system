@@ -48,6 +48,11 @@ export const CONTRACT: Record<string, PlatformRole[]> = {
   'support:full': ['platform_owner'],
   'staff:factor_reset': ['platform_owner', 'platform_support'],
   'settings:write': ['platform_owner'],
+  // 032 (contracts/platform-api.md)
+  'billing:read': ALL_ROLES,
+  'billing:write': ['platform_owner', 'platform_finance'],
+  'billing:refund': ['platform_owner', 'platform_finance'],
+  'revenue:read': ['platform_owner', 'platform_finance'],
 };
 
 export interface PlatformRoute {
@@ -163,6 +168,21 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: '/queues/messages/retry-failed', key: 'queues:retry' },
   { method: 'get', path: '/audit-logs', key: 'audit:read' },
   { method: 'get', path: '/audit-logs?format=csv', key: 'audit:export', stepUp: true },
+  // 032 billing
+  { method: 'get', path: '/subscriptions', key: 'billing:read' },
+  { method: 'get', path: `/subscriptions/${UNKNOWN}`, key: 'billing:read' },
+  { method: 'post', path: `/subscriptions/${UNKNOWN}/change-plan`, key: 'billing:write', body: { plan_id: UNKNOWN, cycle: 'monthly', effective: 'renewal', reason: 'matrix probe' } },
+  { method: 'post', path: `/subscriptions/${UNKNOWN}/retry`, key: 'billing:write', body: { reason: 'matrix probe' } },
+  { method: 'put', path: `/tenants/${UNKNOWN}/subscription`, key: 'billing:write', body: { plan_id: UNKNOWN, cycle: 'yearly', method: 'bank_transfer', reason: 'matrix probe' } },
+  { method: 'get', path: '/platform-invoices', key: 'billing:read' },
+  { method: 'get', path: `/platform-invoices/${UNKNOWN}`, key: 'billing:read' },
+  { method: 'post', path: `/platform-invoices/${UNKNOWN}/mark-paid`, key: 'billing:write', body: { reference: 'TRX-1', reason: 'matrix probe' } },
+  { method: 'post', path: `/platform-invoices/${UNKNOWN}/void`, key: 'billing:write', body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/platform-invoices/${UNKNOWN}/resend`, key: 'billing:write', body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/platform-invoices/${UNKNOWN}/einvoice-retry`, key: 'billing:write', body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/platform-payments/${UNKNOWN}/refund`, key: 'billing:refund', stepUp: true, body: { amount: '1.00', reason: 'matrix probe' } },
+  { method: 'get', path: '/revenue', key: 'revenue:read' },
+  { method: 'get', path: '/revenue/export', key: 'revenue:read' },
 ];
 
 
@@ -173,4 +193,6 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
  */
 export const ACTION_FAMILIES_028 = [
   'plan', 'tenant', 'flag', 'support_session', 'staff', 'auth', 'settings', 'announcement', 'registry', 'lead', 'trial', 'bypass',
+  // 032
+  'billing',
 ] as const;

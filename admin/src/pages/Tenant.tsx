@@ -17,11 +17,12 @@ import ReasonDialog from '../components/ReasonDialog';
 import TenantChannels from '../components/TenantChannels';
 import FeaturesTab from '../components/tenant/FeaturesTab';
 import SupportTab from '../components/tenant/SupportTab';
+import SubscriptionTab from '../components/tenant/SubscriptionTab';
 import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
 import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
 import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'subscription' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -75,6 +76,7 @@ export default function Tenant() {
     { id: 'staff', label: t('tenant.tabs.staff') },
     { id: 'branches', label: t('tenant.tabs.branches') },
     { id: 'plan', label: t('tenant.tabs.plan') },
+    ...(can('billing:read') ? [{ id: 'subscription' as const, label: t('tenant.tabs.subscription') }] : []),
     { id: 'features', label: t('tenant.tabs.features') },
     ...(can('support:read_only') ? [{ id: 'support' as const, label: t('tenant.tabs.support') }] : []),
     { id: 'usage', label: t('tenant.tabs.usage') },
@@ -367,6 +369,10 @@ export default function Tenant() {
             }}
           />
         )}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="subscription" active={tab === 'subscription'}>
+        {tab === 'subscription' && <SubscriptionTab tenantId={id} />}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="features" active={tab === 'features'}>

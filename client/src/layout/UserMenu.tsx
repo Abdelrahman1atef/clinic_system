@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, KeyRound, LogOut, MonitorOff, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, CreditCard, KeyRound, LogOut, MonitorOff, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { Button, Modal, Popover, ThemeChoiceControl } from '../components/ui';
@@ -22,7 +22,7 @@ import SecurityDialog from '../components/mfa/SecurityDialog';
 export default function UserMenu() {
   const { t, i18n } = useTranslation();
   const { user, logout } = useAuth();
-  const { roleLabel } = usePermissions();
+  const { roleLabel, can } = usePermissions();
   const navigate = useNavigate();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -118,6 +118,21 @@ export default function UserMenu() {
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             {t('mfa.title')}
           </Button>
+          {/* 032: the Owner's subscription — two clicks from anywhere. */}
+          {can('subscription', 'read') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={itemClass}
+              onClick={() => {
+                setOpen(false);
+                navigate('/admin/subscription');
+              }}
+            >
+              <CreditCard className="h-4 w-4" aria-hidden="true" />
+              {t('nav.subscription')}
+            </Button>
+          )}
           {/* 030 (FR-010): open the menu, pick a theme — two clicks. */}
           <div className="px-ds-2 py-ds-1">
             <ThemeChoiceControl value={theme} onChange={(choice) => setPreference('theme', choice)} showLabel />

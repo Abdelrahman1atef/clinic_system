@@ -1,0 +1,137 @@
+import { notFound } from '../../shared/errors';
+import { fromHalalas, toHalalas, type Cycle } from '../../shared/subscription-math';
+import * as subscriptionService from '../subscription/subscription.service';
+import * as operator from '../subscription/subscription.operator';
+import * as repo from './platform-billing.repository';
+
+/**
+ * 032 (MVP v1.27 §25 part 3, rule B19; contracts/platform-api.md): the console's *Subscriptions and invoices* — lists and
+ * details across clinics (bypass reads), and the finance actions, each resolved to its clinic and carried out by the
+ * subscription module in that clinic's context.
+ */
+const PAGE_SIZE = 25;
+const money = (value: unknown) => fromHalalas(toHalalas(String(value)));
+
+const pageOf = (page?: number, take?: number) => {
+  const size = take ?? PAGE_SIZE;
+  return { skip: ((page ?? 1) - 1) * size, take: size };
+};
+
+export interface SubscriptionQuery {
+  status?: repo.SubscriptionFilters['status'];
+  plan?: string;
+  cycle?: Cycle;
+  method?: 'card' | 'bank_transfer';
+  renewal_before?: Date;
+  dunning?: boolean;
+  q?: string;
+  organization_id?: string;
+  page?: number;
+  take?: number;
+}
+
+export const listSubscriptions = async (q: SubscriptionQuery) => {
+  const { items, total } = await repo.listSubscriptions({
+    status: q.status, plan_id: q.plan, cycle: q.cycle, method: q.method, renewal_before: q.renewal_before, dunning: q.dunning, q: q.q, organization_id: q.organization_id, ...pageOf(q.page, q.take),
+  });
+  return {
+    items: items.map((row) => ({
+      id: row.id,
+      organization: row.organization,
+      plan: { id: row.plan.id, code: row.plan.code, name: row.plan.name, name_ar: row.plan.name_ar },
+      cycle: row.cycle,
+      method: row.method,
+      status: row.status,
+      current_period_end: row.current_period_end,
+      cancel_at_period_end: row.cancel_at_period_end,
+      past_due_since: row.past_due_since,
+      retry_count: row.retry_count,
+      next_retry_at: row.next_retry_at,
+      hard_declined: row.hard_declined,
+      mrr: row.status === 'active' || row.status === 'past_due' ? subscriptionService.mrrString(row.plan, row.cycle as Cycle) : '0.00',
+    })),
+    total,
+  };
+};
+
+export const subscriptionDetail = async (id: string) => {
+  const sub = await repo.findSubscriptionDetail(id);
+  if (!sub) throw notFound('errors.subscription_none');
+  const payments = await repo.paymentsOfSubscription(id);
+  return {
+    ...sub,
+    plan: { id: sub.plan.id, code: sub.plan.code, name: sub.plan.name, name_ar: sub.plan.name_ar },
+    mrr: sub.status === 'active' || sub.status === 'past_due' ? subscriptionService.mrrString(sub.plan, sub.cycle as Cycle) : '0.00',
+    invoices: sub.invoices.map((inv) => ({ ...inv, total: money(inv.total) })),
+    payments: payments.map((p) => ({ ...p, amount: money(p.amount), refunded_amount: money(p.refunded_amount) })),
+  };
+};
+
+export const listInvoices = async (q: repo.InvoiceFilters & { page?: number; take?: number }) => {
+  const { items, total } = await repo.listInvoices({ status: q.status, einvoice_status: q.einvoice_status, organization_id: q.organization_id, from: q.from, to: q.to, ...pageOf(q.page, q.take) });
+  return { items: items.map((row) => ({ ...row, total: money(row.total), amount_paid: money(row.amount_paid) })), total };
+};
+
+export const invoiceDetail = async (id: string) => {
+  const invoice = await repo.findInvoiceDetail(id);
+  if (!invoice) throw notFound('errors.not_found');
+  return {
+    ...invoice,
+    subtotal: money(invoice.subtotal), vat_amount: money(invoice.vat_amount), total: money(invoice.total), amount_paid: money(invoice.amount_paid),
+    einvoice_icv: invoice.einvoice_icv?.toString() ?? null,
+    lines: invoice.lines.map((l) => ({ ...l, unit_amount: money(l.unit_amount), amount: money(l.amount), quantity: String(l.quantity) })),
+    payments: invoice.payments.map((p) => ({ ...p, amount: money(p.amount), refunded_amount: money(p.refunded_amount) })),
+    credit_notes: invoice.credit_notes.map((n) => ({ ...n, subtotal: money(n.subtotal), vat_amount: money(n.vat_amount), total: money(n.total), einvoice_icv: n.einvoice_icv?.toString() ?? null })),
+  };
+};
+
+// ---- finance actions (each resolved to its clinic first) -----------------------------------------------------------------
+
+const subscriptionOrg = async (id: string) => {
+  const found = await repo.findSubscriptionOrg(id);
+  if (!found) throw notFound('errors.subscription_none');
+  return found.organization_id;
+};
+const invoiceOrg = async (id: string) => {
+  const found = await repo.findInvoiceOrg(id);
+  if (!found) throw notFound('errors.not_found');
+  return found.organization_id;
+};
+
+export const setBankTransfer = (organization_id: string, input: { plan_id: string; cycle: Cycle }, admin_id: string) => operator.setBankTransfer(organization_id, input, admin_id);
+
+export const changePlan = async (id: string, input: { plan_id: string; cycle: Cycle; effective: 'now' | 'renewal' }, admin_id: string) => {
+  const organization_id = await subscriptionOrg(id);
+  return { organization_id, result: await operator.changePlan(id, organization_id, input, admin_id) };
+};
+
+export const retry = async (id: string) => {
+  const organization_id = await subscriptionOrg(id);
+  return { organization_id, result: await operator.retryNow(id, organization_id) };
+};
+
+export const markPaid = async (id: string, input: { reference: string; received_at?: Date }, admin_id: string) => {
+  const organization_id = await invoiceOrg(id);
+  return { organization_id, result: await operator.markPaid(id, organization_id, input, admin_id) };
+};
+
+export const voidInvoice = async (id: string, reason: string) => {
+  const organization_id = await invoiceOrg(id);
+  return { organization_id, result: await operator.voidInvoice(id, organization_id, reason) };
+};
+
+export const resend = async (id: string) => {
+  const organization_id = await invoiceOrg(id);
+  return { organization_id, result: await operator.resend(id, organization_id) };
+};
+
+export const retryEInvoice = async (id: string) => {
+  const organization_id = await invoiceOrg(id);
+  return { organization_id, result: await operator.retryEInvoice(id, organization_id) };
+};
+
+export const refund = async (id: string, input: { amount: string; reason: string }, admin_id: string) => {
+  const found = await repo.findPaymentOrg(id);
+  if (!found) throw notFound('errors.not_found');
+  return { organization_id: found.organization_id, result: await operator.refund(id, found.organization_id, input, admin_id) };
+};

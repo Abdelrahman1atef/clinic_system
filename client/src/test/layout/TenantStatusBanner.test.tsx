@@ -42,6 +42,20 @@ describe('<TenantStatusBanner>', () => {
     expect(screen.getByText(t(`tenant_banner.${banner}`))).toBeInTheDocument();
   });
 
+  it('links an Owner straight to the Subscription page: Choose a plan in a trial, Pay now when past due (032)', () => {
+    const owner = (banner: authApi.TenantBanner) => ({ ...withBanner(banner, 9), permissions: [...adminUser.permissions, 'subscription:read', 'subscription:manage'] });
+    const trial = renderPage(<TenantStatusBanner />, { user: owner('trial') });
+    expect(screen.getByRole('link', { name: t('tenant_banner.choose_plan') })).toHaveAttribute('href', '/admin/subscription');
+    trial.unmount();
+    renderPage(<TenantStatusBanner />, { user: owner('past_due') });
+    expect(screen.getByRole('link', { name: t('tenant_banner.pay_now') })).toHaveAttribute('href', '/admin/subscription');
+  });
+
+  it('shows no subscription link without Subscription Manage', () => {
+    renderPage(<TenantStatusBanner />, { user: withBanner('past_due') });
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('shows Owners the days left in a trial, its last day, and the ended notice', () => {
     const { unmount } = renderPage(<TenantStatusBanner />, { user: withBanner('trial', 9) });
     expect(screen.getByText(/Trial — 9 days left/)).toBeInTheDocument();

@@ -22,6 +22,8 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   { methods: null, pattern: /^\/auth\/factor(\/|$)/, why: 'second factors' },
   { methods: WRITES, pattern: /^\/communication\/channels(\/|$)/, why: 'channel connection' },
   { methods: null, pattern: /^\/support-access(\/|$)/, why: 'support access approval and setting' },
+  // 032 (MVP v1.27 §20 Subscription Manage — Owner only): platform staff never subscribe, pay, change or cancel for a clinic.
+  { methods: WRITES, pattern: /^\/subscription(\/|$)/, why: 'subscription and payment' },
   { methods: null, pattern: /^\/clinical-exports(\/|$)/, why: 'data export' },
   { methods: null, pattern: /^\/patients\/[^/]+\/clinical-export(\/|$)/, why: 'data export' },
   { methods: null, pattern: /^\/perio-exams\/[^/]+\/export(\/|$)/, why: 'data export' },

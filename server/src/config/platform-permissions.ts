@@ -46,6 +46,11 @@ export const PLATFORM_PERMISSION_KEYS = [
   'support:full',
   'staff:factor_reset',
   'settings:write',
+  // 032 (contracts/platform-api.md)
+  'billing:read',
+  'billing:write',
+  'billing:refund',
+  'revenue:read',
 ] as const;
 
 export type PlatformPermission = (typeof PLATFORM_PERMISSION_KEYS)[number];
@@ -56,12 +61,14 @@ export const PLATFORM_PERMISSION_MATRIX: Record<PlatformRole, readonly PlatformP
     'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:update', 'tenants:suspend', 'channels:verify',
     'support:act', 'health:read', 'queues:retry', 'audit:read',
     'plans:read', 'tenants:trial', 'tenants:specialties', 'registry:read', 'leads:read', 'leads:write', 'demand:read', 'announcements:write', 'support:read_only', 'staff:factor_reset',
+    'billing:read',
   ],
   platform_finance: [
     'overview:read', 'tenants:read', 'tenants:export', 'tenants:plan', 'tenants:suspend', 'health:read',
     'plans:read', 'tenants:limits', 'tenants:activate', 'tenants:trial', 'registry:read', 'leads:read', 'demand:read',
+    'billing:read', 'billing:write', 'billing:refund', 'revenue:read',
   ],
-  platform_viewer: ['overview:read', 'tenants:read', 'health:read', 'plans:read', 'registry:read', 'leads:read', 'demand:read'],
+  platform_viewer: ['overview:read', 'tenants:read', 'health:read', 'plans:read', 'registry:read', 'leads:read', 'demand:read', 'billing:read'],
 };
 
 export const platformCan = (role: PlatformRole, permission: PlatformPermission): boolean =>

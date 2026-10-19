@@ -23,6 +23,8 @@ const ALLOWED: RegExp[] = [
   /^modules\/limit\//,
   /^modules\/auth\/auth\.repository\.ts$/,
   /^modules\/channel\/channel\.repository\.ts$/,
+  // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
+  /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
   /^shared\/(jobs|bypass)\.ts$/,
   /^config\//,

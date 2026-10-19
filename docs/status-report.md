@@ -548,10 +548,38 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-12 | 027 platform-core (MVP v1.22; migrations `platform_core_enum`, `platform_core`, `platform_campaign_reason`; tenancy hardening, tenant lifecycle, per-clinic channels incl. Embedded Signup, platform realm + operator console `admin/` + `packages/ui`, usage, support tools, health, platform audit) | **not yet** — merge waits for the owner's walks | server: platform 200+, channels, webhooks, security, rbac matrix 1333 green in batches; admin 87; packages/ui 145; client shards green |
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
 | 2026-10-19 | bugfix/reception-flow (owner's reception walk: US-REC-03 booking and US-REC-04 walk-in check-in showed an empty doctor list — doctors added without *Provider* (and the seed's doctors) could never be booked and no screen could fix it: the switch is now in Users → *Edit roles*, on by itself when the Doctor role is given, the dialogs explain an empty list, the seed marks its doctors; the dashboard's queue and the appointment waitlist were both «قائمة الانتظار» — now «غرفة الانتظار» / «قائمة انتظار الحجز», with a link and count from one to the other; Dashboard, Appointments, Waitlist, Follow-ups and Visits are one sidebar entry with tabs across the top) | yes (2026-10-19, `git merge --no-ff`) | clinic 260 files / 2 604 (1 existing skip), lint/typecheck/build clean |
+| 2026-10-20 | 032 subscription-billing (MVP v1.27; migrations `20261020090000_status_cause_payment_failed`, `20261020100000_subscription_billing`, `20261020110000_subscription_permissions`, `20261020120000_einvoice_chains_rename`; Owner Subscription page on a sandbox hosted payment page, signed and replay-safe gateway callbacks, hourly billing run with dunning 1/3/7 + 14-day grace, bank-transfer invoices, ZATCA Phase 2 chain on a sandbox provider, console Subscriptions / Invoices / Revenue) | yes (2026-10-20, `git merge --no-ff`) | server 410 suites / 7 232 tests (10 skipped), clinic 265 files, console 231, kit 29 files, site 6 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless walk 9/9 |
 | 2026-10-19 | 031 public-site-onboarding (MVP v1.26; migrations `20261019110000_user_status_invited`, `20261019120000_public_site_onboarding`; `landing/` Astro site, `/api/public` with proof-of-work bot check and limits, self-service sign-up → trial clinic, onboarding checklist, staff invitations, funnel visitor steps, third Caddy site) | yes (2026-10-19, `git merge --no-ff`) | server 374 suites / 6 642 tests (10 skipped), clinic 263 files / 2 624, console 224, kit 191, site 33 (all green); lint/typecheck/builds clean; migration safety + drift clean; Lighthouse mobile ar 94/100/96/100, en 97/100/96/100; headless walk 10/10 |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### 032 subscription-billing — hand-off (2026-10-19)
+
+**What is built** (MVP v1.27 §25 part 3 rules B1–B20, §18): clinics pay for the platform. The Owner's *Subscription*
+page (Administration menu, account menu, and *Choose a plan* / *Pay now* on the status bar) shows the plans with VAT,
+sends a choice to the gateway's own page (sandbox driver with test cards — the real KSA gateway waits for D7), confirms
+the payment on the way back from the gateway's signed callback (never from the browser), and then shows the status,
+next charge, saved card (brand / last four / expiry only) and the tax invoices as a bilingual PDF with the ZATCA QR.
+Plan changes: an upgrade applies at once with a prorated charge on the saved card (402 and nothing changed on a
+decline); a downgrade or cycle change waits for the renewal (with a warning listing limits already exceeded) and can be
+withdrawn; cancel at the period end and resume. The hourly billing run renews, retries failed card charges on days 1,
+3 and 7 (a hard decline stops them), warns the day before and suspends the clinic read-only after 14 days (cause
+`payment_failed`; an operator suspension is never lifted by a payment), issues bank-transfer invoices due in 14 days
+and marks them overdue, reminds Owners of expiring cards (30 / 7 days) and resubmits pending e-invoices; every notice in
+the bell and by e-mail, once. The console's *Commerce → Subscriptions / Invoices / Revenue* and the clinic's
+*Subscription* tab: bank-transfer subscriptions, *Mark paid* with the transfer reference, retry, operator plan change,
+void (refused once shared), resend, e-invoice retry, refunds with a step-up code and a credit note; revenue by month
+(MRR, ARR, ARPA, flows, logo / revenue churn, trial conversion) next to what was invoiced, CSV. The operator's invoices
+and credit notes are ZATCA Phase 2 documents (counter + previous hash under one lock, UUID, hash, TLV QR; standard =
+cleared before sharing, simplified = reported) through a sandbox provider until onboarding. Runbook:
+`docs/operations/billing.md`.
+
+**Verified by the agent**: see the 032 row of the feature log (§6).
+
+**Owner must still** (all listed in `docs/todo-later.md` → *032*): choose the gateway (D7), onboard with ZATCA, fill
+the `SELLER_*` details, set real prices (D4), decide VAT for clinics outside KSA, confirm the dunning schedule, and walk
+the Owner's and the console's screens in a browser in both languages.
 
 ### 031 public-site-onboarding — hand-off (2026-10-19)
 
