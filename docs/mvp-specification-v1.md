@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.27 (1.27 — 2026-10-19, feature 032 (subscription billing): §25 part 3 — subscriptions
+> **Document Version:** 1.28 (1.28 — 2026-10-20, feature 033 (landing experience): §26 *The Doctor's Journey —
+> Experience* rules G27–G32 — registry freshness and live journey reads, the honest workspace from keyed included
+> coverage, the 2.5D explorer with anchors, label cards and zoom inside the site's budgets, new journey events and
+> funnel steps, tour screenshots captured only from the fictional demo clinic, the not-yet specialty catalogue)
+> (1.27 — 2026-10-19, feature 032 (subscription billing): §25 part 3 — subscriptions
 > with their state machine and the clinic status they drive (`status_cause` `payment_failed`), card payments on the
 > gateway's own page with tokenised renewals behind a gateway seam (sandbox driver until decision D7), bank transfer for
 > yearly and enterprise clinics, renewals and dunning (retries on days 1, 3, 7, grace 14 days, hard declines, card-expiry
@@ -5461,6 +5465,41 @@ POST   /api/public/signup | /signup/resend | /signup/verify   # G21
 POST   /api/public/invitations/accept                         # §6 rule 25
 GET    /api/v1/onboarding ; POST /api/v1/onboarding/hide      # G22 (Owner, Admin)
 ```
+
+### The Doctor's Journey — Experience (*v1.28*, feature 033)
+
+The journey of G24 becomes the owner's "Meet your clinic before you create it": a dark stage for the journey scenes
+(greeting, explorer, specialty, workspace, tour) and the light token set for the content sections (specialties,
+security, pricing, FAQ, legal). Design source: `docs/saas-docs/LANDING_PAGE_SPEC.md` §4–§5, §12, §15.
+
+- **G27** — **Freshness**: every registry write (region, specialty, status) and every public-plan write clears the
+  public catalogue cache; the public reads carry `Cache-Control: public, max-age=60, stale-while-revalidate=300`. The
+  journey reads the registry live (after the browser is idle or at the first interaction, 4-second limit, shape check)
+  and keeps its build snapshot on any failure; static pages, the sitemap and pricing stay on the snapshot until the
+  site is rebuilt.
+- **G28** — **Honest workspace**: a coverage line may carry a key from a fixed list — *appointments, patients, visits,
+  intake, dental_chart, perio, treatment_plans, documents, billing, insurance, messaging, follow_ups, reports* — each
+  tied to a module; an included keyed line whose module is a specialty module requires that module in the specialty's
+  module keys (console writes are refused otherwise). The label card's "N workflows" and the workspace scene's cards
+  come only from **included** coverage lines (keyed lines first in the fixed order, then the others); a count of zero
+  is not shown; not-yet lines of a partial specialty are listed after the scene.
+- **G29** — **Explorer**: a layered, original 2.5D drawing (never mirrored in Arabic) beside the regions as buttons —
+  the equal keyboard and screen-reader path. A region is placed by its `anchor_key` (one of *head, brain, ent, eyes,
+  face, mouth, teeth, gums, jaw, chest, lungs, abdomen, kidneys, pelvis, joints, skin, whole*, or none = button only).
+  Hover or focus shows a label card (specialties, status in words, "N workflows"); choosing a region zooms within 600 ms
+  (body → head → the dental arch) and lists its specialties; Escape or *Zoom out* steps back. Reduced motion shows every
+  state at once. The scenes load only after the visitor starts exploring; the home page's JavaScript stays within 90 KB
+  gzip (build-checked) and the greeting text remains the largest first paint.
+- **G30** — **Events**: the site events of G20 add `body_zoom_out`, `workspace_card_opened`, `workspace_build_skipped`
+  and `journey_back` (props `card`, `depth`, `skipped`, `stage`); the funnel adds the steps *explored*
+  (`body_region_selected`) and *proof completed* (`demo_completed`). Hover is never tracked.
+- **G31** — **Real screens**: the tour's screenshots are captured only from the fictional demo clinic (its *showcase*
+  story: a full periodontal exam, an accepted phased plan, an invoice with an insurer share, an open visit with intake),
+  in Arabic and English, desktop and phone; they are encoded within a size budget, listed in a manifest the tour reads,
+  and captioned as a fictional demo clinic; a missing image falls back to the drawn screen marked *Illustrative*.
+- **G32** — **Catalogue**: the registry seed adds the common specialties that are not built yet as *requested* (with
+  their regions and anchors) and keyed coverage for the dental specialties; it never changes an existing row except to
+  fill an anchor that is still empty or coverage that is still empty.
 
 ---
 

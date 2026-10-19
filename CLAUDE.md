@@ -35,7 +35,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
 | App. A | Naming conventions | App. B | Environment variables |
 
-**SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+**SaaS track (Phases 7–11, features 027–036)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
 operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
 React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);

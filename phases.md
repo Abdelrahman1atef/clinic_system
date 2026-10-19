@@ -1,7 +1,7 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
-Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–033, from
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–036, from
 `docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
@@ -242,25 +242,26 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Dunning — retries on a schedule, Owner notified, read-only after the grace period (032)
 - [x] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032 — sandbox provider until ZATCA onboarding)
 - [x] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
+- [ ] Public site experience v2 — dark journey, 2.5D body explorer with label cards and zoom, dental-arch workspace scene from included coverage, real screenshots from the demo clinic, live registry reads, broad not-yet catalogue (033)
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 
-> **Feature 033 `tenant-data-lifecycle-domains`** and **feature 034 `identity-memberships`**.
+> **Feature 034 `tenant-data-lifecycle-domains`** and **feature 035 `identity-memberships`** (renumbered 2026-10-20: the owner's landing experience took 033).
 > Exit: whole-tenant export and deletion working; clinic subdomains; doctors with memberships in several clinics.
 
-- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (033)
-- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (033)
-- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (033)
-- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (034)
+- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034)
+- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (034)
+- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (034)
+- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035)
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 035 `second-specialty`** (§27). Exit: the first non-dental organisation live with design-partner
+> **Feature 036 `second-specialty`** (§27). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (035)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (035)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (036)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (036)
 
 ## Later (not scheduled)
 
