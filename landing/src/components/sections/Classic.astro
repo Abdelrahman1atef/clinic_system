@@ -27,7 +27,7 @@ const featured = specialties().filter((s) => !s.parent);
   <h1 class="text-h1 text-text">{t.home.hero_title}</h1>
   <p class="mt-ds-3 max-w-3xl text-lg text-text-secondary">{t.home.hero_text}</p>
   <div class="mt-ds-5 flex flex-wrap gap-ds-3">
-    {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({})}>{t.nav.start_trial}</a>}
+    {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({})} data-track="signup_started" data-track-location="hero" data-track-specialty="dentistry">{t.nav.start_trial}</a>}
     <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
   </div>
 </section>
@@ -93,7 +93,7 @@ const featured = specialties().filter((s) => !s.parent);
     <h2 id="final-title" class="text-h2 text-text">{t.home.final_title}</h2>
     <p class="mt-ds-2 text-md text-text-secondary">{t.convert.trust}</p>
     <div class="mt-ds-5 flex flex-wrap justify-center gap-ds-3">
-      {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({})}>{t.nav.start_trial}</a>}
+      {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({})} data-track="signup_started" data-track-location="final_cta">{t.nav.start_trial}</a>}
       <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
     </div>
   </div>

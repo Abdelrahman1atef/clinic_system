@@ -22,7 +22,13 @@ export type SiteEventName =
   | 'plan_selected'
   | 'signup_started';
 
-export const PROP_KEYS = ['specialty', 'status', 'via', 'mode', 'region', 'step', 'cta', 'location', 'plan', 'design_partner', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_domain', 'device'] as const;
+export const EVENT_NAMES: readonly SiteEventName[] = [
+  'landing_view', 'journey_started', 'journey_skipped', 'explore_mode_selected', 'body_region_selected', 'specialty_selected',
+  'workspace_preview_viewed', 'specialty_request_opened', 'specialty_request_submitted', 'demo_started', 'demo_step_viewed',
+  'demo_completed', 'cta_clicked', 'demo_request_submitted', 'pricing_viewed', 'plan_selected', 'signup_started',
+];
+
+export const PROP_KEYS =['specialty', 'status', 'via', 'mode', 'region', 'step', 'cta', 'location', 'plan', 'design_partner', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_domain', 'device'] as const;
 export type PropKey = (typeof PROP_KEYS)[number];
 export type EventProps = Partial<Record<PropKey, string | number | boolean>>;
 
@@ -89,6 +95,34 @@ export const track = (name: SiteEventName, props?: EventProps) => {
     path: window.location.pathname.slice(0, 200),
   });
   if (!timer) timer = setTimeout(flush, FLUSH_MS);
+};
+
+const isEventName = (value: string | undefined): value is SiteEventName => !!value && (EVENT_NAMES as readonly string[]).includes(value);
+
+/** `data-track-plan="clinic"` → `{ plan: 'clinic' }` (the `data-track-*` attributes of a marked element). */
+export const propsOf = (element: HTMLElement): EventProps =>
+  Object.fromEntries(
+    Object.entries(element.dataset)
+      .filter(([key]) => key.startsWith('track') && key !== 'track' && key !== 'trackView')
+      .map(([key, value]) => [key.slice(5).toLowerCase(), value ?? ''])
+  ) as EventProps;
+
+/**
+ * The static pages' statistics without an island: an element marked `data-track-view="<event>"` is counted when the page
+ * opens, and a click on one marked `data-track="<event>"` (a link or a button) is counted — sent at once for a link, as
+ * the page is about to change.
+ */
+export const trackMarkedElements = (apiBase: string, root: Document = document) => {
+  configureTracking(apiBase);
+  root.querySelectorAll<HTMLElement>('[data-track-view]').forEach((element) => {
+    if (isEventName(element.dataset.trackView)) track(element.dataset.trackView, propsOf(element));
+  });
+  root.addEventListener('click', (event) => {
+    const element = (event.target as Element | null)?.closest?.<HTMLElement>('[data-track]');
+    if (!element || !isEventName(element.dataset.track)) return;
+    track(element.dataset.track, propsOf(element));
+    if (element instanceof HTMLAnchorElement) flush();
+  });
 };
 
 if (typeof window !== 'undefined') {

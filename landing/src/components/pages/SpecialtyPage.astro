@@ -48,7 +48,7 @@ const summary = lang === 'ar' ? specialty.summary_ar : specialty.summary;
       <div class="mt-ds-4"><Tour client:visible lang={lang} copy={copyFor(lang)} /></div>
     </section>
     <div class="mt-ds-7 flex flex-wrap gap-ds-3">
-      {signupEnabled() && SIGNUP_STATUSES.includes(specialty.status) && <a href={signupUrl(lang, specialty.slug)} class={buttonClassName({})}>{t.nav.start_trial}</a>}
+      {signupEnabled() && SIGNUP_STATUSES.includes(specialty.status) && <a href={signupUrl(lang, specialty.slug)} class={buttonClassName({})} data-track="signup_started" data-track-location="specialty_page" data-track-specialty={specialty.slug}>{t.nav.start_trial}</a>}
       <a href={`${localePath('/demo/', lang)}?s=${specialty.slug}`} class={buttonClassName({ variant: 'secondary' })}>{t.nav.book_demo}</a>
       {missing.length > 0 && <a href={`${localePath('/specialties/request/', lang)}?s=${specialty.slug}`} class={buttonClassName({ variant: 'ghost' })}>{t.screens.tell_us_missing}</a>}
     </div>

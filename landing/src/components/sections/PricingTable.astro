@@ -45,7 +45,7 @@ const limit = (value: number | null | undefined, key: 'users' | 'providers' | 'b
               .map((line) => <li>{line}</li>)}
           </ul>
           {signupEnabled() && (
-            <a href={signupUrl(lang)} class={buttonClassName({ variant: 'secondary', className: 'mt-ds-5' })}>{fill(t.choose, lang, { plan: nameOf(plan, lang) })}</a>
+            <a href={signupUrl(lang)} class={buttonClassName({ variant: 'secondary', className: 'mt-ds-5' })} data-track="plan_selected" data-track-plan={plan.code}>{fill(t.choose, lang, { plan: nameOf(plan, lang) })}</a>
           )}
         </li>
       ))}

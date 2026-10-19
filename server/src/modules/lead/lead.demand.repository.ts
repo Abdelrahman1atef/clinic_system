@@ -135,6 +135,19 @@ export const funnelCounts = async (f: FunnelFilters): Promise<Record<string, num
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Number(value)]));
 };
 
+/**
+ * 031 (MVP v1.26 §26 G23): the median minutes from sign-up to the first booking over clinics that signed up in the period
+ * and have booked (`null` when none has).
+ */
+export const medianMinutesToFirstAppointment = async (from: Date, to: Date): Promise<number | null> => {
+  const rows = await prisma.$queryRaw<{ median: number | null }[]>`
+    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (o.first_appointment_at - o.signup_at)) / 60) AS median
+    FROM organizations o
+    WHERE o.signup_at >= ${from}::timestamptz AND o.signup_at < ${to}::timestamptz AND o.first_appointment_at IS NOT NULL`;
+  const median = rows[0]?.median;
+  return median === null || median === undefined ? null : Math.round(Number(median));
+};
+
 export const requestById = (id: string) => prisma.specialtyRequest.findUnique({ where: { id } });
 
 export const specialtyRequestFor = (lead_id: string, specialty_id: string) => prisma.specialtyRequest.findFirst({ where: { lead_id, specialty_id } });

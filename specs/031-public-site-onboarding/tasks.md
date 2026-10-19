@@ -67,9 +67,9 @@
 
 ## Phase 9: User Story 7 — Visitors in the funnel (P3)
 
-- [ ] T034 [P] [US7] Tests `server/tests/public/events.test.ts` (batch stored, unknown names/keys dropped, long values cut, no IP/user agent columns, 20-event cap, address limit) and the funnel visitor steps (`server/tests/leads/funnel-visitors.test.ts`): distinct sessions per step, language filter, `minutes_to_first_appointment` median
-- [ ] T035 [US7] Implement `server/src/modules/site-event/*`, `POST /api/public/events`, 13-month cleanup in the daily job, funnel visitor steps in the platform funnel service; admin `Funnel.tsx` shows the visitor steps (locales en/ar, test)
-- [ ] T036 [US7] Site `landing/src/islands/track.ts` (session id in sessionStorage, batch + sendBeacon) called from the journey, tour, forms and CTAs with the event names of data-model.md; test `landing/test/track.test.ts` (no personal data in any payload — scans props)
+- [X] T034 [P] [US7] Tests `server/tests/public/events.test.ts` (batch stored, unknown names/keys dropped, long values cut, no IP/user agent columns, 20-event cap, address limit) and the funnel visitor steps (`server/tests/leads/funnel-visitors.test.ts`): distinct sessions per step, language filter, `minutes_to_first_appointment` median
+- [X] T035 [US7] Implement `server/src/modules/site-event/*`, `POST /api/public/events`, 13-month cleanup in the daily job, funnel visitor steps in the platform funnel service; admin `Funnel.tsx` shows the visitor steps (locales en/ar, test)
+- [X] T036 [US7] Site `landing/src/islands/track.ts` (session id in sessionStorage, batch + sendBeacon) called from the journey, tour, forms and CTAs with the event names of data-model.md; test `landing/test/track.test.ts` (no personal data in any payload — scans props)
 
 ## Phase 10: Polish & Cross-Cutting
 
