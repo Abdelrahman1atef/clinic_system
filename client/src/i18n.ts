@@ -14,6 +14,8 @@ if (!isTest) {
 i18n.use(initReactI18next).init({
   fallbackLng: 'en',
   supportedLngs: ['en', 'ar'],
+  // The first-head script resolves the saved choice or navigator language; detect its html.lang result on mount.
+  detection: { order: ['htmlTag'] },
   lng: isTest ? 'en' : undefined,
   debug: false,
   // 026 (R29, FR-054/FR-055): only `translation` ships in the initial download; the `help` namespace (the guide's
