@@ -26,6 +26,8 @@ interface AuthContextType {
   updateUser: (patch: Partial<AuthUser>) => void;
   /** 028 (P48): the support session this tab ran has ended (by anyone) - the "session ended" screen shows instead of the sign-in page. */
   supportEnded: boolean;
+  /** Live walk 2026-10-20: the user signed out themselves — the next sign-in (maybe someone else) starts fresh. */
+  signedOutByUser: boolean;
 }
 
 /** 028 (P47): the support-session page opens in its own tab with a one-time code - it never tries the cookie. */
@@ -56,6 +58,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   const [status, setStatus] = useState<AuthStatus>(() => (!bootstrapped ? 'restoring' : bootstrap ? 'signed-in' : 'signed-out'));
   const [sessionExpired, setSessionExpired] = useState(false);
   const [supportEnded, setSupportEnded] = useState(false);
+  const [signedOutByUser, setSignedOutByUser] = useState(false);
   const userRef = useRef(user);
   useEffect(() => {
     userRef.current = user;
@@ -109,6 +112,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     setStatus('signed-in');
     setSessionExpired(false);
     setSupportEnded(false);
+    setSignedOutByUser(false);
     forgetLastEmail();
     hydratePreferences(result.user.preferences ?? {});
     migrateLegacyPreferences();
@@ -131,6 +135,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     forgetLastEmail();
     // 021 US18: the photos fetched for this session go with it.
     clearImageCache();
+    setSignedOutByUser(true);
     setUser(null);
     setSupport(null);
     setStatus('signed-out');
@@ -167,8 +172,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   }, []);
 
   const value = useMemo(
-    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser, supportEnded }),
-    [user, support, status, login, logout, sessionExpired, updateUser, supportEnded]
+    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser, supportEnded, signedOutByUser }),
+    [user, support, status, login, logout, sessionExpired, updateUser, supportEnded, signedOutByUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
