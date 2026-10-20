@@ -41,6 +41,26 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 5. [ ] 034 data lifecycle and domains, 035 identity memberships, 036 second specialty (renumbered 2026-10-20; build and
    merge each, open decisions as flagged placeholders).
 
+## 034 data lifecycle and domains follow-ups (owner decisions)
+
+- [ ] **Retention period (D10)** — `TENANT_RETENTION_DAYS` is a placeholder of **90 days** after cancellation before a
+  clinic's data may be deleted. Confirm with your lawyer (medical-record retention in each country you serve, your
+  contract terms), then set it in `deploy/.env`.
+- [ ] **Custom domains on which plans (D9)** — only the Enterprise placeholder plan has the `org.custom_domains` module.
+  Decide which plans get it (console → Plans) and whether it costs extra.
+- [ ] **PDPL wording and deadline** — data requests are due in 30 days, extendable once by 30; the erasure note says
+  medical records are kept for the retention period. Have a lawyer read the *Data requests* page and the reminder e-mails
+  (both languages).
+- [ ] **Brand on clinic addresses (D12)** — clinic addresses and e-mail links use the clinic's name and logo; the product
+  name on the main sign-in is still the placeholder.
+- [ ] **Turning clinic addresses on** — needs a wildcard DNS record `*.<APP_BASE_DOMAIN>`, `TENANT_SUBDOMAINS=true`,
+  `APP_BASE_DOMAIN`, a random `TLS_ASK_TOKEN`; read `docs/operations/tenant-lifecycle.md` first (Let's Encrypt limits).
+- [ ] **First restore drill** — follow `docs/operations/backup-restore.md` on a separate machine and record it in the
+  console (*Health → Restore drills*); then every quarter.
+- [ ] Walk in a browser, both languages: *Clinic data* → export → download; console *Data* tab → schedule a deletion of a
+  cancelled test clinic → confirm as its Owner → run `lifecycle-tick`; *Data requests* → record, extend, refuse;
+  *Address and domains* → change the name; sign in on `<slug>.localhost:5173` of another clinic → you are handed over.
+
 ## 033 landing experience follow-ups (owner decisions)
 
 - [ ] **Art direction** — the body figure, its colours (stage tokens in `landing/src/styles/scene.css`) and the dental

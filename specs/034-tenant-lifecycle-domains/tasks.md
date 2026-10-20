@@ -64,54 +64,54 @@
 
 ## Phase 4: US2 — the operator requests an export (P1)
 
-- [ ] T011 [US2] `modules/platform-lifecycle` — `GET /tenants/:id/data`, `POST /tenants/:id/exports` (step-up); routes
+- [X] T011 [US2] `modules/platform-lifecycle` — `GET /tenants/:id/data`, `POST /tenants/:id/exports` (step-up); routes
   fixture + platform audit registry; console `components/tenant/DataTab.tsx` (*Data* tab: exports without download,
   *Request export*), `api/lifecycle.ts`, locales; `tests/platform/lifecycle-exports.test.ts`, `admin/src/test/DataTab.test.tsx`
 
 ## Phase 5: US3 — deletion (P1)
 
-- [ ] T012 [US3] `modules/tenant-deletion` — schedule (cancelled only, ≥ retention end, step-up, reason), cancel
+- [X] T012 [US3] `modules/tenant-deletion` — schedule (cancelled only, ≥ retention end, step-up, reason), cancel
   (step-up; also on reactivation in `platform-tenant.service`), Owner confirm (slug + copy: a recorded download or
   *kept elsewhere*) / withdraw, reminders 30/7/1 days with a final-export link, runner (files first, then the
   delete-order tables in batches with `step` checkpoints, users anonymised and revoked, organisation tombstoned with
   status `deleted`, archives and domains removed, counts recorded, resume after failure), lifecycle step; audit in both
   logs; `tests/tenant-deletion/{schedule,confirm,runner,resume,isolation}.test.ts` (audit history intact, other clinic
   untouched, no sign-in afterwards)
-- [ ] T013 [US3] Console *Data* tab deletion card (schedule with the earliest date, cancel, history with counts);
+- [X] T013 [US3] Console *Data* tab deletion card (schedule with the earliest date, cancel, history with counts);
   client *Clinic data* deletion card (confirm with the slug and the copy choice, withdraw); locales; tests
 
 ## Phase 6: US4 — data-subject requests (P2)
 
-- [ ] T014 [US4] `modules/data-request` — CRUD with events, due date, one extension, refused needs a reason, erasure
+- [X] T014 [US4] `modules/data-request` — CRUD with events, due date, one extension, refused needs a reason, erasure
   wording, reminders 7 days before and overdue flags (lifecycle step), audit; `tests/data-requests/*.test.ts`
-- [ ] T015 [US4] Client `pages/DataRequests.tsx` (*Administration → Data requests*: list with filters and overdue
+- [X] T015 [US4] Client `pages/DataRequests.tsx` (*Administration → Data requests*: list with filters and overdue
   badge, new request dialog with patient picker, detail with history, extend, decide); `api/data-requests.ts`; nav;
   locales; test
 
 ## Phase 7: US5 — the clinic's own address (P2)
 
-- [ ] T016 [US5] Address: `GET/PUT /organization/address` (format, reserved words, history, once per 24 h, cache
+- [X] T016 [US5] Address: `GET/PUT /organization/address` (format, reserved words, history, once per 24 h, cache
   refresh), public `GET /api/public/tenant-host` and `/tenant-logo/:slug`; hand-over `auth.handoff.ts` (login answers
   a hand-over on a wrong tenant origin, `POST /auth/handoff/redeem`, refresh `wrong_host`); `tests/domains/{address,
   public-host,handoff}.test.ts`
-- [ ] T017 [US5] Client `tenant/host.ts` (current host → branding read, redirect for former names, neutral page for
+- [X] T017 [US5] Client `tenant/host.ts` (current host → branding read, redirect for former names, neutral page for
   unknown), sign-in page shows the clinic name/logo, hand-over redirect after sign-in, `pages/AuthHandoff.tsx`
   (`/auth/handoff`), `pages/AddressDomains.tsx` address card; locales; tests
 
 ## Phase 8: US6 — custom domains (P3)
 
-- [ ] T018 [US6] `modules/tenant-domain` — add (module `org.custom_domains`, unique host, token), verify (TXT through a
+- [X] T018 [US6] `modules/tenant-domain` — add (module `org.custom_domains`, unique host, token), verify (TXT through a
   resolver seam, test resolver in tests), remove, daily re-check (3 failures → disabled + notice), console disable
   (step-up); `src/internal.router.ts GET /internal/tls-ask` (200 only for active custom domains of sign-in-allowed
   clinics and current slugs of non-deleted clinics; optional `TLS_ASK_TOKEN`); `tests/domains/{custom,tls-ask}.test.ts`
-- [ ] T019 [US6] Client *Address and domains* domains card (records to create, verify, remove, not-in-plan notice);
+- [X] T019 [US6] Client *Address and domains* domains card (records to create, verify, remove, not-in-plan notice);
   console *Data* tab domains (disable); `deploy/Caddyfile` (`on_demand_tls { ask … interval … burst … }`, tenant site
   for `*.{$APP_BASE_DOMAIN}` and on-demand hosts serving the clinic app, `/internal/*` 404 on public sites),
   `deploy/env.production.example`; `tests/architecture/caddy-tenant-hosts.test.ts`
 
 ## Phase 9: US7 — restore drills (P3)
 
-- [ ] T020 [US7] `restore_drills` routes (`GET` health:read, `POST` health:drill + step-up), console *Health* card
+- [X] T020 [US7] `restore_drills` routes (`GET` health:read, `POST` health:drill + step-up), console *Health* card
   (record, last successful drill, warning after 90 days); routes fixture; tests
 
 ## Phase 10: Polish

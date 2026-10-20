@@ -555,6 +555,35 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
 
+### 034 tenant-lifecycle-domains — hand-off (2026-10-20)
+
+**What is built** (MVP v1.30 §25 part 4 rules L1–L20, §6 rule 27, §5): an Owner exports everything the clinic stores
+(*Administration → Clinic data*: one archive with every table as JSON and CSV plus every stored file and a manifest,
+prepared in the background, downloaded once through a 5-minute link, available 24 hours, removed after 7 days); a
+platform owner can ask for one for a clinic's Owners from the console. A **cancelled** clinic can be deleted: the platform
+owner schedules it after the retention period (placeholder 90 days, D10) with a reason and a fresh code, an Owner must
+confirm it by typing the address name with a copy of the records in hand, Owners are reminded 30/7/1 days before,
+reactivation cancels it, and the daily job removes files and every content table in a fixed order with checkpoints
+(resumable), anonymises the staff, and leaves a tombstone organisation with status **deleted** (no sign-in, no request,
+no job) while the audit history and the platform's records stay. Patients' PDPL requests are kept in *Administration →
+Data requests* (due 30 days, one 30-day extension, refusal with a reason, erasure retention note, reminders and overdue
+flags; nothing is erased by recording). Every clinic has an **address name** (*Address and domains*; changed once a day,
+former names redirect and stay reserved); with `TENANT_SUBDOMAINS` on, `<slug>.<APP_BASE_DOMAIN>` serves the clinic app
+with its name and logo on the sign-in page; signing in on another clinic's address opens no session there — the user is
+handed over to their own address (single-use 60-second code), and a refresh from a foreign address is refused. E-mail
+links and allowed origins follow the clinic's address. Clinics whose plan has `org.custom_domains` (Enterprise
+placeholder, D9) add their own domains, verified by a DNS TXT record and re-checked daily (three misses turn one off);
+Caddy issues certificates on demand only for hosts the API approves (`/internal/tls-ask`). The console gets a *Data* tab
+per clinic (exports without download, the deletion with its history, domains with *Disable*, data-request counts) and a
+*Restore drills* card on *Health* (warning after 90 days without a passed drill). Runbook:
+`docs/operations/tenant-lifecycle.md`.
+
+**Verified by the agent**: see the 034 row of the feature log (§6) and `specs/034-tenant-lifecycle-domains/quickstart.md`.
+
+**Owner must still** (all listed in `docs/todo-later.md` → *034*): decide the retention period (D10) and which plans get
+custom domains (D9), have the PDPL wording read by a lawyer, turn clinic addresses on when ready (wildcard DNS, token),
+run the first restore drill, and walk the screens in a browser in both languages.
+
 ### 033 landing-experience — hand-off (2026-10-20)
 
 **What is built** (MVP v1.28 §26 G27–G32, the owner's "Hi, Doc" Interactive Doctor Experience): the public site's

@@ -36,7 +36,8 @@ status rules (§25 P11) — rows marked *read-like* are allowed while suspended 
 
 ## Public (`/api/public`)
 
-- `GET /tenant-host?host=` → `{ slug, name, name_ar, has_logo, redirect_to? }` or 404 (unknown / deleted); cached 60 s.
+- `GET /tenant-host?host=` → `{ slug, name, name_ar, has_logo, redirect_to? }`, `{ main: true }` for the main address, or
+  404 `{ code: "unknown_address", main_url }` (unknown / deleted); `Cache-Control: public, max-age=60`.
 - `GET /tenant-logo/:slug` → the logo image (public), `Cache-Control: public, max-age=300`.
 
 ## Internal

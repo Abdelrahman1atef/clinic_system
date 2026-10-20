@@ -5400,7 +5400,7 @@ GET    /api/v1/organization/address ; PUT /api/v1/organization/address
 GET    /api/v1/domains ; POST /api/v1/domains ; POST /api/v1/domains/:id/verify ; DELETE /api/v1/domains/:id
 POST   /api/v1/auth/handoff/redeem                                     # §6 rule 27
 # Public
-GET    /api/public/tenant-host?host= ; GET /api/public/tenant-logo/:slug
+GET    /api/public/tenant-host?host= ; GET /api/public/tenant-logo/:slug   # { main: true } on the main address; 404 unknown_address + main_url
 # Internal (reverse proxy only)
 GET    /internal/tls-ask?domain=
 # Platform realm
