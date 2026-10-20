@@ -95,8 +95,8 @@ export const findProviderBookings = (provider_id: string, date: Date, excludeId?
     select: { id: true, start_time: true, end_time: true },
   });
 
-export const findRoomBookings = (room_id: string, date: Date, excludeId?: string) =>
-  prisma.appointment.findMany({
+export const findRoomBookings = (room_id: string, date: Date, excludeId?: string, db: Db = prisma) =>
+  db.appointment.findMany({
     where: { room_id, date, status: { in: [...BLOCKING_STATUSES] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
     select: { id: true, start_time: true, end_time: true },
   });
@@ -115,12 +115,12 @@ export const nextAppointmentNumber = async (organization_id: string): Promise<st
  */
 export const createLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
-  conflicts: () => Promise<string | null>,
+  conflicts: (tx: Db) => Promise<string | null>,
   afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>
 ) =>
   prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
-    const clash = await conflicts();
+    const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
     if (afterCreate) await afterCreate(tx, created);
@@ -136,11 +136,11 @@ export const rescheduleLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
   oldId: string,
   cancelData: Prisma.AppointmentUncheckedUpdateManyInput,
-  conflicts: () => Promise<string | null>
+  conflicts: (tx: Db) => Promise<string | null>
 ) =>
   prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
-    const clash = await conflicts();
+    const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
     const { count } = await tx.appointment.updateMany({ where: { id: oldId, status: { in: ['scheduled', 'confirmed'] } }, data: cancelData });
@@ -157,6 +157,31 @@ export class BookingConflict extends Error {
 
 export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput, db: Db = prisma) =>
   db.appointment.update({ where: { id }, data, include: APPOINTMENT_INCLUDE });
+
+/**
+ * Audit 2026-10-19 (AUD-13, spec §21 case 8): `PUT /appointments/:id` checked its conflicts and then wrote with no lock,
+ * so a move and a booking (or two moves) could take the same slot, and the optimistic lock was check-then-write. A move
+ * now takes the same advisory lock as a booking on its *target* provider-day (`lockOn`) and checks its conflicts again
+ * inside it; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
+ * `errors.stale_update`.
+ */
+export const updateLocked = (
+  id: string,
+  readAt: Date,
+  data: Prisma.AppointmentUncheckedUpdateManyInput,
+  lockOn: { provider_id: string; date: string } | null,
+  conflicts: (tx: Db) => Promise<string | null>
+) =>
+  prisma.$transaction(async (tx) => {
+    if (lockOn) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${lockOn.provider_id}:${lockOn.date}`}))`;
+      const clash = await conflicts(tx);
+      if (clash) throw new BookingConflict(clash);
+    }
+    const { count } = await tx.appointment.updateMany({ where: { id, updated_at: readAt }, data: { ...data, updated_at: new Date() } });
+    if (count === 0) throw new AppError(409, 'errors.stale_update');
+    return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+  });
 
 /** 021 research R8: the walk-in appointment of a visit, written in the visit's transaction. */
 export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInput) => db.appointment.create({ data, include: APPOINTMENT_INCLUDE });

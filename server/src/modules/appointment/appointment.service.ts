@@ -202,11 +202,12 @@ const assertBookable = async (ctx: BookingContext, date: string, candidate: Inte
 };
 
 /** Provider double-booking (overridable by Owner/Admin — rule 3) and room occupancy vs capacity (rule 7). */
-const conflictKey = async (ctx: BookingContext, date: string, candidate: Interval, override: boolean, excludeId?: string): Promise<string | null> => {
-  const providerBookings = await repo.findProviderBookings(ctx.provider.id, parseDate(date), excludeId);
+// Audit 2026-10-19 (AUD-14): `db` = the booking transaction when the check runs inside its lock (never a second connection).
+const conflictKey = async (ctx: BookingContext, date: string, candidate: Interval, override: boolean, excludeId?: string, db?: Prisma.TransactionClient): Promise<string | null> => {
+  const providerBookings = await repo.findProviderBookings(ctx.provider.id, parseDate(date), excludeId, db);
   if (!override && availability.clashes(providerBookings, candidate)) return 'errors.provider_double_booked';
   if (ctx.room) {
-    const roomBookings = await repo.findRoomBookings(ctx.room.id, parseDate(date), excludeId);
+    const roomBookings = await repo.findRoomBookings(ctx.room.id, parseDate(date), excludeId, db);
     const concurrent = roomBookings.filter((b) => availability.clashes([b], candidate)).length;
     if (concurrent >= ctx.room.capacity) return 'errors.room_occupied';
   }
@@ -291,7 +292,7 @@ export const createAppointment = async (
         rebooked_from,
         created_by: actor.id,
     };
-    const conflicts = () => conflictKey(ctx, date, candidate, override, excludeId);
+    const conflicts = (tx: Prisma.TransactionClient) => conflictKey(ctx, date, candidate, override, excludeId, tx);
     const created = opts.rescheduledFrom && opts.cancelOld
       ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts)
       : await repo.createLocked(
@@ -618,6 +619,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
   };
 
+  let recheck: ((tx?: Prisma.TransactionClient) => Promise<string | null>) | null = null;
   if (timingChanged || rebooking) {
     const ctx = await loadContext(merged, actor.organization_id);
     const avail = await loadAvailability(ctx.branch.id, ctx.provider.id, date, id);
@@ -626,7 +628,8 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     await assertBookable(ctx, date, candidate, id);
     const override = body.override_conflicts === true;
     if (override && !(await canOverride(actor.id))) throw forbidden('errors.override_not_allowed');
-    const clash = await conflictKey(ctx, date, candidate, override, id);
+    recheck = (tx) => conflictKey(ctx, date, candidate, override, id, tx);
+    const clash = await recheck();
     if (clash) throw conflict(clash);
     Object.assign(update, {
       provider_id: merged.provider_id,
@@ -640,7 +643,21 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     });
   }
 
-  const updated = await repo.update(id, update);
+  // Audit 2026-10-19 (AUD-13): a move is written under the target provider-day's booking lock with its conflicts checked
+  // again there, and any change only while the row is still the one read above (else 409 stale_update).
+  let updated: Awaited<ReturnType<typeof repo.updateLocked>>;
+  try {
+    updated = await repo.updateLocked(
+      id,
+      existing.updated_at,
+      update as Prisma.AppointmentUncheckedUpdateManyInput,
+      recheck ? { provider_id: merged.provider_id, date } : null,
+      recheck ?? (async () => null)
+    );
+  } catch (err) {
+    if (err instanceof repo.BookingConflict) throw conflict(err.key);
+    throw err;
+  }
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   // 023 (rule 23 (a)): a new day, time or provider is announced with what it was before.
   const moved =
