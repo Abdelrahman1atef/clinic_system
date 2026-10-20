@@ -77,9 +77,9 @@ DEMO_PASSWORD='<a strong password>' npx playwright test -c screens/capture.confi
 cd ../landing && npm run screens:encode      # AVIF + WebP into public/screens/, manifest src/data/screens.json
 ```
 
-The capture builds its own world (database `clinic_system_capture`, Redis DB 5, API on 5056, the app on 5196 — needs
-`docker compose up -d`), creates the demo clinic with its showcase story (`demo-clinic --size small --reset --showcase
---json`) and captures seven steps in Arabic and English, desktop and phone, light theme. The encoder refuses a desktop
+The capture builds its own world, fresh each run (database `clinic_system_capture` dropped and recreated, Redis DB 5
+emptied, API on 5056, the app on 5196 — needs
+`docker compose up -d`), creates the demo clinic with its showcase story (`demo-clinic --size small --showcase --json`) and captures seven steps in Arabic and English, desktop and phone, light theme. The encoder refuses a desktop
 AVIF over 60 KB or a folder over 6 MB. A step without a capture falls back to the drawn screen, captioned *Illustrative*.
 Review the images before committing them (owner approval item).
 

@@ -588,5 +588,8 @@ if (require.main === module) {
     await closeAudit();
     await prisma.$disconnect();
     redis.disconnect();
+    // 033: the message and campaign queues the stories touch keep connections open, so the process would never end
+    // on its own (the capture stack waits for it) — everything is written by now, so exit explicitly.
+    process.exit(process.exitCode ?? 0);
   });
 }

@@ -102,18 +102,19 @@ export default async function globalSetup() {
   fs.mkdirSync(out, { recursive: true });
   const env = loadEnv();
 
-  try {
-    execFileSync('docker', ['exec', 'clinic_postgres', 'psql', '-U', 'postgres', '-c', `CREATE DATABASE ${DATABASE}`], { stdio: 'ignore' });
-  } catch {
-    // already there
-  }
+  // A fresh world every run: the demo staff take this run's DEMO_PASSWORD (a `--reset` keeps the staff of an earlier
+  // run, and their password with them), and nothing from a previous capture can leak into the pictures.
+  const psql = (sql: string) => execFileSync('docker', ['exec', 'clinic_postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql], { stdio: 'ignore' });
+  psql(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`);
+  psql(`CREATE DATABASE ${DATABASE}`);
+  execFileSync('docker', ['exec', 'clinic_redis', 'redis-cli', '-n', REDIS_DB, 'FLUSHDB'], { stdio: 'ignore' });
   execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['prisma', 'migrate', 'deploy'], { cwd: server, env, stdio: 'inherit', shell: process.platform === 'win32' });
 
   // The API first: its start-up syncs the permission catalogue and the registry the demo clinic builds on.
   const api: ChildProcess = spawn(process.execPath, [path.join(server, 'node_modules', 'tsx', 'dist', 'cli.mjs'), 'src/server.ts'], { cwd: server, env, stdio: 'inherit' });
   await waitFor(`http://localhost:${API_PORT}/health`, 90_000);
 
-  const line = tsx(env, ['src/cli/demo-clinic.ts', '--size', 'small', '--reset', '--showcase', '--json'], true).trim().split('\n').filter((l) => l.startsWith('{')).pop();
+  const line = tsx(env, ['src/cli/demo-clinic.ts', '--size', 'small', '--showcase', '--json'], true).trim().split('\n').filter((l) => l.startsWith('{')).pop();
   if (!line) throw new Error('capture stack: demo-clinic printed no showcase JSON');
   fs.writeFileSync(path.join(out, 'showcase.json'), `${line}\n`);
 
