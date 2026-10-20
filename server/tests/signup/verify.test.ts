@@ -59,6 +59,11 @@ describe('POST /api/public/signup/verify', () => {
 
     const lead = await prisma.lead.findFirstOrThrow({ where: { organization_id: org.id } });
     expect(lead).toMatchObject({ source: 'trial', status: 'trial', email_normalized: 'huda@brightsmile.test' });
+    // Live walk 2026-10-20: the required mobile and city were asked and then dropped — the clinic had no phone (its
+    // messages' {{branch_phone}} stayed empty and manual sends were blocked) and the trial's lead had no number to call.
+    expect(await prisma.branch.findFirstOrThrow({ where: { organization_id: org.id } })).toMatchObject({ phone: '+966503334455', city: 'Riyadh' });
+    expect(await prisma.user.findFirstOrThrow({ where: { email: 'huda@brightsmile.test' } })).toMatchObject({ phone: '+966503334455' });
+    expect(lead.phone_e164).toBe('+966503334455');
     expect(await prisma.pendingSignup.count({ where: { email_normalized: 'huda@brightsmile.test' } })).toBe(0);
     expect(outbox.some((m) => m.to === 'huda@brightsmile.test' && /reset-password/.test(m.text))).toBe(false);
   });

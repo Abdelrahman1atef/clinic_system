@@ -374,8 +374,8 @@ export interface ProvisionInput {
   organization: {
     name: string; name_ar?: string | null; slug: string; type: OrganizationType; country: string; currency: string; timezone: string; locale: 'ar' | 'en';
   };
-  branch: { name: string; code: string; country: string };
-  owner: { first_name: string; last_name: string; email: string };
+  branch: { name: string; code: string; country: string; phone?: string | null; city?: string | null };
+  owner: { first_name: string; last_name: string; email: string; phone?: string | null };
   /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
   trial?: boolean;
   plan_id?: string;
@@ -449,6 +449,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
           email,
           first_name: input.owner.first_name.trim(),
           last_name: input.owner.last_name.trim(),
+          ...(input.owner.phone ? { phone: input.owner.phone } : {}),
           // Console: unusable until the Owner follows the set-password link (a random value nobody holds).
           // Sign-up (031): the password the Owner chose, hashed at sign-up.
           password_hash: options.ownerPasswordHash ?? (await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)),
@@ -462,6 +463,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
         organization_name: organization.name,
         owner_name: `${input.owner.first_name} ${input.owner.last_name}`.trim(),
         owner_email: email,
+        owner_phone: input.owner.phone ?? null,
         country: organization.country ?? input.organization.country,
         language: organization.locale,
       }, actor?.id ?? null, signup ? 'Self-service sign-up' : undefined) : null);

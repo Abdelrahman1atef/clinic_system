@@ -580,14 +580,14 @@ export const link = async (leadId: string, organizationId: string, asTrial: bool
 
 /** A trial clinic created without a lead gets one (source *trial*), attaching to an open lead with the same e-mail or phone. */
 export const ensureForTrial = async (
-  input: { organization_name: string; owner_name: string; owner_email: string; country: string; language: string },
+  input: { organization_name: string; owner_name: string; owner_email: string; owner_phone?: string | null; country: string; language: string },
   adminId: string | null,
   origin = 'Trial clinic created from the console'
 ): Promise<string> => {
   const result = await submit(
     {
       source: 'trial',
-      contact: { name: input.owner_name, clinic_name: input.organization_name, email: input.owner_email, country: input.country, language: input.language },
+      contact: { name: input.owner_name, clinic_name: input.organization_name, email: input.owner_email, phone: input.owner_phone ?? null, country: input.country, language: input.language },
       lawful_basis: 'own_request',
       contact_origin: origin,
     },
