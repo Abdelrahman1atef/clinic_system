@@ -30,15 +30,20 @@ export const deleteChallenge = (token: string) => sharedDelete(NAMESPACE, token)
 
 // ---- sessions ------------------------------------------------------------------------------------------------------
 
-export const saveSession = async (refreshToken: string, session: PlatformSession) => {
+/**
+ * Audit 2026-10-19 (A11a-1, §25 P1): `armIdle` = false for a refresh rotation — the console refreshes its token on its own
+ * every few minutes while the tab is open, and re-arming the idle marker there kept an unattended session alive for the
+ * whole refresh lifetime. Only a sign-in and a real request (`touchIdle`) count as activity.
+ */
+export const saveSession = async (refreshToken: string, session: PlatformSession, armIdle = true) => {
   const hash = hashToken(refreshToken);
-  await redis
+  const write = redis
     .multi()
     .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
     .sadd(REFRESH_ADMIN_KEY(session.admin_id), hash)
-    .expire(REFRESH_ADMIN_KEY(session.admin_id), REFRESH_TOKEN_TTL_SECONDS)
-    .set(IDLE_KEY(session.sid), '1', 'EX', IDLE_TTL_SECONDS)
-    .exec();
+    .expire(REFRESH_ADMIN_KEY(session.admin_id), REFRESH_TOKEN_TTL_SECONDS);
+  if (armIdle) write.set(IDLE_KEY(session.sid), '1', 'EX', IDLE_TTL_SECONDS);
+  await write.exec();
 };
 
 /** Atomically reads and deletes the session of this refresh token (rotation): a second caller gets null. */
