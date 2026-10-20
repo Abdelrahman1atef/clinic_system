@@ -52,7 +52,7 @@ export interface FunnelQuery extends DemandQuery {
 }
 
 /** 031 (§26 G20): the public site's anonymous steps, before anyone leaves a contact. */
-export type VisitorStepKey = 'visit' | 'engaged' | 'specialty_chosen' | 'fit_shown' | 'demand_captured' | 'proof' | 'intent';
+export type VisitorStepKey = 'visit' | 'engaged' | 'explored' | 'specialty_chosen' | 'fit_shown' | 'demand_captured' | 'proof' | 'proof_completed' | 'intent';
 
 export interface Funnel {
   period: { from: string; to: string };
