@@ -3,10 +3,21 @@
   "specialties": {
     "regions": [
       {
+        "slug": "brain",
+        "name": "Brain and nerves",
+        "name_ar": "الدماغ والأعصاب",
+        "anchor_key": "brain",
+        "parent": null,
+        "sort_order": 5,
+        "specialties": [
+          "neurology"
+        ]
+      },
+      {
         "slug": "head-and-neck",
         "name": "Head and neck",
         "name_ar": "الرأس والرقبة",
-        "anchor_key": null,
+        "anchor_key": "head",
         "parent": null,
         "sort_order": 10,
         "specialties": []
@@ -15,7 +26,7 @@
         "slug": "mouth",
         "name": "Mouth",
         "name_ar": "الفم",
-        "anchor_key": null,
+        "anchor_key": "mouth",
         "parent": "head-and-neck",
         "sort_order": 10,
         "specialties": []
@@ -24,7 +35,7 @@
         "slug": "teeth",
         "name": "Teeth",
         "name_ar": "الأسنان",
-        "anchor_key": null,
+        "anchor_key": "teeth",
         "parent": "mouth",
         "sort_order": 10,
         "specialties": [
@@ -37,10 +48,19 @@
         ]
       },
       {
+        "slug": "face",
+        "name": "Face",
+        "name_ar": "الوجه",
+        "anchor_key": "face",
+        "parent": null,
+        "sort_order": 20,
+        "specialties": []
+      },
+      {
         "slug": "gums",
         "name": "Gums",
         "name_ar": "اللثة",
-        "anchor_key": null,
+        "anchor_key": "gums",
         "parent": "mouth",
         "sort_order": 20,
         "specialties": [
@@ -48,30 +68,10 @@
         ]
       },
       {
-        "slug": "jaw",
-        "name": "Jaw",
-        "name_ar": "الفك",
-        "anchor_key": null,
-        "parent": "mouth",
-        "sort_order": 30,
-        "specialties": [
-          "oral-surgery"
-        ]
-      },
-      {
-        "slug": "face",
-        "name": "Face",
-        "name_ar": "الوجه",
-        "anchor_key": null,
-        "parent": null,
-        "sort_order": 20,
-        "specialties": []
-      },
-      {
         "slug": "eyes",
         "name": "Eyes",
         "name_ar": "العيون",
-        "anchor_key": null,
+        "anchor_key": "eyes",
         "parent": null,
         "sort_order": 30,
         "specialties": [
@@ -79,10 +79,32 @@
         ]
       },
       {
+        "slug": "jaw",
+        "name": "Jaw",
+        "name_ar": "الفك",
+        "anchor_key": "jaw",
+        "parent": "mouth",
+        "sort_order": 30,
+        "specialties": [
+          "oral-surgery"
+        ]
+      },
+      {
+        "slug": "ears-nose-throat",
+        "name": "Ears, nose and throat",
+        "name_ar": "الأذن والأنف والحنجرة",
+        "anchor_key": "ent",
+        "parent": "head-and-neck",
+        "sort_order": 40,
+        "specialties": [
+          "ent"
+        ]
+      },
+      {
         "slug": "skin",
         "name": "Skin",
         "name_ar": "الجلد",
-        "anchor_key": null,
+        "anchor_key": "skin",
         "parent": null,
         "sort_order": 40,
         "specialties": [
@@ -93,11 +115,91 @@
         "slug": "whole-body",
         "name": "Whole body",
         "name_ar": "الجسم كله",
-        "anchor_key": null,
+        "anchor_key": "whole",
         "parent": null,
         "sort_order": 50,
         "specialties": [
-          "pediatrics"
+          "pediatrics",
+          "internal-medicine",
+          "general-practice"
+        ]
+      },
+      {
+        "slug": "heart",
+        "name": "Heart",
+        "name_ar": "القلب",
+        "anchor_key": "chest",
+        "parent": null,
+        "sort_order": 60,
+        "specialties": [
+          "cardiology"
+        ]
+      },
+      {
+        "slug": "lungs",
+        "name": "Lungs",
+        "name_ar": "الرئتان",
+        "anchor_key": "lungs",
+        "parent": null,
+        "sort_order": 70,
+        "specialties": [
+          "pulmonology"
+        ]
+      },
+      {
+        "slug": "abdomen",
+        "name": "Abdomen",
+        "name_ar": "البطن",
+        "anchor_key": "abdomen",
+        "parent": null,
+        "sort_order": 80,
+        "specialties": [
+          "gastroenterology"
+        ]
+      },
+      {
+        "slug": "kidneys",
+        "name": "Kidneys and urinary tract",
+        "name_ar": "الكلى والمسالك البولية",
+        "anchor_key": "kidneys",
+        "parent": null,
+        "sort_order": 90,
+        "specialties": [
+          "urology"
+        ]
+      },
+      {
+        "slug": "pelvis",
+        "name": "Pelvis",
+        "name_ar": "الحوض",
+        "anchor_key": "pelvis",
+        "parent": null,
+        "sort_order": 100,
+        "specialties": [
+          "obstetrics-gynecology"
+        ]
+      },
+      {
+        "slug": "bones-joints",
+        "name": "Bones and joints",
+        "name_ar": "العظام والمفاصل",
+        "anchor_key": "joints",
+        "parent": null,
+        "sort_order": 110,
+        "specialties": [
+          "orthopedics",
+          "physiotherapy"
+        ]
+      },
+      {
+        "slug": "mind",
+        "name": "Mind and behaviour",
+        "name_ar": "الصحة النفسية",
+        "anchor_key": null,
+        "parent": null,
+        "sort_order": 120,
+        "specialties": [
+          "psychiatry"
         ]
       }
     ],
@@ -119,7 +221,86 @@
         ],
         "summary": "Charting, treatment plans, periodontal exams and billing for dental clinics.",
         "summary_ar": "مخطط الأسنان وخطط العلاج وفحوصات اللثة والفوترة لعيادات الأسنان.",
-        "coverage": [],
+        "coverage": [
+          {
+            "key": "appointments",
+            "text": "Appointments and the day board",
+            "text_ar": "المواعيد ولوحة اليوم",
+            "included": true
+          },
+          {
+            "key": "patients",
+            "text": "Patient files and history",
+            "text_ar": "ملفات المرضى والتاريخ المرضي",
+            "included": true
+          },
+          {
+            "key": "visits",
+            "text": "Guided visits with findings",
+            "text_ar": "زيارات موجهة مع التشخيصات",
+            "included": true
+          },
+          {
+            "key": "intake",
+            "text": "Vital signs at reception",
+            "text_ar": "العلامات الحيوية عند الاستقبال",
+            "included": true
+          },
+          {
+            "key": "dental_chart",
+            "text": "Dental chart",
+            "text_ar": "مخطط الأسنان",
+            "included": true
+          },
+          {
+            "key": "perio",
+            "text": "Periodontal charting",
+            "text_ar": "مخطط اللثة",
+            "included": true
+          },
+          {
+            "key": "treatment_plans",
+            "text": "Treatment plans with phases",
+            "text_ar": "خطط العلاج بمراحل",
+            "included": true
+          },
+          {
+            "key": "documents",
+            "text": "X-rays and documents",
+            "text_ar": "الأشعة والمستندات",
+            "included": true
+          },
+          {
+            "key": "billing",
+            "text": "Invoices, payments and VAT",
+            "text_ar": "الفواتير والمدفوعات وضريبة القيمة المضافة",
+            "included": true
+          },
+          {
+            "key": "insurance",
+            "text": "Insurance shares",
+            "text_ar": "حصص التأمين",
+            "included": true
+          },
+          {
+            "key": "messaging",
+            "text": "WhatsApp, SMS and e-mail reminders",
+            "text_ar": "تذكيرات واتساب والرسائل النصية والبريد",
+            "included": true
+          },
+          {
+            "key": "follow_ups",
+            "text": "Follow-up list",
+            "text_ar": "قائمة المتابعة",
+            "included": true
+          },
+          {
+            "key": "reports",
+            "text": "Reports and dashboard",
+            "text_ar": "التقارير ولوحة المتابعة",
+            "included": true
+          }
+        ],
         "is_featured": true,
         "sort_order": 10,
         "request_count": null
@@ -133,7 +314,80 @@
         "children": [],
         "summary": "Everyday dental care: charting, fillings, extractions and plans.",
         "summary_ar": "الرعاية اليومية للأسنان: المخطط والحشوات والخلع وخطط العلاج.",
-        "coverage": [],
+        "coverage": [
+          {
+            "key": "appointments",
+            "text": "Appointments and the day board",
+            "text_ar": "المواعيد ولوحة اليوم",
+            "included": true
+          },
+          {
+            "key": "patients",
+            "text": "Patient files and history",
+            "text_ar": "ملفات المرضى والتاريخ المرضي",
+            "included": true
+          },
+          {
+            "key": "visits",
+            "text": "Guided visits with findings",
+            "text_ar": "زيارات موجهة مع التشخيصات",
+            "included": true
+          },
+          {
+            "key": "intake",
+            "text": "Vital signs at reception",
+            "text_ar": "العلامات الحيوية عند الاستقبال",
+            "included": true
+          },
+          {
+            "key": "dental_chart",
+            "text": "Dental chart",
+            "text_ar": "مخطط الأسنان",
+            "included": true
+          },
+          {
+            "key": "treatment_plans",
+            "text": "Treatment plans with phases",
+            "text_ar": "خطط العلاج بمراحل",
+            "included": true
+          },
+          {
+            "key": "documents",
+            "text": "X-rays and documents",
+            "text_ar": "الأشعة والمستندات",
+            "included": true
+          },
+          {
+            "key": "billing",
+            "text": "Invoices, payments and VAT",
+            "text_ar": "الفواتير والمدفوعات وضريبة القيمة المضافة",
+            "included": true
+          },
+          {
+            "key": "insurance",
+            "text": "Insurance shares",
+            "text_ar": "حصص التأمين",
+            "included": true
+          },
+          {
+            "key": "messaging",
+            "text": "WhatsApp, SMS and e-mail reminders",
+            "text_ar": "تذكيرات واتساب والرسائل النصية والبريد",
+            "included": true
+          },
+          {
+            "key": "follow_ups",
+            "text": "Follow-up list",
+            "text_ar": "قائمة المتابعة",
+            "included": true
+          },
+          {
+            "key": "reports",
+            "text": "Reports and dashboard",
+            "text_ar": "التقارير ولوحة المتابعة",
+            "included": true
+          }
+        ],
         "is_featured": false,
         "sort_order": 10,
         "request_count": null
@@ -147,7 +401,56 @@
         "children": [],
         "summary": "Periodontal charting, comparison and research tools.",
         "summary_ar": "مخطط اللثة والمقارنة وأدوات البحث.",
-        "coverage": [],
+        "coverage": [
+          {
+            "key": "appointments",
+            "text": "Appointments and the day board",
+            "text_ar": "المواعيد ولوحة اليوم",
+            "included": true
+          },
+          {
+            "key": "patients",
+            "text": "Patient files and history",
+            "text_ar": "ملفات المرضى والتاريخ المرضي",
+            "included": true
+          },
+          {
+            "key": "perio",
+            "text": "Periodontal charting and comparison",
+            "text_ar": "مخطط اللثة والمقارنة",
+            "included": true
+          },
+          {
+            "key": "dental_chart",
+            "text": "Dental chart",
+            "text_ar": "مخطط الأسنان",
+            "included": true
+          },
+          {
+            "key": "treatment_plans",
+            "text": "Treatment plans with phases",
+            "text_ar": "خطط العلاج بمراحل",
+            "included": true
+          },
+          {
+            "key": "documents",
+            "text": "X-rays and documents",
+            "text_ar": "الأشعة والمستندات",
+            "included": true
+          },
+          {
+            "key": "billing",
+            "text": "Invoices, payments and VAT",
+            "text_ar": "الفواتير والمدفوعات وضريبة القيمة المضافة",
+            "included": true
+          },
+          {
+            "key": "reports",
+            "text": "Reports and dashboard",
+            "text_ar": "التقارير ولوحة المتابعة",
+            "included": true
+          }
+        ],
         "is_featured": false,
         "sort_order": 20,
         "request_count": null
@@ -317,6 +620,174 @@
         "coverage": [],
         "is_featured": false,
         "sort_order": 120,
+        "request_count": null
+      },
+      {
+        "slug": "cardiology",
+        "name": "Cardiology",
+        "name_ar": "أمراض القلب",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Heart and blood-vessel care.",
+        "summary_ar": "رعاية القلب والأوعية الدموية.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 130,
+        "request_count": null
+      },
+      {
+        "slug": "orthopedics",
+        "name": "Orthopedics",
+        "name_ar": "جراحة العظام",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Bones, joints and fractures.",
+        "summary_ar": "العظام والمفاصل والكسور.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 140,
+        "request_count": null
+      },
+      {
+        "slug": "ent",
+        "name": "Ear, nose and throat",
+        "name_ar": "الأنف والأذن والحنجرة",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Ear, nose and throat care.",
+        "summary_ar": "رعاية الأذن والأنف والحنجرة.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 150,
+        "request_count": null
+      },
+      {
+        "slug": "neurology",
+        "name": "Neurology",
+        "name_ar": "طب الأعصاب",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Brain, spine and nerve care.",
+        "summary_ar": "رعاية الدماغ والعمود الفقري والأعصاب.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 160,
+        "request_count": null
+      },
+      {
+        "slug": "internal-medicine",
+        "name": "Internal medicine",
+        "name_ar": "الباطنية",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Adult medicine and chronic conditions.",
+        "summary_ar": "طب البالغين والأمراض المزمنة.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 170,
+        "request_count": null
+      },
+      {
+        "slug": "obstetrics-gynecology",
+        "name": "Obstetrics and gynecology",
+        "name_ar": "النساء والولادة",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Pregnancy and women's health.",
+        "summary_ar": "الحمل وصحة المرأة.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 180,
+        "request_count": null
+      },
+      {
+        "slug": "urology",
+        "name": "Urology",
+        "name_ar": "المسالك البولية",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Kidneys and urinary tract.",
+        "summary_ar": "الكلى والمسالك البولية.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 190,
+        "request_count": null
+      },
+      {
+        "slug": "gastroenterology",
+        "name": "Gastroenterology",
+        "name_ar": "الجهاز الهضمي",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Digestive system care.",
+        "summary_ar": "رعاية الجهاز الهضمي.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 200,
+        "request_count": null
+      },
+      {
+        "slug": "pulmonology",
+        "name": "Pulmonology",
+        "name_ar": "الأمراض الصدرية",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Lungs and breathing.",
+        "summary_ar": "الرئتان والتنفس.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 210,
+        "request_count": null
+      },
+      {
+        "slug": "psychiatry",
+        "name": "Psychiatry",
+        "name_ar": "الطب النفسي",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Mental health care.",
+        "summary_ar": "رعاية الصحة النفسية.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 220,
+        "request_count": null
+      },
+      {
+        "slug": "physiotherapy",
+        "name": "Physiotherapy",
+        "name_ar": "العلاج الطبيعي",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Rehabilitation and movement.",
+        "summary_ar": "التأهيل والحركة.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 230,
+        "request_count": null
+      },
+      {
+        "slug": "general-practice",
+        "name": "General practice",
+        "name_ar": "الطب العام",
+        "status": "requested",
+        "parent": null,
+        "children": [],
+        "summary": "Family and general medicine.",
+        "summary_ar": "طب الأسرة والطب العام.",
+        "coverage": [],
+        "is_featured": false,
+        "sort_order": 240,
         "request_count": null
       }
     ]

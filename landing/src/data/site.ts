@@ -58,6 +58,9 @@ export interface Snapshot {
 
 const data = snapshot as unknown as Snapshot;
 
+/** 033 (LANDING §12): what the home journey needs of the snapshot — the registry only (no plans), kept small in its HTML. */
+export const journeySnapshot = (source: Snapshot = data): Snapshot => ({ version: source.version, specialties: source.specialties, plans: { plans: [] } });
+
 export const specialties = (source: Snapshot = data): Specialty[] => [...source.specialties.specialties].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
 
 export const regions = (source: Snapshot = data): Region[] => [...source.specialties.regions].sort((a, b) => a.sort_order - b.sort_order);

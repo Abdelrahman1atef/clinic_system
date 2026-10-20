@@ -48,6 +48,20 @@ export const ar = {
     choose_another: 'اختر تخصصًا آخر',
     no_specialties_here: 'لا يوجد تخصص مدرج هنا بعد.',
     request_unlisted: 'تخصصي غير موجود',
+    head_label: 'اختر جزءًا من الرأس',
+    mouth_label: 'الأسنان أو اللثة أو الفك',
+    zoom_out: 'تصغير',
+    workflows: '{count} من مسارات العمل',
+    and_more: 'و{count} أخرى',
+  },
+  scene: {
+    title: 'مبني لـ{specialty}.',
+    skip: 'تخطَّ',
+    choose_another: 'اختر تخصصًا آخر',
+    ready: 'هذه عيادتك.',
+    not_yet: 'غير متاح بعد',
+    explore_workflow: 'استكشف سير عملك',
+    start_trial: 'ابدأ التجربة المجانية',
   },
   status: {
     available: 'متوفر',
@@ -81,6 +95,7 @@ export const ar = {
     next: 'التالي',
     finish: 'أنهِ الجولة',
     illustrative: 'شاشات توضيحية',
+    fictional: 'شاشات من عيادة تجريبية خيالية',
     steps: {
       today: { title: 'يومك كله في لوحة واحدة', text: 'الوصول ووقت الانتظار وكل مواعيد اليوم بنظرة واحدة.' },
       hub: { title: 'كل ما يخص المريض على بُعد نقرة', text: 'التنبيهات والرصيد والزيارات والمخططات والمستندات في صفحة واحدة.' },

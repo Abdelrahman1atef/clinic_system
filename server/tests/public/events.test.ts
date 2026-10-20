@@ -57,4 +57,28 @@ describe('POST /api/public/events', () => {
     await siteEventService.cleanup(later);
     expect(await prisma.siteEvent.count()).toBe(0);
   });
+
+  it('033 (G30): accepts the experience events and props, and counts the explored and proof-completed steps', async () => {
+    await prisma.siteEvent.deleteMany();
+    const res = await request(app)
+      .post(API)
+      .send({
+        events: [
+          event({ name: 'body_zoom_out', props: { depth: 'head', region: 'mouth' } }),
+          event({ name: 'workspace_card_opened', props: { card: 'dental_chart', specialty: 'dentistry' } }),
+          event({ name: 'workspace_build_skipped', props: { skipped: 'true', specialty: 'dentistry' } }),
+          event({ name: 'journey_back', props: { stage: 'explorer', hover: 'heart' } }),
+          event({ name: 'body_region_selected', props: { region: 'teeth' } }),
+          event({ name: 'demo_completed' }),
+        ],
+      });
+    expect(res.body.data).toEqual({ status: 'accepted', stored: 6 });
+    const back = await prisma.siteEvent.findFirstOrThrow({ where: { name: 'journey_back' } });
+    // unknown keys are still dropped
+    expect(back.props).toEqual({ stage: 'explorer' });
+    const today = new Date();
+    const steps = await siteEventService.visitorSteps(new Date(today.getTime() - 86400000), new Date(today.getTime() + 86400000), null);
+    expect(steps.find((s) => s.step === 'explored')?.sessions).toBe(1);
+    expect(steps.find((s) => s.step === 'proof_completed')?.sessions).toBe(1);
+  });
 });

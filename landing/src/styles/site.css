@@ -1,5 +1,6 @@
 /* 031: the public site uses the same tokens, Cairo and base styles as the apps (@clinic/ui), plus its own sources. */
 @import "@clinic/ui/styles/index.css";
+@import "./scene.css";
 @source "../";
 @source "../../../packages/ui/src";
 
@@ -7,10 +8,20 @@
  * Two font files only (Lighthouse mobile, slow 4G): the kit declares Cairo 400/500/600/700 as four files (~93 KB each);
  * on the public site 500 reuses the Regular file and 600 the Bold one — a later @font-face with the same descriptors
  * replaces the kit's, and both files are already preloaded by Base.astro.
+ * 033 (T003): WOFF2 first (≈ 38 KB each, packages/ui/scripts/ttf-to-woff2.mjs), the TrueType file as the fallback — 400
+ * and 700 are redeclared here so the kit's TrueType-only faces are replaced too.
  */
 @font-face {
   font-family: 'Cairo';
-  src: url('/fonts/cairo/Cairo-Regular.ttf') format('truetype');
+  src: url('/fonts/cairo/Cairo-Regular.woff2') format('woff2'), url('/fonts/cairo/Cairo-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/cairo/Cairo-Regular.woff2') format('woff2'), url('/fonts/cairo/Cairo-Regular.ttf') format('truetype');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -18,15 +29,18 @@
 
 @font-face {
   font-family: 'Cairo';
-  src: url('/fonts/cairo/Cairo-Bold.ttf') format('truetype');
+  src: url('/fonts/cairo/Cairo-Bold.woff2') format('woff2'), url('/fonts/cairo/Cairo-Bold.ttf') format('truetype');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 
-/* The journey's stage (LANDING §4): a calm dark band drawn from the dark token set, whatever the visitor's theme. */
-.journey-stage {
-  background: radial-gradient(circle at 50% 20%, var(--color-primary-light) 0%, transparent 60%), var(--color-bg);
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/cairo/Cairo-Bold.woff2') format('woff2'), url('/fonts/cairo/Cairo-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
 }
 
 @media (prefers-reduced-motion: no-preference) {

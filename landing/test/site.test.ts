@@ -23,7 +23,7 @@ describe('site data', () => {
     const mouth = specialtiesOfRegion('mouth', snap).map((s) => s.slug);
     expect(mouth).toEqual(expect.arrayContaining(['dentistry', 'periodontics', 'oral-surgery']));
     expect(specialtiesOfRegion('skin', snap).map((s) => s.slug)).toEqual(['dermatology']);
-    expect(regions(snap)[0].slug).toBe('head-and-neck');
+    expect(regions(snap).map((r) => r.slug).slice(0, 2)).toEqual(['brain', 'head-and-neck']);
   });
 
   it('builds page paths per language', () => {

@@ -50,6 +50,20 @@ export const en = {
     choose_another: 'Choose another specialty',
     no_specialties_here: 'No specialty listed here yet.',
     request_unlisted: "My specialty isn't listed",
+    head_label: 'Choose a part of the head',
+    mouth_label: 'Teeth, gums or jaw',
+    zoom_out: 'Zoom out',
+    workflows: '{count} workflows',
+    and_more: 'and {count} more',
+  },
+  scene: {
+    title: 'Built for {specialty}.',
+    skip: 'Skip',
+    choose_another: 'Choose another specialty',
+    ready: 'This is your clinic.',
+    not_yet: 'Not included yet',
+    explore_workflow: 'Explore your workflow',
+    start_trial: 'Start free trial',
   },
   status: {
     available: 'Available',
@@ -83,6 +97,7 @@ export const en = {
     next: 'Next',
     finish: 'Finish the tour',
     illustrative: 'Illustrative screens',
+    fictional: 'Screens of a fictional demo clinic',
     steps: {
       today: { title: 'Your whole day on one board', text: 'Arrivals, waiting time and every appointment of the day at a glance.' },
       hub: { title: 'Everything about the patient, one click away', text: 'Alerts, balance, visits, charts and documents in one patient page.' },

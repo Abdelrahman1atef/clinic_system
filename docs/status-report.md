@@ -4,7 +4,7 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-19 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-20 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
 ## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
@@ -549,10 +549,35 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 028 platform-commerce-growth (MVP v1.23; migrations `commerce_growth_enum`, `commerce_growth`, `row_level_security` + later additions; row-level security with `clinic_app` / `clinic_bypass`, 20-module registry and entitlements, plans, limits, flags, trials, Owner/Admin second factor, support sessions, operator passkeys, specialty registry, leads, demand and funnel, announcements) | merge decision pending (branch `028-platform-commerce-growth`) | server 357 suites / 6 673 tests, client 2 568, admin 212 (all green); e2e specs written, not run |
 | 2026-10-19 | bugfix/reception-flow (owner's reception walk: US-REC-03 booking and US-REC-04 walk-in check-in showed an empty doctor list — doctors added without *Provider* (and the seed's doctors) could never be booked and no screen could fix it: the switch is now in Users → *Edit roles*, on by itself when the Doctor role is given, the dialogs explain an empty list, the seed marks its doctors; the dashboard's queue and the appointment waitlist were both «قائمة الانتظار» — now «غرفة الانتظار» / «قائمة انتظار الحجز», with a link and count from one to the other; Dashboard, Appointments, Waitlist, Follow-ups and Visits are one sidebar entry with tabs across the top) | yes (2026-10-19, `git merge --no-ff`) | clinic 260 files / 2 604 (1 existing skip), lint/typecheck/build clean |
 | 2026-10-20 | 032 subscription-billing (MVP v1.27; migrations `20261020090000_status_cause_payment_failed`, `20261020100000_subscription_billing`, `20261020110000_subscription_permissions`, `20261020120000_einvoice_chains_rename`; Owner Subscription page on a sandbox hosted payment page, signed and replay-safe gateway callbacks, hourly billing run with dunning 1/3/7 + 14-day grace, bank-transfer invoices, ZATCA Phase 2 chain on a sandbox provider, console Subscriptions / Invoices / Revenue) | yes (2026-10-20, `git merge --no-ff`) | server 410 suites / 7 232 tests (10 skipped), clinic 265 files, console 231, kit 29 files, site 6 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless walk 9/9 |
+| 2026-10-20 | 033 landing-experience (MVP v1.28 §26 G27–G32; no migration; dark journey with a 2.5D body explorer and zoom, workspace scenes from included coverage, real tour screenshots from the demo showcase, live registry with cache invalidation and Cache-Control, twelve not-yet specialties, new journey events and funnel steps, console coverage keys / anchors / *View on site*, WOFF2 Cairo) | yes (2026-10-20, `git merge --no-ff`) | server 413 suites / 7 254 tests (10 skipped), clinic 265 files / 2 640, console 233, kit 191, site 65 (all green); lint/typecheck/builds clean; home JS 83.3 KB gzip; Lighthouse mobile ar 97/100/100/100 (LCP 2.4 s), en 98/100/100/100 (LCP 2.3 s); headless walk 19/19 |
 | 2026-10-19 | 031 public-site-onboarding (MVP v1.26; migrations `20261019110000_user_status_invited`, `20261019120000_public_site_onboarding`; `landing/` Astro site, `/api/public` with proof-of-work bot check and limits, self-service sign-up → trial clinic, onboarding checklist, staff invitations, funnel visitor steps, third Caddy site) | yes (2026-10-19, `git merge --no-ff`) | server 374 suites / 6 642 tests (10 skipped), clinic 263 files / 2 624, console 224, kit 191, site 33 (all green); lint/typecheck/builds clean; migration safety + drift clean; Lighthouse mobile ar 94/100/96/100, en 97/100/96/100; headless walk 10/10 |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+
+### 033 landing-experience — hand-off (2026-10-20)
+
+**What is built** (MVP v1.28 §26 G27–G32, the owner's "Hi, Doc" Interactive Doctor Experience): the public site's
+journey now runs on a dark stage. *Explore the body* shows a layered 2.5D figure beside the same regions as buttons;
+pointing at a region shows a label card (its specialties with their status, "N workflows" for available ones — the
+count of included coverage lines); choosing the head zooms in, the mouth turns into a dental arch with teeth / gums /
+jaw; Escape or *Zoom out* steps back; the drawing stays left-to-right in Arabic. Choosing an available or partial
+specialty builds its workspace: the dental arch (or a generic scene) shrinks and the cards assemble from the
+specialty's included coverage only, *Skip* at any time, then "This is your clinic.", *Explore your workflow* (a card
+opens the tour at its step), *Start free trial*, *Book a demo*; a partial specialty lists what is not included yet. A
+not-yet specialty (twelve new ones are seeded — cardiology … general practice) gets the honest request screen. The
+tour shows real screenshots of the fictional demo clinic (`demo-clinic --showcase`, captured and encoded as a release
+step) in the page's language, desktop and phone, with the drawn screen as fallback. The journey reads the registry live
+(a console change shows within a minute, no rebuild; the snapshot when the API is down); the console gets coverage-key
+(*Shown as*) and body-map anchor selects, *View on site*, and the funnel's *Explored the body* / *Finished the demo
+tour* steps. The site loads WOFF2 Cairo and the journey's scenes on demand (home JS 83 KB gzip). Runbook:
+`docs/operations/public-site.md` (live registry, existing databases, tour screenshots, budgets).
+
+**Verified by the agent**: see the 033 row of the feature log (§6) and `specs/033-landing-experience/quickstart.md`.
+
+**Owner must still** (all listed in `docs/todo-later.md` → *033*): approve the art direction of the figure and the 28
+screenshots, adjust the wording of the twelve not-yet specialties if wanted, decide on a 3D renderer later, and walk
+the journey in a browser in both languages.
 
 ### 032 subscription-billing — hand-off (2026-10-19)
 

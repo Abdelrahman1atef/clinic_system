@@ -49,7 +49,9 @@ describe('public catalogue reads', () => {
     const ortho = specialties.find((s: { slug: string }) => s.slug === 'orthodontics');
     expect(ortho).toMatchObject({ status: 'partial', parent: 'dentistry' });
     expect(Array.isArray(ortho.coverage)).toBe(true);
-    expect(ortho.coverage[0]).toEqual({ text: expect.any(String), text_ar: expect.any(String), included: expect.any(Boolean) });
+    expect(ortho.coverage[0]).toEqual({ key: 'treatment_plans', text: expect.any(String), text_ar: expect.any(String), included: true });
+    // 033 (G29): regions carry their explorer anchor.
+    expect(regions.find((r: { slug: string }) => r.slug === 'heart')).toMatchObject({ anchor_key: 'chest', specialties: ['cardiology'] });
     const teeth = regions.find((r: { slug: string }) => r.slug === 'teeth');
     expect(teeth).toMatchObject({ parent: 'mouth', specialties: expect.arrayContaining(['dentistry']) });
     expect(res.body.data).not.toHaveProperty('module_keys');

@@ -35,7 +35,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
 | App. A | Naming conventions | App. B | Environment variables |
 
-**SaaS track (Phases 7–11, features 027–033)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+**SaaS track (Phases 7–11, features 027–036)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
 operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
 React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
@@ -84,7 +84,7 @@ npm run seed                         # idempotent: org/branch/permissions/system
 npm run typecheck                    # tsc --noEmit (src + tests)
 node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
-node dist/cli/demo-clinic.js [--size small|full] [--reset]   # fictional bilingual demo clinic, refused in production (026)
+node dist/cli/demo-clinic.js [--size small|full] [--reset] [--showcase] [--json]   # fictional bilingual demo clinic, refused in production (026; 033 showcase story + ids for the tour capture)
 node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
 node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
 npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
@@ -397,6 +397,28 @@ server/src/
                                      #   + /en/, snapshot.mjs build-time registry snapshot with fallback, check-claims.mjs, track.ts + data-track
                                      #   attributes, CSP via Astro's hashed meta tag). deploy: web image builds landing → /srv/landing, Caddy third
                                      #   site {$PUBLIC_SITE_ADDRESS:localhost:8443}; runbook docs/operations/public-site.md.
+  # 033 (landing experience, MVP v1.28 §26 G27–G32 — see specs/033-landing-experience/tasks.md): server — shared/cache.ts
+                                     #   invalidatePublicCatalog() after every registry (specialty.service) and public-plan (plan.service) write;
+                                     #   utils/response.ts publicCachedResponse (Cache-Control public, max-age=60, stale-while-revalidate=300; Express
+                                     #   weak ETag → 304) on GET /api/public/specialties and /plans; specialty.constants.ts COVERAGE_KEYS (coverage
+                                     #   line key → module) + BODY_ANCHORS, validator checks both, service rule: an included keyed line whose module is a
+                                     #   specialty module must be in module_keys (400 errors.coverage_module_missing); specialty.controller bodyOf
+                                     #   includeOptionals on patches (a null clears parent / anchor); specialty.seed.ts nine new regions with anchors,
+                                     #   twelve *requested* specialties, keyed dental coverage — fills only null anchor_key / empty coverage on existing
+                                     #   databases (repo fillRegionAnchor / fillCoverage); site-event EVENT_NAMES + body_zoom_out, workspace_card_opened,
+                                     #   workspace_build_skipped, journey_back, PROP_KEYS + card/depth/skipped/stage, VISITOR_STEPS + explored /
+                                     #   proof_completed; cli/demo/showcase.ts + demo-clinic --showcase --json (the tour's capture story). landing —
+                                     #   styles/scene.css (stage tokens, the only colour values of the scenes), islands/{motion.ts (WAAPI + View
+                                     #   Transitions, settles at once under reduced motion), registry.ts (useLiveRegistry: live read after first paint,
+                                     #   4 s, shape check, snapshot fallback), scenes.ts (React.lazy chunks + prefetch on hover/focus/idle, not Save-Data;
+                                     #   sceneOf by top-level family), explorer/{anatomy,regions,AnatomyRenderer (renderer seam),SvgAnatomy,LabelCard},
+                                     #   BodyExplorer (body → head → mouth, button list = keyboard path, drawing dir=ltr), workspace/{workspace.ts (cards
+                                     #   and "N workflows" from included coverage only), WorkspaceScene}, DentalArchScene, RegionScene, tour/screens.ts
+                                     #   + Tour <picture> from src/data/screens.json with MockScreen fallback}; scripts/check-budget.mjs (home JS ≤ 90 KB,
+                                     #   on-demand chunk ≤ 35 KB, chained into build), scripts/encode-screens.mjs (npm run screens:encode); e2e/screens/
+                                     #   {stack.ts (clinic_system_capture, Redis DB 5, API 5056, app 5196), capture.config.ts, capture.spec.ts} —
+                                     #   excluded from the e2e suite. admin — registry coverage-key (*Shown as*) and body-map anchor selects, *View on
+                                     #   site* (utils/public-site.ts, VITE_PUBLIC_SITE_URL), Funnel visitor steps explored / proof_completed.
   # 032 (subscription billing, MVP v1.27 §25 part 3 rules B1–B20, §18 — see specs/032-subscription-billing/tasks.md,
                                      #   runbook docs/operations/billing.md): shared/subscription-math.ts (integer halalas, VAT half up, periods,
                                      #   proration, changeKind); shared/payments/ (gateway.ts = THE PaymentGateway port; sandbox.ts hosted page +

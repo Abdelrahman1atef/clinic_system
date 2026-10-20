@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowRightLeft, Mail, MapPin, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, Mail, MapPin, Pencil, Plus, ExternalLink } from 'lucide-react';
 import {
   Alert, Badge, Button, PageHeader, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
 } from '@clinic/ui';
@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import SpecialtyEditor from '../components/registry/SpecialtyEditor';
 import StatusDialog from '../components/registry/StatusDialog';
 import RegionDialog from '../components/registry/RegionDialog';
+import { specialtyOnSite } from '../utils/public-site';
 
 const VARIANT: Record<SpecialtyStatus, 'success' | 'warning' | 'info' | 'neutral' | 'danger'> = {
   available: 'success', partial: 'warning', beta: 'info', in_development: 'info', planned: 'neutral', requested: 'neutral', declined: 'danger',
@@ -111,6 +112,12 @@ export default function Specialties() {
       </TableCell>
       <TableCell className="text-sm text-text-secondary">
         <span dir="ltr">{s.module_keys.length === 0 ? t('registry.no_modules') : s.module_keys.join(', ')}</span>
+        {s.status !== 'declined' && specialtyOnSite(s.slug) && (
+          <a href={specialtyOnSite(s.slug)!} target="_blank" rel="noreferrer" className="ms-ds-2 inline-flex items-center gap-ds-1 text-sm text-primary hover:underline">
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {t('registry.view_on_site')}
+          </a>
+        )}
       </TableCell>
       <TableCell className="text-sm text-text-secondary">
         {t('registry.editor.fit_rating')}: {rating(s.fit_rating)} · {t('registry.editor.market_rating')}: {rating(s.market_rating)} · {t('registry.editor.risk_rating')}: {rating(s.risk_rating)}

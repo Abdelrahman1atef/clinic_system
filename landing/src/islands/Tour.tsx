@@ -1,15 +1,20 @@
-import { useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
 import { Button, cn } from '@clinic/ui';
 import { fill } from '../i18n/fill';
 import type { Copy } from '../i18n';
 import { CopyProvider, useCopy } from './copy';
 import type { Lang } from '../data/site';
 import { track } from './track';
+import { fallbackOf, screensFor, srcsetOf, type ScreenEntry, type ScreenSet } from './tour/screens';
 
 /**
- * 031 (LANDING §5 S7): the guided tour — seven steps over illustrative screens drawn with the design system (real
- * screenshots from the demo clinic replace them later, an owner item). Arrow keys and swipes move; progress dots; the last
- * step hands over to the conversion card.
+ * 031 (LANDING §5 S7): the guided tour — seven steps over illustrative screens drawn with the design system. Arrow keys
+ * and swipes move; progress dots; the last step hands over to the conversion card.
+ *
+ * 033 (MVP v1.28 G31): each step shows the real screenshot of the fictional demo clinic in the page's language when
+ * one was captured (a phone-sized one on narrow screens, AVIF with WebP fallback, fixed dimensions, lazy after the
+ * first, the next step warmed), captioned as such; a step without one, or whose image fails, shows the drawn screen
+ * captioned *Illustrative*.
  */
 export const TOUR_STEPS = ['today', 'hub', 'visit', 'chart', 'perio', 'plan', 'invoice'] as const;
 export type TourStep = (typeof TOUR_STEPS)[number];
@@ -54,13 +59,72 @@ function MockScreen({ step }: { step: TourStep }) {
   );
 }
 
-export function Tour({ lang, onFinish }: { lang: Lang; onFinish?: () => void }) {
+const DESKTOP_SIZES = '(min-width: 768px) 50vw, 100vw';
+const PHONE_MEDIA = '(max-width: 640px)';
+
+const sources = (set: ScreenSet) => [
+  ...(set.phone ? (['avif', 'webp'] as const).map((format) => ({ key: `phone-${format}`, media: PHONE_MEDIA, format, entry: set.phone!, sizes: '100vw' })) : []),
+  ...(set.desktop ? (['avif', 'webp'] as const).map((format) => ({ key: `desktop-${format}`, media: undefined, format, entry: set.desktop!, sizes: DESKTOP_SIZES })) : []),
+];
+
+function Screenshot({ set, alt, eager, onError }: { set: ScreenSet; alt: string; eager: boolean; onError: () => void }) {
+  const main = (set.desktop ?? set.phone) as ScreenEntry;
+  const fallback = fallbackOf(main);
+  if (!fallback) return null;
+  return (
+    <picture>
+      {sources(set).map((s) => (
+        <source key={s.key} media={s.media} type={`image/${s.format}`} srcSet={srcsetOf(s.entry, s.format)} sizes={s.sizes} width={s.entry.width} height={s.entry.height} />
+      ))}
+      <img
+        src={fallback.src}
+        width={main.width}
+        height={main.height}
+        alt={alt}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        onError={onError}
+        className="h-auto w-full rounded-md border border-border shadow-sm"
+      />
+    </picture>
+  );
+}
+
+/** Starts loading a step's screenshot before it is shown (a detached <picture> still picks and fetches its source). */
+const warmStep = (set: ScreenSet | null) => {
+  if (!set || typeof document === 'undefined') return;
+  const main = set.desktop ?? set.phone;
+  const fallback = main && fallbackOf(main);
+  if (!main || !fallback) return;
+  const picture = document.createElement('picture');
+  for (const s of sources(set)) {
+    const source = document.createElement('source');
+    if (s.media) source.media = s.media;
+    source.type = `image/${s.format}`;
+    source.srcset = srcsetOf(s.entry, s.format);
+    source.sizes = s.sizes;
+    picture.appendChild(source);
+  }
+  const img = document.createElement('img');
+  img.decoding = 'async';
+  img.src = fallback.src;
+  picture.appendChild(img);
+};
+
+export function Tour({ lang, onFinish, start = null }: { lang: Lang; onFinish?: () => void; /** 033: a workspace card opens the tour at its step. */ start?: TourStep | null }) {
   const t = useCopy().tour;
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.max(0, start ? TOUR_STEPS.indexOf(start) : 0));
   const touchX = useRef<number | null>(null);
   const step = TOUR_STEPS[index];
   const last = index === TOUR_STEPS.length - 1;
   const rtl = lang === 'ar';
+  const firstIndex = useRef(index);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const set = failed.has(step) ? null : screensFor(step, lang);
+
+  useEffect(() => {
+    if (index < TOUR_STEPS.length - 1) warmStep(screensFor(TOUR_STEPS[index + 1], lang));
+  }, [index, lang]);
 
   const go = (next: number) => {
     const bounded = Math.max(0, Math.min(TOUR_STEPS.length - 1, next));
@@ -89,12 +153,16 @@ export function Tour({ lang, onFinish }: { lang: Lang; onFinish?: () => void }) 
   return (
     <section aria-roledescription="carousel" aria-label={t.label} onKeyDown={onKeyDown} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="space-y-ds-4">
       <div aria-live="polite" className="grid items-center gap-ds-5 md:grid-cols-2">
-        <MockScreen step={step} />
+        {set ? (
+          <Screenshot key={step} set={set} alt={t.steps[step].title} eager={index === firstIndex.current} onError={() => setFailed((f) => new Set(f).add(step))} />
+        ) : (
+          <MockScreen step={step} />
+        )}
         <div>
           <p className="text-sm text-text-secondary">{fill(t.step_of, lang, { current: index + 1, total: TOUR_STEPS.length })}</p>
           <h3 className="mt-ds-1 text-h3 text-text">{t.steps[step].title}</h3>
           <p className="mt-ds-2 text-md text-text-secondary">{t.steps[step].text}</p>
-          <p className="mt-ds-3 text-sm text-text-faint">{t.illustrative}</p>
+          <p className="mt-ds-3 text-sm text-text-faint">{set ? t.fictional : t.illustrative}</p>
         </div>
       </div>
       <div className="flex items-center justify-between gap-ds-3">

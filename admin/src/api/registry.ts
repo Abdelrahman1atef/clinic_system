@@ -20,7 +20,19 @@ export interface CoverageLine {
   text: string;
   text_ar: string;
   included: boolean;
+  /** 033 (MVP v1.28 §26 G28): ties the line to a module, an icon and a tour step on the public site. */
+  key?: string | null;
 }
+
+/** 033 (G28): the keys a coverage line may carry (server `specialty.constants.ts` COVERAGE_KEYS). */
+export const COVERAGE_KEYS = [
+  'appointments', 'patients', 'visits', 'intake', 'dental_chart', 'perio', 'treatment_plans', 'documents', 'billing', 'insurance', 'messaging', 'follow_ups', 'reports',
+] as const;
+
+/** 033 (G29): where a region sits on the public body explorer (server BODY_ANCHORS). */
+export const BODY_ANCHORS = [
+  'head', 'brain', 'ent', 'eyes', 'face', 'mouth', 'teeth', 'gums', 'jaw', 'chest', 'lungs', 'abdomen', 'kidneys', 'pelvis', 'joints', 'skin', 'whole',
+] as const;
 
 export interface Specialty {
   id: string;

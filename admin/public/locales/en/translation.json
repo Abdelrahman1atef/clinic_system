@@ -902,7 +902,8 @@
       "saved": "Body region saved",
       "no_parent": "None (top level)",
       "anchor_key": "Body-map anchor",
-      "anchor_hint": "The key the public body map uses (optional)."
+      "anchor_hint": "The key the public body map uses (optional).",
+      "no_anchor": "Not on the body map"
     },
     "editor": {
       "new_title": "New specialty",
@@ -919,7 +920,7 @@
       "modules": "Modules it switches on",
       "modules_hint": "A clinic with this specialty gets these modules when its plan includes them.",
       "coverage": "Coverage lines",
-      "coverage_hint": "What prospects are told is included and what is not.",
+      "coverage_hint": "What prospects are told is included and what is not. \"Shown as\" ties an included line to a card, an icon and a tour step on the public site; a specialty module needs to be among the module keys.",
       "coverage_en": "Line (English)",
       "coverage_ar": "Line (Arabic)",
       "included": "Included",
@@ -933,7 +934,9 @@
       "sort_order": "Order",
       "featured": "Featured",
       "notes": "Internal notes",
-      "notes_hint": "Only operators see these."
+      "notes_hint": "Only operators see these.",
+      "coverage_key": "Shown as",
+      "no_key": "Plain line"
     },
     "tenant": {
       "title": "Specialties",
@@ -947,7 +950,42 @@
       "saved": "Specialties saved"
     },
     "notify": "Notify requesters",
-    "notified": "{{count}} requesters notified"
+    "notified": "{{count}} requesters notified",
+    "view_on_site": "View on site",
+    "anchors": {
+      "head": "Head",
+      "brain": "Brain",
+      "ent": "Ears, nose and throat",
+      "eyes": "Eyes",
+      "face": "Face",
+      "mouth": "Mouth",
+      "teeth": "Teeth",
+      "gums": "Gums",
+      "jaw": "Jaw",
+      "chest": "Chest and heart",
+      "lungs": "Lungs",
+      "abdomen": "Abdomen",
+      "kidneys": "Kidneys",
+      "pelvis": "Pelvis",
+      "joints": "Bones and joints",
+      "skin": "Skin (whole outline)",
+      "whole": "Whole person"
+    },
+    "coverage_keys": {
+      "appointments": "Appointments",
+      "patients": "Patients",
+      "visits": "Visits",
+      "intake": "Intake",
+      "dental_chart": "Dental chart",
+      "perio": "Periodontal chart",
+      "treatment_plans": "Treatment plans",
+      "documents": "Documents",
+      "billing": "Billing",
+      "insurance": "Insurance",
+      "messaging": "Messaging",
+      "follow_ups": "Follow-ups",
+      "reports": "Reports"
+    }
   },
   "leads": {
     "title": "Leads",
@@ -1227,10 +1265,12 @@
     "visitor_steps": {
       "visit": "Visited the site",
       "engaged": "Started the journey or explored",
+      "explored": "Explored the body",
       "specialty_chosen": "Chose a specialty",
       "fit_shown": "Saw the workspace preview",
       "demand_captured": "Requested a specialty",
       "proof": "Started the demo tour",
+      "proof_completed": "Finished the demo tour",
       "intent": "Asked for a demo or started a trial"
     },
     "first_appointment_minutes": "Clinics that signed up in this period booked their first appointment after {{minutes}} minutes (median).",

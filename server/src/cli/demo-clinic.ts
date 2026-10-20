@@ -6,7 +6,12 @@
  * messages (log channel only), a segment and a campaign.
  *
  * Compiled into the image as `dist/cli/demo-clinic.js`; run on staging with:
- *   node dist/cli/demo-clinic.js [--size small|full] [--reset]
+ *   node dist/cli/demo-clinic.js [--size small|full] [--reset] [--showcase] [--json]
+ *
+ * 033 (T014): `--showcase` adds, after the generic content, the product tour's one rich patient story
+ * (`demo/showcase.ts`: an insured patient with a full perio exam, an accepted phased plan, an issued insurer invoice and
+ * an open visit today, plus a lively day board). `--json` prints one JSON line of ids instead of the human summary —
+ * what the screenshot capture reads (never a password or secret; log lines go to stderr so stdout holds that line only).
  *
  * Idempotent by the organisation's fixed name: present without `--reset` ⇒ refuses ("already exists, use
  * --reset"); `--reset` deletes only that organisation's own *content* rows (children before parents, one
@@ -18,9 +23,11 @@
  * Refuses: a production deployment (`assertNotProduction`); a missing or weak `DEMO_PASSWORD`; any message
  * channel provider other than `log` (never risk a real WhatsApp/SMS/e-mail reaching a fictional recipient).
  */
+import winston from 'winston';
 import { env } from '../config/env';
 import prisma from '../config/db';
 import redis from '../config/redis';
+import { logger } from '../config/logger';
 import { assertNotProduction } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
@@ -49,6 +56,7 @@ import * as segmentService from '../modules/segment/segment.service';
 import * as campaignService from '../modules/campaign/campaign.service';
 import { runCampaignTick } from '../modules/campaign/campaign.runner';
 import { nameOf, demoPhone } from './demo/names';
+import { buildShowcase, type BackdateIds, type ShowcaseResult } from './demo/showcase';
 
 export const ORG_NAME = 'Demo Dental Clinic';
 export const ORG_NAME_AR = 'عيادة الأسنان التجريبية';
@@ -110,6 +118,10 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.marketingConsent.deleteMany({ where: { patient: org } });
     await tx.creditNote.deleteMany({ where: org });
     await tx.payment.deleteMany({ where: org });
+    // 033 (T014): the showcase's insurer — an insurer payment (none is created, but staff may record one while
+    // training) pins its allocations to invoices and itself to the company (cascades its allocations).
+    await tx.insurerPaymentAllocation.deleteMany({ where: org });
+    await tx.insurerPayment.deleteMany({ where: org });
     await tx.invoice.deleteMany({ where: org }); // cascades invoice_items
     await tx.plannedProcedure.deleteMany({ where: { treatment_phase: { treatment_plan: org } } });
     await tx.treatmentPhase.deleteMany({ where: { treatment_plan: org } });
@@ -121,9 +133,13 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.diagnosis.deleteMany({ where: { patient: org } });
     await tx.perioExam.deleteMany({ where: { patient: org } }); // cascades readings/sites/assessment
     await tx.procedure.deleteMany({ where: { patient: org } });
+    // 033 (T014): the showcase's open-visit intake (its appointment FK is Restrict) and its insurance coverage.
+    await tx.visitIntake.deleteMany({ where: org });
     await tx.encounter.deleteMany({ where: org });
     await tx.appointment.deleteMany({ where: org });
+    await tx.patientCoverage.deleteMany({ where: org });
     await tx.patient.deleteMany({ where: org });
+    await tx.insuranceCompany.deleteMany({ where: org });
     await tx.service.deleteMany({ where: org });
     await tx.serviceCategory.deleteMany({ where: org });
     await tx.room.deleteMany({ where: { branch_id: branchId } });
@@ -229,7 +245,7 @@ interface BuildCtx {
 
 /** Moves every "when this happened" column of one patient's story back to its intended display day — see
  * `slotOf`'s note. Always midnight UTC of that day; nobody trains on the time-of-day of a demo invoice. */
-const backdateStory = async (displayDate: string, ids: { appointmentId: string; encounterId: string; invoiceId?: string; paymentId?: string; examId?: string; planId?: string }) => {
+const backdateStory = async (displayDate: string, ids: BackdateIds) => {
   const at = parseDate(displayDate);
   await prisma.appointment.update({ where: { id: ids.appointmentId }, data: { date: at } });
   await prisma.encounter.update({ where: { id: ids.encounterId }, data: { encounter_date: at, start_time: at, end_time: at } });
@@ -237,6 +253,16 @@ const backdateStory = async (displayDate: string, ids: { appointmentId: string; 
   if (ids.paymentId) await prisma.payment.update({ where: { id: ids.paymentId }, data: { payment_date: at } });
   if (ids.examId) await prisma.perioExam.update({ where: { id: ids.examId }, data: { exam_date: at } });
   if (ids.planId) await prisma.treatmentPlan.update({ where: { id: ids.planId }, data: { presented_at: at, accepted_at: at } });
+};
+
+/**
+ * 033 (T014): the showcase's appointments for *today*. `createAppointment` refuses a past start time even on today's
+ * date (spec §8 rule 1), and the day board needs some appointments earlier than whatever hour this command runs at —
+ * so each is booked tomorrow, run through the real check-in / visit services, then moved onto today here: the same
+ * calendar-day move `backdateStory` makes for a finished story, never a new booking that skips the service's checks.
+ */
+const moveAppointmentToDay = async (day: string, appointmentId: string) => {
+  await prisma.appointment.update({ where: { id: appointmentId }, data: { date: parseDate(day) } });
 };
 
 /** Books, checks in, opens, treats and completes one visit — invoice, a payment and (every 5th patient) a credit
@@ -324,6 +350,18 @@ export interface DemoClinicResult {
   branch_id: string;
   patients: number;
   staff: string[];
+  /** 033 (T014): the showcase story's ids — only with `--showcase`. */
+  showcase?: ShowcaseResult;
+}
+
+/** The demo Owner's sign-in (the password is `DEMO_PASSWORD`, never printed). */
+export const OWNER_EMAIL = `owner@${DEMO_DOMAIN}`;
+
+/** What the generic content leaves for the showcase to build on. */
+interface Populated {
+  result: DemoClinicResult;
+  ctx: BuildCtx;
+  patientIds: string[];
 }
 
 /** The organisation, branch and staff — created once; reused across every `--reset` (audit-log immutability
@@ -354,7 +392,7 @@ const ensureOrganizationAndStaff = async (password: string): Promise<{ organizat
   });
 };
 
-const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize): Promise<DemoClinicResult> => {
+const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize): Promise<Populated> => {
   const ownerActor = { id: staff.owner.id, organization_id: organizationId, branch_id: branchId };
   const doctorIds = [staff.doctor1.id, staff.doctor2.id] as const;
 
@@ -387,6 +425,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
     sendsInWindow = 0;
   };
 
+  const patientIds: string[] = [];
   for (let i = 0; i < pastCount; i += 1) {
     const name = nameOf(i);
     const patient = await patientService.createPatient(
@@ -400,6 +439,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
       staff.reception.id,
       organizationId
     );
+    patientIds.push(patient.id);
     // Marketing consent (D18: a segment and a campaign need at least one eligible recipient — FR-056/§14 rule 19).
     await consentService.updateConsent(patient.id, { marketing_opt_in: true, marketing_method: 'in_person' }, ownerActor, { ip_address: null, user_agent: null });
     if (sendsInWindow >= MESSAGE_SENDS_PER_WINDOW) await pauseForNextRateWindow();
@@ -417,6 +457,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
       staff.reception.id,
       organizationId
     );
+    patientIds.push(patient.id);
     await runFutureAppointment(ctx, idx, patient.id, 7 + i * 14);
   }
 
@@ -433,8 +474,27 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
   );
   await runCampaignTick(new Date(), { rate: total + 10 });
 
-  return { organization_id: organizationId, branch_id: branchId, patients: total, staff: STAFF.map((s) => `${s.slug}@${DEMO_DOMAIN}`) };
+  return {
+    result: { organization_id: organizationId, branch_id: branchId, patients: total, staff: STAFF.map((s) => `${s.slug}@${DEMO_DOMAIN}`) },
+    ctx,
+    patientIds,
+  };
 };
+
+/** 033 (T014): the showcase story on top of the generic content, with the two date moves only this file may make. */
+const addShowcase = ({ result, ctx, patientIds }: Populated, staff: BuiltStaff) =>
+  buildShowcase(
+    {
+      organizationId: ctx.organizationId,
+      branchId: ctx.branchId,
+      roomId: ctx.roomId,
+      doctorIds: ctx.doctorIds,
+      staff: { owner: staff.owner.id, reception: staff.reception.id, assistant: staff.assistant.id },
+      servicesByName: ctx.servicesByName,
+      otherPatientIds: patientIds,
+    },
+    { backdate: backdateStory, moveAppointment: moveAppointmentToDay }
+  ).then((showcase): DemoClinicResult => ({ ...result, patients: result.patients + 1, showcase }));
 
 // ---- the public entry point ------------------------------------------------------------------------------------
 
@@ -442,6 +502,8 @@ export interface RunOptions {
   size?: DemoSize;
   reset?: boolean;
   password?: string;
+  /** 033 (T014): also build the product tour's showcase story (`demo/showcase.ts`). */
+  showcase?: boolean;
 }
 
 /** The core of the command — no process I/O, directly testable. */
@@ -456,24 +518,65 @@ export const runDemoClinic = async (opts: RunOptions = {}): Promise<DemoClinicRe
   const { organizationId, branchId, staff } = await ensureOrganizationAndStaff(password);
   return runAsOrganization(organizationId, async () => {
     if (existing) await resetDemoContent(organizationId, branchId);
-    return populateContent(organizationId, branchId, staff, size);
+    const populated = await populateContent(organizationId, branchId, staff, size);
+    return opts.showcase ? addShowcase(populated, staff) : populated.result;
   });
 };
 
 // ---- process entry point ----------------------------------------------------------------------------------------
 
-export const parseArgs = (argv: string[]): RunOptions => {
+export interface CliOptions extends RunOptions {
+  /** 033 (T014): print one JSON line of ids (`jsonLineOf`) instead of the human summary. */
+  json?: boolean;
+}
+
+/** The flags present, and only those — an absent flag is left out rather than set to `false`. */
+export const parseArgs = (argv: string[]): CliOptions => {
   const sizeIndex = argv.indexOf('--size');
   const size = sizeIndex >= 0 ? (argv[sizeIndex + 1] as DemoSize) : undefined;
   if (size !== undefined && size !== 'small' && size !== 'full') throw new DemoClinicRefusal(`--size takes "small" or "full" (got "${size}")`);
-  return { size, reset: argv.includes('--reset') };
+  return {
+    size,
+    reset: argv.includes('--reset'),
+    ...(argv.includes('--showcase') ? { showcase: true } : {}),
+    ...(argv.includes('--json') ? { json: true } : {}),
+  };
+};
+
+/**
+ * 033 (T014): the one line `--json` prints — the ids the product-tour capture signs in with and opens. Ids and the Owner's
+ * e-mail only: never the password or any other secret. The showcase ids are `null` without `--showcase`.
+ */
+export const jsonLineOf = (result: DemoClinicResult): string =>
+  JSON.stringify({
+    organization_id: result.organization_id,
+    branch_id: result.branch_id,
+    owner_email: OWNER_EMAIL,
+    patient_id: result.showcase?.patient_id ?? null,
+    open_encounter_id: result.showcase?.open_encounter_id ?? null,
+    perio_exam_id: result.showcase?.perio_exam_id ?? null,
+    plan_id: result.showcase?.plan_id ?? null,
+    invoice_id: result.showcase?.invoice_id ?? null,
+  });
+
+/** `--json`: stdout carries that one line only — every log line (same format and redaction) goes to stderr instead. */
+const logsToStderr = () => {
+  logger.clear();
+  logger.add(new winston.transports.Console({ stderrLevels: Object.keys(logger.levels) }));
 };
 
 const main = async () => {
   assertNotProduction('demo-clinic');
   try {
-    const result = await runDemoClinic(parseArgs(process.argv.slice(2)));
-    console.log(`demo-clinic complete: organization=${result.organization_id} patients=${result.patients} staff=${result.staff.join(', ')}`);
+    const { json, ...opts } = parseArgs(process.argv.slice(2));
+    if (json) logsToStderr();
+    const result = await runDemoClinic(opts);
+    if (json) {
+      process.stdout.write(`${jsonLineOf(result)}\n`);
+    } else {
+      const showcase = result.showcase ? ` showcase_patient=${result.showcase.patient_id}` : '';
+      console.log(`demo-clinic complete: organization=${result.organization_id} patients=${result.patients} staff=${result.staff.join(', ')}${showcase}`);
+    }
   } catch (err) {
     console.error(`demo-clinic refused: ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
@@ -485,5 +588,8 @@ if (require.main === module) {
     await closeAudit();
     await prisma.$disconnect();
     redis.disconnect();
+    // 033: the message and campaign queues the stories touch keep connections open, so the process would never end
+    // on its own (the capture stack waits for it) — everything is written by now, so exit explicitly.
+    process.exit(process.exitCode ?? 0);
   });
 }

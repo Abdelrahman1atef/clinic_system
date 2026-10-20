@@ -1,8 +1,9 @@
 import type { BodyRegion, OrganizationType, Specialty, SpecialtyStatus } from '@prisma/client';
-import { MODULE_KEYS } from '../../config/modules';
+import { MODULE_KEYS, moduleByKey } from '../../config/modules';
 import { AppError, notFound } from '../../shared/errors';
+import { invalidatePublicCatalog } from '../../shared/cache';
 import * as entitlementService from '../entitlement/entitlement.service';
-import { ASSIGNABLE_STATUSES, MODULE_BACKED_STATUSES } from './specialty.constants';
+import { ASSIGNABLE_STATUSES, COVERAGE_KEYS, MODULE_BACKED_STATUSES } from './specialty.constants';
 import * as repo from './specialty.repository';
 
 /**
@@ -27,6 +28,20 @@ export interface AssignmentInput {
   specialty_id: string;
   is_primary: boolean;
 }
+
+/**
+ * 033 (MVP v1.28 §26 G28): an included keyed coverage line promises its module, so when that module belongs to a specialty
+ * (the dental chart, perio…) the specialty must carry it — the public site never shows a card the clinic would not get.
+ */
+const checkCoverage = (coverage: unknown[] | undefined, moduleKeys: readonly string[]) => {
+  const missing = (coverage ?? []).some((c) => {
+    const line = c as { key?: unknown; included?: unknown };
+    if (line.included !== true || typeof line.key !== 'string') return false;
+    const module = moduleByKey(COVERAGE_KEYS[line.key] ?? '');
+    return module !== undefined && module.specialty !== 'core' && !moduleKeys.includes(module.key);
+  });
+  if (missing) throw new AppError(400, 'errors.validation_error', [{ field: 'coverage', key: 'errors.coverage_module_missing' }]);
+};
 
 const slugTaken = () => new AppError(409, 'errors.slug_taken', [{ field: 'slug', key: 'errors.slug_taken' }]);
 
@@ -82,13 +97,17 @@ const checkRegionParent = async (parentId: string | null | undefined, selfId?: s
 export const createRegion = async (input: RegionInput) => {
   if (await repo.regionSlugTaken(input.slug)) throw slugTaken();
   await checkRegionParent(input.parent_id);
-  return presentRegion(await repo.createRegion({ ...input, parent_id: input.parent_id ?? null }));
+  const row = await repo.createRegion({ ...input, parent_id: input.parent_id ?? null });
+  await invalidatePublicCatalog();
+  return presentRegion(row);
 };
 
 export const updateRegion = async (id: string, patch: RegionPatch) => {
   if (!(await repo.findRegion(id))) throw notFound('errors.body_region_not_found');
   await checkRegionParent(patch.parent_id, id);
-  return presentRegion(await repo.updateRegion(id, patch));
+  const row = await repo.updateRegion(id, patch);
+  await invalidatePublicCatalog();
+  return presentRegion(row);
 };
 
 // ---- specialties -----------------------------------------------------------------------------------------------------------
@@ -107,7 +126,9 @@ const checkSpecialtyParent = async (parentId: string | null | undefined, selfId?
 export const createSpecialty = async (input: SpecialtyInput) => {
   if (await repo.specialtySlugTaken(input.slug)) throw slugTaken();
   await checkSpecialtyParent(input.parent_id);
+  checkCoverage(input.coverage, input.module_keys ?? []);
   const row = await repo.createSpecialty({ ...input, parent_id: input.parent_id ?? null, coverage: (input.coverage ?? []) as never });
+  await invalidatePublicCatalog();
   return presentSpecialty(row);
 };
 
@@ -116,7 +137,10 @@ export const updateSpecialty = async (id: string, patch: SpecialtyPatch) => {
   if (!current) throw notFound('errors.specialty_not_found');
   await checkSpecialtyParent(patch.parent_id, id);
   const { coverage, ...rest } = patch;
-  return presentSpecialty(await repo.updateSpecialty(id, { ...rest, ...(coverage ? { coverage: coverage as never } : {}) }));
+  checkCoverage(coverage ?? (current.coverage as unknown[]), patch.module_keys ?? current.module_keys);
+  const row = await repo.updateSpecialty(id, { ...rest, ...(coverage ? { coverage: coverage as never } : {}) });
+  await invalidatePublicCatalog();
+  return presentSpecialty(row);
 };
 
 /** G1: *available* / *partial* need at least one module key and every key must exist; the change is noted and recorded. */
@@ -129,6 +153,7 @@ export const changeStatus = async (id: string, to: SpecialtyStatus, note: string
   const row = await repo.changeStatus(id, current.status, to, note, adminId);
   // A clinic's modules follow its specialties' keys, so a status change can move them.
   await entitlementService.bustAll();
+  await invalidatePublicCatalog();
   return { specialty: presentSpecialty(row), changes: { before: { status: current.status }, after: { status: to, note } } };
 };
 

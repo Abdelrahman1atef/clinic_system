@@ -1,10 +1,14 @@
 import type { Request, Response } from 'express';
-import { successResponse } from '../../utils/response';
+import { publicCachedResponse, successResponse } from '../../utils/response';
 import * as service from './public.service';
 
-export const specialties = async (_req: Request, res: Response) => successResponse(res, await service.specialties());
+/** 033 (G27): a minute fresh, five minutes stale while revalidating — the server cache itself clears on every registry write. */
+const MAX_AGE = 60;
+const STALE = 300;
 
-export const plans = async (_req: Request, res: Response) => successResponse(res, await service.plans());
+export const specialties = async (_req: Request, res: Response) => publicCachedResponse(res, await service.specialties(), MAX_AGE, STALE);
+
+export const plans = async (_req: Request, res: Response) => publicCachedResponse(res, await service.plans(), MAX_AGE, STALE);
 
 export const specialtyRequest = async (req: Request, res: Response) => successResponse(res, await service.specialtyRequest(req.body));
 

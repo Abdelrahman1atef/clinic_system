@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import { msg, optionalBoolean, requiredString, uuidBody, uuidParam } from '../../shared/validation';
-import { SLUG_PATTERN, SPECIALTY_STATUSES } from './specialty.constants';
+import { BODY_ANCHORS, COVERAGE_KEYS, SLUG_PATTERN, SPECIALTY_STATUSES } from './specialty.constants';
 
 const invalid = (field: string) => msg('validation.invalid_value', field);
 
@@ -28,6 +28,9 @@ const strings = (field: string, max: number, itemMax: number) =>
     .custom((value: unknown[]) => value.every((v) => typeof v === 'string' && v.length > 0 && v.length <= itemMax))
     .withMessage(invalid(field));
 
+/** 033 (G29): one of the explorer's anchors, or null. */
+const anchor = body('anchor_key').optional({ values: 'null' }).isIn([...BODY_ANCHORS]).withMessage(invalid('anchor_key'));
+
 const coverage = body('coverage')
   .optional()
   .isArray({ max: 30 })
@@ -36,7 +39,11 @@ const coverage = body('coverage')
   .custom((value: unknown[]) =>
     value.every((c) => {
       const line = c as Record<string, unknown>;
-      return line && typeof line.text === 'string' && line.text.length <= 200 && typeof line.text_ar === 'string' && line.text_ar.length <= 200 && typeof line.included === 'boolean';
+      return (
+        line && typeof line.text === 'string' && line.text.length <= 200 && typeof line.text_ar === 'string' && line.text_ar.length <= 200 && typeof line.included === 'boolean' &&
+        // 033 (G28): an optional key, known when present.
+        (line.key === undefined || line.key === null || (typeof line.key === 'string' && Object.hasOwn(COVERAGE_KEYS, line.key)))
+      );
     })
   )
   .withMessage(invalid('coverage'));
@@ -45,11 +52,11 @@ export const validateCreateRegion = [
   slug,
   ...named(true),
   parent,
-  text('anchor_key', 60),
+  anchor,
   sortOrder,
 ];
 
-export const validateUpdateRegion = [uuidParam('id'), ...named(false), parent, text('anchor_key', 60), sortOrder];
+export const validateUpdateRegion = [uuidParam('id'), ...named(false), parent, anchor, sortOrder];
 
 const specialtyFields = [
   parent,

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Button, buttonClassName } from '@clinic/ui';
 import { fill, localePath } from '../i18n/fill';
 import { useCopy } from './copy';
@@ -9,6 +10,9 @@ import { track } from './track';
  * 031 (LANDING §5 S5a–S5c, §6.2): what a chosen specialty shows — *available*: "This is your clinic" and the tour;
  * *partial*: what is included today and what is not yet; *beta*, *planned*, *requested*: an honest "not there yet" with
  * the request form (design partner pre-ticked for planned work). Request counts appear only when the registry gives one.
+ *
+ * 033 (US5; MVP v1.28): in the journey only the not-yet statuses reach this screen (available and partial open their
+ * workspace scene); it sits on the dark stage as a glass card, with its heading focused when it opens.
  */
 export interface StatusScreenProps {
   lang: Lang;
@@ -32,9 +36,13 @@ export function StatusScreen({ lang, specialty, signupHref, onTour, onBack }: St
     </a>
   );
   const canSignUp = signupHref !== null && SIGNUP_STATUSES.includes(specialty.status);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, [specialty.slug]);
 
   return (
-    <section className="rise-in space-y-ds-5" aria-labelledby="status-title">
+    <section className="scene-glass rise-in space-y-ds-5 rounded-lg p-ds-6" aria-labelledby="status-title">
       <div className="flex flex-wrap items-center gap-ds-3">
         <StatusChip status={specialty.status} lang={lang} />
         <Button variant="ghost" size="sm" onClick={onBack}>
@@ -44,7 +52,7 @@ export function StatusScreen({ lang, specialty, signupHref, onTour, onBack }: St
 
       {specialty.status === 'available' && (
         <>
-          <h2 id="status-title" className="text-h1 text-text">{fill(t.available_title, lang, { specialty: name })}</h2>
+          <h2 id="status-title" ref={heading} tabIndex={-1} className="text-h1 text-text outline-none">{fill(t.available_title, lang, { specialty: name })}</h2>
           <p className="text-lg text-text-secondary">{t.available_subtitle}</p>
           <p className="text-md text-text-secondary">{lang === 'ar' ? specialty.summary_ar : specialty.summary}</p>
         </>
@@ -52,7 +60,7 @@ export function StatusScreen({ lang, specialty, signupHref, onTour, onBack }: St
 
       {specialty.status === 'partial' && (
         <>
-          <h2 id="status-title" className="text-h2 text-text">{t.partial_title}</h2>
+          <h2 id="status-title" ref={heading} tabIndex={-1} className="text-h2 text-text outline-none">{t.partial_title}</h2>
           <div className="grid gap-ds-4 md:grid-cols-2">
             <div className="rounded-md border border-border bg-surface p-ds-4">
               <h3 className="mb-ds-2 text-h3 text-success-text">{t.included_today}</h3>
@@ -72,7 +80,7 @@ export function StatusScreen({ lang, specialty, signupHref, onTour, onBack }: St
 
       {!['available', 'partial'].includes(specialty.status) && (
         <>
-          <h2 id="status-title" className="text-h2 text-text">{t.not_there_title}</h2>
+          <h2 id="status-title" ref={heading} tabIndex={-1} className="text-h2 text-text outline-none">{t.not_there_title}</h2>
           <p className="text-lg text-text">{t.not_there_2}</p>
           <p className="text-md text-text-secondary">{t.not_there_3}</p>
           {specialty.request_count !== null && <p className="text-md font-semibold text-text">{fill(t.request_count, lang, { count: specialty.request_count, specialty: name })}</p>}
