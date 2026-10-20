@@ -33,6 +33,12 @@ describe('promoteEnvChannels', () => {
     expect(await statuses(org.id)).toEqual({ whatsapp: 'platform_default', sms: 'not_connected', email: 'platform_default' });
   });
 
+  it('leaves a clinic from self-service sign-up not connected, like one created in the console (audit A11a-2)', async () => {
+    const org = await prisma.organization.create({ data: { name: 'Signed up', signup_at: new Date() } });
+    expect(await channelService.promoteEnvChannels(org.id)).toEqual({ created: 3, promoted: 0 });
+    expect(await statuses(org.id)).toEqual({ whatsapp: 'not_connected', sms: 'not_connected', email: 'not_connected' });
+  });
+
   it('is insert-only: a second run changes nothing', async () => {
     const org = await prisma.organization.create({ data: { name: 'Legacy' } });
     await channelService.promoteEnvChannels(org.id);

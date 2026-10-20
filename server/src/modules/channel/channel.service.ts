@@ -35,6 +35,9 @@ export interface PromoteResult {
  */
 const promoteEnvChannelsIn = async (organization_id: string): Promise<PromoteResult> => {
   const created = await channelRepository.ensureSettings(organization_id);
+  // Audit 2026-10-19 (A11a-2, §25 P22): a clinic from self-service sign-up starts "not connected" like one created in the
+  // console — its settings carry no user, so without this every boot moved it onto the platform's shared identity.
+  if (await channelRepository.signedUpBySelfService(organization_id)) return { created, promoted: 0 };
   let promoted = 0;
   for (const channel of Object.keys(channelRepository.DEFAULT_PROVIDER) as MessageChannel[]) {
     if (envProviderConfigured(channel)) promoted += await channelRepository.promoteUntouched(organization_id, channel);

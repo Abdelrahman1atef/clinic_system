@@ -96,6 +96,16 @@ describe('a manually connected number\'s own address', () => {
     expect((await send(`/api/v1/webhooks/whatsapp/${'b'.repeat(64)}`, payload('PN-A'), OWN)).status).toBe(404);
   });
 
+  it('still takes a STOP reply after the clinic disabled the channel (audit A11a-4)', async () => {
+    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: orgA, channel: 'whatsapp' }, data: { status: 'disabled' } });
+    try {
+      expect((await send(path, payload('PN-A'), OWN)).status).toBe(200);
+      expect(await marketing(patientA)).toBe(false);
+    } finally {
+      await prisma.tenantChannelSetting.updateMany({ where: { organization_id: orgA, channel: 'whatsapp' }, data: { status: 'connected' } });
+    }
+  });
+
   it('never touches another clinic through this address, and notes the skipped entry', async () => {
     const res = await send(path, payload('PN-B'), OWN);
     expect(res.status).toBe(200);
