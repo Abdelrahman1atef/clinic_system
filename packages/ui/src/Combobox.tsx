@@ -45,6 +45,9 @@ export function Combobox<T>({
 
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<T[] | null>(null);
+  // Audit 2026-10-19 (A13-01): the term `items` answer — while another term waits for its pause or its answer, the old
+  // list is not offered (Enter picked a finding of the previous search).
+  const [itemsTerm, setItemsTerm] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -63,10 +66,13 @@ export function Combobox<T>({
         .then((found) => {
           if (seq !== requestSeq.current) return;
           setItems(found);
+          setItemsTerm(term);
           setActive(0);
         })
         .catch(() => {
-          if (seq === requestSeq.current) setItems([]);
+          if (seq !== requestSeq.current) return;
+          setItems([]);
+          setItemsTerm(term);
         })
         .finally(() => {
           if (seq === requestSeq.current) setLoading(false);
@@ -83,10 +89,14 @@ export function Combobox<T>({
     return () => document.removeEventListener('mousedown', onPointer);
   }, []);
 
-  const extra = footer && term !== '' ? footer(term) : null;
-  const results = eligible ? items : null;
+  // Audit 2026-10-19 (A13-01): options exist only once the answer for the term on screen is in; until then the list shows
+  // the loading line and Enter selects nothing.
+  const settled = eligible && !loading && items !== null && itemsTerm === term;
+  const pending = eligible && !settled;
+  const results = settled ? items : null;
+  const extra = results && footer && term !== '' ? footer(term) : null;
   const optionCount = (results?.length ?? 0) + (extra ? 1 : 0);
-  const expanded = eligible && (results !== null || loading);
+  const expanded = eligible && (results !== null || pending);
   const lastIndex = optionCount - 1;
   const optionId = (index: number) => `${listId}-${index}`;
 
@@ -94,6 +104,7 @@ export function Combobox<T>({
     requestSeq.current++; // anything still in flight is stale
     setQuery('');
     setItems(null);
+    setItemsTerm(null);
     setLoading(false);
     setOpen(false);
   };
@@ -116,6 +127,17 @@ export function Combobox<T>({
     }
     if (e.key === 'Tab') {
       setOpen(false);
+      return;
+    }
+    // A closed list (Escape, Tab, a press outside) opens again on ↓ and loads the answer for the term in the field.
+    if (e.key === 'ArrowDown' && !open) {
+      e.preventDefault();
+      setOpen(true);
+      return;
+    }
+    // Audit 2026-10-19 (A13-01): Enter meant "pick" — while the answer is on its way it neither picks nor submits a form.
+    if (e.key === 'Enter' && pending) {
+      e.preventDefault();
       return;
     }
     if (optionCount === 0) return;
@@ -165,16 +187,17 @@ export function Combobox<T>({
         onKeyDown={onKeyDown}
       />
       <span className="sr-only" role="status" aria-live="polite">
-        {expanded && !loading && results ? t('combobox.results', { count: optionCount }) : ''}
+        {results ? t('combobox.results', { count: optionCount }) : ''}
       </span>
       {expanded && (
         <ul
           id={listId}
           role="listbox"
           aria-label={label}
+          aria-busy={pending || undefined}
           className="absolute inset-x-0 top-full z-30 mt-ds-1 max-h-[320px] overflow-y-auto rounded-md border border-border bg-surface py-ds-1 shadow-md"
         >
-          {results === null || (loading && results.length === 0 && !extra) ? (
+          {results === null ? (
             <li role="presentation" className="px-ds-4 py-ds-3 text-sm text-text-secondary">
               {loadingLabel ?? t('combobox.loading')}
             </li>
