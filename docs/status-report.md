@@ -554,6 +554,33 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+### Project audit — hand-off (2026-10-20, `bugfix/project-audit`)
+
+**What was done**: a whole-system audit after 032 (security, access control, data integrity and money, concurrency,
+operations, journeys, UX) — one review per feature group, every claim re-read in the code; 52 findings in the
+register, of which 9 P1, 35 P2 and 6 P3 are fixed, each with a test that fails on the old code. Report:
+`docs/audits/2026-10-19-project-audit.md` (findings register, OWASP/API Top 10 table, role notes, performance
+hypotheses with how to measure them, §21 edge cases × tests, roadmap, release readiness and limitations). Spec MVP
+**v1.29** (§6 rule 26 Owner accounts and Owner-only grants and lower-case e-mail, §7 rule 8 + §20 note (a) clinical
+continuity on the hub, App. B webhook limits). One migration: `20261020130000_platform_invoice_period_key`.
+
+**Most serious, all fixed**: the clinic and platform audit trails and the support-session deny list could be skipped
+by changing URL case; production backups could not run since 028 (row-level security stopped `pg_dump`); an Admin
+could take over the Owner account; subscription billing could charge or refund twice and number one invoice twice.
+
+**Behaviour changes to tell staff**: Admins can no longer change Owners (e-mail, password, status, second factor);
+*Subscription* and *Support access* grants stay with the Owner role; doctors and assistants see the whole patient on
+the hub (other providers' records listed, not opened); Accountants no longer see appointments on the hub; opening a
+hub is audited; Owners/operators may see *A payment for this clinic is being processed — try again in a minute*;
+console dates are day-first; the perio assessment may suggest nothing and name the missing input; a provider's day off
+is no longer bookable; Users has *Deactivate* / *Reactivate*; booking asks for the service and length.
+
+**Verified by the agent**: see the audit row of the feature log (§6) and the report's section L.
+
+**Owner must still** (all in `docs/todo-later.md` → *Project audit 2026-10-19*): decide AUD-10 (documents in backups —
+per-file `age` recommended) and A8-2 (work added to a reopened visit after its invoice), confirm the pilot currencies
+(three-decimal currencies are not supported), and run the Playwright end-to-end suite and the CI backup drill on a
+machine with Docker memory to spare.
 
 ### 033 landing-experience — hand-off (2026-10-20)
 

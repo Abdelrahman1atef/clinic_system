@@ -282,7 +282,11 @@ Commits on `bugfix/project-audit` (each with its tests; red proof run against th
 | `8b7c936` `559772d` `e942dc9` | AUD-06, AUD-07, A2-1 |
 | `1b9b0a2` `5f9aebe` `d88e863` `3fce570` `d872491` `1d5a4e6` `7610e39` | Client and kit: AUD-09, A13-01, A1-2, A1-1, A6-02, `?payment`, A13-03 |
 | `54bdc19` | Subscription billing races (AUD-11/12/16/17, A12-01/02) + migration `20261020130000_platform_invoice_period_key` |
-| *(final commits)* | AUD-22, AUD-23, AUD-13, AUD-14, AUD-15, AUD-20, AUD-08, A3-1/2/3, A5-01, A11a-1/2/3/4/5, A1-3, A2-2, P3 set |
+| `4faf7c6` `c446f2d` `f03d99f` | AUD-22, A1-3, AUD-23 |
+| `6efa388` `7bdccd5` `5cb9303` | AUD-13, AUD-14, AUD-15 + A3-1/A3-2 |
+| `95d9c2d` | AUD-20 + A3-3 (hub continuity, hub read audited) |
+| `990563b` `376ebfd` `7635759` | A11a-1, A11a-5, A11a-2/3/4 |
+| `035460a` `a8b3b80` `e4ffe03` `96e4564` | A5-01, P3 set (+ 2026-10 F1), A2-2, AUD-08 |
 
 Docs: `docs/rules.md` §8 item 6 (money moves once), `docs/operations/{billing,backup-restore,logging}.md`,
 `specs/032-subscription-billing/contracts/gateway.md`, App. B variables (`RATE_LIMIT_WEBHOOK`,
