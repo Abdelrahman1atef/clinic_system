@@ -88,7 +88,7 @@ export const PLAN_LIMIT_REACHED_EVENT = 'plan-limit:reached';
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
 const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 'get').toLowerCase() !== 'get' && BACKGROUND_CALLS.some((re) => re.test(url ?? ''));
 
-/** Dispatched on window when a refresh fails and the session was cleared (AuthContext listens). */
+/** Dispatched on window when a refresh was refused (401/403) and the session was cleared (AuthContext listens). */
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 /** 028 (P48): the API said the support session this tab runs in has ended (AuthContext shows the "session ended" screen). */
 export const SUPPORT_SESSION_ENDED_EVENT = 'support-session:ended';
@@ -258,6 +258,27 @@ const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
   return fn();
 };
 
+/**
+ * Audit 2026-10-19 (A1-2): only an answer that refuses the session ends it — 401 (no, expired, reused or revoked cookie)
+ * or 403 (the same-site check). No answer, a 5xx (a deploy restarting the API) or a 429 says nothing about the session:
+ * it is kept, in this tab and the others, and the next request refreshes again.
+ */
+const refreshRefused = (err: unknown): boolean => {
+  const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+  return status === 401 || status === 403;
+};
+
+/** Audit 2026-10-19 (A1-2): what a request fails with when the refresh it waited for failed without ending the session. */
+const refreshFailure = (err: AxiosError<ErrorEnvelope>): ApiError => {
+  if (!err.response || isServiceRestarting(err)) return new ApiError(503, i18n.t('errors.service_unavailable'));
+  const { status, data: body, headers } = err.response;
+  const details = body?.error && typeof body.error === 'object' && !Array.isArray(body.error) ? (body.error as Record<string, unknown>) : undefined;
+  const retryAfterHeader = headers?.['retry-after'];
+  const retryAfterSeconds = typeof details?.retry_after_seconds === 'number' ? details.retry_after_seconds : retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
+  return new ApiError(status, message, {}, details, body?.reference, retryAfterSeconds);
+};
+
 /** One network refresh at a time, per tab (Web Locks serialise it *across* tabs too — research R4). */
 let refreshing: Promise<string> | null = null;
 
@@ -284,8 +305,13 @@ export const refreshAccessToken = (): Promise<string> => {
       return doRefresh();
     })
       .catch((err: unknown) => {
-        clearSession();
-        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        // Audit 2026-10-19 (A1-2): sign out (every tab) only when the API refused the session; a restart only shows the banner.
+        if (refreshRefused(err)) {
+          clearSession();
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        } else if (axios.isAxiosError(err) && isServiceRestarting(err)) {
+          setServiceRestarting();
+        }
         throw err;
       })
       .finally(() => {
@@ -321,8 +347,11 @@ api.interceptors.response.use(
         const token = await refreshAccessToken();
         config.headers.set('Authorization', `Bearer ${token}`);
         return api.request(config);
-      } catch {
-        // fall through to the normal error path with the original 401
+      } catch (refreshError) {
+        // Audit 2026-10-19 (A1-2): the session was kept — this request fails the way the refresh did ("service
+        // unavailable" during a deploy, the rate-limit message on a 429), never retried (its token is still the old one).
+        if (axios.isAxiosError<ErrorEnvelope>(refreshError) && !refreshRefused(refreshError)) return Promise.reject(refreshFailure(refreshError));
+        // A refused refresh falls through to the normal error path with the original 401.
       }
     }
 

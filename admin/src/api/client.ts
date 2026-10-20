@@ -134,6 +134,16 @@ const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
 
 let refreshing: Promise<string> | null = null;
 
+/**
+ * Audit 2026-10-19 (A1-2 / A13-02): only an answer that refuses the session ends it — 401 (no, expired or reused cookie)
+ * or 403 (the same-site check). No answer, a 5xx (a deploy restarting the API) or a 429 says nothing about the session:
+ * it is kept, in this tab and the others, and the next request refreshes again.
+ */
+const refreshRefused = (err: unknown): boolean => {
+  const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+  return status === 401 || status === 403;
+};
+
 const doRefresh = async (): Promise<string> => {
   const res = await axios.post<{ data: { access_token: string; expires_in: number } }>(`${API_BASE_URL}/auth/refresh`, undefined, {
     withCredentials: true,
@@ -152,8 +162,11 @@ export const refreshAccessToken = (): Promise<string> => {
       return doRefresh();
     })
       .catch((err: unknown) => {
-        clearSession();
-        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        // Audit 2026-10-19 (A1-2 / A13-02): sign out (every tab) only when the API refused the session.
+        if (refreshRefused(err)) {
+          clearSession();
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        }
         throw err;
       })
       .finally(() => {
@@ -182,6 +195,18 @@ const isStepUpRequired = (error: AxiosError<ErrorEnvelope>): boolean => {
   return !!detail && typeof detail === 'object' && (detail as { code?: unknown }).code === 'step_up_required';
 };
 
+/** The error a failed request rejects with: the envelope's translated message, or the network message with no answer. */
+const toApiError = (error: AxiosError<ErrorEnvelope>): ApiError => {
+  if (!error.response) return new ApiError(0, i18n.t('errors.network'));
+  const status = error.response.status;
+  const body = error.response.data as ErrorEnvelope | undefined;
+  const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
+  const record = details && typeof details === 'object' ? (details as Record<string, unknown>) : undefined;
+  const retryAfterSeconds = typeof record?.retry_after_seconds === 'number' ? record.retry_after_seconds : undefined;
+  const message = status >= 500 ? i18n.t('errors.unexpected', { reference: body?.reference ?? '' }) : body?.message || i18n.t('errors.unexpected', { reference: '' });
+  return new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds);
+};
+
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     if (isEnvelope(response.data) && 'data' in response.data) response.data = response.data.data;
@@ -205,8 +230,10 @@ api.interceptors.response.use(
         const token = await refreshAccessToken();
         config.headers.set('Authorization', `Bearer ${token}`);
         return api.request(config);
-      } catch {
-        // fall through with the original 401
+      } catch (refreshError) {
+        // Audit 2026-10-19 (A1-2 / A13-02): the session was kept — this request fails the way the refresh did (no answer,
+        // a 5xx, a 429), never retried (its token is still the old one). A refused refresh falls through with the original 401.
+        if (axios.isAxiosError<ErrorEnvelope>(refreshError) && !refreshRefused(refreshError)) return Promise.reject(toApiError(refreshError));
       }
     }
 
@@ -217,15 +244,7 @@ api.interceptors.response.use(
       if (ok) return api.request(config);
     }
 
-    if (error.response) {
-      const body = error.response.data as ErrorEnvelope | undefined;
-      const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
-      const record = details && typeof details === 'object' ? (details as Record<string, unknown>) : undefined;
-      const retryAfterSeconds = typeof record?.retry_after_seconds === 'number' ? record.retry_after_seconds : undefined;
-      const message = status && status >= 500 ? i18n.t('errors.unexpected', { reference: body?.reference ?? '' }) : body?.message || i18n.t('errors.unexpected', { reference: '' });
-      return Promise.reject(new ApiError(status ?? 0, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
-    }
-    return Promise.reject(new ApiError(0, i18n.t('errors.network')));
+    return Promise.reject(toApiError(error));
   }
 );
 

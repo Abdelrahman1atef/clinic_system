@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import axios from 'axios';
-import api, { ApiError, SESSION_EXPIRED_EVENT, applySession, clearSession, setTokenGetter } from '../../api/client';
+import api, { ApiError, SESSION_EXPIRED_EVENT, applySession, clearSession, refreshAccessToken, setTokenGetter } from '../../api/client';
+import { __resetConnectionForTests, getConnectionSnapshot } from '../../api/connection';
+import { t } from '../setup';
 
 /**
  * 026 (R4): the silent refresh goes through the `clinic_rt` cookie (no body token), the access token lives in
- * memory, and a failed refresh clears the session and announces it. (Cross-tab reuse, Web Locks fallback and the
- * monotonic expiry clock are covered in depth by `session.test.ts`.)
+ * memory, and a refused refresh (401/403 — audit 2026-10-19 A1-2) clears the session and announces it. (Cross-tab
+ * reuse, Web Locks fallback and the monotonic expiry clock are covered in depth by `session.test.ts`.)
  */
 const ok = (config: any, data: unknown) => ({ data: { status: 'success', data }, status: 200, statusText: 'OK', headers: {}, config });
 const fail = (config: any, status: number, message: string) => {
@@ -60,9 +62,9 @@ describe('silent refresh', () => {
     expect(localStorage.getItem('token')).toBeNull();
   });
 
-  it('clears the session and dispatches the expiry event when the refresh fails', async () => {
+  it('clears the session and dispatches the expiry event when the refresh is refused (401)', async () => {
     applySession('old', 900, { broadcast: false });
-    postSpy.mockRejectedValue(new Error('401'));
+    postSpy.mockRejectedValue(fail({ url: '/auth/refresh' }, 401, 'Session expired'));
     const expired = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, expired);
     api.defaults.adapter = async (config: any) => {
@@ -72,6 +74,86 @@ describe('silent refresh', () => {
     expect(expired).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('token')).toBeNull();
     window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it('also ends the session when the refresh answers 403 (the same-site check)', async () => {
+    applySession('old', 900, { broadcast: false });
+    postSpy.mockRejectedValue(fail({ url: '/auth/refresh' }, 403, 'Cross-site request'));
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    await expect(refreshAccessToken()).rejects.toBeTruthy();
+    expect(expired).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  // Audit 2026-10-19 (A1-2): a deploy (no answer, 502/503/504) or a rate limit says nothing about the session — signing
+  // every tab out there dropped unsaved work.
+  describe('a refresh that gets no answer, a 5xx or a 429 keeps the session', () => {
+    const noResponse = () => {
+      const error: any = new Error('Network Error');
+      error.isAxiosError = true;
+      error.config = { url: '/auth/refresh' };
+      error.request = {};
+      return error;
+    };
+    let expired: ReturnType<typeof vi.fn>;
+    let seenTokens: string[];
+
+    beforeEach(() => {
+      __resetConnectionForTests();
+      expired = vi.fn();
+      window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+      seenTokens = [];
+      api.defaults.adapter = async (config: any) => {
+        seenTokens.push(config.headers.get('Authorization') as string);
+        throw fail(config, 401, 'Authentication required');
+      };
+    });
+    afterEach(() => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+      __resetConnectionForTests();
+    });
+
+    it.each([
+      ['no response', noResponse],
+      ['503', () => fail({ url: '/auth/refresh' }, 503, 'Service Unavailable')],
+      ['502', () => fail({ url: '/auth/refresh' }, 502, 'Bad Gateway')],
+    ])('%s: no expiry event, the token is kept, the service is marked as restarting', async (_label, refreshError) => {
+      applySession('old', 900, { broadcast: false });
+      postSpy.mockRejectedValue(refreshError());
+      await expect(api.get('/patients')).rejects.toMatchObject({ status: 503, message: t('errors.service_unavailable') });
+      expect(expired).not.toHaveBeenCalled();
+      expect(getConnectionSnapshot().service).toBe('restarting');
+      // One refresh, one try of the request — no loop.
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      expect(seenTokens).toEqual(['Bearer old']);
+      // The next request still carries the session's token.
+      await expect(api.get('/users')).rejects.toBeTruthy();
+      expect(seenTokens[1]).toBe('Bearer old');
+    });
+
+    it('429: no expiry event, the token is kept, the request fails with the rate-limit message', async () => {
+      applySession('old', 900, { broadcast: false });
+      const limited = fail({ url: '/auth/refresh' }, 429, 'Too many requests — try again in 30 seconds.');
+      limited.response.headers = { 'retry-after': '30' };
+      postSpy.mockRejectedValue(limited);
+      await expect(api.get('/patients')).rejects.toMatchObject({ status: 429, message: 'Too many requests — try again in 30 seconds.', retryAfterSeconds: 30 });
+      expect(expired).not.toHaveBeenCalled();
+      expect(getConnectionSnapshot().service).toBe('ok');
+      expect(postSpy).toHaveBeenCalledTimes(1);
+      await expect(api.get('/users')).rejects.toBeTruthy();
+      expect(seenTokens).toEqual(['Bearer old', 'Bearer old']);
+    });
+
+    it('a proactive refresh that fails during a deploy leaves the session alone too', async () => {
+      applySession('old', 900, { broadcast: false });
+      postSpy.mockRejectedValue(fail({ url: '/auth/refresh' }, 504, 'Gateway Timeout'));
+      await expect(refreshAccessToken()).rejects.toBeTruthy();
+      expect(expired).not.toHaveBeenCalled();
+      postSpy.mockResolvedValue({ data: { data: { token: 'new', expires_in: 900 } } } as any);
+      // Once the API is back, the same session refreshes as usual.
+      await expect(refreshAccessToken()).resolves.toBe('new');
+    });
   });
 
   it('never tries to refresh auth endpoints', async () => {
