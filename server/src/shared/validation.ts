@@ -122,6 +122,10 @@ export const phone = (field: string, optional: boolean | 'when-present' = false)
   return base.trim().custom(isPhone).withMessage(msg('validation.phone_format', field));
 };
 
+/** Live walk 2026-10-20: a contact phone that may be left empty or cleared ('') — but, when given, is a phone number. */
+export const optionalPhone = (field: string): ValidationChain =>
+  body(field).optional({ values: 'falsy' }).trim().custom(isPhone).withMessage(msg('validation.phone_format', field));
+
 export const strongPassword = (field: string, optional = false): ValidationChain => {
   const chain = body(field);
   const base = optional ? chain.optional({ values: 'null' }) : chain.notEmpty().withMessage(msg('validation.required', field)).bail();

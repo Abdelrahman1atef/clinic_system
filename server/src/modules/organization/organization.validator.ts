@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalEmail, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
+import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
 import { FOLLOW_UP_WINDOW_DAYS } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
@@ -8,7 +8,7 @@ export const validateOrganizationId = [uuidParam('id')];
 const OPTIONAL_FIELDS = [
   optionalString('name_ar', 255),
   optionalEmail('email'),
-  optionalString('phone', 30),
+  optionalPhone('phone'),
   body('website').optional({ values: 'null' }).trim().isURL().withMessage(msg('validation.invalid_value', 'website')),
   optionalString('tax_id', 50),
   optionalString('license_number', 50),
