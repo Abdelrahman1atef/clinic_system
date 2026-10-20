@@ -28,9 +28,16 @@ describe('rate limits (R8, D5, FR-007)', () => {
     setLimitOverride('signin', 20);
     await redis.flushdb();
     // Every account this test needs is created *before* any failed attempt, so the limit check (which refuses by
-    // address regardless of whether this particular attempt would succeed) never blocks the setup itself.
-    const successUsers = await Promise.all(Array.from({ length: 25 }, () => createUserWithRoles(app, ctx, ['doctor'])));
-    const failureUsers = await Promise.all(Array.from({ length: 20 }, () => createUserWithRoles(app, ctx, ['doctor'])));
+    // address regardless of whether this particular attempt would succeed) never blocks the setup itself. One at a
+    // time: an attempt holds a slot of the address bucket while it runs (audit AUD-22), so more than 20 sign-ins in
+    // flight at once would be refused even though every one of them succeeds.
+    const createDoctors = async (count: number) => {
+      const users: Awaited<ReturnType<typeof createUserWithRoles>>[] = [];
+      for (let i = 0; i < count; i++) users.push(await createUserWithRoles(app, ctx, ['doctor']));
+      return users;
+    };
+    const successUsers = await createDoctors(25);
+    const failureUsers = await createDoctors(20);
     const extraUser = await createUserWithRoles(app, ctx, ['doctor']);
 
     // 25 successful sign-ins from the same address all pass.
