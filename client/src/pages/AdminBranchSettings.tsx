@@ -715,7 +715,9 @@ export default function AdminBranchSettings() {
         open={rangeDay !== null}
         onClose={() => setRangeDay(null)}
         title={rangeDay === null ? '' : `${t('hours.add_range')} — ${dayName(rangeDay)}`}
-        size="sm"
+        // Live walk 2026-10-20: two time fields a row at the small size left each part 53 px — the hour, minute and
+        // AM/PM were hidden behind the arrows.
+        size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setRangeDay(null)}>{t('common.cancel')}</Button>
@@ -739,7 +741,7 @@ export default function AdminBranchSettings() {
         open={editRange !== null}
         onClose={() => setEditRange(null)}
         title={editRange === null ? '' : `${t('branch_settings.edit_range')} — ${dayName(editRange.day_of_week)}`}
-        size="sm"
+        size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditRange(null)}>{t('common.cancel')}</Button>
