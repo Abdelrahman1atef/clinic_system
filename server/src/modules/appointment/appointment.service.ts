@@ -674,7 +674,7 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
   }
-  const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
+  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: to };
   if (to === 'checked_in') data.check_in_time = new Date();
   if (to === 'completed') data.check_out_time = new Date();
   if (to === 'cancelled') {
@@ -682,11 +682,8 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
     data.cancellation_reason = extra.cancellation_reason.trim();
     data.cancelled_by = actor.id;
   }
-  if (to === 'no_show') {
-    data.no_show_marked_by = actor.id;
-    await repo.incrementNoShow(existing.patient_id);
-  }
-  const updated = await repo.update(id, data);
+  if (to === 'no_show') data.no_show_marked_by = actor.id;
+  const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
   return serialize(updated);

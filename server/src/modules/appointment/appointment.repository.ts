@@ -186,7 +186,18 @@ export const updateLocked = (
 /** 021 research R8: the walk-in appointment of a visit, written in the visit's transaction. */
 export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInput) => db.appointment.create({ data, include: APPOINTMENT_INCLUDE });
 
-export const incrementNoShow = (patient_id: string) => prisma.patient.update({ where: { id: patient_id }, data: { no_show_count: { increment: 1 } } });
+/**
+ * Live walk 2026-10-20 (spec §8 transitions): a status change is written only while the appointment still has the status
+ * it was read with — 0 rows → 409 `errors.stale_update` — and a no-show raises the patient's count in the same
+ * transaction, so a double click counts once and a cancel never overwrites a check-in made meanwhile.
+ */
+export const updateFromStatus = (id: string, from: AppointmentStatus, data: Prisma.AppointmentUncheckedUpdateManyInput, noShowOf: string | null) =>
+  prisma.$transaction(async (tx) => {
+    const { count } = await tx.appointment.updateMany({ where: { id, status: from }, data: { ...data, updated_at: new Date() } });
+    if (count === 0) throw new AppError(409, 'errors.stale_update');
+    if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
+    return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+  });
 
 // ---- lookups needed by the booking rules (all scoped) -----------------------------------------
 
