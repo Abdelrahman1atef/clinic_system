@@ -457,7 +457,15 @@
     "invite_send": "Send invitation",
     "invite_sent": "Invitation sent to {{email}}",
     "invite_again": "Send again",
-    "status_invited": "Invited"
+    "status_invited": "Invited",
+    "deactivate": "Deactivate",
+    "deactivate_title": "Deactivate account",
+    "deactivate_confirm": "Deactivate {{name}}'s account? They cannot sign in until it is reactivated: open sessions end at once and an unused invitation link stops working. Their records stay as they are.",
+    "deactivated": "{{name}}'s account was deactivated",
+    "reactivate": "Reactivate",
+    "reactivate_title": "Reactivate account",
+    "reactivate_confirm": "Reactivate {{name}}'s account? They can sign in again, and the account counts towards your plan's users.",
+    "reactivated": "{{name}}'s account was reactivated"
   },
   "roles": {
     "title": "Roles & permissions",
