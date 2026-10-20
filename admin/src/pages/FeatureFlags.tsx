@@ -8,6 +8,7 @@ import * as flagsApi from '../api/feature-flags';
 import type { FeatureFlag } from '../api/feature-flags';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const MAX = 500;
 
@@ -49,7 +50,7 @@ export default function FeatureFlags() {
     void load();
   }, [load]);
 
-  const date = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const date = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
   const number = new Intl.NumberFormat(i18n.language);
 
   return (

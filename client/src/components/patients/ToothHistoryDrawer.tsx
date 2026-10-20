@@ -11,6 +11,7 @@ import { conditionName, surfacesText } from '../dental/chartText';
 import { DocumentViewer } from '../documents/DocumentViewer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { Alert, Badge, Button, Chip, EmptyState, Modal, Skeleton, type BadgeVariant } from '../ui';
+import { dateLocale } from '../../utils/date';
 
 export interface ToothHistoryDrawerProps {
   open: boolean;
@@ -85,7 +86,7 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
   const [error, setError] = useState<string | null>(null);
   const [kinds, setKinds] = useState<Kind[]>([]);
   const arabic = i18n.language.startsWith('ar');
-  const locale = arabic ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
 
   useEffect(() => {
     let live = true;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkAxiosOnlyInApiClient, checkThemeInitFirst } from '@clinic/ui/test-kit';
+import { checkAxiosOnlyInApiClient, checkGregorianDates, checkThemeInitFirst } from '@clinic/ui/test-kit';
 
 const srcDir = path.resolve(__dirname, '..');
 
@@ -48,6 +48,13 @@ describe('client architecture', () => {
       .filter((f) => !DANGEROUS_HTML_ALLOWLIST.includes(rel(f)))
       .filter((f) => /dangerouslySetInnerHTML/.test(fs.readFileSync(f, 'utf8')))
       .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  // Audit 2026-10-19 (A13-03): a bare 'ar-SA' date locale showed Arabic dates in the Umm al-Qura (Hijri) calendar.
+  it('formats dates with dateLocale() — never a bare ar-SA locale nor the browser’s', () => {
+    const { scanned, offenders } = checkGregorianDates(srcDir);
+    expect(scanned).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 });

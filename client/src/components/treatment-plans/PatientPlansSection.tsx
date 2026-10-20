@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { PLAN_STATUS_VARIANT } from './status';
 import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
+import { dateLocale } from '../../utils/date';
 
 const CLOSED_STATUSES: treatmentPlansApi.TreatmentPlanStatus[] = ['completed', 'cancelled'];
 
@@ -39,7 +40,7 @@ export function PatientPlansSection({ patientId, onNewPlan, allowNew = true }: P
     load();
   }, [load]);
 
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const active = items.filter((p) => !CLOSED_STATUSES.includes(p.status));
   const closed = items.filter((p) => CLOSED_STATUSES.includes(p.status));
 

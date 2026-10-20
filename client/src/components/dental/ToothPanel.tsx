@@ -13,6 +13,7 @@ import {
   Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea,
   useToast,
 } from '../ui';
+import { dateLocale } from '../../utils/date';
 
 export interface ToothPanelProps {
   tooth: dentalApi.Tooth;
@@ -55,7 +56,7 @@ const orthoDraftOf = (tooth: dentalApi.Tooth): OrthoDraft => ({
 
 export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan, onHistory }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const { show } = useToast();
   const form = useFieldErrors();
   const [status, setStatus] = useState(tooth.status);

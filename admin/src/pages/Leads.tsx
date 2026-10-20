@@ -10,6 +10,7 @@ import { LEAD_SOURCES, LEAD_STATUSES, type DueLead, type LeadList, type LeadQuer
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import LeadStatusBadge from '../components/leads/LeadStatusBadge';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const saveBlob = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob);
@@ -95,7 +96,7 @@ export default function Leads() {
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   const filtered = !!(query.q || query.status || query.source || query.assigned || query.review || query.specialty);
-  const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language);
+  const when = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const specialtyName = (s: { name: string; name_ar: string } | null) => (s ? (i18n.language === 'ar' ? s.name_ar : s.name) : '—');
 
   return (

@@ -10,7 +10,7 @@ import { visibleSections, visibleWorkspaceTabs } from '../../layout/navigation';
 import { renderPage } from '../render';
 import { accountantLike, makeRow } from './followUps.fixtures';
 import { adminUser, assistantUser, doctorUser, makeApiError, receptionistUser } from '../mocks/api';
-import { addDays, localToday } from '../../utils/date';
+import { addDays, dateLocale, localToday } from '../../utils/date';
 import { switchLanguage } from '../setup';
 
 // 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
@@ -224,7 +224,7 @@ describe('<FollowUps>', () => {
     expect(await screen.findByRole('heading', { name: 'المتابعات', level: 1 })).toBeInTheDocument();
     expect(await screen.findByText('بلال حسن')).toBeInTheDocument();
     expect(screen.getByText('متأخرة')).toBeInTheDocument();
-    expect(screen.getByText(fmt(addDays(today, -3), 'ar-SA'))).toBeInTheDocument();
+    expect(screen.getByText(fmt(addDays(today, -3), dateLocale('ar')))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'حجز متابعة: Sara Ali' })).toBeInTheDocument();
   });
 });

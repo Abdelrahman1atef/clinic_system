@@ -6,6 +6,7 @@ import * as api from '../api/operations';
 import type { HealthData } from '../api/operations';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const PARTS = ['database', 'redis', 'storage'] as const;
 
@@ -75,7 +76,7 @@ export default function Health() {
     <>
       <PageHeader
         title={t('health.title')}
-        subtitle={t('health.checked', { time: new Date(data.checked_at).toLocaleTimeString(i18n.language) })}
+        subtitle={t('health.checked', { time: new Date(data.checked_at).toLocaleTimeString(dateLocale(i18n.language)) })}
         actions={
           <>
             {can('health:drill') && (
@@ -180,7 +181,7 @@ export default function Health() {
             {data.webhook_errors.length === 0 && <TableEmpty colSpan={3} message={t('health.none')} />}
             {data.webhook_errors.map((e, i) => (
               <TableRow key={`${e.at}-${i}`}>
-                <TableCell className="whitespace-nowrap">{new Date(e.at).toLocaleString(i18n.language)}</TableCell>
+                <TableCell className="whitespace-nowrap">{new Date(e.at).toLocaleString(dateLocale(i18n.language))}</TableCell>
                 <TableCell>{t(`health.reasons.${e.reason}`, { defaultValue: e.reason })}</TableCell>
                 <TableCell>
                   <span dir="ltr">{e.phone_number_id ?? ''}</span>

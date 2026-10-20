@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { CoverageStatus, FileType } from '../../api/coverage';
+import { dateLocale } from '../../utils/date';
 
 /**
  * 021 US19 (FR-118–FR-121): how a coverage reads wherever it appears — the hub header's chip, the coverage dialog and,
@@ -13,7 +14,7 @@ export const companyName = (company: { name: string; name_ar: string | null } | 
   company ? (arabic && company.name_ar ? company.name_ar : company.name) : '';
 
 /** A `YYYY-MM-DD` day as the hub header shows dates. */
-export const formatDay = (date: string, arabic: boolean) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+export const formatDay = (date: string, arabic: boolean) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(arabic ? 'ar' : 'en'));
 
 /** FR-121: an expired card is red everywhere; an expiring one is flagged (tokens only). */
 export const STATUS_TEXT: Record<CoverageStatus, string> = { expired: 'text-danger', expiring: 'text-warning-text', valid: 'text-text' };

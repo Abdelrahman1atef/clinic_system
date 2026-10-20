@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, Input, Select } from '@clinic/ui';
 import * as leadsApi from '../../api/leads';
 import { DEMO_CHANNELS, type DemoChannel, type DemoStatus, type LeadDemo } from '../../api/leads';
 import { isApiError } from '../../api/client';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 /** Mirror of the demo-request state machine (MVP §26 G10). */
 const NEXT: Record<DemoStatus, DemoStatus[]> = { requested: ['scheduled', 'cancelled'], scheduled: ['done', 'no_show', 'cancelled'], done: [], no_show: [], cancelled: [] };
@@ -50,7 +51,7 @@ export default function LeadDemosCard({ leadId, demos, editable, onChanged }: { 
     return void run(() => leadsApi.updateDemo(demo.id, { status }));
   };
 
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <Card title={t('leads.demos.title')}>

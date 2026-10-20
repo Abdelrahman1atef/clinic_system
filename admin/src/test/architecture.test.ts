@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
-import { checkAxiosOnlyInApiClient, checkKitKeys, checkLocaleParity, checkNoRawTags, checkThemeInitFirst, checkTokensOnly } from '@clinic/ui/test-kit';
+import { checkAxiosOnlyInApiClient, checkGregorianDates, checkKitKeys, checkLocaleParity, checkNoRawTags, checkThemeInitFirst, checkTokensOnly } from '@clinic/ui/test-kit';
 
 /**
  * 027 T046 (FR-040, FR-041, FR-042): the operator console is held to the same design-system and architecture rules as
@@ -40,6 +40,13 @@ describe('operator console architecture', () => {
 
   it('030: loads the pre-paint theme script first in <head>, with no inline script', () => {
     expect(checkThemeInitFirst(path.resolve(srcDir, '../index.html'))).toEqual([]);
+  });
+
+  // Audit 2026-10-19 (A13-03): a bare 'ar-SA' (or the browser's) locale showed Arabic dates in the Umm al-Qura calendar.
+  it('formats dates with dateLocale() — never a bare ar-SA locale nor the browser’s', () => {
+    const { scanned, offenders } = checkGregorianDates(srcDir);
+    expect(scanned).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
   });
 
   it('never stores a token or session in browser storage', async () => {

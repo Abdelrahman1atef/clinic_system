@@ -9,6 +9,7 @@ import { Alert, Badge, Button, DetailCard, EmptyState } from '../ui';
 import { ExaminerDialog } from './ExaminerDialog';
 import { useStartPerioExam } from './useStartPerioExam';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
+import { dateLocale } from '../../utils/date';
 
 export interface PatientPerioSectionProps {
   patientId: string;
@@ -40,7 +41,7 @@ export function PatientPerioSection({ patientId, allowNew = true }: PatientPerio
 
   const sorted = [...items].sort((a, b) => b.exam_date.localeCompare(a.exam_date));
   const completed = items.filter((row) => row.status === 'completed').length;
-  const dateFmt = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateFmt = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
 
   return (
     <DetailCard

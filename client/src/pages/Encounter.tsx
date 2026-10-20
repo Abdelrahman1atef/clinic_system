@@ -43,7 +43,7 @@ import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlans
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
-import { ageParts, localToday } from '../utils/date';
+import { ageParts, localToday, dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
@@ -97,7 +97,7 @@ export default function Encounter() {
   };
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const { can, canFully, isProvider } = usePermissions();
   const toast = useToast();
   const form = useFieldErrors();

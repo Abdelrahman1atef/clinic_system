@@ -11,6 +11,7 @@ import type { LabelMode } from '../dental/teeth';
 import { DocumentEditDialog } from './DocumentEditDialog';
 import { useArchiveWithUndo } from './useArchiveWithUndo';
 import { Alert, Badge, Button, Modal, Skeleton } from '../ui';
+import { dateLocale } from '../../utils/date';
 
 export interface DocumentViewerProps {
   documentId: string | null;
@@ -181,7 +182,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
               <div>
                 <dd>
                   {t('documents.viewer.uploaded', {
-                    date: new Date(doc.created_at).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB'),
+                    date: new Date(doc.created_at).toLocaleDateString(dateLocale(i18n.language)),
                     name: `${doc.uploader.first_name} ${doc.uploader.last_name}`,
                   })}
                 </dd>

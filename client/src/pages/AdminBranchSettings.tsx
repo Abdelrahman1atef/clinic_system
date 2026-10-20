@@ -7,7 +7,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
-import { localToday } from '../utils/date';
+import { localToday, dateLocale } from '../utils/date';
 import { nextInSeries } from '../utils/series';
 import {
   Alert,
@@ -145,7 +145,7 @@ export default function AdminBranchSettings() {
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
-  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' });
+  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { dateStyle: 'medium' });
 
   /** Runs a write; the action may return interpolation values for the success toast, `onError` sees a failure first. */
   const run = async (action: () => Promise<Record<string, string | number> | void>, successKey: string, onError?: (err: unknown) => void) => {

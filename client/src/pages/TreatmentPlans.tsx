@@ -14,6 +14,7 @@ import {
   Alert, AvatarCell, Badge, Button, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const TAKE = 20;
 
@@ -95,7 +96,7 @@ export default function TreatmentPlans() {
     void load();
   }, [load]);
 
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
 
   return (

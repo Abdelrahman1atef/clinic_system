@@ -5,7 +5,7 @@ import { LayoutDashboard, UserPlus } from 'lucide-react';
 import type { TodayCard } from '../../api/appointments';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { localToday } from '../../utils/date';
+import { localToday, dateLocale } from '../../utils/date';
 import { personNames } from '../../utils/names';
 import { Button, PageHeader } from '../ui';
 import { useTodayBoard } from '../appointments/useTodayBoard';
@@ -42,7 +42,7 @@ export const ClinicDashboard = () => {
 
   // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
   const name = user ? personNames(user, i18n.language).primary : '';
-  const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB', {
+  const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
   // After each good load of the list (its time), or once its first load has failed; nothing while it is on its way.

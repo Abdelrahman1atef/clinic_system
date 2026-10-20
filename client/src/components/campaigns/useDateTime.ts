@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
+import { dateLocale } from '../../utils/date';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -11,7 +12,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const useDateTime = () => {
   const { i18n } = useTranslation();
   const fmt = useFormatTime();
-  const locale = i18n.language === 'ar' ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   return useCallback(
     (iso: string | null | undefined) => {
       if (!iso) return '—';

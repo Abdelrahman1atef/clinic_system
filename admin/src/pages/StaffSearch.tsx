@@ -7,6 +7,7 @@ import * as api from '../api/operations';
 import type { StaffHit, SupportAction } from '../api/operations';
 import { isApiError } from '../api/client';
 import ReasonDialog from '../components/ReasonDialog';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const ACTIONS: SupportAction[] = ['unlock', 'reset-link', 'revoke-sessions'];
 
@@ -36,7 +37,7 @@ export default function StaffSearch() {
     }
   };
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language) : t('tenants.never'));
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : t('tenants.never'));
 
   return (
     <>

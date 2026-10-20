@@ -12,7 +12,7 @@ import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import WaitlistEntryDialog from '../components/appointments/WaitlistEntryDialog';
 import BookAppointmentDialog from '../components/appointments/BookAppointmentDialog';
-import { localToday } from '../utils/date';
+import { localToday, dateLocale } from '../utils/date';
 import {
   Alert, AvatarCell, Badge, Button, Modal, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast, type BadgeVariant,
@@ -98,7 +98,7 @@ export default function Waitlist() {
     }
   };
 
-  const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' }) : '—');
+  const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(i18n.language), { dateStyle: 'medium' }) : '—');
   const canWrite = can('appointments', 'update');
   const canBook = canWrite && can('appointments', 'create');
   const preferredDay = (e: waitlistApi.WaitlistEntry) => {

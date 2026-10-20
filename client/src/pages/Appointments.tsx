@@ -18,7 +18,7 @@ import type { MoveTarget } from '../components/appointments/CalendarGrid';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
-import { addDays, localToday as today } from '../utils/date';
+import { addDays, localToday as today, dateLocale } from '../utils/date';
 
 /** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*, *Rebook*, Today). */
 interface BookingRequest {
@@ -213,7 +213,7 @@ export default function Appointments() {
     void load();
   };
 
-  const title = view === 'week' ? `${data?.from ?? date} → ${data?.to ?? date}` : new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const title = view === 'week' ? `${data?.from ?? date} → ${data?.to ?? date}` : new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <div>

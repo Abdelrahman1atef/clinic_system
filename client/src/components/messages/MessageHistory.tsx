@@ -14,6 +14,7 @@ import {
 import { CHANNEL_ICONS, STATUS_VARIANTS, channelLabelKey, isResendable, reasonOf, statusLabelKey } from './channels';
 import { useMessagesRefresh } from './messages-refresh';
 import { useResendMessage } from './useResendMessage';
+import { dateLocale } from '../../utils/date';
 
 const TAKE = 10;
 
@@ -42,7 +43,7 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
   const canOpenCampaign = can('segmentation', 'read');
   const fmt = useFormatTime();
   const [open, setOpen] = useState<string | null>(null);
-  const locale = i18n.language === 'ar' ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   const columns = 8 + (showPatient ? 1 : 0);
 
   const when = (iso: string) => {

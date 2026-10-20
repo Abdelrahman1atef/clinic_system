@@ -9,6 +9,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useFormatTime } from '../../../utils/time';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
+import { dateLocale } from '../../../utils/date';
 
 const PAGE = 50;
 
@@ -156,7 +157,7 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
     return namespace ? t(`${namespace}.${item.status}`, { defaultValue: item.status }) : item.status;
   };
 
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
 
   return (
     <div className="space-y-ds-4">

@@ -14,6 +14,7 @@ import { ToothHistoryDrawer } from '../ToothHistoryDrawer';
 import { toothLabelOf } from '../../dental/teeth';
 import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
 import type { HubTab } from './hubTabs';
+import { dateLocale } from '../../../utils/date';
 
 export interface OverviewTabProps {
   summary: patientsApi.PatientSummary;
@@ -60,7 +61,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
   // 021 US2: the tooth whose history is open (from a tooth of the *Conditions by type* card).
   const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   const arabic = i18n.language.startsWith('ar');
-  const locale = arabic ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   const { patient } = summary;
   const has = (key: keyof patientsApi.PatientSummary) => key in summary;
   const dayFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(locale);

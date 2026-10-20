@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
-import { ageParts, localToday } from '../../../utils/date';
+import { ageParts, localToday, dateLocale } from '../../../utils/date';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { Alert, Badge, Button, Chip, FileTrigger, Popover, cn } from '../../ui';
 import { ImageAvatar } from '../../ImageAvatar';
@@ -165,7 +165,7 @@ export function PatientHubHeader({
   const folded = condensed && !details;
   const { patient } = summary;
   const arabic = i18n.language.startsWith('ar');
-  const locale = arabic ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
 
   // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
   const names = personNames(patient, i18n.language);

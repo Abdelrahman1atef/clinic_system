@@ -7,6 +7,7 @@ import * as supportApi from '../api/support';
 import type { SupportSession, SupportSessionStatus } from '../api/support';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 /** A request nobody answers expires after this many minutes (the API sweeps it; this only counts down). */
 const PENDING_WINDOW_MINUTES = 30;
@@ -35,7 +36,7 @@ export default function SessionsTable({ sessions, onChanged, showClinic }: { ses
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const columns = showClinic ? 8 : 7;
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : '—');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
   const failed = (err: unknown) => toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }) });
 
   const open = async (session: SupportSession) => {

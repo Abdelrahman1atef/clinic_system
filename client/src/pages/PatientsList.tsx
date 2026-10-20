@@ -29,6 +29,7 @@ import {
   TableRow,
 } from '../components/ui';
 import { IncompleteBadge } from '../components/patients/IncompleteBadge';
+import { dateLocale } from '../utils/date';
 
 const COLUMNS = 5;
 const PAGE_SIZE = 20;
@@ -41,7 +42,7 @@ export default function PatientsList() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { can } = usePermissions();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Filters>(EMPTY);
   const [applied, setApplied] = useState<Filters>(EMPTY);
   const [page, setPage] = useState(1);
@@ -243,7 +244,7 @@ export default function PatientsList() {
                     {patient.email && <div className="text-[12px] text-text-faint">{patient.email}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary">
-                    {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString() : t('patients.never')}
+                    {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString(dateLocale(i18n.language)) : t('patients.never')}
                   </TableCell>
                   <TableCell align="end">
                     <TableActions>
