@@ -20,6 +20,8 @@ export interface ComboboxProps<T> {
   minChars?: number;
   /** Last option of the list, e.g. *Add "…" as free text*. */
   footer?: (query: string) => { label: string; onSelect: () => void } | null;
+  /** Focus left the field with text still in it (never after picking an option); true clears the field. */
+  onLeave?: (query: string) => boolean;
   emptyLabel?: string;
   loadingLabel?: string;
   disabled?: boolean;
@@ -31,7 +33,7 @@ export interface ComboboxProps<T> {
  * patient search: the options come from an async `loadOptions`, the caller renders them.
  */
 export function Combobox<T>({
-  name, label, labelHidden, placeholder, loadOptions, getKey, renderOption, onSelect, minChars = 1, footer,
+  name, label, labelHidden, placeholder, loadOptions, getKey, renderOption, onSelect, minChars = 1, footer, onLeave,
   emptyLabel, loadingLabel, disabled, className,
 }: ComboboxProps<T>) {
   const { t } = useTranslation();
@@ -184,6 +186,10 @@ export function Combobox<T>({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        // Options take the pointer without taking focus (onMouseDown below), so a pick never lands here.
+        onBlur={() => {
+          if (onLeave && query.trim() && onLeave(query)) reset();
+        }}
         onKeyDown={onKeyDown}
       />
       <span className="sr-only" role="status" aria-live="polite">
