@@ -45,7 +45,7 @@
   cached 60 s, `isTenantHost`, `hostOf(organization)`), `shared/app-url.ts appUrlFor(organizationId)`;
   `middleware/security.middleware.ts` origin predicate used by CORS and `requireSameSiteRequest`; mail links (forgot
   password, console reset and set-password links, invitations) through `appUrlFor`; `tests/domains/hosts.test.ts`
-- [ ] T008 `server/src/modules/lifecycle/{lifecycle.queue.ts, lifecycle.run.ts, lifecycle.notices.ts}` — queue
+- [X] T008 `server/src/modules/lifecycle/{lifecycle.queue.ts, lifecycle.run.ts, lifecycle.notices.ts}` — queue
   `tenant-lifecycle` (registered), daily scheduler `platform:lifecycle` 01:40, `runLifecycle(now)` steps (filled by the
   stories), Owner/Admin notices (bell + e-mail, claimed once, reader language); `src/cli/lifecycle-tick.ts` + scripts
   wrapper; `server.ts` start/close; `tests/lifecycle/run.test.ts`
