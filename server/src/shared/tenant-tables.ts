@@ -1,0 +1,146 @@
+import { Prisma } from '@prisma/client';
+
+/**
+ * 034 (MVP v1.30 §25 L1, L9; research R2, R4): what happens to every table carrying an organisation when a clinic is
+ * exported or deleted. Every Prisma model with `organization_id` must appear in exactly one of KEEP or DELETE, and in
+ * EXPORT or NOT_EXPORTED (tests/architecture/tenant-tables.test.ts fails otherwise), so a new table cannot be forgotten.
+ * The order of deletion is not written by hand: `deletionOrder()` sorts DELETE children-first from the schema's own
+ * relations, and `keptReferencesToClear()` lists the optional links from kept rows to deleted ones that must be emptied
+ * first.
+ */
+
+/** Kept when a clinic is deleted: the tombstone, the rows its immutable audit history points to, platform records. */
+export const KEEP = [
+  'Organization', // tombstoned (§25 L9)
+  'Branch', // audit_logs.branch_id and users.branch_id point here — contact details cleared
+  'User', // audit_logs.user_id points here — anonymised
+  'AuditLog', // immutable (§17)
+  'PlatformAuditLog', // immutable, operator-side
+  'SupportSession', // audit_logs.support_session_id points here
+  'Lead', // operator-side (§26), organisation link only
+  'OrganizationStatusChange',
+  'OrganizationPlanChange',
+  'TenantUsageDaily',
+  'Subscription',
+  'SubscriptionEvent',
+  'PlatformInvoice', // the operator's tax records
+  'PlatformInvoiceLine',
+  'PlatformCreditNote',
+  'PlatformPayment',
+  'RevenueMovement',
+  'OrganizationSlugHistory', // former names stay reserved (§25 L12)
+  'TenantDeletion', // the deletion's own record
+] as const;
+
+/** Removed when a clinic is deleted (in `deletionOrder()`). */
+export const DELETE = [
+  'Role', 'RolePermission', 'UserRole', 'Room', 'WorkingHours', 'Holiday', 'Service', 'Patient', 'Appointment',
+  'ProviderSchedule', 'WaitlistEntry', 'Encounter', 'Diagnosis', 'ClinicalCatalogItem', 'Procedure', 'SequenceCounter',
+  'DentalChart', 'ToothRecord', 'ToothCondition', 'ToothProcedure', 'TreatmentPlan', 'TreatmentPhase', 'PlannedProcedure',
+  'Document', 'PerioExam', 'PerioToothReading', 'PerioSite', 'PerioAssessment', 'MicrobiologySample', 'VisitIntake',
+  'FindingSuggestionDismissal', 'InsuranceCompany', 'PatientCoverage', 'ClinicalImport', 'ServiceCategory', 'Invoice',
+  'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
+  'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
+  'PatientImport', 'TenantChannelSetting', 'TenantLimitOverride', 'TenantFeatureOverride', 'AnnouncementDismissal',
+  'OrganizationSpecialty', 'SavedPaymentMethod', 'TenantExport', 'DataSubjectRequest', 'DataSubjectRequestEvent',
+  'TenantDomain',
+] as const;
+
+/** Not in an export: operator-side records (§25 L1). */
+export const NOT_EXPORTED = [
+  'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
+  'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
+] as const;
+
+/** Columns never written to an export, per model (secrets and token hashes, §25 L1). */
+export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  User: ['password_hash', 'totp_secret', 'recovery_codes'],
+  TenantDomain: ['verification_token'],
+};
+
+type ModelName = string;
+
+const models = (): readonly Prisma.DMMF.Model[] => Prisma.dmmf.datamodel.models;
+
+/** Every model that carries an organisation (what the classification must cover). */
+export const organisationModels = (): ModelName[] =>
+  models().filter((m) => m.fields.some((f) => f.name === 'organization_id')).map((m) => m.name);
+
+export const modelInfo = (name: ModelName): Prisma.DMMF.Model => {
+  const model = models().find((m) => m.name === name);
+  if (!model) throw new Error(`tenant-tables: unknown model ${name}`);
+  return model;
+};
+
+/** The models an export writes, in schema order. */
+export const exportedModels = (): ModelName[] => {
+  const skip = new Set<string>(NOT_EXPORTED);
+  return organisationModels().filter((name) => !skip.has(name));
+};
+
+/** The scalar columns of a model an export writes (excluded columns removed). */
+export const exportedColumns = (name: ModelName): string[] => {
+  const excluded = new Set(EXCLUDED_COLUMNS[name] ?? []);
+  return modelInfo(name).fields.filter((f) => f.kind === 'scalar' || f.kind === 'enum').map((f) => f.name).filter((f) => !excluded.has(f));
+};
+
+/** The links from model `name` to other models it holds a foreign key for: target model, FK columns, required. */
+const outgoing = (name: ModelName) =>
+  modelInfo(name)
+    .fields.filter((f) => f.kind === 'object' && (f.relationFromFields?.length ?? 0) > 0)
+    .map((f) => ({ target: f.type, columns: f.relationFromFields as string[], required: f.isRequired }));
+
+/**
+ * DELETE sorted so that a row is always removed before the rows it points to through a **required** link (children
+ * first). Optional links may point either way (the schema has cycles through them, e.g. a plan's acknowledgment
+ * document): `optionalLinksToClear()` lists the ones whose target goes first, emptied before the deletion starts.
+ */
+export const deletionOrder = (): ModelName[] => {
+  const remaining = new Set<string>(DELETE);
+  const order: string[] = [];
+  // A model can go once no other remaining model points at it through a required link.
+  while (remaining.size > 0) {
+    const ready = [...remaining].filter((candidate) =>
+      ![...remaining].some((other) => other !== candidate && outgoing(other).some((link) => link.required && link.target === candidate))
+    );
+    if (ready.length === 0) throw new Error(`tenant-tables: a reference cycle among ${[...remaining].join(', ')}`);
+    for (const name of ready.sort()) {
+      order.push(name);
+      remaining.delete(name);
+    }
+  }
+  return order;
+};
+
+/**
+ * Optional links between deleted rows that would block the order (the target is removed first, or it is the same
+ * table): emptied before the deletion starts. A required one would be an error (tests).
+ */
+export const optionalLinksToClear = (): Array<{ model: ModelName; columns: string[] }> => {
+  const order = deletionOrder();
+  const at = (name: string) => order.indexOf(name);
+  return DELETE.flatMap((name) =>
+    outgoing(name)
+      .filter((link) => order.includes(link.target) && (link.target === name || at(link.target) < at(name)))
+      .map((link) => {
+        if (link.required) throw new Error(`tenant-tables: required link ${name}.${link.columns.join(',')} cannot be ordered`);
+        return { model: name, columns: link.columns };
+      })
+  );
+};
+
+/** Optional links from kept rows to deleted rows — emptied before the deletion (e.g. a user's default room). */
+export const keptReferencesToClear = (): Array<{ model: ModelName; columns: string[] }> => {
+  const deleted = new Set<string>(DELETE);
+  return KEEP.flatMap((name) => outgoing(name).filter((link) => deleted.has(link.target)).map((link) => ({ model: name, columns: link.columns, required: link.required })))
+    .map(({ model, columns, required }) => {
+      if (required) throw new Error(`tenant-tables: kept ${model} requires a deleted row (${columns.join(', ')})`);
+      return { model, columns };
+    });
+};
+
+/** Prisma delegate name of a model (`PerioToothReading` → `perioToothReading`). */
+export const delegateOf = (name: ModelName): string => name.charAt(0).toLowerCase() + name.slice(1);
+
+/** The database table of a model. */
+export const tableOf = (name: ModelName): string => modelInfo(name).dbName ?? name;
