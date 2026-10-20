@@ -19,3 +19,9 @@ export const saveBlob = (blob: Blob, fileName: string): void => {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 };
+
+/**
+ * Audit 2026-10-19 (A6-02): an answer the API sent as JSON (the clinical exports' rows, a FHIR Bundle), as a file for
+ * `saveBlob` — pretty-printed, under the given media type (`application/fhir+json` for FHIR).
+ */
+export const jsonBlob = (data: unknown, type = 'application/json'): Blob => new Blob([JSON.stringify(data, null, 2)], { type });
