@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg } from '../setup/i18n';
+import { isOwnerOnlyResource } from '../../src/config/permissions';
 
 describe('role module (FR-011, spec §6 rule 2)', () => {
   let ctx: SeededContext;
@@ -66,7 +67,10 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
 
     const fromOwner = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Owner copy', slug: 'owner_copy', copy_from_role_id: owner.id });
     expect(fromOwner.status).toBe(201);
-    expect(fromOwner.body.data.permissions).toHaveLength(owner.permissions.length);
+    // MVP v1.29 §6 rule 26 (audit AUD-19): the Owner-only grants (Subscription, Support Access) are not copied.
+    const ownerGrants = owner.permissions.filter((p) => !isOwnerOnlyResource(p.resource));
+    expect(ownerGrants.length).toBeLessThan(owner.permissions.length);
+    expect((fromOwner.body.data.permissions as typeof owner.permissions).map(key).sort()).toEqual(ownerGrants.map(key).sort());
     const edited = await request(app).put(`/api/v1/roles/${fromOwner.body.data.id}`).set(bearer(token)).send({ name: 'Owner copy 2' });
     expect(edited.status).toBe(200);
 
