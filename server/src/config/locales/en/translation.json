@@ -469,7 +469,8 @@
     "lead_request_mapped": "Request mapped to the specialty",
     "announcement_created": "Announcement created",
     "announcement_updated": "Announcement updated",
-    "announcement_ended": "Announcement ended"
+    "announcement_ended": "Announcement ended",
+    "tenant_export_queued": "The export is being prepared. You will be told when it is ready."
   },
   "validation": {
     "required": "{{field}} is required",

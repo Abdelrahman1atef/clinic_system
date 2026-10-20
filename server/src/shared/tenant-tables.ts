@@ -62,9 +62,11 @@ type ModelName = string;
 
 const models = (): readonly Prisma.DMMF.Model[] => Prisma.dmmf.datamodel.models;
 
-/** Every model that carries an organisation (what the classification must cover). */
-export const organisationModels = (): ModelName[] =>
-  models().filter((m) => m.fields.some((f) => f.name === 'organization_id')).map((m) => m.name);
+/** The organisation itself plus every model that carries an organisation (what the classification must cover). */
+export const organisationModels = (): ModelName[] => [
+  'Organization',
+  ...models().filter((m) => m.fields.some((f) => f.name === 'organization_id')).map((m) => m.name),
+];
 
 export const modelInfo = (name: ModelName): Prisma.DMMF.Model => {
   const model = models().find((m) => m.name === name);

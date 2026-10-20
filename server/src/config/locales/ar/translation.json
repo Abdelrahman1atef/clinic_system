@@ -469,7 +469,8 @@
     "lead_request_mapped": "تم ربط الطلب بالتخصص",
     "announcement_created": "تم إنشاء الإعلان",
     "announcement_updated": "تم تحديث الإعلان",
-    "announcement_ended": "تم إنهاء الإعلان"
+    "announcement_ended": "تم إنهاء الإعلان",
+    "tenant_export_queued": "يجري تجهيز التصدير. سنخبرك عندما يصبح جاهزًا."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

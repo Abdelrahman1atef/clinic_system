@@ -1,0 +1,170 @@
+import crypto from 'crypto';
+import type { TenantExport } from '@prisma/client';
+import redis from '../../config/redis';
+import { logger } from '../../config/logger';
+import { AppError, notFound } from '../../shared/errors';
+import { storage } from '../../shared/storage';
+import { runAsOrganization } from '../../shared/request-context';
+import * as auditService from '../audit/audit.service';
+import { enqueueExport } from '../lifecycle/lifecycle.queue';
+import { notifyClinic } from '../lifecycle/lifecycle.notices';
+import { registerExportRunner, registerLifecycleStep } from '../lifecycle/lifecycle.run';
+import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
+import { buildArchive } from './tenant-export.builder';
+import * as repo from './tenant-export.repository';
+
+/**
+ * 034 (MVP v1.30 §25 L1–L4): the whole-clinic export — requested by an Owner (or a platform owner for the clinic's
+ * Owners), built in the background, downloaded only by a signed-in Owner through a single-use 5-minute link, expired
+ * after 24 hours and removed after 7 days. Every request and download is in the clinic's audit log.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const LINK_TTL_SECONDS = 300;
+export const EXPIRES_AFTER_MS = DAY_MS;
+export const KEEP_ARCHIVE_MS = 7 * DAY_MS;
+export const PER_DAY = 3;
+
+export interface ExportActor {
+  organization_id: string;
+  branch_id?: string | null;
+  /** The Owner who asked, or null when a platform owner did. */
+  user_id: string | null;
+  admin_id?: string | null;
+}
+
+export interface Meta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+const present = (row: TenantExport) => ({
+  id: row.id,
+  status: row.status,
+  progress: row.progress,
+  size_bytes: row.size_bytes === null ? null : Number(row.size_bytes),
+  counts: row.counts,
+  requested_by: row.requested_by_admin_id ? 'platform' : 'owner',
+  created_at: row.created_at,
+  ready_at: row.ready_at,
+  expires_at: row.expires_at,
+  removed_at: row.removed_at,
+  download_count: row.download_count,
+  last_downloaded_at: row.last_downloaded_at,
+  error: row.error,
+});
+
+const audit = (actor: ExportActor, meta: Meta, entity_id: string, action: 'export' | 'read', description: string) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id ?? null,
+    user_id: actor.user_id,
+    impersonator_id: actor.admin_id ?? null,
+    action,
+    entity_type: 'tenant_export',
+    entity_id,
+    description,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+
+export const list = (organization_id: string) => runAsOrganization(organization_id, async () => (await repo.list(organization_id)).map(present));
+
+/** Queues a new export (one active per clinic; an Owner may ask three times in 24 hours). */
+export const requestExport = (actor: ExportActor, meta: Meta) =>
+  runAsOrganization(actor.organization_id, async () => {
+    if (await repo.findActive(actor.organization_id)) throw new AppError(409, 'errors.tenant_export_in_progress', { code: 'tenant_export_in_progress' });
+    if (actor.user_id && (await repo.countRequestedSince(actor.organization_id, new Date(Date.now() - DAY_MS))) >= PER_DAY) {
+      throw new AppError(429, 'errors.tenant_export_limit', { code: 'tenant_export_limit' });
+    }
+    let row: TenantExport;
+    try {
+      row = await repo.create({ organization_id: actor.organization_id, requested_by_user_id: actor.user_id, requested_by_admin_id: actor.admin_id ?? null });
+    } catch (err) {
+      // The partial unique index closes the race between two requests.
+      if ((err as { code?: string }).code === 'P2002') throw new AppError(409, 'errors.tenant_export_in_progress', { code: 'tenant_export_in_progress' });
+      throw err;
+    }
+    await enqueueExport(row.id);
+    void audit(actor, meta, row.id, 'export', `export tenant_export ${row.id} requested`);
+    return present(row);
+  });
+
+/** Builds an export (the queue's job). Never throws: a failure is recorded on the export and the Owners are told. */
+export const runExport = async (exportId: string): Promise<void> => {
+  const organizationId = await platformRepo.exportOwner(exportId);
+  if (!organizationId) return;
+  await runAsOrganization(organizationId, async () => {
+    const row = await repo.find(organizationId, exportId);
+    if (!row || (row.status !== 'queued' && row.status !== 'preparing')) return;
+    await repo.update(exportId, { status: 'preparing', progress: 0, error: null });
+    try {
+      const result = await buildArchive(exportId, organizationId, async (progress) => {
+        await repo.update(exportId, { progress });
+      });
+      const now = new Date();
+      await repo.update(exportId, {
+        status: 'ready', progress: 100, storage_key: result.storage_key, size_bytes: BigInt(result.size_bytes),
+        counts: result.counts, ready_at: now, expires_at: new Date(now.getTime() + EXPIRES_AFTER_MS),
+      });
+      await notifyClinic(organizationId, 'export_ready');
+    } catch (err) {
+      logger.error('Tenant export failed', { exportId, organizationId, error: (err as Error).message });
+      await repo.update(exportId, { status: 'failed', error: (err as Error).message.slice(0, 280) });
+      await notifyClinic(organizationId, 'export_failed');
+    }
+  });
+};
+
+const tokenKey = (token: string) => `tenant-export:link:${crypto.createHash('sha256').update(token).digest('hex')}`;
+
+/** A single-use download URL valid 5 minutes, for a signed-in Owner (§25 L3). */
+export const downloadLink = (actor: ExportActor, exportId: string) =>
+  runAsOrganization(actor.organization_id, async () => {
+    const row = await repo.find(actor.organization_id, exportId);
+    if (!row) throw notFound('errors.tenant_export_not_found');
+    if (row.status === 'expired' || (row.expires_at && row.expires_at < new Date())) throw new AppError(410, 'errors.tenant_export_expired', { code: 'tenant_export_expired' });
+    if (row.status !== 'ready' || !row.storage_key) throw new AppError(409, 'errors.tenant_export_not_ready', { code: 'tenant_export_not_ready' });
+    const token = crypto.randomBytes(32).toString('base64url');
+    await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null }), 'EX', LINK_TTL_SECONDS);
+    return { url: `/api/v1/tenant-exports/download/${token}`, expires_in: LINK_TTL_SECONDS };
+  });
+
+/** Opens the archive for a download token (consumed on use). */
+export const download = async (token: string, meta: Meta) => {
+  const raw = await redis.getdel(tokenKey(token));
+  if (!raw) throw notFound('errors.tenant_export_not_found');
+  const claim = JSON.parse(raw) as { exportId: string; organizationId: string; userId: string | null; branchId: string | null };
+  return runAsOrganization(claim.organizationId, async () => {
+    const row = await repo.find(claim.organizationId, claim.exportId);
+    const clinic = await repo.organizationBrief(claim.organizationId);
+    if (!row || !row.storage_key || row.status !== 'ready' || !clinic || clinic.status === 'deleted') throw notFound('errors.tenant_export_not_found');
+    const opened = await storage().open(row.storage_key);
+    if (!opened) throw notFound('errors.tenant_export_not_found');
+    const now = new Date();
+    await repo.markDownloaded(row.id, now);
+    void audit({ organization_id: claim.organizationId, branch_id: claim.branchId, user_id: claim.userId }, meta, row.id, 'read', `read tenant_export ${row.id} downloaded`);
+    return { stream: opened.stream, size: opened.size, fileName: `clinic-${clinic.slug}-${now.toISOString().slice(0, 10)}.tar.gz` };
+  });
+};
+
+/** Daily step: links over 24 hours become *expired*; archives older than 7 days are removed. */
+export const cleanup = async (now: Date): Promise<Record<string, number>> => {
+  let expired = 0;
+  let removed = 0;
+  for (const row of await platformRepo.exportsToExpire(now)) {
+    await runAsOrganization(row.organization_id, () => repo.update(row.id, { status: 'expired' }));
+    expired += 1;
+  }
+  for (const row of await platformRepo.archivesToRemove(new Date(now.getTime() - KEEP_ARCHIVE_MS))) {
+    await storage().remove(row.storage_key as string);
+    await runAsOrganization(row.organization_id, () => repo.update(row.id, { removed_at: now }));
+    removed += 1;
+  }
+  return { expired, removed };
+};
+
+/** Whether the clinic downloaded any export (the deletion confirmation's copy). */
+export const hasDownloaded = (organization_id: string) => runAsOrganization(organization_id, () => repo.hasDownloaded(organization_id));
+
+registerExportRunner(runExport);
+registerLifecycleStep('exports', cleanup);

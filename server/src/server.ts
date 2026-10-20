@@ -18,6 +18,7 @@ import { closeCommunication, startCommunicationJobs } from './modules/communicat
 import { closeUsage, startUsageJobs } from './modules/usage/usage.queue';
 import { closeTrials, startTrialJobs } from './modules/trial/trial.queue';
 import { closeLifecycle, startLifecycleJobs } from './modules/lifecycle/lifecycle.queue';
+import './modules/lifecycle/lifecycle.steps';
 import { closeSubscriptionBilling, startSubscriptionBillingJobs } from './modules/platform-billing/platform-billing.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';

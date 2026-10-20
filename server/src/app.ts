@@ -64,6 +64,7 @@ import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campai
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import billingWebhookRoutes from './modules/billing-webhook/billing-webhook.routes';
 import subscriptionRoutes from './modules/subscription/subscription.routes';
+import tenantExportRoutes from './modules/tenant-export/tenant-export.routes';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
@@ -211,6 +212,8 @@ app.use('/api/v1/announcements', clinicAnnouncementRoutes);
 app.use('/api/v1/support-access', supportAccessRoutes);
 // 032 (MVP v1.27 §25 part 3): the Owner's subscription — plan, payment, card, invoices.
 app.use('/api/v1/subscription', subscriptionRoutes);
+// 034 (MVP v1.30 §25 part 4): the clinic's data lifecycle and addresses.
+app.use('/api/v1/tenant-exports', tenantExportRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);

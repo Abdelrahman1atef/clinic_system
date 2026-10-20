@@ -18,6 +18,10 @@ export const READ_LIKE_WRITES: readonly string[] = [
   'POST /subscription/checkout',
   'POST /subscription/pay',
   'POST /subscription/card',
+  // 034 (MVP v1.30 §25 L2, L6, L11): a suspended or cancelled clinic can still take its data, answer the deletion and
+  // keep its data-protection register (legal duties that do not wait for the account).
+  'POST /tenant-exports',
+  'POST /tenant-exports/:id/download-link',
 ];
 
 const compiled = READ_LIKE_WRITES.map((entry) => {

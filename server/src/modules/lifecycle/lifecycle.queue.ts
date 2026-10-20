@@ -3,7 +3,6 @@ import { queueConnection, queueName } from '../../shared/queue';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { exportRunner, runLifecycle } from './lifecycle.run';
-import './lifecycle.steps';
 
 /**
  * 034 (MVP v1.30 §25 part 4, research R12): the tenant-lifecycle queue — one `export` job per requested export (job id =

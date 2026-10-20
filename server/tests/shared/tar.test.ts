@@ -1,39 +1,9 @@
 import { PassThrough, Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import { TarWriter } from '../../src/shared/tar';
+import { readTar } from '../setup/tar-reader';
 
 /** 034 (T003; research R1): the export archive writer produces archives a standard reader understands. */
-interface Entry { path: string; data: Buffer }
-
-/** A minimal ustar + PAX reader (enough to check what the writer produces). */
-const readTar = (archive: Buffer): Entry[] => {
-  const entries: Entry[] = [];
-  let offset = 0;
-  let paxPath: string | null = null;
-  while (offset + 512 <= archive.length) {
-    const block = archive.subarray(offset, offset + 512);
-    if (block.every((b) => b === 0)) break;
-    const field = (start: number, length: number) => block.toString('utf8', start, start + length).replace(/\0.*$/s, '');
-    const size = parseInt(field(124, 12), 8);
-    const type = field(156, 1);
-    const stored = block.subarray(148, 156).toString('ascii');
-    const copy = Buffer.from(block);
-    copy.fill(0x20, 148, 156);
-    expect(parseInt(stored, 8)).toBe(copy.reduce((sum, b) => sum + b, 0));
-    expect(field(257, 6)).toBe('ustar');
-    const data = archive.subarray(offset + 512, offset + 512 + size);
-    if (type === 'x') {
-      paxPath = data.toString('utf8').match(/\d+ path=(.*)\n/)![1];
-    } else {
-      const prefix = field(345, 155);
-      const name = field(0, 100);
-      entries.push({ path: paxPath ?? (prefix ? `${prefix}/${name}` : name), data: Buffer.from(data) });
-      paxPath = null;
-    }
-    offset += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-};
 
 const collect = (stream: PassThrough): Promise<Buffer> =>
   new Promise((resolve, reject) => {
