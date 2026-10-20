@@ -11,7 +11,7 @@ import {
 } from '../../src/shared/tenant-status';
 
 /** 027 T013 (MVP v1.22 §25 P11, P12): the status policy table, status × Owner / non-Owner. */
-const ALL: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
+const ALL: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 
 // status -> [signIn owner, signIn non-owner, write, jobs, banner owner, banner non-owner]
 const TABLE: Record<OrganizationStatus, [boolean, boolean, boolean, boolean, string | null, string | null]> = {
@@ -20,6 +20,8 @@ const TABLE: Record<OrganizationStatus, [boolean, boolean, boolean, boolean, str
   past_due: [true, true, true, true, 'past_due', null],
   suspended: [true, true, false, false, 'suspended', 'suspended'],
   cancelled: [true, false, false, false, 'cancelled', null],
+  // 034 (§25 L10): terminal — nobody, nothing.
+  deleted: [false, false, false, false, null, null],
 };
 
 describe('tenant status policy (pure rules)', () => {

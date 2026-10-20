@@ -26,16 +26,16 @@
 
 ## Phase 2: Foundational
 
-- [ ] T003 [P] `server/src/shared/tar.ts` — streaming ustar writer (long names via the prefix field, else PAX header),
+- [X] T003 [P] `server/src/shared/tar.ts` — streaming ustar writer (long names via the prefix field, else PAX header),
   `addFile(path, size, stream)`, `addBuffer(path, buffer)`, `finish()`; + `tests/shared/tar.test.ts` (round-trip with
   a minimal reader, long names, padding)
-- [ ] T004 [P] `server/src/shared/storage.ts` `putFile(key, path, contentType)` and `size(key)` for local and S3
+- [X] T004 [P] `server/src/shared/storage.ts` `putFile(key, path, contentType)` and `size(key)` for local and S3
   drivers (+ memory driver in tests); `tests/storage/put-file.test.ts`
-- [ ] T005 `server/src/shared/tenant-tables.ts` — every Prisma model with `organization_id` classified as
+- [X] T005 `server/src/shared/tenant-tables.ts` — every Prisma model with `organization_id` classified as
   *export* (with excluded columns), *delete-order* (explicit children-first list) or *keep* (organisation, users
   anonymised, audit logs, platform records); `tests/architecture/tenant-tables.test.ts` fails on an unclassified model
   or an excluded secret column missing from the list
-- [ ] T006 Tenant status `deleted`: `shared/tenant-status.ts` (no sign-in, no writes, no jobs, missing org reads as
+- [X] T006 Tenant status `deleted`: `shared/tenant-status.ts` (no sign-in, no writes, no jobs, missing org reads as
   deleted), `tenant-status.middleware.ts` (403 `organization_deleted` for everyone), `auth.service.ts` sign-in /
   refresh / forgot / reset refusals, every organisation fan-out skips `deleted` (incl. `provisionAllOrganizations`,
   usage, communication triggers, message and import queues), `subscription.state.ts syncClinic` never moves a deleted
