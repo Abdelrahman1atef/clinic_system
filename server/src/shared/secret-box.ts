@@ -37,7 +37,12 @@ const loadKeys = (): Map<string, Buffer> => {
   const keys = new Map<string, Buffer>();
   const file = env.PLATFORM_MASTER_KEY_FILE;
   if (file) {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { keys?: Record<string, string> };
+    let parsed: { keys?: Record<string, string> };
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { keys?: Record<string, string> };
+    } catch (err) {
+      throw new Error(`PLATFORM_MASTER_KEY_FILE is not a JSON file of the form { "keys": { "<id>": "<base64 of 32 bytes>" } } (${(err as Error).name})`);
+    }
     for (const [kid, value] of Object.entries(parsed.keys ?? {})) {
       const key = Buffer.from(value, 'base64');
       if (key.length !== KEY_BYTES) throw new Error(`Master key "${kid}" must be ${KEY_BYTES} bytes (base64)`);
@@ -119,9 +124,13 @@ export const rewrap = (box: SecretBox): SecretBox => {
   return { ...box, kid, wdk: b64(wdk), wiv: b64(wiv), wtag: b64(wrap.getAuthTag()) };
 };
 
-/** Start-up check: every key id stored in the database must be resolvable (production refuses otherwise). */
+/**
+ * Start-up check: the key file reads, its current key id is in it (live walk 2026-10-20 — both used to surface only at
+ * the first seal, as a 500), and every key id stored in the database is resolvable (production refuses otherwise).
+ */
 export const assertKeysResolvable = (kids: Iterable<string>): void => {
   const keys = loadKeys();
+  currentKeyId(keys);
   const missing = [...new Set(kids)].filter((kid) => !keys.has(kid));
   if (missing.length > 0) throw new Error(`Master key(s) not available: ${missing.join(', ')}`);
 };
