@@ -4,7 +4,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 MVP spec **v1.30** in `docs/mvp-specification-v1.md`: header; §25 part 4 *Tenant Data Lifecycle and
+- [X] T001 MVP spec **v1.30** in `docs/mvp-specification-v1.md`: header; §25 part 4 *Tenant Data Lifecycle and
   Domains* (entities TenantExport, TenantDeletion, DataSubjectRequest, TenantDomain, RestoreDrill; rules L1–L20:
   export contents and exclusions, Owner-only download by single-use link, archive expiry, operator exports, deletion
   conditions (cancelled only, retention end `TENANT_RETENTION_DAYS`, both confirmations, copy before deletion), order

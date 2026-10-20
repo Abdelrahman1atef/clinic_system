@@ -246,7 +246,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 
-> **Feature 034 `tenant-data-lifecycle-domains`** and **feature 035 `identity-memberships`** (renumbered 2026-10-20: the owner's landing experience took 033).
+> **Feature 034 `tenant-lifecycle-domains`** (MVP v1.30 §25 part 4, branch `034-tenant-lifecycle-domains`) and **feature 035 `identity-memberships`** (renumbered 2026-10-20: the owner's landing experience took 033).
 > Exit: whole-tenant export and deletion working; clinic subdomains; doctors with memberships in several clinics.
 
 - [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034)
