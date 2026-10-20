@@ -92,6 +92,9 @@ export default function AdminUsers() {
   const canWrite = can('users', 'write');
   // Only owners may hand out or take away the owner role (spec §6 / research R7).
   const lockedSlugs = myRoles.includes('owner') ? [] : ['owner'];
+  // Live walk 2026-10-20 (MVP v1.29 §6 rule 26): another Owner's status and second factor are an Owner's to change — the
+  // actions are not offered to anyone else (the API refuses them anyway).
+  const ownerLocked = (member: usersApi.User) => !myRoles.includes('owner') && member.roles.some((r) => r.slug === 'owner');
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -353,7 +356,7 @@ export default function AdminUsers() {
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
                         </Button>
-                        {u.mfa_enrolled_at && u.id !== user?.id && (
+                        {u.mfa_enrolled_at && u.id !== user?.id && !ownerLocked(u) && (
                           <Button variant="ghost" size="sm" onClick={() => setResetFactorFor(u)} aria-label={`${t('mfa.reset_factor')}: ${u.first_name} ${u.last_name}`}>
                             <ShieldOff className="h-4 w-4" aria-hidden="true" />
                             {t('mfa.reset_factor')}
@@ -366,13 +369,13 @@ export default function AdminUsers() {
                           </Button>
                         )}
                         {/* Audit 2026-10-19 (A1-1): never on one's own row; an invited member's link dies with the deactivation. */}
-                        {u.id !== user?.id && (u.status === 'active' || u.status === 'invited') && (
+                        {u.id !== user?.id && !ownerLocked(u) && (u.status === 'active' || u.status === 'invited') && (
                           <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setStatusFor({ user: u, status: 'inactive' })} aria-label={`${t('users.deactivate')}: ${fullName(u)}`}>
                             <UserX className="h-4 w-4" aria-hidden="true" />
                             {t('users.deactivate')}
                           </Button>
                         )}
-                        {u.id !== user?.id && (u.status === 'inactive' || u.status === 'suspended') && (
+                        {u.id !== user?.id && !ownerLocked(u) && (u.status === 'inactive' || u.status === 'suspended') && (
                           <Button variant="ghost" size="sm" onClick={() => setStatusFor({ user: u, status: 'active' })} aria-label={`${t('users.reactivate')}: ${fullName(u)}`}>
                             <UserCheck className="h-4 w-4" aria-hidden="true" />
                             {t('users.reactivate')}

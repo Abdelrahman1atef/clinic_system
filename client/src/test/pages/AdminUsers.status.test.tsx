@@ -81,6 +81,18 @@ describe('<AdminUsers> account status', () => {
     expect(screen.getByRole('button', { name: `${t('users.edit_roles')}: Admin User` })).toBeInTheDocument();
   });
 
+  // Live walk 2026-10-20 (MVP v1.29 §6 rule 26): an Admin was offered *Deactivate* on the Owner's row and only learned from
+  // the refusal that it is not theirs to do. The Owner's status and second factor are offered to Owners only.
+  it('offers an Admin no status or second-factor action on an Owner’s row', async () => {
+    const owner: usersApi.User = { id: 'u6', email: 'owner@clinic.com', first_name: 'Hassan', last_name: 'Owner', is_provider: false, status: 'active', created_at: '2026-09-06', mfa_enrolled_at: '2026-09-07', roles: [{ id: 'r-owner', name: 'Owner', slug: 'owner' }] } as usersApi.User;
+    vi.mocked(usersApi.list).mockResolvedValue([...users, owner]);
+    renderUsers({ ...adminUser, roles: ['admin'] });
+    await screen.findByText('Hassan Owner');
+    expect(screen.queryByRole('button', { name: `${t('users.deactivate')}: Hassan Owner` })).toBeNull();
+    expect(screen.queryByRole('button', { name: `${t('mfa.reset_factor')}: Hassan Owner` })).toBeNull();
+    expect(screen.getByRole('button', { name: `${t('users.deactivate')}: Dina Ahmed` })).toBeInTheDocument();
+  });
+
   it('offers nothing without Users Write', async () => {
     const reader = { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'users:write') };
     renderUsers(reader);
