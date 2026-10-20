@@ -49,8 +49,8 @@ const pageDescription = fill(description, lang);
     <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
     <meta property="og:image" content={`${site}/og/${lang}.png`} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" as="font" type="font/ttf" crossorigin href="/fonts/cairo/Cairo-Regular.ttf" />
-    <link rel="preload" as="font" type="font/ttf" crossorigin href="/fonts/cairo/Cairo-Bold.ttf" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cairo/Cairo-Regular.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cairo/Cairo-Bold.woff2" />
     {structuredData.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
   </head>
   <body class="min-h-dvh bg-bg text-text">

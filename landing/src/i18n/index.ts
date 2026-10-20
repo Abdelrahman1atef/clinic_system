@@ -13,4 +13,13 @@ export type Copy = Pick<Dict, (typeof ISLAND_SECTIONS)[number]>;
 
 export const copyFor = (lang: Lang): Copy => Object.fromEntries(ISLAND_SECTIONS.map((key) => [key, DICTS[lang][key]])) as Copy;
 
+/**
+ * 033 (LANDING §12): the home journey's strings — every island section but the forms' and the unsubscribe page's, which
+ * its stages never read (those pages hydrate their own island). Serialised into the home page's HTML, so it stays small.
+ */
+export const journeyCopy = (lang: Lang): Copy => {
+  const { forms: _forms, unsubscribe: _unsubscribe, ...rest } = copyFor(lang);
+  return rest as Copy;
+};
+
 export { brand, fill, localePath, otherLang, switchPath } from './fill';

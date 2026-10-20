@@ -3,9 +3,9 @@
 import Base from '../../layouts/Base.astro';
 import Journey from '../../islands/Journey';
 import Classic from '../sections/Classic.astro';
-import { copyFor, dict } from '../../i18n';
+import { dict, journeyCopy } from '../../i18n';
 import { apiUrl, signupEnabled, signupUrl, siteUrl, whatsappLink } from '../../data/config';
-import { plans, type Lang, type Snapshot } from '../../data/site';
+import { journeySnapshot, plans, type Lang, type Snapshot } from '../../data/site';
 import snapshot from '../../data/snapshot.json';
 
 interface Props {
@@ -36,8 +36,8 @@ const structuredData = [
   <Journey
     client:visible
     lang={lang}
-    copy={copyFor(lang)}
-    snapshot={snapshot as unknown as Snapshot}
+    copy={journeyCopy(lang)}
+    snapshot={journeySnapshot(snapshot as unknown as Snapshot)}
     apiBase={apiUrl()}
     signupBase={signupEnabled() ? signupUrl(lang) : null}
     whatsapp={whatsappLink()}
