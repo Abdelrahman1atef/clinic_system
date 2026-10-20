@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.27 / Production System Baseline
+> **Version Alignment:** MVP Specification v1.28 / Production System Baseline
 
 ---
 
@@ -93,6 +93,7 @@
     - [US-VIS-04: Reading Pricing, Security & Legal Pages](#us-vis-04-reading-pricing-security--legal-pages)
     - [US-VIS-05: Starting a Free Trial (Self-Service Sign-Up)](#us-vis-05-starting-a-free-trial-self-service-sign-up)
     - [US-VIS-06: Unsubscribing from Lead E-mails](#us-vis-06-unsubscribing-from-lead-e-mails)
+    - [US-VIS-07: Seeing My Workspace and Touring Real Screens](#us-vis-07-seeing-my-workspace-and-touring-real-screens)
 12. [Persona 10: Platform Operator (Operator Console)](#12-persona-10-platform-operator-operator-console)
     - [US-OPS-01: Signing In to the Operator Console](#us-ops-01-signing-in-to-the-operator-console)
     - [US-OPS-02: Overview & Clinics List](#us-ops-02-overview--clinics-list)
@@ -1524,7 +1525,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 **Persona:** A doctor, clinic owner or manager visiting the public site, without an account  
 **Primary Mission:** Find out honestly how the system fits their specialty, ask for what is missing, book a demo, or open a trial clinic on their own.
 
-The public site is static and bilingual: Arabic at `/`, English at `/en/` (every path below also exists under `/en/`). Its forms post to the platform's public API, which needs no sign-in, checks a short in-browser security puzzle on every form, limits submissions per address and per contact, and never echoes back what was typed.
+The public site is static and bilingual: Arabic at `/`, English at `/en/` (every path below also exists under `/en/`). The journey at the top of the home page plays on a dark stage and reads the specialty registry live; the sections below it and the other pages stay light. Its forms post to the platform's public API, which needs no sign-in, checks a short in-browser security puzzle on every form, limits submissions per address and per contact, and never echoes back what was typed.
 
 ---
 
@@ -1534,18 +1535,16 @@ The public site is static and bilingual: Arabic at `/`, English at `/en/` (every
 - **Access:** public, no account
 - **UI Route:** `/` (journey and home page), `/specialties/`, one page per specialty (e.g. `/dentistry/`)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the site. The intro greets you — *Hi, Doc. Let's dive into your practice.* — with **Explore my specialty** and **Skip intro**.
-  2. Answer *What do you practise?*: **Explore the body** (choose a part of the body, e.g. *Teeth* under *Mouth*) or **Browse all specialties**. Every specialty carries a status chip: *Available*, *Partly covered*, *Early access*, *Coming* or *Not yet*.
-  3. Pick a specialty to see its screen:
-     - *Available* — *Built for {specialty}. This is your clinic.*
-     - *Partly covered* — *Covered by our dental module.* with **Included today** and **Not yet** lists.
-     - Not ready — *We're not there yet. But we want to be.* (with the number of doctors who asked, once there are at least ten).
-  4. On an available or partly covered specialty, click **Take the 2-minute tour** (illustrative screens, step by step).
-  5. Go on with **Start free trial** (US-VIS-05) or **Book a demo** (US-VIS-03); for a specialty that is not ready, **Request my specialty**, **Join as a design partner** or **Apply for early access** (US-VIS-02). **Choose another specialty** goes back.
+  1. Open the site. On a dark stage the intro greets you — *Hi, Doc. Let's dive into your practice.* — with **Explore my specialty** and **Skip intro**.
+  2. Answer *What do you practise?*: **Explore the body** or **Browse all specialties**. Every specialty carries a status chip: *Available*, *Partly covered*, *Early access*, *Coming* or *Not yet*.
+  3. **Explore the body** shows a drawn figure beside the same regions as buttons (*Choose a part of the body*), so the keyboard works as well as the mouse. Point at a region or tab to its button: a label card lists its specialties with their status and, for available or partly covered ones, *N workflows* (the lines the specialty really includes).
+  4. Choose a region to list its specialties (*Specialties for {region}*). **Head and neck** zooms into the head (*Choose a part of the head*, e.g. *Eyes* or *Mouth*); **Mouth** turns into a dental arch with **Teeth**, **Gums** and **Jaw** (*Teeth, gums or jaw*). **Zoom out** or Escape steps back one level. **Skin** (it lights up the whole outline) and **Whole person** are chosen from their buttons only.
+  5. Pick a specialty: an available or partly covered one assembles its workspace (US-VIS-07); any other opens the honest *We're not there yet.* screen (US-VIS-02). **Back** returns to *What do you practise?*; **My specialty isn't listed** opens the request form.
 - **Expected Outcome & System Side Effects:**
   - The chosen specialty is kept in the address, so a shared link opens the same screen; the greeting and the full specialty list also work without JavaScript.
-  - Statuses come from the platform's specialty registry (US-OPS-11); a build check stops the site from claiming anything the product cannot do.
-  - Anonymous, cookie-free visit statistics (no address or personal data) feed the visitor steps of the platform funnel (US-OPS-12).
+  - The journey reads the platform's specialty registry (US-OPS-11) live, so a console change shows within about a minute without rebuilding the site; when the platform cannot be reached it silently keeps the copy built into the site. The specialty pages, `/specialties/` and pricing show the registry as of the site's last build.
+  - The drawing is never mirrored: in Arabic it stays left-to-right like an anatomy chart (the patient's heart side on your right). With reduced motion every zoom shows at once.
+  - Anonymous, cookie-free visit statistics (no address or personal data) feed the visitor steps of the platform funnel (US-OPS-12); pointing at a region is never tracked. A build check stops the site from claiming anything the product cannot do.
 
 ---
 
@@ -1553,17 +1552,19 @@ The public site is static and bilingual: Arabic at `/`, English at `/en/` (every
 - **User Story:**
   > *As a doctor whose specialty is not ready, I want to say I need it in a short form, so that the platform builds it next and tells me when it moves forward.*
 - **Access:** public, no account
-- **UI Route:** `/specialties/request/` (from **Request my specialty**, **Tell us what's missing**, **Join as a design partner**, **Apply for early access** or **My specialty isn't listed**)
+- **UI Route:** the journey's not-yet screen (`/?s=<specialty>`), then `/specialties/request/` (from **Request my specialty**, **Tell us what's missing**, **Join as a design partner**, **Apply for early access** or **My specialty isn't listed**)
 - **How to Do the Job (Step-by-Step):**
-  1. The form opens with the specialty already chosen (or type *Your specialty*).
-  2. Fill in your full name, your role, clinic name, country, city, a mobile (WhatsApp) **or** an e-mail — one is enough — and what you would need most; optionally tick *I'd like to be a design partner*.
-  3. Tick *You may contact me about this request* (required); optionally news and offers, and progress notices.
-  4. Click **Send my request**. A short security check (*Checking that you are human…*) runs in the browser.
+  1. Choosing a specialty that is not ready (e.g. *Cardiology*, marked *Not yet*) shows *We're not there yet. But we want to be.* — *Your specialty could be the next one we build — with doctors like you.* — with the number of doctors who asked, once there are at least ten. The main button follows the status: **Request my specialty** (*Not yet*), **Join as a design partner** (*Coming* — the form opens with *I'd like to be a design partner* ticked) or **Apply for early access** (*Early access*); **See what we already do**, **Book a demo** and **Choose another specialty** are always there.
+  2. The form opens with the specialty already chosen (or type *Your specialty*).
+  3. Fill in your full name, your role, clinic name, country, city, a mobile (WhatsApp) **or** an e-mail — one is enough — and what you would need most; optionally tick *I'd like to be a design partner*.
+  4. Tick *You may contact me about this request* (required); optionally news and offers, and progress notices.
+  5. Click **Send my request**. A short security check (*Checking that you are human…*) runs in the browser.
 - **Expected Outcome & System Side Effects:**
   - *Thanks — you're on the list.* — nothing you typed is shown back.
   - The same contact and specialty within 30 days answers *You are already on the list for this specialty.*
   - The request becomes a lead in the operator console with its source, specialty, consents (with the wording version) and where you came from (US-OPS-12).
   - Too many submissions from one address (20 an hour) or one contact (5 a day) are refused politely: *Too many attempts — please try again in a few minutes.*
+  - Besides Dentistry and its sub-specialties, the registry lists common specialties that are not built yet, so the whole body can be explored: cardiology, orthopedics, ear, nose and throat, neurology, internal medicine, obstetrics and gynecology, urology, gastroenterology, pulmonology, psychiatry, physiotherapy and general practice (with dermatology, ophthalmology and pediatrics) — each *Not yet* until the platform moves it on (US-OPS-11).
 
 ---
 
@@ -1594,7 +1595,7 @@ The public site is static and bilingual: Arabic at `/`, English at `/en/` (every
   4. Footer **Legal**: privacy policy, terms of service, data processing agreement, cookie notice, sub-processors.
   5. Switch language with **العربية** / English in the header.
 - **Expected Outcome & System Side Effects:**
-  - Prices are the public plans the operator maintains (US-OPS-09) — placeholders until real prices are set (decision D4).
+  - Prices are the public plans the operator maintains (US-OPS-09), as of the site's last build — placeholders until real prices are set (decision D4).
   - Legal pages show *This page is a draft pending legal review* until reviewed texts replace them.
   - Every page carries a title, description and Arabic/English alternates for search engines.
 
@@ -1630,6 +1631,24 @@ The public site is static and bilingual: Arabic at `/`, English at `/en/` (every
 - **Expected Outcome & System Side Effects:**
   - *You are unsubscribed.* — the marketing and progress consents are withdrawn (their times are kept) and recorded on the lead.
   - A damaged link shows *This link is not valid.*
+
+---
+
+### US-VIS-07: Seeing My Workspace and Touring Real Screens
+- **User Story:**
+  > *As a visiting doctor whose specialty is ready, I want to see the workspace I would get and walk through the real screens, so that I meet my clinic before I create it.*
+- **Access:** public, no account
+- **UI Route:** `/?s=<specialty>` (the journey); *See it in action* on each specialty page (e.g. `/dentistry/`)
+- **How to Do the Job (Step-by-Step):**
+  1. Choose an available or partly covered specialty (US-VIS-01). *Built for {specialty}.* appears and the workspace assembles: a dental arch for Dentistry and its sub-specialties, a soft glow for the others, with one card for each line the specialty includes today (a partly covered one shows them under *Included today*).
+  2. Click **Skip** to see the end at once, or let it finish (2.5 seconds at most).
+  3. Click a card to open the tour at its step (e.g. *Dental chart* → *Teeth that look like teeth*).
+  4. At the end — *This is your clinic.* — a partly covered specialty also lists *Not included yet*. Choose **Explore your workflow** (the tour from the start), **Start free trial** (US-VIS-05), **Book a demo** (US-VIS-03), **Tell us what's missing** (partly covered only, US-VIS-02) or **Choose another specialty**.
+  5. In the tour, move with **Previous** / **Next**, the arrow keys or a swipe through seven steps — the day board, the patient page, the visit, the dental chart, the periodontal chart, the treatment plan and the invoice — then **Finish the tour**; in the journey, *Ready to run your clinic in one place?* then offers **Start free trial**, **Book a demo** and **Chat on WhatsApp**.
+- **Expected Outcome & System Side Effects:**
+  - The cards and the *N workflows* count come only from the included coverage lines of the registry (US-OPS-11), so the site never shows a module the specialty does not include; with reduced motion the end state shows at once.
+  - Each tour step shows a real screenshot of a fictional demo clinic in the page's language — phone-sized on a narrow screen — captioned *Screens of a fictional demo clinic*; a step without a screenshot, or whose image fails to load, shows a drawn screen captioned *Illustrative screens*.
+  - Starting and finishing the tour are counted in the platform funnel (*Started the demo tour*, *Finished the demo tour* — US-OPS-12).
 
 ---
 
@@ -1809,14 +1828,17 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 - **Permissions Required:** `registry:read` (every role); `registry:write` (owner); `tenants:specialties` (owner, support)
 - **UI Route:** `/specialties`; clinic page **Profile** → specialties card
 - **How to Do the Job (Step-by-Step):**
-  1. **Specialties** → **Body regions** → **New body region** (names, parent, body-map anchor).
-  2. **New specialty**: names and summaries (English/Arabic), parent specialty, body regions, the modules it switches on, coverage lines (included / not yet), ratings (fit, market, risk), order, featured, internal notes.
+  1. **Specialties** → **Body regions** → **New body region**: names, parent and *Body-map anchor* — where the region sits on the public site's drawing (*Head*, *Mouth*, *Teeth*, *Gums*, *Chest and heart*, … *Whole person*), or *Not on the body map* (a button only).
+  2. **New specialty**: names and summaries (English/Arabic), parent specialty, body regions, the modules it switches on, coverage lines (included / not yet), ratings (fit, market, risk), order, featured, internal notes. Each coverage line has *Shown as*: a workspace card with its icon and tour step on the public site (*Appointments*, *Dental chart*, *Periodontal chart*, … *Reports*), or *Plain line*.
   3. **Change status** with a note: *Requested, Planned, In development, Beta, Partial, Available, Declined*. *Available* and *Partial* need module keys that exist.
   4. When a specialty reaches *Beta* or *Available*, **Notify requesters** e-mails the people who asked to hear about it.
-  5. Clinic page → **Edit specialties**: choose among available, partial and beta specialties, exactly one primary.
+  5. **View on site** on a specialty's row (any status but *Declined*) opens its screen on the public site in a new tab.
+  6. Clinic page → **Edit specialties**: choose among available, partial and beta specialties, exactly one primary.
 - **Expected Outcome & System Side Effects:**
   - A clinic's modules follow its specialties within a minute; every status change is kept in the history.
-  - The public site shows the registry from its last build — rebuild the site after a registry change (US-VIS-01).
+  - An included line *Shown as* a specialty module the specialty does not switch on (e.g. *Periodontal chart* without `dental.perio`) is refused: *An included coverage line can name a specialty module only when the specialty has that module*.
+  - The public site's journey shows a registry change within about a minute, without rebuilding the site (US-VIS-01); the specialty pages and the specialties list follow at the site's next build.
+  - The starting registry holds Dentistry and its sub-specialties with their cards, and common specialties not built yet as *Requested* (US-VIS-02); it never overwrites an operator's edits.
 
 ---
 
@@ -1830,10 +1852,11 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   2. **New lead**: contact, interest, why the data is held (lawful basis, where the contact came from) and consents with their wording version; a possible duplicate (same e-mail or phone) is shown first.
   3. On a lead: move its status (*Mark contacted, Mark qualified, Demo scheduled, Mark won, Mark lost, Move to nurture*), **Assign to me**, write notes, **Add request**, **Add demo** (schedule, mark done or no show), **Merge** another lead into it, **Create clinic** (opens the new-clinic form pre-filled and links the clinic), or **Erase** (platform owner — removes personal data, keeps the counts).
   4. **Demand**: specialties ranked by score — requests in the last 30 days and in total, qualified leads, design partners, countries, trend; free-text requests get **Map to specialty**.
-  5. **Funnel**: lead steps from *New* to *Won* with conversion and the biggest drop; *Public site visitors* steps (visited, started the journey, chose a specialty, … asked for a demo or started a trial); the median minutes from sign-up to the first appointment.
+  5. **Funnel**: lead steps from *New* to *Won* with conversion and the biggest drop; *Public site visitors* steps — *Visited the site*, *Started the journey or explored*, *Explored the body*, *Chose a specialty*, *Saw the workspace preview*, *Requested a specialty*, *Started the demo tour*, *Finished the demo tour*, *Asked for a demo or started a trial*; the median minutes from sign-up to the first appointment.
 - **Expected Outcome & System Side Effects:**
   - Leads with no clinic and no activity for 24 months are anonymised by the daily job (listed 30 days before).
   - Merging cannot be undone; an erased lead is read-only and never matched again; exports exclude erased leads and are recorded.
+  - Visitor steps count anonymous sessions; pointing at a body region is never counted — only choosing one (*Explored the body*).
 
 ---
 
@@ -2200,7 +2223,7 @@ To demonstrate how these user stories interconnect in daily clinic operations, h
 
 ### Scenario B: A Clinic From First Visit to Paid Subscription
 
-How a new clinic finds the platform, starts on its own, brings its team in, pays, and recovers from a failed renewal (features 027–032):
+How a new clinic finds the platform, starts on its own, brings its team in, pays, and recovers from a failed renewal (features 027–033):
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -2208,8 +2231,9 @@ How a new clinic finds the platform, starts on its own, brings its team in, pays
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
 │ 1. WEBSITE VISITOR (Dr. Huda, clinic owner): Finds the site                            │
-│    - Opens the public site in Arabic -> "Hi, Doc." -> Explore the body -> Gums         │
-│    - Picks Periodontics (Available) -> Takes the 2-minute tour                         │
+│    - Opens the public site in Arabic -> "Hi, Doc." -> Explore the body                 │
+│    - Head and neck -> Mouth (the dental arch) -> Gums -> Periodontics (Available)      │
+│    - Her workspace assembles -> Explore your workflow: the tour on real screens        │
 │                                                                                        │
 │ 2. WEBSITE VISITOR: Self-service sign-up                                               │
 │    - Start free trial -> /signup, specialty already filled in                          │
