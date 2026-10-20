@@ -1,6 +1,7 @@
 /**
- * 027 (FR-043, MVP v1.22 §25 P3): master-key rotation. Re-wraps every stored data key (clinic channel credentials and
- * administrators' authenticator secrets) under the CURRENT master key (`PLATFORM_MASTER_KEY_ID`) without touching a
+ * 027 (FR-043, MVP v1.22 §25 P3): master-key rotation. Re-wraps every stored data key (clinic channel credentials,
+ * administrators' authenticator secrets and — audit 2026-10-19, A11a-5 — clinic staff authenticator secrets and saved
+ * card tokens, which were left under the old key and failed once it was dropped) under the CURRENT master key (`PLATFORM_MASTER_KEY_ID`) without touching a
  * ciphertext. Run after adding the new key to the key file and pointing `PLATFORM_MASTER_KEY_ID` at it; the old key can be
  * dropped from the file once `--check` reports nothing left under it. Compiled as `dist/cli/rewrap-secrets.js`.
  *
@@ -13,11 +14,29 @@ import { assertKeysResolvable, isSecretBox, rewrap, type SecretBox } from '../sh
 import { env } from '../config/env';
 import * as channelRepository from '../modules/channel/channel.repository';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
+import * as authRepository from '../modules/auth/auth.repository';
+import * as billingRepository from '../modules/platform-billing/platform-billing.repository';
 
-const boxesOf = async (): Promise<Array<{ kind: 'channel' | 'admin'; id: string; box: SecretBox }>> => {
-  const out: Array<{ kind: 'channel' | 'admin'; id: string; box: SecretBox }> = [];
+type Kind = 'channel' | 'admin' | 'user' | 'card';
+
+/** A card token is stored as the JSON text of its box. */
+const parsedBox = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+const boxesOf = async (): Promise<Array<{ kind: Kind; id: string; box: SecretBox }>> => {
+  const out: Array<{ kind: Kind; id: string; box: SecretBox }> = [];
   for (const r of await channelRepository.findAllSealed()) if (isSecretBox(r.credentials)) out.push({ kind: 'channel', id: r.id, box: r.credentials });
   for (const r of await adminRepository.findAllSealed()) if (isSecretBox(r.totp_secret)) out.push({ kind: 'admin', id: r.id, box: r.totp_secret });
+  for (const r of await authRepository.findAllSealedFactors()) if (isSecretBox(r.totp_secret)) out.push({ kind: 'user', id: r.id, box: r.totp_secret });
+  for (const r of await billingRepository.findAllSealedCards()) {
+    const box = parsedBox(r.token_sealed);
+    if (isSecretBox(box)) out.push({ kind: 'card', id: r.id, box });
+  }
   return out;
 };
 
@@ -42,7 +61,9 @@ export const runRewrap = async (): Promise<{ rewrapped: number; unchanged: numbe
     }
     const next = rewrap(box) as unknown as import('@prisma/client').Prisma.InputJsonValue;
     if (kind === 'channel') await channelRepository.saveSealed(id, next);
-    else await adminRepository.saveSealed(id, next);
+    else if (kind === 'admin') await adminRepository.saveSealed(id, next);
+    else if (kind === 'user') await authRepository.saveSealedFactor(id, next);
+    else await billingRepository.saveSealedCard(id, JSON.stringify(next));
     rewrapped += 1;
   }
   return { rewrapped, unchanged };
