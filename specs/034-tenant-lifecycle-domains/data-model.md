@@ -27,8 +27,8 @@ permission data step, the `org.custom_domains` module for the Enterprise placeho
 |---|---|---|
 | id | UUID PK | |
 | organization_id | UUID FK RESTRICT | |
-| requested_by_user_id | UUID FK → users, optional | the Owner, or null when an operator asked |
-| requested_by_admin_id | UUID FK → platform_admins, optional | |
+| requested_by_user_id | UUID, optional | the Owner, or null when an operator asked (plain reference — users are never removed) |
+| requested_by_admin_id | UUID, optional | plain reference |
 | status | enum `TenantExportStatus` queued / preparing / ready / failed / expired | |
 | progress | int 0–100 | |
 | storage_key | varchar(300), optional | `exports/<organization_id>/<id>.tar.gz` |
@@ -70,7 +70,7 @@ Partial unique `(organization_id) WHERE status IN ('scheduled','confirmed','runn
 |---|---|---|
 | id | UUID PK | |
 | organization_id | UUID FK RESTRICT | |
-| patient_id | UUID FK → patients SET NULL, optional | |
+| patient_id | UUID, optional | plain reference (patients are soft-deleted) |
 | patient_file_number | varchar(40), optional | kept when the patient is gone |
 | requester_name | varchar(120), optional | required when no patient |
 | type | enum `DataRequestType` access / correction / erasure / objection | |

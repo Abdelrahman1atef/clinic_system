@@ -267,6 +267,14 @@ export const env = {
   POW_MAX_NUMBER: intIn('POW_MAX_NUMBER', 10, 1_000_000, 100_000),
   /** Self-service sign-up on or off (G26). */
   SIGNUP_ENABLED: flag('SIGNUP_ENABLED', true),
+  /** 034 (§25 L5): days after cancellation before a deletion may run — placeholder until decision D10. */
+  TENANT_RETENTION_DAYS: intIn('TENANT_RETENTION_DAYS', 30, 3650, 90),
+  /** 034 (§25 L13): `<slug>.<APP_BASE_DOMAIN>` serves the clinic app. */
+  TENANT_SUBDOMAINS: flag('TENANT_SUBDOMAINS', false),
+  /** 034: the base domain of clinic addresses (decision D12), e.g. example.com; `localhost` in development. */
+  APP_BASE_DOMAIN: optional('APP_BASE_DOMAIN', '').toLowerCase().replace(/^\.+|\.+$/g, ''),
+  /** 034 (§25 L18): optional shared secret the reverse proxy sends to /internal/tls-ask. */
+  TLS_ASK_TOKEN: optional('TLS_ASK_TOKEN', ''),
   /** The terms and privacy version a sign-up accepts (G21). */
   TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
   /** The consent text version recorded with public lead forms (G18). */

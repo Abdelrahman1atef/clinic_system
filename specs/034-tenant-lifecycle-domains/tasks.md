@@ -13,7 +13,7 @@
   only for verified hosts, restore drills; endpoints); §5 status `deleted`, `deleted_at`, `slug_changed_at`, rule 17;
   §6 rule 26 hand-over; §17 rule 11; §19 tables and indexes; §20 rows; App. B `TENANT_RETENTION_DAYS`,
   `TENANT_SUBDOMAINS`, `APP_BASE_DOMAIN`, `TLS_ASK_TOKEN`; `phases.md` Phase 10 notes; `specs/README.md` row 034
-- [ ] T002 Migrations `server/prisma/migrations/20261021090000_organization_status_deleted` (enum value) and
+- [X] T002 Migrations `server/prisma/migrations/20261021090000_organization_status_deleted` (enum value) and
   `20261021100000_tenant_lifecycle` (organizations `deleted_at`, `slug_changed_at`; tables `organization_slug_history`,
   `tenant_exports` (partial unique active export), `tenant_deletions` (partial unique active deletion),
   `data_subject_requests`, `data_subject_request_events` (organisation filled by trigger), `tenant_domains` (unique

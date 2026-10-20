@@ -31,7 +31,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.patients', 'essential', 'core', ['patients']),
   mod('core.scheduling', 'essential', 'core', ['appointments']),
   mod('core.encounters', 'essential', 'core', ['encounters', 'clinical_catalog']),
-  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription']),
+  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription', 'tenant_data', 'data_requests', 'domains']),
   mod('core.intake', 'records', 'core'),
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),
@@ -48,6 +48,8 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('dental.perio.research', 'tool', 'dentistry'),
   mod('clinical.exchange', 'tool', 'core', ['clinical_data']),
   mod('org.multibranch', 'tool', 'core'),
+  // 034 (MVP v1.30 §25 L17): custom domains — the plans that include it decide (D9; the Enterprise placeholder plan).
+  mod('org.custom_domains', 'tool', 'core'),
 ];
 
 /** Sub-features: guarded by `requireFeature(key)` / `hasFeature`, switchable by a flag or an override, never a permission pair. */

@@ -51,6 +51,10 @@ export const PLATFORM_PERMISSION_KEYS = [
   'billing:write',
   'billing:refund',
   'revenue:read',
+  // 034 (MVP v1.30 §25 L2, L5, L17): a whole-clinic export for the Owner, deletion scheduling, disabling a custom domain.
+  'tenants:data_export',
+  'tenants:delete',
+  'tenants:domains',
 ] as const;
 
 export type PlatformPermission = (typeof PLATFORM_PERMISSION_KEYS)[number];

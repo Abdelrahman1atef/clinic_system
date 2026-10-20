@@ -15,6 +15,8 @@ const EXEMPT = new Set([
   'pending_signups', 'site_events',
   // 032: platform-level billing state — gateway callbacks (no clinic), yearly counters and the ZATCA chain.
   'gateway_events', 'platform_counters', 'einvoice_chains',
+  // 034 (§25 L19): recorded restore drills are a platform record.
+  'restore_drills',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */
