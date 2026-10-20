@@ -3,6 +3,23 @@
 Open items after feature 028 (merged 2026-10-18). Tick a line when done; delete the file's finished sections when empty.
 Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-commerce-growth/quickstart.md`.
 
+## Project audit 2026-10-19 — your decisions and checks (`docs/audits/2026-10-19-project-audit.md`)
+
+- [ ] **Documents in backups (AUD-10)**: they are mirrored to the backup remote unencrypted, while the runbook promises
+  the server cannot read backups. Choose: encrypt each file with `age` (recommended — keeps that promise) or require an
+  rclone `crypt` remote (a symmetric key then lives on the server).
+- [ ] **Work added to a reopened visit after its invoice was issued (A8-2)**: today it is never billed nor flagged.
+  Choose: show such visits as *unbilled work* in *Visits to invoice* (recommended first step) and/or create a
+  supplementary draft (needs a spec rule and an index change).
+- [ ] **Three-decimal currencies** (KWD, BHD, OMR, JOD): money is two-decimal everywhere — confirm the pilot countries
+  or plan the change.
+- [ ] **Behaviour changes to tell staff**: Admins can no longer edit Owners; doctors and assistants see the whole patient
+  on the hub (other providers' visits listed, not opened); Accountants lose appointments on the hub; a payment for the
+  clinic in progress answers "try again in a minute"; console dates are day-first; the perio assessment may suggest
+  nothing and name the missing input.
+- [ ] **Not run by the agent**: the Playwright end-to-end run and the CI backup drill with the fixed environments (need
+  Docker and memory); a live browser walk if it is recorded as not done in the audit's section L.
+
 ## Before the next feature (decision)
 
 - [ ] **Production observability — Loki choice.** Managed free tier or self-hosted Loki? (Needed before `/speckit-plan`; the
