@@ -583,6 +583,13 @@ describe('<Encounter>', () => {
     return box;
   };
 
+  // Live walk 2026-10-20: the box sat under the card title with no label of its own — a screen reader announced only
+  // "edit text".
+  it('names the chief complaint box for assistive technology', async () => {
+    renderEncounter();
+    expect(await screen.findByRole('textbox', { name: 'Chief complaint' })).toBeInTheDocument();
+  });
+
   it('keeps unsaved notes through a diagnosis save, without reloading the page (B009-1, B009-3)', async () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(pulpitis);

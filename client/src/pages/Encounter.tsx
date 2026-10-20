@@ -796,7 +796,7 @@ export default function Encounter() {
 
             <Card title={t('encounter.chief_complaint')}>
               <div className="space-y-ds-4 md:col-span-2">
-                <Textarea name="chief_complaint" value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
+                <Textarea name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
                 <Textarea name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, clinical_notes: e.target.value })} rows={3} />
                 <Textarea name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, examination_notes: e.target.value })} rows={3} />
                 {isOpen && canUpdate && (
