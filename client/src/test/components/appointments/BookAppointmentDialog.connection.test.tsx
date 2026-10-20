@@ -13,6 +13,11 @@ vi.mock('../../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/appointments')>();
   return { ...actual, slots: vi.fn(), visitCategory: vi.fn(), book: vi.fn() };
 });
+// Audit A2-2: the dialog's Service select lists the branch's services.
+vi.mock('../../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@c.com', specialty: null, branch_id: 'br1' };
 const patient = { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' } as patientsApi.Patient;

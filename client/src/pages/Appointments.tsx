@@ -34,6 +34,7 @@ interface BookingRequest {
   type?: appointmentsApi.AppointmentType;
   /** 021 R9 (MVP v1.16 §8 rule 17): what a rebooking carries over from the appointment it replaces. */
   serviceId?: string;
+  serviceName?: string;
   duration?: number;
   notes?: string;
   rebookedFrom?: { id: string; number: string };
@@ -81,6 +82,7 @@ export default function Appointments() {
         type: request.type,
         provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined),
         service_id: request.serviceId,
+        service_name: request.serviceName,
         duration: request.duration,
         notes: request.notes,
         rebooked_from: request.rebookedFrom,

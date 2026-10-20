@@ -10,6 +10,11 @@ vi.mock('../../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/providers')>();
   return { ...actual, list: vi.fn() };
 });
+// Audit A2-2: the booking dialog's Service select lists the branch's services.
+vi.mock('../../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 const receptionist = { ...adminUser, roles: ['receptionist'], permissions: adminUser.permissions.filter((p: string) => !p.startsWith('users:')) };
 

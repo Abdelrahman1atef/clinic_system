@@ -201,7 +201,18 @@ export default function Waitlist() {
         providers={providers}
         rooms={rooms}
         waitlistId={booking?.id}
-        initial={booking ? { patient: booking.patient as unknown as patientsApi.Patient, provider_id: booking.provider_id ?? undefined, date: preferredDay(booking) } : undefined}
+        initial={
+          booking
+            ? {
+                patient: booking.patient as unknown as patientsApi.Patient,
+                provider_id: booking.provider_id ?? undefined,
+                date: preferredDay(booking),
+                // Audit A2-2: the entry's service sizes the booking (MVP §8 rule 2).
+                service_id: booking.service_id ?? undefined,
+                service_name: booking.service?.name,
+              }
+            : undefined
+        }
       />
       <WaitlistEntryDialog open={open} onClose={() => setOpen(false)} onAdded={() => void added()} providers={providers} />
 

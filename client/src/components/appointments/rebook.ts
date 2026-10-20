@@ -10,6 +10,8 @@ export interface RebookingRequest {
   bookPatient: appointmentsApi.Appointment['patient'];
   providerId: string;
   serviceId?: string;
+  /** Audit A2-2: shown by the booking's Service select when the service is not bookable any more. */
+  serviceName?: string;
   duration: number;
   type: appointmentsApi.AppointmentType;
   notes?: string;
@@ -29,6 +31,7 @@ export const rebookingRequest = async (a: appointmentsApi.Appointment): Promise<
     bookPatient: a.patient,
     providerId: a.provider_id,
     serviceId: a.service_id ?? undefined,
+    serviceName: a.service?.name ?? undefined,
     duration: a.duration,
     type: a.type,
     notes: a.notes ?? undefined,

@@ -37,6 +37,11 @@ vi.mock('../../../api/intake', async (importOriginal) => {
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
   return { ...actual, ...fns, intakeApi: fns };
 });
+// Audit A2-2: the booking dialog lists the branch's services (its Service select).
+vi.mock('../../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 const appt = (over: Partial<appointmentsApi.Appointment> = {}): appointmentsApi.Appointment => ({
   id: 'a1', branch_id: 'br1', patient_id: 'p1', provider_id: 'u2', room_id: null, service_id: null, appointment_number: 'APT-00009', date: `${localToday()}T00:00:00.000Z`,
@@ -171,7 +176,7 @@ describe('<AppointmentDialog> (021)', () => {
     expect(await screen.findByText('target /appointments')).toBeInTheDocument();
     const state = JSON.parse(screen.getByTestId('state').textContent as string);
     expect(state).toMatchObject({
-      bookPatient: { id: 'p1', first_name: 'Sara' }, providerId: 'u2', serviceId: 's1', duration: 45, type: 'follow_up', notes: 'Bring X-rays',
+      bookPatient: { id: 'p1', first_name: 'Sara' }, providerId: 'u2', serviceId: 's1', serviceName: 'Scaling', duration: 45, type: 'follow_up', notes: 'Bring X-rays',
       rebookedFrom: { id: 'a1', number: 'APT-00009' }, date: next, startTime: '10:30',
     });
     expect(appointmentsApi.update).not.toHaveBeenCalled();
@@ -211,12 +216,18 @@ describe('booking a rebook request (021 T052)', () => {
     renderPage(<Appointments />, {
       route: '/appointments',
       path: '/appointments',
-      state: { bookPatient: patient, providerId: 'u2', serviceId: 's1', duration: 45, type: 'follow_up', notes: 'Bring X-rays', rebookedFrom: { id: 'a1', number: 'APT-00009' }, date: next, startTime: '10:30' },
+      state: {
+        bookPatient: patient, providerId: 'u2', serviceId: 's1', serviceName: 'Scaling', duration: 45, type: 'follow_up', notes: 'Bring X-rays',
+        rebookedFrom: { id: 'a1', number: 'APT-00009' }, date: next, startTime: '10:30',
+      },
     });
     const dialog = await screen.findByRole('dialog', { name: 'Book an appointment' });
     expect(within(dialog).getByText('Rebooking APT-00009')).toBeInTheDocument();
     expect(within(dialog).getByRole('combobox', { name: 'Type' })).toHaveValue('follow_up');
     expect(within(dialog).getByLabelText(/^Date/)).toHaveValue(next);
+    // Audit A2-2: the carried-over service (not in the branch's list here) and length show in their selects.
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Service' })).toHaveDisplayValue('Scaling'));
+    expect(within(dialog).getByRole('combobox', { name: 'Duration' })).toHaveDisplayValue('45 minutes');
     await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith({ provider_id: 'u2', date: next, duration: 45, service_id: 's1' }));
     expect(await within(dialog).findByRole('radio', { name: '10:30' })).toHaveAttribute('aria-checked', 'true');
 
