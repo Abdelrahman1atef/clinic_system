@@ -1,5 +1,12 @@
 node_modules/
 .env
+# Audit 2026-10-19: every other local or per-environment env file too, in any workspace (the tracked ones are the
+# *.example files and server/.env.test, local test settings only).
+.env.local
+.env.*.local
+.env.production
+.env.development
+.env.staging
 dist/
 build/
 uploads/

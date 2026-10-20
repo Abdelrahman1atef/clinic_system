@@ -184,16 +184,13 @@ export const resendInvitation = async (id: string, actor: InviteActor, meta: Inv
  */
 export const acceptInvitation = async (token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta) => {
   const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
-  const userId = await invitation.userOfInvitation(token);
+  // Audit 2026-10-19: the link is spent before anything else, so two requests with it cannot both set a password.
+  const userId = await invitation.takeInvitation(token);
   if (!userId) throw refused();
   const user = await authService.userForInvitation(userId);
-  if (!user || user.status !== 'invited') {
-    await invitation.revokeInvitation(userId);
-    throw refused();
-  }
+  if (!user || user.status !== 'invited') throw refused();
   const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
   await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { password_hash, status: 'active' }));
-  await invitation.consumeInvitation(token, user.id);
   return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept');
 };
 

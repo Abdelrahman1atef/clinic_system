@@ -31,12 +31,14 @@ export const issueInvitation = async (userId: string): Promise<string> => {
   return token;
 };
 
-/** The invited user's id for a token still on file, else `null` (unknown, replaced, used or older than 72 hours). */
-export const userOfInvitation = (token: string) => redis.get(tokenKey(hashOf(token)));
-
-/** Consumes the token (single use). */
-export const consumeInvitation = async (token: string, userId: string) => {
-  await redis.del(tokenKey(hashOf(token)), userKey(userId));
+/**
+ * Takes the token (single use): read and deleted in one step, so of two requests with the same link only one gets the
+ * user (audit 2026-10-19 — read-then-delete let both set a password and sign in). `null` when it is not on file.
+ */
+export const takeInvitation = async (token: string): Promise<string | null> => {
+  const userId = await redis.getdel(tokenKey(hashOf(token)));
+  if (userId) await redis.del(userKey(userId));
+  return userId;
 };
 
 /** The e-mail with the link, in the clinic's language. */
