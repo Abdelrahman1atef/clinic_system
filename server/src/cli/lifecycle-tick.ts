@@ -5,7 +5,7 @@ dotenv.config();
 // Imported after dotenv so the shared Prisma client, Redis and env validation see the .env values.
 import prisma from '../config/db';
 import redis from '../config/redis';
-import { runLifecycle } from '../modules/lifecycle/lifecycle.run';
+import { runLifecycle } from '../modules/lifecycle/lifecycle.service';
 import '../modules/lifecycle/lifecycle.steps';
 
 /**

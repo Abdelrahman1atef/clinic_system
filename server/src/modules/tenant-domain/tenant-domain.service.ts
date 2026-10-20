@@ -9,7 +9,7 @@ import { hostnameOf, mainHostnames } from '../../shared/tenant-hosts';
 import * as auditService from '../audit/audit.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
-import { registerLifecycleStep } from '../lifecycle/lifecycle.run';
+import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as directory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
 import { hasToken, verificationName } from './tenant-domain.dns';
 import * as repo from './tenant-domain.repository';

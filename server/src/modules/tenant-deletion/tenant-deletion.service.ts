@@ -11,7 +11,7 @@ import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
 import * as exportRepo from '../tenant-export/tenant-export.repository';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
-import { registerLifecycleStep } from '../lifecycle/lifecycle.run';
+import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import * as repo from './tenant-deletion.repository';
 

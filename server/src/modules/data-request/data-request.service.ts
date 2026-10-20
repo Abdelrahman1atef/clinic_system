@@ -3,7 +3,7 @@ import { AppError, notFound, validationError } from '../../shared/errors';
 import { runAsOrganization } from '../../shared/request-context';
 import * as auditService from '../audit/audit.service';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
-import { registerLifecycleStep } from '../lifecycle/lifecycle.run';
+import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import * as repo from './data-request.repository';
 

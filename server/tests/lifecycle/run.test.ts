@@ -3,7 +3,7 @@ import { seedOrgBranchAdmin, createUserWithRoles, ADMIN_EMAIL, type SeededContex
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { outbox } from '../../src/shared/mailer';
-import { registerLifecycleStep, runLifecycle } from '../../src/modules/lifecycle/lifecycle.run';
+import { registerLifecycleStep, runLifecycle } from '../../src/modules/lifecycle/lifecycle.service';
 import { notifyClinic } from '../../src/modules/lifecycle/lifecycle.notices';
 
 /** 034 (T008; MVP v1.30 §25 part 4): the daily run keeps going past a failing step; notices reach the right people once. */

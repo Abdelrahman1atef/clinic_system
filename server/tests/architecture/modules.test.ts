@@ -7,6 +7,7 @@ import { ACTION_MODULE, ESSENTIAL_MODULE_KEYS, FEATURE_KEYS, MODULES, MODULE_KEY
  * 028 T011 (MVP v1.23 §25 P31, research R2): every catalogued permission resource belongs to exactly one module, and
  * every module / sub-feature key written into the plan, feature-flag and specialty seeds of the migration is known.
  */
+const LATER_MIGRATIONS = fs.readFileSync(path.resolve(__dirname, '../../prisma/migrations/20261021100000_tenant_lifecycle/migration.sql'), 'utf8');
 const MIGRATION = fs.readFileSync(
   path.resolve(__dirname, '../../prisma/migrations/20261014100100_commerce_growth/migration.sql'),
   'utf8',
@@ -18,9 +19,10 @@ const keysIn = (sql: string): string[] => [...sql.matchAll(/'([a-z]+(?:\.[a-z0-9
 const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((m) => m[1]);
 
 describe('module registry (P31)', () => {
-  it('has 20 modules with unique keys and a locale name key each', () => {
-    expect(MODULES).toHaveLength(20);
-    expect(new Set(MODULE_KEYS).size).toBe(20);
+  // 034 added org.custom_domains (the 21st).
+  it('has 21 modules with unique keys and a locale name key each', () => {
+    expect(MODULES).toHaveLength(21);
+    expect(new Set(MODULE_KEYS).size).toBe(21);
     expect(MODULES.every((m) => m.name_key === `modules.${m.key}.name`)).toBe(true);
   });
 
@@ -61,7 +63,9 @@ describe('module registry (P31)', () => {
     expect([...used].filter((key) => !FEATURE_KEYS.includes(key))).toEqual([]);
     const enterprise = arrays(MIGRATION).find((a) => keysIn(a).includes('org.multibranch') && keysIn(a).length >= MODULE_KEYS.length - 1);
     expect(enterprise).toBeDefined();
-    const have = new Set(keysIn(enterprise!));
+    // Modules added after 028 join the Enterprise plan through their own data step (034: org.custom_domains).
+    const later = [...LATER_MIGRATIONS.matchAll(/array_append\("module_keys", '([a-z0-9._]+)'\)\s*WHERE "code" = 'enterprise'/g)].map((m) => m[1]);
+    const have = new Set([...keysIn(enterprise!), ...later]);
     // Enterprise = every module (the four essential ones are implicit — P32); sub-feature keys are flags only.
     expect(MODULE_KEYS.filter((key) => !have.has(key) && !ESSENTIAL_MODULE_KEYS.includes(key) && !key.startsWith('core.communication.automations'))).toEqual([]);
   });

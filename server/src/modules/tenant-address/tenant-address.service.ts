@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { AppError, notFound, validationError } from '../../shared/errors';
 import { runAsOrganization } from '../../shared/request-context';
@@ -57,12 +56,7 @@ export const change = (actor: Actor, slug: string, meta: { ip_address: string | 
     const allowedAt = canChangeAt(org.slug_changed_at);
     if (allowedAt && allowedAt > now) throw new AppError(429, 'errors.address_too_soon', { code: 'address_too_soon', retry_at: allowedAt.toISOString() });
     if (await directory.slugInUse(next)) throw validationError([{ field: 'slug', key: 'errors.address_taken' }]);
-    try {
-      await repo.change(actor.organization_id, org.slug, next, now);
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw validationError([{ field: 'slug', key: 'errors.address_taken' }]);
-      throw err;
-    }
+    if (!(await repo.change(actor.organization_id, org.slug, next, now))) throw validationError([{ field: 'slug', key: 'errors.address_taken' }]);
     await invalidateHosts();
     void auditService.record({
       organization_id: actor.organization_id,

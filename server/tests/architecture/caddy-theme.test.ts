@@ -9,19 +9,32 @@ const deployDir = path.resolve(__dirname, '../../../deploy');
 const caddyfile = fs.readFileSync(path.join(deployDir, 'Caddyfile'), 'utf8');
 const dockerfile = fs.readFileSync(path.join(deployDir, 'web.Dockerfile'), 'utf8');
 
-/** The top-level site blocks: a non-indented line ending in `{` whose name is a site address placeholder. */
+/** The body of the block opened on line `i` (the lines up to its closing brace). */
+const bodyAt = (lines: string[], i: number): string => {
+  let depth = 1;
+  const body: string[] = [];
+  for (let j = i + 1; j < lines.length && depth > 0; j += 1) {
+    depth += (lines[j].match(/\{/g) ?? []).length - (lines[j].match(/\}/g) ?? []).length;
+    body.push(lines[j]);
+  }
+  return body.join('\n');
+};
+
+/**
+ * The top-level site blocks: a non-indented line ending in `{` whose name is a site address placeholder, with an
+ * imported snippet (034: the clinic app's body lives in `(clinic_app)`) expanded in place.
+ */
 const sites = (text: string): string[] => {
-  const blocks: string[] = [];
   const lines = text.split(/\r?\n/);
+  const snippets = new Map<string, string>();
+  lines.forEach((line, i) => {
+    const m = /^\(([a-z_]+)\)\s*\{$/.exec(line);
+    if (m) snippets.set(m[1], bodyAt(lines, i));
+  });
+  const blocks: string[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     if (!/^\{\$[A-Z_]+[^}]*\}\s*\{$/.test(lines[i])) continue;
-    let depth = 1;
-    const body: string[] = [];
-    for (let j = i + 1; j < lines.length && depth > 0; j += 1) {
-      depth += (lines[j].match(/\{/g) ?? []).length - (lines[j].match(/\}/g) ?? []).length;
-      body.push(lines[j]);
-    }
-    blocks.push(body.join('\n'));
+    blocks.push(bodyAt(lines, i).replace(/^\s*import ([a-z_]+)\s*$/gm, (whole, name: string) => snippets.get(name) ?? whole));
   }
   return blocks;
 };

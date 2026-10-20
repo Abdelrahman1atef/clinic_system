@@ -8,7 +8,7 @@ import { runAsOrganization } from '../../shared/request-context';
 import * as auditService from '../audit/audit.service';
 import { enqueueExport } from '../lifecycle/lifecycle.queue';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
-import { registerExportRunner, registerLifecycleStep } from '../lifecycle/lifecycle.run';
+import { registerExportRunner, registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import { buildArchive } from './tenant-export.builder';
 import * as repo from './tenant-export.repository';
