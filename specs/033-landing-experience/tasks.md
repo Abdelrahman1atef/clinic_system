@@ -49,7 +49,7 @@
 ## Phase 6: US4 — real screens (P2)
 - [X] T014 [US4] `server/src/cli/demo/showcase.ts` + `demo-clinic --showcase --json` (full perio exam, accepted phased
   plan, insurer share, open visit with intake — through the services) + `tests/cli/demo-showcase.test.ts`
-- [ ] T015 [US4] `e2e/screens/{stack.ts,capture.config.ts,capture.spec.ts}` (own DB `clinic_system_capture`, Redis DB 4,
+- [X] T015 [US4] `e2e/screens/{stack.ts,capture.config.ts,capture.spec.ts}` (own DB `clinic_system_capture`, Redis DB 4,
   ar/en light, desktop 1440×900 and phone 390×844 @2×) and `landing/scripts/encode-screens.mjs` (AVIF + WebP, widths,
   manifest `landing/src/data/screens.json`, budget); captured images committed in `landing/public/screens/`
 - [X] T016 [US4] `Tour.tsx` on `<picture>` from the manifest, phone source, dimensions, lazy, next prefetched, caption
