@@ -48,6 +48,8 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/factor/confirm',
   // 028 US8: the support-session exchange - the one-time hand-off code is the credential.
   'POST /api/v1/auth/support-session',
+  // 034 (§6 rule 27): the hand-over — its single-use code is the credential, and the sign-in rules apply on redeem.
+  'POST /api/v1/auth/handoff/redeem',
   'POST /api/v1/webhooks/whatsapp',
   'POST /api/v1/webhooks/whatsapp/:endpointToken',
   // 032: the payment gateway's signed callbacks and the sandbox gateway's page.

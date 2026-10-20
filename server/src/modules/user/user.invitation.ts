@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import i18next from 'i18next';
 import redis from '../../config/redis';
-import { env } from '../../config/env';
 import { sendMail } from '../../shared/mailer';
 import { appUrlFor } from '../../shared/app-url';
 

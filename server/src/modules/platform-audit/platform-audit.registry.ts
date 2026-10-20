@@ -158,6 +158,15 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /platform-payments/:id/refund': { action: 'billing.refund', targetType: 'platform_payment', targetParam: 'id' },
   'GET /revenue': { action: 'billing.revenue_view' },
   'GET /revenue/export': { action: 'billing.revenue_export' },
+
+  // 034 (MVP v1.30 §25 L20): a clinic's data lifecycle — the reason comes from the body (allow-listed), never content.
+  'GET /tenants/:id/data': { action: 'lifecycle.data_view', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  'POST /tenants/:id/exports': { action: 'lifecycle.export_request', targetType: 'tenant_export', organizationParam: 'id' },
+  'POST /tenants/:id/deletion': { action: 'lifecycle.deletion_schedule', targetType: 'tenant_deletion', organizationParam: 'id', fields: ['scheduled_for', 'reason'] },
+  'DELETE /tenants/:id/deletion': { action: 'lifecycle.deletion_cancel', targetType: 'tenant_deletion', organizationParam: 'id', fields: ['reason'] },
+  'POST /tenants/:id/domains/:domainId/disable': { action: 'lifecycle.domain_disable', targetType: 'tenant_domain', targetParam: 'domainId', organizationParam: 'id', fields: ['reason'] },
+  'GET /restore-drills': { action: 'lifecycle.restore_drill_list' },
+  'POST /restore-drills': { action: 'lifecycle.restore_drill_record', targetType: 'restore_drill', fields: ['performed_on', 'duration_minutes', 'result'] },
 };
 
 export const ruleFor = (method: string, pattern: string): PlatformAuditRule | undefined => PLATFORM_AUDIT_REGISTRY[`${method.toUpperCase()} ${pattern}`];

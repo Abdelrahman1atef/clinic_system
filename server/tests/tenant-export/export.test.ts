@@ -37,8 +37,8 @@ beforeAll(async () => {
   // A patient with a document file in clinic A, and a second clinic with its own patient that must never appear.
   const patient = await prisma.patient.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, first_name: 'Sara', last_name: 'Ali', patient_number: 'P-0001', phone: '+966500000001' } as never });
   await storage().put(`${a.organizationId}/${patient.id}/2026/doc-1.pdf`, Buffer.from('%PDF-1.4 clinic A'), 'application/pdf');
-  await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'xray.pdf', file_path: `${a.organizationId}/${patient.id}/2026/doc-1.pdf`, file_type: 'application/pdf', file_size: 17, category: 'xray', title: 'X-ray' } as never });
-  await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'gone.pdf', file_path: `${a.organizationId}/${patient.id}/2026/missing.pdf`, file_type: 'application/pdf', file_size: 1, category: 'xray', title: 'Missing' } as never });
+  await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'xray.pdf', file_path: `${a.organizationId}/${patient.id}/2026/doc-1.pdf`, mime_type: 'application/pdf', file_size: 17, category: 'xray', title: 'X-ray' } as never });
+  await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'gone.pdf', file_path: `${a.organizationId}/${patient.id}/2026/missing.pdf`, mime_type: 'application/pdf', file_size: 1, category: 'xray', title: 'Missing' } as never });
   const other = await prisma.organization.create({ data: { name: 'Other Clinic', slug: 'other-clinic' } });
   otherOrgId = other.id;
   const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrgId, name: 'B', code: 'B1' } });

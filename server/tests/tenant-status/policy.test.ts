@@ -54,8 +54,9 @@ describe('statusOf (cached lookup)', () => {
     expect(await statusOf(org.id)).toBe('suspended');
   });
 
-  it('reads an unknown organisation as cancelled', async () => {
-    expect(await statusOf('00000000-0000-4000-8000-000000000000')).toBe('cancelled');
+  // 034 (§25 L10): an organisation that is gone lets nobody in — read as `deleted` (was `cancelled` before 034).
+  it('reads an unknown organisation as deleted', async () => {
+    expect(await statusOf('00000000-0000-4000-8000-000000000000')).toBe('deleted');
   });
 
   it('keeps the cache per organisation', async () => {

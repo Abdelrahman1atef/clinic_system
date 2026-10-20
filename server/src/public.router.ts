@@ -9,6 +9,8 @@ import publicRoutes from './modules/public/public.routes';
 import signupRoutes from './modules/signup/signup.routes';
 import siteEventRoutes from './modules/site-event/site-event.routes';
 import { invitationAcceptRoutes } from './modules/user/user.routes';
+import tenantHostRoutes from './modules/tenant-host/tenant-host.routes';
+import { isTenantOrigin } from './shared/tenant-hosts';
 
 /**
  * 031 (MVP v1.26 §26 G14–G26, research R6): `/api/public` — the public site's and the sign-up pages' API. Outside both
@@ -29,7 +31,16 @@ const allowedOrigins = () => [originOf(env.PUBLIC_SITE_URL), originOf(env.CLIENT
 
 const router = Router();
 
-router.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins().includes(origin)), credentials: false }));
+// 034 (§25 L15): a clinic address reads its own branding and accepts invitations too.
+router.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins().includes(origin)) return callback(null, true);
+      isTenantOrigin(origin).then((allowed) => callback(null, allowed), () => callback(null, false));
+    },
+    credentials: false,
+  }),
+);
 router.use(i18nMiddleware.handle(i18next));
 router.use(express.json({ limit: '32kb' }));
 router.use(accessLog);
@@ -39,5 +50,6 @@ router.use(publicRoutes);
 router.use(signupRoutes);
 router.use(siteEventRoutes);
 router.use(invitationAcceptRoutes);
+router.use(tenantHostRoutes);
 
 export default router;

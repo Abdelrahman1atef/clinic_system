@@ -470,7 +470,20 @@
     "announcement_created": "تم إنشاء الإعلان",
     "announcement_updated": "تم تحديث الإعلان",
     "announcement_ended": "تم إنهاء الإعلان",
-    "tenant_export_queued": "يجري تجهيز التصدير. سنخبرك عندما يصبح جاهزًا."
+    "tenant_export_queued": "يجري تجهيز التصدير. سنخبرك عندما يصبح جاهزًا.",
+    "deletion_scheduled": "تمت جدولة الحذف.",
+    "deletion_cancelled": "تم إلغاء الحذف.",
+    "deletion_confirmed": "تم تأكيد الحذف.",
+    "deletion_withdrawn": "تم سحب التأكيد.",
+    "data_request_created": "تم تسجيل الطلب.",
+    "data_request_updated": "تم تحديث الطلب.",
+    "address_updated": "تم تغيير اسم العنوان.",
+    "domain_added": "تمت إضافة النطاق. أضف سجل DNS للتحقق منه.",
+    "domain_verified": "تم التحقق من النطاق.",
+    "domain_removed": "تمت إزالة النطاق.",
+    "domain_disabled": "تم تعطيل النطاق.",
+    "restore_drill_recorded": "تم تسجيل تجربة الاستعادة.",
+    "handoff_required": "تابع على عنوان عيادتك."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

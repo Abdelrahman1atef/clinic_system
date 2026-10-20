@@ -1,0 +1,140 @@
+import request from 'supertest';
+import app from '../../src/app';
+import redis from '../../src/config/redis';
+import { env } from '../../src/config/env';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, sessionCookieOf, ADMIN_EMAIL, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
+import { invalidateHosts } from '../../src/shared/cache';
+
+/**
+ * 034 (T016; MVP v1.30 §25 L12–L14, §6 rule 27): the address name (format, reserved, once a day, former names kept),
+ * the public branding reads of a clinic address, and the hand-over — no session ever on another clinic's address.
+ */
+const mutableEnv = env as unknown as Record<string, unknown>;
+const saved = { TENANT_SUBDOMAINS: env.TENANT_SUBDOMAINS, APP_BASE_DOMAIN: env.APP_BASE_DOMAIN, CLIENT_URL: env.CLIENT_URL, CORS_ORIGINS: env.CORS_ORIGINS };
+const ADDRESS = '/api/v1/organization/address';
+let ctx: SeededContext;
+let ownerToken: string;
+let adminToken: string;
+let otherOrgId: string;
+
+const origin = (slug: string) => `http://${slug}.localhost:5173`;
+
+beforeAll(async () => {
+  await resetDb();
+  ctx = await seedOrgBranchAdmin();
+  Object.assign(mutableEnv, { TENANT_SUBDOMAINS: true, APP_BASE_DOMAIN: 'localhost', CLIENT_URL: 'http://localhost:5173' });
+  await prisma.organization.update({ where: { id: ctx.organizationId }, data: { slug: 'smile', name: 'Smile Dental', name_ar: 'سمايل' } });
+  otherOrgId = (await prisma.organization.create({ data: { name: 'Bright Clinic', slug: 'bright' } })).id;
+  await invalidateHosts();
+  ownerToken = await loginAs(app);
+  adminToken = (await createUserWithRoles(app, ctx, ['admin'])).token;
+});
+afterAll(async () => {
+  Object.assign(mutableEnv, saved);
+  await invalidateHosts();
+  await disconnectDb();
+});
+
+describe('the address name', () => {
+  it('is read by Owners and Admins, changed by Owners only', async () => {
+    const res = await request(app).get(ADDRESS).set(bearer(adminToken));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ slug: 'smile', host: 'http://smile.localhost:5173', former: [], can_change_at: null, subdomains_enabled: true });
+    expect((await request(app).put(ADDRESS).set(bearer(adminToken)).send({ slug: 'smile-two' })).status).toBe(403);
+  });
+
+  it('refuses a bad format, a reserved word and a name in use', async () => {
+    for (const slug of ['ab', '-smile', 'smile-', 'Smile Dental', 'x'.repeat(41)]) {
+      expect((await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug })).status).toBe(400);
+    }
+    const reserved = await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug: 'admin' });
+    expect(reserved.status).toBe(400);
+    expect(JSON.stringify(reserved.body)).toContain('reserved');
+    expect((await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug: 'bright' })).status).toBe(400);
+  });
+
+  it('changes once a day, keeps the former name and makes it redirect', async () => {
+    const res = await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug: 'smile-dental' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ slug: 'smile-dental', host: 'http://smile-dental.localhost:5173', former: [expect.objectContaining({ slug: 'smile' })] });
+    expect(res.body.data.can_change_at).not.toBeNull();
+    const again = await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug: 'smile-three' });
+    expect(again.status).toBe(429);
+    const host = await request(app).get('/api/public/tenant-host').query({ host: 'smile.localhost:5173' });
+    expect(host.status).toBe(200);
+    expect(host.body.data).toMatchObject({ slug: 'smile-dental', redirect_to: 'http://smile-dental.localhost:5173' });
+    // The former name is never given to another clinic.
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { slug_changed_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) } });
+    expect((await request(app).put(ADDRESS).set(bearer(ownerToken)).send({ slug: 'smile' })).status).toBe(400);
+  });
+});
+
+describe('public reads of a clinic address', () => {
+  it('names the clinic and hides unknown or deleted addresses', async () => {
+    const res = await request(app).get('/api/public/tenant-host').query({ host: 'smile-dental.localhost' });
+    expect(res.body.data).toEqual({ slug: 'smile-dental', name: 'Smile Dental', name_ar: 'سمايل', has_logo: false });
+    expect(res.headers['cache-control']).toContain('max-age=60');
+    const unknown = await request(app).get('/api/public/tenant-host').query({ host: 'nobody.localhost' });
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error).toMatchObject({ code: 'unknown_address', main_url: 'http://localhost:5173' });
+    expect((await request(app).get('/api/public/tenant-host').query({ host: 'localhost:5173' })).body.data).toEqual({ main: true });
+    expect((await request(app).get('/api/public/tenant-host').query({ host: 'bad host' })).status).toBe(400);
+    expect((await request(app).get('/api/public/tenant-logo/smile-dental')).status).toBe(404);
+  });
+
+  it('answers a clinic address with CORS', async () => {
+    const res = await request(app).get('/api/public/tenant-host').set('Origin', origin('smile-dental')).query({ host: 'smile-dental.localhost' });
+    expect(res.headers['access-control-allow-origin']).toBe(origin('smile-dental'));
+  });
+});
+
+describe('the hand-over', () => {
+  beforeEach(async () => {
+    const keys = await redis.keys('auth:handoff:*');
+    if (keys.length) await redis.del(...keys);
+  });
+
+  it('signs in normally on the main address and on the clinic’s own address', async () => {
+    const main = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(main.status).toBe(200);
+    expect(main.body.data.token).toBeDefined();
+    const own = await request(app).post('/api/v1/auth/login').set('Origin', origin('smile-dental')).send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(own.body.data.token).toBeDefined();
+  });
+
+  it('on another clinic’s address answers a hand-over with no session, redeemed once on the right address', async () => {
+    const res = await request(app).post('/api/v1/auth/login').set('Origin', origin('bright')).send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body.data.token).toBeUndefined();
+    expect(res.headers['set-cookie']).toBeUndefined();
+    const url = res.body.data.handoff.url as string;
+    expect(url.startsWith('http://smile-dental.localhost:5173/auth/handoff#code=')).toBe(true);
+    const code = url.split('#code=')[1];
+
+    const wrongPlace = await request(app).post('/api/v1/auth/handoff/redeem').set({ ...sameSite(), Origin: origin('bright') }).send({ code });
+    expect(wrongPlace.status).toBe(401);
+    // A code tried on the wrong address is spent.
+    const res2 = await request(app).post('/api/v1/auth/login').set('Origin', origin('bright')).send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const code2 = (res2.body.data.handoff.url as string).split('#code=')[1];
+    const redeemed = await request(app).post('/api/v1/auth/handoff/redeem').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code: code2 });
+    expect(redeemed.status).toBe(200);
+    expect(redeemed.body.data.token).toBeDefined();
+    expect(sessionCookieOf(redeemed)).toBeTruthy();
+    expect((await request(app).post('/api/v1/auth/handoff/redeem').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code: code2 })).status).toBe(401);
+  });
+
+  it('refuses a refresh from another clinic’s address', async () => {
+    const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const cookie = sessionCookieOf(login);
+    const refused = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('bright'), Cookie: cookie });
+    expect(refused.status).toBe(401);
+    expect(refused.body.error).toMatchObject({ code: 'wrong_host' });
+  });
+
+  it('lets a deleted clinic’s address hand nobody a session', async () => {
+    await prisma.organization.update({ where: { id: otherOrgId }, data: { status: 'deleted' } });
+    await invalidateHosts();
+    expect((await request(app).get('/api/public/tenant-host').query({ host: 'bright.localhost' })).status).toBe(404);
+  });
+});

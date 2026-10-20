@@ -21,6 +21,7 @@ import { appUrlFor } from '../../shared/app-url';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
+import { consumeHandoff, handoffFor, isForeignHost, type Handoff } from './auth.handoff';
 
 const HASH_ROUNDS = 10;
 
@@ -48,6 +49,8 @@ export interface SessionContext {
   user_agent: string | null;
   /** 026 (R8): the client address — only the sign-in path uses it, to count a failed attempt against it. */
   ip_address?: string | null;
+  /** 034 (§6 rule 27): the browser origin of a sign-in or refresh — another clinic's address gets a hand-over or `wrong_host`. */
+  origin?: string | null;
 }
 
 export interface SupportContact {
@@ -227,11 +230,35 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
  * up), answers with a challenge. The lock-out counters stay as they are until the second step succeeds, so a known
  * password does not reset the guess limit for the code.
  */
-export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge> => {
+export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge | Handoff> => {
   await assertCanSignIn(user);
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
   if (challenge) return issueFactorChallenge(user, challenge);
-  return completeLogin(user, ctx);
+  return completeOrHandOver(user, ctx, 'password');
+};
+
+/**
+ * 034 (§6 rule 27, research R8): the end of a complete sign-in — the session, or, on another clinic's address, a
+ * hand-over to the user's own (no session, no cookie on the wrong host).
+ */
+const completeOrHandOver = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code'): Promise<Awaited<ReturnType<typeof completeLogin>> | Handoff> => {
+  await assertCanSignIn(user);
+  const handoff = await handoffFor(user, ctx.origin);
+  if (handoff) {
+    logEvent('auth.login.succeeded', { realm: 'clinic', method: `${method}_handoff` });
+    return handoff;
+  }
+  return completeLogin(user, ctx, method);
+};
+
+/** `POST /auth/handoff/redeem`: the hand-over code, on the address it was minted for, opens the session there. */
+export const redeemHandoff = async (code: string, ctx: SessionContext, meta: ResetMeta) => {
+  const userId = await consumeHandoff(code, ctx.origin);
+  const user = await authRepository.findUserById(userId);
+  if (!user || user.status !== 'active') throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
+  const session = await completeLogin(user, ctx, 'handoff');
+  await loginAudit(user, meta, 'after a hand-over from another clinic address');
+  return session;
 };
 
 const issueFactorChallenge = async (user: { id: string; organization_id: string }, purpose: 'code' | 'factor_setup'): Promise<FactorChallenge> => {
@@ -266,7 +293,7 @@ const assertCanSignIn = async (user: SessionUser): Promise<void> => {
 };
 
 /** The session itself — no second step (the development-only quick login and the end of a completed challenge). */
-export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' = 'password') => {
+export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' | 'handoff' = 'password') => {
   await assertCanSignIn(user);
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
@@ -293,11 +320,17 @@ export interface RefreshResult {
  *     session of the user and refuse.
  *  4. never existed (or already fully expired): refuse.
  */
+/** 034 (§25 L14, defence in depth): a session never refreshes on another clinic's address. */
+const assertRightHost = async (user: { organization_id: string }, ctx: SessionContext): Promise<void> => {
+  if (await isForeignHost(ctx.origin, user.organization_id)) throw new AppError(401, 'errors.wrong_host', { code: 'wrong_host' });
+};
+
 export const refreshSession = async (refreshToken: string, ctx: SessionContext): Promise<RefreshResult> => {
   const consumed = await authRepository.consumeRefreshToken(refreshToken);
   if (consumed) {
     const user = await authRepository.findUserById(consumed.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     await authRepository.markRotated(refreshToken, consumed.user_id);
@@ -308,6 +341,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   if (grace) {
     const user = await authRepository.findUserById(grace.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     return { session, rotated: false };
@@ -550,8 +584,8 @@ export const verifyFactor = async (token: string, input: { code?: string; recove
     throw err;
   }
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
-  const session = await completeLogin(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
-  await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
+  const session = await completeOrHandOver(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
+  if (!('handoff' in session)) await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
   return session;
 };
 
@@ -573,7 +607,7 @@ export const confirmFactorSetup = async (token: string, code: string, ctx: Sessi
   }
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
-  const session = await completeLogin(enrolled, ctx, 'code');
-  await loginAudit(enrolled, meta, 'after setting up a second factor');
+  const session = await completeOrHandOver(enrolled, ctx, 'code');
+  if (!('handoff' in session)) await loginAudit(enrolled, meta, 'after setting up a second factor');
   return { session, recovery_codes: codes.recovery_codes };
 };

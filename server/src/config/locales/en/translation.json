@@ -470,7 +470,20 @@
     "announcement_created": "Announcement created",
     "announcement_updated": "Announcement updated",
     "announcement_ended": "Announcement ended",
-    "tenant_export_queued": "The export is being prepared. You will be told when it is ready."
+    "tenant_export_queued": "The export is being prepared. You will be told when it is ready.",
+    "deletion_scheduled": "Deletion scheduled.",
+    "deletion_cancelled": "Deletion cancelled.",
+    "deletion_confirmed": "Deletion confirmed.",
+    "deletion_withdrawn": "Confirmation withdrawn.",
+    "data_request_created": "Request recorded.",
+    "data_request_updated": "Request updated.",
+    "address_updated": "Address name changed.",
+    "domain_added": "Domain added. Add the DNS record to verify it.",
+    "domain_verified": "Domain verified.",
+    "domain_removed": "Domain removed.",
+    "domain_disabled": "Domain disabled.",
+    "restore_drill_recorded": "Restore drill recorded.",
+    "handoff_required": "Continue on your clinic’s address."
   },
   "validation": {
     "required": "{{field}} is required",

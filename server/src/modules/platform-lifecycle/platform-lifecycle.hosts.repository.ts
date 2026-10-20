@@ -39,6 +39,18 @@ export const findByActiveDomain = async (host: string): Promise<HostOwner | null
   return row ? toOwner(row.organization) : null;
 };
 
+/** True when an address name is a clinic's now or was one before (former names are never reused, §25 L12). */
+export const slugInUse = async (slug: string): Promise<boolean> =>
+  Boolean((await prisma.organization.findUnique({ where: { slug }, select: { id: true } })) ?? (await prisma.organizationSlugHistory.findUnique({ where: { slug }, select: { id: true } })));
+
+/** The clinic a custom domain is registered to (any state — the host is unique across clinics). */
+export const domainOwner = async (host: string): Promise<string | null> =>
+  (await prisma.tenantDomain.findUnique({ where: { host }, select: { organization_id: true } }))?.organization_id ?? null;
+
+/** Domains the daily check looks at: active ones (still pointing here?) and pending ones (verified yet?). */
+export const domainsToCheck = () =>
+  prisma.tenantDomain.findMany({ where: { status: { in: ['active', 'pending'] } }, select: { id: true, organization_id: true } });
+
 /** What an organisation's address is built from: its slug and its active custom domain, if any. */
 export const addressFacts = async (organization_id: string): Promise<{ slug: string; status: OrganizationStatus; domain: string | null } | null> => {
   const org = await prisma.organization.findUnique({

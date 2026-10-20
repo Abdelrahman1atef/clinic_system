@@ -6,6 +6,8 @@ import { currentUser } from '../../middleware/auth.middleware';
 import { AppError } from '../../shared/errors';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { setSessionCookie } from '../../shared/cookies';
+import { requestOrigin } from '../auth/auth.controller';
+import { isHandoff } from '../auth/auth.handoff';
 
 const meta = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
 
@@ -21,7 +23,9 @@ export const confirm = async (req: Request, res: Response) => {
   const { challenge_token, code } = req.body as { challenge_token?: string; code: string };
   if (!challenge_token) return successResponse(res, await mfaService.confirmEnrolment(currentUser(req).id, code, meta(req)), 'messages.factor_confirmed');
 
-  const { session, recovery_codes } = await authService.confirmFactorSetup(challenge_token, code, { user_agent: userAgent(req), ip_address: clientIp(req) }, meta(req));
+  const { session, recovery_codes } = await authService.confirmFactorSetup(challenge_token, code, { user_agent: userAgent(req), ip_address: clientIp(req), origin: requestOrigin(req) }, meta(req));
+  // 034 (§6 rule 27): the recovery codes are shown here, then the user is handed over to their own address.
+  if (isHandoff(session)) return successResponse(res, { recovery_codes, ...session }, 'messages.factor_confirmed');
   setSessionCookie(res, session.refreshToken);
   const { refreshToken: _omitted, ...body } = session;
   return successResponse(res, { recovery_codes, ...body }, 'messages.factor_confirmed');

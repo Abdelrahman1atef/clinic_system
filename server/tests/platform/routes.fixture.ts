@@ -53,6 +53,10 @@ export const CONTRACT: Record<string, PlatformRole[]> = {
   'billing:write': ['platform_owner', 'platform_finance'],
   'billing:refund': ['platform_owner', 'platform_finance'],
   'revenue:read': ['platform_owner', 'platform_finance'],
+  // 034 (contracts/api.md *Platform API*): owner only.
+  'tenants:data_export': ['platform_owner'],
+  'tenants:delete': ['platform_owner'],
+  'tenants:domains': ['platform_owner'],
 };
 
 export interface PlatformRoute {
@@ -183,6 +187,14 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/platform-payments/${UNKNOWN}/refund`, key: 'billing:refund', stepUp: true, body: { amount: '1.00', reason: 'matrix probe' } },
   { method: 'get', path: '/revenue', key: 'revenue:read' },
   { method: 'get', path: '/revenue/export', key: 'revenue:read' },
+  // 034 tenant data lifecycle
+  { method: 'get', path: `/tenants/${UNKNOWN}/data`, key: 'tenants:read' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/exports`, key: 'tenants:data_export', stepUp: true },
+  { method: 'post', path: `/tenants/${UNKNOWN}/deletion`, key: 'tenants:delete', stepUp: true, body: { scheduled_for: '2027-01-20', reason: 'matrix probe' } },
+  { method: 'delete', path: `/tenants/${UNKNOWN}/deletion`, key: 'tenants:delete', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'post', path: `/tenants/${UNKNOWN}/domains/${UNKNOWN}/disable`, key: 'tenants:domains', stepUp: true, body: { reason: 'matrix probe' } },
+  { method: 'get', path: '/restore-drills', key: 'health:read' },
+  { method: 'post', path: '/restore-drills', key: 'health:drill', stepUp: true, body: { performed_on: '2026-10-01', duration_minutes: 30, result: 'passed' } },
 ];
 
 
@@ -195,4 +207,6 @@ export const ACTION_FAMILIES_028 = [
   'plan', 'tenant', 'flag', 'support_session', 'staff', 'auth', 'settings', 'announcement', 'registry', 'lead', 'trial', 'bypass',
   // 032
   'billing',
+  // 034
+  'lifecycle',
 ] as const;

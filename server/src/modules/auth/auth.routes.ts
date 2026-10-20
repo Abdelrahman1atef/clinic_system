@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus } from './auth.controller';
-import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword } from './auth.validator';
+import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, redeemHandoff } from './auth.controller';
+import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireSameSiteRequest } from '../../middleware/security.middleware';
@@ -28,6 +28,9 @@ const forgotEmailLimit = rateLimit({
 const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 
+/** 034: hand-over redemptions — 20 per address per 15 minutes. */
+const handoffLimit = rateLimit({ bucket: 'handoff', limit: 20, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+
 /** 028 (constitution 1.4.1): the support-session exchange - 10 attempts per address per 15 minutes, counted on every try. */
 const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 
@@ -43,5 +46,8 @@ router.get('/status', authenticate, tenantStatus);
 router.post('/support-session', requireAllowedAddress, supportExchangeLimit, validateExchange, validateRequest, supportSession.exchange);
 router.post('/support-session/end', authenticate, supportSession.endOwn);
 router.post('/change-password', authenticate, validateChangePassword, validateRequest, changePassword);
+// 034 (§6 rule 27): the hand-over code is the credential, redeemed only from the address it was minted for (same-site
+// guard + X-Requested-With); counted against the sign-in bucket like a password.
+router.post('/handoff/redeem', handoffLimit, requireSameSiteRequest, validateHandoff, validateRequest, redeemHandoff);
 
 export default router;

@@ -22,6 +22,11 @@ export const READ_LIKE_WRITES: readonly string[] = [
   // keep its data-protection register (legal duties that do not wait for the account).
   'POST /tenant-exports',
   'POST /tenant-exports/:id/download-link',
+  'POST /tenant-deletion/confirm',
+  'POST /tenant-deletion/withdraw',
+  'POST /data-requests',
+  'PATCH /data-requests/:id',
+  'POST /data-requests/:id/extend',
 ];
 
 const compiled = READ_LIKE_WRITES.map((entry) => {
