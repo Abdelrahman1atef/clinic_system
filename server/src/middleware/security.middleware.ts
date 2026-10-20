@@ -47,6 +47,14 @@ export const requireSameSiteRequest = (req: Request, res: Response, next: NextFu
   return next();
 };
 
+/**
+ * Audit 2026-10-19 (A1-3): a JSON body only (415 otherwise). A page on another site can post an HTML form (urlencoded or
+ * multipart) without a preflight, so a sign-in reachable that way let any page a staff member opened use up the clinic
+ * address's sign-in slots; a JSON request from another origin needs a preflight the CORS policy refuses.
+ */
+export const requireJsonBody = (req: Request, res: Response, next: NextFunction) =>
+  req.is('application/json') ? next() : errorResponse(res, 415, 'errors.unsupported_media_type');
+
 /** 027 (R5): the platform realm's cross-site guard — the console's own origin and its own marker header. */
 export const PLATFORM_SAME_SITE_HEADER_VALUE = 'clinic-admin';
 

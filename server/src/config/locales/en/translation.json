@@ -37,6 +37,7 @@
     "too_many_attempts": "Too many attempts — try again in {{minutes}} minutes",
     "current_password_wrong": "Current password is incorrect",
     "payload_too_large": "This request is larger than allowed",
+    "unsupported_media_type": "Send this request as JSON",
     "not_ready": "Not ready",
     "room_not_found": "Room not found",
     "room_code_taken": "A room with this code already exists in the branch",

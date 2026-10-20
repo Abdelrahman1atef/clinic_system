@@ -37,6 +37,7 @@
     "too_many_attempts": "محاولات كثيرة جدًا — حاول مجددًا بعد {{minutes}} دقيقة",
     "current_password_wrong": "كلمة المرور الحالية غير صحيحة",
     "payload_too_large": "هذا الطلب أكبر من المسموح به",
+    "unsupported_media_type": "أرسل هذا الطلب بصيغة JSON",
     "not_ready": "غير جاهز",
     "room_not_found": "الغرفة غير موجودة",
     "catalog_code_taken": "يوجد بند بهذا الرمز في الفهرس",

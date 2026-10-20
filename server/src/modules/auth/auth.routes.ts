@@ -4,7 +4,7 @@ import { login, refresh, logout, forgotPassword, resetPassword, changePassword, 
 import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireSameSiteRequest } from '../../middleware/security.middleware';
+import { requireJsonBody, requireSameSiteRequest } from '../../middleware/security.middleware';
 import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { clientIp } from '../../shared/request-meta';
 import { env } from '../../config/env';
@@ -33,8 +33,10 @@ const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, 
 
 // Spec §6 Authentication Flow + endpoints. login/forgot/reset are public by nature; refresh/logout need the
 // cross-site check (026 R2) instead of a JWT — the cookie itself is the credential.
-router.post('/login', signinLimit, validateLogin, validateRequest, login);
-router.post('/refresh', refreshLimit, requireSameSiteRequest, validateRefresh, validateRequest, refresh);
+// Audit 2026-10-19 (A1-3): a sign-in is JSON only, and a refresh passes the cross-site check before it takes a slot of the
+// address's refresh limit — a page on another site can no longer use up either for the whole clinic.
+router.post('/login', requireJsonBody, signinLimit, validateLogin, validateRequest, login);
+router.post('/refresh', requireSameSiteRequest, refreshLimit, validateRefresh, validateRequest, refresh);
 router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, logout);
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
 router.post('/reset-password', resetLimit, validateResetPassword, validateRequest, resetPassword);
