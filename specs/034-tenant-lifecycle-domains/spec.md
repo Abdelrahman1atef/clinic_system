@@ -34,6 +34,29 @@ audit log; export and deletion respect row-level security (bypass client only wh
 | D12 — brand and base domain | Subdomains under the configured base domain (`app.example.com` placeholder in examples) | Real brand and domain |
 | Data-subject request deadline | 30 days from receipt, shown as the due date | Legal confirmation of the deadline and extensions |
 
+## Clarifications
+
+### Session 2026-10-20
+
+Auto-answered after checking the facts online (owner rule: pick the recommendation once best practice and edge cases are
+verified); listed for the owner's review.
+
+- Q: How does someone who signs in on the wrong clinic's address reach their own clinic without signing in twice? → A: A
+  one-time hand-over: the sign-in on the wrong address issues a single-use code valid 60 seconds and bound to the target
+  address; the target address exchanges it for a session and the code is then void. No session is ever created on the
+  wrong address.
+- Q: What deadline applies to a data-subject request and can it be extended? → A: 30 days from receipt (Saudi PDPL
+  Implementing Regulations), extendable once by 30 more days with a recorded reason and the new date shown; SDAIA's
+  draft amendments (2026) would treat an unanswered request as rejected, so overdue requests are flagged daily.
+- Q: What protects a clinic from losing records it must keep, given no confirmed medical-record retention rule? → A: The
+  retention period stays a configurable placeholder (default 90 days after cancellation, D10), and the Owner's
+  confirmation also requires either a downloaded export or an explicit statement that the clinic holds its records
+  elsewhere; the clinic remains responsible for keeping medical records for the legal period.
+- Q: Who in the clinic may request a whole-clinic export? → A: Owners only — it contains every patient's data; Admins
+  keep the existing per-patient and cohort exports.
+- Q: How long do former address names redirect? → A: For as long as they stay reserved, which is permanently — a former
+  name is never given to another clinic, so redirecting it is always safe.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 — The Owner takes all the clinic's data (Priority: P1)
@@ -103,8 +126,8 @@ patients, records and files gone, its audit history still present, and the organ
    period, **Then** it is refused with the earliest allowed date.
 3. **Given** a scheduled deletion, **When** the clinic's Owner has not confirmed it, **Then** it does not run on its
    date; it waits and the console shows *Waiting for the Owner's confirmation*.
-4. **Given** the Owner opens the deletion notice, **When** they type the clinic's address name and confirm, **Then** the
-   deletion is confirmed; reminders follow 30, 7 and 1 days before the date, each offering a final export.
+4. **Given** the Owner opens the deletion notice, **When** they type the clinic's address name, confirm they have a copy
+   (a downloaded export, or records kept elsewhere) and confirm, **Then** the deletion is confirmed; reminders follow 30, 7 and 1 days before the date, each offering a final export.
 5. **Given** a scheduled or confirmed deletion, **When** the platform owner cancels it or the clinic is reactivated,
    **Then** it never runs.
 6. **Given** the date arrives with both confirmations, **When** the daily job runs, **Then** every content record and
@@ -234,7 +257,7 @@ move the clock past 90 days and see the warning.
 
 **Tenant export**
 
-- **FR-001**: The Owner MUST be able to request a full export of their clinic from the clinic app; a platform owner
+- **FR-001**: An Owner (not an Admin) MUST be able to request a full export of their clinic from the clinic app; a platform owner
   MUST be able to request one for any clinic from the console after the step-up check.
 - **FR-002**: An export MUST contain every record of the clinic in every data area, as JSON and as CSV per area, every
   stored file of the clinic, and a manifest (areas, record counts, file count and sizes, files missing from storage,
@@ -254,8 +277,9 @@ move the clock past 90 days and see the warning.
 
 - **FR-010**: Only a cancelled clinic MAY be scheduled for deletion, only by a platform owner after the step-up check,
   and only for a date on or after cancellation + the retention period (configurable, default 90 days, placeholder D10).
-- **FR-011**: A scheduled deletion MUST also be confirmed by an Owner of the clinic, who types the clinic's address name;
-  without that confirmation it MUST NOT run.
+- **FR-011**: A scheduled deletion MUST also be confirmed by an Owner of the clinic, who types the clinic's address name and
+  either has downloaded an export or states that the clinic holds its records elsewhere; without that confirmation it
+  MUST NOT run.
 - **FR-012**: A deletion MUST be cancellable by a platform owner (step-up) until it runs, and MUST be cancelled
   automatically when the clinic is reactivated; the Owner MAY withdraw their confirmation until it runs.
 - **FR-013**: Owners MUST be reminded 30, 7 and 1 days before the date, each reminder offering a final export.
@@ -272,7 +296,8 @@ move the clock past 90 days and see the warning.
 - **FR-017**: Owners and Admins MUST be able to record a data-subject request: patient (or a free-text requester when
   not a patient), type (access, correction, erasure, objection), how it arrived, date received, notes.
 - **FR-018**: Each request MUST have a status (*Received*, *In progress*, *Completed*, *Refused*), a due date 30 days
-  after receipt, and a dated, attributed history; *Refused* MUST carry a reason.
+  after receipt (extendable once by 30 days with a recorded reason), and a dated, attributed history; *Refused* MUST
+  carry a reason.
 - **FR-019**: Erasure requests MUST show that medical records are kept for the retention period and offer the decision
   *Refused — medical-record retention*; nothing is erased automatically by recording a request.
 - **FR-020**: Open requests MUST remind Owners and Admins 7 days before the due date and be flagged when overdue.
@@ -287,7 +312,8 @@ move the clock past 90 days and see the warning.
   name in the page language and its logo; unknown or deleted names MUST show a neutral page linking to the main
   sign-in.
 - **FR-024**: The address MUST never grant access: after sign-in (and on every session restore), when the signed-in
-  person's clinic differs from the address's clinic, the app MUST send them to their own clinic's address.
+  person's clinic differs from the address's clinic, the app MUST send them to their own clinic's address through a
+  single-use hand-over code valid 60 seconds and bound to that address — no session is created on the wrong address.
 - **FR-025**: Links in every clinic e-mail MUST use the clinic's current address (custom domain when active, else the
   subdomain, else the main address).
 - **FR-026**: Clinics on plans with the *custom domain* feature MUST be able to add domains, see the DNS records to
