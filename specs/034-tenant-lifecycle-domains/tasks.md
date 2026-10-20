@@ -41,7 +41,7 @@
   usage, communication triggers, message and import queues), `subscription.state.ts syncClinic` never moves a deleted
   clinic, console status lists + labels (`admin/src/api/tenants.ts`, Overview, Tenants, Tenant) + client refusal code;
   `tests/tenant-status/deleted.test.ts`
-- [ ] T007 `server/src/shared/tenant-hosts.ts` (host → organisation by slug / former slug / active custom domain,
+- [X] T007 `server/src/shared/tenant-hosts.ts` (host → organisation by slug / former slug / active custom domain,
   cached 60 s, `isTenantHost`, `hostOf(organization)`), `shared/app-url.ts appUrlFor(organizationId)`;
   `middleware/security.middleware.ts` origin predicate used by CORS and `requireSameSiteRequest`; mail links (forgot
   password, console reset and set-password links, invitations) through `appUrlFor`; `tests/domains/hosts.test.ts`

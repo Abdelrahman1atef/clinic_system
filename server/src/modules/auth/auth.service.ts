@@ -17,6 +17,7 @@ import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
 import { bannerOf, canSignIn, statusOf, trialDaysLeft } from '../../shared/tenant-status';
 import { runAsOrganization } from '../../shared/request-context';
+import { appUrlFor } from '../../shared/app-url';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
@@ -373,17 +374,18 @@ export const forgotPassword = async (email: string, t: Translate) => {
   if (!(await maySignIn(user))) return;
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  // 034 (§25 L16): the link opens the user's clinic address.
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
-export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const text = [t('mail.reset_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
@@ -395,10 +397,10 @@ export const unlock = (userId: string): Promise<unknown> => authRepository.clear
  * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
  * clinic's language. No password travels anywhere; the same reset-token flow signs the Owner in afterwards.
  */
-export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const text = [t('mail.welcome_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.welcome_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link].join('\n');
   await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text, kind: 'welcome' });
 };

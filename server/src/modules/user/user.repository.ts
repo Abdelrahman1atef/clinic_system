@@ -34,7 +34,7 @@ export const findByEmail = (email: string) => prisma.user.findUnique({ where: { 
 
 /** 031: the clinic's name and language — an invitation e-mail is written in them. */
 export const findOrganizationBrief = (organization_id: string) =>
-  prisma.organization.findUnique({ where: { id: organization_id }, select: { name: true, name_ar: true, locale: true } });
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, name: true, name_ar: true, locale: true } });
 
 /** MVP v1.6 §6 rule 9 — the raw stored preferences (cleaned by the service). */
 export const findPreferences = async (id: string) =>
