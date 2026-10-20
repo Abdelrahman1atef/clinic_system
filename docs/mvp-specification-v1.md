@@ -5605,6 +5605,8 @@ RATE_LIMIT_FORGOT=5             # per address per hour (and 3 per e-mail address
 RATE_LIMIT_RESET=10             # per address per hour
 RATE_LIMIT_REFRESH=60           # per address per minute
 RATE_LIMIT_API=1200             # per address per minute, every other route
+RATE_LIMIT_WEBHOOK=3000         # v1.29 (audit AUD-23): provider callbacks per address per minute (fails open)
+RATE_LIMIT_WEBHOOK_REFUSED=30   # v1.29 (audit AUD-23): refused payment callbacks recorded per address per 15 minutes
 ERROR_TRACKING_DSN=             # optional; empty = nothing is sent
 SUPPORT_PHONE=
 SUPPORT_WHATSAPP=

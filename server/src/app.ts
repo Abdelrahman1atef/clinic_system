@@ -96,6 +96,9 @@ app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors 
 // 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
 // and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
 // 032 (MVP v1.27 §25 rule B5): the payment gateway's callbacks and the sandbox gateway's page — same reasons, own parsers.
+// Audit 2026-10-19 (AUD-23): both sit before the /api/v1 ceiling, so they get their own per-address limit — generous
+// (a provider retries a 429) and failing open (a Redis outage must not drop delivery reports or payments).
+app.use('/api/v1/webhooks', rateLimit({ bucket: 'webhook', limit: env.RATE_LIMIT_WEBHOOK, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
 app.use('/api/v1/webhooks/payments', billingWebhookRoutes);
 app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 // 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not

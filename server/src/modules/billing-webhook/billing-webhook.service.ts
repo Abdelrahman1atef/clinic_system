@@ -5,6 +5,7 @@ import { AppError, notFound, unauthorized } from '../../shared/errors';
 import { gatewayNamed } from '../../shared/payments';
 import { completeSession, readSession, TEST_CARDS, validSessionSignature } from '../../shared/payments/sandbox';
 import { logEvent } from '../../shared/log/events';
+import { hit } from '../../shared/rate-limit';
 import * as subscriptionService from '../subscription/subscription.service';
 import * as repo from './billing-webhook.repository';
 
@@ -29,16 +30,38 @@ const claimed = (raw: Buffer): { id: string; type: string } => {
   }
 };
 
-export const handleCallback = async (provider: string, raw: Buffer, headers: Record<string, string | string[] | undefined>, now: Date = new Date()): Promise<CallbackOutcome> => {
+/**
+ * Audit 2026-10-19 (AUD-23): a refused callback is recorded (rule B5) only while its address stays under
+ * `RATE_LIMIT_WEBHOOK_REFUSED` per 15 minutes — a flood of forged callbacks cannot grow `gateway_events` without bound.
+ * Fails closed: with Redis down, nothing is recorded (the callback is still refused and logged).
+ */
+const mayRecordRefused = async (address: string | null): Promise<boolean> => {
+  try {
+    return (await hit(`rl:webhook-refused:${address ?? 'unknown'}`, env.RATE_LIMIT_WEBHOOK_REFUSED, 15 * 60)).allowed;
+  } catch (err) {
+    logger.warn('Refused callback limit unavailable — not recorded', { error: (err as Error).message });
+    return false;
+  }
+};
+
+export const handleCallback = async (
+  provider: string,
+  raw: Buffer,
+  headers: Record<string, string | string[] | undefined>,
+  now: Date = new Date(),
+  address: string | null = null
+): Promise<CallbackOutcome> => {
   const gateway = gatewayNamed(provider);
   if (!gateway) throw notFound('errors.route_not_found');
   const payload_digest = digestOf(raw);
   if (!gateway.verifySignature(raw, headers)) {
     const claim = claimed(raw);
-    await repo.recordEvent({
-      provider, event_id: `unsigned:${crypto.randomUUID()}`, type: claim.type.slice(0, 60), signature_valid: false, payload_digest, outcome: 'rejected',
-      error: claim.id ? `claimed event ${claim.id}` : null,
-    });
+    if (await mayRecordRefused(address)) {
+      await repo.recordEvent({
+        provider, event_id: `unsigned:${crypto.randomUUID()}`, type: claim.type.slice(0, 60), signature_valid: false, payload_digest, outcome: 'rejected',
+        error: claim.id ? `claimed event ${claim.id}` : null,
+      });
+    }
     logEvent('billing.callback', { provider, type: claim.type, outcome: 'rejected' }, 'warn');
     throw unauthorized('errors.gateway_signature_invalid');
   }
