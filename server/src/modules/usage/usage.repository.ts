@@ -69,8 +69,9 @@ export const upsert = (organization_id: string, date: Date, metrics: UsageMetric
     create: { organization_id, date, ...metrics },
   });
 
-/** Every organisation, whatever its status — a cancelled clinic's usage keeps being recorded (P14). */
-export const organizationsForJob = () => prisma.organization.findMany({ select: { id: true, created_at: true }, orderBy: { created_at: 'asc' } });
+/** Every organisation but a deleted one — a cancelled clinic's usage keeps being recorded (P14); 034: deleted clinics stop. */
+export const organizationsForJob = () =>
+  prisma.organization.findMany({ where: { status: { not: 'deleted' } }, select: { id: true, created_at: true }, orderBy: { created_at: 'asc' } });
 
 export const datesWithRows = async (organization_id: string, from: Date, to: Date): Promise<Set<number>> =>
   new Set((await prisma.tenantUsageDaily.findMany({ where: { organization_id, date: { gte: from, lte: to } }, select: { date: true } })).map((r) => r.date.getTime()));

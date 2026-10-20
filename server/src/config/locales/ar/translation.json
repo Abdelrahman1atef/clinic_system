@@ -247,7 +247,36 @@
     "credit_exceeds_invoice": "المبلغ أكبر من المتبقي على هذه الفاتورة.",
     "einvoice_not_cleared": "ما زالت هذه الفاتورة الضريبية قيد الاعتماد — حاول بعد دقائق.",
     "refund_exceeds_payment": "المبلغ أكبر من المتبقي للاسترداد من هذه الدفعة.",
-    "gateway_signature_invalid": "توقيع غير صالح."
+    "gateway_signature_invalid": "توقيع غير صالح.",
+    "organization_deleted": "تم حذف حساب هذه العيادة.",
+    "tenant_export_in_progress": "يجري تجهيز تصدير بالفعل.",
+    "tenant_export_limit": "يمكنك طلب ثلاثة تصديرات كحد أقصى خلال 24 ساعة.",
+    "tenant_export_expired": "انتهت صلاحية هذا التصدير. اطلب تصديرًا جديدًا.",
+    "tenant_export_not_ready": "هذا التصدير غير جاهز بعد.",
+    "tenant_export_not_found": "التصدير غير موجود.",
+    "deletion_not_cancelled": "لا يمكن جدولة حذف إلا لعيادة ملغاة.",
+    "deletion_before_retention": "أقرب تاريخ مسموح به هو {{date}}.",
+    "deletion_exists": "هناك حذف مجدول لهذه العيادة بالفعل.",
+    "deletion_not_found": "لا يوجد حذف مجدول لهذه العيادة.",
+    "deletion_slug_mismatch": "اكتب اسم عنوان العيادة كما هو تمامًا للتأكيد.",
+    "deletion_needs_copy": "نزّل تصديرًا أولًا، أو أكّد أن العيادة تحتفظ بسجلاتها في مكان آخر.",
+    "deletion_not_open": "لم يعد بالإمكان تغيير هذا الحذف.",
+    "address_invalid": "استخدم من 3 إلى 40 حرفًا لاتينيًا صغيرًا أو أرقامًا أو شرطات، دون أن يبدأ أو ينتهي بشرطة.",
+    "address_reserved": "اسم العنوان هذا محجوز.",
+    "address_taken": "اسم العنوان هذا مستخدم.",
+    "address_too_soon": "يمكن تغيير اسم العنوان مرة واحدة في اليوم.",
+    "domain_invalid": "أدخل اسم نطاق صحيحًا، مثل app.example.com.",
+    "domain_taken": "هذا النطاق تستخدمه عيادة أخرى.",
+    "domain_not_found": "النطاق غير موجود.",
+    "domain_not_verified": "لم يُعثر على سجل التحقق بعد. قد تستغرق تغييرات DNS بعض الوقت.",
+    "domain_base_host": "استخدم نطاقك الخاص، وليس عنوانًا من عناوين هذه الخدمة.",
+    "data_request_not_found": "الطلب غير موجود.",
+    "data_request_reason_required": "اذكر سبب الرفض.",
+    "data_request_already_extended": "سبق تمديد هذا الطلب مرة واحدة.",
+    "data_request_closed": "تم البت في هذا الطلب بالفعل.",
+    "data_request_requester_required": "اختر مريضًا أو أدخل اسم مقدّم الطلب.",
+    "wrong_host": "يرجى تسجيل الدخول من عنوان عيادتك.",
+    "handoff_invalid": "انتهت صلاحية رابط الدخول هذا. يرجى تسجيل الدخول مرة أخرى."
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -1127,6 +1156,38 @@
     "billing_subscription_ended": {
       "title": "انتهى الاشتراك",
       "body": "انتهى في {{date}}. يمكنك الاشتراك مجددًا في أي وقت."
+    },
+    "lifecycle_export_ready": {
+      "title": "تصدير بيانات العيادة جاهز",
+      "body": "نزّله من صفحة بيانات العيادة خلال 24 ساعة."
+    },
+    "lifecycle_export_failed": {
+      "title": "تعذّر تصدير بيانات العيادة",
+      "body": "اطلب تصديرًا جديدًا من صفحة بيانات العيادة."
+    },
+    "lifecycle_deletion_scheduled": {
+      "title": "تمت جدولة حذف العيادة",
+      "body": "ستُحذف بيانات العيادة في {{date}} بعد تأكيدك. نزّل تصديرًا أولًا."
+    },
+    "lifecycle_deletion_reminder": {
+      "title": "ستُحذف العيادة خلال {{days}} يومًا",
+      "body": "نزّل تصديرًا أخيرًا من صفحة بيانات العيادة قبل {{date}}."
+    },
+    "lifecycle_deletion_cancelled": {
+      "title": "أُلغي الحذف المجدول",
+      "body": "سيُحتفظ ببيانات العيادة."
+    },
+    "lifecycle_data_request_due": {
+      "title": "موعد طلب بيانات يقترب",
+      "body": "يستحق الرد على طلب بيانات أحد المرضى في {{date}}."
+    },
+    "lifecycle_data_request_overdue": {
+      "title": "طلب بيانات متأخر",
+      "body": "كان الرد على طلب بيانات أحد المرضى مستحقًا في {{date}}."
+    },
+    "lifecycle_domain_disabled": {
+      "title": "تم تعطيل نطاقك المخصص",
+      "body": "لم يعد النطاق {{host}} يعرض سجل التحقق."
     }
   },
   "webhook": {

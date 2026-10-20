@@ -382,6 +382,10 @@ api.interceptors.response.use(
       if (status === 403 && (detailsRecord?.code === 'organization_read_only' || detailsRecord?.code === 'organization_cancelled')) {
         window.dispatchEvent(new CustomEvent(TENANT_READ_ONLY_EVENT, { detail: { background: isBackgroundCall(config?.url, config?.method) } }));
       }
+      // 034 (§25 L10): the clinic was deleted — nothing is reachable any more; the session ends.
+      if (status === 403 && detailsRecord?.code === 'organization_deleted') {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
       // 028 (§25 P33): not in the plan — the server's message is already in the reader's language; a toast shows it.
       if (status === 403 && (detailsRecord?.code === 'module_not_entitled' || detailsRecord?.code === 'feature_not_entitled')) {
         window.dispatchEvent(new CustomEvent(ENTITLEMENT_REFUSED_EVENT, { detail: { message, background: isBackgroundCall(config?.url, config?.method) } }));

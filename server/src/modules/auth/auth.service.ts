@@ -250,6 +250,8 @@ const issueFactorChallenge = async (user: { id: string; organization_id: string 
 const assertTenantAllowsSignIn = (user: { id: string; organization_id: string }): Promise<void> =>
   runAsOrganization(user.organization_id, async () => {
     const status = await statusOf(user.organization_id);
+    // 034 (§25 L10): a deleted organisation lets nobody in.
+    if (status === 'deleted') throw new AppError(403, 'errors.organization_deleted');
     if (status !== 'cancelled') return;
     const roles = await permissionService.rolesOfUser(user.id);
     if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
@@ -404,6 +406,7 @@ export const sendSetPasswordLink = async (user: { id: string; email: string; fir
 const maySignIn = (user: { id: string; organization_id: string }): Promise<boolean> =>
   runAsOrganization(user.organization_id, async () => {
     const status = await statusOf(user.organization_id);
+    if (status === 'deleted') return false;
     if (status !== 'cancelled') return true;
     return canSignIn(status, (await permissionService.rolesOfUser(user.id)).includes('owner'));
   });

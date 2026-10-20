@@ -62,7 +62,7 @@ export const overview = async (now: Date = new Date()) =>
       repo.countTrialsEnding(new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS), new Date((Math.floor(now.getTime() / DAY_MS) + 7) * DAY_MS)),
       leadService.overviewCounts(now),
     ]);
-    const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
+    const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
     return {
       by_status: Object.fromEntries(statuses.map((status) => [status, byStatus[status] ?? 0])),
       created_7d: created7,

@@ -266,7 +266,8 @@
     "active": "Active",
     "past_due": "Past due",
     "suspended": "Suspended",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "deleted": "Deleted"
   },
   "types": {
     "dental_clinic": "Dental clinic",

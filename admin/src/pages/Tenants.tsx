@@ -11,7 +11,7 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 
-const STATUSES: TenantStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
+const STATUSES: TenantStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES: TenantType[] = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
 
 const saveBlob = (blob: Blob, name: string) => {

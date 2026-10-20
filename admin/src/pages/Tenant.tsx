@@ -128,7 +128,7 @@ export default function Tenant() {
     ...(['trialing', 'active', 'past_due'].includes(tenant.status) && can('tenants:suspend') ? (['suspend'] as const) : []),
     ...(tenant.status === 'suspended' && can('tenants:suspend') ? (['reactivate'] as const) : []),
     ...(tenant.status === 'cancelled' && can('tenants:cancel') ? (['reactivate'] as const) : []),
-    ...(tenant.status !== 'cancelled' && can('tenants:cancel') ? (['cancel'] as const) : []),
+    ...(tenant.status !== 'cancelled' && tenant.status !== 'deleted' && can('tenants:cancel') ? (['cancel'] as const) : []),
   ];
   // 028 (P42-P43): extend / activate apply to a trial in any of its states, but never lift an operator's suspension.
   const inTrial = tenant.status === 'trialing' || tenant.status === 'past_due' || (tenant.status === 'suspended' && tenant.status_cause === 'trial_ended');

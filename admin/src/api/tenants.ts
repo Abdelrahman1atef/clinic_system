@@ -3,7 +3,7 @@ import type { Assignment } from './registry';
 import type { AuditPage } from './audit';
 import type { LimitKey, PlanLimits } from './plans';
 
-export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
+export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'deleted';
 export type TenantType = 'dental_clinic' | 'clinic' | 'medical_center' | 'hospital' | 'group';
 
 export interface TenantRow {

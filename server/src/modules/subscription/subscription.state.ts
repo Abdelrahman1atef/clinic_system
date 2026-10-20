@@ -48,6 +48,8 @@ export const addEvent = (sub: { id: string; organization_id: string }, kind: str
 export const syncClinic = async (organization_id: string, to: OrganizationStatus, reason: string, at: Date): Promise<boolean> => {
   const org = await repo.findOrganization(organization_id);
   if (!org || org.status === to) return false;
+  // 034 (§25 L10): a deleted clinic is terminal; billing never moves it.
+  if (org.status === 'deleted') return false;
   if (org.status === 'suspended' && org.status_cause === 'operator') return false;
   const cause = to === 'past_due' || to === 'suspended' ? 'payment_failed' : 'operator';
   const moved = await tenantService.moveStatus(organization_id, org.status, to, reason, null, { cause, at, ...(to === 'active' ? { trialEndsAt: null } : {}) });

@@ -274,7 +274,8 @@
     "active": "نشطة",
     "past_due": "متأخرة السداد",
     "suspended": "موقوفة",
-    "cancelled": "ملغاة"
+    "cancelled": "ملغاة",
+    "deleted": "محذوفة"
   },
   "types": {
     "dental_clinic": "عيادة أسنان",

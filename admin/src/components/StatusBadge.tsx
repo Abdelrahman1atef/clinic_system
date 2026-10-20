@@ -8,6 +8,7 @@ const VARIANT: Record<TenantStatus, BadgeVariant> = {
   past_due: 'warning',
   suspended: 'danger',
   cancelled: 'secondary',
+  deleted: 'secondary',
 };
 
 /** A clinic's lifecycle status as a coloured badge. */

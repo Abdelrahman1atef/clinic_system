@@ -2,7 +2,7 @@ import api, { applySession, clearSession, enterSupportMode } from './client';
 import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
-export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled';
+export type TenantStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'deleted';
 export type TenantBanner = 'past_due' | 'suspended' | 'cancelled' | 'trial' | 'trial_ended';
 
 /** 028: the plan a clinic is on, as the session carries it. */
