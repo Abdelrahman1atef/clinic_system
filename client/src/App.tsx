@@ -44,6 +44,10 @@ const PlanUsage = lazy(() => import('./pages/PlanUsage'));
 // 028 US8 (§25 P46, P51): the Owner's page for support access - the setting and the support sessions of the clinic's people.
 const SupportAccess = lazy(() => import('./pages/SupportAccess'));
 const Subscription = lazy(() => import('./pages/Subscription'));
+// 034 (MVP v1.30 §25 part 4): the clinic's data, patients' data requests, its address and domains.
+const ClinicData = lazy(() => import('./pages/ClinicData'));
+const DataRequests = lazy(() => import('./pages/DataRequests'));
+const AddressDomains = lazy(() => import('./pages/AddressDomains'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -175,6 +179,9 @@ export function AppRoutes() {
         <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="admin/plan" element={<RequirePermission permission="plan:read"><LazyPage><PlanUsage /></LazyPage></RequirePermission>} />
         <Route path="admin/subscription" element={<RequirePermission permission="subscription:read"><LazyPage><Subscription /></LazyPage></RequirePermission>} />
+        <Route path="admin/clinic-data" element={<RequirePermission permission="tenant_data:export"><LazyPage><ClinicData /></LazyPage></RequirePermission>} />
+        <Route path="admin/data-requests" element={<RequirePermission permission="data_requests:read"><LazyPage><DataRequests /></LazyPage></RequirePermission>} />
+        <Route path="admin/address" element={<RequirePermission permission="domains:read"><LazyPage><AddressDomains /></LazyPage></RequirePermission>} />
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />

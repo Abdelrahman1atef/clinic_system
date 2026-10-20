@@ -52,13 +52,13 @@
 
 ## Phase 3: US1 — the Owner exports everything (P1)
 
-- [ ] T009 [US1] `modules/tenant-export` — request (Owner, one active, 3 per 24 h, *read-like*), builder (stream every
+- [X] T009 [US1] `modules/tenant-export` — request (Owner, one active, 3 per 24 h, *read-like*), builder (stream every
   *export* table as JSON + CSV page by page in `runAsOrganization`, files from key columns, manifest, bilingual README,
   `.tar.gz` via `tar.ts` to a temp file → `putFile`), queue job (2 attempts, progress), ready notice to Owners,
   `download-link` (single-use 5-minute token in Redis) and token download through `fileResponse`, list; audit entries
   (`export` request, download); `tests/tenant-export/{request,builder,download,isolation}.test.ts` (two clinics: zero
   foreign rows or files)
-- [ ] T010 [US1] Client `pages/ClinicData.tsx` (*Administration → Clinic data*, Owner): export card (status, progress,
+- [X] T010 [US1] Client `pages/ClinicData.tsx` (*Administration → Clinic data*, Owner): export card (status, progress,
   history, *Export everything*, *Download*), deletion card placeholder for US3; `api/lifecycle.ts`; nav entry; locales
   en/ar; `test/pages/ClinicData.test.tsx`
 

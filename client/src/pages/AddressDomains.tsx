@@ -1,0 +1,9 @@
+import { Globe } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { PageHeader } from '../components/ui';
+
+/** 034 (MVP v1.30 §25 part 4): completed in its user story (tasks.md). */
+export default function AddressDomains() {
+  const { t } = useTranslation();
+  return <PageHeader title={t('nav.address_domains')} icon={<Globe />} />;
+}

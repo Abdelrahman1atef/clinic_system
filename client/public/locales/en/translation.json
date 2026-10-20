@@ -569,7 +569,10 @@
     "segments": "Segments",
     "campaigns": "Campaigns",
     "reports": "Reports",
-    "subscription": "Subscription"
+    "subscription": "Subscription",
+    "clinic_data": "Clinic data",
+    "data_requests": "Data requests",
+    "address_domains": "Address and domains"
   },
   "gallery": {
     "title": "Component gallery",
@@ -4882,5 +4885,39 @@
     "return_card_pending": "Your card is still being confirmed. It will show here once the payment provider confirms.",
     "return_failed_soft": "The payment was declined. Please try again or use another card.",
     "return_failed_hard": "The card was declined. Please use another card."
+  },
+  "clinic_data": {
+    "title": "Clinic data",
+    "subtitle": "Take a full copy of everything the clinic stores.",
+    "export_title": "Export everything",
+    "export_help": "One archive with every record (as JSON and CSV) and every stored file. It is prepared in the background; you will be told when it is ready, and it can be downloaded for 24 hours.",
+    "export_everything": "Export everything",
+    "export_queued": "The export is being prepared.",
+    "history": "Exports",
+    "requested": "Requested",
+    "status": "Status",
+    "size": "Size",
+    "available_until": "Available until",
+    "download": "Download",
+    "none": "No export yet.",
+    "by_platform": "Requested by the platform",
+    "statuses": {
+      "queued": "Queued",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "failed": "Failed",
+      "expired": "Expired"
+    },
+    "deletion_title": "Deletion of the clinic",
+    "deletion_scheduled": "The platform has scheduled the deletion of this clinic's data on {{date}}. It runs only after an Owner confirms it.",
+    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first.",
+    "type_slug": "Type the clinic's address name ({{slug}}) to confirm",
+    "copy_downloaded": "You have downloaded an export of the clinic's data.",
+    "kept_elsewhere": "The clinic keeps its records elsewhere",
+    "confirm_deletion": "Confirm deletion",
+    "confirmed": "Deletion confirmed.",
+    "deletion_confirmed_at": "Confirmed {{when}}. You can withdraw the confirmation until the deletion runs.",
+    "withdraw": "Withdraw confirmation",
+    "withdrawn": "Confirmation withdrawn."
   }
 }
