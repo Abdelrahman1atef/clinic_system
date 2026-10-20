@@ -2,7 +2,7 @@
 
 > Whole-system audit of the clinic SaaS monorepo after feature 032 (subscription billing) merged: server (Express 5 +
 > Prisma 5 + PostgreSQL with forced row-level security), clinic app, operator console, public site, shared kit, deploy
-> and CI. Branch `bugfix/project-audit` (git worktree `clinic_system-audit`), based on `master` `2faa7c0`. Every finding
+> and CI. Branch `bugfix/project-audit` (git worktree `clinic_system-audit`), rebased on `master` `f946761` (after 033 merged; first based on `2faa7c0`, after 032). Every finding
 > below was re-read in the code by the main agent (file:line), and every defect fixed in this pass has a test that fails
 > on the code before the fix (red proof recorded per fix). This report does **not** claim the system is secure or
 > production-ready — it records what was checked, what was found, what was fixed and what remains.
@@ -80,24 +80,24 @@ Severity: **P1** exploitable or money/data loss · **P2** a real defect users wi
 
 | ID | P | Finding (evidence) | Status |
 |---|---|---|---|
-| AUD-01 | P1 | Clinic audit trail skipped by URL case — Express 5 routes case-insensitively, `audit.constants.ts` resource lookup was exact; `PUT /api/v1/Patients/:id` wrote nothing | Fixed `7cc4863` |
-| AUD-02 | P1 | Platform audit skipped by URL case (`platform-audit.middleware.ts` `pathOf`, registry regex) | Fixed `7cc4863` |
-| AUD-03 | P2 | Support-session deny list bypassed by URL case (`/USERS`, `/Roles`, exports from read-only sessions) | Fixed `7cc4863` |
-| AUD-18 | P1 | Admin → Owner takeover: Users Write set any user's password/e-mail/status; MFA reset of any other user (`user.service.ts`, `mfa.controller.ts`) | Fixed `d416008` + spec §6 rule 26 |
-| AUD-19 | P2 | Owner-only grants (`subscription:*`, `support_access:*`) assignable to any role, directly or by copying a role | Fixed `d416008` |
-| AUD-04 | P2 | E-mail identity case-sensitive: failed sign-ins, a second account for the same mailbox | Fixed `d416008` |
-| AUD-05 | P2 | Account enumeration by timing (2026-10 review F3): unknown e-mail skipped bcrypt; forgot-password awaited the mail only for real accounts | Fixed `d416008` |
+| AUD-01 | P1 | Clinic audit trail skipped by URL case — Express 5 routes case-insensitively, `audit.constants.ts` resource lookup was exact; `PUT /api/v1/Patients/:id` wrote nothing | Fixed `1b6eafc` |
+| AUD-02 | P1 | Platform audit skipped by URL case (`platform-audit.middleware.ts` `pathOf`, registry regex) | Fixed `1b6eafc` |
+| AUD-03 | P2 | Support-session deny list bypassed by URL case (`/USERS`, `/Roles`, exports from read-only sessions) | Fixed `1b6eafc` |
+| AUD-18 | P1 | Admin → Owner takeover: Users Write set any user's password/e-mail/status; MFA reset of any other user (`user.service.ts`, `mfa.controller.ts`) | Fixed `e347221` + spec §6 rule 26 |
+| AUD-19 | P2 | Owner-only grants (`subscription:*`, `support_access:*`) assignable to any role, directly or by copying a role | Fixed `e347221` |
+| AUD-04 | P2 | E-mail identity case-sensitive: failed sign-ins, a second account for the same mailbox | Fixed `e347221` |
+| AUD-05 | P2 | Account enumeration by timing (2026-10 review F3): unknown e-mail skipped bcrypt; forgot-password awaited the mail only for real accounts | Fixed `e347221` |
 | AUD-22 | P2 | Lock-out and the per-address sign-in limit were check-then-increment: a parallel burst had every guess checked (passwords, and TOTP codes once the password is known) | Fixed (attempt slots taken before the check) |
-| AUD-21 | P2 | A malformed `%`-escape crashed the API (`decodeURIComponent` in the platform audit's `finish` listener → uncaught `URIError`); the router's `URIError` answered 500 + an error-tracking event | Fixed `32ccd04` |
-| AUD-06 | P2 | Platform API proxied on the clinic host (`@api` before the platform 404 in Caddy's exclusive group) | Fixed `8b7c936` |
+| AUD-21 | P2 | A malformed `%`-escape crashed the API (`decodeURIComponent` in the platform audit's `finish` listener → uncaught `URIError`); the router's `URIError` answered 500 + an error-tracking event | Fixed `47acd9c` |
+| AUD-06 | P2 | Platform API proxied on the clinic host (`@api` before the platform 404 in Caddy's exclusive group) | Fixed `98bbb6d` |
 | AUD-23 | P2 | Webhooks unlimited (mounted before the `/api/v1` ceiling); each refused payment callback inserted a row | Fixed (per-address bucket, capped refused rows) |
 | A1-3 | P3 | Refresh limiter before the same-site check; sign-in accepted HTML forms — any page could lock a clinic's NAT address out | Fixed (JSON-only sign-in, check order) |
 | A11a-1 | P2 | Console idle timeout never fired — every token refresh re-armed the idle marker (§25 P1) | Fixed |
 | A11a-5 | P2 | Key rotation skipped `users.totp_secret` and saved card tokens → after dropping the old key, staff second factor = 500 and renewals see "no card" | Fixed |
 | A3-3 / A6-01 | P2 | Opening a patient's hub (`GET /patients/:id/summary`, the record + clinical parts) left no audit entry (§17) | Fixed (`readSubs`) |
-| A7-01 | P2 | `a[4294967294]` multipart field name built a 2³²-length sparse array and hung the request | Fixed `4a4ee2f` |
+| A7-01 | P2 | `a[4294967294]` multipart field name built a 2³²-length sparse array and hung the request | Fixed `47690f5` |
 | F1 (2026-10) | P3 | Clinical CSV exports without the formula guard | Fixed |
-| P3 | P3 | `?payment=` pasted into the API path (client-side path traversal) | Fixed `1d5a4e6` |
+| P3 | P3 | `?payment=` pasted into the API path (client-side path traversal) | Fixed `48f3c35` |
 | P3 | P3 | Invitation link read-then-delete: two parallel accepts both set a password | Fixed (`GETDEL`) |
 | P3 | P3 | `.gitignore` missed `.env.production` / `.env.local` in workspaces | Fixed |
 
@@ -105,21 +105,21 @@ Severity: **P1** exploitable or money/data loss · **P2** a real defect users wi
 
 | ID | P | Finding (evidence) | Status |
 |---|---|---|---|
-| AUD-11 | P1 | Subscription charged twice: off-session retry, card-setup retry, operator retry and the Owner's checkout raced; `markInvoicePaid`=false ignored; `change()` unlocked (double submit → two proration charges) | Fixed `54bdc19` |
-| AUD-12 | P1 | Platform invoice issued twice → two PINV numbers / ICV slots for one invoice (status checked outside the numbering transaction); credit notes could exceed the invoice | Fixed `54bdc19` |
-| AUD-16 | P2 | Operator refund read-check-write (two refunds, one recorded); mark-paid created the payment before the conditional mark (phantom payment); void unconditional; `applyFailed` overwrote a concurrent payment | Fixed `54bdc19` |
-| AUD-17 | P2 | Renewal not idempotent (no per-period invoice), run lock never extended | Fixed `54bdc19` + partial unique index migration |
-| A12-01 | P2 | Billing moved an operator-cancelled clinic back to active / past due / suspended; its Owner could still pay | Fixed `54bdc19` |
-| A12-02 | P2 | A gateway exception during renewal left the period advanced with an unpaid invoice (free period) | Fixed `54bdc19` |
+| AUD-11 | P1 | Subscription charged twice: off-session retry, card-setup retry, operator retry and the Owner's checkout raced; `markInvoicePaid`=false ignored; `change()` unlocked (double submit → two proration charges) | Fixed `4f1874c` |
+| AUD-12 | P1 | Platform invoice issued twice → two PINV numbers / ICV slots for one invoice (status checked outside the numbering transaction); credit notes could exceed the invoice | Fixed `4f1874c` |
+| AUD-16 | P2 | Operator refund read-check-write (two refunds, one recorded); mark-paid created the payment before the conditional mark (phantom payment); void unconditional; `applyFailed` overwrote a concurrent payment | Fixed `4f1874c` |
+| AUD-17 | P2 | Renewal not idempotent (no per-period invoice), run lock never extended | Fixed `4f1874c` + partial unique index migration |
+| A12-01 | P2 | Billing moved an operator-cancelled clinic back to active / past due / suspended; its Owner could still pay | Fixed `4f1874c` |
+| A12-02 | P2 | A gateway exception during renewal left the period advanced with an unpaid invoice (free period) | Fixed `4f1874c` |
 | AUD-13 | P2 | Appointment move checked conflicts then wrote with no lock; optimistic lock check-then-write | Fixed (`updateLocked`) |
 | AUD-14 | P2 | App-client queries inside interactive transactions take a second pooled connection (billing settle, booking conflict check) | Fixed on money and booking paths; detector reports the rest (J) |
 | AUD-15 | P2 | Patient-import retry after a stop between chunk commit and progress save re-created the chunk | Fixed (progress in the chunk's transaction) |
 | A3-1 | P2 | Import undo ignored perio/microbiology/clinical-import/campaign rows (delete refused) and wrote a false "deleted" audit entry per patient first | Fixed |
 | A3-2 | P2 | Import preview > ~6,500 rows passed Postgres's 32,767 bind limit (500) | Fixed (batched look-up) |
-| A2-1 | P1 | A scheduled provider's day off was bookable (empty weekday = "no schedule") | Fixed `e942dc9` |
-| A10-01 | P1 | Year-9999 report period looped forever on the event loop (API frozen for every clinic) | Fixed `25e3bcb` |
-| A1-7 | P2 | Time zone not validated; one bad clinic aborted the overdue sweep for all | Fixed `f14d0da` |
-| A9-1 | P2 | Campaign delivery failures alerted the creator one notification per message | Fixed `bddd4de` |
+| A2-1 | P1 | A scheduled provider's day off was bookable (empty weekday = "no schedule") | Fixed `6e37f23` |
+| A10-01 | P1 | Year-9999 report period looped forever on the event loop (API frozen for every clinic) | Fixed `44ae754` |
+| A1-7 | P2 | Time zone not validated; one bad clinic aborted the overdue sweep for all | Fixed `b16a08a` |
+| A9-1 | P2 | Campaign delivery failures alerted the creator one notification per message | Fixed `d1b7f0c` |
 | A5-01 | P2 | Perio assessment suggested *Health* when pockets > 3 mm had no gingival margin, or bleeding was missing (§10 P19) | Fixed (no suggestion, missing input named) |
 | P3 | P3 | Consent change wrote every flag back: a STOP landing mid-change was undone | Fixed |
 
@@ -127,15 +127,15 @@ Severity: **P1** exploitable or money/data loss · **P2** a real defect users wi
 
 | ID | P | Finding (evidence) | Status |
 |---|---|---|---|
-| AUD-07 | P1 | Backups failed since 028 (`pg_dump` as `clinic_app` under FORCE RLS — reproduced); restore verification read the live database | Fixed `559772d` |
+| AUD-07 | P1 | Backups failed since 028 (`pg_dump` as `clinic_app` under FORCE RLS — reproduced); restore verification read the live database | Fixed `cca4b8b` |
 | AUD-08 | P2 | E2E harness and CI backup drill could not boot since 028 (superuser `DATABASE_URL`, `/0` allowed range, missing bypass/migration URLs, role passwords, challenge secret; drill `JWT_SECRET` containing "secret"); 3 specs matched no Playwright project | Fixed (env + `platform` project) — not run, see L |
-| AUD-09 | P2 | Modal closed when a text selection ended outside it (typed input lost) | Fixed `1b9b0a2` |
+| AUD-09 | P2 | Modal closed when a text selection ended outside it (typed input lost) | Fixed `a28971b` |
 | AUD-20 | P2 | Hub scopes inconsistent (timeline ignored own scope, summary applied it; appointment items without a permission; Accountants saw appointments) | Fixed + spec v1.29 continuity |
-| A1-1 | P1 | No way to deactivate/reactivate staff from the Users page | Fixed `3fce570` |
-| A1-2 / A13-02 | P2 | Any refresh failure (deploy restart, 429, network) signed everyone out | Fixed `d88e863` |
-| A13-01 | P2 | Combobox Enter picked a result of the previous search (wrong finding added) | Fixed `5f9aebe` |
-| A13-03 | P2 | `ar-SA` dates rendered Hijri in many browsers (61 files) | Fixed `7610e39` |
-| A6-02 | P2 | JSON/FHIR clinical exports fetched and audited but never saved; cohort page offered FHIR the server refuses | Fixed `d872491` |
+| A1-1 | P1 | No way to deactivate/reactivate staff from the Users page | Fixed `069a841` |
+| A1-2 / A13-02 | P2 | Any refresh failure (deploy restart, 429, network) signed everyone out | Fixed `0333343` |
+| A13-01 | P2 | Combobox Enter picked a result of the previous search (wrong finding added) | Fixed `beb0c45` |
+| A13-03 | P2 | `ar-SA` dates rendered Hijri in many browsers (61 files) | Fixed `f96dc27` |
+| A6-02 | P2 | JSON/FHIR clinical exports fetched and audited but never saved; cohort page offered FHIR the server refuses | Fixed `ed4dbfe` |
 | A2-2 | P2 | Booking dialog had no service/length choice — every booking took the provider's slot length (long procedures double-booked) | Fixed |
 | A11a-2 | P2 | Self-service sign-up clinics moved to the platform's shared messaging identity at every boot | Fixed |
 | A11a-3 | P2 | A revoked WhatsApp token / SMTP password never marked the channel `error` | Fixed |
@@ -275,18 +275,18 @@ Commits on `bugfix/project-audit` (each with its tests; red proof run against th
 
 | Commit | Scope |
 |---|---|
-| `df2c99f` | Spec v1.29 |
-| `7cc4863` | Case-sensitive routing (AUD-01/02/03) |
-| `d416008` | Owner rail, Owner-only grants, lower-case e-mail, even sign-in timing (AUD-18/19/04/05) |
-| `32ccd04` `25e3bcb` `4a4ee2f` `bddd4de` `f14d0da` | AUD-21, A10-01, A7-01, A9-1, A1-7 |
-| `8b7c936` `559772d` `e942dc9` | AUD-06, AUD-07, A2-1 |
-| `1b9b0a2` `5f9aebe` `d88e863` `3fce570` `d872491` `1d5a4e6` `7610e39` | Client and kit: AUD-09, A13-01, A1-2, A1-1, A6-02, `?payment`, A13-03 |
-| `54bdc19` | Subscription billing races (AUD-11/12/16/17, A12-01/02) + migration `20261020130000_platform_invoice_period_key` |
-| `4faf7c6` `c446f2d` `f03d99f` | AUD-22, A1-3, AUD-23 |
-| `6efa388` `7bdccd5` `5cb9303` | AUD-13, AUD-14, AUD-15 + A3-1/A3-2 |
-| `95d9c2d` | AUD-20 + A3-3 (hub continuity, hub read audited) |
-| `990563b` `376ebfd` `7635759` | A11a-1, A11a-5, A11a-2/3/4 |
-| `035460a` `a8b3b80` `e4ffe03` `96e4564` | A5-01, P3 set (+ 2026-10 F1), A2-2, AUD-08 |
+| `f689151` | Spec v1.29 |
+| `1b6eafc` | Case-sensitive routing (AUD-01/02/03) |
+| `e347221` | Owner rail, Owner-only grants, lower-case e-mail, even sign-in timing (AUD-18/19/04/05) |
+| `47acd9c` `44ae754` `47690f5` `d1b7f0c` `b16a08a` | AUD-21, A10-01, A7-01, A9-1, A1-7 |
+| `98bbb6d` `cca4b8b` `6e37f23` | AUD-06, AUD-07, A2-1 |
+| `a28971b` `beb0c45` `0333343` `069a841` `ed4dbfe` `48f3c35` `f96dc27` | Client and kit: AUD-09, A13-01, A1-2, A1-1, A6-02, `?payment`, A13-03 |
+| `4f1874c` | Subscription billing races (AUD-11/12/16/17, A12-01/02) + migration `20261020130000_platform_invoice_period_key` |
+| `faf86f1` `c36a84f` `7473aec` | AUD-22, A1-3, AUD-23 |
+| `ad4c6f8` `3fa0504` `30b1389` | AUD-13, AUD-14, AUD-15 + A3-1/A3-2 |
+| `cabe38e` | AUD-20 + A3-3 (hub continuity, hub read audited) |
+| `26d3843` `bfa5139` `5abf0d4` | A11a-1, A11a-5, A11a-2/3/4 |
+| `259c94d` `73f3498` `384daeb` `f70bc75` | A5-01, P3 set (+ 2026-10 F1), A2-2, AUD-08 |
 
 Docs: `docs/rules.md` §8 item 6 (money moves once), `docs/operations/{billing,backup-restore,logging}.md`,
 `specs/032-subscription-billing/contracts/gateway.md`, App. B variables (`RATE_LIMIT_WEBHOOK`,
