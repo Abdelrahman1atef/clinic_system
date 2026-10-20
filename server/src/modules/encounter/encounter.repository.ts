@@ -357,5 +357,7 @@ export const findForTimeline = (patient_id: string, page: TimelinePage) =>
     include: {
       diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
       procedures: { select: { name: true } },
+      // Audit 2026-10-19 (AUD-20): the provider, so the hub opens only the visits the reader may open.
+      provider: { select: { id: true, first_name: true, last_name: true } },
     },
   });

@@ -139,7 +139,9 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
         // its dialog would answer 404 (the item's actor is the appointment's provider).
         return canFully('appointments', 'read') || item.actor?.id === user?.id ? () => onOpenAppointment(id) : null;
       case 'encounter':
-        return () => navigate(`/encounters/${id}?from=timeline`);
+        // v1.29 (audit 2026-10-19, AUD-20): every visit of the patient is listed (clinical continuity); with own scope only
+        // the reader's own (or a visit still open in the branch) opens — another provider's record would answer 404.
+        return canFully('encounters', 'read') || item.actor?.id === user?.id || item.status === 'in_progress' ? () => navigate(`/encounters/${id}?from=timeline`) : null;
       // 021 FR-032: the plan and the exam offer the way back to this tab.
       case 'treatment_plan':
         return () => navigate(`/treatment-plans/${id}?from=timeline`);

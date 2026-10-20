@@ -149,7 +149,7 @@ export function PatientHubHeader({
 }: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can } = usePermissions();
+  const { can, canFully } = usePermissions();
   const fmt = useFormatTime();
   const wide = useMediaQuery('(min-width: 768px)');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -334,7 +334,12 @@ export function PatientHubHeader({
               <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
             )}
             {next && (
-              <Chip aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })} onClick={() => onOpenAppointment(next.id)}>
+              // v1.29 (audit AUD-20): another provider's appointment is shown; with own scope it does not open (404).
+              <Chip
+                aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
+                disabled={!(canFully('appointments', 'read') || next.provider.id === user?.id)}
+                onClick={() => onOpenAppointment(next.id)}
+              >
                 <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
               </Chip>
