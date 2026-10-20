@@ -45,5 +45,13 @@ export default defineConfig({
       dependencies: ['critical-path'],
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // Audit 2026-10-19 (AUD-08): the 027-028 specs matched no project, so `npx playwright test` never ran them. They run
+      // last — entitlements changes the bootstrapped clinic's plan and the support session works on the same clinic.
+      name: 'platform',
+      testMatch: /(console|entitlements|support-session)\.spec\.ts/,
+      dependencies: ['arabic'],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });
