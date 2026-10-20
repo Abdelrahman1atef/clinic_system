@@ -26,6 +26,12 @@
 			message_key message
 		}
 	}
+	# 034 (§25 L18, research R10): certificates for clinic addresses are issued on demand, only for a host the API
+	# approves — GET /internal/tls-ask answers 200 for an active custom domain or a current <slug>.<APP_BASE_DOMAIN>
+	# of a clinic that is not deleted. TLS_ASK_TOKEN keeps anyone else on the network from asking.
+	on_demand_tls {
+		ask http://api:5000/internal/tls-ask?token={$TLS_ASK_TOKEN}
+	}
 }
 
 # One access-log definition for every site (imported below and by deploy/observability/logs.caddy).
@@ -52,9 +58,16 @@
 	log_append reference {http.response.header.X-Request-Id}
 }
 
-{$SITE_ADDRESS} {
+# 034: the clinic app's site body — served on the main app host and on every clinic address (below).
+(clinic_app) {
 encode zstd gzip
 import access_log
+
+# 034 (§25 L18): the certificate question is for the proxy on the private network only.
+@internal path /internal /internal/*
+handle @internal {
+	respond 404
+}
 
 # R11: the web application's CSP (no inline scripts — client/vite.config.ts build.modulePreload.polyfill = false;
 # 'unsafe-inline' only for styles — React's inline style attributes). HSTS only matters once TLS is actually
@@ -118,6 +131,21 @@ handle_errors 502 503 504 {
 		respond "{\"status\":\"error\",\"message\":\"Service temporarily unavailable\",\"error\":{\"status\":\"not_ready\"}}" 503
 	}
 }
+}
+
+{$SITE_ADDRESS} {
+	import clinic_app
+}
+
+# ---- 034: clinic addresses ----------------------------------------------------------------------------------------
+# <slug>.<APP_BASE_DOMAIN> (TENANT_SUBDOMAINS=true) and verified custom domains serve the same clinic app. Their
+# certificates are obtained on the first visit (on-demand TLS), only for hosts the API approves — the global
+# on_demand_tls ask above. The host only brands the sign-in page: the account decides access (§6 rule 27).
+https:// {
+	tls {
+		on_demand
+	}
+	import clinic_app
 }
 
 # ---- 027: the operator console ------------------------------------------------------------------------------------

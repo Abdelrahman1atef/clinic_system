@@ -68,7 +68,7 @@ const sites = [
 
 describe('reverse-proxy access log (029 T024, R8)', () => {
   it('finds the clinic app, console and log screen sites', () => {
-    expect(sites.map((s) => s.block.header)).toEqual(['{$SITE_ADDRESS}', '{$ADMIN_ADDRESS:admin.localhost}', '{$PUBLIC_SITE_ADDRESS:localhost:8443}', '{$LOGS_HOST:logs.localhost}']);
+    expect(sites.map((s) => s.block.header)).toEqual(['{$SITE_ADDRESS}', 'https://', '{$ADMIN_ADDRESS:admin.localhost}', '{$PUBLIC_SITE_ADDRESS:localhost:8443}', '{$LOGS_HOST:logs.localhost}']);
   });
 
   it.each(sites.map((s) => [`${s.file} ${s.block.header}`, s.block] as const))('%s has a JSON access log that strips the query and headers', (_name, block) => {
