@@ -26,6 +26,7 @@ cd ../landing; npm run screens:encode
 
 | Check | Result |
 |---|---|
-| Automated suites | *(after the gate)* |
-| Lighthouse | *(after the run)* |
-| Walk | *(after the walk)* |
+| Automated suites | Server 413 suites / 7 254 tests (10 skipped), one folder at a time on `clinic_system_033_test`; clinic 265 files / 2 640 (1 skipped); console 28 files / 233; kit 29 / 191; site 12 / 65 — all green. Lint, typecheck and builds clean; site build checks: claims clean, home JS 83.3 KB gzip (≤ 90), largest on-demand chunk 6.2 KB (≤ 35). |
+| Lighthouse (mobile, `astro preview`, Playwright Chromium) | Arabic `/`: 97 / 100 / 100 / 100, FCP 1.5 s, LCP 2.4 s, CLS 0, TBT 0 ms; English `/en/`: 98 / 100 / 100 / 100, FCP 1.4 s, LCP 2.3 s, CLS 0. First run was 92 / 93 (LCP 3.2 s): the bigger registry in the journey's props and the TrueType fonts — fixed by WOFF2 Cairo (T003) and dropping the strings and plans the journey never reads. |
+| Walk (headless Chromium, dev API) | 19 / 19: greeting first; hover the heart → *Cardiology · Not yet*; head zoom ≈ 50 ms; the mouth shows the arch, *Gums* → Periodontics; Dentistry assembles 13 cards = 13 included lines, *Skip*, "This is your clinic."; the tour shows the real screenshot; keyboard only in Arabic (Enter zooms in and focuses the heading, Escape out, drawing left-to-right); reduced motion starts at the end state; API blocked → snapshot, no page errors; *Request my specialty* for Cardiology → accepted, the lead is in the database. |
+| Screenshots | 28 captures (7 steps × ar/en × desktop/phone) from the fictional demo clinic with its showcase story, 112 AVIF/WebP files, 2.6 MB. |

@@ -8,7 +8,7 @@
   *Experience* rules G27–G31 + endpoint notes; `docs/saas-docs/LANDING_PAGE_SPEC.md` delivery notes
 - [X] T002 [P] `landing/src/styles/scene.css` stage tokens (`--color-scene-*`, `--duration-scene`), imported by
   `site.css`; contrast test for the scene text pairs in `landing/test/scene.test.ts`
-- [ ] T003 [P] Cairo WOFF2 files (Regular, Bold) in `landing/public/fonts/cairo/` + `site.css` / `Base.astro` preload
+- [X] T003 [P] Cairo WOFF2 files (Regular, Bold) in `landing/public/fonts/cairo/` + `site.css` / `Base.astro` preload
   switch (OFL allows conversion); `sharp` as an explicit root devDependency
 
 ## Phase 2: Foundational (server + shared logic)
@@ -68,11 +68,11 @@
   locales) + test
 
 ## Phase 10: Polish
-- [ ] T020 Docs: CLAUDE.md 033 block, phases ticks, status-report hand-off, todo-later owner items (art direction,
+- [X] T020 Docs: CLAUDE.md 033 block, phases ticks, status-report hand-off, todo-later owner items (art direction,
   screenshots approval, new specialties' copy, a 3D renderer later)
-- [ ] T021 Gate: server per folder (one runner), landing / console / client / kit suites, lint, typecheck, builds,
+- [X] T021 Gate: server per folder (one runner), landing / console / client / kit suites, lint, typecheck, builds,
   claims, budget, screens budget
-- [ ] T022 Lighthouse mobile ar `/` and en `/en/` (performance ≥ 94, accessibility 100, LCP text < 2.5 s target / no
+- [X] T022 Lighthouse mobile ar `/` and en `/en/` (performance ≥ 94, accessibility 100, LCP text < 2.5 s target / no
   regression, CLS < 0.1) recorded in quickstart.md
-- [ ] T023 Headless walk (pointer path, keyboard-only path, reduced motion, API offline) recorded in quickstart.md
-- [ ] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory note
+- [X] T023 Headless walk (pointer path, keyboard-only path, reduced motion, API offline) recorded in quickstart.md
+- [X] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory note
