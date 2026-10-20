@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { ToastProvider, useToast, MAX_TOASTS } from '../src/Toast';
 import { Modal } from '../src/Modal';
+import { switchLanguage } from './setup';
 
 const Trigger = ({ count = 1, duration }: { count?: number; duration?: number }) => {
   const { show } = useToast();
@@ -35,7 +36,7 @@ describe('toasts', () => {
     expect(screen.queryByText('msg 0')).toBeNull();
   });
 
-  it('dismisses on click', () => {
+  it('has a separate translated close button and does not dismiss on body click', () => {
     render(
       <ToastProvider>
         <Trigger />
@@ -43,7 +44,17 @@ describe('toasts', () => {
     );
     fireEvent.click(screen.getByText('fire'));
     fireEvent.click(screen.getByText('msg 0'));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    expect(screen.getByText('msg 0').parentElement).not.toHaveAttribute('role', 'button');
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('msg 0')).toBeNull();
+  });
+
+  it('labels the close button in Arabic when the language changes', async () => {
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire'));
+    await act(() => switchLanguage('ar'));
+    expect(screen.getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
   });
 
   it(`keeps at most ${MAX_TOASTS}, dropping the oldest`, () => {
@@ -53,7 +64,7 @@ describe('toasts', () => {
       </ToastProvider>
     );
     fireEvent.click(screen.getByText('fire'));
-    expect(screen.getAllByRole('button', { name: /msg/ })).toHaveLength(MAX_TOASTS);
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(MAX_TOASTS);
     expect(screen.queryByText('msg 0')).toBeNull();
     expect(screen.queryByText('msg 1')).toBeNull();
     expect(screen.getByText('msg 6')).toBeInTheDocument();
@@ -71,7 +82,7 @@ describe('toasts', () => {
     fireEvent.click(screen.getByText('fire'));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toContainElement(screen.getByText('msg 0'));
-    fireEvent.click(screen.getByText('msg 0'));
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('msg 0')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
@@ -83,6 +94,24 @@ describe('toasts', () => {
       </ToastProvider>
     );
     expect(screen.getByRole('status').closest('dialog')).toBeNull();
+  });
+
+  it('pauses the remaining duration while hovered or focused', () => {
+    render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire'));
+    const toast = screen.getByText('msg 0').parentElement!;
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.mouseEnter(toast);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    fireEvent.mouseLeave(toast);
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.focusIn(screen.getByRole('button', { name: 'Close' }));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    fireEvent.focusOut(screen.getByRole('button', { name: 'Close' }));
+    act(() => vi.advanceTimersByTime(301));
+    expect(screen.queryByText('msg 0')).toBeNull();
   });
 });
 
@@ -120,11 +149,11 @@ describe('toast action (015 R16)', () => {
     expect(screen.queryByText('moved')).toBeNull();
   });
 
-  it('clicking the body dismisses without running the action', () => {
+  it('the close button dismisses without running the action', () => {
     const onAction = vi.fn();
     render(<ToastProvider><Actor onAction={onAction} /></ToastProvider>);
     fireEvent.click(screen.getByText('go'));
-    fireEvent.click(screen.getByText('moved'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onAction).not.toHaveBeenCalled();
     expect(screen.queryByText('moved')).toBeNull();
   });
