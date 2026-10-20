@@ -10,6 +10,7 @@ import { ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
+import * as specialtyService from '../specialty/specialty.service';
 
 /**
  * 021 (MVP v1.16 §5): `logo` stays the stored key (the audit diff of a replacement shows it); `logo_url` is where any
@@ -27,7 +28,9 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
 
 /**
  * Spec §6 rule 1: a new organisation is born with the six system roles and their §20 grants, the clinical catalogue
- * (017) and the default message templates and automation (023 research R9).
+ * (017) and the default message templates and automation (023 research R9) — and (live walk 2026-10-20, MVP §25 P32)
+ * the default specialties of its type, as the console's provisioning gives them: a dental clinic made here (the
+ * bootstrap and demo CLIs) had no specialty, so its dental and periodontal charts were read-only.
  */
 export const createOrganization = async (body: Record<string, unknown>) => {
   refuseFreeTextLogo(body);
@@ -37,6 +40,7 @@ export const createOrganization = async (body: Record<string, unknown>) => {
   const id = crypto.randomUUID();
   return runAsOrganization(id, async () => {
     const organization = await organizationRepository.create({ ...data, id });
+    await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type));
     await permissionService.provisionDefaultRoles(organization.id);
     await clinicalCatalogService.seedOrganization(organization.id);
     await communicationService.seedOrganization(organization.id);
