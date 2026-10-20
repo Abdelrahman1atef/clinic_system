@@ -760,7 +760,11 @@
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
     "microbiology": "الأحياء الدقيقة",
-    "message_templates": "قوالب الرسائل"
+    "message_templates": "قوالب الرسائل",
+    "clinical_data": "البيانات السريرية",
+    "support_access": "وصول الدعم",
+    "subscription": "الاشتراك",
+    "plan": "الخطة والاستخدام"
   },
   "actions": {
     "read": "قراءة",
@@ -775,7 +779,11 @@
     "reopen": "إعادة الفتح",
     "record_intake": "تسجيل القياسات الأولية",
     "analyze": "التحليل",
-    "import": "استيراد"
+    "import": "استيراد",
+    "export": "تصدير",
+    "export_anonymised": "تصدير مجهول الهوية",
+    "export_cohort": "تصدير مجموعة",
+    "manage": "إدارة"
   },
   "audit": {
     "title": "سجل التدقيق",

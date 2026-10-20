@@ -748,7 +748,11 @@
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "microbiology": "Microbiology",
-    "message_templates": "Message templates"
+    "message_templates": "Message templates",
+    "clinical_data": "Clinical data",
+    "support_access": "Support access",
+    "subscription": "Subscription",
+    "plan": "Plan and usage"
   },
   "actions": {
     "read": "Read",
@@ -763,7 +767,11 @@
     "reopen": "Reopen",
     "record_intake": "Record intake",
     "analyze": "Analyze",
-    "import": "Import"
+    "import": "Import",
+    "export": "Export",
+    "export_anonymised": "Export anonymised",
+    "export_cohort": "Export cohort",
+    "manage": "Manage"
   },
   "audit": {
     "title": "Audit log",
