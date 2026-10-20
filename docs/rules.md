@@ -184,6 +184,17 @@ page), is **not done**.
    the callback body. Every money write is idempotent (conditional updates on the current status). Amounts are
    computed in integer halalas (`shared/subscription-math.ts`), VAT added on the VAT-exclusive price, half up. A shared
    e-invoice (cleared / reported) is never changed — corrections are credit notes.
+   **Audit 2026-10-19 (AUD-11/12/16/17) — money moves once:** every gateway call that moves money carries an idempotency
+   key (`ChargeInput.idempotencyKey` = our payment id; refunds `unapplied:<payment>` or
+   `refund:<payment>:<refunded before>:<amount>`), so a repeat after a time-out replays the first answer. Renewals,
+   retries, overdue marks, upgrades and an operator's payment, refund or plan change run under the clinic's billing lock
+   (`billing:org:<id>:lock` via `withLock`, taken at the entry point only — it is not re-entrant; a person gets 409
+   `errors.billing_busy`, the run counts `busy`); gateway callbacks never take it and reconcile instead — the payment
+   that loses `markInvoicePaid` is refunded. A document is numbered and chained only after its own invoice row is locked
+   and re-checked inside the numbering transaction (lock order invoice → counter → chain). A renewal finds its period's
+   invoice before making one (unique `(subscription_id, period_start)` for live subscription invoices) and moves the
+   period only once the charge is settled. Concurrency is tested with forced interleavings
+   (`tests/subscriptions/races.test.ts`), not timing.
 
 ---
 

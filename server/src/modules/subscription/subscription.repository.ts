@@ -12,7 +12,7 @@ const PLAN_SELECT = { id: true, code: true, name: true, name_ar: true, price_mon
 export const SUBSCRIPTION_INCLUDE = {
   plan: { select: PLAN_SELECT },
   scheduled_plan: { select: PLAN_SELECT },
-  payment_method: { select: { id: true, brand: true, last4: true, exp_month: true, exp_year: true, token_sealed: true, provider: true } },
+  payment_method: { select: { id: true, brand: true, last4: true, exp_month: true, exp_year: true, token_sealed: true, provider: true, created_at: true } },
 } as const;
 
 export type SubscriptionRow = Prisma.SubscriptionGetPayload<{ include: typeof SUBSCRIPTION_INCLUDE }>;
@@ -29,6 +29,10 @@ export const update = (id: string, data: Prisma.SubscriptionUncheckedUpdateInput
 /** An update only when the row is still in one of `statuses` — false when another writer moved it first. */
 export const updateIfStatus = async (id: string, statuses: Prisma.SubscriptionWhereInput['status'], data: Prisma.SubscriptionUncheckedUpdateInput): Promise<boolean> =>
   (await prisma.subscription.updateMany({ where: { id, status: statuses }, data })).count === 1;
+
+/** Audit 2026-10-19 (AUD-16/17): an update only while the row still matches `expected` (compare-and-set) — false when another writer changed it first. */
+export const updateIf = async (id: string, expected: Prisma.SubscriptionWhereInput, data: Prisma.SubscriptionUncheckedUpdateInput): Promise<boolean> =>
+  (await prisma.subscription.updateMany({ where: { ...expected, id }, data })).count === 1;
 
 export const addEvent = (data: Prisma.SubscriptionEventUncheckedCreateInput) => prisma.subscriptionEvent.create({ data });
 
@@ -55,6 +59,12 @@ export const findOrganization = (organization_id: string) =>
       branches: { where: { is_main: true }, select: { address: true, city: true, country: true }, take: 1 },
     },
   });
+
+/** Audit 2026-10-19 (A12-01): whether the clinic's latest status change was an operator's (a person in the console). */
+export const lastStatusChangeByOperator = async (organization_id: string): Promise<boolean> => {
+  const last = await prisma.organizationStatusChange.findFirst({ where: { organization_id }, orderBy: { created_at: 'desc' }, select: { platform_admin_id: true } });
+  return Boolean(last?.platform_admin_id);
+};
 
 export const findOwners = (organization_id: string) =>
   prisma.user.findMany({
@@ -112,6 +122,13 @@ export const findDrafts = (subscription_id: string) => prisma.platformInvoice.fi
 export const findOpenInvoice = (subscription_id: string) =>
   prisma.platformInvoice.findFirst({ where: { subscription_id, status: 'issued' }, orderBy: { created_at: 'asc' }, include: INVOICE_INCLUDE });
 
+/**
+ * Audit 2026-10-19 (AUD-17): the subscription's invoice for the period starting at `period_start` (not void) — a renewal
+ * finds the one an interrupted run already made instead of invoicing the period twice (a unique index backs this).
+ */
+export const findPeriodInvoice = (subscription_id: string, period_start: Date) =>
+  prisma.platformInvoice.findFirst({ where: { subscription_id, kind: 'subscription', period_start, status: { not: 'void' } }, include: INVOICE_INCLUDE });
+
 export const updateInvoice = (id: string, data: Prisma.PlatformInvoiceUncheckedUpdateInput) => prisma.platformInvoice.update({ where: { id }, data, include: INVOICE_INCLUDE });
 
 /** Marks an issued invoice paid once — false when it was paid (or voided) already. */
@@ -119,16 +136,55 @@ export const markInvoicePaid = async (id: string, amount: Prisma.Decimal | strin
   (await prisma.platformInvoice.updateMany({ where: { id, status: 'issued' }, data: { status: 'paid', amount_paid: amount, paid_at: at } })).count === 1;
 
 /**
+ * Audit 2026-10-19 (AUD-16): voids the invoice only while it is still `status` and not shared with the tax authority —
+ * false when a payment, an issue or a report got there first.
+ */
+export const voidIfOpen = async (id: string, status: 'draft' | 'issued', reason: string): Promise<boolean> =>
+  (
+    await prisma.platformInvoice.updateMany({
+      where: { id, status, OR: [{ einvoice_status: null }, { einvoice_status: { in: ['pending', 'rejected'] } }] },
+      data: { status: 'void', void_reason: reason },
+    })
+  ).count === 1;
+
+/**
+ * Audit 2026-10-19 (AUD-16): a bank transfer received — the invoice is marked paid and its payment recorded in one
+ * transaction, or nothing is written (`null`) when the invoice is no longer open.
+ */
+export const payInvoiceByTransfer = (invoice: { id: string; total: Prisma.Decimal }, payment: Prisma.PlatformPaymentUncheckedCreateInput, at: Date) =>
+  prisma.$transaction(async (tx) => {
+    const marked = await tx.platformInvoice.updateMany({ where: { id: invoice.id, status: 'issued' }, data: { status: 'paid', amount_paid: invoice.total, paid_at: at } });
+    if (marked.count !== 1) return null;
+    return tx.platformPayment.create({ data: payment });
+  });
+
+/** Locks an invoice row for the transaction (`FOR UPDATE`) and returns its status and total, or `null`. */
+export const lockInvoice = async (tx: Prisma.TransactionClient, id: string) => {
+  const rows = await tx.$queryRaw<{ status: string; total: Prisma.Decimal }[]>`SELECT "status"::text AS "status", "total" FROM "platform_invoices" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  return rows[0] ?? null;
+};
+
+/** What the invoice's credit notes add up to, read inside `tx` (after `lockInvoice`). */
+export const creditedTotal = async (tx: Prisma.TransactionClient, invoice_id: string): Promise<string> =>
+  String((await tx.platformCreditNote.aggregate({ where: { invoice_id }, _sum: { total: true } }))._sum.total ?? '0');
+
+/**
  * Numbers an invoice or credit note and gives it its place in the ZATCA chain in one transaction (rule B16): the yearly
  * counter, the chain row locked `FOR UPDATE`, then `fill` computes the e-invoice data from (number, counter, previous
  * hash) and the document is written with the chain's new last hash.
+ *
+ * Audit 2026-10-19 (AUD-12): `guard` runs first and locks the document's own invoice row — a second issuer waits there,
+ * then finds it issued (or its credit used up) and writes nothing: `null`, the counter and the chain untouched. Lock order
+ * is always invoice → counter → chain.
  */
 export const issueInChain = async <T>(
   counterName: string,
   numberOf: (n: number) => string,
-  fill: (place: { number: string; icv: bigint; pih: string }) => { hash: string; write: (tx: Prisma.TransactionClient) => Promise<T> }
-): Promise<T> =>
+  fill: (place: { number: string; icv: bigint; pih: string }) => { hash: string; write: (tx: Prisma.TransactionClient) => Promise<T> },
+  guard: (tx: Prisma.TransactionClient) => Promise<boolean>
+): Promise<T | null> =>
   prisma.$transaction(async (tx) => {
+    if (!(await guard(tx))) return null;
     const counter = await tx.$queryRaw<{ value: number }[]>`
       INSERT INTO "platform_counters" ("name", "value") VALUES (${counterName}, 1)
       ON CONFLICT ("name") DO UPDATE SET "value" = "platform_counters"."value" + 1
@@ -158,5 +214,16 @@ export const updatePayment = (id: string, data: Prisma.PlatformPaymentUncheckedU
 /** Settles a pending payment once — false when another callback settled it first. */
 export const settlePayment = async (id: string, data: Prisma.PlatformPaymentUncheckedUpdateInput): Promise<boolean> =>
   (await prisma.platformPayment.updateMany({ where: { id, status: 'pending' }, data })).count === 1;
+
+/**
+ * Audit 2026-10-19 (AUD-11, A12-02): the invoice's off-session charge left pending by an interrupted attempt (the gateway
+ * timed out or the process stopped) — the next attempt resumes it under the same idempotency key instead of charging anew.
+ */
+export const findPendingAttempt = (invoice_id: string) =>
+  prisma.platformPayment.findFirst({ where: { invoice_id, method: 'card', status: 'pending', save_card: false, checkout_session: null }, orderBy: { created_at: 'desc' } });
+
+/** Audit 2026-10-19 (AUD-16): records a refund on the payment inside `tx` only if nothing was refunded since `from` was read. */
+export const recordRefund = async (tx: Prisma.TransactionClient, id: string, from: string, to: string, status: 'refunded' | 'partially_refunded'): Promise<boolean> =>
+  (await tx.platformPayment.updateMany({ where: { id, refunded_amount: from }, data: { refunded_amount: to, status } })).count === 1;
 
 export const succeededPaymentsOf = (invoice_id: string) => prisma.platformPayment.findMany({ where: { invoice_id, status: 'succeeded' }, orderBy: { created_at: 'asc' } });

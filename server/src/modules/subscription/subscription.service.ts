@@ -2,6 +2,10 @@ import type { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { reportError } from '../../shared/error-tracking';
+import { withLock } from '../../shared/lock';
+import { logEvent } from '../../shared/log/events';
+import { errorFields } from '../../shared/log/error-fields';
 import { open as openSecret, seal as sealSecret, type SecretBox } from '../../shared/secret-box';
 import { paymentGateway } from '../../shared/payments';
 import type { RetrievedPayment } from '../../shared/payments/gateway';
@@ -62,6 +66,47 @@ const openToken = (organization_id: string, card: { token_sealed: string } | nul
   } catch (err) {
     logger.warn('Saved card token could not be opened', { organization_id, error: (err as Error).message });
     return null;
+  }
+};
+
+/**
+ * Audit 2026-10-19 (AUD-11/16/17, rules §8.6): one money step per clinic at a time. Renewals, retries, overdue marks,
+ * upgrades and an operator's payment, refund or plan change take this lock at their entry point — never in a helper they
+ * call (it is not re-entrant). A Redis lock, not a row lock: it is held across gateway and e-invoicing calls. The
+ * gateway's callbacks never take it (a charge's own callback would wait on it); they reconcile through conditional
+ * writes instead — whoever loses `markInvoicePaid` gives the money back.
+ */
+const BILLING_LOCK_MS = 5 * 60 * 1000;
+const billingLockKey = (organization_id: string) => `billing:org:${organization_id}:lock`;
+
+/** Runs `fn` under the clinic's billing lock; `'busy'` when another step holds it (the run retries next hour). */
+const underBillingLock = async <T>(organization_id: string, fn: () => Promise<T>): Promise<T | 'busy'> => {
+  const run = await withLock(billingLockKey(organization_id), BILLING_LOCK_MS, fn);
+  return run.held ? run.value : 'busy';
+};
+
+/** The same for a person's request: 409 `errors.billing_busy` while another step for the clinic runs. */
+export const withBillingLock = async <T>(organization_id: string, fn: () => Promise<T>): Promise<T> => {
+  const run = await withLock(billingLockKey(organization_id), BILLING_LOCK_MS, fn);
+  if (!run.held) throw conflict('errors.billing_busy');
+  return run.value;
+};
+
+/**
+ * Audit 2026-10-19 (AUD-11, rule B5): a succeeded payment that paid nothing — its invoice was paid by another payment or
+ * voided first — is given back at once, under a key of its own so a repeat never refunds twice. A refund the gateway
+ * refuses leaves the payment `succeeded` for finance to see in the console, with an error event.
+ */
+const refundUnapplied = async (organization_id: string, payment: { id: string; amount: Prisma.Decimal }, providerPaymentId: string | null) => {
+  try {
+    if (!providerPaymentId) throw new Error('No gateway payment id to refund');
+    const answer = await paymentGateway().refund({ providerPaymentId, amount: money(payment.amount), idempotencyKey: `unapplied:${payment.id}` });
+    if (answer.status !== 'succeeded') throw new Error('The gateway refused the refund');
+    await repo.updatePayment(payment.id, { status: 'refunded', refunded_amount: payment.amount });
+    logger.info('Duplicate subscription payment refunded', { organization_id, payment_id: payment.id });
+  } catch (err) {
+    logEvent('billing.unapplied_payment', { organization_id, payment_id: payment.id, ...errorFields(err) }, 'error');
+    void reportError(err as Error, { organizationId: organization_id, extra: { payment_id: payment.id } });
   }
 };
 
@@ -172,11 +217,20 @@ const openCheckout = async (organization_id: string, invoice: repo.InvoiceRow, d
   return { checkout_url: session.url, payment_id: payment.id };
 };
 
+/**
+ * Audit 2026-10-19 (A12-01): a clinic an operator cancelled takes no payment — a payment would not bring it back (the
+ * subscription never moves a clinic out of an operator's cancellation), so the Owner would pay for nothing.
+ */
+const refuseIfCancelledByOperator = async (org: { id: string; status: string }) => {
+  if (org.status === 'cancelled' && (await repo.lastStatusChangeByOperator(org.id))) throw conflict('errors.subscription_cancelled_operator');
+};
+
 /** `POST /subscription/checkout` — subscribe (a trial, an ended trial, or after a cancellation) by card. */
 export const checkout = async (actor: Actor, input: { plan_id: string; cycle: Cycle }, meta: RequestMeta, now: Date = new Date()) => {
   const org = await repo.findOrganization(actor.organization_id);
   if (!org) throw notFound('errors.organization_not_found');
   if (org.status === 'suspended' && org.status_cause === 'operator') throw conflict('errors.subscription_suspended_operator');
+  await refuseIfCancelledByOperator(org);
   const existing = await repo.findLive(actor.organization_id);
   if (existing && existing.status !== 'incomplete') throw conflict('errors.subscription_exists');
   const plan = await choosablePlan(input.plan_id, org.plan_id);
@@ -202,6 +256,9 @@ export const checkout = async (actor: Actor, input: { plan_id: string; cycle: Cy
 
 /** `POST /subscription/pay` — pays the open invoice of a past-due or unpaid subscription by card. */
 export const pay = async (actor: Actor, meta: RequestMeta) => {
+  const org = await repo.findOrganization(actor.organization_id);
+  if (!org) throw notFound('errors.organization_not_found');
+  await refuseIfCancelledByOperator(org);
   const sub = await repo.findLive(actor.organization_id);
   if (!sub || !['past_due', 'unpaid'].includes(sub.status)) throw conflict('errors.nothing_to_pay');
   const open = await repo.findOpenInvoice(sub.id);
@@ -219,23 +276,32 @@ export const cardSetup = async (actor: Actor, meta: RequestMeta) => {
   return { checkout_url: session.url };
 };
 
-const saveCardFrom = async (organization_id: string, card: NonNullable<RetrievedPayment['card']>) => {
+const saveCardFrom = async (organization_id: string, card: NonNullable<RetrievedPayment['card']>, now: Date) => {
   const sealed = JSON.stringify(sealSecret(card.token, tokenAad(organization_id)));
   const saved = await repo.saveCard(organization_id, { provider: paymentGateway().name, token_sealed: sealed, brand: card.brand.slice(0, 20), last4: card.last4.slice(-4), exp_month: card.expMonth, exp_year: card.expYear });
   const sub = await repo.findLive(organization_id);
   if (sub) {
-    await repo.update(sub.id, { payment_method_id: saved.id, hard_declined: false });
+    // Audit 2026-10-19 (AUD-11): a past-due card subscription is due for a retry with the new card now — at the next run
+    // when the immediate retry finds another billing step running for the clinic.
+    const due = sub.status === 'past_due' && sub.method === 'card' ? { next_retry_at: now } : {};
+    await repo.update(sub.id, { payment_method_id: saved.id, hard_declined: false, ...due });
     await state.addEvent(sub, 'card_replaced', sub.status, sub.status, { kind: 'system' }, { brand: saved.brand, last4: saved.last4 });
   }
   return { saved, sub };
 };
 
-/** Marks an invoice paid by a confirmed payment and moves the subscription (rules B3, B10). */
-const settleInvoice = async (organization_id: string, invoiceId: string, amount: string, at: Date) => {
-  const invoice = await repo.findInvoice(invoiceId, organization_id);
+/**
+ * Marks an invoice paid by a confirmed payment and moves the subscription (rules B3, B10). Audit 2026-10-19 (AUD-11):
+ * when another payment paid the invoice first (or it was voided), this one is refunded instead.
+ */
+const settleInvoice = async (organization_id: string, payment: { id: string; invoice_id: string; amount: Prisma.Decimal }, providerPaymentId: string, at: Date) => {
+  const invoice = await repo.findInvoice(payment.invoice_id, organization_id);
   if (!invoice) return;
   const issued = invoice.status === 'draft' ? await invoices.issue(invoice.id, organization_id, at) : invoice;
-  if (!(await repo.markInvoicePaid(issued.id, amount, at))) return;
+  if (!(await repo.markInvoicePaid(issued.id, money(payment.amount), at))) {
+    await refundUnapplied(organization_id, payment, providerPaymentId);
+    return;
+  }
   if (!issued.subscription_id) return;
   const sub = await repo.findById(issued.subscription_id, organization_id);
   if (sub && ['incomplete', 'past_due', 'unpaid'].includes(sub.status)) await state.applyPaid(sub, issued, at, { kind: 'system' });
@@ -256,7 +322,7 @@ export const applyGatewayResult = async (
   if (result.kind === 'card_setup') {
     if (result.status !== 'succeeded' || !result.card || !result.organizationId) return 'ignored';
     return runAsOrganization(result.organizationId, async () => {
-      const { sub } = await saveCardFrom(result.organizationId, result.card!);
+      const { sub } = await saveCardFrom(result.organizationId, result.card!, now);
       if (sub && sub.status === 'past_due') await retryCharge(sub.id, result.organizationId, now);
       return 'applied' as const;
     });
@@ -277,13 +343,11 @@ export const applyGatewayResult = async (
     const invoice = await repo.findInvoice(payment.invoice_id, lookup.organization_id);
     if (!invoice || invoice.status === 'paid' || invoice.status === 'void') {
       // The same invoice paid twice (two tabs), or a checkout replaced by a newer one: give this payment back.
-      await paymentGateway().refund({ providerPaymentId, amount: money(payment.amount) });
-      await repo.updatePayment(payment.id, { status: 'refunded', refunded_amount: payment.amount });
-      logger.info('Duplicate subscription payment refunded', { organization_id: lookup.organization_id, payment_id: payment.id });
+      await refundUnapplied(lookup.organization_id, payment, providerPaymentId);
       return 'applied' as const;
     }
-    if (result.card && payment.save_card) await saveCardFrom(lookup.organization_id, result.card);
-    await settleInvoice(lookup.organization_id, payment.invoice_id, money(payment.amount), now);
+    if (result.card && payment.save_card) await saveCardFrom(lookup.organization_id, result.card, now);
+    await settleInvoice(lookup.organization_id, payment, providerPaymentId, now);
     return 'applied' as const;
   });
 };
@@ -320,48 +384,60 @@ export const previewChange = async (actor: Actor, input: { plan_id: string; cycl
   };
 };
 
-/** `POST /subscription/change` — upgrade now (charged off-session) or schedule for the renewal. */
-export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycle }, meta: RequestMeta, now: Date = new Date()) => {
-  const sub = await requireActive(actor.organization_id);
-  const plan = await choosablePlan(input.plan_id, sub.plan_id);
-  const kind = changeKind({ plan_id: sub.plan_id, cycle: sub.cycle, plan: sub.plan }, { plan_id: plan.id, cycle: input.cycle, plan });
-  if (kind === 'none') return overview(actor, now);
-  if (kind !== 'upgrade' || sub.method !== 'card') {
-    await repo.update(sub.id, { scheduled_plan_id: plan.id === sub.plan_id ? null : plan.id, scheduled_cycle: input.cycle === sub.cycle ? null : input.cycle });
-    await state.addEvent(sub, 'change_scheduled', sub.status, sub.status, { kind: 'owner', id: actor.id }, { plan_id: plan.id, cycle: input.cycle });
-    await audit(actor, meta, sub.id, 'change_scheduled', { plan_id: plan.id, cycle: input.cycle });
-    return overview(actor, now);
-  }
-  const token = openToken(actor.organization_id, sub.payment_method);
-  if (!token) throw conflict('errors.no_saved_card');
-  const { left, total } = daysLeft(sub.current_period_start!, sub.current_period_end!, now);
-  const subtotal = prorationSubtotal(periodPrice(sub.plan, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now);
-  if (subtotal === 0) {
-    await state.applyUpgrade(sub, plan, null, now, { kind: 'owner', id: actor.id });
-  } else {
-    const draft = await invoices.createDraft({
-      organization_id: actor.organization_id,
-      subscription_id: sub.id,
-      kind: 'proration',
-      period_start: now,
-      period_end: sub.current_period_end,
-      lines: [{ ...invoices.prorationLine(plan, left, total), plan_id: plan.id, period_start: now, period_end: sub.current_period_end, quantity: (left / total).toFixed(4), unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(sub.plan, sub.cycle), amount_halalas: subtotal }],
-    });
-    const payment = await repo.createPayment({ organization_id: actor.organization_id, invoice_id: draft.id, amount: draft.total, method: 'card', status: 'pending', provider: paymentGateway().name });
-    const charge = await paymentGateway().chargeToken({ paymentId: payment.id, token, amount: money(draft.total), currency: 'SAR', description: `Upgrade to ${plan.name}` });
-    await repo.settlePayment(payment.id, settledBy(charge, now));
-    if (charge.status !== 'succeeded') {
-      await invoices.voidInvoice(draft.id, actor.organization_id, 'Upgrade charge declined');
-      throw new AppError(402, 'errors.payment_declined');
+/**
+ * `POST /subscription/change` — upgrade now (charged off-session) or schedule for the renewal. Audit 2026-10-19 (AUD-11):
+ * under the clinic's billing lock and re-read inside it, so a double submit charges once (the second answers 409
+ * `errors.billing_busy`, or finds the plan already changed).
+ */
+export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycle }, meta: RequestMeta, now: Date = new Date()) =>
+  withBillingLock(actor.organization_id, async () => {
+    const sub = await requireActive(actor.organization_id);
+    const plan = await choosablePlan(input.plan_id, sub.plan_id);
+    const kind = changeKind({ plan_id: sub.plan_id, cycle: sub.cycle, plan: sub.plan }, { plan_id: plan.id, cycle: input.cycle, plan });
+    if (kind === 'none') return overview(actor, now);
+    if (kind !== 'upgrade' || sub.method !== 'card') {
+      await repo.update(sub.id, { scheduled_plan_id: plan.id === sub.plan_id ? null : plan.id, scheduled_cycle: input.cycle === sub.cycle ? null : input.cycle });
+      await state.addEvent(sub, 'change_scheduled', sub.status, sub.status, { kind: 'owner', id: actor.id }, { plan_id: plan.id, cycle: input.cycle });
+      await audit(actor, meta, sub.id, 'change_scheduled', { plan_id: plan.id, cycle: input.cycle });
+      return overview(actor, now);
     }
-    // A callback for this charge may have issued and paid the invoice first — both steps are idempotent.
-    const issued = await invoices.issue(draft.id, actor.organization_id, now);
-    await repo.markInvoicePaid(issued.id, issued.total, now);
-    await state.applyUpgrade(sub, plan, issued, now, { kind: 'owner', id: actor.id });
-  }
-  await audit(actor, meta, sub.id, 'upgrade', { plan_id: plan.id });
-  return overview(actor, now);
-};
+    const token = openToken(actor.organization_id, sub.payment_method);
+    if (!token) throw conflict('errors.no_saved_card');
+    const { left, total } = daysLeft(sub.current_period_start!, sub.current_period_end!, now);
+    const subtotal = prorationSubtotal(periodPrice(sub.plan, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now);
+    if (subtotal === 0) {
+      await state.applyUpgrade(sub, plan, null, now, { kind: 'owner', id: actor.id });
+    } else {
+      const draft = await invoices.createDraft({
+        organization_id: actor.organization_id,
+        subscription_id: sub.id,
+        kind: 'proration',
+        period_start: now,
+        period_end: sub.current_period_end,
+        lines: [{ ...invoices.prorationLine(plan, left, total), plan_id: plan.id, period_start: now, period_end: sub.current_period_end, quantity: (left / total).toFixed(4), unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(sub.plan, sub.cycle), amount_halalas: subtotal }],
+      });
+      const payment = await repo.createPayment({ organization_id: actor.organization_id, invoice_id: draft.id, amount: draft.total, method: 'card', status: 'pending', provider: paymentGateway().name });
+      const charge = await paymentGateway().chargeToken({ paymentId: payment.id, token, amount: money(draft.total), currency: 'SAR', description: `Upgrade to ${plan.name}`, idempotencyKey: payment.id });
+      // When this charge's own callback settled the payment first, its recorded result counts.
+      const succeeded = (await repo.settlePayment(payment.id, settledBy(charge, now)))
+        ? charge.status === 'succeeded'
+        : (await repo.findPayment(payment.id, actor.organization_id))?.status === 'succeeded';
+      if (!succeeded) {
+        await invoices.voidInvoice(draft.id, actor.organization_id, 'Upgrade charge declined');
+        throw new AppError(402, 'errors.payment_declined');
+      }
+      // A callback for this charge may have issued and paid the invoice first — both steps are idempotent.
+      const issued = await invoices.issue(draft.id, actor.organization_id, now);
+      if (!(await repo.markInvoicePaid(issued.id, issued.total, now)) && (await repo.findInvoice(issued.id, actor.organization_id))?.status !== 'paid') {
+        // Voided meanwhile: the money goes back and nothing changes.
+        await refundUnapplied(actor.organization_id, payment, charge.providerPaymentId);
+        throw conflict('errors.conflict');
+      }
+      await state.applyUpgrade(sub, plan, issued, now, { kind: 'owner', id: actor.id });
+    }
+    await audit(actor, meta, sub.id, 'upgrade', { plan_id: plan.id });
+    return overview(actor, now);
+  });
 
 /** `DELETE /subscription/scheduled-change`. */
 export const unschedule = async (actor: Actor, meta: RequestMeta) => {
@@ -393,50 +469,65 @@ const settledBy = (charge: { status: 'succeeded' | 'failed'; providerPaymentId: 
   received_at: charge.status === 'succeeded' ? now : null,
 });
 
-/** Charges the open invoice with the saved card — a retry, a new card, or a renewal (rules B7–B8, B10). */
-const chargeOpenInvoice = async (sub: repo.SubscriptionRow, invoice: repo.InvoiceRow, now: Date, retry: boolean) => {
+/**
+ * Charges the open invoice with the saved card — a retry, a new card, or a renewal (rules B7–B8, B10). Audit 2026-10-19
+ * (AUD-11, A12-02): an attempt the gateway never answered (a time-out, a stop) is resumed under the same idempotency key
+ * while the card is the same one, so it can never charge twice; a success that finds the invoice already paid (or voided)
+ * is refunded (`unapplied`); a decline is recorded only while the subscription is still as it was charged.
+ */
+const chargeOpenInvoice = async (sub: repo.SubscriptionRow, invoice: repo.InvoiceRow, now: Date, retry: boolean): Promise<'paid' | 'declined' | 'unapplied'> => {
   const token = openToken(sub.organization_id, sub.payment_method);
-  const attempt = (invoice.payments?.length ?? 0) + 1;
-  const payment = await repo.createPayment({ organization_id: sub.organization_id, invoice_id: invoice.id, amount: invoice.total, method: 'card', status: 'pending', provider: paymentGateway().name, attempt });
+  const chargedWith = sub.payment_method_id;
+  const pending = await repo.findPendingAttempt(invoice.id);
+  const resumable = pending && (!sub.payment_method || pending.created_at > sub.payment_method.created_at);
+  const payment = resumable
+    ? pending
+    : await repo.createPayment({
+        organization_id: sub.organization_id, invoice_id: invoice.id, amount: invoice.total, method: 'card', status: 'pending', provider: paymentGateway().name,
+        attempt: (invoice.payments?.length ?? 0) + 1,
+      });
   const charge = token
-    ? await paymentGateway().chargeToken({ paymentId: payment.id, token, amount: money(invoice.total), currency: 'SAR', description: invoice.number ?? 'renewal' })
+    ? await paymentGateway().chargeToken({ paymentId: payment.id, token, amount: money(invoice.total), currency: 'SAR', description: invoice.number ?? 'renewal', idempotencyKey: payment.id })
     : { status: 'failed' as const, providerPaymentId: null, declineCode: 'no_card', declineKind: 'hard' as const };
-  // Settled once: when the gateway's callback for this charge got there first, it already applied the result.
-  if (!(await repo.settlePayment(payment.id, settledBy(charge, now)))) return charge.status === 'succeeded';
-  if (charge.status === 'succeeded') {
-    await repo.markInvoicePaid(invoice.id, invoice.total, now);
+  // Settled once: when the gateway's callback for this charge got there first, it already applied a success.
+  const settled = await repo.settlePayment(payment.id, settledBy(charge, now));
+  const status = settled ? charge.status : (await repo.findPayment(payment.id, sub.organization_id))?.status;
+  if (status === 'succeeded') {
+    if (!settled) return 'paid';
+    if (!(await repo.markInvoicePaid(invoice.id, invoice.total, now))) {
+      await refundUnapplied(sub.organization_id, payment, charge.providerPaymentId);
+      return 'unapplied';
+    }
     const fresh = await repo.findById(sub.id, sub.organization_id);
     if (fresh && fresh.status !== 'active') await state.applyPaid(fresh, invoice, now, { kind: 'system' });
     await notifyOwners(sub.organization_id, 'payment_succeeded', { number: invoice.number ?? '', total: money(invoice.total) });
-    return true;
+    return 'paid';
   }
-  const fresh = (await repo.findById(sub.id, sub.organization_id))!;
-  const { next_retry_at } = await state.applyFailed(fresh, now, { kind: charge.declineKind ?? 'soft', code: charge.declineCode ?? null });
-  const notice = charge.declineKind === 'hard' ? 'hard_declined' : !next_retry_at ? 'retries_exhausted' : retry ? 'retry_failed' : 'payment_failed';
-  await notifyOwners(sub.organization_id, notice, {
-    total: money(invoice.total),
-    next_retry: next_retry_at ? next_retry_at.toISOString().slice(0, 10) : '',
-    grace_end: new Date((fresh.past_due_since ?? now).getTime() + env.BILLING_GRACE_DAYS * 86_400_000).toISOString().slice(0, 10),
-  });
-  return false;
+  const decline = { kind: charge.declineKind ?? ('soft' as const), code: charge.declineCode ?? null };
+  // Once more after a lost compare-and-set: a card saved while the charge ran makes the decline soft (retried next run).
+  for (let tries = 0; tries < 2; tries += 1) {
+    const fresh = await repo.findById(sub.id, sub.organization_id);
+    if (!fresh || fresh.status !== sub.status) break; // paid or moved meanwhile
+    const outcome = await state.applyFailed(fresh, now, decline, chargedWith);
+    if (!outcome.applied) continue;
+    const notice = outcome.kind === 'hard' ? 'hard_declined' : !outcome.next_retry_at ? 'retries_exhausted' : retry ? 'retry_failed' : 'payment_failed';
+    await notifyOwners(sub.organization_id, notice, {
+      total: money(invoice.total),
+      next_retry: outcome.next_retry_at ? outcome.next_retry_at.toISOString().slice(0, 10) : '',
+      grace_end: new Date((fresh.past_due_since ?? now).getTime() + env.BILLING_GRACE_DAYS * 86_400_000).toISOString().slice(0, 10),
+    });
+    break;
+  }
+  return 'declined';
 };
 
-/** A subscription at its period end (rules B7, B12–B14): cancel, or issue the next period's invoice and charge it. */
-export const renew = async (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
-    const sub = await repo.findById(subscriptionId, organization_id);
-    if (!sub || sub.status !== 'active' || !sub.current_period_end || sub.current_period_end > now) return 'skipped';
-    if (sub.cancel_at_period_end) {
-      await state.applyCanceled(sub, now, { kind: 'system' });
-      await notifyOwners(organization_id, 'subscription_ended', { date: now.toISOString().slice(0, 10) });
-      return 'canceled';
-    }
-    const plan = sub.scheduled_plan ?? sub.plan;
-    const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
-    const start = sub.current_period_end;
-    const end = addPeriod(start, cycle);
-    const draft = await invoices.createDraft({
-      organization_id,
+/** The subscription's invoice for the period starting at `start` — found again after an interrupted run, else made. */
+const periodInvoice = async (sub: repo.SubscriptionRow, plan: PlanRow, cycle: Cycle, start: Date, end: Date, now: Date): Promise<repo.InvoiceRow> => {
+  const found = await repo.findPeriodInvoice(sub.id, start);
+  if (found) return found;
+  try {
+    return await invoices.createDraft({
+      organization_id: sub.organization_id,
       subscription_id: sub.id,
       kind: 'subscription',
       period_start: start,
@@ -444,25 +535,62 @@ export const renew = async (subscriptionId: string, organization_id: string, now
       due_date: sub.method === 'bank_transfer' ? new Date(now.getTime() + env.BANK_TRANSFER_DUE_DAYS * 86_400_000) : null,
       lines: [{ ...invoices.planLine(plan, cycle, start, end), plan_id: plan.id, period_start: start, period_end: end, unit_halalas: periodPrice(plan, cycle), amount_halalas: periodPrice(plan, cycle) }],
     });
-    const issued = await invoices.issue(draft.id, organization_id, now);
-    await state.applyRenewed(sub, issued, now);
-    if (sub.method === 'bank_transfer') {
-      await notifyOwners(organization_id, 'bank_invoice_issued', { number: issued.number ?? '', total: money(issued.total), due: issued.due_date?.toISOString().slice(0, 10) ?? '' });
-      return 'invoiced';
-    }
-    const fresh = (await repo.findById(sub.id, organization_id))!;
-    return (await chargeOpenInvoice(fresh, issued, now, false)) ? 'renewed' : 'failed';
-  });
+  } catch (err) {
+    // Another run made it between the look-up and the insert (the period's unique index).
+    const again = (err as { code?: string }).code === 'P2002' ? await repo.findPeriodInvoice(sub.id, start) : null;
+    if (!again) throw err;
+    return again;
+  }
+};
 
-/** A past-due card subscription on a retry day, or right after a new card (rules B8, B10). */
+/**
+ * A subscription at its period end (rules B7, B12–B14): cancel, or invoice the next period and charge it. Audit 2026-10-19
+ * (AUD-17, A12-02): under the clinic's billing lock and once per period — an interrupted run's invoice is found again
+ * (never a second one), and the period moves only once the charge is settled, a declined renewal going past due first,
+ * so a gateway time-out or a stop never leaves a free period.
+ */
+export const renew = async (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
+  runAsOrganization(organization_id, () =>
+    underBillingLock(organization_id, async () => {
+      const sub = await repo.findById(subscriptionId, organization_id);
+      if (!sub || sub.status !== 'active' || !sub.current_period_end || sub.current_period_end > now) return 'skipped';
+      if (sub.cancel_at_period_end) {
+        await state.applyCanceled(sub, now, { kind: 'system' });
+        await notifyOwners(organization_id, 'subscription_ended', { date: now.toISOString().slice(0, 10) });
+        return 'canceled';
+      }
+      const plan = sub.scheduled_plan ?? sub.plan;
+      const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
+      const start = sub.current_period_end;
+      const invoice = await periodInvoice(sub, plan, cycle, start, addPeriod(start, cycle), now);
+      const issued = invoice.status === 'draft' ? await invoices.issue(invoice.id, organization_id, now) : invoice;
+      if (sub.method === 'bank_transfer') {
+        if (!(await state.applyRenewed(sub, issued, now))) return 'skipped';
+        await notifyOwners(organization_id, 'bank_invoice_issued', { number: issued.number ?? '', total: money(issued.total), due: issued.due_date?.toISOString().slice(0, 10) ?? '' });
+        return 'invoiced';
+      }
+      const outcome = issued.status === 'paid' ? 'paid' : await chargeOpenInvoice(sub, issued, now, false);
+      // `unapplied`: someone else settled the invoice while this charge ran — it counts as it now stands.
+      const paid = outcome === 'paid' || (outcome === 'unapplied' && (await repo.findInvoice(issued.id, organization_id))?.status === 'paid');
+      if (outcome === 'unapplied' && !paid) return 'skipped';
+      const fresh = await repo.findById(sub.id, organization_id);
+      if (!fresh || !(await state.applyRenewed(fresh, issued, now, !paid))) return 'skipped';
+      return paid ? 'renewed' : 'failed';
+    })
+  );
+
+/** A past-due card subscription on a retry day, or right after a new card (rules B8, B10) — `busy` while the clinic's billing lock is held. */
 export const retryCharge = async (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
-    const sub = await repo.findById(subscriptionId, organization_id);
-    if (!sub || sub.status !== 'past_due' || sub.method !== 'card') return 'skipped';
-    const open = await repo.findOpenInvoice(sub.id);
-    if (!open) return 'skipped';
-    return (await chargeOpenInvoice(sub, open, now, true)) ? 'recovered' : 'failed';
-  });
+  runAsOrganization(organization_id, () =>
+    underBillingLock(organization_id, async () => {
+      const sub = await repo.findById(subscriptionId, organization_id);
+      if (!sub || sub.status !== 'past_due' || sub.method !== 'card') return 'skipped';
+      const open = await repo.findOpenInvoice(sub.id);
+      if (!open) return 'skipped';
+      const outcome = await chargeOpenInvoice(sub, open, now, true);
+      return outcome === 'paid' ? 'recovered' : outcome === 'declined' ? 'failed' : 'skipped';
+    })
+  );
 
 /** The grace period ended unpaid (rule B9). */
 export const endGrace = async (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
@@ -487,15 +615,18 @@ export const warnGraceEnding = (subscriptionId: string, organization_id: string)
 
 /** A bank-transfer invoice past its due date (rule B12): past due, no retries. */
 export const markOverdue = (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
-    const sub = await repo.findById(subscriptionId, organization_id);
-    if (!sub || sub.status !== 'active' || sub.method !== 'bank_transfer') return 'skipped';
-    const open = await repo.findOpenInvoice(sub.id);
-    if (!open) return 'skipped';
-    await state.applyFailed(sub, now, { kind: 'hard', code: 'bank_transfer_overdue' });
-    await notifyOwners(organization_id, 'bank_invoice_overdue', { total: money(open.total), grace_end: new Date(now.getTime() + env.BILLING_GRACE_DAYS * 86_400_000).toISOString().slice(0, 10) });
-    return 'past_due';
-  });
+  runAsOrganization(organization_id, () =>
+    underBillingLock(organization_id, async () => {
+      const sub = await repo.findById(subscriptionId, organization_id);
+      if (!sub || sub.status !== 'active' || sub.method !== 'bank_transfer') return 'skipped';
+      const open = await repo.findOpenInvoice(sub.id);
+      if (!open) return 'skipped';
+      // Audit 2026-10-19 (AUD-16): a transfer marked paid meanwhile wins.
+      if (!(await state.applyFailed(sub, now, { kind: 'hard', code: 'bank_transfer_overdue' })).applied) return 'skipped';
+      await notifyOwners(organization_id, 'bank_invoice_overdue', { total: money(open.total), grace_end: new Date(now.getTime() + env.BILLING_GRACE_DAYS * 86_400_000).toISOString().slice(0, 10) });
+      return 'past_due';
+    })
+  );
 
 /** Card-expiry reminders 30 and 7 days ahead (rule B11), each sent once per card. */
 export const remindExpiringCard = (card: { id: string; organization_id: string; exp_month: number; exp_year: number; brand: string; last4: string }, days: 30 | 7) =>
