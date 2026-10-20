@@ -48,6 +48,7 @@ const Subscription = lazy(() => import('./pages/Subscription'));
 const ClinicData = lazy(() => import('./pages/ClinicData'));
 const DataRequests = lazy(() => import('./pages/DataRequests'));
 const AddressDomains = lazy(() => import('./pages/AddressDomains'));
+const AuthHandoff = lazy(() => import('./pages/AuthHandoff'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
@@ -125,6 +126,8 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/factor-setup" element={<FactorSetup />} />
+      {/* 034 (§6 rule 27): a sign-in on another clinic's address lands here with a single-use code. */}
+      <Route path="/auth/handoff" element={<LazyPage><AuthHandoff /></LazyPage>} />
       {/* 031 US4: self-service sign-up, outside the app shell (the public site links here with ?s= and ?lang=). */}
       <Route path="/signup" element={<LazyPage><Signup /></LazyPage>} />
       <Route path="/signup/verify" element={<LazyPage><SignupVerify /></LazyPage>} />

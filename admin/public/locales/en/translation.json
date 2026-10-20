@@ -348,7 +348,8 @@
       "channels": "Channels",
       "plan": "Plan & limits",
       "support": "Support access",
-      "subscription": "Subscription"
+      "subscription": "Subscription",
+      "data": "Data"
     },
     "profile": "Profile",
     "name_en": "Name (English)",
@@ -1531,5 +1532,91 @@
     "latest": "Latest month",
     "reconciliation_note": "MRR is the monthly equivalent of live subscriptions (yearly ÷ 12); invoiced is what was charged in the month, net of credit notes.",
     "no_data": "No revenue yet."
+  },
+  "data_tab": {
+    "deleted": "This clinic was deleted on {{when}}. Its records are gone; the audit history and the platform records are kept.",
+    "deleted_short": "Deleted.",
+    "deletion_title": "Deletion",
+    "schedule": "Schedule deletion",
+    "cancel_deletion": "Cancel deletion",
+    "status": "Status",
+    "scheduled_for": "Deletion day",
+    "owner_confirmation": "Owner confirmation",
+    "confirmed_on": "Confirmed {{when}} ({{copy}})",
+    "not_confirmed": "Not confirmed yet — the deletion runs only after an Owner confirms it in the clinic app.",
+    "reason": "Reason",
+    "step": "Last step done",
+    "can_schedule": "The clinic is cancelled. Its deletion can be scheduled for {{date}} or later.",
+    "only_cancelled": "Only a cancelled clinic can be deleted.",
+    "reactivated": "cancelled when the clinic came back",
+    "removed_rows_one": "{{count}} record removed",
+    "removed_rows_other": "{{count}} records removed",
+    "copies": {
+      "export_downloaded": "export downloaded",
+      "kept_elsewhere": "records kept elsewhere"
+    },
+    "deletion_statuses": {
+      "scheduled": "Scheduled",
+      "confirmed": "Confirmed by the Owner",
+      "running": "Running",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "exports_title": "Exports",
+    "export": "Export for the Owners",
+    "export_explain": "Prepares an archive of everything the clinic stores. Its Owners are told when it is ready and download it from the clinic app; it cannot be downloaded here.",
+    "export_queued": "Export queued. The clinic’s Owners will be told when it is ready.",
+    "requested": "Requested",
+    "by": "By",
+    "by_owner": "An Owner",
+    "by_platform": "The platform",
+    "downloads": "Downloads",
+    "no_exports": "No export yet.",
+    "export_statuses": {
+      "queued": "Queued",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "failed": "Failed",
+      "expired": "Expired"
+    },
+    "domains_title": "Custom domains",
+    "domain": "Domain",
+    "last_checked": "Last checked",
+    "no_domains": "No custom domain.",
+    "disable_domain": "Disable",
+    "disable_explain": "{{host}} will stop serving the clinic at once. The clinic’s Owners are told; they can add it again.",
+    "domain_disabled": "Domain disabled.",
+    "domain_statuses": {
+      "pending": "Waiting for verification",
+      "active": "Active",
+      "disabled": "Off"
+    },
+    "requests_title": "Data requests",
+    "requests": "{{open}} open, {{overdue}} overdue",
+    "schedule_explain": "The clinic’s data will be removed for good on this day, after an Owner confirms it. Owners are reminded 30, 7 and 1 days before; you can cancel until it runs.",
+    "earliest": "Earliest: {{date}} (end of the retention period)",
+    "scheduled": "Deletion scheduled. The clinic’s Owners were told.",
+    "cancel_explain": "The clinic keeps all its data. The Owners are told.",
+    "cancelled": "Deletion cancelled."
+  },
+  "drills": {
+    "title": "Restore drills",
+    "record": "Record drill",
+    "recorded": "Drill recorded.",
+    "last_passed": "Last successful drill: {{date}}.",
+    "never": "No successful drill recorded yet.",
+    "overdue": "A drill is due — one should pass at least every {{days}} days.",
+    "performed_on": "Done on",
+    "result": "Result",
+    "duration": "Duration (minutes)",
+    "notes": "Notes",
+    "none": "No drill recorded.",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "explain": "Follow the restore runbook (docs/operations/backup-restore.md) on a separate environment, then record what happened.",
+    "results": {
+      "passed": "Passed",
+      "failed": "Failed"
+    }
   }
 }

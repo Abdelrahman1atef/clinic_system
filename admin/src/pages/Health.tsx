@@ -6,6 +6,7 @@ import * as api from '../api/operations';
 import type { HealthData } from '../api/operations';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import RestoreDrillsCard from '../components/RestoreDrillsCard';
 
 const PARTS = ['database', 'redis', 'storage'] as const;
 
@@ -190,6 +191,9 @@ export default function Health() {
           </TableBody>
         </Table>
       </TableCard>
+
+      {/* 034 (§25 L19): the restore drills. */}
+      <RestoreDrillsCard />
     </>
   );
 }

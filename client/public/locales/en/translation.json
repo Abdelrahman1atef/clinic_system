@@ -4919,5 +4919,111 @@
     "deletion_confirmed_at": "Confirmed {{when}}. You can withdraw the confirmation until the deletion runs.",
     "withdraw": "Withdraw confirmation",
     "withdrawn": "Confirmation withdrawn."
+  },
+  "tenant_host": {
+    "unknown_title": "Address not in use",
+    "unknown_body": "No clinic uses this address. If your clinic changed its address, sign in on the main address and you will be taken to the right place.",
+    "main_sign_in": "Go to the main sign-in"
+  },
+  "handoff": {
+    "title": "Signing you in",
+    "signing_in": "Taking you to your clinic…",
+    "invalid": "This sign-in link has expired or was already used. Please sign in again."
+  },
+  "address": {
+    "subtitle": "The address your team uses to reach the clinic, and your own domains.",
+    "name_title": "Address name",
+    "reached_at": "Your clinic is reached at",
+    "main_only": "Your clinic uses the main address. The address name is kept for when clinic addresses are turned on.",
+    "name_label": "Address name",
+    "name_hint": "Your address will be {{example}}",
+    "name_rules": "3–40 lower-case letters, digits or hyphens.",
+    "save": "Change address",
+    "saved": "Address name changed. The old address keeps working and leads here.",
+    "next_change": "It can be changed again after {{when}}.",
+    "former": "Former names (they lead here): {{names}}",
+    "domains_title": "Your own domains",
+    "domains_help": "Add a domain you own, create the two DNS records shown, then verify. A verified domain is checked every day; if its record disappears for three days it is turned off.",
+    "domain_label": "Domain",
+    "add_domain": "Add domain",
+    "domain_added": "Domain added. Create the DNS records, then verify.",
+    "domain": "Domain",
+    "status": "Status",
+    "records": "DNS records",
+    "no_domains": "No domain yet.",
+    "verify": "Verify",
+    "verified": "Domain verified.",
+    "remove": "Remove",
+    "removed": "Domain removed.",
+    "check_failing_one": "Record not found in the last check",
+    "check_failing_other": "Record not found in the last {{count}} checks",
+    "domain_statuses": {
+      "pending": "Waiting for verification",
+      "active": "Active",
+      "disabled": "Off"
+    },
+    "disabled_operator": "Turned off by the platform",
+    "disabled_verification_lost": "Turned off — record missing",
+    "disabled_removed": "Removed"
+  },
+  "data_requests": {
+    "subtitle": "Requests from patients about their personal data: to see it, correct it, erase it or object to its use.",
+    "record": "Record a request",
+    "recorded": "Request recorded.",
+    "updated": "Request updated.",
+    "extended": "Due date extended by 30 days.",
+    "all": "All",
+    "status": "Status",
+    "type": "Type",
+    "channel": "Received by",
+    "received": "Received",
+    "who": "From",
+    "due": "Due",
+    "overdue": "Overdue",
+    "overdue_only": "Overdue only",
+    "days_left_one": "{{count}} day left",
+    "days_left_other": "{{count}} days left",
+    "none": "No request.",
+    "patient": "Patient",
+    "requester": "Requester name",
+    "requester_hint": "When the person is not a registered patient.",
+    "notes": "Notes",
+    "detail_title": "Data request",
+    "decision": "Reason: {{reason}}",
+    "start": "Start working on it",
+    "complete": "Mark as completed",
+    "refuse": "Refuse",
+    "refuse_reason": "Why is it refused?",
+    "extend": "Extend by 30 days",
+    "extend_reason": "Why is more time needed?",
+    "extend_hint": "Once only. Tell the person about the new date.",
+    "history": "History",
+    "retention_note": "Medical records are kept for the legal retention period even when erasure is requested. Erase only what the law allows, and explain the rest to the person.",
+    "types": {
+      "access": "Access",
+      "correction": "Correction",
+      "erasure": "Erasure",
+      "objection": "Objection"
+    },
+    "channels": {
+      "in_person": "In person",
+      "phone": "Phone",
+      "email": "E-mail",
+      "whatsapp": "WhatsApp",
+      "letter": "Letter",
+      "other": "Other"
+    },
+    "statuses": {
+      "received": "Received",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "refused": "Refused"
+    },
+    "events": {
+      "created": "Recorded",
+      "status": "Status: {{status}}",
+      "extended": "Due date extended",
+      "note": "Notes changed"
+    }
   }
 }

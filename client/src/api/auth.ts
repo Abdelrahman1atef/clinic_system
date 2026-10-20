@@ -86,24 +86,43 @@ export const openSession = (payload: SessionPayload): LoginResult => {
 
 export const isChallengePayload = (data: unknown): data is FactorChallenge => typeof data === 'object' && data !== null && 'challenge' in data;
 
+/**
+ * 034 (MVP v1.30 §6 rule 27): a complete sign-in on another clinic's address opens no session there — the answer is a
+ * hand-over to the user's own address, where `/auth/handoff` redeems it.
+ */
+export interface Handoff {
+  handoff: { url: string; expires_in: number };
+}
+
+export const isHandoff = (data: unknown): data is Handoff => typeof data === 'object' && data !== null && 'handoff' in data;
+
+/** Leaves for the user's own address (a full page load — that address has its own session). */
+export const followHandoff = (handoff: Handoff) => window.location.assign(handoff.handoff.url);
+
 /** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
-export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge> => {
-  const data = (await api.post<SessionPayload | FactorChallenge>('/auth/login', { email, password })).data;
-  return isChallengePayload(data) ? data : openSession(data);
+export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge | Handoff> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff>('/auth/login', { email, password })).data;
+  return isChallengePayload(data) || isHandoff(data) ? data : openSession(data);
 };
 
 /** `POST /auth/factor/verify`: the second step of a sign-in — an authenticator code or a recovery code. */
-export const verifyFactor = async (challengeToken: string, input: { code: string } | { recovery_code: string }): Promise<LoginResult> =>
-  openSession((await api.post<SessionPayload>('/auth/factor/verify', { challenge_token: challengeToken, ...input })).data);
+export const verifyFactor = async (challengeToken: string, input: { code: string } | { recovery_code: string }): Promise<LoginResult | Handoff> => {
+  const data = (await api.post<SessionPayload | Handoff>('/auth/factor/verify', { challenge_token: challengeToken, ...input })).data;
+  return isHandoff(data) ? data : openSession(data);
+};
 
 /**
  * `POST /auth/factor/confirm` with a challenge: the first code activates the factor and the session opens — the caller
  * shows the recovery codes first and signs in afterwards (`result` is only handed to the auth context then).
  */
-export const confirmFactorSetup = async (challengeToken: string, code: string): Promise<{ result: LoginResult; recovery_codes: string[] }> => {
-  const data = (await api.post<SessionPayload & { recovery_codes: string[] }>('/auth/factor/confirm', { challenge_token: challengeToken, code })).data;
-  return { result: openSession(data), recovery_codes: data.recovery_codes };
+export const confirmFactorSetup = async (challengeToken: string, code: string): Promise<{ result: LoginResult | Handoff; recovery_codes: string[] }> => {
+  const data = (await api.post<(SessionPayload | Handoff) & { recovery_codes: string[] }>('/auth/factor/confirm', { challenge_token: challengeToken, code })).data;
+  return { result: isHandoff(data) ? { handoff: data.handoff } : openSession(data), recovery_codes: data.recovery_codes };
 };
+
+/** `POST /auth/handoff/redeem` (034): the code from the address fragment opens the session on this address. */
+export const redeemHandoff = async (code: string): Promise<LoginResult> =>
+  openSession((await api.post<SessionPayload>('/auth/handoff/redeem', { code }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
 
 /** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer. */
 export const refresh = async (): Promise<LoginResult> =>
