@@ -24,7 +24,20 @@ export interface FileStorage {
   remove(key: string): Promise<void>;
   /** 026 (FR-017): the storage half of `GET /health/ready` — never throws, resolves `false` on any failure. */
   ready(): Promise<boolean>;
+  /** 034 (research R1): stores a file from local disk by streaming it (export archives can be gigabytes). */
+  putFile?(key: string, filePath: string, contentType: string): Promise<void>;
 }
+
+/**
+ * 034: stores a local file under `key` — streamed when the driver can, otherwise read into memory (test fakes).
+ */
+export async function putFileInto(target: FileStorage, key: string, filePath: string, contentType: string): Promise<void> {
+  if (target.putFile) return target.putFile(key, filePath, contentType);
+  return target.put(key, await fs.promises.readFile(filePath), contentType);
+}
+
+/** 034 (§25 L1): where a whole-clinic export archive is stored. */
+export const exportKey = (organizationId: string, exportId: string): string => `exports/${organizationId}/${exportId}.tar.gz`;
 
 export function documentKey(params: {
   organizationId: string;
@@ -61,6 +74,19 @@ export class LocalFileStorage implements FileStorage {
       await fs.promises.unlink(partPath).catch((unlinkErr: NodeJS.ErrnoException) => {
         if (unlinkErr.code !== 'ENOENT') throw unlinkErr;
       });
+      throw err;
+    }
+  }
+
+  async putFile(key: string, filePath: string, _contentType?: string): Promise<void> {
+    const finalPath = this.resolve(key);
+    const partPath = `${finalPath}.part`;
+    await fs.promises.mkdir(path.dirname(finalPath), { recursive: true });
+    try {
+      await fs.promises.copyFile(filePath, partPath);
+      await fs.promises.rename(partPath, finalPath);
+    } catch (err) {
+      await fs.promises.unlink(partPath).catch(() => undefined);
       throw err;
     }
   }
@@ -135,6 +161,23 @@ export class S3FileStorage implements FileStorage {
           ContentType: contentType,
           ServerSideEncryption: this.serverSideEncryption,
           Metadata: { sha256: sha256Hex(data) },
+        })
+      )
+    );
+  }
+
+  /** 034: streams a local file with its known length (no buffering of a large export archive). */
+  async putFile(key: string, filePath: string, contentType?: string): Promise<void> {
+    const { size } = await fs.promises.stat(filePath);
+    await timedCall('s3', 'put', () =>
+      this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: fs.createReadStream(filePath),
+          ContentLength: size,
+          ContentType: contentType,
+          ServerSideEncryption: this.serverSideEncryption,
         })
       )
     );
