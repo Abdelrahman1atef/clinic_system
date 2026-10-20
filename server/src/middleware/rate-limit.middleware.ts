@@ -3,7 +3,8 @@ import { errorResponse } from '../utils/response';
 import { logger } from '../config/logger';
 import { logEvent } from '../shared/log/events';
 import { clientIp } from '../shared/request-meta';
-import { hitWindow, peekWindow, type WindowResult } from '../shared/rate-limit';
+import { AppError } from '../shared/errors';
+import { hitWindow, peekWindow, releaseWindow, type WindowResult } from '../shared/rate-limit';
 
 export interface RateLimitOptions {
   /** Named only for the key prefix and for a test-only override (`setLimitOverride`). */
@@ -17,8 +18,9 @@ export interface RateLimitOptions {
    * guard credentials and must fail closed, 026 §21 edge case "Redis is down"). */
   failOpen: boolean;
   /**
-   * `true`: this call only *reads* the counter (`peekWindow`) — something else increments it (sign-in: only a
-   * failed attempt counts, via `recordFailure`). Default `false`: every call through this middleware counts.
+   * `true`: this call only *reads* the counter (`peekWindow`) — something else increments it (sign-in: the service
+   * takes a slot with `takeSlot` before checking a guess and gives it back when the guess was right). Default `false`:
+   * every call through this middleware counts.
    */
   countOnly?: boolean;
 }
@@ -40,7 +42,7 @@ const refuse = (req: Request, res: Response, result: WindowResult, bucket: strin
 
 /**
  * 026 (R8, D5, FR-007): a fixed-window limiter per client address (or another subject). Buckets: `signin` (address,
- * failures only — this middleware only peeks; `auth.service` increments via `recordFailure`), `forgot` (address and
+ * failures only — this middleware only peeks; `auth.service` counts via `takeSlot`/`releaseSlot`), `forgot` (address and
  * e-mail, both closed), `reset` (address, closed), `refresh` (address, closed), `api` (address, open — mounted after
  * the webhook router, before every `/api/v1` router), `import-preview` / `client-errors` (user, closed/open).
  */
@@ -58,8 +60,29 @@ export const rateLimit = (options: RateLimitOptions) => async (req: Request, res
   }
 };
 
-/** Called by `auth.service` on a failed sign-in only (successful sign-ins never count towards the address limit). */
-export const recordFailure = async (bucket: string, subject: string, windowSeconds: number, limit: number): Promise<void> => {
-  const redisLimit = overrides.get(bucket) ?? limit;
-  await hitWindow(`rl:${bucket}:${subject}`, redisLimit, windowSeconds);
+/**
+ * Audit 2026-10-19 (AUD-22): a guess takes its slot in a `countOnly` bucket *before* it is checked — the middleware only
+ * peeks, so every request of a parallel burst used to pass it and be checked before any failure was counted. Over the
+ * limit: 429 `errors.too_many_attempts`, the guess never checked; Redis down: 503 (the auth buckets fail closed). A guess
+ * that turns out right gives its slot back with `releaseSlot` (successful sign-ins never count).
+ */
+export const takeSlot = async (bucket: string, subject: string, windowSeconds: number, limit: number): Promise<void> => {
+  let result: WindowResult;
+  try {
+    result = await hitWindow(`rl:${bucket}:${subject}`, overrides.get(bucket) ?? limit, windowSeconds);
+  } catch (err) {
+    logger.warn('Rate limit slot could not be taken', { bucket, error: (err as Error).message });
+    throw new AppError(503, 'errors.service_unavailable');
+  }
+  if (result.allowed) return;
+  logEvent('rate_limit.hit', { bucket, ip: subject });
+  throw new AppError(429, 'errors.too_many_attempts', { retry_after_seconds: result.resetSeconds }, { minutes: minutesOf(result.resetSeconds) });
+};
+
+export const releaseSlot = async (bucket: string, subject: string): Promise<void> => {
+  try {
+    await releaseWindow(`rl:${bucket}:${subject}`);
+  } catch (err) {
+    logger.warn('Rate limit slot could not be released', { bucket, error: (err as Error).message });
+  }
 };

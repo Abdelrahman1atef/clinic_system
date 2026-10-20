@@ -50,3 +50,13 @@ export const peekWindow = async (key: string, limit: number): Promise<WindowResu
   const count = raw ? Number(raw) : 0;
   return { allowed: count < limit, remaining: Math.max(0, limit - count), resetSeconds: ttl > 0 ? ttl : 0 };
 };
+
+const DECREMENT_IF_POSITIVE = "local n = tonumber(redis.call('get', KEYS[1]) or '0') if n > 0 then return redis.call('decr', KEYS[1]) else return 0 end";
+
+/**
+ * Audit 2026-10-19 (AUD-22): gives back one hit taken with `hit`/`hitWindow` — an attempt that took its slot before it was
+ * checked and turned out right. Never below zero, and never creates a counter.
+ */
+export const releaseWindow = async (key: string): Promise<void> => {
+  await redis.eval(DECREMENT_IF_POSITIVE, 1, key);
+};

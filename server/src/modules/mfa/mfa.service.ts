@@ -81,11 +81,26 @@ const mail = async (user: User, kind: 'recovery_used' | 'regenerated' | 'disable
 };
 
 /**
+ * Audit 2026-10-19 (AUD-22): a sign-in code attempt counted *before* the code is checked — a failure keeps it (it is the
+ * failure), anything else gives it back.
+ */
+export interface AttemptSlot {
+  failures: number;
+  spent: boolean;
+}
+
+/**
  * A wrong code or recovery code: it counts towards the same lock-out as a wrong password (the counter is shared and
  * generating a new secret never clears it), and the user is told by e-mail — at most one every 15 minutes.
  */
-export const failAttempt = async (user: User): Promise<never> => {
-  const failures = await authRepository.recordLoginFailure(user.id);
+export const failAttempt = async (user: User, slot?: AttemptSlot): Promise<never> => {
+  let failures: number;
+  if (slot) {
+    slot.spent = true; // the attempt counted before the check is this failure
+    failures = slot.failures;
+  } else {
+    failures = await authRepository.recordLoginFailure(user.id);
+  }
   if (failures >= env.LOGIN_MAX_FAILURES) {
     await authRepository.lockAccount(user.id);
     logger.warn('Account locked after repeated failed second-factor codes', { user_id: user.id });
@@ -98,38 +113,51 @@ export const failAttempt = async (user: User): Promise<never> => {
  * Checks a current authenticator code: wrong → counted failure; right but already used → refused without counting
  * (a double submit is not an attack); right → the time step is claimed so the code cannot be used again.
  */
-export const checkCode = async (user: User, code: string): Promise<void> => {
+export const checkCode = async (user: User, code: string, slot?: AttemptSlot): Promise<void> => {
   if (!isEnrolled(user)) throw new AppError(409, 'errors.mfa_not_enrolled');
   const secret = open(user.totp_secret as unknown as SecretBox, totpAad(user.id));
   const last = user.totp_last_step === null ? null : Number(user.totp_last_step);
   const step = totp.verify(secret, code, last);
   if (step === null) {
     if (totp.verify(secret, code, null) !== null) throw new AppError(401, 'errors.mfa_code_invalid');
-    return failAttempt(user);
+    return failAttempt(user, slot);
   }
   if (!(await repo.claimStep(user.id, step))) throw new AppError(401, 'errors.mfa_code_invalid');
 };
 
 /** Spends one recovery code (compare-and-swap, so a code cannot be spent twice); the user is told by e-mail. */
-export const useRecoveryCode = async (user: User, input: string): Promise<number> => {
+export const useRecoveryCode = async (user: User, input: string, slot?: AttemptSlot): Promise<number> => {
   const next = recoveryCodes.consume(user.recovery_codes, input);
-  if (!next) return failAttempt(user);
+  if (!next) return failAttempt(user, slot);
   const previous = recoveryCodes.asStored(user.recovery_codes);
-  if (!(await repo.swapRecoveryCodes(user.id, previous as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue))) return failAttempt(user);
+  if (!(await repo.swapRecoveryCodes(user.id, previous as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue))) return failAttempt(user, slot);
   const left = recoveryCodes.remaining(next);
   await mail(user, 'recovery_used', left);
   return left;
 };
 
-/** The second step of a sign-in: an authenticator code or a recovery code (the lock-out is checked first). */
+/**
+ * The second step of a sign-in: an authenticator code or a recovery code (the lock-out is checked first). Audit
+ * 2026-10-19 (AUD-22): the attempt is counted before the code is checked, so a parallel burst of guesses gets at most the
+ * lock-out's number checked — the rest are refused unchecked (423).
+ */
 export const verifyForSignIn = async (userId: string, input: { code?: string; recovery_code?: string }): Promise<void> => {
   const user = await requireUser(userId);
   await assertNotLocked(user.id);
-  if (input.recovery_code) {
-    await useRecoveryCode(user, input.recovery_code);
-    return;
+  const slot: AttemptSlot = { failures: await authRepository.recordLoginFailure(user.id), spent: false };
+  try {
+    if (slot.failures > env.LOGIN_MAX_FAILURES) {
+      await authRepository.lockAccount(user.id);
+      throw new AppError(423, 'errors.account_locked', undefined, { minutes: env.LOGIN_LOCK_MINUTES });
+    }
+    if (input.recovery_code) {
+      await useRecoveryCode(user, input.recovery_code, slot);
+      return;
+    }
+    await checkCode(user, input.code ?? '', slot);
+  } finally {
+    if (!slot.spent) await authRepository.releaseLoginAttempt(user.id);
   }
-  await checkCode(user, input.code ?? '');
 };
 
 // ---- set up ---------------------------------------------------------------------------------------------------------------
