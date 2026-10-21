@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday, dateLocale } from '../../utils/date';
 import { personNames } from '../../utils/names';
-import { Button, PageHeader } from '../ui';
+import { Button, PageHeader, cn } from '../ui';
 import { useTodayBoard } from '../appointments/useTodayBoard';
 import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
@@ -47,6 +47,7 @@ export const ClinicDashboard = () => {
   });
   // After each good load of the list (its time), or once its first load has failed; nothing while it is on its way.
   const statsKey = board.updatedAt ?? (board.loading ? null : 'unavailable');
+  const searchable = can('patients', 'read');
 
   return (
     <div data-testid="clinic-dashboard">
@@ -68,13 +69,17 @@ export const ClinicDashboard = () => {
       {/* 031 (MVP v1.26 §26 G22): a self-service clinic's first steps, until the Owner or Admin hides them. */}
       <OnboardingChecklist />
 
-      <div className="mb-ds-6 grid items-start gap-ds-5 lg:grid-cols-2 xl:grid-cols-3">
+      {/* Live walk 2026-10-21 (owner's request): the two short cards share a row and the day's figures take the full
+          width below them — side by side, the figures made a tall column beside a large empty space. */}
+      <div className={cn('mb-ds-5 grid gap-ds-5', searchable && 'md:grid-cols-2')}>
         <MyCard />
-        {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
-        {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
-        {can('patients', 'read') && (
+        {searchable && (
           <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
         )}
+      </div>
+      <div className="mb-ds-6">
+        {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
+        {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
       </div>
 
       <WaitingList board={board} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
