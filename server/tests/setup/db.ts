@@ -7,6 +7,7 @@ import redis from '../../src/config/redis';
 import appPrisma from '../../src/config/db';
 import { resetOutbox } from '../../src/shared/mailer';
 import { settleAppointmentEvents } from '../../src/shared/appointment-events';
+import { settle as settlePlatformAudit } from '../../src/modules/platform-audit/platform-audit.service';
 
 /** Prisma client bound to the test database (never the development one). */
 export const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
@@ -15,6 +16,9 @@ export const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE
 export const resetDb = async () => {
   // 023: a booking's notification is written after the response — let it finish before the tables are emptied.
   await settleAppointmentEvents();
+  // A platform request's audit row is written after the response (`recordQuietly`) — a TRUNCATE racing it deadlocked
+  // (`tests/platform/auth.test.ts` under load, 2026-10-20).
+  await settlePlatformAudit();
   // Sessions, lockout counters and reset tokens live in the test Redis DB (REDIS_DB=1) — start clean.
   await redis.flushdb();
   resetOutbox();
