@@ -67,8 +67,9 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 2. [x] 031 public site and self-service onboarding — merged 2026-10-19.
 3. [x] 032 subscription billing — merged 2026-10-19.
 4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
-5. [ ] 034 data lifecycle and domains, 035 identity memberships, 036 second specialty (renumbered 2026-10-20; build and
-   merge each, open decisions as flagged placeholders).
+5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
+6. [ ] 035 identity memberships, 036 second specialty (renumbered 2026-10-20; build and merge each, open decisions as
+   flagged placeholders).
 
 ## 034 data lifecycle and domains follow-ups (owner decisions)
 

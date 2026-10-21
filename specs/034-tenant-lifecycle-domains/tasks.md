@@ -116,14 +116,14 @@
 
 ## Phase 10: Polish
 
-- [ ] T021 Docs: `docs/operations/tenant-lifecycle.md` (export, deletion, data requests, addresses, custom domains,
+- [X] T021 Docs: `docs/operations/tenant-lifecycle.md` (export, deletion, data requests, addresses, custom domains,
   backups and the quarterly drill), CLAUDE.md 034 block, `docs/status-report.md` hand-off + feature log,
   `docs/todo-later.md` owner items (D10, D9, D12, legal review of the PDPL deadline), user-stories guide
-- [ ] T022 Gate: server per folder on the session's own test database, client / console / kit / site suites, lint,
+- [X] T022 Gate: server per folder on the session's own test database, client / console / kit / site suites, lint,
   typecheck, builds, migration safety and drift
-- [ ] T023 Headless walk (export → download; console export; deletion end to end with the lifecycle CLI; data request;
+- [X] T023 Headless walk (export → download; console export; deletion end to end with the lifecycle CLI; data request;
   address change and hand-over on `<slug>.localhost`; custom domain + tls-ask; restore drill) recorded in quickstart.md
-- [ ] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory note
+- [X] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory note
 
 ## Dependencies
 
