@@ -28,7 +28,19 @@ export const resetDb = async () => {
   );
   if (tables.length === 0) return;
   const list = tables.map((t) => `"${t.tablename}"`).join(', ');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+  // A platform request's audit write starts on the response's `finish` event, which can come just after the test saw
+  // the response — so after the settle above. If it races the TRUNCATE, Postgres picks one of them as a deadlock victim:
+  // the quiet audit write is allowed to lose; the TRUNCATE settles again and retries.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+      break;
+    } catch (err) {
+      if (attempt >= 3 || !String((err as Error).message).includes('40P01')) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settlePlatformAudit();
+    }
+  }
   await seedReferenceRows();
 };
 
