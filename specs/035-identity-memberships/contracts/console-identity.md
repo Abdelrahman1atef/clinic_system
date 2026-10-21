@@ -22,7 +22,8 @@ lock-out (it is per person now) and says so.
 
 ## POST /platform/identities/:id/factor/reset (new)
 
-Platform owner, step-up, `{ reason }` (3–300 characters). Clears the identity's second factor and recovery codes, ends
+`staff:factor_reset` (the permission of the existing per-membership reset, which now refuses a shared identity with
+`errors.factor_shared` and points here), step-up, `{ reason }` (3–300 characters). Clears the identity's second factor and recovery codes, ends
 every session of every membership, records `identity.factor_reset` in the platform audit and `user.factor_reset` in each
 clinic of the person (system actor, platform admin as impersonator). Answer: `{ identity_id, clinics: [names] }`. 404 for
 an unknown or anonymised identity.
