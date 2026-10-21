@@ -2638,7 +2638,26 @@
       "add_to_findings_none": "No open visit to add this finding to.",
       "stability_report": "Stability report",
       "not_confirmed": "This assessment has not been confirmed yet.",
-      "incomplete": "This exam does not have enough measurements for a full assessment."
+      "incomplete": "This exam does not have enough measurements for a full assessment.",
+      "no_suggestion": "Nothing suggested",
+      "missing_bleeding": "Bleeding on probing was not recorded, so health cannot be told from disease.",
+      "missing_gingival_margin": "Gingival margins were not recorded where pockets are deeper than 3 mm, so attachment loss cannot be measured.",
+      "rules": {
+        "case_definition": "Interdental attachment loss on {{interdental_teeth}} teeth, or buccal/oral loss with deep pockets on {{midfacial_teeth}} teeth (2018 case definition).",
+        "gingivitis": "Bleeding on probing at {{bop_pct}}% of sites (10% or more) without attachment loss.",
+        "health": "Bleeding on probing below 10% ({{bop_pct}}%) and no pocket deeper than 3 mm.",
+        "undetermined": "Bleeding on probing {{bop_pct}}%, deepest pocket {{max_pd}} mm — not enough measurements to tell health from disease.",
+        "cal": "Worst interdental attachment loss is {{worst_cal}} mm (tooth {{tooth}}).",
+        "bone_loss_estimated": "Radiographic bone loss of {{bone_loss_pct}}%.",
+        "teeth_lost": "{{teeth_lost_perio}} teeth lost to periodontitis.",
+        "complexity_iii": "Complexity: deepest pocket {{max_pd}} mm, furcation class {{max_furcation}}.",
+        "complexity_iv": "Complexity: mobility degree {{max_mobility}} with {{present_teeth}} teeth present.",
+        "extent": "{{involved_pct}}% of the teeth are involved.",
+        "ratio": "Bone loss {{bone_loss_pct}}% at age {{age_years}} — a ratio of {{ratio}}.",
+        "grade_missing_bone_loss_or_age": "The bone loss or the patient's age is missing.",
+        "risk_high": "Smoking or diabetes raises the grade.",
+        "risk_modest": "Smoking or diabetes is noted."
+      }
     },
     "recall": {
       "title": "Recall",

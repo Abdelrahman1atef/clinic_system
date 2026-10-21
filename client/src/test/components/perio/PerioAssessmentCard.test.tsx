@@ -50,6 +50,27 @@ describe('<PerioAssessmentCard>', () => {
     await waitFor(() => expect(perioApi.updateAssessment).toHaveBeenCalledWith('exam1', expect.objectContaining({ smoking: 'ten_or_more' })));
   });
 
+  // Live walk 2026-10-20: with too few measurements nothing is suggested and the API names what is missing — the card
+  // said "Suggested: This assessment has not been confirmed yet." under every field and showed the API's rule codes
+  // ("P19.extent") in the *Why* popover.
+  it('names what is missing when nothing is suggested, and explains a reason in words', async () => {
+    vi.mocked(perioApi.getAssessment).mockResolvedValue(assessment({
+      suggested: suggested({
+        diagnosis: null, stage: null, extent: null, grade: null, missing: ['measured_teeth', 'gingival_margin'],
+        reasons: [{ field: 'diagnosis', rule: 'P19.undetermined', values: { bop_pct: 5, max_pd: 6 } }],
+      }),
+    }));
+    render();
+    await screen.findByRole('heading', { name: 'Periodontal assessment' });
+    expect(screen.getByText('Too few teeth were measured for a diagnosis.')).toBeInTheDocument();
+    expect(screen.getByText(/Gingival margins were not recorded/)).toBeInTheDocument();
+    expect(screen.getAllByText('Suggested: Nothing suggested').length).toBe(4);
+    expect(screen.queryByText(/has not been confirmed yet/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Why this suggestion' }));
+    expect(await screen.findByText(/deepest pocket 6 mm/)).toBeInTheDocument();
+    expect(screen.queryByText('P19.undetermined')).toBeNull();
+  });
+
   it('shows the suggested value and a reason in a popover', async () => {
     render();
     await screen.findByRole('heading', { name: 'Periodontal assessment' });

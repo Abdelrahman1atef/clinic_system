@@ -5,7 +5,7 @@ import * as perioApi from '../../api/perio';
 import type { PerioAssessment, PerioAssessmentReason, RecallInterval } from '../../api/perio';
 import * as encountersApi from '../../api/encounters';
 import * as catalogApi from '../../api/clinical-catalog';
-import { Button, Card, Input, Popover, SegmentedControl, Select, Textarea, useToast, type SelectOption } from '../ui';
+import { Alert, Button, Card, Input, Popover, SegmentedControl, Select, Textarea, useToast, type SelectOption } from '../ui';
 import {
   CONFIRMABLE_FIELDS, DIAGNOSIS_OPTIONS, EXTENT_OPTIONS, GRADE_OPTIONS, RECALL_LABEL_KEY, STAGE_OPTIONS,
   findingCodeFor, isOverride, requiredFieldsFor, type ConfirmableField,
@@ -32,7 +32,7 @@ const RECALL_OPTIONS: RecallInterval[] = [3, 4, 6, 9, 12];
  * recall interval of a completed exam. Shown on the exam page once the exam is completed.
  */
 export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: PerioAssessmentCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
 
   const [assessment, setAssessment] = useState<PerioAssessment | null>(null);
@@ -173,6 +173,13 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
   };
 
   const reasonsFor = (field: string): PerioAssessmentReason[] => assessment.suggested.reasons.filter((r) => r.field === field);
+  // Live walk 2026-10-20: the API names its rule (`P19.extent`) with the figures behind it — said in words here, never the
+  // code. A reason without a sentence of ours is shown as the API wrote it.
+  const reasonText = (r: PerioAssessmentReason): string => {
+    const key = `perio.assessment.rules.${r.rule.replace(/^P19\./, '')}`;
+    return i18n.exists(key) ? t(key, r.values ?? {}) : r.rule;
+  };
+  const missing = assessment.suggested.missing ?? [];
 
   return (
     <Card aria-label={t('perio.assessment.title')} className="space-y-ds-4">
@@ -226,6 +233,16 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
       </section>
 
       <section className="space-y-ds-2">
+        {missing.length > 0 && (
+          <Alert variant="info">
+            <p>{t('perio.assessment.incomplete')}</p>
+            <ul className="mt-ds-1 list-disc ps-ds-5">
+              {missing.map((m) => (
+                <li key={m}>{i18n.exists(`perio.assessment.missing_${m}`) ? t(`perio.assessment.missing_${m}`) : m}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
         {CONFIRMABLE_FIELDS.map((field) => {
           const suggestedValue = assessment.suggested[field];
           const options = optionsOf(
@@ -263,7 +280,7 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
                     <Popover open={reasonField === field} onClose={() => setReasonField(null)} anchor={reasonAnchor} label={t('perio.assessment.why')}>
                       <ul className="max-w-[260px] space-y-ds-1 text-sm text-text">
                         {reasons.map((r, i) => (
-                          <li key={i}>{r.rule}</li>
+                          <li key={i}>{reasonText(r)}</li>
                         ))}
                       </ul>
                     </Popover>
@@ -271,7 +288,7 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
                 )}
               </div>
               <p className="text-xs text-text-tertiary">
-                {t('perio.assessment.suggested')}: {suggestedValue ? t(`perio.assessment.${field}_${suggestedValue}`) : t('perio.assessment.not_confirmed')}
+                {t('perio.assessment.suggested')}: {suggestedValue ? t(`perio.assessment.${field}_${suggestedValue}`) : t('perio.assessment.no_suggestion')}
               </p>
               {override && (
                 <Textarea
