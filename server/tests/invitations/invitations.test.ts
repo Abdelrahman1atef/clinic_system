@@ -66,7 +66,7 @@ describe('staff invitations', () => {
     expect(res.body.data.token).toEqual(expect.any(String));
     expect(res.body.data).not.toHaveProperty('refreshToken');
     expect((res.headers['set-cookie'] as unknown as string[]).some((c) => c.startsWith('clinic_rt='))).toBe(true);
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const user = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect(user.status).toBe('active');
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'rana@clinic.test', password: PASSWORD })).status).toBe(200);
     await waitForAudit({ entity_id: user.id, description: 'invite_accept' });
@@ -87,7 +87,7 @@ describe('staff invitations', () => {
     expect((await accept(old)).status).toBe(400);
     await waitForAudit({ entity_id: res.body.data.id, description: 'invite_resend' });
 
-    const active = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const active = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect((await request(app).post(`/api/v1/users/${active.id}/invitation`).set(bearer(token))).status).toBe(409);
   });
 
@@ -99,7 +99,7 @@ describe('staff invitations', () => {
   });
 
   it('never lets invited be set by hand', async () => {
-    const active = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const active = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect((await request(app).put(`/api/v1/users/${active.id}`).set(bearer(token)).send({ status: 'invited' })).status).toBe(400);
   });
 
@@ -123,7 +123,7 @@ describe('staff invitations', () => {
   });
 
   it('is for Users Write holders only', async () => {
-    const created = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const created = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     const receptionistToken = await loginAs(app, created.email, PASSWORD);
     expect((await request(app).post('/api/v1/users/invitations').set(bearer(receptionistToken)).send({ first_name: 'X', last_name: 'Y', email: 'x@clinic.test', role_ids: [ctx.roles.receptionist] })).status).toBe(403);
   });

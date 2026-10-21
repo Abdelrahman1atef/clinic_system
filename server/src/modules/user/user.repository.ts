@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { imageUrl } from '../../shared/images';
 import { USER_PUBLIC_SELECT } from './user.constants';
+import * as identityRepository from '../identity/identity.repository';
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_PUBLIC_SELECT }>;
 
@@ -12,10 +13,19 @@ export const avatarUrl = (user: { id: string; avatar: string | null }) => imageU
  * Flattens the join rows into `roles: [{ id, name, slug }]` (contracts/endpoints.md). 021: `avatar` stays the stored key
  * (the audit diff of a replacement shows it); `avatar_url` is where the photo is read.
  */
-export const toPublic = ({ user_roles, ...user }: UserRow) => ({ ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role) });
+/** 035: the person's id stays on the server (it would tell a clinic that the person belongs to another clinic). */
+export const toPublic = ({ user_roles, identity_id: _person, ...user }: UserRow) => ({ ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role) });
+
+/** 035 (§6 rule 31): the second factor is the person's — `mfa_enrolled_at` is read from the identity. */
+const presentAll = async (rows: UserRow[]) => {
+  const states = await identityRepository.enrolmentOf([...new Set(rows.map((r) => r.identity_id))]);
+  return rows.map((row) => toPublic({ ...row, mfa_enrolled_at: states.get(row.identity_id) ?? null }));
+};
+
+const present = async (row: UserRow) => (await presentAll([row]))[0];
 
 export const create = async (data: Prisma.UserUncheckedCreateInput, role_ids: string[]) =>
-  toPublic(
+  present(
     await prisma.user.create({
       data: { ...data, user_roles: { create: role_ids.map((role_id) => ({ role_id })) } },
       select: USER_PUBLIC_SELECT,
@@ -23,11 +33,11 @@ export const create = async (data: Prisma.UserUncheckedCreateInput, role_ids: st
   );
 
 export const findMany = async (organization_id: string) =>
-  (await prisma.user.findMany({ where: { organization_id }, select: USER_PUBLIC_SELECT, orderBy: { created_at: 'asc' } })).map(toPublic);
+  presentAll(await prisma.user.findMany({ where: { organization_id }, select: USER_PUBLIC_SELECT, orderBy: { created_at: 'asc' } }));
 
 export const findById = async (id: string, organization_id: string) => {
   const user = await prisma.user.findFirst({ where: { id, organization_id }, select: USER_PUBLIC_SELECT });
-  return user ? toPublic(user) : null;
+  return user ? present(user) : null;
 };
 
 /** MVP v1.29 §6 rule 26 (audit AUD-04): the e-mail is taken whatever its case. */
@@ -50,14 +60,14 @@ export const setPreferences = async (id: string, preferences: Prisma.InputJsonOb
   (await prisma.user.update({ where: { id }, data: { preferences }, select: { preferences: true } })).preferences;
 
 export const update = async (id: string, data: Prisma.UserUncheckedUpdateInput) =>
-  toPublic(await prisma.user.update({ where: { id }, data, select: USER_PUBLIC_SELECT }));
+  present(await prisma.user.update({ where: { id }, data, select: USER_PUBLIC_SELECT }));
 
 export const softDelete = async (id: string) =>
-  toPublic(await prisma.user.update({ where: { id }, data: { status: 'inactive' }, select: USER_PUBLIC_SELECT }));
+  present(await prisma.user.update({ where: { id }, data: { status: 'inactive' }, select: USER_PUBLIC_SELECT }));
 
 /** Replaces the whole role set atomically. */
 export const setRoles = async (id: string, role_ids: string[]) =>
-  toPublic(
+  present(
     await prisma.user.update({
       where: { id },
       data: { user_roles: { deleteMany: {}, create: role_ids.map((role_id) => ({ role_id })) } },

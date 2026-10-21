@@ -283,7 +283,12 @@
     "data_request_closed": "This request is already decided.",
     "data_request_requester_required": "Choose a patient or enter the requester's name.",
     "wrong_host": "Please sign in at your clinic's address.",
-    "handoff_invalid": "This sign-in link has expired. Please sign in again."
+    "handoff_invalid": "This sign-in link has expired. Please sign in again.",
+    "choice_invalid": "This clinic choice has expired. Please sign in again.",
+    "membership_not_found": "You are not a member of that clinic.",
+    "factor_shared": "This person also works in another clinic, so only platform support can reset their second factor.",
+    "identity_exists": "A person with this e-mail already has an account. Invite them instead — they join with their own password.",
+    "email_shared": "This person also works in another clinic. They change their sign-in e-mail themselves from My profile."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -490,7 +495,8 @@
     "domain_removed": "Domain removed.",
     "domain_disabled": "Domain disabled.",
     "restore_drill_recorded": "Restore drill recorded.",
-    "handoff_required": "Continue on your clinic’s address."
+    "handoff_required": "Continue on your clinic’s address.",
+    "choose_clinic": "Choose the clinic to open."
   },
   "validation": {
     "required": "{{field}} is required",

@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { msg, optionalBoolean, requiredUserEmail, strongPassword } from '../../shared/validation';
+import { msg, optionalBoolean, requiredUserEmail, strongPassword, uuidBody } from '../../shared/validation';
 
 export const validateLogin = [
   requiredUserEmail('email'),
@@ -27,3 +27,12 @@ export const validateChangePassword = [
   body('current_password').notEmpty().withMessage(msg('validation.required', 'current_password')),
   strongPassword('new_password'),
 ];
+
+/** 035 (§6 rule 29): the chooser's single-use token (43 base64url characters) and the chosen membership. */
+export const validateChoose = [
+  body('token').isString().matches(/^[A-Za-z0-9_-]{43}$/).withMessage(msg('validation.invalid_value', 'token')),
+  uuidBody('user_id'),
+];
+
+/** 035 (§6 rule 30): the membership to switch to. */
+export const validateSwitch = [uuidBody('user_id')];
