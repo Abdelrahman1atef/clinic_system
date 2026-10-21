@@ -4,6 +4,7 @@ import {
   Alert, Badge, Button, Input, Modal, SegmentedControl, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Textarea, useToast,
 } from '@clinic/ui';
+import { dateLocale } from '@clinic/ui/date-locale';
 import * as lifecycleApi from '../api/lifecycle';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -46,7 +47,7 @@ export default function RestoreDrillsCard() {
     void load();
   }, [load]);
 
-  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

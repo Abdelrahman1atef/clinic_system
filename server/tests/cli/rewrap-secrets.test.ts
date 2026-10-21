@@ -61,6 +61,28 @@ describe('rewrap-secrets', () => {
     expect(await runRewrap()).toEqual({ rewrapped: 0, unchanged: 1 });
   });
 
+  it('also moves clinic staff authenticator secrets and saved card tokens (audit A11a-5)', async () => {
+    keyFile(['k1', 'k2']);
+    useKeys('k1');
+    const branch = await prisma.branch.create({ data: { organization_id: orgId, name: 'Main', code: 'MAIN', is_main: true } });
+    const user = await prisma.user.create({ data: { organization_id: orgId, branch_id: branch.id, email: 'factor@keys.test', password_hash: 'x', first_name: 'F', last_name: 'A' } });
+    const factorAad = `user:${user.id}:totp`;
+    const cardAad = `organization:${orgId}:payment-token`;
+    await prisma.user.update({ where: { id: user.id }, data: { totp_secret: seal('totp-seed', factorAad) as never } });
+    await prisma.savedPaymentMethod.create({
+      data: { organization_id: orgId, provider: 'sandbox', token_sealed: JSON.stringify(seal('tok_sbx.card', cardAad)), brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 },
+    });
+    expect(await storedKeyIds()).toEqual({ k1: 2 });
+
+    useKeys('k2');
+    expect(await runRewrap()).toEqual({ rewrapped: 2, unchanged: 0 });
+    expect(await storedKeyIds()).toEqual({ k2: 2 });
+    const factor = (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).totp_secret as unknown as SecretBox;
+    expect(open(factor, factorAad)).toBe('totp-seed');
+    const card = JSON.parse((await prisma.savedPaymentMethod.findFirstOrThrow()).token_sealed) as SecretBox;
+    expect(open(card, cardAad)).toBe('tok_sbx.card');
+  });
+
   it('refuses to start when a stored key id is missing from the key file, and passes when all are present', async () => {
     keyFile(['k1', 'k2']);
     useKeys('k1');

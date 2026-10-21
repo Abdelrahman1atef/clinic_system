@@ -147,6 +147,12 @@ export default async function globalSetup() {
   writeMasterKeyFile();
   const postgresPassword = randomSecret(24);
   const redisPassword = randomSecret(24);
+  // Audit 2026-10-19 (AUD-08): since 028 production refuses a database role that bypasses row-level security — the API
+  // connects as clinic_app, cross-organisation work as clinic_bypass, and only migrations as the owner (the migrate job
+  // creates both roles with these passwords first).
+  const appPassword = randomSecret(24);
+  const bypassPassword = randomSecret(24);
+  const database = (user: string, password: string) => `postgresql://${user}:${password}@postgres:5432/clinic_e2e?schema=public`;
 
   writeEnvFile({
     NODE_ENV: 'production',
@@ -159,7 +165,13 @@ export default async function globalSetup() {
     POSTGRES_DB: 'clinic_e2e',
     POSTGRES_USER: 'clinic',
     POSTGRES_PASSWORD: postgresPassword,
-    DATABASE_URL: `postgresql://clinic:${postgresPassword}@postgres:5432/clinic_e2e?schema=public`,
+    DATABASE_URL: database('clinic_app', appPassword),
+    DATABASE_BYPASS_URL: database('clinic_bypass', bypassPassword),
+    DATABASE_MIGRATION_URL: database('clinic', postgresPassword),
+    DB_APP_PASSWORD: appPassword,
+    DB_BYPASS_PASSWORD: bypassPassword,
+    // 031: signs the public site's bot check — production refuses to start without 32+ characters.
+    PUBLIC_CHALLENGE_SECRET: randomSecret(48),
 
     REDIS_HOST: 'redis',
     REDIS_PORT: '6379',
@@ -196,7 +208,9 @@ export default async function globalSetup() {
     ADMIN_ADDRESS: 'http://admin.localhost',
     ADMIN_URL: 'http://admin.localhost',
     PLATFORM_JWT_SECRET: randomSecret(48),
-    PLATFORM_ALLOWED_IPS: '0.0.0.0/0 ::/0',
+    // Audit 2026-10-19 (AUD-08): a range wider than /2 is refused; the browser reaches the API through the web container
+    // from the Docker network, so the private ranges (and loopback) are the whole of it.
+    PLATFORM_ALLOWED_IPS: '10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7',
     PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key.json',
     PLATFORM_MASTER_KEY_ID: 'k1',
     MAX_JSON_BODY: '1mb',

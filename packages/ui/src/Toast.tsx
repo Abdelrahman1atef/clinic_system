@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { Button } from './Button';
 import { cn } from './cn';
 import { IconWrapper, type IconWrapperVariant } from './IconWrapper';
@@ -26,6 +27,14 @@ interface ToastContextValue {
   dismiss: (id: number) => void;
 }
 
+interface ToastTimer {
+  timeout: ReturnType<typeof setTimeout> | null;
+  remaining: number;
+  startedAt: number;
+  hovered: boolean;
+  focused: boolean;
+}
+
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const MAX_TOASTS = 5;
@@ -47,21 +56,42 @@ const accentFor: Record<ToastVariant, string> = {
 
 /**
  * Toast notifications: a fixed region at the bottom-end corner (mirrors in RTL),
- * at most MAX_TOASTS visible (oldest dropped), auto-dismiss + click to dismiss,
+ * at most MAX_TOASTS visible (oldest dropped), auto-dismiss + explicit close button,
  * announced politely to assistive technology. While a Modal is open the region is portalled into its
  * <dialog> (013 K2) — outside it, the top layer would cover the toasts and make them inert.
  */
 export const ToastProvider = ({ children }: { children: ReactNode }) => {
+  const { t } = useTranslation();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
-  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Map<number, ToastTimer>());
 
   const dismiss = useCallback((id: number) => {
     const timer = timers.current.get(id);
-    if (timer) clearTimeout(timer);
+    if (timer?.timeout) clearTimeout(timer.timeout);
     timers.current.delete(id);
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const pause = useCallback((id: number, reason: 'hovered' | 'focused') => {
+    const timer = timers.current.get(id);
+    if (!timer) return;
+    timer[reason] = true;
+    if (timer.timeout) {
+      clearTimeout(timer.timeout);
+      timer.timeout = null;
+      timer.remaining = Math.max(0, timer.remaining - (Date.now() - timer.startedAt));
+    }
+  }, []);
+
+  const resume = useCallback((id: number, reason: 'hovered' | 'focused') => {
+    const timer = timers.current.get(id);
+    if (!timer) return;
+    timer[reason] = false;
+    if (timer.hovered || timer.focused || timer.timeout) return;
+    timer.startedAt = Date.now();
+    timer.timeout = setTimeout(() => dismiss(id), timer.remaining);
+  }, [dismiss]);
 
   const show = useCallback(
     ({ variant, message, duration = DEFAULT_TOAST_DURATION, action }: ToastOptions) => {
@@ -71,13 +101,19 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
         while (next.length > MAX_TOASTS) {
           const dropped = next.shift()!;
           const timer = timers.current.get(dropped.id);
-          if (timer) clearTimeout(timer);
+          if (timer?.timeout) clearTimeout(timer.timeout);
           timers.current.delete(dropped.id);
         }
         return next;
       });
       if (duration > 0) {
-        timers.current.set(id, setTimeout(() => dismiss(id), duration));
+        timers.current.set(id, {
+          timeout: setTimeout(() => dismiss(id), duration),
+          remaining: duration,
+          startedAt: Date.now(),
+          hovered: false,
+          focused: false,
+        });
       }
       return id;
     },
@@ -96,16 +132,15 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       {items.map((item) => (
         <div
           key={item.id}
-          role="button"
-          tabIndex={0}
-          onClick={() => dismiss(item.id)}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return;
-            if (e.key === 'Enter' || e.key === ' ') dismiss(item.id);
+          onMouseEnter={() => pause(item.id, 'hovered')}
+          onMouseLeave={() => resume(item.id, 'hovered')}
+          onFocusCapture={() => pause(item.id, 'focused')}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume(item.id, 'focused');
           }}
           className={cn(
-            'flex cursor-pointer items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
-            'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'flex items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
+            'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)]',
             accentFor[item.variant]
           )}
           data-variant={item.variant}
@@ -118,8 +153,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
             <Button
               variant="ghost"
               size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
+              onClick={() => {
                 item.action!.onClick();
                 dismiss(item.id);
               }}
@@ -127,6 +161,9 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
               {item.action.label}
             </Button>
           )}
+          <Button variant="ghost" size="sm" iconOnly aria-label={t('common.close')} onClick={() => dismiss(item.id)}>
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
         </div>
       ))}
     </div>

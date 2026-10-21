@@ -97,6 +97,27 @@ export interface PreviewInput {
 
 const fieldError = (status: number, key: string, field: string) => new AppError(status, key, [{ field, key }]);
 
+/**
+ * Audit 2026-10-19 (A3-2): the duplicate look-up binds one value per phone and national id and three per name + date of
+ * birth — a 10 000-row file passed Postgres's 32 767 bind limit in one query and the preview failed. Looked up in
+ * batches of 2 000 per kind instead (at most ~10 000 binds a query), merged by patient.
+ */
+const CANDIDATE_BATCH = 2000;
+const duplicateCandidatesInBatches = async (
+  organization_id: string,
+  phones: string[],
+  nationalIds: string[],
+  nameDobs: { first_name: string; last_name: string; date_of_birth: string }[]
+) => {
+  const rounds = Math.ceil(Math.max(phones.length, nationalIds.length, nameDobs.length) / CANDIDATE_BATCH);
+  const byId = new Map<string, repo.DuplicateCandidate>();
+  for (let i = 0; i < rounds; i += 1) {
+    const slice = <T>(list: T[]) => list.slice(i * CANDIDATE_BATCH, (i + 1) * CANDIDATE_BATCH);
+    for (const c of await repo.findDuplicateCandidates(organization_id, slice(phones), slice(nationalIds), slice(nameDobs))) byId.set(c.id, c);
+  }
+  return [...byId.values()];
+};
+
 /** `POST /patient-imports` (FR-045, FR-046, §7 rules 15–16): check every row, sort it, and store the result. */
 export const previewImport = async (input: PreviewInput, actor: Actor): Promise<PatientImportSummary> => {
   if (!Array.isArray(input.rows) || input.rows.length === 0) throw fieldError(422, 'patient_import.empty', 'rows');
@@ -144,7 +165,7 @@ export const previewImport = async (input: PreviewInput, actor: Actor): Promise<
     checked.push({ n, group: 'ready', incomplete, values });
   });
 
-  const candidates = await repo.findDuplicateCandidates(actor.organization_id, [...phones], [...nationalIds], nameDobs);
+  const candidates = await duplicateCandidatesInBatches(actor.organization_id, [...phones], [...nationalIds], nameDobs);
   const index = buildIndex(candidates);
   for (const row of checked) {
     if (row.group !== 'ready') continue;
@@ -273,6 +294,10 @@ export const undo = async (id: string, organization_id: string, actor: Actor): P
     if (touches.consent.has(p.id)) reasons.push('has_consent');
     if (touches.message.has(p.id)) reasons.push('has_messages');
     if (touches.intake.has(p.id)) reasons.push('has_intake');
+    if (touches.perio.has(p.id)) reasons.push('has_perio');
+    if (touches.microbiology.has(p.id)) reasons.push('has_microbiology');
+    if (touches.clinical_import.has(p.id)) reasons.push('has_clinical_import');
+    if (touches.campaign.has(p.id)) reasons.push('has_campaign');
     if (p.updated_at.getTime() - p.created_at.getTime() > EDIT_GRACE_MS) reasons.push('edited');
     if (reasons.length > 0) kept.push({ patient_id: p.id, patient_number: p.patient_number, name: `${p.first_name} ${p.last_name}`, reasons });
     else toRemove.push(p);
@@ -280,8 +305,13 @@ export const undo = async (id: string, organization_id: string, actor: Actor): P
 
   const removeIds = toRemove.map((p) => p.id);
   if (removeIds.length) {
+    // Audit 2026-10-19 (A3-1): the snapshots are read first, the patients deleted, and only then is each removal recorded —
+    // a delete refused by a record the checks above missed used to leave a false "deleted" entry per patient.
+    const snapshots = new Map<string, unknown>();
+    for (const p of toRemove) snapshots.set(p.id, await repo.findPatientSnapshot(p.id));
+    await repo.deletePatients(removeIds);
     for (const p of toRemove) {
-      const snapshot = await repo.findPatientSnapshot(p.id);
+      const snapshot = snapshots.get(p.id);
       void auditService.record({
         organization_id,
         branch_id: p.branch_id,
@@ -294,7 +324,6 @@ export const undo = async (id: string, organization_id: string, actor: Actor): P
       });
       void invalidatePrefix(patientPrefix(organization_id, p.id));
     }
-    await repo.deletePatients(removeIds);
   }
   await repo.updateStatus(id, { status: 'undone', undone_at: new Date(), undone_by: actor.id, removed_count: removeIds.length, kept_count: kept.length });
   void auditService.record({

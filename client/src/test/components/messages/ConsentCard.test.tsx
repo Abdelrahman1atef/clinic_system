@@ -7,6 +7,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { makeApiError } from '../../mocks/api';
 import { frontDesk, readerOnly } from './fixtures';
+import { dateLocale } from '../../../utils/date';
 
 vi.mock('../../../api/consent');
 
@@ -177,11 +178,11 @@ describe('<ConsentCard>', () => {
     const { unmount } = renderCard();
     const group = await screen.findByRole('radiogroup', { name: 'طريقة الموافقة' });
     expect(within(group).getByRole('radio', { name: 'عبر الهاتف' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('consent-marketing-line')).toHaveTextContent(`وافق عبر الهاتف في ${day(AT, 'ar-SA')} — رنا الاستقبال`);
+    expect(screen.getByTestId('consent-marketing-line')).toHaveTextContent(`وافق عبر الهاتف في ${day(AT, dateLocale('ar'))} — رنا الاستقبال`);
     unmount();
 
     vi.mocked(consentApi.get).mockResolvedValue(marketing(false, 'patient_reply'));
     renderCard();
-    expect(await screen.findByTestId('consent-marketing-line')).toHaveTextContent(`أوقفها بردّ عبر واتساب في ${day(AT, 'ar-SA')}`);
+    expect(await screen.findByTestId('consent-marketing-line')).toHaveTextContent(`أوقفها بردّ عبر واتساب في ${day(AT, dateLocale('ar'))}`);
   });
 });

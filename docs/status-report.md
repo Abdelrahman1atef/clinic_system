@@ -552,8 +552,43 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-20 | 033 landing-experience (MVP v1.28 §26 G27–G32; no migration; dark journey with a 2.5D body explorer and zoom, workspace scenes from included coverage, real tour screenshots from the demo showcase, live registry with cache invalidation and Cache-Control, twelve not-yet specialties, new journey events and funnel steps, console coverage keys / anchors / *View on site*, WOFF2 Cairo) | yes (2026-10-20, `git merge --no-ff`) | server 413 suites / 7 254 tests (10 skipped), clinic 265 files / 2 640, console 233, kit 191, site 65 (all green); lint/typecheck/builds clean; home JS 83.3 KB gzip; Lighthouse mobile ar 97/100/100/100 (LCP 2.4 s), en 98/100/100/100 (LCP 2.3 s); headless walk 19/19 |
 | 2026-10-19 | 031 public-site-onboarding (MVP v1.26; migrations `20261019110000_user_status_invited`, `20261019120000_public_site_onboarding`; `landing/` Astro site, `/api/public` with proof-of-work bot check and limits, self-service sign-up → trial clinic, onboarding checklist, staff invitations, funnel visitor steps, third Caddy site) | yes (2026-10-19, `git merge --no-ff`) | server 374 suites / 6 642 tests (10 skipped), clinic 263 files / 2 624, console 224, kit 191, site 33 (all green); lint/typecheck/builds clean; migration safety + drift clean; Lighthouse mobile ar 94/100/96/100, en 97/100/96/100; headless walk 10/10 |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
+| 2026-10-21 | bugfix/project-audit (whole-system audit after 032 + live walk; MVP v1.29 §6 rule 26, §7 rule 8, §20 (a), App. B webhook limits; migration `20261020130000_platform_invoice_period_key`; 52 register findings — 9 P1 / 35 P2 / 6 P3 fixed — and 22 walk findings — 17 fixed; Codex follow-ups merged; report `docs/audits/2026-10-19-project-audit.md`) | yes (2026-10-21, `git merge --no-ff`) | server 87 folders/files green (large folders re-run file by file after Jest ran out of memory on this machine), client 269 files / 2 686 tests, console 29 / 241, kit 30 / 210, landing 12; lint, typecheck, builds within budget, migration safety and drift clean; `npm audit` 0 high. Not run: Playwright e2e and the CI backup drill (Docker memory) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+### Project audit — hand-off (2026-10-20, `bugfix/project-audit`)
+
+**What was done**: a whole-system audit after 032 (security, access control, data integrity and money, concurrency,
+operations, journeys, UX) — one review per feature group, every claim re-read in the code; 52 findings in the
+register, of which 9 P1, 35 P2 and 6 P3 are fixed, each with a test that fails on the old code. Report:
+`docs/audits/2026-10-19-project-audit.md` (findings register, OWASP/API Top 10 table, role notes, performance
+hypotheses with how to measure them, §21 edge cases × tests, roadmap, release readiness and limitations). Spec MVP
+**v1.29** (§6 rule 26 Owner accounts and Owner-only grants and lower-case e-mail, §7 rule 8 + §20 note (a) clinical
+continuity on the hub, App. B webhook limits). One migration: `20261020130000_platform_invoice_period_key`.
+
+**Most serious, all fixed**: the clinic and platform audit trails and the support-session deny list could be skipped
+by changing URL case; production backups could not run since 028 (row-level security stopped `pg_dump`); an Admin
+could take over the Owner account; subscription billing could charge or refund twice and number one invoice twice.
+
+**Behaviour changes to tell staff**: Admins can no longer change Owners (e-mail, password, status, second factor);
+*Subscription* and *Support access* grants stay with the Owner role; doctors and assistants see the whole patient on
+the hub (other providers' records listed, not opened); Accountants no longer see appointments on the hub; opening a
+hub is audited; Owners/operators may see *A payment for this clinic is being processed — try again in a minute*;
+console dates are day-first; the perio assessment may suggest nothing and name the missing input; a provider's day off
+is no longer bookable; Users has *Deactivate* / *Reactivate*; booking asks for the service and length.
+
+**Verified by the agent**: see the audit row of the feature log (§6) and the report's section L. Live walk
+2026-10-20/21 of `docs/user-stories-and-workflows.md` (report section F): 22 findings, 17 fixed with tests (incl. W-09
+P1: bootstrap/demo dental clinics had no Dentistry → read-only charts; W-21 the onboarding *Billing settings* item;
+W-22 the dashboard's *Today at a glance* now full width). Codex's three follow-ups (toast, page language, outbound
+guard) are merged into this branch.
+
+**Existing clinics made by the bootstrap CLI before this merge** need Dentistry given once from the console
+(*Clinic → Features*), or their dental and perio charts stay read-only (W-09).
+
+**Owner must still** (all in `docs/todo-later.md` → *Project audit 2026-10-19*): decide AUD-10 (documents in backups —
+per-file `age` recommended) and A8-2 (work added to a reopened visit after its invoice), confirm the pilot currencies
+(three-decimal currencies are not supported), and run the Playwright end-to-end suite and the CI backup drill on a
+machine with Docker memory to spare.
 
 ### 034 tenant-lifecycle-domains — hand-off (2026-10-20)
 

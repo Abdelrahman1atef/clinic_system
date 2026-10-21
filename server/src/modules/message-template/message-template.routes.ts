@@ -13,7 +13,7 @@ const validate422 = validateRequestWith(422);
 const readers = requireAnyPermission(['messages', 'send'], ['message_templates', 'write']);
 const writers = requirePermission('message_templates', 'write');
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', readers, validateListTemplates, validate422, listTemplates);
 router.get('/:id', readers, validateTemplateId, validate422, getTemplate);

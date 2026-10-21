@@ -207,7 +207,8 @@ export const findNonOwnerUserIds = async (organization_id: string): Promise<stri
 
 export const slugTaken = async (slug: string): Promise<boolean> => (await prisma.organization.count({ where: { slug } })) > 0;
 
-export const ownerEmailTaken = async (email: string): Promise<boolean> => (await prisma.user.count({ where: { email } })) > 0;
+export const ownerEmailTaken = async (email: string): Promise<boolean> =>
+  (await prisma.user.count({ where: { email: { equals: email.trim(), mode: 'insensitive' } } })) > 0;
 
 export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
 

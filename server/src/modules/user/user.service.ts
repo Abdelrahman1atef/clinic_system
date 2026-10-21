@@ -184,16 +184,13 @@ export const resendInvitation = async (id: string, actor: InviteActor, meta: Inv
  */
 export const acceptInvitation = async (token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta) => {
   const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
-  const userId = await invitation.userOfInvitation(token);
+  // Audit 2026-10-19: the link is spent before anything else, so two requests with it cannot both set a password.
+  const userId = await invitation.takeInvitation(token);
   if (!userId) throw refused();
   const user = await authService.userForInvitation(userId);
-  if (!user || user.status !== 'invited') {
-    await invitation.revokeInvitation(userId);
-    throw refused();
-  }
+  if (!user || user.status !== 'invited') throw refused();
   const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
   await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { password_hash, status: 'active' }));
-  await invitation.consumeInvitation(token, user.id);
   return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept');
 };
 
@@ -209,9 +206,17 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   const existing = await getUser(id, actor.organization_id);
   refuseFreeTextAvatar(body);
   const data = pick(body, USER_UPDATABLE_FIELDS) as Prisma.UserUncheckedUpdateInput;
+  // Spec §6 rule 26 (MVP v1.29, audit AUD-18): an Owner's e-mail, password and status are changed by an Owner only.
+  const accountChange =
+    (typeof data.email === 'string' && data.email !== existing.email) ||
+    (typeof body.password === 'string' && body.password.length > 0) ||
+    (data.status !== undefined && data.status !== existing.status);
+  if (accountChange) await permissionService.assertMayChangeOwnerAccount(actor.id, id, existing.roles.map((r) => r.slug));
   await checkStaffDetails(data, actor.organization_id, existing);
   if (typeof data.email === 'string' && data.email !== existing.email) {
-    if (await userRepository.findByEmail(data.email)) throw conflict('errors.email_taken');
+    // Case-insensitive (§6 rule 26): only another person's address is taken — not this user's own, in other capitals.
+    const holder = await userRepository.findByEmail(data.email);
+    if (holder && holder.id !== id) throw conflict('errors.email_taken');
   }
   if (typeof body.password === 'string' && body.password.length > 0) {
     data.password_hash = await bcrypt.hash(body.password, HASH_ROUNDS);
@@ -243,6 +248,7 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
 
 export const deleteUser = async (id: string, actor: Actor) => {
   const existing = await getUser(id, actor.organization_id);
+  await permissionService.assertMayChangeOwnerAccount(actor.id, id, existing.roles.map((r) => r.slug));
   if (existing.status === 'active' && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const removed = await userRepository.softDelete(id);
   await authService.revokeUser(id);

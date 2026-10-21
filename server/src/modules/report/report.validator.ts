@@ -9,6 +9,8 @@ import { CSV_PARTS, GROUP_BY, SERVICE_GROUPS, type CsvReport } from './report.co
  */
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const REPORT_MIN_YEAR = 2000;
+const REPORT_MAX_YEAR = 2100;
 
 /** A calendar day `YYYY-MM-DD` that exists (2026-02-30 is refused); a repeated parameter (an array) is refused too. */
 const dateQuery = (field: string): ValidationChain =>
@@ -22,6 +24,14 @@ const dateQuery = (field: string): ValidationChain =>
     .withMessage(msg('validation.invalid_date', field))
     .bail()
     .isISO8601({ strict: true, strictSeparator: true })
+    .withMessage(msg('validation.invalid_date', field))
+    .bail()
+    // Audit 2026-10-19 (A10-01): a year past 9999 made the bucket walk loop forever (`toISOString` turns 10000 into
+    // `+010000-…`, which sorts before `9999-…`) and froze the API for every clinic — reports cover 2000–2100 only.
+    .custom((value: string) => {
+      const year = Number(value.slice(0, 4));
+      return year >= REPORT_MIN_YEAR && year <= REPORT_MAX_YEAR;
+    })
     .withMessage(msg('validation.invalid_date', field));
 
 const uuidQuery = (field: string): ValidationChain =>

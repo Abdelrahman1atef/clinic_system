@@ -6,6 +6,7 @@ import { logger } from '../config/logger';
 import { AppError, badRequest } from './errors';
 import { detectFileType } from './file-signature';
 import { storage } from './storage';
+import { MULTIPART_FIELD_LIMITS } from './multipart';
 
 /**
  * 021 research R33 (MVP v1.16 §5 `logo`, §6 rule 13, §7 photo, §21 edge case 8): pictures of people and of the
@@ -83,7 +84,7 @@ export const IMAGE_CACHE_CONTROL = 'private, max-age=300';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: IMAGE_MAX_BYTES, files: 1, fields: 5, fieldSize: 1024 },
+  limits: { fileSize: IMAGE_MAX_BYTES, files: 1, fields: 5, fieldSize: 1024, ...MULTIPART_FIELD_LIMITS },
 }).single('file');
 
 /** The multipart `file` of an image upload (memory storage, one file, 2 MB) — multer errors become `AppError`s. */

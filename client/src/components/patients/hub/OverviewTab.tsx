@@ -14,6 +14,7 @@ import { ToothHistoryDrawer } from '../ToothHistoryDrawer';
 import { toothLabelOf } from '../../dental/teeth';
 import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
 import type { HubTab } from './hubTabs';
+import { dateLocale } from '../../../utils/date';
 
 export interface OverviewTabProps {
   summary: patientsApi.PatientSummary;
@@ -27,12 +28,28 @@ const APPOINTMENT_VARIANT: Record<string, BadgeVariant> = { scheduled: 'neutral'
 
 const rowLink = 'flex w-full flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-sm px-ds-2 py-ds-2 text-start text-md text-text hover:bg-table-header focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-/** A row button: the same look as a row link, for items that open a dialog or another tab. */
-const RowButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <Button variant="ghost" className={cn(rowLink, 'h-auto justify-start font-normal')} onClick={onClick}>
-    {children}
-  </Button>
-);
+/** The layout of a row that opens nothing (audit AUD-20: another provider's record under own scope). */
+const rowStatic = 'flex w-full flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-2 py-ds-2 text-start text-md text-text';
+
+/** A row button: the same look as a row link, for items that open a dialog or another tab; `null` = a plain row. */
+const RowButton = ({ onClick, children }: { onClick: (() => void) | null; children: ReactNode }) =>
+  onClick ? (
+    <Button variant="ghost" className={cn(rowLink, 'h-auto justify-start font-normal')} onClick={onClick}>
+      {children}
+    </Button>
+  ) : (
+    <div className={rowStatic}>{children}</div>
+  );
+
+/** A row link to a page; `null` = a plain row. */
+const RowLink = ({ to, children }: { to: string | null; children: ReactNode }) =>
+  to ? (
+    <Link to={to} className={rowLink}>
+      {children}
+    </Link>
+  ) : (
+    <div className={rowStatic}>{children}</div>
+  );
 
 const Empty = ({ icon, title }: { icon: ReactNode; title: string }) => <EmptyState icon={icon} title={title} className="py-ds-4" />;
 
@@ -54,13 +71,17 @@ const TREND_CLASS: Record<Trend, string> = { improved: 'text-compare-improved', 
 export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocument }: OverviewTabProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
-  const { can } = usePermissions();
+  const { can, canFully } = usePermissions();
   const { user } = useAuth();
+  // v1.29 (audit 2026-10-19, AUD-20): the hub lists every visit and appointment of the patient; with own scope only the
+  // reader's own open (another provider's record would answer 404).
+  const opensVisit = (provider: patientsApi.SummaryPerson, status: string) => canFully('encounters', 'read') || provider.id === user?.id || status === 'in_progress';
+  const opensAppointment = (provider: patientsApi.SummaryPerson) => canFully('appointments', 'read') || provider.id === user?.id;
   const [labelMode] = useToothLabelMode();
   // 021 US2: the tooth whose history is open (from a tooth of the *Conditions by type* card).
   const [historyTooth, setHistoryTooth] = useState<number | null>(null);
   const arabic = i18n.language.startsWith('ar');
-  const locale = arabic ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   const { patient } = summary;
   const has = (key: keyof patientsApi.PatientSummary) => key in summary;
   const dayFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(locale);
@@ -284,13 +305,13 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
             <ul className="space-y-ds-1">
               {summary.recent_encounters.map((e) => (
                 <li key={e.id}>
-                  <Link to={visitLink(e.id)} className={rowLink}>
+                  <RowLink to={opensVisit(e.provider, e.status) ? visitLink(e.id) : null}>
                     <span className="font-medium" dir="ltr">{e.encounter_number}</span>
                     <span className="text-sm text-text-secondary">{dayFmt(e.date)}</span>
                     <span className="text-sm text-text-secondary">{person(e.provider)}</span>
                     <Badge variant={VISIT_VARIANT[e.status] ?? 'neutral'}>{t(`encounters.statuses.${e.status}`)}</Badge>
                     {e.chief_complaint && <span className="w-full truncate text-sm text-text-secondary">{e.chief_complaint}</span>}
-                  </Link>
+                  </RowLink>
                 </li>
               ))}
             </ul>
@@ -306,7 +327,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
             <ul className="space-y-ds-1">
               {summary.upcoming_appointments.map((a) => (
                 <li key={a.id}>
-                  <RowButton onClick={() => onOpenAppointment(a.id)}>
+                  <RowButton onClick={opensAppointment(a.provider) ? () => onOpenAppointment(a.id) : null}>
                     <span className="font-medium">
                       {dayFmt(a.date)} <span dir="ltr">{fmt(a.start_time)}</span>
                     </span>

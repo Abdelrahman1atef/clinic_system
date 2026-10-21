@@ -11,7 +11,7 @@ import { requirePlatformPermission } from '../../middleware/platform-role.middle
  * `plans:write` (owner) plus a fresh code. Validation answers 422, as the contract names for this family. Assigning a plan
  * to a clinic lives with the clinic routes (`PUT /tenants/:id/plan`, platform-tenant).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const invalid = validateRequestWith(422);
 
 router.get('/modules', authenticatePlatform, requirePlatformPermission('plans:read'), controller.listModules);

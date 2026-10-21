@@ -9,6 +9,7 @@ import type { Passkey } from '../api/passkeys';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import RecoveryCodes from '../components/RecoveryCodes';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 /**
  * My account: who I am, the theme (030), the password, the passkeys (028 US10: add with a name, list, remove), the recovery codes (how many
@@ -110,7 +111,7 @@ export default function MyAccount() {
     }
   };
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : t('passkeys.never_used'));
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(i18n.language)) : t('passkeys.never_used'));
 
   if (!admin) return null;
 

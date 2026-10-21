@@ -22,6 +22,7 @@ import DataTab from '../components/tenant/DataTab';
 import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
 import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
 import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'subscription' | 'data' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
 
@@ -110,7 +111,7 @@ export default function Tenant() {
   const audit = useTabData<AuditEntry[]>(tab === 'audit', useCallback(async () => (await tenantsApi.audit(id)).items, [id]));
 
   const number = new Intl.NumberFormat(i18n.language);
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language) : t('tenants.never'));
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : t('tenants.never'));
 
   if (error) {
     return (
@@ -135,7 +136,7 @@ export default function Tenant() {
   ];
   // 028 (P42-P43): extend / activate apply to a trial in any of its states, but never lift an operator's suspension.
   const inTrial = tenant.status === 'trialing' || tenant.status === 'past_due' || (tenant.status === 'suspended' && tenant.status_cause === 'trial_ended');
-  const trialEnd = tenant.trial_ends_at && tenant.status === 'trialing' ? new Date(tenant.trial_ends_at).toLocaleDateString(i18n.language) : null;
+  const trialEnd = tenant.trial_ends_at && tenant.status === 'trialing' ? new Date(tenant.trial_ends_at).toLocaleDateString(dateLocale(i18n.language)) : null;
   const setHistoryReload = () => setVersion((v) => v + 1);
   const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
 

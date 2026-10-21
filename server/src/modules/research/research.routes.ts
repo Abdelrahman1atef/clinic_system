@@ -10,11 +10,11 @@ import { validateSurfaceAreas, validateTwoExamsQuery } from './research.validato
  * `perioExamSurfaceAreaRoutes` -> `/perio-exams/:id/surface-areas` (before `perioRoutes`'s `/:id`), and
  * `researchAnalyticsRoutes` -> `/perio-analytics`. All behind `perio_chart:analyze` (Owner/Admin/Doctor).
  */
-export const perioExamSurfaceAreaRoutes = Router({ mergeParams: true });
+export const perioExamSurfaceAreaRoutes = Router({ mergeParams: true, caseSensitive: true });
 perioExamSurfaceAreaRoutes.use(authenticate);
 perioExamSurfaceAreaRoutes.get('/', requirePermission('perio_chart', 'analyze'), validateSurfaceAreas, validateRequest, c.surfaceAreas);
 
-export const researchAnalyticsRoutes = Router();
+export const researchAnalyticsRoutes = Router({ caseSensitive: true });
 researchAnalyticsRoutes.use(authenticate);
 researchAnalyticsRoutes.get('/calibration', requirePermission('perio_chart', 'analyze'), validateTwoExamsQuery, validateRequest, c.calibration);
 researchAnalyticsRoutes.get('/change', requirePermission('perio_chart', 'analyze'), validateTwoExamsQuery, validateRequest, c.change);

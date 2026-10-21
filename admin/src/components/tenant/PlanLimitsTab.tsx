@@ -13,6 +13,7 @@ import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import ReasonDialog from '../ReasonDialog';
 import { formatLimit, limitState } from './limits';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const MAX = 500;
 const DAY_MS = 86_400_000;
@@ -139,7 +140,7 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
                     {formatLimit(key, effective, number, unlimited)}
                     {override && (
                       <div className="mt-ds-1">
-                        <Badge variant="info">{t('planLimits.override_until', { date: new Date(override.ends_at).toLocaleDateString(i18n.language) })}</Badge>
+                        <Badge variant="info">{t('planLimits.override_until', { date: new Date(override.ends_at).toLocaleDateString(dateLocale(i18n.language)) })}</Badge>
                         <p className="mt-ds-1 text-sm text-text-secondary">{override.reason}</p>
                       </div>
                     )}
@@ -198,7 +199,7 @@ export default function PlanLimitsTab({ tenant, onChanged }: { tenant: TenantDet
             {tenant.plan_history.length === 0 && <TableEmpty colSpan={4} message={t('planLimits.no_history')} />}
             {tenant.plan_history.map((h) => (
               <TableRow key={h.id}>
-                <TableCell className="whitespace-nowrap text-text-secondary">{new Date(h.created_at).toLocaleString(i18n.language)}</TableCell>
+                <TableCell className="whitespace-nowrap text-text-secondary">{new Date(h.created_at).toLocaleString(dateLocale(i18n.language))}</TableCell>
                 <TableCell>
                   {h.from_plan ? <Badge variant="secondary">{name(h.from_plan)}</Badge> : <span className="text-text-faint">—</span>} → <Badge variant="primary">{name(h.to_plan)}</Badge>
                 </TableCell>

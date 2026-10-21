@@ -68,21 +68,20 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   const data: Record<string, unknown> = {};
   for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
   const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
-  const changes = auditService.diff(auditService.sanitize({ ...settingsOf(before) }), auditService.sanitize({ ...settingsOf(after) }));
-  if (changes) {
-    await auditService.record({
-      organization_id: actor.organization_id,
-      branch_id: actor.branch_id,
-      user_id: actor.id,
-      action: 'update',
-      entity_type: 'billing_settings',
-      entity_id: actor.organization_id,
-      description: auditService.describe('update', 'billing_settings', actor.organization_id),
-      changes,
-      ip_address: meta.ip_address,
-      user_agent: meta.user_agent,
-    });
-  }
+  // Every save is recorded, a confirming one too (`changes` null): the onboarding checklist counts a recorded save
+  // (MVP §26 G22) — an Owner who reviewed the defaults and pressed *Save* has done that step.
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'billing_settings',
+    entity_id: actor.organization_id,
+    description: auditService.describe('update', 'billing_settings', actor.organization_id),
+    changes: auditService.diff(auditService.sanitize({ ...settingsOf(before) }), auditService.sanitize({ ...settingsOf(after) })),
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
   return { ...settingsOf(after), country: await repo.branchCountry(actor.branch_id) };
 };
 

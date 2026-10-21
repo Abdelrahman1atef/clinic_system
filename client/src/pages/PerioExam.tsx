@@ -30,6 +30,7 @@ import { recordReportEvent } from '../api/report-events';
 import {
   Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, Toggle, useToast,
 } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six'];
 
@@ -251,7 +252,7 @@ export default function PerioExam() {
   // 021 FR-032: *Back to patient* returns to the hub tab the exam was opened from (Periodontal by default).
   const back = backLink(searchParams.get('from'), exam.patient_id, { tab: 'perio' });
   const compareTo = `/patients/${exam.patient_id}/perio/compare${!isDraft && previousCompleted ? `?a=${previousCompleted.id}&b=${exam.id}` : ''}`;
-  const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateText = new Date(`${exam.exam_date}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const confirmText = confirm ? t(`perio.exam.${confirm}_confirm`) : '';
   const examTypeText = exam.exam_type === 'custom' && exam.exam_type_label ? exam.exam_type_label : t(`perio.exam_type.${exam.exam_type}`);
   const EXAM_TYPE_OPTIONS: readonly perioApi.PerioExamType[] = ['initial', 're_evaluation', 'maintenance', 'custom'];

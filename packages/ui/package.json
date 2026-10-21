@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./arabic": "./src/arabic.ts",
+    "./date-locale": "./src/dateLocale.ts",
     "./i18n-keys": "./src/i18n-keys.ts",
     "./styles/index.css": "./styles/index.css",
     "./test-kit": "./test-kit/arch-checks.ts",

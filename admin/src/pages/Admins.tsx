@@ -11,6 +11,7 @@ import type { PlatformRole } from '../api/auth';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const ROLES: PlatformRole[] = ['platform_owner', 'platform_support', 'platform_finance', 'platform_viewer'];
 
@@ -25,7 +26,7 @@ type Confirmation = { kind: 'deactivate' | 'reactivate' | 'reset'; admin: AdminR
 
 /** Administrators (owner only): the table, *Invite*, role change, deactivate / reactivate and *Reset authenticator*. */
 export default function Admins() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { admin: me } = useAuth();
   const [rows, setRows] = useState<AdminRow[] | null>(null);
@@ -110,7 +111,7 @@ export default function Admins() {
     }
   };
 
-  const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : t('admins.never'));
+  const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : t('admins.never'));
 
   return (
     <>

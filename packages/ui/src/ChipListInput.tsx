@@ -34,6 +34,13 @@ export function ChipListInput({ name, label, value, onChange, options, placehold
     onChange([...value, entry]);
   };
 
+  // Live walk 2026-10-20: text left in the field (Enter pressed while the list was loading, or simply not picked) was
+  // dropped on save — a typed allergy lost without a word. Leaving the field keeps it, as *Add "…"* would.
+  const keepTyped = (text: string) => {
+    add(text);
+    return true;
+  };
+
   const loadOptions = async (query: string) => {
     const term = foldSearchText(query);
     return options.filter((o) => !chosen.has(foldSearchText(o)) && (!term || foldSearchText(o).includes(term))).slice(0, 20);
@@ -51,6 +58,7 @@ export function ChipListInput({ name, label, value, onChange, options, placehold
         getKey={(o) => o}
         renderOption={(o) => o}
         onSelect={add}
+        onLeave={keepTyped}
         footer={(query) => {
           const entry = clean(query);
           return entry && !chosen.has(foldSearchText(entry)) ? { label: t('chip_list.add', { text: entry }), onSelect: () => add(entry) } : null;

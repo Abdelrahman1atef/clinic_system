@@ -10,7 +10,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * recorded by the subscription service (entity `subscription`); support sessions are refused every write by the deny
  * list; checkout, pay and card stay open while the clinic is suspended or cancelled (config/tenant-status.ts).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('subscription', 'read'), controller.overview);
 router.get('/payments/:id', requirePermission('subscription', 'read'), validateIdParam, validateRequest, controller.paymentStatus);

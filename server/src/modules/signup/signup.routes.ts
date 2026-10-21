@@ -5,7 +5,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
 import { publicAddressLimit, publicContactLimit, requirePow } from '../../middleware/public.middleware';
 
 /** 031 (MVP v1.26 §26 G21, G26): self-service sign-up on the public router. */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 const HOUR = 60 * 60;
 /** G16: three sign-ups (or new links) an hour per e-mail, on top of the address limit. */

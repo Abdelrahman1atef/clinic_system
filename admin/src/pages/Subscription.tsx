@@ -10,6 +10,7 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import BillingDialog from '../components/billing/BillingDialog';
 import { EINVOICE_BADGE, INVOICE_BADGE, SUBSCRIPTION_BADGE, day, nameOf, sar } from '../components/billing/format';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 type Dialog = { kind: 'change' } | { kind: 'retry' } | { kind: 'refund'; payment: billingApi.PaymentRow } | null;
 
@@ -194,7 +195,7 @@ export default function Subscription() {
           <TableBody>
             {data.events.map((e) => (
               <TableRow key={e.id}>
-                <TableCell>{new Date(e.created_at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB')}</TableCell>
+                <TableCell>{new Date(e.created_at).toLocaleString(dateLocale(lang))}</TableCell>
                 <TableCell>{t(`billing.event_kinds.${e.kind}`, { defaultValue: e.kind })}</TableCell>
                 <TableCell>{t(`billing.actors.${e.actor}`)}</TableCell>
               </TableRow>

@@ -6,6 +6,7 @@ import type { ChannelName, ChannelSetting, ChannelStatus } from '../api/tenants'
 import { isApiError } from '../api/client';
 import ChannelCredentialsDialog from './ChannelCredentialsDialog';
 import ReasonDialog from './ReasonDialog';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const NAMES: ChannelName[] = ['whatsapp', 'sms', 'email'];
 const VARIANTS: Record<ChannelStatus, 'secondary' | 'success' | 'danger' | 'info'> = {
@@ -58,7 +59,7 @@ export default function TenantChannels({ tenantId, canWrite, canVerify }: { tena
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!rows) return <Skeleton className="h-32 w-full" />;
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language) : '');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '');
 
   return (
     <>

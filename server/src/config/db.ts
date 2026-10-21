@@ -1,6 +1,9 @@
+import { AsyncLocalStorage } from 'async_hooks';
+import fs from 'fs';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { currentOrganizationId } from '../shared/request-context';
 import { bypassDb } from './db-bypass';
+import { logger } from './logger';
 
 /**
  * 028 (research R1, MVP v1.23 §25 P57–P60, constitution 1.4.0): the application client. Every query it runs while an
@@ -15,10 +18,29 @@ export const basePrisma = new PrismaClient();
 const SET_ORGANIZATION = (organizationId: string) =>
   basePrisma.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true)`;
 
+/**
+ * Audit 2026-10-19 (AUD-14): a query through this client while the same async flow holds an interactive transaction
+ * (`prisma.$transaction(fn)` below) takes a *second* pooled connection — under a burst every connection can end up held
+ * by a transaction waiting for one more. Each such call site is reported once per process (a warning; with
+ * `DB_NESTED_QUERY_LOG=<file>`, also a line in that file — the audit's full-suite run lists them) so it can move onto `tx`.
+ */
+const transactionScope = new AsyncLocalStorage<true>();
+const reportedNested = new Set<string>();
+const reportNested = (model: string | undefined, operation: string) => {
+  const caller = (new Error().stack ?? '').split('\n').find((line) => /[\\/]src[\\/]/.test(line) && !/[\\/]config[\\/]db\./.test(line))?.trim() ?? 'unknown';
+  const key = `${model ?? 'raw'}.${operation} ${caller}`;
+  if (reportedNested.has(key)) return;
+  reportedNested.add(key);
+  logger.warn('Query on a second connection inside a transaction', { model: model ?? null, operation, caller });
+  const file = process.env.DB_NESTED_QUERY_LOG;
+  if (file) fs.appendFileSync(file, `${key}\n`);
+};
+
 const scoped = basePrisma.$extends({
   query: {
     // Model operations and raw queries alike. `$transaction([...])` batches (set + query) are Prisma's own RLS pattern.
     async $allOperations({ args, query, operation, model }) {
+      if (transactionScope.getStore()) reportNested(model, operation);
       const organizationId = currentOrganizationId();
       if (!organizationId) return query(args);
       const [, result] = await basePrisma.$transaction([SET_ORGANIZATION(organizationId), query(args) as never]);
@@ -44,10 +66,14 @@ const prisma = new Proxy(scoped, {
           throw new Error('prisma.$transaction([...]) is not supported — use the callback form (row-level security)');
         }
         const organizationId = currentOrganizationId();
-        return basePrisma.$transaction(async (tx) => {
-          if (organizationId) await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true)`;
-          return (input as (client: Prisma.TransactionClient) => Promise<unknown>)(tx);
-        }, options as never);
+        return basePrisma.$transaction(
+          (tx) =>
+            transactionScope.run(true, async () => {
+              if (organizationId) await tx.$executeRaw`SELECT set_config('app.organization_id', ${organizationId}, true)`;
+              return (input as (client: Prisma.TransactionClient) => Promise<unknown>)(tx);
+            }),
+          options as never
+        );
       };
     }
     const value = Reflect.get(target, property, receiver);

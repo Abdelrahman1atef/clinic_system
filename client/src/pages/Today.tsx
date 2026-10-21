@@ -10,7 +10,7 @@ import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, useToast } fr
 import { TodayBoard } from '../components/appointments/TodayBoard';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
-import { addDays, localToday } from '../utils/date';
+import { addDays, localToday, dateLocale } from '../utils/date';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -50,7 +50,7 @@ export default function Today() {
     }
   };
 
-  const title = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB', {
+  const title = new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
 

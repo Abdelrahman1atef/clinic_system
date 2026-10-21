@@ -219,8 +219,9 @@ export const findBillingStates = (encounter_ids: string[]) =>
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
 
-export const findOrganizationBilling = (id: string) =>
-  prisma.organization.findUnique({
+/** Audit 2026-10-19 (AUD-14): `db` = the caller's transaction when it holds one (never a second pooled connection). */
+export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = prisma) =>
+  db.organization.findUnique({
     where: { id },
     select: { vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true },
   });

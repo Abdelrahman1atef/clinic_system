@@ -10,7 +10,7 @@ import { requirePlatformPermission } from '../../middleware/platform-role.middle
  * 028 (contracts/platform-api.md *Plans*, FR-021): a clinic's limits as the operator sees them — the plan's figures, current
  * usage and the overrides — and the override writes (`tenants:limits` plus a fresh code, a reason and an end date).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get('/tenants/:id/limits', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantLimits, validateRequest, controller.detail);
 router.put('/tenants/:id/limits/:limit', authenticatePlatform, requirePlatformPermission('tenants:limits'), requireStepUp, validateSetOverride, validateRequest, controller.setOverride);

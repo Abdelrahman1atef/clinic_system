@@ -6,7 +6,7 @@ import * as encountersApi from '../api/encounters';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
-import { localToday } from '../utils/date';
+import { localToday, dateLocale } from '../utils/date';
 import {
   Alert, AvatarCell, Badge, Chip, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow, type BadgeVariant,
@@ -91,7 +91,7 @@ export default function Encounters() {
   const filtered = patientId && patient?.id === patientId ? patient : null;
   const patientLabel = filtered ? `${filtered.first_name} ${filtered.last_name}` : t('encounters.this_patient');
 
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
 
   return (

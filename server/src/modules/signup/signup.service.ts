@@ -155,8 +155,10 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
         timezone: country.timezone,
         locale: pending.language === 'en' ? 'en' : 'ar',
       },
-      branch: { name: pending.language === 'en' ? 'Main branch' : 'الفرع الرئيسي', code: 'MAIN', country: country.code },
-      owner: { first_name: pending.owner_first_name, last_name: pending.owner_last_name, email: pending.email_normalized },
+      // Live walk 2026-10-20: the mobile and city asked at sign-up are the clinic's first contact details (they were
+      // dropped — the clinic had no phone for `{{branch_phone}}` and the trial's lead none to call).
+      branch: { name: pending.language === 'en' ? 'Main branch' : 'الفرع الرئيسي', code: 'MAIN', country: country.code, phone: pending.phone_e164, city: pending.city },
+      owner: { first_name: pending.owner_first_name, last_name: pending.owner_last_name, email: pending.email_normalized, phone: pending.phone_e164 },
       trial: true,
       specialties: [{ specialty_id: pending.specialty_id, is_primary: true }],
     },

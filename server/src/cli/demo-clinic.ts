@@ -198,14 +198,16 @@ const createStaff = async (organizationId: string, branchId: string, password: s
 
 // ---- services ---------------------------------------------------------------------------------------------------
 
-const SERVICES = [
-  { name: 'Consultation', name_ar: 'استشارة', price: 50 },
-  { name: 'Composite filling', name_ar: 'حشو تجميلي', price: 180 },
-  { name: 'Scaling and polishing', name_ar: 'تنظيف وتلميع', price: 150 },
-  { name: 'Root canal treatment', name_ar: 'علاج عصب', price: 650 },
-  { name: 'Crown', name_ar: 'تلبيس', price: 900 },
-  { name: 'Extraction', name_ar: 'خلع', price: 200 },
-] as const;
+// Live walk 2026-10-20: each carries its dental kind and a length like the default catalogue's (service.seed.ts) — without
+// a kind a root canal or crown never drew on the chart.
+const SERVICES: readonly { name: string; name_ar: string; price: number; duration: number; dental_kind?: string }[] = [
+  { name: 'Consultation', name_ar: 'استشارة', price: 50, duration: 20 },
+  { name: 'Composite filling', name_ar: 'حشو تجميلي', price: 180, duration: 45, dental_kind: 'filling' },
+  { name: 'Scaling and polishing', name_ar: 'تنظيف وتلميع', price: 150, duration: 30, dental_kind: 'scaling' },
+  { name: 'Root canal treatment', name_ar: 'علاج عصب', price: 650, duration: 60, dental_kind: 'root_canal' },
+  { name: 'Crown', name_ar: 'تلبيس', price: 900, duration: 60, dental_kind: 'crown' },
+  { name: 'Extraction', name_ar: 'خلع', price: 200, duration: 30, dental_kind: 'extraction' },
+];
 
 // ---- the per-patient story -----------------------------------------------------------------------------------
 
@@ -403,7 +405,10 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
 
   const servicesByName = new Map<string, { id: string; price: number }>();
   for (const s of SERVICES) {
-    const created = await serviceService.createService({ name: s.name, name_ar: s.name_ar, default_price: s.price, duration: 30 }, { organization_id: organizationId, branch_id: branchId });
+    const created = await serviceService.createService(
+      { name: s.name, name_ar: s.name_ar, default_price: s.price, duration: s.duration, ...(s.dental_kind ? { dental_kind: s.dental_kind } : {}) },
+      { organization_id: organizationId, branch_id: branchId }
+    );
     servicesByName.set(s.name, { id: created.id, price: s.price });
   }
 

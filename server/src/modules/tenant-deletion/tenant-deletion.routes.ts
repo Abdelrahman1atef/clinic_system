@@ -10,7 +10,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * cancelled clinic has a deletion, so confirm and withdraw stay open while it is read-only (config/tenant-status.ts);
  * writes are recorded by the deletion service.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('tenant_data', 'delete_confirm'), controller.get);
 router.post('/confirm', requirePermission('tenant_data', 'delete_confirm'), validateConfirm, validateRequest, controller.confirm);

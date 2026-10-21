@@ -22,6 +22,33 @@ const refuse = (channel: Channel): ChannelDriver => ({
 });
 
 /**
+ * Audit 2026-10-19 (A11a-3, §25 P22): an answer that says the clinic's own credentials stopped working — Meta 190 (token
+ * expired or revoked), 10 and 200–299 (permission removed), HTTP 401/403, SMTP 535 / EAUTH. Any other permanent failure
+ * concerns the one message (a bad number, a template refused) and leaves the channel as it is.
+ */
+export const isCredentialFailure = (channel: Channel, err: unknown): boolean => {
+  if (!(err instanceof PermanentChannelError)) return false;
+  const code = err.code;
+  if (code === 401 || code === 403) return true;
+  if (channel === 'whatsapp') return code === 190 || code === 10 || (typeof code === 'number' && code >= 200 && code <= 299);
+  if (channel === 'email') return code === 535 || code === 'EAUTH';
+  return false;
+};
+
+/** The clinic's own driver, marking its channel `error` (the Owner sees *Reconnect*) when its credentials stop working. */
+export const markingCredentialFailures = (organization_id: string, channel: Channel, driver: ChannelDriver): ChannelDriver => ({
+  ...driver,
+  async send(message) {
+    try {
+      return await driver.send(message);
+    } catch (err) {
+      if (isCredentialFailure(channel, err)) await channelRepository.markError(organization_id, channel as MessageChannel, (err as Error).message).catch(() => undefined);
+      throw err;
+    }
+  },
+});
+
+/**
  * 027 (spec §13 rule 21, §25 P3): the driver that sends THIS organisation's message on a channel — its own connected
  * identity, the platform's, or a refusal. Never another clinic's identity, never a silent fallback to the platform one.
  */
@@ -37,6 +64,14 @@ export const driverForOrganization = async (organization_id: string, channel: Me
     return platformDriverFor(channel);
   }
   const { row, credentials } = resolution;
+  return markingCredentialFailures(organization_id, channel, ownDriver(channel, row, credentials));
+};
+
+const ownDriver = (
+  channel: MessageChannel,
+  row: Extract<Awaited<ReturnType<typeof channelService.resolve>>, { row: unknown }>['row'],
+  credentials: unknown
+): ChannelDriver => {
   if (isTest) return memoryDriver(channel, { provider: row.provider, sender: row.sender, phone_number_id: row.whatsapp_phone_number_id, hint: row.credentials_hint });
   if (channel === 'whatsapp') {
     return metaWhatsAppDriver({ apiUrl: `${GRAPH_HOST}/${env.META_GRAPH_VERSION}`, token: (credentials as MetaCredentials).access_token, phoneNumberId: row.whatsapp_phone_number_id ?? '' });

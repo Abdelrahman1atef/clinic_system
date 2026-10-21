@@ -162,14 +162,15 @@ const loadContext = async (input: { branch_id: string; patient_id: string; provi
 
 const loadAvailability = async (branch_id: string, provider_id: string, date: string, excludeId?: string): Promise<availability.AvailabilityInput> => {
   const day = weekdayOf(date);
-  const [hours, schedule, exact, recurring, bookings] = await Promise.all([
+  const [hours, schedule, exact, recurring, bookings, scheduled] = await Promise.all([
     repo.findWorkingHours(branch_id, day),
     repo.findProviderSchedule(provider_id, branch_id, day),
     repo.findHoliday(branch_id, parseDate(date)),
     repo.findRecurringHolidays(branch_id),
     repo.findProviderBookings(provider_id, parseDate(date), excludeId),
+    repo.providerHasSchedule(provider_id, branch_id),
   ]);
-  return { hours, schedule, holiday: !!exact || availability.matchesRecurring(date, recurring), bookings };
+  return { hours, schedule, scheduled, holiday: !!exact || availability.matchesRecurring(date, recurring), bookings };
 };
 
 /** Spec §8 rule 2: explicit duration → service duration → provider slot_duration → 30. */
@@ -201,11 +202,12 @@ const assertBookable = async (ctx: BookingContext, date: string, candidate: Inte
 };
 
 /** Provider double-booking (overridable by Owner/Admin — rule 3) and room occupancy vs capacity (rule 7). */
-const conflictKey = async (ctx: BookingContext, date: string, candidate: Interval, override: boolean, excludeId?: string): Promise<string | null> => {
-  const providerBookings = await repo.findProviderBookings(ctx.provider.id, parseDate(date), excludeId);
+// Audit 2026-10-19 (AUD-14): `db` = the booking transaction when the check runs inside its lock (never a second connection).
+const conflictKey = async (ctx: BookingContext, date: string, candidate: Interval, override: boolean, excludeId?: string, db?: Prisma.TransactionClient): Promise<string | null> => {
+  const providerBookings = await repo.findProviderBookings(ctx.provider.id, parseDate(date), excludeId, db);
   if (!override && availability.clashes(providerBookings, candidate)) return 'errors.provider_double_booked';
   if (ctx.room) {
-    const roomBookings = await repo.findRoomBookings(ctx.room.id, parseDate(date), excludeId);
+    const roomBookings = await repo.findRoomBookings(ctx.room.id, parseDate(date), excludeId, db);
     const concurrent = roomBookings.filter((b) => availability.clashes([b], candidate)).length;
     if (concurrent >= ctx.room.capacity) return 'errors.room_occupied';
   }
@@ -290,7 +292,7 @@ export const createAppointment = async (
         rebooked_from,
         created_by: actor.id,
     };
-    const conflicts = () => conflictKey(ctx, date, candidate, override, excludeId);
+    const conflicts = (tx: Prisma.TransactionClient) => conflictKey(ctx, date, candidate, override, excludeId, tx);
     const created = opts.rescheduledFrom && opts.cancelOld
       ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts)
       : await repo.createLocked(
@@ -436,11 +438,12 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
       ? await repo.findActiveProviders(actor.organization_id, branch_id)
       : [];
   const candidates = candidateRows.map((p) => p.id);
-  const [hours, exactHolidays, recurring, schedules] = await Promise.all([
+  const [hours, exactHolidays, recurring, schedules, scheduledIds] = await Promise.all([
     repo.findOpenHoursAllDays(branch_id),
     repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
     repo.findRecurringHolidaysNamed(branch_id),
     candidates.length ? repo.findSchedulesOf(candidates, branch_id) : Promise.resolve([]),
+    candidates.length ? repo.findScheduledProviderIds(candidates, branch_id) : Promise.resolve(new Set<string>()),
   ]);
   const holidayName = (date: string) =>
     exactHolidays.find((h) => isoDate(h.date) === date)?.name ?? recurring.find((h) => isoDate(h.date).slice(5) === date.slice(5))?.name ?? null;
@@ -449,6 +452,7 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
     return {
       hours: hours.filter((h) => h.day_of_week === day),
       schedule: providerId ? schedules.filter((s) => s.user_id === providerId && s.day_of_week === day) : [],
+      scheduled: providerId ? scheduledIds.has(providerId) : false,
       holiday: holidayName(date) !== null,
       bookings: [],
     };
@@ -536,12 +540,13 @@ export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
   const now = nowInZone(branch.organization.timezone);
   const from = q.from && q.from > now.date ? q.from : now.date;
   const to = addDays(from, NEXT_AVAILABLE_DAYS - 1);
-  const [hours, schedule, exact, recurring, bookings] = await Promise.all([
+  const [hours, schedule, exact, recurring, bookings, scheduled] = await Promise.all([
     repo.findOpenHoursAllDays(branch_id),
     repo.findScheduleAllDays(q.provider_id, branch_id),
     repo.findHolidaysBetween(branch_id, parseDate(from), parseDate(to)),
     repo.findRecurringHolidays(branch_id),
     repo.findProviderBookingsBetween(q.provider_id, parseDate(from), parseDate(to)),
+    repo.providerHasSchedule(q.provider_id, branch_id),
   ]);
   const exactDates = new Set(exact.map((h) => isoDate(h.date)));
   const duration = q.duration ?? service?.duration ?? availability.slotStep(schedule, DEFAULT_DURATION);
@@ -555,6 +560,7 @@ export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
         input: {
           hours: hours.filter((h) => h.day_of_week === day),
           schedule: schedule.filter((s) => s.day_of_week === day),
+          scheduled,
           holiday: exactDates.has(date) || availability.matchesRecurring(date, recurring),
           bookings: bookings.filter((b) => isoDate(b.date) === date),
         },
@@ -613,6 +619,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
   };
 
+  let recheck: ((tx?: Prisma.TransactionClient) => Promise<string | null>) | null = null;
   if (timingChanged || rebooking) {
     const ctx = await loadContext(merged, actor.organization_id);
     const avail = await loadAvailability(ctx.branch.id, ctx.provider.id, date, id);
@@ -621,7 +628,8 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     await assertBookable(ctx, date, candidate, id);
     const override = body.override_conflicts === true;
     if (override && !(await canOverride(actor.id))) throw forbidden('errors.override_not_allowed');
-    const clash = await conflictKey(ctx, date, candidate, override, id);
+    recheck = (tx) => conflictKey(ctx, date, candidate, override, id, tx);
+    const clash = await recheck();
     if (clash) throw conflict(clash);
     Object.assign(update, {
       provider_id: merged.provider_id,
@@ -635,7 +643,21 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     });
   }
 
-  const updated = await repo.update(id, update);
+  // Audit 2026-10-19 (AUD-13): a move is written under the target provider-day's booking lock with its conflicts checked
+  // again there, and any change only while the row is still the one read above (else 409 stale_update).
+  let updated: Awaited<ReturnType<typeof repo.updateLocked>>;
+  try {
+    updated = await repo.updateLocked(
+      id,
+      existing.updated_at,
+      update as Prisma.AppointmentUncheckedUpdateManyInput,
+      recheck ? { provider_id: merged.provider_id, date } : null,
+      recheck ?? (async () => null)
+    );
+  } catch (err) {
+    if (err instanceof repo.BookingConflict) throw conflict(err.key);
+    throw err;
+  }
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   // 023 (rule 23 (a)): a new day, time or provider is announced with what it was before.
   const moved =
@@ -652,7 +674,7 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
   }
-  const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
+  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: to };
   if (to === 'checked_in') data.check_in_time = new Date();
   if (to === 'completed') data.check_out_time = new Date();
   if (to === 'cancelled') {
@@ -660,11 +682,8 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
     data.cancellation_reason = extra.cancellation_reason.trim();
     data.cancelled_by = actor.id;
   }
-  if (to === 'no_show') {
-    data.no_show_marked_by = actor.id;
-    await repo.incrementNoShow(existing.patient_id);
-  }
-  const updated = await repo.update(id, data);
+  if (to === 'no_show') data.no_show_marked_by = actor.id;
+  const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
   return serialize(updated);

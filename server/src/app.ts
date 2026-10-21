@@ -81,6 +81,11 @@ const app = express();
 // 026 (R9, FR-013): only the configured number of reverse-proxy hops is trusted for the client address (req.ip);
 // 0 (development, test) means direct connections only — an `X-Forwarded-For` header is never trusted by itself.
 app.set('trust proxy', env.TRUST_PROXY);
+// Audit 2026-10-19 (AUD-01): paths match exactly as declared. Express matches case-insensitively by default, while the
+// audit planner, the platform audit and the support-session deny list read the path as written — `/api/v1/Patients`
+// reached the handler unaudited. Must be set before the first `app.use` (Express builds its router on first use);
+// every router is created with `caseSensitive: true` too (tests/architecture/routing.test.ts).
+app.set('case sensitive routing', true);
 
 // Global middleware
 // 026 (R13): first of all — every response gets a reference, even one that fails before routing.
@@ -97,6 +102,9 @@ app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors 
 // 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
 // and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
 // 032 (MVP v1.27 §25 rule B5): the payment gateway's callbacks and the sandbox gateway's page — same reasons, own parsers.
+// Audit 2026-10-19 (AUD-23): both sit before the /api/v1 ceiling, so they get their own per-address limit — generous
+// (a provider retries a 429) and failing open (a Redis outage must not drop delivery reports or payments).
+app.use('/api/v1/webhooks', rateLimit({ bucket: 'webhook', limit: env.RATE_LIMIT_WEBHOOK, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
 app.use('/api/v1/webhooks/payments', billingWebhookRoutes);
 app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 // 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not

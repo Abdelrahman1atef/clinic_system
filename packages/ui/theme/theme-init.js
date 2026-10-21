@@ -1,5 +1,4 @@
-/* 030 (MVP v1.25 §3 T6): paints the first frame in the remembered theme. A same-origin classic script, first in <head>
-   (the CSP allows no inline script). Same rule as resolveTheme in src/theme.ts — keep them identical (tested). */
+/* First-paint theme and language. Same-origin classic script, first in <head>; CSP allows no inline script. */
 (function () {
   var choice = 'system';
   try {
@@ -20,4 +19,13 @@
   var root = document.documentElement;
   root.setAttribute('data-theme', theme);
   root.style.colorScheme = theme;
+  var storedLanguage = '';
+  try { storedLanguage = window.localStorage.getItem('i18nextLng') || ''; } catch (e) {}
+  var deviceLanguage = '';
+  try { deviceLanguage = window.navigator.language || ''; } catch (e) {}
+  var language = /^ar(?:-|$)/i.test(storedLanguage) ? 'ar'
+    : /^en(?:-|$)/i.test(storedLanguage) ? 'en'
+    : /^ar(?:-|$)/i.test(deviceLanguage) ? 'ar' : 'en';
+  root.lang = language;
+  root.dir = language === 'ar' ? 'rtl' : 'ltr';
 })();

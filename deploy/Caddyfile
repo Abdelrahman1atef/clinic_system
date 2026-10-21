@@ -90,7 +90,12 @@ header @themeInit Cache-Control "no-cache"
 # /api/* and /health* -> the API container (the hosting monitor polls GET /health/ready through the public
 # address, same as any other API call). Active health checks against the same GET /health/ready the compose
 # healthcheck uses, so Caddy notices an unreachable/restarting API as fast as Docker does.
-@api path /api/* /health /health/*
+# Audit 2026-10-19 (AUD-06): the platform paths are excluded here — `handle` blocks with named matchers keep their file
+# order, so a plain `/api/*` matched the console's API first and the 404 below never ran (seen with `caddy adapt`).
+@api {
+	path /api/* /health /health/*
+	not path /api/v1/platform /api/v1/platform/*
+}
 handle @api {
 	request_header -X-Request-Id
 	reverse_proxy api:5000 {

@@ -56,7 +56,7 @@ export function TodayStats({ date, reloadKey }: TodayStatsProps) {
         </Alert>
       )}
       {stats ? (
-        <dl className="grid grid-cols-2 gap-ds-2 sm:grid-cols-4 lg:grid-cols-2">
+        <dl className="grid grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:grid-cols-7">
           {FIGURES.map((key) => (
             <div key={key} className={cn('min-w-0 rounded-sm border border-border bg-surface-subtle px-ds-3 py-ds-2', key === 'booked' && 'bg-table-header')}>
               <dt className="truncate text-sm text-text-secondary">{t(`dashboard.stats.${key}`)}</dt>

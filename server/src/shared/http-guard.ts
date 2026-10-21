@@ -21,7 +21,7 @@ for (const [net4, prefix] of [
   ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
 ] as const) blocked.addSubnet(net4, prefix, 'ipv4');
-for (const [net6, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32], ['64:ff9b::', 96]] as const) {
+for (const [net6, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001::', 32], ['2001:db8::', 32], ['64:ff9b::', 96], ['64:ff9b:1::', 48]] as const) {
   blocked.addSubnet(net6, prefix, 'ipv6');
 }
 
@@ -37,7 +37,15 @@ export const isBlockedAddress = (address: string): boolean => {
   }
   const family = net.isIP(address);
   if (family === 0) return true;
-  return blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
+  if (blocked.check(address, family === 4 ? 'ipv4' : 'ipv6')) return true;
+  if (family === 6 && /^2002:/i.test(address)) {
+    // 6to4 carries its IPv4 destination in the second and third hextets. A missing hextet after :: is zero.
+    const parts = address.split(':');
+    const high = parseInt(parts[1] || '0', 16);
+    const low = parseInt(parts[1] && parts[2] ? parts[2] : '0', 16);
+    return isBlockedAddress(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  return false;
 };
 
 export interface SafeRequestOptions {

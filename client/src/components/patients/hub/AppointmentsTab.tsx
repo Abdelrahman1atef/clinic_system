@@ -4,7 +4,7 @@ import { Calendar } from 'lucide-react';
 import * as appointmentsApi from '../../../api/appointments';
 import { providerName } from '../../../api/providers';
 import { isApiError } from '../../../api/client';
-import { addDays, localToday } from '../../../utils/date';
+import { addDays, localToday, dateLocale } from '../../../utils/date';
 import { useFormatTime } from '../../../utils/time';
 import { AppointmentDialog } from '../../appointments/AppointmentDialog';
 import {
@@ -40,7 +40,6 @@ export function AppointmentsTab({ patientId, onChanged }: AppointmentsTabProps) 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<appointmentsApi.Appointment | null>(null);
-  const arabic = i18n.language.startsWith('ar');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,7 +61,7 @@ export function AppointmentsTab({ patientId, onChanged }: AppointmentsTabProps) 
     void load();
   }, [load]);
 
-  const dateFmt = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
 
   return (

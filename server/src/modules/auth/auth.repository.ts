@@ -1,6 +1,8 @@
+import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
 import redis from '../../config/redis';
+import { releaseWindow } from '../../shared/rate-limit';
 import {
   GraceRecord, hashToken, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
   REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
@@ -11,7 +13,9 @@ import {
 
 // 028: sign-in, refresh and reset look a user up before any organisation is known — the audited bypass client
 // (tests/architecture/bypass-usage.test.ts allow-lists this file). The caller continues inside `runAsOrganization`.
-export const findUserByEmail = (email: string) => bypassDb.user.findUnique({ where: { email } });
+/** MVP v1.29 §6 rule 26 (audit AUD-04): e-mail is matched without regard to case (rows written before the rule may carry capitals). */
+export const findUserByEmail = (email: string) =>
+  bypassDb.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, orderBy: { created_at: 'asc' } });
 
 export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { id } });
 
@@ -111,12 +115,18 @@ export const revokedBefore = async (userId: string): Promise<number | null> => {
 
 // ---- Redis: lockout (spec §6 rule 8) ---------------------------------------------------------
 
-/** Increments the failure counter (window = lock duration) and returns the new count. */
+/**
+ * Increments the failure counter (window = lock duration) and returns the new count. Audit 2026-10-19 (AUD-22): sign-in
+ * takes this *before* checking a password or code (an attempt slot), so parallel guesses past the limit are refused
+ * unchecked; a right guess gives the slot back with `releaseLoginAttempt`.
+ */
 export const recordLoginFailure = async (userId: string): Promise<number> => {
   const count = await redis.incr(LOGIN_FAIL_KEY(userId));
   await redis.expire(LOGIN_FAIL_KEY(userId), LOGIN_LOCK_SECONDS);
   return count;
 };
+
+export const releaseLoginAttempt = (userId: string): Promise<void> => releaseWindow(LOGIN_FAIL_KEY(userId));
 
 export const lockAccount = (userId: string) => redis.set(LOGIN_LOCK_KEY(userId), '1', 'EX', LOGIN_LOCK_SECONDS);
 
@@ -134,3 +144,14 @@ export const saveResetToken = (token: string, userId: string) => redis.set(RESET
 
 /** Single use: read and delete in one step. */
 export const consumeResetToken = (token: string) => redis.getdel(RESET_KEY(hashToken(token)));
+
+// ---- master-key rotation (027 P3) ----------------------------------------------------------------------------------
+
+/**
+ * Audit 2026-10-19 (A11a-5): staff second-factor secrets are sealed with the platform master key too — the rotation tool
+ * re-wraps them with the channel credentials and operator secrets (all clinics, through the bypass client).
+ */
+export const findAllSealedFactors = () =>
+  bypassDb.user.findMany({ where: { totp_secret: { not: Prisma.DbNull } }, select: { id: true, totp_secret: true } });
+
+export const saveSealedFactor = (id: string, totp_secret: Prisma.InputJsonValue) => bypassDb.user.update({ where: { id }, data: { totp_secret }, select: { id: true } });

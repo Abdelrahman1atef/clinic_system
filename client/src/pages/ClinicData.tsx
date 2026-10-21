@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import { dateLocale } from '../utils/date';
 import {
   Alert, Badge, Button, Card, Checkbox, Input, PageHeader, ProgressBar, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
@@ -28,7 +29,7 @@ const formatSize = (bytes: number | null, language: string): string => {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toLocaleString(language === 'ar' ? 'ar-SA' : 'en-GB', { maximumFractionDigits: 1 })} ${units[unit]}`;
+  return `${new Intl.NumberFormat(language === 'ar' ? 'ar-SA' : 'en-GB', { maximumFractionDigits: 1 }).format(value)} ${units[unit]}`;
 };
 
 /**
@@ -92,8 +93,8 @@ export default function ClinicData() {
       window.location.assign(lifecycleApi.absoluteApiUrl(url));
     });
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : '—');
-  const date = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
+  const date = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const open = deletion?.deletion && (deletion.deletion.status === 'scheduled' || deletion.deletion.status === 'confirmed') ? deletion.deletion : null;
   const copyOk = !!deletion && (deletion.export_downloaded || keptElsewhere);
 

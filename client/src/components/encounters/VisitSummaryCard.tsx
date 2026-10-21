@@ -15,6 +15,7 @@ import { conditionName } from '../dental/chartText';
 import { Alert, Button, Card } from '../ui';
 import { summaryWarnings } from './summaryWarnings';
 import type { StepId } from './visitSteps';
+import { dateLocale } from '../../utils/date';
 
 export interface VisitSummaryCardProps {
   encounter: EncounterDetail;
@@ -52,7 +53,7 @@ export function VisitSummaryCard({
   // 021 FR-028 (ui §5, MVP §9 rule 16): an empty row says *None* — every row alike since smoke walk 1 (the 018 rows said
   // "Not recorded", the 020 intake row too). The warnings above say what is missing.
   const none = <span className="text-text-secondary">{t('encounter.summary.none')}</span>;
-  const examDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB');
+  const examDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   // 020: the recorded values in one line; an intake with only a note shows the note.
   const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;
 

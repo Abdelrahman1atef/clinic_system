@@ -13,7 +13,7 @@ import { authenticate } from '../../middleware/auth.middleware';
  * `registry:read`, writes `registry:write` (platform owners); a clinic's own set is `tenants:specialties`. Validation
  * answers 422 as the contract names.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const invalid = validateRequestWith(422);
 
 router.get('/body-regions', authenticatePlatform, requirePlatformPermission('registry:read'), controller.listRegions);
@@ -31,6 +31,6 @@ router.put('/tenants/:id/specialties', authenticatePlatform, requirePlatformPerm
 export default router;
 
 /** Mounted at /api/v1/specialties (clinic app): the signed-in clinic's own specialties. */
-export const clinicSpecialtyRoutes = Router();
+export const clinicSpecialtyRoutes = Router({ caseSensitive: true });
 clinicSpecialtyRoutes.use(authenticate);
 clinicSpecialtyRoutes.get('/mine', controller.mine);

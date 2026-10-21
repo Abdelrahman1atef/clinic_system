@@ -10,6 +10,7 @@ import type { TenantList, TenantQuery, TenantStatus, TenantType } from '../api/t
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const STATUSES: TenantStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES: TenantType[] = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -86,7 +87,7 @@ export default function Tenants() {
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   const filtered = !!(query.q || query.status || query.type || query.country);
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language) : t('tenants.never'));
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(i18n.language)) : t('tenants.never'));
   const bytes = (value: number) => (value >= 1_048_576 ? `${number.format(Math.round(value / 1_048_576))} MB` : `${number.format(Math.round(value / 1024))} KB`);
 
   return (

@@ -34,6 +34,11 @@ vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
   return { ...actual, slots: vi.fn(), book: vi.fn(), nextAvailable: vi.fn() };
 });
+// Audit A2-2: the booking dialog lists the branch's services (its Service select).
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 // Sunday–Thursday 09:00–17:00 with a 13:00–14:00 break; Friday and Saturday closed.
 const branchHours = [0, 1, 2, 3, 4].map((day) => ({

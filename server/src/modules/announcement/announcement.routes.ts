@@ -12,7 +12,7 @@ import { authenticate } from '../../middleware/auth.middleware';
  * `announcements:write` (platform owners and support). Validation answers 422, as the contract names. The clinic app's
  * *Dismiss* is the second router, mounted at /api/v1/announcements for any signed-in user.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const invalid = validateRequestWith(422);
 const write = [authenticatePlatform, requirePlatformPermission('announcements:write')];
 
@@ -24,6 +24,6 @@ router.post('/announcements/:id/end', ...write, validateAnnouncementId, invalid,
 export default router;
 
 /** Mounted at /api/v1/announcements (clinic app). */
-export const clinicAnnouncementRoutes = Router();
+export const clinicAnnouncementRoutes = Router({ caseSensitive: true });
 clinicAnnouncementRoutes.use(authenticate);
 clinicAnnouncementRoutes.post('/:id/dismiss', validateAnnouncementId, validateRequestWith(400), controller.dismiss);

@@ -44,13 +44,18 @@ export const recordMovement = async (
 export const addEvent = (sub: { id: string; organization_id: string }, kind: string, from: SubscriptionStatus | null, to: SubscriptionStatus | null, actor: Actor, data: object = {}) =>
   repo.addEvent({ organization_id: sub.organization_id, subscription_id: sub.id, kind, from_status: from, to_status: to, data, ...actorFields(actor) });
 
-/** Moves the clinic's lifecycle status to follow the subscription (never out of an operator suspension). */
+/**
+ * Moves the clinic's lifecycle status to follow the subscription (never out of an operator suspension). Audit 2026-10-19
+ * (A12-01): a cancelled clinic only comes back as active — a new subscription paid after its own one ended — and never
+ * out of a cancellation an operator made; billing never makes a cancelled clinic past due or suspended.
+ */
 export const syncClinic = async (organization_id: string, to: OrganizationStatus, reason: string, at: Date): Promise<boolean> => {
   const org = await repo.findOrganization(organization_id);
   if (!org || org.status === to) return false;
   // 034 (§25 L10): a deleted clinic is terminal; billing never moves it.
   if (org.status === 'deleted') return false;
   if (org.status === 'suspended' && org.status_cause === 'operator') return false;
+  if (org.status === 'cancelled' && (to !== 'active' || (await repo.lastStatusChangeByOperator(organization_id)))) return false;
   const cause = to === 'past_due' || to === 'suspended' ? 'payment_failed' : 'operator';
   const moved = await tenantService.moveStatus(organization_id, org.status, to, reason, null, { cause, at, ...(to === 'active' ? { trialEndsAt: null } : {}) });
   if (moved) logEvent('billing.clinic_status', { organization_id, from: org.status, to });
@@ -104,33 +109,51 @@ export const applyStarted = async (sub: repo.SubscriptionRow, invoice: { id: str
   return true;
 };
 
-/** Starts the next period after a successful renewal (rule B7), applying a scheduled plan or cycle change (rule B13). */
-export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date) => {
+/**
+ * Starts the next period after a renewal (rule B7), applying a scheduled plan or cycle change (rule B13). Audit 2026-10-19
+ * (AUD-17): once per period — only while the period still ends where it was read (false otherwise). A declined renewal
+ * (`declined`) has already gone past due and keeps its dunning fields; a paid one clears them.
+ */
+export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, declined = false): Promise<boolean> => {
   const start = sub.current_period_end ?? at;
   const plan = sub.scheduled_plan ?? sub.plan;
   const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
   const before = mrrOf(sub.plan, sub.cycle);
   const after = mrrOf(plan, cycle);
-  await repo.update(sub.id, {
+  const advanced = await repo.updateIf(sub.id, { status: { in: ['active', 'past_due'] }, current_period_end: sub.current_period_end }, {
     plan_id: plan.id, cycle, scheduled_plan_id: null, scheduled_cycle: null, current_period_start: start, current_period_end: addPeriod(start, cycle),
-    past_due_since: null, retry_count: 0, next_retry_at: null,
+    ...(declined ? {} : { past_due_since: null, retry_count: 0, next_retry_at: null }),
   });
-  await addEvent(sub, sub.scheduled_plan_id || sub.scheduled_cycle ? 'change_applied' : 'renewed', 'active', 'active', { kind: 'system' }, { invoice_id: invoice.id });
+  if (!advanced) return false;
+  await addEvent(sub, sub.scheduled_plan_id || sub.scheduled_cycle ? 'change_applied' : 'renewed', sub.status, sub.status, { kind: 'system' }, { invoice_id: invoice.id });
   if (after !== before) await recordMovement(sub, after > before ? 'expansion' : 'contraction', plan.id, before, after, at, invoice.id);
   if (plan.id !== sub.plan_id) await assignPlan(sub.organization_id, plan.id, 'Scheduled subscription change');
+  return true;
 };
 
-/** A failed charge (rule B8): past due with the next retry scheduled — or, after a hard decline, no retries at all. */
-export const applyFailed = async (sub: repo.SubscriptionRow, at: Date, decline: { kind: 'soft' | 'hard'; code: string | null }) => {
+/**
+ * A failed charge (rule B8): past due with the next retry scheduled — or, after a hard decline, no retries at all.
+ * Audit 2026-10-19 (AUD-16): applied only while the subscription is still as read (status, retry count, card) — a payment
+ * or a new card landing meanwhile wins and nothing is recorded (`applied: false`). `chargedWith` is the card the charge
+ * used: when another card was saved while it ran, the decline is soft and the new card is tried at the next run.
+ */
+export const applyFailed = async (sub: repo.SubscriptionRow, at: Date, decline: { kind: 'soft' | 'hard'; code: string | null }, chargedWith?: string | null) => {
+  const replaced = chargedWith !== undefined && sub.payment_method_id !== chargedWith;
+  const kind = replaced ? 'soft' : decline.kind;
   const since = sub.past_due_since ?? at;
   const retries = sub.status === 'past_due' ? sub.retry_count + 1 : 0;
   const nextDay = env.BILLING_RETRY_DAYS[retries];
-  const next = decline.kind === 'hard' || nextDay === undefined ? null : new Date(since.getTime() + nextDay * DAY_MS);
-  await repo.update(sub.id, { status: 'past_due', past_due_since: since, retry_count: retries, next_retry_at: next, hard_declined: decline.kind === 'hard' });
-  await addEvent(sub, sub.status === 'past_due' ? 'retry' : 'payment_failed', sub.status, 'past_due', { kind: 'system' }, { decline: decline.kind, code: decline.code });
+  const next = replaced ? at : kind === 'hard' || nextDay === undefined ? null : new Date(since.getTime() + nextDay * DAY_MS);
+  const applied = await repo.updateIf(
+    sub.id,
+    { status: sub.status, retry_count: sub.retry_count, payment_method_id: sub.payment_method_id },
+    { status: 'past_due', past_due_since: since, retry_count: retries, next_retry_at: next, hard_declined: kind === 'hard' }
+  );
+  if (!applied) return { applied: false, next_retry_at: null, kind };
+  await addEvent(sub, sub.status === 'past_due' ? 'retry' : 'payment_failed', sub.status, 'past_due', { kind: 'system' }, { decline: kind, code: decline.code });
   await syncClinic(sub.organization_id, 'past_due', 'Subscription payment failed', at);
-  logEvent('billing.payment_failed', { organization_id: sub.organization_id, subscription_id: sub.id, decline: decline.kind, retry: retries });
-  return { next_retry_at: next };
+  logEvent('billing.payment_failed', { organization_id: sub.organization_id, subscription_id: sub.id, decline: kind, retry: retries });
+  return { applied: true, next_retry_at: next, kind };
 };
 
 /** The grace period ended unpaid (rule B9): unpaid, clinic suspended, the recurring amount churned. */

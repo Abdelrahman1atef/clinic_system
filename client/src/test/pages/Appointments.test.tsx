@@ -43,6 +43,11 @@ vi.mock('../../api/intake', async (importOriginal) => {
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
   return { ...actual, ...fns, intakeApi: fns };
 });
+// Audit A2-2: the booking dialog lists the branch's services (its Service select).
+vi.mock('../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', email: 'd@c.com', specialty: 'Dentistry', branch_id: 'br1' };
 const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_name: 'Ortho', first_name_ar: null, last_name_ar: null };

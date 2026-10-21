@@ -141,6 +141,10 @@
       "appointments": "Appointments",
       "rescheduled_hint_one": "{{value}} rescheduled",
       "rescheduled_hint_other": "{{value}} rescheduled",
+      "to_come_hint_one": "{{value}} still to come",
+      "to_come_hint_other": "{{value}} still to come",
+      "empty_day": "No appointments booked for today yet.",
+      "book": "Book an appointment",
       "next_hour": "Next hour",
       "waiting": "Waiting",
       "in_chair": "In chair",
@@ -338,6 +342,16 @@
     "pick_provider_date": "Choose a provider and a date to see the free slots",
     "holiday_notice": "The branch is closed on this date (holiday)",
     "slot_duration": "Duration {{minutes}} minutes",
+    "service": "Service",
+    "service_hint": "Sets how long the appointment takes",
+    "no_service": "No service",
+    "service_option": "{{name}} ({{length}})",
+    "service_previous": "Service of the earlier appointment",
+    "duration": "Duration",
+    "duration_default": "Provider's usual length",
+    "duration_of_service": "The service's length",
+    "duration_minutes_one": "{{count}} minute",
+    "duration_minutes_other": "{{count}} minutes",
     "search_patient": "Search patient",
     "search_results": "Patient results",
     "select_patient": "Select a patient first",
@@ -457,7 +471,15 @@
     "invite_send": "Send invitation",
     "invite_sent": "Invitation sent to {{email}}",
     "invite_again": "Send again",
-    "status_invited": "Invited"
+    "status_invited": "Invited",
+    "deactivate": "Deactivate",
+    "deactivate_title": "Deactivate account",
+    "deactivate_confirm": "Deactivate {{name}}'s account? They cannot sign in until it is reactivated: open sessions end at once and an unused invitation link stops working. Their records stay as they are.",
+    "deactivated": "{{name}}'s account was deactivated",
+    "reactivate": "Reactivate",
+    "reactivate_title": "Reactivate account",
+    "reactivate_confirm": "Reactivate {{name}}'s account? They can sign in again, and the account counts towards your plan's users.",
+    "reactivated": "{{name}}'s account was reactivated"
   },
   "roles": {
     "title": "Roles & permissions",
@@ -733,7 +755,11 @@
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "microbiology": "Microbiology",
-    "message_templates": "Message templates"
+    "message_templates": "Message templates",
+    "clinical_data": "Clinical data",
+    "support_access": "Support access",
+    "subscription": "Subscription",
+    "plan": "Plan and usage"
   },
   "actions": {
     "read": "Read",
@@ -748,7 +774,11 @@
     "reopen": "Reopen",
     "record_intake": "Record intake",
     "analyze": "Analyze",
-    "import": "Import"
+    "import": "Import",
+    "export": "Export",
+    "export_anonymised": "Export anonymised",
+    "export_cohort": "Export cohort",
+    "manage": "Manage"
   },
   "audit": {
     "title": "Audit log",
@@ -2251,6 +2281,10 @@
       "has_consent": "has a recorded consent",
       "has_messages": "has a message",
       "has_intake": "has a recorded intake",
+      "has_perio": "has a periodontal exam",
+      "has_microbiology": "has a microbiology sample",
+      "has_clinical_import": "has an imported clinical record",
+      "has_campaign": "was in a campaign",
       "edited": "was edited"
     }
   },
@@ -2611,7 +2645,26 @@
       "add_to_findings_none": "No open visit to add this finding to.",
       "stability_report": "Stability report",
       "not_confirmed": "This assessment has not been confirmed yet.",
-      "incomplete": "This exam does not have enough measurements for a full assessment."
+      "incomplete": "This exam does not have enough measurements for a full assessment.",
+      "no_suggestion": "Nothing suggested",
+      "missing_bleeding": "Bleeding on probing was not recorded, so health cannot be told from disease.",
+      "missing_gingival_margin": "Gingival margins were not recorded where pockets are deeper than 3 mm, so attachment loss cannot be measured.",
+      "rules": {
+        "case_definition": "Interdental attachment loss on {{interdental_teeth}} teeth, or buccal/oral loss with deep pockets on {{midfacial_teeth}} teeth (2018 case definition).",
+        "gingivitis": "Bleeding on probing at {{bop_pct}}% of sites (10% or more) without attachment loss.",
+        "health": "Bleeding on probing below 10% ({{bop_pct}}%) and no pocket deeper than 3 mm.",
+        "undetermined": "Bleeding on probing {{bop_pct}}%, deepest pocket {{max_pd}} mm — not enough measurements to tell health from disease.",
+        "cal": "Worst interdental attachment loss is {{worst_cal}} mm (tooth {{tooth}}).",
+        "bone_loss_estimated": "Radiographic bone loss of {{bone_loss_pct}}%.",
+        "teeth_lost": "{{teeth_lost_perio}} teeth lost to periodontitis.",
+        "complexity_iii": "Complexity: deepest pocket {{max_pd}} mm, furcation class {{max_furcation}}.",
+        "complexity_iv": "Complexity: mobility degree {{max_mobility}} with {{present_teeth}} teeth present.",
+        "extent": "{{involved_pct}}% of the teeth are involved.",
+        "ratio": "Bone loss {{bone_loss_pct}}% at age {{age_years}} — a ratio of {{ratio}}.",
+        "grade_missing_bone_loss_or_age": "The bone loss or the patient's age is missing.",
+        "risk_high": "Smoking or diabetes raises the grade.",
+        "risk_modest": "Smoking or diabetes is noted."
+      }
     },
     "recall": {
       "title": "Recall",

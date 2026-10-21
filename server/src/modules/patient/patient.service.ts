@@ -334,6 +334,8 @@ export const patientToothHistory = async (
 
 registerTimelineSource({
   type: 'appointment',
+  // v1.29 (audit 2026-10-19, AUD-20): appointment items on the hub are for Appointments readers only.
+  permission: 'appointments:read',
   load: async (patientId, _organizationId, _viewer, page) => {
     const rows = await patientRepository.findAppointmentsForTimeline(patientId, page);
     return rows.map((a) => ({

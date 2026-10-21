@@ -60,4 +60,17 @@ describe('sandbox gateway', () => {
   it('offers no test card with a full card number', () => {
     for (const card of TEST_CARDS) expect(card.last4).toMatch(/^\d{4}$/);
   });
+
+  it('answers a repeated idempotency key with the first charge or refund instead of a second one (audit AUD-11)', async () => {
+    const key = `test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const charge = { paymentId: 'p1', token: 'tok_sbx.success.visa.4242.122099.abcdef123456', amount: '343.85', currency: 'SAR' as const, description: 'Renewal' };
+    const first = await sandboxGateway.chargeToken({ ...charge, idempotencyKey: key });
+    const again = await sandboxGateway.chargeToken({ ...charge, idempotencyKey: key });
+    expect(first.status).toBe('succeeded');
+    expect(again).toEqual(first);
+    expect((await sandboxGateway.chargeToken({ ...charge, idempotencyKey: `${key}-other` })).providerPaymentId).not.toBe(first.providerPaymentId);
+    expect((await sandboxGateway.chargeToken(charge)).providerPaymentId).not.toBe(first.providerPaymentId); // no key, no replay
+    const refund = { providerPaymentId: first.providerPaymentId, amount: '10.00', idempotencyKey: `${key}-refund` };
+    expect(await sandboxGateway.refund(refund)).toEqual(await sandboxGateway.refund(refund));
+  });
 });

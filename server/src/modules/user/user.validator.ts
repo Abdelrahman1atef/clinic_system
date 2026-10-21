@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import {
-  enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredEmail, requiredString, strongPassword, uuidBody, uuidParam,
+  enumIn, msg, optionalBoolean, optionalString, optionalUserEmail, requiredString, requiredUserEmail, strongPassword, uuidBody, uuidParam,
   uuidArray,
 } from '../../shared/validation';
 import { EMPLOYEE_NUMBER_MAX, SETTABLE_USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
@@ -24,7 +24,7 @@ export const validateCreateUser = [
   uuidBody('organization_id', true), // ignored: the actor's organisation is used (tenant isolation)
   uuidBody('branch_id'),
   uuidArray('role_ids', 1), // spec §6 rule 3: at least one role
-  requiredEmail('email'),
+  requiredUserEmail('email'),
   strongPassword('password'),
   requiredString('first_name', 100),
   requiredString('last_name', 100),
@@ -41,7 +41,7 @@ export const validateCreateUser = [
 export const validateUpdateUser = [
   uuidParam('id'),
   uuidBody('branch_id', true),
-  optionalEmail('email'),
+  optionalUserEmail('email'),
   strongPassword('password', true),
   body('first_name').optional().trim().isLength({ min: 1, max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),
   body('last_name').optional().trim().isLength({ min: 1, max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
@@ -61,7 +61,7 @@ export const validateAssignRoles = [uuidParam('id'), uuidArray('role_ids', 1)];
 export const validateInvite = [
   requiredString('first_name', 100),
   requiredString('last_name', 100),
-  requiredEmail('email'),
+  requiredUserEmail('email'),
   uuidArray('role_ids', 1),
   optionalBoolean('is_provider'),
   uuidBody('branch_id', true),

@@ -102,7 +102,7 @@ const LazyPage = ({ children }: { children: ReactNode }) => (
 );
 
 export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
-  const { status, supportEnded } = useAuth();
+  const { status, supportEnded, signedOutByUser } = useAuth();
   const location = useLocation();
   // 026 (R5): the bootstrap refresh is still in flight — never flash the sign-in page while it resolves.
   if (status === 'restoring') {
@@ -114,8 +114,9 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   }
   // 028 (P48): a support session that ended lands on its own "session ended" screen, not the sign-in page.
   if (supportEnded) return <Navigate to="/support-session" replace />;
-  // 014 R6 (S005-2): signing in again returns to this page.
-  if (status !== 'signed-in') return <Navigate to="/login" replace state={{ from: location }} />;
+  // 014 R6 (S005-2): signing in again returns to this page — not after an explicit sign-out (live walk 2026-10-20: the
+  // next person at the computer landed on the previous user's page).
+  if (status !== 'signed-in') return <Navigate to="/login" replace state={signedOutByUser ? undefined : { from: location }} />;
   return <>{children}</>;
 };
 

@@ -200,16 +200,17 @@ describe('GET /patients/:id/summary', () => {
     expect(upcoming_appointments.map((a: { id: string }) => a.id)).toEqual([ids.apptDoctor2, ids.apptDoctorA, ids.apptDoctorB]);
   });
 
-  it('limits a doctor to their own appointments and visits (own scope)', async () => {
+  it('shows a doctor all of the patient\'s appointments and visits on the hub (v1.29 clinical continuity, audit AUD-20)', async () => {
+    // Until v1.29 the doctor's own scope (§20 note a) hid the other doctor's appointment, visit and finding here while the
+    // timeline showed that visit; the hub of one patient now shows the whole picture to every clinical reader.
     const res = await summary(users.doctor.token);
     expect(res.status).toBe(200);
     const data = res.body.data;
-    expect(data.next_appointment.id).toBe(ids.apptDoctorA);
-    expect(data.next_appointment.provider).toMatchObject({ id: users.doctor.id, name: 'doctor User', name_ar: 'دينا الطبيبة' });
-    expect(data.upcoming_appointments.map((a: { id: string }) => a.id)).toEqual([ids.apptDoctorA, ids.apptDoctorB]);
-    expect(data.recent_encounters.map((e: { id: string }) => e.id)).toEqual([ids.e3, ids.e1, ids.e0]);
-    // Own visits only: the other doctor's provisional finding is not theirs to read.
-    expect(data.open_findings.map((f: { id: string }) => f.id)).toEqual([ids.suspected]);
+    expect(data.next_appointment.id).toBe(ids.apptDoctor2);
+    expect(data.next_appointment.provider).toMatchObject({ id: users.doctor2.id, name: 'doctor2 User' });
+    expect(data.upcoming_appointments.map((a: { id: string }) => a.id)).toEqual([ids.apptDoctor2, ids.apptDoctorA, ids.apptDoctorB]);
+    expect(data.recent_encounters.map((e: { id: string }) => e.id)).toEqual([ids.e3, ids.e2, ids.e1]);
+    expect(data.open_findings.map((f: { id: string }) => f.id).sort()).toEqual([ids.suspected, ids.provisional].sort());
   });
 
   it('summarises the last three visits with their counts', async () => {

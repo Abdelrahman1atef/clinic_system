@@ -14,7 +14,7 @@ import './notification.listeners';
  */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', validateListNotifications, validate422, listNotifications);
 router.put('/read-all', validateMarkAllRead, validate422, markAllRead);

@@ -36,8 +36,11 @@ export interface CohortExportBody {
   kind: string;
   from: string;
   to: string;
-  format: ExchangeFormat;
+  format: CohortFormat;
 }
+
+/** Audit 2026-10-19 (A6-02): a cohort export answers JSON rows or a CSV file — the API refuses `fhir` (contracts: csv|json). */
+export type CohortFormat = Exclude<ExchangeFormat, 'fhir'>;
 
 /** Always anonymised (FR-089) — Owner/Admin only (`clinical_data:export_cohort`). */
 export const exportCohort = async (body: CohortExportBody): Promise<unknown | Blob> => {

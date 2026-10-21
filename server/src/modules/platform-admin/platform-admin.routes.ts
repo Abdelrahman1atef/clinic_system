@@ -6,7 +6,7 @@ import { authenticatePlatform } from '../../middleware/platform-auth.middleware'
 import { requirePlatformPermission } from '../../middleware/platform-role.middleware';
 import { requireStepUp } from '../../middleware/step-up.middleware';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(authenticatePlatform, requirePlatformPermission('admins:manage'));
 

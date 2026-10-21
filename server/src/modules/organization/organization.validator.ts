@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalEmail, optionalString, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
 import { FOLLOW_UP_WINDOW_DAYS } from './organization.constants';
 
 export const validateOrganizationId = [uuidParam('id')];
@@ -8,12 +8,12 @@ export const validateOrganizationId = [uuidParam('id')];
 const OPTIONAL_FIELDS = [
   optionalString('name_ar', 255),
   optionalEmail('email'),
-  optionalString('phone', 30),
+  optionalPhone('phone'),
   body('website').optional({ values: 'null' }).trim().isURL().withMessage(msg('validation.invalid_value', 'website')),
   optionalString('tax_id', 50),
   optionalString('license_number', 50),
   body('currency').optional().trim().isLength({ min: 3, max: 3 }).isAlpha().withMessage(msg('validation.invalid_value', 'currency')),
-  optionalString('timezone', 64),
+  body('timezone').optional().custom(isTimeZone).withMessage(msg('validation.invalid_value', 'timezone')),
   enumIn('locale', ['en', 'ar']),
   // 027: `status` and `subscription_plan` are platform-owned and no longer accepted here.
   body('patient_number_prefix').optional({ values: 'null' }).matches(/^[A-Z0-9]{1,5}-$/).withMessage(msg('validation.invalid_value', 'patient_number_prefix')),

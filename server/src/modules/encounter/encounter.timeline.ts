@@ -28,6 +28,7 @@ registerTimelineSource({
       },
       status: e.status,
       description: e.chief_complaint ?? null,
+      actor: { id: e.provider.id, name: `${e.provider.first_name} ${e.provider.last_name}` },
       ref: { entity_type: 'encounter', id: e.id },
     }));
   },

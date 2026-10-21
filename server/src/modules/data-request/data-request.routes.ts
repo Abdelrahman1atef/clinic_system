@@ -10,7 +10,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * register is a legal duty, so its writes stay open while the clinic is suspended or cancelled (config/tenant-status.ts);
  * writes are recorded by the service.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('data_requests', 'read'), validateList, validateRequest, controller.list);
 router.post('/', requirePermission('data_requests', 'write'), validateCreate, validateRequest, controller.create);

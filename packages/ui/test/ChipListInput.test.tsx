@@ -56,4 +56,36 @@ describe('<ChipListInput>', () => {
     expect(screen.queryByRole('option', { name: /Add/ })).toBeNull();
     expect(seen).toEqual([['Cat dander']]);
   });
+
+  // Live walk 2026-10-20: an allergy typed and left in the field (Enter pressed while the list was still loading) was
+  // dropped without a word when the form was saved — a medical alert lost. Leaving the field keeps what was typed.
+  it('keeps text left in the field as an entry when focus moves on', async () => {
+    const user = userEvent.setup();
+    const seen: string[][] = [];
+    render(
+      <>
+        <Harness onValue={(v) => seen.push(v)} />
+        <button type="button">Next</button>
+      </>
+    );
+    const box = screen.getByRole('combobox', { name: 'Allergies' });
+    await user.click(box);
+    await user.type(box, 'Bee, stings{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(seen).toEqual([['Bee stings']]);
+    expect(box).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Remove Bee stings' })).toBeInTheDocument();
+  });
+
+  it('adds only the picked suggestion when an option is clicked after typing', async () => {
+    const user = userEvent.setup();
+    const seen: string[][] = [];
+    render(<Harness onValue={(v) => seen.push(v)} />);
+    const box = screen.getByRole('combobox', { name: 'Allergies' });
+    await user.click(box);
+    await user.type(box, 'Pen');
+    await user.click(await screen.findByRole('option', { name: /Penicillin/ }));
+    await user.tab();
+    expect(seen).toEqual([['Penicillin / البنسلين']]);
+  });
 });

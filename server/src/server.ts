@@ -1,4 +1,5 @@
 import { assertStoredKeysResolvable } from './cli/rewrap-secrets';
+import { assertKeysResolvable } from './shared/secret-box';
 import type http from 'http';
 import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
@@ -97,6 +98,8 @@ const startServer = async () => {
     logger.info('Communication jobs scheduled');
     // 027 (FR-043): every stored secret must open with a key this server holds - production refuses to start otherwise.
     if (isProduction) await assertStoredKeysResolvable();
+    // Live walk 2026-10-20: elsewhere a key file that is set is read now, not at the first seal (a 500 on set-up).
+    else if (env.PLATFORM_MASTER_KEY_FILE) assertKeysResolvable([]);
 
     // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
     await startUsageJobs();

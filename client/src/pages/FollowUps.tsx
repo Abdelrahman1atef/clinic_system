@@ -6,7 +6,7 @@ import { followUpsApi, type FollowUpQuery, type FollowUpRow } from '../api/follo
 import * as providersApi from '../api/providers';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
-import { localToday } from '../utils/date';
+import { localToday, dateLocale } from '../utils/date';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import {
   Alert, Badge, Button, Chip, EmptyState, FilterBar, FilterBarItem, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard,
@@ -73,7 +73,7 @@ export default function FollowUps() {
     providersApi.list().then(setProviders).catch(() => setProviders([]));
   }, [allProviders]);
 
-  const dateFmt = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC', dateStyle: 'medium' });
+  const dateFmt = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC', dateStyle: 'medium' });
   const patientName = (row: FollowUpRow) =>
     i18n.language === 'ar' && row.patient.first_name_ar ? `${row.patient.first_name_ar} ${row.patient.last_name_ar ?? ''}`.trim() : `${row.patient.first_name} ${row.patient.last_name}`;
 

@@ -9,13 +9,13 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
 /** The contract names 422 for field errors. */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('services', 'read'), getSettings);
 router.put('/', requirePermission('services', 'write'), validateUpdateSettings, validate422, updateSettings);
 
 /** Mounted at /api/v1/users (after the user routes): `PUT /users/:id/fees`. */
-export const providerFeeRoutes = Router();
+export const providerFeeRoutes = Router({ caseSensitive: true });
 providerFeeRoutes.use(authenticate);
 providerFeeRoutes.put('/:id/fees', requirePermission('services', 'write'), validateUpdateFees, validate422, updateFees);
 

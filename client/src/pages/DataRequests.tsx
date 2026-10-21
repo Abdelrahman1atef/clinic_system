@@ -6,7 +6,7 @@ import type { Patient } from '../api/patients';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
-import { localToday } from '../utils/date';
+import { dateLocale, localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, Modal, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell,
@@ -44,7 +44,7 @@ export default function DataRequests() {
     void load();
   }, [load]);
 
-  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const who = (r: lifecycleApi.DataRequest) => (r.patient_name ? `${r.patient_name}${r.patient_file_number ? ` · ${r.patient_file_number}` : ''}` : (r.requester_name ?? r.patient_file_number ?? '—'));
 
   return (
@@ -265,8 +265,8 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
     }
   };
 
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
-  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language));
+  const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const open = row && (row.status === 'received' || row.status === 'in_progress');
 
   return (

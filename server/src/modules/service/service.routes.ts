@@ -8,7 +8,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
 /** The contract names 422 for field errors. */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 
 // Spec §9 research R9 (catalogue read) and 022 (MVP v1.17 §12): the price list — Owner and Admin maintain it.

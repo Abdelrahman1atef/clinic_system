@@ -29,7 +29,7 @@ const originOf = (url: string) => {
 
 const allowedOrigins = () => [originOf(env.PUBLIC_SITE_URL), originOf(env.CLIENT_URL)];
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 // 034 (§25 L15): a clinic address reads its own branding and accepts invitations too.
 router.use(

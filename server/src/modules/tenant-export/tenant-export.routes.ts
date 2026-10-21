@@ -11,7 +11,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * credential (a browser download cannot carry the in-memory access token). Requests and download links stay open while
  * the clinic is suspended or cancelled (config/tenant-status.ts); writes are recorded by the export service.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.get('/download/:token', validateToken, validateRequest, controller.download);
 router.use(authenticate);
 router.get('/', requirePermission('tenant_data', 'export'), controller.list);

@@ -76,6 +76,21 @@ export const requiredEmail = (field = 'email'): ValidationChain =>
     .isEmail()
     .withMessage(msg('validation.invalid_email', field));
 
+/** An IANA time zone the runtime knows (`Asia/Riyadh`); audit 2026-10-19 A1-7 — an unknown one broke every zoned job. */
+export const isTimeZone = (value: unknown): boolean => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** MVP v1.29 §6 rule 26 (audit AUD-04): a person's sign-in e-mail is stored and compared in lower case. */
+export const requiredUserEmail = (field = 'email'): ValidationChain => requiredEmail(field).toLowerCase();
+export const optionalUserEmail = (field = 'email'): ValidationChain => optionalEmail(field).toLowerCase();
+
 export const enumIn = (field: string, values: readonly string[], optional = true): ValidationChain => {
   const chain = body(field);
   return (optional ? chain.optional({ values: 'null' }) : chain)
@@ -106,6 +121,10 @@ export const phone = (field: string, optional: boolean | 'when-present' = false)
         : chain.notEmpty().withMessage(required).bail();
   return base.trim().custom(isPhone).withMessage(msg('validation.phone_format', field));
 };
+
+/** Live walk 2026-10-20: a contact phone that may be left empty or cleared ('') — but, when given, is a phone number. */
+export const optionalPhone = (field: string): ValidationChain =>
+  body(field).optional({ values: 'falsy' }).trim().custom(isPhone).withMessage(msg('validation.phone_format', field));
 
 export const strongPassword = (field: string, optional = false): ValidationChain => {
   const chain = body(field);

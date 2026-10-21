@@ -15,7 +15,7 @@ import {
  * route needs a JWT and Reports Read; the service narrows the answer by the grant's scope (rule 3). Not in
  * `audit.registry.ts`: on-screen reads are not recorded, CSV downloads are (by the service, rule 15).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 
 /** The contract names 422 for field errors. */

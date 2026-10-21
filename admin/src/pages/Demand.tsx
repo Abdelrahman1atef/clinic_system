@@ -11,6 +11,7 @@ import * as registryApi from '../api/registry';
 import type { Specialty } from '../api/registry';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const TREND_ICON = { up: ArrowUp, down: ArrowDown, flat: Minus } as const;
 
@@ -54,7 +55,7 @@ export default function Demand() {
   };
 
   const name = (s: { name: string; name_ar: string }) => (i18n.language === 'ar' ? s.name_ar : s.name);
-  const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language);
+  const when = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
 
   return (
     <>

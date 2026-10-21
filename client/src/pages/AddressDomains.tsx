@@ -6,6 +6,7 @@ import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { dateLocale } from '../utils/date';
 import { NotInPlanNotice } from '../components/plan/NotInPlanNotice';
 import {
   Alert, Badge, Button, Card, Input, PageHeader, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
@@ -52,7 +53,7 @@ export default function AddressDomains() {
     void load();
   }, [load]);
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : '—');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
 
   const saveSlug = async (e: FormEvent) => {
     e.preventDefault();

@@ -12,7 +12,7 @@ import * as directory from './modules/platform-lifecycle/platform-lifecycle.host
  * deleted, or `<slug>.<APP_BASE_DOMAIN>` for a current or former address name of such a clinic (a former name loads and
  * then moves to the current one). No envelope — Caddy reads the status.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 const tokenMatches = (given: unknown): boolean => {
   if (!env.TLS_ASK_TOKEN) return true;

@@ -6,7 +6,7 @@ import * as perioApi from '../api/perio';
 import type { PerioHistoryExam } from '../api/perio';
 import { isApiError } from '../api/client';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
-import { addMonths } from '../utils/date';
+import { addMonths, dateLocale } from '../utils/date';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink } from '../components/patients/backLink';
@@ -58,7 +58,6 @@ export default function PerioHistory() {
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const arabic = i18n.language.startsWith('ar');
   const [params] = useSearchParams();
   const stripPatient = useStripPatient(patientId || null);
   const back = backLink(params.get('from'), patientId, { tab: 'perio' });
@@ -92,7 +91,7 @@ export default function PerioHistory() {
     };
   }, [playing, loop, exams]);
 
-  const dateText = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateText = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
 
   const timeliness = useMemo(() => {
     if (!exams) return [];

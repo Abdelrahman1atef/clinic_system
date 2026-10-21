@@ -1,3 +1,4 @@
+import { logger } from '../../config/logger';
 import { AppError, forbidden, notFound } from '../../shared/errors';
 import { fromCents, toCents } from '../../shared/billing-math';
 import { personRef } from '../../shared/person';
@@ -41,7 +42,12 @@ const markOverdueIn = async (organization_id: string): Promise<number> => {
 export const markOverdueForJob = async (): Promise<number> => {
   let changed = 0;
   for (const org of await repo.organizationsForJob(JOB_STATUSES)) {
-    changed += await asOrganization(org.id, () => repo.markOverdueIn(org.id, nowInZone(org.timezone).date));
+    // Audit 2026-10-19 (A1-7): one clinic's failure (an unknown time zone, a lock time-out) never skips the clinics after it.
+    try {
+      changed += await asOrganization(org.id, () => repo.markOverdueIn(org.id, nowInZone(org.timezone).date));
+    } catch (err) {
+      logger.error('Overdue sweep failed for one organisation', { organization_id: org.id, error: (err as Error).message });
+    }
   }
   return changed;
 };

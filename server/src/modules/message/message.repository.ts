@@ -273,6 +273,8 @@ const DELIVERY_SELECT = {
   patient_id: true,
   sent_by: true,
   trigger: true,
+  // Audit 2026-10-19 (A9-1): a campaign message is never reported to its creator one failure at a time (§14 rule 17).
+  campaign_id: true,
   channel: true,
   status: true,
   branch: { select: { organization_id: true } },

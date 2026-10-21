@@ -5,7 +5,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
 import { publicAddressLimit, publicContactLimit, requirePow } from '../../middleware/public.middleware';
 
 /** 031 (MVP v1.26 §26 G14–G20): the public site's reads and writes, mounted on the public router (`src/public.router.ts`). */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 const DAY = 24 * 60 * 60;
 /** G16: requests and demos — 5 a day per contact, on top of 20 an hour per address. */

@@ -48,7 +48,9 @@ export const verifyTenantSignature = async (req: Request, res: Response, next: N
   try {
     const setting = await channelService.settingByEndpointToken(String(req.params.endpointToken ?? ''));
     const credentials = setting ? (channelService.credentialsOf(setting) as { app_secret?: string } | null) : null;
-    if (!setting || setting.status === 'disabled') return next(notFound('errors.route_not_found'));
+    // Audit 2026-10-19 (A11a-4, §14 rule 20): a disabled channel keeps its credentials, so its posts are still checked and
+    // handled — a patient's STOP reply (and a late delivery report) must not be lost because the clinic stopped sending.
+    if (!setting) return next(notFound('errors.route_not_found'));
     if (!signatureMatches(rawBodyOf(req), req.get(SIGNATURE_HEADER), credentials?.app_secret)) return next(unauthorized('webhook.invalid_signature'));
     res.locals.webhookOrganizationId = setting.organization_id;
     return next();

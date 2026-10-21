@@ -4,6 +4,7 @@ import {
   Alert, Badge, Button, Card, DetailRow, Input, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '@clinic/ui';
+import { dateLocale } from '@clinic/ui/date-locale';
 import * as lifecycleApi from '../../api/lifecycle';
 import type { TenantData } from '../../api/lifecycle';
 import { isApiError } from '../../api/client';
@@ -47,7 +48,7 @@ export default function DataTab({ tenantId }: { tenantId: string }) {
     void load();
   }, [load]);
 
-  const locale = i18n.language === 'ar' ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale) : '—');
   const date = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString(locale) : '—');
   const earliest = data?.retention_ends_at ? data.retention_ends_at.slice(0, 10) : '';

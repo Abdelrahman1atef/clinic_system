@@ -235,6 +235,17 @@ describe('session: refresh, idle, logout', () => {
     expect(await redis.ttl(`platform:idle:${sid}`)).toBeGreaterThan(800);
   });
 
+  it('does not count the console\'s own token refresh as activity (audit A11a-1)', async () => {
+    // The console refreshes its token by itself every few minutes while the tab is open; re-arming the idle marker there
+    // kept an unattended session alive for the whole refresh lifetime (§25 P1).
+    const session = await platformSignIn(app, await createAdmin());
+    const sid = (jwt.decode(session.token) as { sid: string }).sid;
+    await redis.expire(`platform:idle:${sid}`, 30);
+    const res = await request(app).post(`${PLATFORM_API}/auth/refresh`).set(consoleHeaders()).set('Cookie', session.cookie);
+    expect(res.status).toBe(200);
+    expect(await redis.ttl(`platform:idle:${sid}`)).toBeLessThanOrEqual(30);
+  });
+
   it('logs out: the cookie is cleared and cannot refresh again', async () => {
     const session = await platformSignIn(app, await createAdmin());
     const res = await request(app).post(`${PLATFORM_API}/auth/logout`).set(consoleHeaders()).set('Cookie', session.cookie);

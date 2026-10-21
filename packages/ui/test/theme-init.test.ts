@@ -23,10 +23,12 @@ describe('theme-init.js', () => {
     localStorage.clear();
     html().removeAttribute('data-theme');
     html().style.colorScheme = '';
+    html().lang = 'en';
+    html().removeAttribute('dir');
   });
 
   it('is a small classic script with no imports', () => {
-    expect(Buffer.byteLength(source)).toBeLessThanOrEqual(1024);
+    expect(Buffer.byteLength(source)).toBeLessThanOrEqual(1536);
     expect(source).not.toMatch(/^\s*(import|export)\s/m);
   });
 
@@ -56,5 +58,28 @@ describe('theme-init.js', () => {
     setDevice(true);
     run();
     expect(html().dataset.theme).toBe('dark');
+  });
+
+  it.each([
+    ['ar', 'en-US', 'ar', 'rtl'],
+    ['ar-EG', 'en-US', 'ar', 'rtl'],
+    ['en', 'ar-EG', 'en', 'ltr'],
+    [null, 'ar-EG', 'ar', 'rtl'],
+    ['fr', 'ar-EG', 'ar', 'rtl'],
+    ['fr', 'fr-FR', 'en', 'ltr'],
+  ])('sets the first paint language from storage %s and navigator %s', (stored, navigatorLanguage, lang, dir) => {
+    if (stored !== null) localStorage.setItem('i18nextLng', stored);
+    vi.spyOn(window.navigator, 'language', 'get').mockReturnValue(navigatorLanguage);
+    run();
+    expect(html().lang).toBe(lang);
+    expect(html().dir).toBe(dir);
+  });
+
+  it('uses the navigator language when storage access throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('ar-EG');
+    run();
+    expect(html().lang).toBe('ar');
+    expect(html().dir).toBe('rtl');
   });
 });

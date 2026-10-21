@@ -9,7 +9,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * Mounted at /api/v1/support-access (028 US8, MVP v1.23 section 25 P46, P51): the Owner's page. Support-session tokens are
  * refused here by the deny list - nobody approves their own access.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('support_access', 'read'), controller.get);
 router.put('/', requirePermission('support_access', 'manage'), validateSetting, validateRequest, controller.setSetting);

@@ -26,7 +26,7 @@ import { scopeToTenant } from './middleware/platform-tenant-scope.middleware';
  * runs its own chain — sign-in routes: per-address limit -> validator -> controller; the rest: platform token ->
  * platform permission -> (step-up) -> validators -> controller. Later features add their routers here.
  */
-const platform = Router();
+const platform = Router({ caseSensitive: true });
 
 platform.use(requireAllowedAddress);
 platform.use(platformAudit);

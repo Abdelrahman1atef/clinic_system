@@ -191,6 +191,10 @@ export const env = {
   RATE_LIMIT_RESET: intIn('RATE_LIMIT_RESET', 1, 1000000, 10),
   RATE_LIMIT_REFRESH: intIn('RATE_LIMIT_REFRESH', 1, 1000000, 60),
   RATE_LIMIT_API: intIn('RATE_LIMIT_API', 1, 10000000, 1200),
+  /** Audit 2026-10-19 (AUD-23): provider callbacks (WhatsApp, payment gateway) per address per minute — generous, fails open. */
+  RATE_LIMIT_WEBHOOK: intIn('RATE_LIMIT_WEBHOOK', 1, 10000000, 3000),
+  /** Audit 2026-10-19 (AUD-23): refused (unsigned) payment callbacks recorded per address per 15 minutes — the rest are refused unrecorded. */
+  RATE_LIMIT_WEBHOOK_REFUSED: intIn('RATE_LIMIT_WEBHOOK_REFUSED', 1, 1000000, 30),
   /** Optional error-tracking destination (Sentry-compatible); empty = nothing is ever sent. */
   ERROR_TRACKING_DSN: process.env.ERROR_TRACKING_DSN || undefined,
   /** D19/FR-056: shown in *Help* and on unexpected-error messages; absent = the line is hidden. */

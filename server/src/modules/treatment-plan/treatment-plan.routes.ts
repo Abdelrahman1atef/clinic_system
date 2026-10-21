@@ -22,7 +22,7 @@ import { uuidParam } from '../../shared/validation';
  * `authenticate` + `requirePermission('treatment_plans', 'read'|'write')` + validator + `validateRequest`,
  * responding through `successResponse`/`createdResponse` only.
  */
-export const planRoutes = Router();
+export const planRoutes = Router({ caseSensitive: true });
 planRoutes.use(authenticate);
 
 planRoutes.post('/', requirePermission('treatment_plans', 'write'), validateCreatePlan, validateRequest, c.createPlan);
@@ -35,7 +35,7 @@ planRoutes.post('/:id/cancel', requirePermission('treatment_plans', 'write'), va
 planRoutes.post('/:id/amend', requirePermission('treatment_plans', 'write'), validatePlanId, validateRequest, c.amendPlan);
 planRoutes.post('/:id/phases', requirePermission('treatment_plans', 'write'), validateCreatePhase, validateRequest, c.addPhase);
 
-export const phaseRoutes = Router();
+export const phaseRoutes = Router({ caseSensitive: true });
 phaseRoutes.use(authenticate);
 
 phaseRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdatePhase, validateRequest, c.updatePhase);
@@ -43,13 +43,13 @@ phaseRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidPa
 phaseRoutes.post('/:id/procedures/bulk', requirePermission('treatment_plans', 'write'), validateBulkItems, validateRequest, c.addItemsForTeeth);
 phaseRoutes.post('/:id/procedures', requirePermission('treatment_plans', 'write'), validateCreateItem, validateRequest, c.addItem);
 
-export const plannedProcedureRoutes = Router();
+export const plannedProcedureRoutes = Router({ caseSensitive: true });
 plannedProcedureRoutes.use(authenticate);
 
 plannedProcedureRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdateItem, validateRequest, c.updateItem);
 plannedProcedureRoutes.delete('/:id', requirePermission('treatment_plans', 'write'), uuidParam('id'), validateRequest, c.removeItem);
 plannedProcedureRoutes.post('/:id/complete', requirePermission('treatment_plans', 'write'), validateCompleteItem, validateRequest, c.completeItem);
 
-export const patientPlanRoutes = Router({ mergeParams: true });
+export const patientPlanRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientPlanRoutes.use(authenticate);
 patientPlanRoutes.get('/', requirePermission('treatment_plans', 'read'), validatePatientPlans, validateRequest, c.listPlansForPatient);

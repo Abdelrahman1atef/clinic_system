@@ -16,6 +16,8 @@ import { usePermissions } from '../hooks/usePermissions';
 
 const POLL_MS = 1500;
 const POLL_LIMIT = 20;
+/** Audit 2026-10-19 (P3): a payment id is a UUID — anything else in `?payment=` would be pasted into the API path. */
+const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ReturnState = { kind: 'payment' | 'card'; phase: 'waiting' | 'succeeded' | 'failed' | 'canceled' | 'pending'; decline?: 'soft' | 'hard' | null };
 
@@ -56,9 +58,14 @@ export default function Subscription() {
 
   // Back from the gateway: `?payment=<id>` is polled until settled; `?card=1` until the new card shows.
   useEffect(() => {
-    const paymentId = params.get('payment');
+    const rawPayment = params.get('payment');
+    // Audit 2026-10-19 (P3): only a payment id is polled; any other value is dropped with the parameters.
+    const paymentId = rawPayment && PAYMENT_ID.test(rawPayment) ? rawPayment : null;
     const card = params.get('card');
-    if (!paymentId && !card) return;
+    if (!paymentId && !card) {
+      if (rawPayment !== null) setParams({}, { replace: true });
+      return;
+    }
     let cancelled = false;
     setParams({}, { replace: true });
     void (async () => {

@@ -5,8 +5,9 @@ import { BookAppointmentDialog, type BookingInitial } from '../../../components/
 import * as appointmentsApi from '../../../api/appointments';
 import * as patientsApi from '../../../api/patients';
 import type * as providersApi from '../../../api/providers';
+import * as servicesApi from '../../../api/services';
 import { renderPage } from '../../render';
-import { makeApiError } from '../../mocks/api';
+import { adminUser, makeApiError } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
 import { addDays, localToday } from '../../../utils/date';
 
@@ -15,6 +16,11 @@ vi.mock('../../../api/appointments', async (importOriginal) => {
   return { ...actual, slots: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), visitCategory: vi.fn() };
 });
 vi.mock('../../../api/patients');
+// Audit A2-2: the dialog's Service select lists the branch's services.
+vi.mock('../../../api/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/services')>();
+  return { ...actual, list: vi.fn(async () => ({ items: [] })) };
+});
 
 const drA: providersApi.Provider = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@c.com', specialty: null, branch_id: 'br1' };
 const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_name: 'Ortho' };
@@ -49,6 +55,7 @@ describe('<BookAppointmentDialog> — type from the visit category', () => {
     vi.mocked(appointmentsApi.slots).mockReset().mockResolvedValue({ date: day, provider_id: 'u2', duration: 30, step: 30, holiday: false, slots: [{ start_time: '11:00', end_time: '11:30' }] });
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue(followUp());
     vi.mocked(patientsApi.appointments).mockReset();
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
   });
 
   it('pre-fills Follow-up from the rule with how many follow-ups since which consultation', async () => {
@@ -152,6 +159,132 @@ describe('<BookAppointmentDialog> — type from the visit category', () => {
     renderDialog();
     await waitFor(() => expect(typeSelect()).toHaveValue('follow_up'));
     await waitFor(() => expect(typeSelect()).toHaveAccessibleDescription(/متابعة/));
+    await switchLanguage('en');
+  });
+});
+
+const service = (over: Partial<servicesApi.Service> = {}): servicesApi.Service => ({
+  id: 's1', name: 'Root canal', name_ar: 'علاج العصب', duration: 90, default_price: '800.00', status: 'active', dental_kind: null, line_kind: 'procedure', ...over,
+});
+const rootCanal = service();
+const cleaning = service({ id: 's2', name: 'Cleaning', name_ar: null, duration: 30, default_price: '150.00' });
+const antibiotic = service({ id: 's3', name: 'Amoxicillin', name_ar: null, duration: 30, default_price: '20.00', line_kind: 'medication' });
+
+const serviceSelect = () => within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Service' }) as HTMLSelectElement;
+const durationSelect = () => within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Duration' }) as HTMLSelectElement;
+const servicesListed = () => screen.findByRole('option', { name: 'Root canal (90 minutes)' });
+
+/**
+ * Audit A2-2 (MVP §8 rule 2): the appointment's length comes from the service, else the provider's slot length. The
+ * dialog offers an optional Service (which sets the length) and an optional Duration (which can override it); both
+ * size the slot list, *Next available* and the booking itself — a 90-minute root canal is no longer booked as 30.
+ */
+describe('<BookAppointmentDialog> — service and duration', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(appointmentsApi.slots).mockReset().mockResolvedValue({ date: day, provider_id: 'u2', duration: 30, step: 30, holiday: false, slots: [{ start_time: '11:00', end_time: '11:30' }] });
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue(newConsultation);
+    vi.mocked(appointmentsApi.nextAvailable).mockReset();
+    vi.mocked(appointmentsApi.book).mockReset().mockResolvedValue({ id: 'a9' } as appointmentsApi.Appointment);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [rootCanal, cleaning, antibiotic] });
+  });
+
+  it("offers the branch's bookable services; choosing one sets its length and reloads the slots at that length", async () => {
+    renderDialog();
+    await servicesListed();
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith({ provider_id: 'u2', date: day }));
+    expect(serviceSelect()).toHaveValue('');
+    expect(durationSelect()).toHaveDisplayValue("Provider's usual length");
+    expect(within(serviceSelect()).getByRole('option', { name: 'Cleaning (30 minutes)' })).toBeInTheDocument();
+    // a medication line is not something an appointment is booked for
+    expect(within(serviceSelect()).queryByRole('option', { name: /Amoxicillin/ })).toBeNull();
+
+    await userEvent.selectOptions(serviceSelect(), 's1');
+    expect(durationSelect()).toHaveValue('90');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenLastCalledWith({ provider_id: 'u2', date: day, duration: 90, service_id: 's1' }));
+  });
+
+  it('books with the chosen service and an overridden length — *Next available* searches at that length too', async () => {
+    vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: day, start_time: '11:00', end_time: '13:00', duration: 120 });
+    renderDialog();
+    await servicesListed();
+    await userEvent.selectOptions(serviceSelect(), 's1');
+    await userEvent.selectOptions(durationSelect(), '120');
+    expect(serviceSelect()).toHaveValue('s1');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenLastCalledWith({ provider_id: 'u2', date: day, duration: 120, service_id: 's1' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next available' }));
+    expect(appointmentsApi.nextAvailable).toHaveBeenCalledWith({ provider_id: 'u2', from: day, duration: 120, service_id: 's1' });
+    await waitFor(() => expect(screen.getByRole('radio', { name: /11:00/ })).toHaveAttribute('aria-checked', 'true'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+    await waitFor(() =>
+      expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: day, start_time: '11:00', service_id: 's1', duration: 120 }))
+    );
+  });
+
+  it('keeps a picked time while it is still free at the new length, and clears it when it is not', async () => {
+    renderDialog({ start_time: '11:00' });
+    await servicesListed();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /11:00/ })).toHaveAttribute('aria-checked', 'true'));
+
+    vi.mocked(appointmentsApi.slots).mockResolvedValue({ date: day, provider_id: 'u2', duration: 90, step: 30, holiday: false, slots: [{ start_time: '11:00', end_time: '12:30' }] });
+    await userEvent.selectOptions(serviceSelect(), 's1');
+    expect(await screen.findByText('Duration 90 minutes')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /11:00/ })).toHaveAttribute('aria-checked', 'true'));
+
+    vi.mocked(appointmentsApi.slots).mockResolvedValue({ date: day, provider_id: 'u2', duration: 120, step: 30, holiday: false, slots: [{ start_time: '09:00', end_time: '11:00' }] });
+    await userEvent.selectOptions(durationSelect(), '120');
+    await waitFor(() => expect(screen.getByRole('radio', { name: /09:00/ })).toHaveAttribute('aria-checked', 'false'));
+    expect(screen.getByText('Duration 120 minutes')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /11:00/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Book appointment' })).toBeDisabled();
+  });
+
+  it('shows no Service select to a user who may not read services — the length can still be chosen', async () => {
+    const noServices = { ...adminUser, permissions: adminUser.permissions.filter((p) => p !== 'services:read') };
+    renderPage(<BookAppointmentDialog open onClose={vi.fn()} onBooked={vi.fn()} providers={[drA, drB]} rooms={[]} initial={{ patient, provider_id: 'u2', date: day }} />, {
+      route: '/appointments',
+      path: '/appointments',
+      user: noServices,
+    });
+    await screen.findByRole('radio', { name: /11:00/ });
+    expect(within(screen.getByRole('dialog')).queryByRole('combobox', { name: 'Service' })).toBeNull();
+    expect(servicesApi.list).not.toHaveBeenCalled();
+
+    await userEvent.selectOptions(durationSelect(), '60');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenLastCalledWith({ provider_id: 'u2', date: day, duration: 60 }));
+  });
+
+  it('opens a rebooking on its service and length (Rebook) and books with them', async () => {
+    renderDialog({ type: 'follow_up', service_id: 's2', duration: 45, start_time: '11:00', notes: 'Bring X-rays', rebooked_from: { id: 'a1', number: 'APT-00009' } });
+    await waitFor(() => expect(serviceSelect()).toHaveDisplayValue('Cleaning (30 minutes)'));
+    // the rebooked appointment's own length wins over the service's
+    expect(durationSelect()).toHaveValue('45');
+    expect(appointmentsApi.slots).toHaveBeenCalledWith({ provider_id: 'u2', date: day, duration: 45, service_id: 's2' });
+    await waitFor(() => expect(screen.getByRole('radio', { name: /11:00/ })).toHaveAttribute('aria-checked', 'true'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+    await waitFor(() =>
+      expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ start_time: '11:00', service_id: 's2', duration: 45, rebooked_from: 'a1', notes: 'Bring X-rays' }))
+    );
+  });
+
+  it('keeps a carried-over service that is no longer offered, under its own name', async () => {
+    renderDialog({ service_id: 'gone', service_name: 'Old whitening', duration: 60 });
+    await servicesListed();
+    expect(serviceSelect()).toHaveDisplayValue('Old whitening');
+    expect(durationSelect()).toHaveValue('60');
+    await waitFor(() => expect(appointmentsApi.slots).toHaveBeenCalledWith({ provider_id: 'u2', date: day, duration: 60, service_id: 'gone' }));
+  });
+
+  it('names the services and lengths in Arabic', async () => {
+    await switchLanguage('ar');
+    renderDialog();
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelector('select[name="service_id"] option[value="s1"]')).toHaveTextContent('علاج العصب (90 دقيقة)'));
+    expect(dialog.querySelector('select[name="service_id"] option[value="s2"]')).toHaveTextContent('Cleaning (30 دقيقة)');
+    expect(dialog.querySelector('select[name="duration"] option[value="15"]')).toHaveTextContent('15 دقيقة');
     await switchLanguage('en');
   });
 });

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import redis from '../../config/redis';
 import { env } from '../../config/env';
-import type { CardDetails, CardSetupInput, ChargeInput, ChargeResult, CheckoutInput, GatewayEvent, PaymentGateway, RetrievedPayment } from './gateway';
+import type { CardDetails, CardSetupInput, ChargeInput, ChargeResult, CheckoutInput, GatewayEvent, PaymentGateway, RefundInput, RetrievedPayment } from './gateway';
 
 /**
  * 032 (research R4): the sandbox gateway — behaves like a hosted payment page with tokenised renewals, without any card
@@ -34,6 +34,17 @@ const SESSION_TTL = 30 * 60;
 const PAYMENT_TTL = 30 * 24 * 60 * 60;
 const sessionKey = (id: string) => `pay:sbx:session:${id}`;
 const paymentKey = (id: string) => `pay:sbx:payment:${id}`;
+/** Audit 2026-10-19 (AUD-11): the first answer to an idempotency key, replayed for the same key (as a real gateway does). */
+const idemKey = (operation: 'charge' | 'refund', key: string) => `pay:sbx:idem:${operation}:${key}`;
+const remembered = async <T>(operation: 'charge' | 'refund', key: string | undefined, run: () => Promise<T>): Promise<T> => {
+  if (!key) return run();
+  const seen = await redis.get(idemKey(operation, key));
+  if (seen) return JSON.parse(seen) as T;
+  const result = await run();
+  // NX: if two calls raced, the first stored answer wins and the second caller gets it on its next try.
+  await redis.set(idemKey(operation, key), JSON.stringify(result), 'EX', PAYMENT_TTL, 'NX');
+  return result;
+};
 
 interface Session {
   kind: 'payment' | 'card_setup';
@@ -127,6 +138,24 @@ export const completeSession = async (sessionId: string, cardId: string | null, 
 /** Signs a body as the sandbox gateway does (tests and the sandbox page). */
 export const signBody = (rawBody: Buffer) => `sha256=${hmac(rawBody.toString('utf8'))}`;
 
+/** One off-session charge of a saved test card — the token says how it behaves. */
+const chargeOnce = async (input: ChargeInput): Promise<ChargeResult> => {
+  const parsed = parseToken(input.token);
+  const providerPaymentId = random('pay_sbx');
+  const behaviour = parsed?.behaviour ?? 'hard';
+  const now = new Date();
+  const expired = parsed ? parsed.card.expYear < now.getUTCFullYear() || (parsed.card.expYear === now.getUTCFullYear() && parsed.card.expMonth < now.getUTCMonth() + 1) : true;
+  let result: ChargeResult;
+  if (behaviour === 'renew_soft' || behaviour === 'soft') result = { status: 'failed', providerPaymentId, declineCode: 'insufficient_funds', declineKind: 'soft' };
+  else if (behaviour === 'renew_hard' || behaviour === 'hard' || expired) result = { status: 'failed', providerPaymentId, declineCode: 'expired_card', declineKind: 'hard' };
+  else result = { status: 'succeeded', providerPaymentId };
+  await storePayment(providerPaymentId, {
+    status: result.status, kind: 'payment', amount: input.amount, paymentId: input.paymentId, organizationId: '',
+    declineCode: result.declineCode, declineKind: result.declineKind,
+  });
+  return result;
+};
+
 export const sandboxGateway: PaymentGateway = {
   name: 'sandbox',
 
@@ -148,20 +177,7 @@ export const sandboxGateway: PaymentGateway = {
   },
 
   async chargeToken(input: ChargeInput): Promise<ChargeResult> {
-    const parsed = parseToken(input.token);
-    const providerPaymentId = random('pay_sbx');
-    const behaviour = parsed?.behaviour ?? 'hard';
-    const now = new Date();
-    const expired = parsed ? parsed.card.expYear < now.getUTCFullYear() || (parsed.card.expYear === now.getUTCFullYear() && parsed.card.expMonth < now.getUTCMonth() + 1) : true;
-    let result: ChargeResult;
-    if (behaviour === 'renew_soft' || behaviour === 'soft') result = { status: 'failed', providerPaymentId, declineCode: 'insufficient_funds', declineKind: 'soft' };
-    else if (behaviour === 'renew_hard' || behaviour === 'hard' || expired) result = { status: 'failed', providerPaymentId, declineCode: 'expired_card', declineKind: 'hard' };
-    else result = { status: 'succeeded', providerPaymentId };
-    await storePayment(providerPaymentId, {
-      status: result.status, kind: 'payment', amount: input.amount, paymentId: input.paymentId, organizationId: '',
-      declineCode: result.declineCode, declineKind: result.declineKind,
-    });
-    return result;
+    return remembered('charge', input.idempotencyKey, () => chargeOnce(input));
   },
 
   async retrievePayment(providerPaymentId: string) {
@@ -169,8 +185,8 @@ export const sandboxGateway: PaymentGateway = {
     return raw ? (JSON.parse(raw) as RetrievedPayment) : null;
   },
 
-  async refund() {
-    return { status: 'succeeded', refundId: random('re_sbx') };
+  async refund(input: RefundInput) {
+    return remembered('refund', input.idempotencyKey, async () => ({ status: 'succeeded' as const, refundId: random('re_sbx') }));
   },
 
   verifySignature(rawBody: Buffer, headers) {

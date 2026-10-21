@@ -18,3 +18,26 @@ const COMPARE_AND_DELETE = "if redis.call('get', KEYS[1]) == ARGV[1] then return
 
 /** Frees the lock if `token` still holds it; `true` when it did. */
 export const unlock = async (key: string, token: string): Promise<boolean> => Number(await redis.eval(COMPARE_AND_DELETE, 1, key, token)) === 1;
+
+const COMPARE_AND_PEXPIRE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end";
+
+/**
+ * Audit 2026-10-19 (AUD-17): keeps a held lock alive for another `ttlMs` (compare-and-pexpire); `false` when `token` no longer
+ * holds it — a long run checks this before each step and stops instead of overlapping the next run.
+ */
+export const extendLock = async (key: string, token: string, ttlMs: number): Promise<boolean> =>
+  Number(await redis.eval(COMPARE_AND_PEXPIRE, 1, key, token, String(Math.max(1, Math.round(ttlMs))))) === 1;
+
+/**
+ * Audit 2026-10-19 (AUD-11): runs `fn` while holding `key`, always released afterwards; `{ held: false }` when someone else
+ * holds it (the caller skips or refuses). Not reentrant — take it at an entry point, never in a helper it calls.
+ */
+export const withLock = async <T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<{ held: true; value: T } | { held: false }> => {
+  const token = await tryLock(key, ttlMs);
+  if (!token) return { held: false };
+  try {
+    return { held: true, value: await fn() };
+  } finally {
+    await unlock(key, token).catch(() => undefined);
+  }
+};

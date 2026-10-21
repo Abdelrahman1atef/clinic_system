@@ -71,8 +71,8 @@ type Snapshot = Pick<PricingHeader, 'file_type' | 'coverage_expired' | 'vat_exem
 
 type BillingSettings = NonNullable<Awaited<ReturnType<typeof repo.findOrganizationBilling>>>;
 
-const settingsOrThrow = async (organization_id: string): Promise<BillingSettings> => {
-  const settings = await repo.findOrganizationBilling(organization_id);
+const settingsOrThrow = async (organization_id: string, tx?: repo.Tx): Promise<BillingSettings> => {
+  const settings = await repo.findOrganizationBilling(organization_id, tx);
   if (!settings) throw notFound('errors.not_found');
   return settings;
 };
@@ -962,7 +962,8 @@ export const cancelInvoice = async (id: string, reason: string, actor: Actor) =>
  */
 export const settle = async (tx: repo.Tx, id: string) => {
   const invoice = await repo.findPlain(tx, id);
-  const org = await settingsOrThrow(invoice.organization_id);
+  // Audit 2026-10-19 (AUD-14): read inside the caller's transaction — on the app client it held a second connection.
+  const org = await settingsOrThrow(invoice.organization_id, tx);
   const moved = await repo.sumMoney(tx, id);
   const received = toCents(moved.received);
   const refunded = toCents(moved.refunded);

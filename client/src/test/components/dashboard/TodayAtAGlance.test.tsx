@@ -137,6 +137,35 @@ describe('<TodayAtAGlance>', () => {
     expect(await screen.findByText(t('dashboard.glance.load_failed'))).toBeInTheDocument();
   });
 
+  // Live walk 2026-10-21 (owner's request): the card was a tall column of twelve look-alike tiles with no grouping, and a
+  // quiet day was twelve tiny zeros (the Arabic ٠ is a dot) — nothing said how far the day had got or what to do next.
+  it('groups the figures under visible headings and says how far the day has got', async () => {
+    render();
+    await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
+    expect(screen.getByRole('heading', { name: t('dashboard.glance.appointments_section') })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: t('dashboard.glance.money_section') })).toBeInTheDocument();
+    // 11 − 1 cancelled − 2 waiting − 1 in chair − 3 completed − 1 no-show = 3 not arrived yet.
+    expect(tile('appointments')).toHaveTextContent('3 still to come');
+    expect(screen.getByTestId('glance-progress')).toBeInTheDocument();
+  });
+
+  it('marks a zero figure as quiet, so the ones that matter stand out', async () => {
+    vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ appointments: { ...dashboardAnswer().appointments!, waiting: 0 } }));
+    render();
+    await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
+    expect(tile('waiting')).toHaveAttribute('data-zero', 'true');
+    expect(tile('in_chair')).not.toHaveAttribute('data-zero');
+  });
+
+  it('turns an empty day into one line and a way to book, not a bar of zeros', async () => {
+    const empty = { total: 0, upcoming_next_hour: 0, waiting: 0, in_chair: 0, completed: 0, cancelled: 0, no_show: 0, rescheduled: 0, new_consultations: 0, follow_ups: 0 };
+    vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ appointments: empty }));
+    render();
+    expect(await screen.findByText(t('dashboard.glance.empty_day'))).toBeInTheDocument();
+    expect(screen.queryByTestId('glance-progress')).toBeNull();
+    expect(screen.getByRole('link', { name: t('dashboard.glance.book') })).toHaveAttribute('href', '/appointments');
+  });
+
   it('reads in Arabic, with Arabic-Indic digits', async () => {
     await switchLanguage('ar');
     render();

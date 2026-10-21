@@ -5,6 +5,7 @@ import * as planApi from '../api/plan';
 import { isApiError } from '../api/client';
 import { contactLine, formatLimitValue, limitState, type LimitState } from '../components/plan/limits';
 import { Alert, Badge, Card, PageHeader, ProgressBar, Skeleton, type BadgeVariant } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const STATE_BADGE: Record<Exclude<LimitState, 'ok'>, BadgeVariant> = { near: 'warning', reached: 'danger' };
 
@@ -37,7 +38,7 @@ export default function PlanUsage() {
   }, [load]);
 
   const ar = i18n.language === 'ar';
-  const dateOf = (iso: string) => new Date(iso).toLocaleDateString(ar ? 'ar-SA' : 'en-GB');
+  const dateOf = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const valueOf = (key: planApi.LimitKey, value: number | null) => (value === null ? t('planUsage.unlimited') : formatLimitValue(key, value));
 
   const included = data?.modules.filter((m) => m.entitled) ?? [];

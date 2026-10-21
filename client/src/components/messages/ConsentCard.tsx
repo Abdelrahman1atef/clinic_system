@@ -6,6 +6,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { namePair } from '../../utils/names';
 import { Alert, Card, SegmentedControl, Skeleton, Toggle, useToast } from '../ui';
 import { DEFAULT_CONSENT_METHOD, STAFF_CONSENT_METHODS, isStaffMethod, marketingLineKey } from './consent';
+import { dateLocale } from '../../utils/date';
 
 export interface ConsentCardProps {
   patientId: string;
@@ -79,7 +80,7 @@ export function ConsentCard({ patientId }: ConsentCardProps) {
     if (next && next !== method) void save({ marketing_method: next });
   };
 
-  const locale = i18n.language === 'ar' ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(i18n.language);
   const userName = (person: consentApi.Consent['updated_by']) => (person ? namePair(person.name, person.name_ar, i18n.language).primary : '—');
   const saveFlag = (field: consentApi.ConsentField, value: boolean) => {
     const input: consentApi.ConsentInput = {};

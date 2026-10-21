@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn';
@@ -77,9 +77,18 @@ export const Modal = ({
     onClose();
   };
 
-  // A click whose target is the dialog element itself landed on the backdrop.
+  // Audit 2026-10-19 (AUD-09): where the press began. A text selection started in a field and released past the content
+  // sends the click to the <dialog> itself (the common ancestor) — only a press that also began there is a backdrop click.
+  const pressTarget = useRef<EventTarget | null>(null);
+  const handlePress = (e: PointerEvent<HTMLDialogElement> | MouseEvent<HTMLDialogElement>) => {
+    pressTarget.current = e.target;
+  };
+
+  // A click whose press and release both landed on the dialog element itself was on the backdrop.
   const handleClick = (e: MouseEvent<HTMLDialogElement>) => {
-    if (e.target === ref.current) onClose();
+    const pressedBackdrop = pressTarget.current === ref.current;
+    pressTarget.current = null;
+    if (pressedBackdrop && e.target === ref.current) onClose();
   };
 
   if (!open) return null;
@@ -91,6 +100,8 @@ export const Modal = ({
       data-variant={variant}
       data-side={sheet ? side : undefined}
       onCancel={handleCancel}
+      onPointerDown={handlePress}
+      onMouseDown={handlePress}
       onClick={handleClick}
       className={cn(
         'fixed border-border bg-surface p-0 text-text open:flex open:flex-col',

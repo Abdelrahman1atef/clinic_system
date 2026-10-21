@@ -9,7 +9,10 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
 
 - **Hourly**: `pg_dump -Fc` of the whole database + a manifest (row count per table, the list of applied
   migrations) — both encrypted with `age` and uploaded to `$BACKUP_REMOTE/hourly/<UTC timestamp>.dump.age` (+
-  `.manifest.json.age`). Kept 48 hours.
+  `.manifest.json.age`). Kept 48 hours. The dump and the counts run as **`DATABASE_BYPASS_URL`** (role
+  `clinic_bypass`): the API's own role `clinic_app` cannot read row-level secured tables, and `pg_dump` refuses with
+  "query would be affected by row-level security policy" (audit 2026-10-19, AUD-07 — every backup failed between
+  feature 028 and that fix). `backup.sh` refuses to start without it.
 - **Daily**, at 02:00 UTC: the same dump + manifest, also uploaded to `$BACKUP_REMOTE/daily/`. Kept 35 days.
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
@@ -49,6 +52,10 @@ deploy/backup/restore.sh <dump-path-or-remote> --key <private-key-file> --target
   and recreates everything the dump contains, so never point this at a database with data you want kept.
 - The script decrypts both files with the private key, restores, then runs `verify-restore` against the restored
   database itself and prints the elapsed time. Exit code is `verify-restore`'s (non-zero on any mismatch).
+- `<database-url>`'s role must bypass row-level security (a superuser or `clinic_bypass`), or the counts read 0.
+  The script points both `DATABASE_URL` and `DATABASE_BYPASS_URL` at it for `verify-restore` (before the 2026-10-19
+  audit only `DATABASE_URL` was set, so inside the backup container the counts came from the **live** database), and
+  prints the URL with its password masked.
 
 `verify-restore` (`node dist/cli/verify-restore.js <manifest.json>`, run automatically by `restore.sh`, or by hand
 against a database you restored another way) compares:

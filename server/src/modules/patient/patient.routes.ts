@@ -7,11 +7,11 @@ import {
 } from './patient.validator';
 import { validateSaveCoverage } from './patient.coverage.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest, validateRequestWith } from '../../middleware/validate.middleware';
 import { uploadImage } from '../../shared/images';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(authenticate);
 
@@ -33,7 +33,8 @@ router.get(
   validateRequestWith(422),
   patientController.getToothHistory,
 );
-router.get('/:id/appointments', requirePermission('patients', 'read'), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
+// v1.29 (audit 2026-10-19, AUD-20): the patient's appointment list needs Appointments Read too (an Accountant has none).
+router.get('/:id/appointments', requirePermissions(['patients', 'read'], ['appointments', 'read']), validatePatientAppointments, validateRequest, patientController.getPatientAppointments);
 // 022 US5: /:id/balance and /:id/outstanding moved to billing (Invoices Read), mounted before this router.
 // 021 US19 (MVP v1.16 §7 rule 13): the file type and coverage — read with Patients Read, recorded with Patients Update;
 // the save is audited by the coverage service (registry `selfAudited`).
