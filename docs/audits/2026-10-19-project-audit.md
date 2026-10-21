@@ -184,8 +184,53 @@ Read (an Accountant no longer sees them). Own scope still applies to lists, the 
 
 ## F. User journeys
 
-*(Filled in from the live walk — see L. The code review of every journey is in the per-feature reviews; the journey
-defects it found are A1-1, A1-2, A2-1, A2-2, A6-02, A13-01, A13-03, AUD-09 and AUD-20, all fixed.)*
+The code review of every journey is in the per-feature reviews (journey defects A1-1, A1-2, A2-1, A2-2, A6-02, A13-01,
+A13-03, AUD-09 and AUD-20, all fixed). In addition, the user stories of `docs/user-stories-and-workflows.md` were
+**walked live** (2026-10-20/21) in the local Windows Chrome against a stack built from this branch (rebased on master
+with 033): the API from source as `clinic_app` / `clinic_bypass` (row-level security on), the built clinic app,
+console and public site, a fictional demo clinic (`demo-clinic --size small`), a self-service trial clinic, a local
+SMTP catcher for the e-mails, the sandbox payment gateway, English and Arabic, dark theme, 1366 px and a 390 px frame.
+Each defect found was fixed on the spot with a test that fails before the fix, or recorded as a proposal.
+
+**Walked**: front desk (register, duplicates, booking, walk-in check-in, intake, waitlist, cancel, follow-ups,
+invoice + split payment + receipt, messages, Arabic), doctor (hub, start visit, findings with the ICD-10 catalogue in
+Arabic, procedure, dental chart conditions, treatment plan, follow-up, complete, perio exam with keyboard entry and the
+assessment, document upload with a disguised file), accountant (visits to invoice, refund, credit note, cash summary,
+reports, hub scope), admin (users and the Owner rail, roles, branch hours and phone, templates, patient import with
+undo, audit log, invitations, password reset), owner (subscription on the sandbox page, cancel / resume), console
+(factor set-up, plans, subscription, refund + credit note, clinic page, announcements), public site (specialty list,
+specialty request, sign-up → trial clinic). **Not walked** (time, and the browser extension disconnected): segments and
+campaigns, support sessions, the remaining console pages (staff search, leads, health drill, admins and passkeys), the
+tour and demo booking, the Owner's two-step set-up confirmation.
+
+| ID | P | Found on the walk | Status |
+|---|---|---|---|
+| W-01 | P2 | An allergy (any list field) typed and not picked from the list was dropped on save — a medical alert lost | Fixed `f47fb24` (kit) |
+| W-02 | P3 | Walk-in check-in has no path when the provider has no free slot today (emergency) | Proposal |
+| W-03 | P2 | Branch *Edit hours* dialog: hour / minute / AM-PM boxes 53 px wide, values unreadable | Fixed `deaa78f` |
+| W-04 | P3 | Waitlist accepts a preferred date in the past (entry expired at once); priority shows a bare `0` | Proposal |
+| W-05 | P2 | *Check in* / *No-show* accepted days before the appointment; a mistaken no-show counts toward the 3-no-show flag | **Owner decision** (spec §8 has no date rule) |
+| W-06 | P2 | Status changes were check-then-write: a double click counted one no-show twice; a cancel overwrote a check-in | Fixed `6e207a5` |
+| W-07 | P3 | After an explicit sign-out, the next person at the computer landed on the previous user's page | Fixed `3a346ec` |
+| W-08 | P3 | The visit's *Chief complaint* box had no accessible name | Fixed `f1a3ca4` |
+| W-09 | **P1** | A dental clinic made by the production `bootstrap` CLI (and the demo) had no specialty → dental and perio charts read-only; the test suite's trigger hid it | Fixed `4c6bfe7`; existing bootstrap clinics need Dentistry once (console) |
+| W-10 | P3 | Demo clinic services had no dental kind and one length | Fixed `78731ab` |
+| W-11 | P3 | A complete patient shown *Incomplete* when booked from *Book follow-up* | Fixed `211526d` |
+| W-12 | P3 | Server field errors put the raw field name in the sentence (Arabic too); a negative amount shows "Validation failed" | Proposal (systemic) |
+| W-13 | P2 | No branch phone → every manual message blocked ("fill or remove {{branch_phone}}") with no way out for the sender | Proposal + owner item (W-18 removes the main cause) |
+| W-14 | P3 | Admins were offered *Deactivate* / factor reset on an Owner's row (the API refused) | Fixed `c5e8eee` |
+| W-15 | P2 | Roles screen: 8 raw translation keys in both languages; Owner-only rows offered to other roles | Fixed `3f8493c` + label guard test |
+| W-16 | P3 | Branch / clinic phone accepted any text ("call us") — the text patient messages quote | Fixed `85bfba8` |
+| W-17 | P3 | A malformed master key file / missing current key id passed start-up; operator factor set-up then answered 500 | Fixed `5b968fe` |
+| W-18 | P2 | Sign-up's required mobile and city were dropped: trial clinics had no phone, the trial lead no number | Fixed `d40698d` |
+| W-19 | P2 | Locally no e-mail is sent at all, so sign-up / invitation / reset could not be finished on a developer machine | Docs fixed `5ea6ed3` (mail catcher step) |
+| W-20 | P2 | Perio assessment: missing inputs never shown, "not confirmed" printed as the suggestion, raw rule codes in *Why* | Fixed `72eec00` + label guard test |
+
+Confirmed live from earlier audit fixes: case-insensitive sign-in and reset e-mail (AUD-04), the Owner rail (AUD-18),
+the Accountant's hub without appointments (AUD-20), hub opening audited (A3-3), Gregorian Arabic dates (A13-03), the
+sandbox payment with an idempotent refund and credit note (AUD-11/16), no page overflow at 390 px on 12 clinic pages.
+P4 notes of the walk (copy, ISO dates on the invoice page, raw bytes for plan storage, "1 branches", the sign-up's
+password rule checked only after the bot check, the plan editor's unlabelled `dental.perio.3d`) are added to J.
 
 ---
 
@@ -244,6 +289,12 @@ shell mounts; Advanced chart surfaces mouse-only; banners polling while the tab 
 - **A8-2** work added to a reopened visit after its invoice was issued: supplementary draft vs a visible *unbilled work*
   state in *Visits to invoice*. Recommended: the state first (no index change), then the supplementary draft.
 - Three-decimal currencies (KWD, BHD, OMR, JOD) — money is two-decimal throughout.
+- **W-05** check-in / no-show on an appointment of another day: recommended rule — check-in only on the appointment's
+  day (branch day), no-show only once its start time has passed (spec §8 amendment + server check + hide the buttons).
+- **W-13** manual messages without a branch phone: recommended — name the cause and link *Branch settings* in the send
+  dialog, add *branch phone* to the onboarding checklist, ask for it in `bootstrap` (W-18 already fills it at sign-up).
+- **W-02** emergency walk-in when the provider has no free slot: offer *next free slot*, the waitlist or an Owner/Admin
+  override (spec §8 rule 3 mentions an Admin override that has no screen).
 
 **P2/P3 next**
 - AUD-14 rest: move every call site the detector reports onto `tx` (or hoist it), then switch the detector to throw
@@ -264,8 +315,17 @@ shell mounts; Advanced chart surfaces mouse-only; banners polling while the tab 
   the console queue list; room capacity checked under the provider lock only.
 - Per-feature P3/P4 items recorded in the review notes: import (in-file national-id duplicates, failed import keeps rows,
   Arabic folding), visits (reopen moves a completed appointment back, `last_visit_date` backwards), chart (non-adjacent
-  rule, untranslated reasons), billing (insurer on-account remainder), reports (audit-log date filter excludes the chosen
-  day), console (custom role names never shown), UX items in H.
+  rule; the untranslated reasons are fixed by W-20), billing (insurer on-account remainder), reports (audit-log date
+  filter excludes the chosen day), console (custom role names never shown), UX items in H.
+- Live walk (F): **W-04** waitlist preferred date in the past and the bare priority `0`; **W-12** field errors with raw
+  field names (systemic — translated field labels); P4 — the booking dialog's default source *Walk-in* for every
+  booking and no *service* in the appointment dialog; after booking the calendar stays on today; ISO dates on the
+  invoice page and the list view; split payment needs two dialogs; *Issue* has no confirmation; "Cancel" next to
+  "Cancel appointment"; *Logout* vs *Sign out of all devices*; the plan editor's unlabelled `dental.perio.3d` and raw
+  bytes for storage; "1 branches" on the pricing card and "daily encrypted backups" on the site (see AUD-10); the
+  sign-up checks the password rule only after the ~8 s bot check; the app opens in the browser's last language rather
+  than the sign-up's; "Teeth measured" counts charted teeth; name fields accept formula-like text (exports neutralise
+  it); the custom-text box of a message takes the template's direction.
 
 ---
 

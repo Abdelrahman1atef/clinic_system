@@ -17,8 +17,20 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   on the hub (other providers' visits listed, not opened); Accountants lose appointments on the hub; a payment for the
   clinic in progress answers "try again in a minute"; console dates are day-first; the perio assessment may suggest
   nothing and name the missing input.
+- [ ] **Check-in and no-show on another day (W-05)**: today both are accepted days before the appointment, and a mistaken
+  no-show counts toward the patient's 3-no-show flag. Recommended: check-in only on the appointment's day, no-show only
+  after its start time (a spec §8 rule).
+- [ ] **Messages without a branch phone (W-13)**: a clinic whose branch has no phone cannot send manual messages (the
+  default templates end with the phone). Self-service clinics now get the sign-up mobile (W-18); for the others set
+  the phone in **Branch settings**. Decide whether the send dialog should explain and link it, and whether `bootstrap`
+  should ask for it.
+- [ ] **Clinics created with `bootstrap` before 2026-10-20 (W-09)**: they have no specialty, so the dental and perio
+  charts are read-only. Console → the clinic → **Edit specialties** → Dentistry (once per clinic). New ones are fixed.
+- [ ] **Publish a plan** before go-live: a fresh database has every plan hidden, so clinics see "No plans are available"
+  until a plan is shown on the public site (console → Plans, after the prices are set — D4).
 - [ ] **Not run by the agent**: the Playwright end-to-end run and the CI backup drill with the fixed environments (need
-  Docker and memory); a live browser walk if it is recorded as not done in the audit's section L.
+  Docker and memory); the parts of the live walk listed as not walked in the audit's section F (campaigns, support
+  sessions, some console pages, the tour and demo booking).
 
 ## Before the next feature (decision)
 
