@@ -50,6 +50,19 @@ describe('onboarding checklist', () => {
     expect((await request(app).post(`${API}/hide`).set(bearer(receptionist.token)).send({})).status).toBe(403);
   });
 
+  // Live walk 2026-10-21 (owner's report): an Owner who reviewed the default billing settings and pressed *Save* without
+  // changing anything never saw *Billing settings* ticked — only a save that changed a value was recorded (G22 "a
+  // recorded save").
+  it('ticks billing settings when the defaults are saved unchanged', async () => {
+    const current = (await request(app).get('/api/v1/billing-settings').set(bearer(token))).body.data;
+    const { vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days } = current;
+    const saved = await request(app).put('/api/v1/billing-settings').set(bearer(token))
+      .send({ vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days });
+    expect(saved.status).toBe(200);
+    await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'billing_settings' });
+    expect((await doneOf()).done.billing).toBe(true);
+  });
+
   it('ticks each item from the clinic data and records the first appointment once', async () => {
     // A receptionist now exists (previous test) — another staff member.
     let { done } = await doneOf();
