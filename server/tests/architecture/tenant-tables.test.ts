@@ -1,7 +1,26 @@
+import fs from 'fs';
+import path from 'path';
 import {
   DELETE, EXCLUDED_COLUMNS, KEEP, NOT_EXPORTED, deletionOrder, exportedColumns, exportedModels, keptReferencesToClear,
-  modelInfo, optionalLinksToClear, organisationModels,
+  modelInfo, optionalLinksToClear, organisationModels, tableOf,
 } from '../../src/shared/tenant-tables';
+
+/** `table → columns` of every "one of these must be set" CHECK (`"a" IS NOT NULL OR "b" IS NOT NULL …`) in the migrations. */
+const oneOfChecks = (): Array<{ table: string; columns: string[] }> => {
+  const dir = path.resolve(__dirname, '../../prisma/migrations');
+  const found: Array<{ table: string; columns: string[] }> = [];
+  for (const migration of fs.readdirSync(dir)) {
+    const file = path.join(dir, migration, 'migration.sql');
+    if (!fs.existsSync(file)) continue;
+    const sql = fs.readFileSync(file, 'utf8');
+    for (const m of sql.matchAll(/ALTER TABLE "(\w+)" ADD CONSTRAINT "\w+"\s+CHECK \(([^;]+)\);/g)) {
+      const parts = m[2].split(/\s+OR\s+/);
+      const columns = parts.map((part) => /^\(?"(\w+)" IS NOT NULL\)?$/.exec(part.trim())?.[1]);
+      if (columns.every((c): c is string => !!c)) found.push({ table: m[1], columns });
+    }
+  }
+  return found;
+};
 
 /**
  * 034 (T005; MVP v1.30 §25 L1, L9): every table carrying an organisation is classified for export and deletion, the
@@ -55,5 +74,25 @@ describe('tenant table classification', () => {
       ])
     );
     expect(() => optionalLinksToClear()).not.toThrow();
+  });
+
+  it('never empties a link that a "one of these must be set" CHECK depends on (the UPDATE would fail)', () => {
+    const checks = oneOfChecks();
+    expect(checks).toEqual(expect.arrayContaining([{ table: 'tooth_procedures', columns: ['procedure_id', 'clinical_import_id'] }]));
+    const offenders = optionalLinksToClear().flatMap(({ model, columns }) =>
+      columns
+        .filter((column) => checks.some((check) => check.table === tableOf(model) && check.columns.includes(column)))
+        .map((column) => `${model}.${column}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('removes a row before the rows its optional links point to, whenever no cycle forces otherwise', () => {
+    const order = deletionOrder();
+    const at = (name: string) => order.indexOf(name);
+    expect(at('ToothProcedure')).toBeLessThan(at('Procedure'));
+    expect(at('ToothProcedure')).toBeLessThan(at('ClinicalImport'));
+    expect(at('VisitIntake')).toBeLessThan(at('Appointment'));
+    expect(at('VisitIntake')).toBeLessThan(at('Encounter'));
   });
 });
