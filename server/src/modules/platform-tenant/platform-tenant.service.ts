@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
 import type { OrganizationStatus, OrganizationType, PlatformRole, StatusCause } from '@prisma/client';
 import { env } from '../../config/env';
+import { logger } from '../../config/logger';
 import { AppError, forbidden, notFound, validationError } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
 import { bustStatus, trialDaysLeft } from '../../shared/tenant-status';
@@ -266,6 +267,8 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
 
   if (!FROM[action].includes(current)) throw new AppError(409, 'errors.status_transition_invalid');
   if (action === 'reactivate' && current === 'cancelled' && !platformCan(actor.role, 'tenants:cancel')) throw forbidden('errors.platform_forbidden');
+  // 034 (§25 L7): a clinic whose content is being removed stays cancelled until the run ends.
+  if (current === 'cancelled' && (await tenantDeletionService.isRunning(id))) throw new AppError(409, 'errors.deletion_running', { code: 'deletion_running' });
 
   if (!(await moveStatus(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
   return detail(id);
@@ -283,6 +286,11 @@ export interface MoveOptions {
  * queued messages, campaigns and non-Owner sessions. `adminId` is null for the system. False when the status moved first.
  */
 export const moveStatus = async (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, adminId: string | null, options: MoveOptions = {}): Promise<boolean> => {
+  // 034 (§25 L7): never out of `cancelled` while the clinic's content is being removed (a payment's callback included).
+  if (from === 'cancelled' && to !== 'deleted' && (await tenantDeletionService.isRunning(id))) {
+    logger.warn('Status change refused: the clinic is being deleted', { organization_id: id, from, to });
+    return false;
+  }
   if (!(await repo.applyStatusChange(id, from, to, reason, adminId, { cause: options.cause, at: options.at, trial_ends_at: options.trialEndsAt }))) return false;
   await bustStatus(id);
   await entitlementService.bust(id);
@@ -293,7 +301,7 @@ export const moveStatus = async (id: string, from: OrganizationStatus, to: Organ
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
   // 034 (§25 L7): a clinic that comes back keeps its data — an open deletion is cancelled.
-  if (from === 'cancelled' && to !== 'deleted') await tenantDeletionService.cancelOnReactivation(id);
+  if (from === 'cancelled' && to !== 'deleted') await tenantDeletionService.cancelOnReactivation(id, adminId);
   return true;
 };
 

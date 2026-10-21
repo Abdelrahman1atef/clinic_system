@@ -1,6 +1,6 @@
 import type { Request } from 'express';
-import { isReadLikeWrite, SAFE_METHODS } from '../config/tenant-status';
-import { canWrite, statusOf } from '../shared/tenant-status';
+import { isAllowedDuringDeletion, isReadLikeWrite, SAFE_METHODS } from '../config/tenant-status';
+import { beingDeleted, canWrite, statusOf } from '../shared/tenant-status';
 
 const API_PREFIX = '/api/v1';
 
@@ -14,7 +14,7 @@ export interface TenantRefusal {
   status: number;
   key: string;
   /** Machine-readable, for the clinic app (it never compares translated text). */
-  code: 'organization_read_only' | 'organization_cancelled' | 'organization_deleted';
+  code: 'organization_read_only' | 'organization_cancelled' | 'organization_deleted' | 'organization_being_deleted';
 }
 
 /**
@@ -28,6 +28,11 @@ export const tenantRefusal = async (req: Request, user: { organization_id: strin
   // 034 (§25 L10): nothing reaches a deleted organisation.
   if (status === 'deleted') return { status: 403, key: 'errors.organization_deleted', code: 'organization_deleted' };
   if (status === 'cancelled' && !(user.roles ?? []).includes('owner')) return { status: 403, key: 'errors.organization_cancelled', code: 'organization_cancelled' };
-  if (SAFE_METHODS.includes(req.method.toUpperCase()) || canWrite(status) || isReadLikeWrite(req.method, pathOf(req))) return null;
+  if (SAFE_METHODS.includes(req.method.toUpperCase())) return null;
+  // 034 (§25 L7, L9): while its content is being removed, a cancelled clinic takes no export, payment or request.
+  if (status === 'cancelled' && !isAllowedDuringDeletion(req.method, pathOf(req)) && (await beingDeleted(user.organization_id))) {
+    return { status: 409, key: 'errors.organization_being_deleted', code: 'organization_being_deleted' };
+  }
+  if (canWrite(status) || isReadLikeWrite(req.method, pathOf(req))) return null;
   return { status: 403, key: 'errors.organization_read_only', code: 'organization_read_only' };
 };
