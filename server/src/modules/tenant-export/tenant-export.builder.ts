@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 import { once } from 'events';
+import { pipeline } from 'stream/promises';
 import { TarWriter } from '../../shared/tar';
 import { toCsv } from '../../shared/csv';
 import { storage, exportKey, putFileInto } from '../../shared/storage';
@@ -15,8 +16,10 @@ import * as repo from './tenant-export.repository';
  * `manifest.json` last (counts, files, missing files). Tables are read page by page and staged in temporary files, so
  * memory stays bounded whatever the clinic's size; the archive is written to a temporary file and then stored.
  */
-const PAGE = 1000;
+/** Rows read per query (read at call time; tests lower it to cross page boundaries). */
+export const EXPORT_LIMITS = { page: 1000 };
 export const FORMAT_VERSION = 1;
+const CRLF = Buffer.from('\r\n');
 
 export interface BuildResult {
   storage_key: string;
@@ -72,26 +75,43 @@ const stageTable = async (model: string, organizationId: string, dir: string): P
   const csv = path.join(dir, `${tableOf(model)}.csv`);
   const jsonOut = fs.createWriteStream(json);
   const csvOut = fs.createWriteStream(csv);
+  // A write error (a full disk) fails the export — it must never reach the process as an unhandled 'error' event.
+  let failure: Error | null = null;
+  const onError = (err: Error) => {
+    failure ??= err;
+  };
+  jsonOut.on('error', onError);
+  csvOut.on('error', onError);
   const write = async (stream: fs.WriteStream, chunk: string | Buffer) => {
+    if (failure) throw failure;
     if (!stream.write(chunk)) await once(stream, 'drain');
   };
-  let rows = 0;
-  await write(jsonOut, '[');
-  for (let skip = 0; ; skip += PAGE) {
-    const page = await repo.pageOf(model, organizationId, columns, skip, PAGE);
-    for (let i = 0; i < page.length; i += 1) await write(jsonOut, `${rows + i === 0 ? '' : ','}\n${JSON.stringify(page[i], jsonValue)}`);
-    const headers = Object.fromEntries(columns.map((c) => [c, c]));
-    const chunk = toCsv(page.map(csvRow), { headers, guardFormulas: true });
-    // The first page keeps the BOM and the header line; later pages add their lines only.
-    await write(csvOut, skip === 0 ? chunk : chunk.subarray(chunk.indexOf('\r\n') + 2));
-    rows += page.length;
-    if (page.length < PAGE) break;
+  try {
+    let rows = 0;
+    const page = EXPORT_LIMITS.page;
+    await write(jsonOut, '[');
+    for (let skip = 0; ; skip += page) {
+      const found = await repo.pageOf(model, organizationId, columns, skip, page);
+      for (let i = 0; i < found.length; i += 1) await write(jsonOut, `${rows + i === 0 ? '' : ','}\n${JSON.stringify(found[i], jsonValue)}`);
+      const headers = Object.fromEntries(columns.map((c) => [c, c]));
+      const chunk = toCsv(found.map(csvRow), { headers, guardFormulas: true });
+      // The first page keeps the BOM and the header line; later pages add a line break and their rows only (toCsv
+      // ends without one), and an empty last page adds nothing.
+      if (skip === 0) await write(csvOut, chunk);
+      else if (found.length > 0) await write(csvOut, Buffer.concat([CRLF, chunk.subarray(chunk.indexOf('\r\n') + 2)]));
+      rows += found.length;
+      if (found.length < page) break;
+    }
+    await write(jsonOut, '\n]\n');
+    jsonOut.end();
+    csvOut.end();
+    await Promise.all([once(jsonOut, 'finish'), once(csvOut, 'finish')]);
+    return { json, csv, rows };
+  } catch (err) {
+    jsonOut.destroy();
+    csvOut.destroy();
+    throw failure ?? err;
   }
-  await write(jsonOut, '\n]\n');
-  jsonOut.end();
-  csvOut.end();
-  await Promise.all([once(jsonOut, 'finish'), once(csvOut, 'finish')]);
-  return { json, csv, rows };
 };
 
 export const buildArchive = async (
@@ -107,8 +127,9 @@ export const buildArchive = async (
   try {
     const gzip = zlib.createGzip({ level: 6 });
     const file = fs.createWriteStream(archivePath);
-    gzip.pipe(file);
-    const fileDone = once(file, 'finish');
+    // pipeline() destroys both streams on a write error, so a tar write waiting for 'drain' rejects instead of hanging.
+    const fileDone = pipeline(gzip, file);
+    fileDone.catch(() => undefined); // observed below; never an unhandled rejection meanwhile
     const tar = new TarWriter(gzip);
     await tar.addBuffer('README.txt', Buffer.from(README(clinic, generatedAt), 'utf8'));
 

@@ -14,6 +14,10 @@ export const exportOwner = async (exportId: string): Promise<string | null> =>
 export const exportsToExpire = (now: Date) =>
   prisma.tenantExport.findMany({ where: { status: 'ready', expires_at: { lt: now } }, select: { id: true, organization_id: true } });
 
+/** Exports still queued or preparing since before `before` — their job was lost (a restart, a lost queue hand-off). */
+export const staleExports = (before: Date) =>
+  prisma.tenantExport.findMany({ where: { status: { in: ['queued', 'preparing'] }, created_at: { lt: before } }, select: { id: true, organization_id: true } });
+
 export const archivesToRemove = (before: Date) =>
   prisma.tenantExport.findMany({
     where: { removed_at: null, storage_key: { not: null }, ready_at: { lt: before } },

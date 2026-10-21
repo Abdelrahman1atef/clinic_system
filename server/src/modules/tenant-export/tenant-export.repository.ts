@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { delegateOf, modelInfo } from '../../shared/tenant-tables';
+import { isImageKey } from '../../shared/images';
 
 /**
  * 034 (MVP v1.30 §25 L1–L4): the export's rows and the clinic data it copies. Every call runs inside the organisation's
@@ -14,8 +15,9 @@ export const create = (data: { organization_id: string; requested_by_user_id?: s
 export const findActive = (organization_id: string) =>
   prisma.tenantExport.findFirst({ where: { organization_id, status: { in: [...ACTIVE] } }, select: { id: true } });
 
+/** Exports the clinic's Owners asked for since `since` (one the platform started for them does not count, §25 L2). */
 export const countRequestedSince = (organization_id: string, since: Date) =>
-  prisma.tenantExport.count({ where: { organization_id, created_at: { gte: since } } });
+  prisma.tenantExport.count({ where: { organization_id, requested_by_user_id: { not: null }, created_at: { gte: since } } });
 
 export const list = (organization_id: string, take = 20) =>
   prisma.tenantExport.findMany({ where: { organization_id }, orderBy: { created_at: 'desc' }, take });
@@ -48,14 +50,24 @@ const orderOf = (model: string): Record<string, 'asc'>[] => {
   return keys.map((key) => ({ [key]: 'asc' as const }));
 };
 
-/** One page of a table's rows for the organisation, only the given columns. */
-export const pageOf = (model: string, organization_id: string, columns: readonly string[], skip: number, take: number) => {
-  const select = Object.fromEntries(columns.map((c) => [c, true]));
-  const where = model === 'Organization' ? { id: organization_id } : { organization_id };
-  return delegate(model).findMany({ where, select, orderBy: orderOf(model), skip, take });
+/** Decimals as their plain text (`150.5`): an object would reach the CSV as the quoted JSON string `"150.5"`. */
+const plainDecimals = (row: Record<string, unknown>) => {
+  for (const [key, value] of Object.entries(row)) if (Prisma.Decimal.isDecimal(value)) row[key] = value.toString();
+  return row;
 };
 
-/** Every storage key the clinic's records hold (documents, patients' photos, staff avatars, the logo). */
+/** One page of a table's rows for the organisation, only the given columns. */
+export const pageOf = async (model: string, organization_id: string, columns: readonly string[], skip: number, take: number) => {
+  const select = Object.fromEntries(columns.map((c) => [c, true]));
+  const where = model === 'Organization' ? { id: organization_id } : { organization_id };
+  return (await delegate(model).findMany({ where, select, orderBy: orderOf(model), skip, take })).map(plainDecimals);
+};
+
+/**
+ * Every storage key the clinic's records hold (documents, patients' photos, staff avatars, the logo) — only keys under
+ * the clinic's own prefixes: before v1.16 `logo` / `avatar` held free text, which is no file of this clinic (the
+ * export would fail on it, and the deletion's files step would remove whatever it named).
+ */
 export const storageKeys = async (organization_id: string): Promise<string[]> => {
   const [documents, patients, users, organization] = await Promise.all([
     prisma.document.findMany({ where: { organization_id }, select: { file_path: true } }),
@@ -63,12 +75,14 @@ export const storageKeys = async (organization_id: string): Promise<string[]> =>
     prisma.user.findMany({ where: { organization_id, avatar: { not: null } }, select: { avatar: true } }),
     prisma.organization.findUnique({ where: { id: organization_id }, select: { logo: true } }),
   ]);
+  const own = (key: string | null | undefined): key is string =>
+    typeof key === 'string' && !key.includes('..') && (key.startsWith(`${organization_id}/`) || key.startsWith(`images/${organization_id}/`));
   return [
-    ...documents.map((d) => d.file_path),
-    ...patients.map((p) => p.photo_key as string),
-    ...users.map((u) => u.avatar as string),
-    ...(organization?.logo ? [organization.logo] : []),
-  ].filter((key): key is string => typeof key === 'string' && key.length > 0);
+    ...documents.map((d) => d.file_path).filter(own),
+    ...patients.map((p) => p.photo_key).filter(own),
+    ...users.map((u) => u.avatar).filter((key) => isImageKey(key) && own(key)),
+    ...[organization?.logo].filter((key) => isImageKey(key) && own(key)),
+  ] as string[];
 };
 
 export const organizationBrief = (organization_id: string) =>

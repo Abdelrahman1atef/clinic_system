@@ -9,7 +9,11 @@ import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, type SeededCo
 import { LocalFileStorage, setStorage, storage } from '../../src/shared/storage';
 import { readTarGz } from '../setup/tar-reader';
 import * as exportService from '../../src/modules/tenant-export/tenant-export.service';
+import { EXPORT_LIMITS } from '../../src/modules/tenant-export/tenant-export.builder';
+import * as lifecycleQueue from '../../src/modules/lifecycle/lifecycle.queue';
+import * as lifecycleNotices from '../../src/modules/lifecycle/lifecycle.notices';
 import { bustStatus } from '../../src/shared/tenant-status';
+import { createAdmin } from '../setup/platform';
 
 /**
  * 034 (T009; MVP v1.30 §25 L1–L4): the whole-clinic export — Owner only, one at a time, three a day, built with every
@@ -147,5 +151,95 @@ describe('building and downloading', () => {
     await exportService.cleanup(new Date(row.ready_at!.getTime() + 8 * 24 * 60 * 60 * 1000));
     expect((await prisma.tenantExport.findUniqueOrThrow({ where: { id: exportId } })).removed_at).not.toBeNull();
     expect(await storage().open(row.storage_key!)).toBeNull();
+  });
+});
+
+describe('archive details and failure paths (034 review)', () => {
+  const build = async () => {
+    const id = (await request(app).post(API).set(bearer(ownerToken))).body.data.id as string;
+    await exportService.runExport(id);
+    const row = await prisma.tenantExport.findUniqueOrThrow({ where: { id } });
+    const entries = row.storage_key ? readTarGz(await readStream((await storage().open(row.storage_key))!.stream)) : [];
+    const text = (name: string) => entries.find((e) => e.path === name)?.data.toString('utf8') ?? '';
+    return { row, entries, text };
+  };
+  const clear = () => prisma.tenantExport.deleteMany({ where: { organization_id: a.organizationId } });
+
+  beforeEach(clear);
+
+  it('writes whole CSV files across pages (a row per line, one header, one BOM — also when the last page is empty)', async () => {
+    const page = EXPORT_LIMITS.page;
+    EXPORT_LIMITS.page = 2;
+    try {
+      for (const n of [2, 3]) {
+        await prisma.patient.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, first_name: `Page${n}`, last_name: 'Row', patient_number: `P-000${n}`, phone: `+96650000010${n}` } as never });
+      }
+      const { row, text } = await build();
+      expect(row.status).toBe('ready');
+      for (const [table, rows] of [['patients', 3], ['roles', 6]] as const) {
+        const csv = text(`csv/${table}.csv`);
+        const lines = csv.replace(/^\uFEFF/, '').split('\r\n').filter((line) => line !== '');
+        expect(lines).toHaveLength(rows + 1);
+        expect(lines.filter((line) => line.startsWith('id,'))).toHaveLength(1);
+        expect(csv.match(/\uFEFF/g)).toHaveLength(1);
+        expect(csv).not.toContain('\uFFFD');
+      }
+    } finally {
+      EXPORT_LIMITS.page = page;
+    }
+  });
+
+  it('writes money as plain numbers in the CSV files', async () => {
+    await prisma.service.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, name: 'Filling', default_price: '150.50' } });
+    const csv = (await build()).text('csv/services.csv');
+    expect(csv).toContain(',150.5,');
+    expect(csv).not.toContain('"""');
+  });
+
+  it("counts only the Owners' own requests towards their three a day", async () => {
+    const admin = await createAdmin();
+    for (let i = 0; i < 3; i += 1) {
+      await prisma.tenantExport.create({ data: { organization_id: a.organizationId, requested_by_admin_id: admin.id, status: 'failed' } });
+    }
+    expect((await request(app).post(API).set(bearer(ownerToken))).status).toBe(202);
+  });
+
+  it('never leaves an export queued forever: a failed hand-off to the queue fails it, and so does a stale one', async () => {
+    const spy = jest.spyOn(lifecycleQueue, 'enqueueExport').mockRejectedValueOnce(new Error('queue unavailable'));
+    try {
+      expect((await request(app).post(API).set(bearer(ownerToken))).status).toBeGreaterThanOrEqual(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await prisma.tenantExport.findFirstOrThrow({ where: { organization_id: a.organizationId } })).status).toBe('failed');
+    await clear();
+    const stale = await prisma.tenantExport.create({ data: { organization_id: a.organizationId, requested_by_user_id: a.userId, status: 'preparing', created_at: new Date(Date.now() - 7 * 60 * 60 * 1000) } });
+    await exportService.cleanup(new Date());
+    expect((await prisma.tenantExport.findUniqueOrThrow({ where: { id: stale.id } })).status).toBe('failed');
+    expect((await request(app).post(API).set(bearer(ownerToken))).status).toBe(202);
+  });
+
+  it('keeps a ready export ready when the notice fails', async () => {
+    const spy = jest.spyOn(lifecycleNotices, 'notifyClinic').mockRejectedValueOnce(new Error('bell down'));
+    try {
+      expect((await build()).row.status).toBe('ready');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('takes only storage keys of the clinic itself (old free-text logo / avatar values are skipped)', async () => {
+    const foreignKey = `${otherOrgId}/someone/2026/secret.pdf`;
+    await storage().put(foreignKey, Buffer.from('%PDF-1.4 clinic B'), 'application/pdf');
+    await prisma.organization.update({ where: { id: a.organizationId }, data: { logo: '/static/old-logo.png' } });
+    await prisma.user.update({ where: { id: a.userId }, data: { avatar: foreignKey } });
+    try {
+      const { row, entries } = await build();
+      expect(row.status).toBe('ready');
+      expect(entries.some((e) => e.path.includes(otherOrgId) || e.path.includes('old-logo'))).toBe(false);
+    } finally {
+      await prisma.organization.update({ where: { id: a.organizationId }, data: { logo: null } });
+      await prisma.user.update({ where: { id: a.userId }, data: { avatar: null } });
+    }
   });
 });
