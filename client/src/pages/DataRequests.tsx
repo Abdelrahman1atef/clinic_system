@@ -70,6 +70,7 @@ export default function DataRequests() {
       <FilterBar>
         <FilterBarItem>
         <Select
+          id="filter-status"
           name="status"
           label={t('data_requests.status')}
           value={filters.status ?? ''}
@@ -78,7 +79,9 @@ export default function DataRequests() {
         />
         </FilterBarItem>
         <FilterBarItem>
+        {/* Own ids: the Record dialog's selects are named `type` / `status` too (the kit takes the id from the name). */}
         <Select
+          id="filter-type"
           name="type"
           label={t('data_requests.type')}
           value={filters.type ?? ''}

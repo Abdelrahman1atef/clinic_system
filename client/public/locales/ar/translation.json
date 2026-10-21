@@ -775,7 +775,10 @@
     "clinical_data": "البيانات السريرية",
     "support_access": "وصول الدعم",
     "subscription": "الاشتراك",
-    "plan": "الخطة والاستخدام"
+    "plan": "الخطة والاستخدام",
+    "tenant_data": "بيانات العيادة",
+    "data_requests": "طلبات البيانات",
+    "domains": "العنوان والنطاقات"
   },
   "actions": {
     "read": "قراءة",
@@ -794,7 +797,8 @@
     "export": "تصدير",
     "export_anonymised": "تصدير مجهول الهوية",
     "export_cohort": "تصدير مجموعة",
-    "manage": "إدارة"
+    "manage": "إدارة",
+    "delete_confirm": "تأكيد الحذف"
   },
   "audit": {
     "title": "سجل التدقيق",

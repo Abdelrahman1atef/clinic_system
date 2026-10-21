@@ -30,7 +30,7 @@ export const requestExport = async (): Promise<TenantExport> => (await api.post<
 export const downloadLink = async (id: string): Promise<{ url: string; expires_in: number }> =>
   (await api.post<{ url: string; expires_in: number }>(`/tenant-exports/${id}/download-link`)).data;
 
-/** The absolute address of a server path such as `/api/v1/…` (the API may live on another origin). */
+/** The absolute address of a server path such as a download link's (the API may live on another origin). */
 export const absoluteApiUrl = (path: string): string => {
   try {
     return new URL(path, new URL(API_BASE_URL, window.location.origin).origin).toString();

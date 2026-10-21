@@ -759,7 +759,10 @@
     "clinical_data": "Clinical data",
     "support_access": "Support access",
     "subscription": "Subscription",
-    "plan": "Plan and usage"
+    "plan": "Plan and usage",
+    "tenant_data": "Clinic data",
+    "data_requests": "Data requests",
+    "domains": "Address and domains"
   },
   "actions": {
     "read": "Read",
@@ -778,7 +781,8 @@
     "export": "Export",
     "export_anonymised": "Export anonymised",
     "export_cohort": "Export cohort",
-    "manage": "Manage"
+    "manage": "Manage",
+    "delete_confirm": "Confirm deletion"
   },
   "audit": {
     "title": "Audit log",
