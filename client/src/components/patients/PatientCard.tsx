@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type * as patientsApi from '../../api/patients';
-import { ageParts, localToday } from '../../utils/date';
+import { ageParts, localToday, dateLocale } from '../../utils/date';
 import { countryName } from '../../utils/countries';
 import { Card, DetailRow } from '../ui';
 import { useAuth } from '../../context/AuthContext';
@@ -32,7 +32,7 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
   const names = personNames(patient, i18n.language);
   const birth = patient.date_of_birth?.slice(0, 10) ?? null;
   const age = birth ? ageParts(birth, localToday()) : null;
-  const born = birth ? new Date(`${birth}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB') : null;
+  const born = birth ? new Date(`${birth}T00:00:00`).toLocaleDateString(dateLocale(i18n.language)) : null;
   const none = <span className="text-text-faint">—</span>;
   const title = t('previsit.patient_card');
 

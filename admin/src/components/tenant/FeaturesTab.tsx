@@ -9,6 +9,7 @@ import * as flagsApi from '../../api/feature-flags';
 import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import ReasonDialog from '../ReasonDialog';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const MAX = 500;
 const DAY_MS = 86_400_000;
@@ -50,7 +51,7 @@ export default function FeaturesTab({ tenantId }: { tenantId: string }) {
     void load();
   }, [load]);
 
-  const until = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language) : '');
+  const until = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(i18n.language)) : '');
 
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!rows) return <Skeleton variant="block" className="h-64" />;

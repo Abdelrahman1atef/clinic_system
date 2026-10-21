@@ -7,7 +7,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
-import { localToday } from '../utils/date';
+import { localToday, dateLocale } from '../utils/date';
 import { nextInSeries } from '../utils/series';
 import {
   Alert,
@@ -145,7 +145,7 @@ export default function AdminBranchSettings() {
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
-  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium' });
+  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { dateStyle: 'medium' });
 
   /** Runs a write; the action may return interpolation values for the success toast, `onError` sees a failure first. */
   const run = async (action: () => Promise<Record<string, string | number> | void>, successKey: string, onError?: (err: unknown) => void) => {
@@ -715,7 +715,9 @@ export default function AdminBranchSettings() {
         open={rangeDay !== null}
         onClose={() => setRangeDay(null)}
         title={rangeDay === null ? '' : `${t('hours.add_range')} — ${dayName(rangeDay)}`}
-        size="sm"
+        // Live walk 2026-10-20: two time fields a row at the small size left each part 53 px — the hour, minute and
+        // AM/PM were hidden behind the arrows.
+        size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setRangeDay(null)}>{t('common.cancel')}</Button>
@@ -739,7 +741,7 @@ export default function AdminBranchSettings() {
         open={editRange !== null}
         onClose={() => setEditRange(null)}
         title={editRange === null ? '' : `${t('branch_settings.edit_range')} — ${dayName(editRange.day_of_week)}`}
-        size="sm"
+        size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditRange(null)}>{t('common.cancel')}</Button>

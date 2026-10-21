@@ -11,7 +11,7 @@ import { uploadSingle } from './document.upload';
 
 /** Research R1 — two routers: `documentRoutes` -> `/documents`, `patientDocumentRoutes` ->
  * `/patients/:patientId/documents` (mounted before `/patients` in app.ts). */
-export const documentRoutes = Router();
+export const documentRoutes = Router({ caseSensitive: true });
 documentRoutes.use(authenticate);
 
 documentRoutes.post('/upload', requirePermission('documents', 'upload'), uploadSingle, validateUpload, validateRequest, c.upload);
@@ -39,7 +39,7 @@ documentRoutes.post(
   c.restore
 );
 
-export const patientDocumentRoutes = Router({ mergeParams: true });
+export const patientDocumentRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientDocumentRoutes.use(authenticate);
 patientDocumentRoutes.get('/', requirePermission('documents', 'read'), validateList, validateRequest, c.list);
 patientDocumentRoutes.get('/tooth-counts', requirePermission('documents', 'read'), validatePatientId, validateRequest, c.toothCounts);

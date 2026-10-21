@@ -138,7 +138,8 @@ export const parseArgs = (argv: string[]): BootstrapArgs => {
     return index >= 0 ? argv[index + 1] : undefined;
   };
   const orgName = value('org-name');
-  const ownerEmail = value('owner-email');
+  // MVP v1.29 §6 rule 26 (audit AUD-04): sign-in e-mails are stored in lower case.
+  const ownerEmail = value('owner-email')?.trim().toLowerCase();
   if (!orgName) throw new BootstrapRefusal('--org-name is required');
   if (!ownerEmail) throw new BootstrapRefusal('--owner-email is required');
   return {

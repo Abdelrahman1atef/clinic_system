@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { msg, reasonText, uuidParam } from '../../shared/validation';
+import { msg, reasonText, uuidParam, isTimeZone } from '../../shared/validation';
 
 const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
 const TYPES = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -53,15 +53,7 @@ export const validateCreateTenant = [
   body('organization.country').isString().matches(/^[A-Za-z]{2}$/).withMessage(msg('validation.invalid_value', 'organization.country')),
   body('organization.currency').isString().matches(/^[A-Za-z]{3}$/).withMessage(msg('validation.invalid_value', 'organization.currency')),
   body('organization.timezone')
-    .isString()
-    .custom((value: string) => {
-      try {
-        new Intl.DateTimeFormat('en', { timeZone: value });
-        return true;
-      } catch {
-        return false;
-      }
-    })
+    .custom(isTimeZone)
     .withMessage(msg('validation.invalid_value', 'organization.timezone')),
   body('organization.locale').isIn(['ar', 'en']).withMessage(msg('validation.invalid_value', 'organization.locale')),
   text('branch.name', 255, true),

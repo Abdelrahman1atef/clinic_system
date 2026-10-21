@@ -21,8 +21,13 @@ export interface BookingRow {
 export interface AvailabilityInput {
   /** Branch working-hours rows for the weekday (spec §5). */
   hours: HoursRow[];
-  /** Provider schedule rows for the weekday (spec §6); empty = fall back to branch hours (documented assumption). */
+  /** Provider schedule rows for the weekday (spec §6). */
   schedule: ScheduleRow[];
+  /**
+   * Audit 2026-10-19 (A2-1, spec §8 rule 1): the provider has a schedule at this branch (any weekday). Then a weekday with no
+   * rows is a day off; only a provider with no schedule at all falls back to the branch hours (documented assumption).
+   */
+  scheduled?: boolean;
   /** True when the date is a holiday (exact or recurring) — spec §8 rule 1 / §21 case 2. */
   holiday: boolean;
   /** Provider's blocking appointments that day. */
@@ -43,7 +48,7 @@ export const openIntervals = (hours: HoursRow[]): Interval[] =>
 export const availableIntervals = (input: AvailabilityInput): Interval[] => {
   if (input.holiday) return [];
   const open = openIntervals(input.hours);
-  if (input.schedule.length === 0) return open;
+  if (input.schedule.length === 0) return input.scheduled ? [] : open;
   return intersect(open, input.schedule.map(toInterval));
 };
 
@@ -76,7 +81,7 @@ export const refusalFor = (input: AvailabilityInput, candidate: Interval): Refus
   if (input.holiday) return 'holiday';
   const open = openIntervals(input.hours);
   if (!open.some((o) => contains(o, candidate))) return 'outside_hours';
-  if (input.schedule.length > 0 && !input.schedule.map(toInterval).some((s) => contains(s, candidate))) return 'outside_schedule';
+  if ((input.scheduled || input.schedule.length > 0) && !input.schedule.map(toInterval).some((s) => contains(s, candidate))) return 'outside_schedule';
   return null;
 };
 

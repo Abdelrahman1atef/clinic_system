@@ -301,12 +301,25 @@ jobs:
           POSTGRES_DB=clinic_backup_restore
           POSTGRES_USER=clinic
           POSTGRES_PASSWORD=backup-restore-ci-password
-          DATABASE_URL=postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_backup_restore?schema=public
+          # Audit 2026-10-19 (AUD-08): since 028 production refuses a role that bypasses row-level security — the API is
+          # clinic_app, cross-organisation work and the backup dump clinic_bypass, migrations the owner (created by migrate).
+          DATABASE_URL=postgresql://clinic_app:ci-drill-app-7f3c9a1e@postgres:5432/clinic_backup_restore?schema=public
+          DATABASE_BYPASS_URL=postgresql://clinic_bypass:ci-drill-bypass-2b8e6d4a@postgres:5432/clinic_backup_restore?schema=public
+          DATABASE_MIGRATION_URL=postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_backup_restore?schema=public
+          DB_APP_PASSWORD=ci-drill-app-7f3c9a1e
+          DB_BYPASS_PASSWORD=ci-drill-bypass-2b8e6d4a
           REDIS_HOST=redis
           REDIS_PORT=6379
           REDIS_DB=0
           REDIS_PASSWORD=backup-restore-ci-redis-password
-          JWT_SECRET=ci-backup-restore-not-a-real-secret-0123456789
+          # A known example value ("secret", "password", …) anywhere in a production key is refused at start-up.
+          JWT_SECRET=ci-drill-jwt-key-4f9a2c7e1b8d3a6f0e5c9b2a7d4f1e8c
+          PLATFORM_JWT_SECRET=ci-drill-platform-key-9d2e7b4c1f6a3e8d5b0c7a2f9e4d1b6c
+          PLATFORM_ALLOWED_IPS=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8
+          PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json
+          PLATFORM_MASTER_KEY_ID=k1
+          ADMIN_URL=http://admin.localhost
+          PUBLIC_CHALLENGE_SECRET=ci-drill-challenge-key-3a7e1c9f5b2d8e4a6c0f3b7d1e9a5c2f
           CLIENT_URL=http://localhost
           CORS_ORIGINS=http://localhost
           COOKIE_SECURE=true
@@ -323,6 +336,11 @@ jobs:
           MINIO_ROOT_USER=clinic
           MINIO_ROOT_PASSWORD=clinic-minio-password
           EOF
+      - name: Write a throwaway platform master key
+        # 027: production refuses to start without PLATFORM_MASTER_KEY_FILE (mounted from deploy/secrets).
+        run: |
+          mkdir -p deploy/secrets
+          printf '{"keys":{"k1":"%s"}}' "$(openssl rand -base64 32)" > deploy/secrets/platform-master-key.json
       - name: Bring up postgres, redis, migrate, api, backup
         run: |
           docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \

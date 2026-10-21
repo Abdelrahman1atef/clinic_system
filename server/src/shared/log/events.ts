@@ -62,6 +62,9 @@ export const LOG_EVENTS = {
   'billing.clinic_status': { level: 'info', fields: ['organization_id', 'from', 'to'], description: 'Clinic status moved by its subscription' },
   'billing.callback': { level: 'info', fields: ['provider', 'type', 'outcome'], description: 'Payment gateway callback handled' },
   'billing.run': { level: 'info', fields: ['renewed', 'failed', 'suspended', 'canceled'], description: 'Hourly billing run finished' },
+  // Audit 2026-10-19 (AUD-11/16): money that moved without its record — finance must look at the payment in the console.
+  'billing.unapplied_payment': { level: 'error', fields: ['organization_id', 'payment_id'], errors: true, description: 'Payment that paid nothing could not be refunded' },
+  'billing.refund_unrecorded': { level: 'error', fields: ['organization_id', 'payment_id', 'amount'], errors: true, description: 'Gateway refund made but not recorded' },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventName = keyof typeof LOG_EVENTS;

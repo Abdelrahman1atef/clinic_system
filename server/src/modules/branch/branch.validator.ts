@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import {
-  enumIn, msg, optionalBoolean, optionalEmail, optionalString, requiredString, uuidBody, uuidParam,
+  enumIn, msg, optionalBoolean, optionalEmail, optionalPhone, optionalString, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { BRANCH_STATUSES } from './branch.constants';
 
@@ -22,7 +22,7 @@ export const validateCreateBranch = [
   optionalString('city', 100),
   optionalString('state', 100),
   country,
-  optionalString('phone', 30),
+  optionalPhone('phone'),
   optionalEmail('email'),
   optionalBoolean('is_main'),
   enumIn('status', BRANCH_STATUSES),
@@ -37,7 +37,7 @@ export const validateUpdateBranch = [
   optionalString('city', 100),
   optionalString('state', 100),
   country,
-  optionalString('phone', 30),
+  optionalPhone('phone'),
   optionalEmail('email'),
   optionalBoolean('is_main'),
   enumIn('status', BRANCH_STATUSES),

@@ -115,7 +115,7 @@ export const updateConsent = async (
     throw new AppError(422, 'consent.nothing_to_change', [{ field: 'consent', key: 'consent.nothing_to_change' }]);
   }
   const marketing = marketingChangeOf(before, input, method, actor, now);
-  const saved = present(await consentRepository.upsert(patient_id, { ...flagsOf(before), ...input }, marketing, actor.id, now));
+  const saved = present(await consentRepository.upsert(patient_id, { ...flagsOf(before), ...input }, marketing, actor.id, now, input));
   const changes = auditService.diff(snapshotOf(before), snapshotOf(saved));
   if (changes) {
     await auditService.record({

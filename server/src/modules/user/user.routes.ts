@@ -13,7 +13,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { uploadImage } from '../../shared/images';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(authenticate);
 
@@ -42,7 +42,7 @@ router.get('/:id/avatar', validateUserId, validateRequest, getAvatar);
  * 031: accepting an invitation, on the public router (`/api/public/invitations/accept`) — the link's token is the proof
  * (no bot check); the address limit slows guessing.
  */
-export const invitationAcceptRoutes = Router();
+export const invitationAcceptRoutes = Router({ caseSensitive: true });
 invitationAcceptRoutes.post('/invitations/accept', publicAddressLimit, validateAcceptInvitation, validateRequest, acceptInvitation);
 
 export default router;

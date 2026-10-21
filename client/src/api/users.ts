@@ -66,7 +66,10 @@ export const invite = async (input: InviteInput): Promise<User> => (await api.po
 /** A new link for a user still invited (the previous one stops working). */
 export const resendInvitation = async (id: string): Promise<{ status: 'sent' }> => (await api.post<{ status: 'sent' }>(`/users/${id}/invitation`)).data;
 
-export const update = async (id: string, input: Partial<Omit<CreateUserInput, 'role_ids'>>): Promise<User> =>
+/** Audit 2026-10-19 (A1-1): `status` deactivates (`inactive`) or reactivates (`active`) a member — an Owner's only by an Owner. */
+export type UpdateUserInput = Partial<Omit<CreateUserInput, 'role_ids'>> & { status?: Exclude<User['status'], 'invited'> };
+
+export const update = async (id: string, input: UpdateUserInput): Promise<User> =>
   (await api.put<User>(`/users/${id}`, input)).data;
 
 /** 021 US18 (Users Write): replaces a user's photo — JPEG or PNG, at most 2 MB. */

@@ -29,6 +29,10 @@ export const promoteUntouched = async (organization_id: string, channel: Message
   return result.count;
 };
 
+/** Audit 2026-10-19 (A11a-2): whether the clinic was created by public self-service sign-up (031). */
+export const signedUpBySelfService = async (organization_id: string): Promise<boolean> =>
+  Boolean((await prisma.organization.findUnique({ where: { id: organization_id }, select: { signup_at: true } }))?.signup_at);
+
 /** The organisation that owns a WhatsApp phone number id (unique), whatever the channel's status. */
 export const findOrganizationByPhoneNumberId = async (phone_number_id: string): Promise<string | null> =>
   (await bypassDb.tenantChannelSetting.findUnique({ where: { whatsapp_phone_number_id: phone_number_id }, select: { organization_id: true } }))

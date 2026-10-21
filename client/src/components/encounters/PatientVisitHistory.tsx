@@ -5,6 +5,7 @@ import { History } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
 import { hubPath } from '../patients/hub/hubTabs';
 import { Badge, Card, EmptyState, Skeleton, type BadgeVariant } from '../ui';
+import { dateLocale } from '../../utils/date';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const SHOWN = 5;
@@ -18,7 +19,7 @@ export function PatientVisitHistory({ patientId, currentId }: { patientId: strin
   const { t, i18n } = useTranslation();
   const [items, setItems] = useState<encountersApi.EncounterListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'UTC' });
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
 
   useEffect(() => {
     let cancelled = false;

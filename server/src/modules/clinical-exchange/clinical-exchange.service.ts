@@ -184,7 +184,8 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
   } else {
     const rows = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
     payload = shouldAnonymise ? rows : rows; // rows carry no direct identifier either way
-    if (query.format === 'csv') payload = toCsv(rows);
+    // Audit 2026-10-19 (2026-10 review F1): the formula guard every other CSV export already uses.
+    if (query.format === 'csv') payload = toCsv(rows, { guardFormulas: true });
   }
 
   await auditService.record({
@@ -259,7 +260,7 @@ export const exportCohort = async (user: AuthUser, input: CohortExportInput) => 
     changes: { kind: input.kind, format: input.format, anonymised: true, patient_count: rows.length } as never,
   });
 
-  const payload = input.format === 'csv' ? toCsv(rows) : rows;
+  const payload = input.format === 'csv' ? toCsv(rows, { guardFormulas: true }) : rows;
   return { format: input.format, payload };
 };
 

@@ -5,7 +5,7 @@ import { Alert, Button, Checkbox, Popover, Select } from '../ui';
 import { usePermissions } from '../../hooks/usePermissions';
 import { exportPatientData, type ExchangeFormat } from '../../api/exchange';
 import { isApiError } from '../../api/client';
-import { saveBlob } from '../../utils/download';
+import { jsonBlob, saveBlob } from '../../utils/download';
 
 export interface ExportMenuProps {
   patientId: string;
@@ -43,9 +43,10 @@ export const ExportMenu = ({ patientId }: ExportMenuProps) => {
         await buildXlsx(rows, 'clinical-export.xlsx');
       } else {
         const result = await exportPatientData(patientId, { format, anonymise: anonymiseLocked ? true : anonymise });
-        if (format === 'csv' && result instanceof Blob) {
-          saveBlob(result, `clinical-export.${format}`);
-        }
+        // Audit 2026-10-19 (A6-02): the JSON and FHIR answers were fetched (and audited as an export) but never saved.
+        if (result instanceof Blob) saveBlob(result, 'clinical-export.csv');
+        else if (format === 'fhir') saveBlob(jsonBlob(result, 'application/fhir+json'), 'clinical-export.fhir.json');
+        else saveBlob(jsonBlob(result), 'clinical-export.json');
       }
       setOpen(false);
     } catch (err) {

@@ -18,7 +18,7 @@ const validate422 = validateRequestWith(422);
 const senders = requirePermissions(['segmentation', 'write'], ['messages', 'send']);
 const readers = requirePermission('segmentation', 'read');
 
-export const segmentCampaignRoutes = Router({ mergeParams: true });
+export const segmentCampaignRoutes = Router({ mergeParams: true, caseSensitive: true });
 segmentCampaignRoutes.use(authenticate);
 segmentCampaignRoutes.post('/preview', senders, validateSegmentParam, validate422, c.requireSegment, validateCampaignInput, validate422, c.preview);
 segmentCampaignRoutes.post('/', senders, validateSegmentParam, validate422, c.requireSegment, validateCampaignInput, validate422, c.create);
@@ -29,7 +29,7 @@ segmentCampaignRoutes.post('/', senders, validateSegmentParam, validate422, c.re
  * scheduled or sending one (no body — 422 `validation.no_body`). Another organisation's campaign answers 404. The cancel is
  * recorded by the audit middleware (registry `campaigns`: a POST on a sub-path of a record = an update with the diff).
  */
-export const campaignRoutes = Router();
+export const campaignRoutes = Router({ caseSensitive: true });
 campaignRoutes.use(authenticate);
 campaignRoutes.get('/', readers, validateListCampaigns, validate422, c.list);
 campaignRoutes.get('/:id', readers, validateCampaignId, validate422, c.get);

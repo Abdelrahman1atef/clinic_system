@@ -49,6 +49,24 @@ past due; card-expiry reminders 30 and 7 days ahead; resubmit pending e-invoices
 `billing.run` with its counts; each charge logs `billing.subscription_paid` / `billing.payment_failed`, each clinic
 status move `billing.clinic_status`.
 
+Since the 2026-10-19 audit (AUD-11/16/17, A12-01/02):
+
+- **One money step per clinic at a time** — renewals, retries, overdue marks, upgrades and finance's mark-paid, refund
+  and plan change hold `billing:org:<organization id>:lock` (5 minutes). A step that finds it held is skipped and
+  counted as `busy` (the next hour retries it); a person gets 409 *A payment for this clinic is being processed*.
+- **A renewal is once per period** — it first looks for the period's invoice (an interrupted run's), resumes a charge
+  the gateway never answered under the same idempotency key, and moves the period only once the charge is settled (a
+  decline goes past due first). A gateway time-out therefore never leaves a free period or a second invoice.
+- **The run keeps its own lock alive** item by item; if it ever loses it, it stops and logs `billing.run` at error
+  level with `lock_lost: true` (the next hour carries on).
+- **A cancelled clinic stays cancelled**: billing never makes it past due or suspended, a cancellation by an operator is
+  never undone by a payment, and its Owner cannot start a checkout or pay (409). A clinic whose own subscription ended
+  comes back when its Owner subscribes again.
+- **Errors to act on**: `billing.unapplied_payment` — a payment that paid nothing (its invoice was paid or voided
+  first) could not be refunded: refund it from the console. `billing.refund_unrecorded` — a refund went through at the
+  gateway but its credit note was not written: repeat the same refund (same amount) — the gateway replays it and the
+  credit note is recorded.
+
 ## Callbacks
 
 `POST /api/v1/webhooks/payments/:provider` — raw body, signature first (401 and a `gateway_events` row with
@@ -95,7 +113,11 @@ Implement `PaymentGateway` (`server/src/shared/payments/gateway.ts`) in a new dr
 1. `createCheckout` / `createCardSetup` — the gateway's hosted page (or its embedded fields served from the gateway's
    origin), saving the card as a token; pass our payment id as metadata so `retrievePayment` returns it.
 2. `chargeToken` — off-session charge with a stored token (renewals, retries, upgrades); map decline codes to
-   `soft` (retry) / `hard` (stop, ask for a new card).
+   `soft` (retry) / `hard` (stop, ask for a new card). Send `idempotencyKey` as the gateway's own idempotency key: the
+   same key must answer the first result again, never charge twice (a resumed attempt after a time-out uses it). If the
+   gateway refuses a reused key with different parameters, look the original charge up by our payment id instead.
+   `refund` takes an `idempotencyKey` too. Give every call a timeout well under a minute (the clinic's billing lock lasts
+   five).
 3. `retrievePayment` — the authoritative read used after every callback.
 4. `refund`, `verifySignature` (the gateway's own scheme over the raw body), `parseEvent`.
 5. Add the provider name to the callback URL in the gateway dashboard: `https://<app host>/api/v1/webhooks/payments/<name>`.

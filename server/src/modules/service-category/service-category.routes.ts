@@ -9,7 +9,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
 /** The contract names 422 for field errors. */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('services', 'read'), listCategories);
 router.post('/', requirePermission('services', 'write'), validateCreateCategory, validate422, createCategory);

@@ -69,10 +69,19 @@ export const optOutMarketing = async (patient_ids: readonly string[], now: Date)
  * §14 / rule 13: the first change creates the record; every change stamps the date and the user. 024 rule 19: a change
  * of marketing consent also writes its method, time and user; any other change leaves those columns as they are.
  */
-export const upsert = (patient_id: string, flags: ConsentFlags, marketing: MarketingChange | null, updated_by: string, now: Date) =>
+export const upsert = (
+  patient_id: string,
+  flags: ConsentFlags,
+  marketing: MarketingChange | null,
+  updated_by: string,
+  now: Date,
+  changed: Partial<ConsentFlags> = flags
+) =>
   prisma.marketingConsent.upsert({
     where: { patient_id },
     create: { patient_id, ...flags, ...(marketing ?? {}), consent_date: now, updated_by },
-    update: { ...flags, ...(marketing ?? {}), consent_date: now, updated_by },
+    // Audit 2026-10-19 (P3): an existing record gets only the flags this change names — a STOP reply landing between
+    // the read and this write keeps marketing off instead of being overwritten with the value read before it.
+    update: { ...changed, ...(marketing ?? {}), consent_date: now, updated_by },
     select: CONSENT_SELECT,
   });

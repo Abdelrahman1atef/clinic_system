@@ -13,6 +13,7 @@ import LeadActivity from '../components/leads/LeadActivity';
 import LeadRequestsCard from '../components/leads/LeadRequestsCard';
 import LeadDemosCard from '../components/leads/LeadDemosCard';
 import MergeLeadDialog from '../components/leads/MergeLeadDialog';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const CONSENTS: ConsentKind[] = ['contact', 'marketing', 'progress'];
 
@@ -85,7 +86,7 @@ export default function Lead() {
   const canWrite = can('leads:write') && editable;
   const open = lead.status !== 'won' && lead.status !== 'lost';
   const display = erased ? t('leads.erased') : lead.name || lead.clinic_name || lead.email || lead.phone || lead.id.slice(0, 8);
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
   const specialtyName = lead.specialty ? (i18n.language === 'ar' ? lead.specialty.name_ar : lead.specialty.name) : '—';
   const whatsapp = lead.phone_e164 ? `https://wa.me/${lead.phone_e164.replace(/\D/g, '')}` : null;
 

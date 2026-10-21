@@ -9,6 +9,7 @@ import {
   Alert, Badge, FilterBar, FilterBarItem, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
   buttonClassName, type BadgeVariant,
 } from '../../ui';
+import { dateLocale } from '../../../utils/date';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const TAKE = 20;
@@ -29,7 +30,6 @@ export function VisitsTab({ patientId }: { patientId: string }) {
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const arabic = i18n.language.startsWith('ar');
 
   useEffect(() => {
     providersApi
@@ -62,7 +62,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
     void load();
   }, [load]);
 
-  const dateFmt = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
 
   return (

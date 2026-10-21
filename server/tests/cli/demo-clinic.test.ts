@@ -52,6 +52,12 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(await prisma.message.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
     expect(await prisma.savedSegment.count({ where: { organization_id: org_id } })).toBe(1);
     expect(await prisma.campaign.count({ where: { organization_id: org_id } })).toBe(1);
+    // Live walk 2026-10-20: the demo's services had no dental kind (a root canal or crown never drew on the chart) and one
+    // length for all — they now carry the kind and length of the default catalogue (service.seed.ts).
+    const services = await prisma.service.findMany({ where: { organization_id: org_id }, select: { name: true, dental_kind: true, duration: true } });
+    const kindOf = Object.fromEntries(services.map((s) => [s.name, s.dental_kind]));
+    expect(kindOf).toMatchObject({ 'Composite filling': 'filling', 'Scaling and polishing': 'scaling', 'Root canal treatment': 'root_canal', Crown: 'crown', Extraction: 'extraction' });
+    expect(new Set(services.map((s) => s.duration)).size).toBeGreaterThan(1);
   }, 60_000);
 
   it('re-run without --reset refuses and changes nothing', async () => {

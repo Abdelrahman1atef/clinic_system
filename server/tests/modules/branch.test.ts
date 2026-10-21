@@ -68,6 +68,17 @@ describe('branch module (FR-011, FR-006)', () => {
     expect((res.body.error as { field: string }[]).map((e) => e.field).sort()).toEqual(['country', 'status']);
   });
 
+  // Live walk 2026-10-20: "call us" was saved as the branch phone, and patient messages then read "please call us on call
+  // us" ({{branch_phone}}, spec §13 rule 11). The branch and organisation phones follow the patient phone rule.
+  it('refuses a branch or organisation phone that is not a phone number, and still lets it be cleared', async () => {
+    const bad = await request(app).put(`/api/v1/branches/${ctx.branchId}`).set(bearer(token)).send({ phone: 'call us' });
+    expect(bad.status).toBe(400);
+    expect((bad.body.error as { field: string }[]).map((e) => e.field)).toEqual(['phone']);
+    expect((await request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(token)).send({ phone: 'call us' })).status).toBe(400);
+    expect((await request(app).put(`/api/v1/branches/${ctx.branchId}`).set(bearer(token)).send({ phone: '011 234 5678' })).status).toBe(200);
+    expect((await request(app).put(`/api/v1/branches/${ctx.branchId}`).set(bearer(token)).send({ phone: '' })).status).toBe(200);
+  });
+
   it('returns 404 for an unknown branch', async () => {
     const res = await request(app).get('/api/v1/branches/00000000-0000-4000-8000-000000000000').set(bearer(token));
     expect(res.status).toBe(404);

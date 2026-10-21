@@ -190,13 +190,22 @@ export interface RuleMatch {
  * not on Express's `req.route` / `req.baseUrl`, which are reset when an error leaves a router — means a refusal or an
  * error is recorded exactly like a success.
  */
+/** Audit 2026-10-19 (AUD-21): a malformed escape (`%E0%A4%A`) is kept as written — `decodeURIComponent` would throw. */
+const decodeSegment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
 export const matchRule = (method: string, path: string): RuleMatch | undefined => {
   const normalised = path.length > 1 ? path.replace(/\/+$/, '') : path;
   for (const compiled of COMPILED) {
     if (compiled.method !== method.toUpperCase()) continue;
     const found = compiled.regex.exec(normalised);
     if (!found) continue;
-    return { rule: compiled.rule, params: Object.fromEntries(compiled.names.map((name, i) => [name, decodeURIComponent(found[i + 1])])) };
+    return { rule: compiled.rule, params: Object.fromEntries(compiled.names.map((name, i) => [name, decodeSegment(found[i + 1])])) };
   }
   return undefined;
 };

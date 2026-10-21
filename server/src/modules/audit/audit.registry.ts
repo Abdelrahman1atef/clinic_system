@@ -73,7 +73,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: true,
     unaudited: ['search'],
     selfAudited: ['coverage', 'clinical-export', 'clinical-imports', 'consent'],
-    readSubs: ['balance', 'outstanding', 'credit-notes'],
+    // Audit 2026-10-19 (A3-3, spec §17): the hub reads the patient through `/summary` (the record plus its clinical
+    // parts), so opening a patient's file is recorded like `GET /patients/:id`.
+    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary'],
   },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },

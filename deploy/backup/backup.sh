@@ -7,7 +7,11 @@
 # and exits non-zero without touching retention or the heartbeat — so a missing heartbeat is itself the alert.
 set -eu
 
-: "${DATABASE_URL:?DATABASE_URL is required}"
+# Audit 2026-10-19 (AUD-07): the dump and the row counts run as the audited bypass role (clinic_bypass, BYPASSRLS + SELECT on
+# every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
+# refuses to dump a table it cannot bypass, and its counts would read 0 — so it is never used here.
+: "${DATABASE_BYPASS_URL:?DATABASE_BYPASS_URL is required (the clinic_bypass role) — the API role cannot dump row-level secured tables}"
+DUMP_URL="$DATABASE_BYPASS_URL"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
 STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
@@ -25,11 +29,11 @@ fail() {
 
 echo "backup: starting $TS"
 
-pg_dump -Fc --dbname "$DATABASE_URL" -f "$WORK/backup.dump" || fail "pg_dump"
+pg_dump -Fc --dbname "$DUMP_URL" -f "$WORK/backup.dump" || fail "pg_dump"
 
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
-psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)

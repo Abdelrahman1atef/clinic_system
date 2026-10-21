@@ -1,9 +1,10 @@
 import { body } from 'express-validator';
-import { msg, optionalBoolean, requiredEmail, strongPassword } from '../../shared/validation';
+import { msg, optionalBoolean, requiredUserEmail, strongPassword } from '../../shared/validation';
 
 export const validateLogin = [
-  requiredEmail('email'),
-  body('password').notEmpty().withMessage(msg('validation.required', 'password')),
+  requiredUserEmail('email'),
+  // A string, like the platform sign-in's (a JSON object here once reached bcrypt and answered 500).
+  body('password').isString().withMessage(msg('validation.required', 'password')).bail().notEmpty().withMessage(msg('validation.required', 'password')),
 ];
 
 /** 026 (R1): the refresh token travels only in the `clinic_rt` cookie — no body to validate. */
@@ -11,7 +12,7 @@ export const validateRefresh = [];
 
 export const validateLogout = [optionalBoolean('all')];
 
-export const validateForgotPassword = [requiredEmail('email')];
+export const validateForgotPassword = [requiredUserEmail('email')];
 
 export const validateResetPassword = [
   body('token').trim().notEmpty().withMessage(msg('validation.required', 'token')),

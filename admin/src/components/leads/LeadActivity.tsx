@@ -4,6 +4,7 @@ import { Alert, Button, Card, Select, Textarea } from '@clinic/ui';
 import * as leadsApi from '../../api/leads';
 import type { LeadEvent } from '../../api/leads';
 import { isApiError } from '../../api/client';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -48,7 +49,7 @@ export default function LeadActivity({ leadId, events, editable, onChanged }: { 
     }
   };
 
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <Card title={t('leads.activity.title')}>

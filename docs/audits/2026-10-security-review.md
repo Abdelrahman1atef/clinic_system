@@ -51,6 +51,10 @@
 
 ## Fixed in this feature (T032)
 
+> **Update 2026-10-20** (project audit, `docs/audits/2026-10-19-project-audit.md`): **F1** fixed (both clinical CSV
+> exports use `guardFormulas: true`) and **F3** fixed (a dummy bcrypt compare for an unknown account, the
+> forgot-password mail no longer awaited on either path — audit AUD-05); **F2** re-measured in that audit's gate.
+
 No Critical or High finding was found. **F1** and **F3** are Low/Medium and are left for their noted owner
 features per the process above; nothing in this review required a code change beyond what T030 already shipped
 (security headers, the CORS allowlist, and the body-size limit, each covered by `headers-cors.test.ts` and the

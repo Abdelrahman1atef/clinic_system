@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
 import { usePermissions } from '../hooks/usePermissions';
-import { exportCohort, type ExchangeFormat } from '../api/exchange';
+import { exportCohort, type CohortFormat } from '../api/exchange';
 import { isApiError } from '../api/client';
 import { localToday } from '../utils/date';
-import { saveBlob } from '../utils/download';
+import { jsonBlob, saveBlob } from '../utils/download';
 import { Alert, Button, Input, PageHeader, Select } from '../components/ui';
 
 const KINDS = ['chart', 'perio'] as const;
@@ -22,7 +22,7 @@ export default function AdminClinicalExport() {
   const [kind, setKind] = useState<string>(KINDS[0]);
   const [from, setFrom] = useState(localToday());
   const [to, setTo] = useState(localToday());
-  const [format, setFormat] = useState<ExchangeFormat | 'xlsx'>('json');
+  const [format, setFormat] = useState<CohortFormat | 'xlsx'>('json');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,9 +39,9 @@ export default function AdminClinicalExport() {
         await buildXlsx(rows, 'cohort-export.xlsx');
       } else {
         const result = await exportCohort({ kind, from, to, format });
-        if (result instanceof Blob) {
-          saveBlob(result, `cohort-export.${format}`);
-        }
+        // Audit 2026-10-19 (A6-02): the default JSON answer was fetched (and audited as an export) but never saved.
+        if (result instanceof Blob) saveBlob(result, 'cohort-export.csv');
+        else saveBlob(jsonBlob(result), 'cohort-export.json');
       }
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -68,11 +68,11 @@ export default function AdminClinicalExport() {
           name="cohort_format"
           label={t('exchange.cohort.format')}
           value={format}
-          onChange={(e) => setFormat(e.target.value as ExchangeFormat | 'xlsx')}
+          onChange={(e) => setFormat(e.target.value as CohortFormat | 'xlsx')}
+          // Audit 2026-10-19 (A6-02): no FHIR — a cohort export answers JSON or CSV only (the API refused every FHIR request).
           options={[
             { value: 'json', label: t('exchange.export.format_json') },
             { value: 'csv', label: t('exchange.export.format_csv') },
-            { value: 'fhir', label: t('exchange.export.format_fhir') },
             { value: 'xlsx', label: t('exchange.export.format_xlsx') },
           ]}
         />

@@ -7,7 +7,7 @@ import { requirePlatformPermission } from '../../middleware/platform-role.middle
 import { requireStepUp } from '../../middleware/step-up.middleware';
 
 /** 028 US10 (MVP v1.23 section 25 P54): `GET` / `PUT /platform/settings` - platform owners only; a change needs a fresh code. */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get('/settings', authenticatePlatform, requirePlatformPermission('settings:write'), controller.get);
 router.put('/settings', authenticatePlatform, requirePlatformPermission('settings:write'), requireStepUp, validateSettings, validateRequest, controller.update);

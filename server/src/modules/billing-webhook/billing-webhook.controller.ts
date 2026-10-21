@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { htmlResponse, redirectResponse, successResponse } from '../../utils/response';
+import { clientIp } from '../../shared/request-meta';
 import * as billingWebhookService from './billing-webhook.service';
 import { renderSandboxPage } from './billing-webhook.page';
 
@@ -9,7 +10,7 @@ const languageOf = (req: Request): 'en' | 'ar' => ((req as Request & { language?
 
 /** `POST /webhooks/payments/:provider` — a signed gateway callback (contracts/gateway.md). */
 export const receive = async (req: Request, res: Response) =>
-  successResponse(res, { status: await billingWebhookService.handleCallback(String(req.params.provider), req.body as Buffer, req.headers) });
+  successResponse(res, { status: await billingWebhookService.handleCallback(String(req.params.provider), req.body as Buffer, req.headers, new Date(), clientIp(req)) });
 
 /** `GET /webhooks/payments/sandbox/pay/:session?sig=` — the sandbox gateway's page. */
 export const sandboxPage = async (req: Request, res: Response) => {

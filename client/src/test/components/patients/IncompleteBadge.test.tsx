@@ -34,6 +34,13 @@ describe('<IncompleteBadge>', () => {
     expect(screen.queryByText(t('patients.incomplete'))).toBeNull();
   });
 
+  // Live walk 2026-10-20: *Book follow-up* hands the booking dialog a patient with name and number only — a complete
+  // patient was marked *Incomplete* because the two fields were simply not carried.
+  it('renders nothing when neither the flag nor the fields are carried (unknown is not incomplete)', () => {
+    render(<IncompleteBadge patient={{ id: 'p1', first_name: 'Yousef' } as never} />);
+    expect(screen.queryByText(t('patients.incomplete'))).toBeNull();
+  });
+
   it('is written in Arabic', async () => {
     await switchLanguage('ar');
     render(<IncompleteBadge patient={{ date_of_birth: null, gender: null }} />);

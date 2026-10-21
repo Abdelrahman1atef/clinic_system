@@ -3,6 +3,7 @@ import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { Party, PlatformInvoice } from '../api/subscription';
 import { formatMoney } from '../utils/money';
+import { dateLocale } from '../utils/date';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -34,7 +35,7 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
 export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: PlatformInvoiceReportProps & { qr: QrPath | null }) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
-  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(language === 'ar' ? 'ar-SA' : 'en-GB') : '—');
+  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(language)) : '—');
   const title = invoice.einvoice.type === 'standard' ? t('reports.platform_invoice.title_standard') : t('reports.platform_invoice.title_simplified');
   return (
     <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl}>

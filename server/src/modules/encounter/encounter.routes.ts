@@ -16,7 +16,7 @@ import { requireAnyPermission, requirePermission, requirePermissions } from '../
 import { validateRequest } from '../../middleware/validate.middleware';
 
 // Spec §9 endpoints, guarded per the §20 Encounters rows.
-const encounters = Router();
+const encounters = Router({ caseSensitive: true });
 encounters.use(authenticate);
 
 encounters.get('/', requirePermission('encounters', 'read'), validateListEncounters, validateRequest, c.listEncounters);
@@ -49,7 +49,7 @@ encounters.get('/:id/procedures', requirePermission('encounters', 'read'), valid
 export default encounters;
 
 export const diagnosisRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), validateDiagnosisUpdate, validateRequest, c.updateDiagnosis);
   router.delete('/:id', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), validateDiagnosisId, validateRequest, c.removeDiagnosis);
@@ -61,14 +61,14 @@ export const diagnosisRoutes = (() => {
  * its literal prefix before the appointments router — the appointment module never imports this one.
  */
 export const appointmentVisitCategoryRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.get('/', requirePermission('appointments', 'read'), validateVisitCategory, validateRequest, c.visitCategory);
   return router;
 })();
 
 export const procedureRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requirePermission('encounters', 'update'), [...validateProcedureUpdate, ...validateProcedureDental], validateRequest, c.updateProcedure);
   return router;

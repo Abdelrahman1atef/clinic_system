@@ -10,7 +10,7 @@ import * as permissionService from '../permission/permission.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as announcementService from '../announcement/announcement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
-import { recordFailure } from '../../middleware/rate-limit.middleware';
+import { releaseSlot, takeSlot } from '../../middleware/rate-limit.middleware';
 import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
@@ -22,6 +22,11 @@ import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
 
 const HASH_ROUNDS = 10;
+/**
+ * Audit 2026-10-19 (AUD-05; 2026-10 review F3): an unknown e-mail costs the same bcrypt round as a wrong password, so
+ * the time of a refusal does not tell whether the account exists (the platform sign-in does the same).
+ */
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-clinic-password', HASH_ROUNDS);
 
 /** 028 (research R5): the clinic sign-in's challenge namespace in `shared/challenge.ts`. */
 const CHALLENGE_NAMESPACE = 'clinic';
@@ -182,19 +187,26 @@ const entitlementPayload = (e: entitlementService.Entitlements) => ({
   features: e.features,
 });
 
-/** D5/R8: counts a failed sign-in against its address (successful sign-ins never count). */
-const recordAddressFailure = async (ctx: SessionContext) => {
-  if (!ctx.ip_address) return;
-  await recordFailure('signin', ctx.ip_address, 15 * 60, env.RATE_LIMIT_SIGNIN).catch((err: unknown) =>
-    logger.warn('Could not record a sign-in failure against its address', { error: (err as Error).message })
-  );
+/**
+ * D5/R8: a sign-in guess counts against its address (successful sign-ins never count). Audit 2026-10-19 (AUD-22): the
+ * slot is taken *before* the guess is checked and given back when it was right or never checked — a parallel burst past
+ * the limit is refused unchecked (429).
+ */
+const takeAddressSlot = async (ctx: SessionContext) => {
+  if (ctx.ip_address) await takeSlot('signin', ctx.ip_address, 15 * 60, env.RATE_LIMIT_SIGNIN);
+};
+const releaseAddressSlot = async (ctx: SessionContext) => {
+  if (ctx.ip_address) await releaseSlot('signin', ctx.ip_address);
 };
 
+const accountLocked = (seconds: number) => new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
+
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
+  await takeAddressSlot(ctx);
   const user = await authRepository.findUserByEmail(email);
   if (!user) {
     // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
-    await recordAddressFailure(ctx);
+    await bcrypt.compare(password, DUMMY_HASH);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
@@ -202,22 +214,32 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   // Spec §6 rule 8: a locked account refuses even the right password.
   const lockedFor = await authRepository.lockRemainingSeconds(user.id);
   if (lockedFor > 0) {
+    await releaseAddressSlot(ctx);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
-    throw new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(lockedFor / 60)) });
+    throw accountLocked(lockedFor);
+  }
+
+  // Audit 2026-10-19 (AUD-22): the attempt is counted before the password is checked, so parallel guesses past the limit
+  // are refused unchecked; a right password gives its slot back (the counter keeps counting failures only).
+  const failures = await authRepository.recordLoginFailure(user.id);
+  if (failures > env.LOGIN_MAX_FAILURES) {
+    await authRepository.lockAccount(user.id);
+    await releaseAddressSlot(ctx);
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
+    throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
   }
 
   const matches = await bcrypt.compare(password, user.password_hash);
   if (!matches) {
-    const failures = await authRepository.recordLoginFailure(user.id);
     if (failures >= env.LOGIN_MAX_FAILURES) {
       await authRepository.lockAccount(user.id);
       logEvent('auth.account.locked', { realm: 'clinic', seconds: env.LOGIN_LOCK_MINUTES * 60 });
     }
-    await recordAddressFailure(ctx);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'wrong_password', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
+  await Promise.all([authRepository.releaseLoginAttempt(user.id), releaseAddressSlot(ctx)]);
   return signIn(user, ctx);
 };
 
@@ -374,7 +396,10 @@ export const forgotPassword = async (email: string, t: Translate) => {
   const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
+  // Audit 2026-10-19 (AUD-05): not awaited — waiting for the mail server only for real accounts told them apart by time.
+  void sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' }).catch((err: unknown) =>
+    logger.warn('Password-reset e-mail failed', { error: (err as Error).message })
+  );
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
@@ -535,15 +560,18 @@ const challengeUser = async (token: string, purpose: 'code' | 'factor_setup'): P
 /** `POST /auth/factor/verify`: a code or a recovery code completes the sign-in. */
 export const verifyFactor = async (token: string, input: { code?: string; recovery_code?: string }, ctx: SessionContext, meta: ResetMeta) => {
   const user = await challengeUser(token, 'code');
+  await takeAddressSlot(ctx);
   try {
     await runAsOrganization(user.organization_id, () => mfaService.verifyForSignIn(user.id, input));
   } catch (err) {
     if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') {
-      await recordAddressFailure(ctx);
       logEvent('auth.login.failed', { realm: 'clinic', reason: 'factor_failed', ip: ctx.ip_address ?? null });
+    } else {
+      await releaseAddressSlot(ctx);
     }
     throw err;
   }
+  await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const session = await completeLogin(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
   await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
@@ -560,12 +588,14 @@ export const startFactorSetup = async (token: string) => {
 export const confirmFactorSetup = async (token: string, code: string, ctx: SessionContext, meta: ResetMeta) => {
   const user = await challengeUser(token, 'factor_setup');
   let codes: { recovery_codes: string[] };
+  await takeAddressSlot(ctx);
   try {
     codes = await runAsOrganization(user.organization_id, () => mfaService.confirmEnrolment(user.id, code, meta));
   } catch (err) {
-    if (err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid') await recordAddressFailure(ctx);
+    if (!(err instanceof AppError && err.messageKey === 'errors.mfa_code_invalid')) await releaseAddressSlot(ctx);
     throw err;
   }
+  await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
   const session = await completeLogin(enrolled, ctx, 'code');

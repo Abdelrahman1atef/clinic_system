@@ -18,8 +18,11 @@ export const toPublic = ({ role_permissions, _count, ...role }: RoleRow) => ({
 
 /** A role's raw grants (permission id + scope) inside one organisation, or null when the role is not there (015 R5). */
 export const findGrantRows = async (id: string, organization_id: string) => {
-  const role = await prisma.role.findFirst({ where: { id, organization_id }, select: { role_permissions: { select: { permission_id: true, scope: true } } } });
-  return role ? role.role_permissions : null;
+  const role = await prisma.role.findFirst({
+    where: { id, organization_id },
+    select: { role_permissions: { select: { permission_id: true, scope: true, permission: { select: { resource: true } } } } },
+  });
+  return role ? role.role_permissions.map((rp) => ({ permission_id: rp.permission_id, scope: rp.scope, resource: rp.permission.resource })) : null;
 };
 
 export const create = async (data: Prisma.RoleUncheckedCreateInput, grants: ReadonlyArray<{ permission_id: string; scope: Prisma.RolePermissionCreateManyRoleInput['scope'] }> = []) =>

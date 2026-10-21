@@ -18,7 +18,7 @@ import type { MoveTarget } from '../components/appointments/CalendarGrid';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
-import { addDays, localToday as today } from '../utils/date';
+import { addDays, localToday as today, dateLocale } from '../utils/date';
 
 /** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*, *Rebook*, Today). */
 interface BookingRequest {
@@ -34,6 +34,7 @@ interface BookingRequest {
   type?: appointmentsApi.AppointmentType;
   /** 021 R9 (MVP v1.16 §8 rule 17): what a rebooking carries over from the appointment it replaces. */
   serviceId?: string;
+  serviceName?: string;
   duration?: number;
   notes?: string;
   rebookedFrom?: { id: string; number: string };
@@ -81,6 +82,7 @@ export default function Appointments() {
         type: request.type,
         provider_id: request.providerId ?? (isProviderOnly && user ? user.id : undefined),
         service_id: request.serviceId,
+        service_name: request.serviceName,
         duration: request.duration,
         notes: request.notes,
         rebooked_from: request.rebookedFrom,
@@ -213,7 +215,7 @@ export default function Appointments() {
     void load();
   };
 
-  const title = view === 'week' ? `${data?.from ?? date} → ${data?.to ?? date}` : new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const title = view === 'week' ? `${data?.from ?? date} → ${data?.to ?? date}` : new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <div>

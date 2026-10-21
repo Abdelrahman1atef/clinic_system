@@ -32,6 +32,7 @@ import {
   Toggle,
 } from '../ui';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
+import { dateLocale } from '../../utils/date';
 
 const PAGE_SIZE = 20;
 
@@ -98,7 +99,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
   if (!canRead && !canUpload) return null;
 
 
-  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB');
+  const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
 
   return (
     <DetailCard

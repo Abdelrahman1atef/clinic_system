@@ -18,7 +18,7 @@ export const loopbackOnly = (req: Request, res: Response, next: NextFunction) =>
 };
 
 const buildRouter = () => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(loopbackOnly);
   // No authentication by design — this is the sign-in itself. Never mounted outside development (see below).
   router.get('/quick-login/users', listQuickLoginUsers);

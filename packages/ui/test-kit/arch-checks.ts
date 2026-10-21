@@ -191,3 +191,32 @@ export const checkThemeInitFirst = (indexHtmlPath: string): string[] => {
   }
   return issues;
 };
+
+// ---- Gregorian dates (audit 2026-10-19, A13-03) -----------------------------------------------------------------------
+
+const DATE_CALL = /\.(toLocaleDateString|toLocaleTimeString|toLocaleString)\(|\bDateTimeFormat\(/;
+const BARE_SAUDI_LOCALE = /(['"`])ar-SA\1/;
+const BROWSER_LOCALE_DATE = /\.(toLocaleDateString|toLocaleTimeString)\(\s*\)|new Date\([^)]*\)\.toLocaleString\(\s*\)/;
+const COMMENT_LINE = /^\s*(\/\/|\/\*|\*)/;
+
+/**
+ * Audit 2026-10-19 (A13-03): a date formatted with a bare `ar-SA` locale takes Saudi Arabia's CLDR calendar — Umm al-Qura
+ * (Hijri) in many browsers — and one formatted with no locale takes the browser's. Dates go through `dateLocale(language)`
+ * (`@clinic/ui/date-locale`, Gregorian in Arabic). In a file that formats dates, every line with a bare `ar-SA` literal
+ * (other than an `Intl.NumberFormat(` line — numbers keep their locale) and every date formatted with the browser's
+ * locale is an offender (`file:line`).
+ */
+export const checkGregorianDates = (srcRoot: string, skip: readonly string[] = ['test']) => {
+  const files = walk(srcRoot, /\.tsx?$/, (name) => skip.includes(name));
+  const offenders: string[] = [];
+  for (const file of files) {
+    const text = read(file);
+    if (!DATE_CALL.test(text)) continue;
+    text.split(/\r?\n/).forEach((line, index) => {
+      if (COMMENT_LINE.test(line)) return;
+      const bareSaudi = BARE_SAUDI_LOCALE.test(line) && !/NumberFormat\(/.test(line);
+      if (bareSaudi || BROWSER_LOCALE_DATE.test(line)) offenders.push(`${relativeTo(srcRoot, file)}:${index + 1}`);
+    });
+  }
+  return { scanned: files.length, offenders };
+};

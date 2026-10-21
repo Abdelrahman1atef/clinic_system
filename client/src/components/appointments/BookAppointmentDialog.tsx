@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
 import { CalendarSearch } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
+import * as servicesApi from '../../api/services';
 import type { Room } from '../../api/branches';
 import { ApiError, isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -45,16 +46,26 @@ export interface BookingInitial {
   room_id?: string;
   type?: appointmentsApi.AppointmentType;
   source?: appointmentsApi.AppointmentSource;
-  /** 021 R9: carried over by *Rebook* (and later *Book follow-up*). */
+  /** 021 R9: carried over by *Rebook* (and later *Book follow-up*); the dialog's Service and Duration start on them. */
   service_id?: string;
+  /** Audit A2-2: the service's name, shown when it is not among the branch's bookable services (e.g. retired since). */
+  service_name?: string;
   duration?: number;
   notes?: string;
   /** 021 R9 (MVP v1.16 §8 rule 17): the past no-show or cancelled appointment this booking replaces. */
   rebooked_from?: { id: string; number: string };
 }
 
-/** 021 R9: the length and service a slot search uses when the booking carries them (a rebooking). */
+/** 021 R9: the length and service a slot search uses when the booking carries them (a rebooking, or chosen here). */
 const sizeOf = (duration?: number, serviceId?: string) => ({ ...(duration ? { duration } : {}), ...(serviceId ? { service_id: serviceId } : {}) });
+
+/** Audit A2-2: the lengths the Duration select offers (minutes; the API accepts 5–480), plus the current one. */
+const DURATION_CHOICES: readonly number[] = [15, 30, 45, 60, 90, 120];
+const durationChoices = (current?: number) =>
+  current && !DURATION_CHOICES.includes(current) ? [...DURATION_CHOICES, current].sort((a, b) => a - b) : [...DURATION_CHOICES];
+
+/** Audit A2-2: a service an appointment can be booked for — active, with a length, and not a medication line. */
+const isBookableService = (s: servicesApi.Service) => s.status === 'active' && s.duration > 0 && s.line_kind !== 'medication';
 
 /**
  * Spec §8 booking: pick a patient (search), a provider and a date → the free slots for that day are
@@ -89,10 +100,18 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
   const canOverride = isApprover;
-  // 021 R9: a rebooking keeps the service and the length of the appointment it replaces (slots and *Next available* too).
-  const serviceId = initial?.service_id;
-  const duration = initial?.duration;
+  // Audit A2-2 (MVP §8 rule 2): the service and the length size the slots, *Next available* and the booking. A rebooking
+  // starts on the service and length of the appointment it replaces (021 R9); a service chosen here sets the length;
+  // without either the server uses the provider's slot length. `duration` is the explicit length (initial or chosen).
+  const canReadServices = can('services', 'read');
+  const [services, setServices] = useState<servicesApi.Service[]>([]);
+  const [serviceId, setServiceId] = useState(initial?.service_id ?? '');
+  const [duration, setDuration] = useState<number | undefined>(initial?.duration);
+  // A time already picked (a clicked grid cell, a rebooking) is kept when it is still offered at the new length.
+  const recheckTime = useRef(false);
   const rebooking = initial?.rebooked_from;
+  const service = services.find((s) => s.id === serviceId);
+  const shownDuration = duration ?? service?.duration;
 
   useEffect(() => {
     if (!open) return;
@@ -102,6 +121,9 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');
     setRoomId(initial?.room_id ?? '');
+    setServiceId(initial?.service_id ?? '');
+    setDuration(initial?.duration);
+    recheckTime.current = false;
     setNoneFound(false);
     setOverride(false);
     // 014 R9: every opening starts from the presets (type/source/priority used to leak between bookings).
@@ -114,6 +136,22 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     setNotes(initial?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Audit A2-2: the branch's bookable services, read when the user may (the select is hidden otherwise).
+  useEffect(() => {
+    if (!open || !canReadServices) {
+      setServices([]);
+      return;
+    }
+    let cancelled = false;
+    servicesApi
+      .list()
+      .then((r) => !cancelled && setServices(r.items.filter(isBookableService)))
+      .catch(() => !cancelled && setServices([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, canReadServices]);
 
   // 022 US5 (research R11): what the picked patient owes — a warning only, booking is never blocked. Read when the user may.
   useEffect(() => {
@@ -184,9 +222,14 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     let cancelled = false;
     setSlotsLoading(true);
     appointmentsApi
-      .slots({ provider_id: providerId, date, ...sizeOf(duration, serviceId) })
+      .slots({ provider_id: providerId, date, ...sizeOf(duration, serviceId || undefined) })
       .then((data) => {
-        if (!cancelled) setSlots(data);
+        if (cancelled) return;
+        setSlots(data);
+        if (recheckTime.current) {
+          recheckTime.current = false;
+          setStartTime((current) => (current && !data.holiday && data.slots.some((s) => s.start_time === current) ? current : ''));
+        }
       })
       .catch(() => {
         if (!cancelled) setSlots(null);
@@ -206,13 +249,43 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     </Button>
   );
 
+  // Audit A2-2: choosing a service sets the length to the service's; clearing it drops a length that came from it.
+  const chooseService = (id: string) => {
+    const previous = services.find((s) => s.id === serviceId);
+    const next = services.find((s) => s.id === id);
+    setServiceId(id);
+    if (next) setDuration(next.duration);
+    else if (previous && (duration ?? previous.duration) === previous.duration) setDuration(undefined);
+    recheckTime.current = true;
+    setNoneFound(false);
+  };
+  const chooseDuration = (value: string) => {
+    setDuration(value ? Number(value) : undefined);
+    recheckTime.current = true;
+    setNoneFound(false);
+  };
+  const serviceLabel = (s: servicesApi.Service) =>
+    t('appointments.service_option', { name: i18n.language === 'ar' && s.name_ar ? s.name_ar : s.name, length: t('appointments.duration_minutes', { count: s.duration }) });
+  // A carried-over service that is not bookable any more (or not listed yet) stays chosen, under its own name.
+  const carriedName = initial?.service_id && initial.service_id === serviceId ? initial.service_name : undefined;
+  const serviceOptions = [
+    { value: '', label: t('appointments.no_service') },
+    ...services.map((s) => ({ value: s.id, label: serviceLabel(s) })),
+    ...(serviceId && !service ? [{ value: serviceId, label: carriedName ?? t('appointments.service_previous') }] : []),
+  ];
+  const durationOptions = [
+    // Without a known service, no length means the provider's slot length (or, for an unlisted service, its own).
+    ...(service ? [] : [{ value: '', label: serviceId ? t('appointments.duration_of_service') : t('appointments.duration_default') }]),
+    ...durationChoices(shownDuration).map((m) => ({ value: String(m), label: t('appointments.duration_minutes', { count: m }) })),
+  ];
+
   // 015 R6 (S007-1b): the first free slot of the chosen doctor from the chosen date on.
   const findNextAvailable = async () => {
     setFinding(true);
     setNoneFound(false);
     form.reset();
     try {
-      const next = await appointmentsApi.nextAvailable({ provider_id: providerId, from: date, ...sizeOf(duration, serviceId) });
+      const next = await appointmentsApi.nextAvailable({ provider_id: providerId, from: date, ...sizeOf(duration, serviceId || undefined) });
       if (!next) {
         setNoneFound(true);
         return;
@@ -247,8 +320,9 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         chief_complaint: complaint || undefined,
         override_conflicts: override || undefined,
         waitlist_id: waitlistId,
-        // 021 R9: what a rebooking carries over, and the link to the appointment it replaces.
-        service_id: serviceId,
+        // 021 R9 / audit A2-2: the service and length (carried over by a rebooking or chosen here), and the link to the
+        // appointment a rebooking replaces.
+        service_id: serviceId || undefined,
         duration,
         notes: notes.trim() || undefined,
         rebooked_from: rebooking?.id,
@@ -317,6 +391,28 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
             ]}
           />
           <Input type="date" name="date" required dir="ltr" label={t('appointments.date')} value={date} min={localToday()} error={form.fieldErrors.date} onChange={(e) => { setDate(e.target.value); setStartTime(''); setNoneFound(false); }} />
+        </div>
+        {/* Audit A2-2 (MVP §8 rule 2): both optional — the service sets the length, the length can be changed. */}
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+          {canReadServices && (
+            <Select
+              name="service_id"
+              label={t('appointments.service')}
+              hint={t('appointments.service_hint')}
+              value={serviceId}
+              error={form.fieldErrors.service_id}
+              onChange={(e) => chooseService(e.target.value)}
+              options={serviceOptions}
+            />
+          )}
+          <Select
+            name="duration"
+            label={t('appointments.duration')}
+            value={shownDuration ? String(shownDuration) : ''}
+            error={form.fieldErrors.duration}
+            onChange={(e) => chooseDuration(e.target.value)}
+            options={durationOptions}
+          />
         </div>
         <div className="space-y-ds-2">
           <Button variant="secondary" size="sm" isLoading={finding} disabled={!providerId || finding} onClick={() => void findNextAvailable()}>

@@ -11,7 +11,7 @@ import { validateCallback, validateSandboxChoice, validateSandboxSession } from 
  */
 const RAW_LIMIT = '256kb';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.get('/sandbox/pay/:session', validateSandboxSession, sandboxPage);
 router.post('/sandbox/pay/:session', express.urlencoded({ extended: false, limit: '4kb' }), validateSandboxSession, validateSandboxChoice, sandboxChoose);
 router.post('/:provider', express.raw({ type: () => true, limit: RAW_LIMIT }), validateCallback, receive);

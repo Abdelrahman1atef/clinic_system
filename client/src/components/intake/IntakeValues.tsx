@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Intake } from '../../api/intake';
 import { useFormatTime } from '../../utils/time';
 import { formatIntakeNumber, pressureText, valueWithUnit, type IntakeFieldName } from './intake';
+import { dateLocale } from '../../utils/date';
 
 export interface IntakeValuesProps {
   intake: Intake;
@@ -24,7 +25,7 @@ export function IntakeValues({ intake }: IntakeValuesProps) {
 
   const stamp = (iso: string) => {
     const d = new Date(iso);
-    return `${d.toLocaleDateString(language === 'ar' ? 'ar-SA' : 'en-GB')} ${fmt(`${pad(d.getHours())}:${pad(d.getMinutes())}`)}`;
+    return `${d.toLocaleDateString(dateLocale(language))} ${fmt(`${pad(d.getHours())}:${pad(d.getMinutes())}`)}`;
   };
 
   const items: { key: string; label: string; value: ReactNode; wide?: boolean }[] = [];

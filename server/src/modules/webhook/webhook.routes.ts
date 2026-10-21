@@ -11,7 +11,7 @@ import { RAW_BODY_LIMIT } from './webhook.constants';
  */
 export const webhookRawBody = express.raw({ type: 'application/json', limit: RAW_BODY_LIMIT });
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.get('/whatsapp', whatsappEnabled, verifyWhatsApp);
 router.post('/whatsapp', whatsappEnabled, ...validateReport, receiveWhatsApp);
 

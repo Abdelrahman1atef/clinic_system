@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { AppointmentType, VisitCategory, VisitCategoryInfo } from '../../api/appointments';
+import { dateLocale } from '../../utils/date';
 
 /**
  * 021 US20 (FR-123–FR-127; MVP v1.16 §9 rule 23, §8 rule 20): how a visit category reads — its colours, the booking type
@@ -44,7 +45,7 @@ export const isRuleType = (type: AppointmentType) => type === 'new' || type === 
 
 /** A `YYYY-MM-DD` day, short ("3 Oct"). */
 export const shortDay = (date: string, arabic: boolean) =>
-  new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB', { day: 'numeric', month: 'short' });
+  new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(arabic ? 'ar' : 'en'), { day: 'numeric', month: 'short' });
 
 /** The booked visit's place in the series ("2nd"): the completed follow-ups so far, plus this one. */
 export const nextFollowUpOrdinal = (info: VisitCategoryInfo, t: TFunction) => t('visitCategory.nth', { count: info.follow_ups_since + 1, ordinal: true });

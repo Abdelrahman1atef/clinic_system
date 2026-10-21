@@ -6,7 +6,7 @@ import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../a
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
 import { Button, Popover, cn } from '../components/ui';
-import { timeAgo } from '../utils/date';
+import { timeAgo, dateLocale } from '../utils/date';
 
 const ICONS: Record<string, LucideIcon> = {
   waiting: Clock,
@@ -87,7 +87,7 @@ export default function AlertsBell() {
 
   const arabic = i18n.language.startsWith('ar');
   const formatDate = (date: string) =>
-    new Date(`${date}T00:00:00Z`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB', { timeZone: 'UTC', dateStyle: 'medium' });
+    new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC', dateStyle: 'medium' });
 
   // A parameter with an Arabic twin (`name` / `name_ar`, `company` / `company_ar`) reads in Arabic when there is one.
   const textOf = (item: AlertItem) => {

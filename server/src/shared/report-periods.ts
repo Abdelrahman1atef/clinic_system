@@ -87,6 +87,9 @@ export const buckets = (from: string, to: string, groupBy: GroupBy): Bucket[] =>
   const list: Bucket[] = [];
   let start = bucketOf(from, groupBy);
   while (start <= to) {
+    // Audit 2026-10-19 (A10-01): never more buckets than days in the longest period — a walk that does not advance
+    // (a date past year 9999 formats as `+010000-…`) fails loudly instead of freezing the process for every clinic.
+    if (list.length > MAX_PERIOD_DAYS + 7) throw new Error('report period buckets did not advance');
     const end = bucketEnd(start, groupBy);
     list.push({ period: start, from: start < from ? from : start, to: end > to ? to : end });
     start = addDays(end, 1);

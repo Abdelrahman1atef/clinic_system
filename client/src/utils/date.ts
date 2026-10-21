@@ -4,6 +4,10 @@
  * `new Date().toISOString().slice(0, 10)` is the UTC date: at UTC+3 it still says "yesterday" between
  * midnight and 03:00. The device clock is the clinic's wall clock, so "today" is read from local getters.
  */
+import { dateLocale } from '@clinic/ui/date-locale';
+
+/** Audit 2026-10-19 (A13-03): the locale of every date and time on screen — Gregorian in Arabic (kit `date-locale`). */
+export { dateLocale };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -36,7 +40,7 @@ const DAY = 24 * HOUR;
  * minute, then minutes, hours and days; from a week on, the date itself.
  */
 export const timeAgo = (iso: string, language: string, now: number = Date.now()): string => {
-  const locale = language.startsWith('ar') ? 'ar-SA' : 'en-GB';
+  const locale = dateLocale(language);
   const seconds = Math.round((Date.parse(iso) - now) / 1000);
   const abs = Math.abs(seconds);
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });

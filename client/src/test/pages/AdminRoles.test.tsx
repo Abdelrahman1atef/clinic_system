@@ -65,6 +65,16 @@ describe('<AdminRoles>', () => {
     expect(screen.getByText('2 users')).toBeInTheDocument();
   });
 
+  // Live walk 2026-10-20 (MVP v1.29 §6 rule 26): another role's table offered the Owner-only *Subscription* row.
+  it('offers the Owner-only grants on the Owner role only', async () => {
+    vi.mocked(permissionsApi.list).mockResolvedValue([...catalogue, { resource: 'subscription', actions: [{ id: 's1', action: 'read', qualifiers: [] }, { id: 's2', action: 'manage', qualifiers: [] }] }]);
+    renderRoles();
+    expect(await screen.findByRole('checkbox', { name: 'Subscription — Manage' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
+    expect(screen.queryByRole('checkbox', { name: /^Subscription/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeInTheDocument();
+  });
+
   it('saves an edited matrix as the full grant list', async () => {
     vi.mocked(rolesApi.setPermissions).mockResolvedValue({ ...receptionist, permissions: receptionist.permissions.filter((p) => p.action !== 'create') });
     renderRoles();

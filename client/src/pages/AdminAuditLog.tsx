@@ -30,6 +30,7 @@ import {
   TableRow,
   type BadgeVariant,
 } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const PAGE_SIZE = 20;
 const COLUMNS = 7;
@@ -161,7 +162,7 @@ export default function AdminAuditLog() {
   const formatTime = (iso: string) => {
     const d = new Date(iso);
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return `${d.toLocaleDateString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB')} ${fmt(hhmm)}`;
+    return `${d.toLocaleDateString(dateLocale(i18n.language))} ${fmt(hhmm)}`;
   };
   const pageCount = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const entityTypes = meta?.entity_types ?? [];

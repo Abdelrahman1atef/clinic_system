@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { CalendarClock, IdCard, Inbox, Mail, Send, ShieldCheck, ShieldOff, UserCog, UserPlus } from 'lucide-react';
+import { CalendarClock, IdCard, Inbox, Mail, Send, ShieldCheck, ShieldOff, UserCheck, UserCog, UserPlus, UserX } from 'lucide-react';
 import ProviderScheduleDialog from '../components/appointments/ProviderScheduleDialog';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { UserDetailsDialog } from '../components/users/UserDetailsDialog';
@@ -39,6 +39,13 @@ import {
 const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
 const COLUMNS = 6;
 
+const fullName = (u: usersApi.User) => `${u.first_name} ${u.last_name}`;
+
+// Audit 2026-10-19 (A1-1): these refusals already have the shell's own toast (EntitlementRefusal) — never a second one.
+const SHELL_REFUSALS = ['plan_limit_reached', 'module_not_entitled', 'feature_not_entitled'];
+const shownByShell = (err: unknown) =>
+  isApiError(err) && err.status === 403 && SHELL_REFUSALS.includes(String((err.details as { code?: unknown } | undefined)?.code));
+
 export default function AdminUsers() {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -75,12 +82,19 @@ export default function AdminUsers() {
   // 031 (§6 rule 25): the invite dialog and the row whose link is being sent again.
   const [inviting, setInviting] = useState(false);
   const [resendingFor, setResendingFor] = useState<string | null>(null);
+  // Audit 2026-10-19 (A1-1): deactivate / reactivate another member's account (`status`), confirmed first. There is no
+  // separate *Delete*: `DELETE /users/:id` is "deactivate user" (spec §6), the account would stay listed as inactive.
+  const [statusFor, setStatusFor] = useState<{ user: usersApi.User; status: 'active' | 'inactive' } | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
   // The add form's rooms: the new user joins the administrator's branch.
   const addRooms = useBranchRooms(open ? user?.branch_id : null);
 
   const canWrite = can('users', 'write');
   // Only owners may hand out or take away the owner role (spec §6 / research R7).
   const lockedSlugs = myRoles.includes('owner') ? [] : ['owner'];
+  // Live walk 2026-10-20 (MVP v1.29 §6 rule 26): another Owner's status and second factor are an Owner's to change — the
+  // actions are not offered to anyone else (the API refuses them anyway).
+  const ownerLocked = (member: usersApi.User) => !myRoles.includes('owner') && member.roles.some((r) => r.slug === 'owner');
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -209,6 +223,23 @@ export default function AdminUsers() {
     }
   };
 
+  /** Saves a confirmed status change; a refusal (the last Owner, an Owner's account, the plan) is shown over the dialog. */
+  const handleStatusChange = async () => {
+    if (!statusFor) return;
+    const { user: member, status } = statusFor;
+    setAccountBusy(true);
+    try {
+      await usersApi.update(member.id, { status });
+      setStatusFor(null);
+      toast.show({ variant: 'success', message: t(status === 'active' ? 'users.reactivated' : 'users.deactivated', { name: fullName(member) }) });
+      await fetchUsers();
+    } catch (err) {
+      if (!shownByShell(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
   const statusLabel = (status: usersApi.User['status']) => t(`users.status_${status}`);
   const statusVariant = (status: usersApi.User['status']) =>
     status === 'active' ? 'success' : status === 'invited' ? 'info' : status === 'suspended' ? 'warning' : 'danger';
@@ -325,7 +356,7 @@ export default function AdminUsers() {
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
                         </Button>
-                        {u.mfa_enrolled_at && u.id !== user?.id && (
+                        {u.mfa_enrolled_at && u.id !== user?.id && !ownerLocked(u) && (
                           <Button variant="ghost" size="sm" onClick={() => setResetFactorFor(u)} aria-label={`${t('mfa.reset_factor')}: ${u.first_name} ${u.last_name}`}>
                             <ShieldOff className="h-4 w-4" aria-hidden="true" />
                             {t('mfa.reset_factor')}
@@ -335,6 +366,19 @@ export default function AdminUsers() {
                           <Button variant="ghost" size="sm" onClick={() => setScheduleFor(u)} aria-label={`${t('schedule.edit')}: ${u.first_name} ${u.last_name}`}>
                             <CalendarClock className="h-4 w-4" aria-hidden="true" />
                             {t('schedule.edit')}
+                          </Button>
+                        )}
+                        {/* Audit 2026-10-19 (A1-1): never on one's own row; an invited member's link dies with the deactivation. */}
+                        {u.id !== user?.id && !ownerLocked(u) && (u.status === 'active' || u.status === 'invited') && (
+                          <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setStatusFor({ user: u, status: 'inactive' })} aria-label={`${t('users.deactivate')}: ${fullName(u)}`}>
+                            <UserX className="h-4 w-4" aria-hidden="true" />
+                            {t('users.deactivate')}
+                          </Button>
+                        )}
+                        {u.id !== user?.id && !ownerLocked(u) && (u.status === 'inactive' || u.status === 'suspended') && (
+                          <Button variant="ghost" size="sm" onClick={() => setStatusFor({ user: u, status: 'active' })} aria-label={`${t('users.reactivate')}: ${fullName(u)}`}>
+                            <UserCheck className="h-4 w-4" aria-hidden="true" />
+                            {t('users.reactivate')}
                           </Button>
                         )}
                       </TableActions>
@@ -482,6 +526,28 @@ export default function AdminUsers() {
       >
         <p className="text-md text-text-secondary">
           {t('mfa.reset_confirm', { name: resetFactorFor ? `${resetFactorFor.first_name} ${resetFactorFor.last_name}` : '' })}
+        </p>
+      </Modal>
+
+      {/* Audit 2026-10-19 (A1-1): deactivate / reactivate, confirmed with the person's name. */}
+      <Modal
+        open={!!statusFor}
+        size="sm"
+        onClose={() => setStatusFor(null)}
+        title={t(statusFor?.status === 'active' ? 'users.reactivate_title' : 'users.deactivate_title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setStatusFor(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant={statusFor?.status === 'active' ? 'primary' : 'danger'} isLoading={accountBusy} onClick={() => void handleStatusChange()}>
+              {t(statusFor?.status === 'active' ? 'users.reactivate' : 'users.deactivate')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-md text-text-secondary">
+          {statusFor && t(statusFor.status === 'active' ? 'users.reactivate_confirm' : 'users.deactivate_confirm', { name: fullName(statusFor.user) })}
         </p>
       </Modal>
     </div>

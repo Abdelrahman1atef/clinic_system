@@ -125,12 +125,24 @@ const applyImport = async (importId: string): Promise<void> => {
       return findExistingMatch(row.values, canonical, index) !== null;
     };
 
+    // Audit 2026-10-19 (AUD-15): the chunk's results are saved with its patients, in its transaction.
+    let nextRows = rows;
+    let nextCreated = createdCount;
     const chunkResults = await repo.applyChunk(
       chunk,
       branch.organization_id,
       branchDetails.organization.patient_number_prefix,
       matchOf,
-      (row, patient_number) => patientDataFrom(row, branch, patient_number, importId, imp.applied_by ?? imp.created_by)
+      (row, patient_number) => patientDataFrom(row, branch, patient_number, importId, imp.applied_by ?? imp.created_by),
+      importId,
+      (results) => {
+        nextRows = rows.map((row) => {
+          const found = results.find((c) => c.n === row.n);
+          return found ? { ...row, result: found.result, patient_id: found.patient_id } : row;
+        });
+        nextCreated = createdCount + results.filter((c) => c.result === 'created').length;
+        return { rows: nextRows, created_count: nextCreated };
+      }
     );
 
     for (const r of chunkResults) {
@@ -147,12 +159,8 @@ const applyImport = async (importId: string): Promise<void> => {
       }
     }
 
-    rows = rows.map((row) => {
-      const found = chunkResults.find((c) => c.n === row.n);
-      return found ? { ...row, result: found.result, patient_id: found.patient_id } : row;
-    });
-    createdCount += chunkResults.filter((c) => c.result === 'created').length;
-    await repo.persistProgress(importId, rows, createdCount);
+    rows = nextRows;
+    createdCount = nextCreated;
   }
 
   const skippedUnticked = rows.filter((r) => r.group === 'duplicate' && r.include !== true).length;

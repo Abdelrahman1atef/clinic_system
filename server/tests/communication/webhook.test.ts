@@ -163,6 +163,23 @@ describe('WhatsApp delivery receipts webhook', () => {
       expect(await prisma.notification.count()).toBe(1);
     });
 
+    it('fails a campaign message without telling its creator (one summary per campaign — §14 rule 17, audit A9-1)', async () => {
+      const filters = { logic: 'AND', conditions: [{ field: 'tags', operator: 'contains', value: 'x' }] };
+      const segment = await prisma.savedSegment.create({ data: { organization_id: ctx.organizationId, name: 'Webhook S', filters, created_by: senderId } });
+      const part = { template_id: null, template_name: null, subject: null, body: 'x', variables: [], whatsapp_template_name: null, custom_message: null };
+      const campaign = await prisma.campaign.create({
+        data: {
+          organization_id: ctx.organizationId, segment_id: segment.id, name: 'Webhook C', filters, channel: 'whatsapp', content: { ar: part, en: part },
+          status: 'sending', scheduled_at: new Date(), started_at: new Date(), created_by: senderId,
+        },
+      });
+      const before = await prisma.notification.count({ where: { user_id: senderId } });
+      const message = await sentMessage({ sent_by: senderId, campaign_id: campaign.id, template_type: 'marketing' });
+      expect((await post(report(statusOf(message.provider_message_id!, 'failed')))).body.data).toEqual({ processed: 1, opted_out: 0 });
+      expect(await rowOf(message.id)).toMatchObject({ status: 'failed' });
+      expect(await prisma.notification.count({ where: { user_id: senderId } })).toBe(before);
+    });
+
     it('refuses a missing or wrong signature (401) and changes nothing', async () => {
       const message = await sentMessage();
       const payload = report(statusOf(message.provider_message_id!, 'delivered'));

@@ -1,7 +1,7 @@
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { reportError } from '../../shared/error-tracking';
-import { tryLock, unlock } from '../../shared/lock';
+import { extendLock, tryLock, unlock } from '../../shared/lock';
 import { logEvent } from '../../shared/log/events';
 import * as subscriptionService from '../subscription/subscription.service';
 import * as repo from './platform-billing.repository';
@@ -29,18 +29,28 @@ export interface BillingRunResult {
   reminded: number;
   einvoices: number;
   errors: number;
+  /** Audit 2026-10-19 (AUD-11): steps skipped because another billing step for that clinic held its lock (retried next run). */
+  busy: number;
   skipped_locked?: true;
+  /** Audit 2026-10-19 (AUD-17): the run's own lock expired or was taken — it stopped instead of overlapping the next run. */
+  lock_lost?: true;
 }
 
 /** The moment a card stops working: the first instant after its expiry month. */
 const expiresAt = (card: { exp_month: number; exp_year: number }) => new Date(Date.UTC(card.exp_year, card.exp_month, 1));
 
 export const runBillingTick = async (now: Date = new Date()): Promise<BillingRunResult> => {
-  const result: BillingRunResult = { renewed: 0, invoiced: 0, failed: 0, recovered: 0, warned: 0, suspended: 0, canceled: 0, overdue: 0, reminded: 0, einvoices: 0, errors: 0 };
+  const result: BillingRunResult = { renewed: 0, invoiced: 0, failed: 0, recovered: 0, warned: 0, suspended: 0, canceled: 0, overdue: 0, reminded: 0, einvoices: 0, errors: 0, busy: 0 };
   const token = await tryLock(LOCK_KEY, LOCK_MS);
   if (!token) return { ...result, skipped_locked: true };
   const each = async <T>(items: T[], step: (item: T) => Promise<void>) => {
     for (const item of items) {
+      // Keeps the run's lock alive item by item; a run that lost it stops rather than overlap the next one.
+      if (result.lock_lost) return;
+      if (!(await extendLock(LOCK_KEY, token, LOCK_MS))) {
+        result.lock_lost = true;
+        return;
+      }
       try {
         await step(item);
       } catch (err) {
@@ -57,11 +67,13 @@ export const runBillingTick = async (now: Date = new Date()): Promise<BillingRun
       else if (outcome === 'invoiced') result.invoiced += 1;
       else if (outcome === 'failed') result.failed += 1;
       else if (outcome === 'canceled') result.canceled += 1;
+      else if (outcome === 'busy') result.busy += 1;
     });
     await each(await repo.dueRetries(now), async (sub) => {
       const outcome = await subscriptionService.retryCharge(sub.id, sub.organization_id, now);
       if (outcome === 'recovered') result.recovered += 1;
       else if (outcome === 'failed') result.failed += 1;
+      else if (outcome === 'busy') result.busy += 1;
     });
     await each(await repo.graceEndingTomorrow(now, env.BILLING_GRACE_DAYS), async (sub) => {
       if (await subscriptionService.warnGraceEnding(sub.id, sub.organization_id)) result.warned += 1;
@@ -70,7 +82,10 @@ export const runBillingTick = async (now: Date = new Date()): Promise<BillingRun
       if ((await subscriptionService.endGrace(sub.id, sub.organization_id, now)) === 'suspended') result.suspended += 1;
     });
     await each(await repo.overdueBankInvoices(now), async (invoice) => {
-      if (invoice.subscription_id && (await subscriptionService.markOverdue(invoice.subscription_id, invoice.organization_id, now)) === 'past_due') result.overdue += 1;
+      if (!invoice.subscription_id) return;
+      const outcome = await subscriptionService.markOverdue(invoice.subscription_id, invoice.organization_id, now);
+      if (outcome === 'past_due') result.overdue += 1;
+      else if (outcome === 'busy') result.busy += 1;
     });
     // Rule B11: 30 days ahead, then 7 — a card first seen inside 7 days gets the 7-day reminder only.
     const live = (await repo.expiringCards(now, 30)).filter((card) => expiresAt(card) > now);
@@ -89,6 +104,10 @@ export const runBillingTick = async (now: Date = new Date()): Promise<BillingRun
   } finally {
     await unlock(LOCK_KEY, token).catch(() => undefined);
   }
-  logEvent('billing.run', { renewed: result.renewed, failed: result.failed, suspended: result.suspended, canceled: result.canceled, recovered: result.recovered, errors: result.errors });
+  logEvent(
+    'billing.run',
+    { renewed: result.renewed, failed: result.failed, suspended: result.suspended, canceled: result.canceled, recovered: result.recovered, errors: result.errors, busy: result.busy, lock_lost: Boolean(result.lock_lost) },
+    result.lock_lost ? 'error' : undefined
+  );
   return result;
 };

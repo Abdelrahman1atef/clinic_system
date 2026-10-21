@@ -11,7 +11,7 @@ import { validateRequestWith } from '../../middleware/validate.middleware';
  */
 const validate422 = validateRequestWith(422);
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('message_templates', 'write'), getSettings);
 router.put('/', requirePermission('message_templates', 'write'), validateUpdateSettings, validate422, updateSettings);

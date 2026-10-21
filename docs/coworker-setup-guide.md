@@ -1,6 +1,7 @@
 # Coworker setup guide — run every app on your machine
 
-Step by step, from a clean Windows/macOS/Linux machine to all apps running. About 20 minutes.
+Step by step, from a clean Windows/macOS/Linux machine to all apps running. About 30 minutes. Last checked against the
+code on 2026-10-20 (project audit live walk).
 
 ## What you will run
 
@@ -9,19 +10,21 @@ Step by step, from a clean Windows/macOS/Linux machine to all apps running. Abou
 | API | `server/` | http://localhost:5000 | Express + Prisma (health: `/health`, `/health/ready`) |
 | Clinic app | `client/` | http://localhost:5173 | React + Vite, the staff-facing system (Arabic/English) |
 | Operator console | `admin/` | http://localhost:5174 | React + Vite, the platform (SaaS) admin |
-| Shared UI kit | `packages/ui/` | — | `@clinic/ui`, used by `client/` and `admin/`; no server of its own |
+| Public site | `landing/` | http://localhost:4321 | Astro: Arabic at `/`, English at `/en/`; sign-up opens the clinic app |
+| Shared UI kit | `packages/ui/` | — | `@clinic/ui`, used by `client/`, `admin/` and `landing/`; no server of its own |
 | Database | Docker | `localhost:5433` | PostgreSQL 15 |
-| Redis | Docker | `localhost:6379` | Redis 7 (**required** — queues, sessions, caches) |
-| End-to-end tests | `e2e/` | — | Playwright, optional (step 12) |
-
-The public website (`landing/`) is not built yet.
+| Redis | Docker | `localhost:6379` | Redis 7 (**required** — queues, sessions, caches, locks) |
+| Mail catcher (optional) | Docker | http://localhost:8025 | Mailpit — reads the e-mails the API sends (step 7a) |
+| End-to-end tests | `e2e/` | — | Playwright, optional (step 14) |
 
 ## 1. Install the tools
 
 - **Node.js 24.x** (the repo requires `>=24 <25`). Check with `node -v`.
 - **Git**.
-- **Docker Desktop** (running) — provides PostgreSQL and Redis.
+- **Docker Desktop** (running) — provides PostgreSQL, Redis and, optionally, the mail catcher.
 - An editor. VS Code is fine.
+- An authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password…) if you will sign in to
+  the operator console without the development button, or as a clinic Owner/Admin with the second factor on (step 5).
 
 ## 2. Get the code
 
@@ -42,10 +45,10 @@ The compose file creates the database `clinic_system` with user `postgres`, pass
 
 ## 4. Install dependencies
 
-The root is an npm workspace for `client`, `admin` and `packages/*`; `server/` and `e2e/` are standalone.
+The root is an npm workspace for `client`, `admin`, `landing` and `packages/*`; `server/` and `e2e/` are standalone.
 
 ```powershell
-npm install                # at the repo root: client + admin + packages/ui
+npm install                # at the repo root: client + admin + landing + packages/ui
 cd server
 npm install
 cd ..
@@ -62,18 +65,26 @@ Open `server/.env` and set at least:
 
 ```ini
 DB_PASSWORD=mysecretpassword        # matches docker-compose.yml
-DB_APP_PASSWORD=clinic_app          # any local password for the app role
-DB_BYPASS_PASSWORD=clinic_bypass    # any local password for the bypass role
+DB_APP_PASSWORD=<any local password>      # the restricted role the API runs as
+DB_BYPASS_PASSWORD=<another local password>
 JWT_SECRET=<any long random string>
-PLATFORM_JWT_SECRET=<a different long random string>
-WHATSAPP_APP_SECRET=<any string>    # only needed so the env validates; providers are "log" in development
+PLATFORM_JWT_SECRET=<a different long random string, 32+ characters>
 DEV_QUICK_LOGIN=true                # one-click sign-in buttons (development only)
+MFA_ENFORCE_PRIVILEGED=false        # optional: lets Owners/Admins sign in without a second factor on your machine
 ```
 
-Keep `NODE_ENV=development`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, `REDIS_DB=0`. Leave `REDIS_PASSWORD` empty unless you set one on Redis.
-`.env` is git-ignored — never commit it. The file already composes `DATABASE_URL`, `DATABASE_BYPASS_URL` and `DATABASE_MIGRATION_URL` from the `DB_*` values.
+- Keep `NODE_ENV=development`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, `REDIS_DB=0`. Leave `REDIS_PASSWORD` empty unless
+  you set one on Redis.
+- `MFA_ENFORCE_PRIVILEGED` is **on by default**: an Owner or Admin signing in with a password is asked to set up an
+  authenticator. Turn it off locally unless you are testing the second factor (it is always on in production).
+- `PLATFORM_MASTER_KEY_FILE` can stay empty locally (a development key is used and a warning is logged). If you set it,
+  the file must be JSON — `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` — and `PLATFORM_MASTER_KEY_ID` must be
+  one of its keys; the API now refuses to start otherwise.
+- Payments use the **sandbox** gateway by default (test cards on a page of our own, no real money); nothing to set.
+- `.env` is git-ignored — never commit it. The file already composes `DATABASE_URL`, `DATABASE_BYPASS_URL` and
+  `DATABASE_MIGRATION_URL` from the `DB_*` values.
 
-## 6. Create the database roles, tables and demo data
+## 6. Create the database roles, tables and data
 
 Tenant isolation uses PostgreSQL row-level security, so the API connects as a restricted role. Order matters:
 
@@ -87,6 +98,18 @@ npm run seed               # organisation, branch, permissions, system roles and
 
 Seed sign-in: `admin@clinic.com` / `password123` (Owner), plus other role users — use the quick-login buttons.
 
+**Realistic data (optional, recommended for trying flows):** a fictional bilingual dental clinic with patients, visits,
+plans, invoices and messages, plus one user per role:
+
+```powershell
+$env:DEMO_PASSWORD = "<a strong password: upper, lower and a digit>"
+npx tsx src/cli/demo-clinic.ts --size small      # staff: owner@, admin@, doctor1@, doctor2@, assistant@, reception@, accountant@demo.clinic.test
+Remove-Item Env:DEMO_PASSWORD
+```
+
+The demo clinic's branch has no phone number: add one in **Branch settings** (as the Owner or Admin) before sending
+messages by hand — the default templates end with the branch phone (see Troubleshooting).
+
 If `prisma generate` fails with `EPERM` on a DLL, stop every running `node` process of this repo and retry.
 
 ## 7. Start the API
@@ -97,7 +120,27 @@ npm run dev                # http://localhost:5000
 ```
 
 Check `http://localhost:5000/health` returns `ok`, and `/health/ready` reports the database and Redis as up.
-If the log warns that the database role bypasses row-level security, your `DATABASE_URL` is not using `clinic_app` — fix `.env` (step 5) and restart.
+If the log warns that the database role bypasses row-level security, your `DATABASE_URL` is not using `clinic_app` — fix
+`.env` (step 5) and restart.
+
+### 7a. Read the e-mails locally (optional, needed for sign-up, invitations and password resets)
+
+Without SMTP the API sends no e-mail at all — the log only says `SMTP not configured, e-mail not sent` — so a self-service
+sign-up, a staff invitation or a password reset cannot be finished. Run a local mail catcher and point the API at it:
+
+```powershell
+docker run -d --name clinic_mail -p 1025:1025 -p 8025:8025 axllent/mailpit
+```
+
+```ini
+# server/.env
+SMTP_HOST=localhost
+SMTP_PORT=1025
+EMAIL_FROM=clinic@localhost
+```
+
+Restart the API, then open http://localhost:8025 — every e-mail the API sends (sign-up link, invitation, reset link,
+receipts) appears there. Nothing leaves your machine.
 
 ## 8. Start the clinic app
 
@@ -109,11 +152,14 @@ copy .env.example .env     # optional; leave VITE_API_URL=/api/v1 (the dev proxy
 npm run dev                # http://localhost:5173
 ```
 
-Open http://localhost:5173. With `DEV_QUICK_LOGIN=true` the login page shows one-click buttons per seeded user; otherwise sign in with `admin@clinic.com` / `password123`. The language toggle switches English/Arabic (right-to-left).
+Open http://localhost:5173. With `DEV_QUICK_LOGIN=true` the login page shows one-click buttons per user (development
+builds only — a `vite preview` / production build never shows them); otherwise sign in with an e-mail and password. The
+language switch (header, or the account menu on a phone-width screen) changes English/Arabic (right-to-left).
 
 ## 9. Start the operator console (platform admin)
 
-First create a platform owner (once). Put a strong password (8+ characters with upper, lower and a digit, not containing the e-mail's name) in a temporary file, then:
+First create a platform owner (once). Put a strong password (8+ characters with upper, lower and a digit, not containing
+the e-mail's name) in a temporary file, then:
 
 ```powershell
 cd server
@@ -122,7 +168,10 @@ npx tsx src/cli/platform-bootstrap.ts --email you@platform.test --name "Your Nam
 Remove-Item $env:PLATFORM_OWNER_PASSWORD_FILE
 ```
 
-In development (`DEV_QUICK_LOGIN=true`, `NODE_ENV=development`) the command creates the owner already **active**, so the console sign-in page shows the **Dev sign-in** button at once. Outside development the owner must set up an authenticator on first normal sign-in.
+In development (`DEV_QUICK_LOGIN=true`, `NODE_ENV=development`) the command creates the owner already **active**, so the
+console sign-in page shows the **Dev sign-in** button at once. Otherwise the owner signs in with the password and sets
+up an authenticator (QR code or typed key), then keeps the recovery codes; risky actions (plans, refunds…) ask for a
+fresh code again.
 
 Then start the console:
 
@@ -131,24 +180,55 @@ cd admin
 npm run dev                # http://localhost:5174
 ```
 
-## 10. Daily workflow
-
-Three terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev` (Docker stays up). Pull often (`git pull`), then re-run `npm install` (root and `server`) and `npm run prisma:deploy` when `package-lock.json` or `server/prisma/migrations/` changed.
-
-## 11. Run checks before you commit
+## 10. Start the public site (optional)
 
 ```powershell
-cd server;  npm run typecheck; npm run lint; npm test     # Jest — uses its own database clinic_system_test, created automatically
-cd ../client; npm run typecheck; npm run lint; npm test    # Vitest
-cd ../admin;  npm run typecheck; npm run lint; npm test
+cd landing
+npm run dev                # http://localhost:4321 (Arabic) and http://localhost:4321/en/ (English)
 ```
 
-- Run **one** server Jest process at a time (they share one test database). The full server suite takes ~30 minutes; on a low-memory machine use
-  `npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit`.
-- Run client tests in shards on a low-memory machine: `npx vitest run --maxWorkers=1 --shard=1/8` … `8/8`.
+It reads the specialty registry and the public plans from the API (`PUBLIC_API_URL`, default `http://localhost:5000`;
+a built-in snapshot is used when the API is down) and sends sign-ups to the clinic app (`PUBLIC_APP_URL`, default
+`http://localhost:5173`). Its forms need the API's `PUBLIC_SITE_URL` to match the site's address
+(`http://localhost:4321`, the default). To finish a sign-up you need step 7a.
+
+## 11. Try the subscription flow (optional)
+
+1. In the console, **Plans** → edit a plan → turn on **Show on the public site** → save (asks for an authenticator code).
+   A fresh database has every plan hidden, so a clinic sees "No plans are available right now" until you publish one.
+2. Sign in to the clinic app as the clinic's **Owner** → account menu → **Subscription** → choose the plan → the sandbox
+   page → pick **Visa •••• 4242 — succeeds** (or a declining card to try the failure path).
+3. The console's **Subscriptions / Invoices / Revenue** pages show the result; a refund asks for a reason and a code.
+4. The hourly billing run can be started by hand: `npx tsx src/cli/billing-tick.ts [--at <ISO date>]`.
+
+## 12. Daily workflow
+
+Terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev`, and `landing` → `npm run dev` when
+you work on the site (Docker stays up). Pull often (`git pull`), then re-run `npm install` (root and `server`) and
+`npm run prisma:deploy` (then `npm run db:roles`) when `package-lock.json` or `server/prisma/migrations/` changed.
+
+## 13. Run checks before you commit
+
+```powershell
+cd server;  npm run typecheck; npm run lint; npx jest tests/<folder> --maxWorkers=1 --forceExit   # Jest — its own database clinic_system_test, created automatically
+cd ../client; npm run typecheck; npm run lint; npm test    # Vitest
+cd ../admin;  npm run typecheck; npm run lint; npm test
+cd ../landing; npm run typecheck; npm run lint; npm test
+cd ../packages/ui; npm run typecheck; npx vitest run
+```
+
+- Run the server tests **one folder at a time** (`tests/appointments`, `tests/billing`, …; the `tests/platform` files one by
+  one) — a single run over every folder stalls on a laptop. The whole server suite takes about an hour.
+- Run **one** server Jest process per test database. Two people or two agents on the same machine each use their own
+  database and Redis index, e.g. `$env:DATABASE_URL = "<the .env.test URL with the database clinic_system_<you>_test>"`
+  and `$env:REDIS_DB = "7"` before `npx jest …` (the test setup keeps both). The database name must end in `_test`.
+- On a low-memory machine, run a large server folder (`billing`, `cli`, `communication`, `reports`, `workspace`, …)
+  **one test file per `npx jest <file> --maxWorkers=1 --forceExit`**: with `--maxWorkers=1` Jest keeps the whole folder
+  in one process, which grows until hooks time out or the heap runs out (seen 2026-10-21 at ~4 GB). Client tests in
+  shards: `npx vitest run --maxWorkers=1 --shard=1/8` … `8/8`.
 - Do not run server and client suites at the same time.
 
-## 12. Optional: end-to-end tests
+## 14. Optional: end-to-end tests
 
 Needs the Docker production-like stack (see `e2e/global-setup.ts`):
 
@@ -163,22 +243,32 @@ npx playwright test
 
 - Read `CLAUDE.md`, `docs/rules.md` and `.specify/memory/constitution.md` before writing code.
 - Every user-visible string goes through `t()` (client) or `req.t()` (server), with both `en` and `ar` keys.
-- Styling uses design tokens only (no hex colours, no default Tailwind palette classes); use logical utilities (`ms-`, `pe-`) so Arabic mirrors.
+- Styling uses design tokens only (no hex colours, no default Tailwind palette classes); use logical utilities (`ms-`,
+  `pe-`) so Arabic mirrors.
 - Prisma is used only inside `*.repository.ts`; every response goes through `utils/response.ts`.
 - Schema changes: `npm run prisma:migrate -- --name <slug>` — never `db push`.
-- Conventional Commits, small commits. The team merges feature branches into `master` with `git merge --no-ff` (no pull requests).
-- Work is spec-driven: `specs/` holds each feature; `phases.md` and `docs/status-report.md` say what is done and what is next.
+- Conventional Commits, small commits. The team merges feature branches into `master` with `git merge --no-ff` (no pull
+  requests).
+- Work is spec-driven: `specs/` holds each feature; `phases.md` and `docs/status-report.md` say what is done and what is
+  next.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | API refuses to start: missing `JWT_SECRET` | Set it in `server/.env`. |
+| API refuses to start: `PLATFORM_MASTER_KEY_FILE is not a JSON file…` or `PLATFORM_MASTER_KEY_ID … is not in the master key file` | Fix the key file (step 5) or leave `PLATFORM_MASTER_KEY_FILE` empty locally. |
 | `ECONNREFUSED` on 5433 or 6379 | Docker Desktop not running; `docker compose up -d`. |
 | `column ... organization_id does not exist` | Migrations not applied to the database you are using: `npm run prisma:deploy`. |
 | Prisma "migration was modified after it was applied" | You have an older dev database. Use a fresh one (`docker exec clinic_postgres psql -U postgres -c "CREATE DATABASE clinic_system_dev2"`, point `DB_NAME` at it) — only reset a database that holds nothing you need. |
 | Login works but pages are empty / 403 | Re-run `npm run seed`; check the user's role. |
-| No quick-login buttons | `DEV_QUICK_LOGIN=true` and `NODE_ENV=development` in `server/.env`, restart the API; the buttons show only in Vite dev builds. |
+| Signing in as an Owner/Admin asks for an authenticator code | `MFA_ENFORCE_PRIVILEGED` is on (the default) — set it to `false` locally or set up an authenticator. |
+| Dental chart says "not part of your clinic plan" although the plan includes it | The clinic has no specialty (clinics made by `bootstrap`/`demo-clinic` before 2026-10-20). Console → the clinic → **Edit specialties** → Dentistry. |
+| Subscription page: "No plans are available right now" | Publish a plan in the console (step 11). |
+| *Send* stays disabled in the message dialog ("Placeholders without a value: {{branch_phone}}") | The branch and the clinic have no phone: **Branch settings** → edit the branch → phone. |
+| Sign-up / invitation / reset e-mail never arrives | No SMTP locally — use the mail catcher (step 7a). |
+| No quick-login buttons | `DEV_QUICK_LOGIN=true` and `NODE_ENV=development` in `server/.env`, restart the API; the buttons show only in Vite dev builds (`npm run dev`), never in a built preview. |
 | Port already in use | Another dev server is still running: stop stale `node` processes. |
 | Client calls fail with CORS or cookie errors | Use `http://localhost:5173` (not `127.0.0.1`) and keep `VITE_API_URL=/api/v1`. |
-| Out-of-memory while testing | Run tests with the low-memory options in step 11, one suite at a time. |
+| Public site forms fail (CORS) | The API's `PUBLIC_SITE_URL` must be the site's exact address (`http://localhost:4321`). |
+| Out-of-memory while testing | Run tests with the low-memory options in step 13, one folder at a time. |

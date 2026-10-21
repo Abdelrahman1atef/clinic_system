@@ -13,7 +13,7 @@ import { uuidParam } from '../../shared/validation';
  * 027 (contracts/platform-api.md *Channels*, MVP v1.22 §25 P3–P4): the operator's per-tenant channel settings, mounted
  * by the platform router at the root — credentials are write-only, every answer carries a hint instead.
  */
-export const platformChannelRoutes = Router();
+export const platformChannelRoutes = Router({ caseSensitive: true });
 
 platformChannelRoutes.get('/tenants/:id/channels', authenticatePlatform, requirePlatformPermission('tenants:read'), uuidParam('id'), validateRequest, controller.list);
 platformChannelRoutes.put('/tenants/:id/channels/:channel', authenticatePlatform, requirePlatformPermission('channels:write'), requireStepUp, validateSaveChannel, validateRequest, controller.save);
@@ -25,7 +25,7 @@ platformChannelRoutes.post('/tenants/:id/channels/:channel/platform-default', au
  * Mounted at /api/v1/communication/channels: the clinic's own view (status, sender, last error — never a credential)
  * and WhatsApp Embedded Signup. Message Templates Write (Owner, Admin), like the rest of the communication settings.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const validate422 = validateRequestWith(422);
 
 router.use(authenticate);

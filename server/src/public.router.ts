@@ -27,7 +27,7 @@ const originOf = (url: string) => {
 
 const allowedOrigins = () => [originOf(env.PUBLIC_SITE_URL), originOf(env.CLIENT_URL)];
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins().includes(origin)), credentials: false }));
 router.use(i18nMiddleware.handle(i18next));

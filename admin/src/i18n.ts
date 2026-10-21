@@ -13,6 +13,8 @@ if (!isTest) {
 i18n.use(initReactI18next).init({
   fallbackLng: 'en',
   supportedLngs: ['en', 'ar'],
+  // The first-head script resolves the saved choice or navigator language; detect its html.lang result on mount.
+  detection: { order: ['htmlTag'] },
   lng: isTest ? 'en' : undefined,
   debug: false,
   ns: ['translation'],

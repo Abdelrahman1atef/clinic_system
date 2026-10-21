@@ -59,10 +59,6 @@ export interface BranchDetails {
 export const findBranchDetails = (branch_id: string): Promise<BranchDetails | null> =>
   prisma.branch.findUnique({ where: { id: branch_id }, select: { organization_id: true, country: true, organization: { select: { patient_number_prefix: true } } } });
 
-/** R32: progress persisted after each chunk — the rows (with their `result`) and the running `created_count`. */
-export const persistProgress = (id: string, rows: unknown, created_count: number) =>
-  prisma.patientImport.update({ where: { id }, data: { rows: rows as Prisma.InputJsonValue, created_count } });
-
 /** R32: the job's last step — `applied`, rows cleared, the final `skipped_count`. */
 export const finalizeApplied = (id: string, skipped_count: number) =>
   prisma.patientImport.update({ where: { id }, data: { status: 'applied', applied_at: new Date(), skipped_count, rows: Prisma.JsonNull } });
@@ -80,13 +76,20 @@ export interface ChunkRowResult {
  * R32: one chunk, one transaction — every row either skipped as a fresh duplicate (`matchOf` returns one) or created
  * with the next patient number. `matchOf` is pure (`patient-import.rows.ts`); this function is the only place in the
  * module that opens a transaction, so the worker (`patient-import.queue.ts`) never touches Prisma directly.
+ *
+ * Audit 2026-10-19 (AUD-15): the import's progress (`progress(results)` = the rows with their results and the running
+ * count) is saved in the same transaction as the chunk's patients. Saved after the commit, a stop in between left the
+ * chunk without results, and the retried job created its patients a second time (the duplicate check leaves out this
+ * import's own patients).
  */
 export const applyChunk = <T extends { n: number; group: string; values: Record<string, string> }>(
   chunk: readonly T[],
   organization_id: string,
   patient_number_prefix: string,
   matchOf: (row: T) => boolean,
-  dataOf: (row: T, patient_number: string) => Prisma.PatientUncheckedCreateInput
+  dataOf: (row: T, patient_number: string) => Prisma.PatientUncheckedCreateInput,
+  importId: string,
+  progress: (results: ChunkRowResult[]) => { rows: unknown; created_count: number }
 ): Promise<ChunkRowResult[]> =>
   prisma.$transaction(async (tx) => {
     const results: ChunkRowResult[] = [];
@@ -100,6 +103,8 @@ export const applyChunk = <T extends { n: number; group: string; values: Record<
       const created = await tx.patient.create({ data: dataOf(row, patient_number) });
       results.push({ n: row.n, result: 'created', patient_id: created.id });
     }
+    const saved = progress(results);
+    await tx.patientImport.update({ where: { id: importId }, data: { rows: saved.rows as Prisma.InputJsonValue, created_count: saved.created_count } });
     return results;
   });
 
@@ -180,11 +185,17 @@ export interface Touches {
   consent: Set<string>;
   message: Set<string>;
   intake: Set<string>;
+  // Audit 2026-10-19 (A3-1): records that also keep a patient (each refuses the delete) — a perio exam needs no visit.
+  perio: Set<string>;
+  microbiology: Set<string>;
+  clinical_import: Set<string>;
+  campaign: Set<string>;
 }
 
 const EMPTY_TOUCHES = (): Touches => ({
   appointment: new Set(), waitlist: new Set(), encounter: new Set(), dental_chart: new Set(), plan: new Set(),
   document: new Set(), invoice: new Set(), payment: new Set(), coverage: new Set(), consent: new Set(), message: new Set(), intake: new Set(),
+  perio: new Set(), microbiology: new Set(), clinical_import: new Set(), campaign: new Set(),
 });
 
 /** §7 rule 18 (FR-049): every child record that makes an imported patient "touched" — looked up in bulk, once. */
@@ -192,7 +203,7 @@ export const findTouches = async (patientIds: readonly string[]): Promise<Touche
   if (patientIds.length === 0) return EMPTY_TOUCHES();
   const where = { patient_id: { in: [...patientIds] } };
   const toSet = (rows: { patient_id: string }[]) => new Set(rows.map((r) => r.patient_id));
-  const [appointment, waitlist, encounter, dental_chart, plan, document, invoice, payment, coverage, consent, message, intake] = await Promise.all([
+  const [appointment, waitlist, encounter, dental_chart, plan, document, invoice, payment, coverage, consent, message, intake, perioExam, perioAssessment, microbiology, clinicalImport, campaign] = await Promise.all([
     prisma.appointment.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.waitlistEntry.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.encounter.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
@@ -205,11 +216,17 @@ export const findTouches = async (patientIds: readonly string[]): Promise<Touche
     prisma.marketingConsent.findMany({ where, select: { patient_id: true } }),
     prisma.message.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.visitIntake.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.perioExam.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.perioAssessment.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.microbiologySample.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.clinicalImport.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.campaignRecipient.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
   ]);
   return {
     appointment: toSet(appointment), waitlist: toSet(waitlist), encounter: toSet(encounter), dental_chart: toSet(dental_chart),
     plan: toSet(plan), document: toSet(document), invoice: toSet(invoice), payment: toSet(payment), coverage: toSet(coverage),
     consent: toSet(consent), message: toSet(message), intake: toSet(intake),
+    perio: toSet([...perioExam, ...perioAssessment]), microbiology: toSet(microbiology), clinical_import: toSet(clinicalImport), campaign: toSet(campaign),
   };
 };
 

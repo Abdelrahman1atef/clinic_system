@@ -10,7 +10,7 @@ import { requirePlatformPermission } from '../../middleware/platform-role.middle
  * 028 (contracts/platform-api.md *Features and flags*, FR-024–FR-025): the global switches (read with `plans:read`, written
  * with `features:write` plus a fresh code) and a clinic's own switch with a reason and an end date.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get('/feature-flags', authenticatePlatform, requirePlatformPermission('plans:read'), controller.list);
 router.put('/feature-flags/:key', authenticatePlatform, requirePlatformPermission('features:write'), requireStepUp, validateSetFlag, validateRequest, controller.setFlag);

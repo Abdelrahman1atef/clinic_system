@@ -80,11 +80,11 @@ export const verifyAccessToken = (token: string): PlatformTokenClaims | null => 
   }
 };
 
-export const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID()) => {
+export const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID(), armIdle = true) => {
   const refreshToken = opaqueToken();
   const session: PlatformSession = { admin_id: admin.id, sid, issued_at: new Date().toISOString(), user_agent: ctx.user_agent };
   try {
-    await repo.saveSession(refreshToken, session);
+    await repo.saveSession(refreshToken, session, armIdle);
   } catch (err) {
     logger.error('Cannot persist a platform session', { error: (err as Error).message });
     throw new AppError(503, 'errors.service_unavailable');
@@ -275,7 +275,8 @@ export const refresh = async (refreshToken: string, ctx: PlatformContext) => {
     await repo.endSession(session.sid);
     throw new AppError(401, 'errors.invalid_refresh_token');
   }
-  return startSession(admin, ctx, session.sid);
+  // A refresh is not activity (audit A11a-1): the idle marker keeps counting down.
+  return startSession(admin, ctx, session.sid, false);
 };
 
 export const logout = async (refreshToken: string | undefined): Promise<void> => {

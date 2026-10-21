@@ -12,7 +12,7 @@ import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { clientIp } from '../../shared/request-meta';
 import { env } from '../../config/env';
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /** The per-address limit of every sign-in step (login, factor, invitation): fail closed when Redis is down. */
 const signinLimit = rateLimit({

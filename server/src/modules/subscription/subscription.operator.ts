@@ -1,5 +1,7 @@
 import { env } from '../../config/env';
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { logEvent } from '../../shared/log/events';
+import { errorFields } from '../../shared/log/error-fields';
 import { paymentGateway } from '../../shared/payments';
 import { runAsOrganization } from '../../shared/request-context';
 import { addPeriod, fromHalalas, periodPrice, toHalalas, type Cycle } from '../../shared/subscription-math';
@@ -7,7 +9,7 @@ import * as repo from './subscription.repository';
 import * as invoices from './subscription.invoices';
 import * as state from './subscription.state';
 import { notifyOwners } from './subscription.notices';
-import { retryCharge } from './subscription.service';
+import { retryCharge, withBillingLock } from './subscription.service';
 
 /**
  * 032 (MVP v1.27 §25 rules B10, B12, B17, B19; contracts/platform-api.md): what platform finance does to one clinic's
@@ -73,7 +75,7 @@ export const setBankTransfer = (organization_id: string, input: { plan_id: strin
 
 /** `POST /platform/subscriptions/:id/change-plan` — now (no charge: the next invoice carries it) or at the renewal. */
 export const changePlan = (subscriptionId: string, organization_id: string, input: { plan_id: string; cycle: Cycle; effective: 'now' | 'renewal' }, admin_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
+  runAsOrganization(organization_id, () => withBillingLock(organization_id, async () => {
     const sub = await subscriptionOf(subscriptionId, organization_id);
     if (sub.status === 'canceled') throw conflict('errors.subscription_not_active');
     const plan = await operatorPlan(input.plan_id);
@@ -90,7 +92,7 @@ export const changePlan = (subscriptionId: string, organization_id: string, inpu
     if (sub.status === 'active' || sub.status === 'past_due') await state.recordMovement(sub, after > before ? 'expansion' : 'contraction', plan.id, before, after, now);
     await state.assignPlan(organization_id, plan.id, 'Operator subscription change');
     return { applied: 'now' as const };
-  });
+  }));
 
 /** `POST /platform/subscriptions/:id/retry` — charges the open invoice on the saved card now (even after a hard decline). */
 export const retryNow = (subscriptionId: string, organization_id: string, now: Date = new Date()) =>
@@ -99,28 +101,34 @@ export const retryNow = (subscriptionId: string, organization_id: string, now: D
     if (sub.status !== 'past_due' || sub.method !== 'card') throw conflict('errors.nothing_to_pay');
     if (!(await repo.findOpenInvoice(sub.id))) throw conflict('errors.nothing_to_pay');
     if (!sub.payment_method) throw conflict('errors.no_saved_card');
-    return { outcome: await retryCharge(sub.id, organization_id, now) };
+    const outcome = await retryCharge(sub.id, organization_id, now);
+    // Audit 2026-10-19 (AUD-11): a charge for this clinic is already running (the billing run, a new card) — never a second one.
+    if (outcome === 'busy') throw conflict('errors.billing_busy');
+    return { outcome };
   });
 
-/** `POST /platform/platform-invoices/:id/mark-paid` — a bank transfer received (rule B10). */
+/**
+ * `POST /platform/platform-invoices/:id/mark-paid` — a bank transfer received (rule B10). Audit 2026-10-19 (AUD-16): the
+ * payment and the paid invoice are written together or not at all (a lost race used to leave a phantom payment).
+ */
 export const markPaid = (invoiceId: string, organization_id: string, input: { reference: string; received_at?: Date }, admin_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
+  runAsOrganization(organization_id, () => withBillingLock(organization_id, async () => {
     const invoice = await repo.findInvoice(invoiceId, organization_id);
     if (!invoice || invoice.status === 'draft') throw notFound('errors.not_found');
     if (invoice.status !== 'issued') throw conflict('errors.nothing_to_pay');
     const received = input.received_at ?? now;
-    const payment = await repo.createPayment({
+    const payment = await repo.payInvoiceByTransfer(invoice, {
       organization_id, invoice_id: invoice.id, amount: invoice.total, method: 'bank_transfer', status: 'succeeded', transfer_reference: input.reference.slice(0, 100),
       received_at: received, created_by_admin_id: admin_id,
-    });
-    if (!(await repo.markInvoicePaid(invoice.id, invoice.total, received))) throw conflict('errors.nothing_to_pay');
+    }, received);
+    if (!payment) throw conflict('errors.nothing_to_pay');
     if (invoice.subscription_id) {
       const sub = await repo.findById(invoice.subscription_id, organization_id);
       if (sub && ['incomplete', 'past_due', 'unpaid'].includes(sub.status)) await state.applyPaid(sub, invoice, received, { kind: 'operator', id: admin_id });
     }
     await notifyOwners(organization_id, 'payment_succeeded', { number: invoice.number ?? '', total: money(invoice.total) });
     return { payment_id: payment.id };
-  });
+  }));
 
 /** `POST /platform/platform-invoices/:id/void` — 409 once shared (rule B17: use a credit note). */
 export const voidInvoice = (invoiceId: string, organization_id: string, reason: string) =>
@@ -154,25 +162,39 @@ export const retryEInvoice = (invoiceId: string, organization_id: string) =>
 /**
  * `POST /platform/platform-payments/:id/refund` (step-up) — at most what is left of the payment; a card payment is
  * refunded through the gateway first, then a credit note records it against the invoice (rule B17).
+ *
+ * Audit 2026-10-19 (AUD-16): under the clinic's billing lock, with a gateway key made of the payment, what was refunded
+ * before and the amount — a repeated submit replays the same refund instead of making a second one — and the payment's
+ * refunded amount moves in the credit note's own transaction, only if nothing was refunded since it was read.
  */
 export const refund = (paymentId: string, organization_id: string, input: { amount: string; reason: string }, admin_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
+  runAsOrganization(organization_id, () => withBillingLock(organization_id, async () => {
     const payment = await repo.findPayment(paymentId, organization_id);
     if (!payment) throw notFound('errors.not_found');
     if (payment.status !== 'succeeded' && payment.status !== 'partially_refunded') throw conflict('errors.refund_exceeds_payment');
     const amount = toHalalas(input.amount);
-    const left = toHalalas(String(payment.amount)) - toHalalas(String(payment.refunded_amount));
+    const before = toHalalas(String(payment.refunded_amount));
+    const left = toHalalas(String(payment.amount)) - before;
     if (amount <= 0 || amount > left) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.refund_exceeds_payment' }]);
     // The credit note must fit before any money moves (a refund without its credit note would leave the books wrong).
     const invoice = await repo.findInvoice(payment.invoice_id, organization_id);
     const credited = invoice?.credit_notes.reduce((sum, note) => sum + toHalalas(String(note.total)), 0) ?? 0;
     if (!invoice || credited + amount > toHalalas(String(invoice.total))) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.credit_exceeds_invoice' }]);
-    if (payment.method === 'card' && payment.provider_payment_id) {
-      const answer = await paymentGateway().refund({ providerPaymentId: payment.provider_payment_id, amount: fromHalalas(amount) });
+    const throughGateway = payment.method === 'card' && Boolean(payment.provider_payment_id);
+    if (throughGateway) {
+      const answer = await paymentGateway().refund({ providerPaymentId: payment.provider_payment_id!, amount: fromHalalas(amount), idempotencyKey: `refund:${payment.id}:${before}:${amount}` });
       if (answer.status !== 'succeeded') throw new AppError(502, 'errors.payments_unavailable');
     }
-    const refunded = toHalalas(String(payment.refunded_amount)) + amount;
-    await repo.updatePayment(payment.id, { refunded_amount: fromHalalas(refunded), status: refunded >= toHalalas(String(payment.amount)) ? 'refunded' : 'partially_refunded' });
-    const note = await invoices.creditNote(payment.invoice_id, organization_id, { total_halalas: amount, reason: input.reason, payment_id: payment.id, admin_id }, now);
-    return { credit_note_id: note.id, number: note.number, refunded: fromHalalas(refunded) };
-  });
+    const refunded = before + amount;
+    try {
+      const note = await invoices.creditNote(payment.invoice_id, organization_id, {
+        total_halalas: amount, reason: input.reason, payment_id: payment.id, admin_id,
+        refund: { payment_id: payment.id, from: fromHalalas(before), to: fromHalalas(refunded), status: refunded >= toHalalas(String(payment.amount)) ? 'refunded' : 'partially_refunded' },
+      }, now);
+      return { credit_note_id: note.id, number: note.number, refunded: fromHalalas(refunded) };
+    } catch (err) {
+      // The money moved but the books could not record it: say so loudly (repeating the same refund replays and records it).
+      if (throughGateway) logEvent('billing.refund_unrecorded', { organization_id, payment_id: payment.id, amount: fromHalalas(amount), ...errorFields(err) }, 'error');
+      throw err;
+    }
+  }));

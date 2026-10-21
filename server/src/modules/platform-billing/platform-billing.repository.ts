@@ -211,3 +211,8 @@ export const trialsEndedBetween = (from: Date, to: Date) =>
     where: { from_status: 'trialing', to_status: { not: 'trialing' }, created_at: { gte: from, lt: to } },
     select: { organization_id: true, created_at: true, organization: { select: { subscriptions: { where: { first_paid_at: { not: null } }, select: { id: true }, take: 1 } } } },
   });
+
+/** Audit 2026-10-19 (A11a-5): every saved card's sealed gateway token (stored as JSON text), for the master-key rotation. */
+export const findAllSealedCards = () => prisma.savedPaymentMethod.findMany({ select: { id: true, token_sealed: true } });
+
+export const saveSealedCard = (id: string, token_sealed: string) => prisma.savedPaymentMethod.update({ where: { id }, data: { token_sealed }, select: { id: true } });

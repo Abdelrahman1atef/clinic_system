@@ -157,6 +157,19 @@ describe('<TimelineTab>', () => {
     expect(onOpenAppointment).toHaveBeenCalledWith('a2');
   });
 
+  it('lists another provider\'s visit for a doctor with own scope without opening it; their own and an open visit open (audit AUD-20)', async () => {
+    const user = userEvent.setup();
+    const foreign = { ...visitItem(), actor: { id: 'u9', name: 'Omar Ortho' } };
+    const own = { ...visitItem({ number: 'ENC-00008' }), id: 'e2', actor: { id: doctorUser.id, name: 'Dina Doctor' }, ref: { entity_type: 'encounter', id: 'e2' } };
+    const open = { ...visitItem({ number: 'ENC-00009' }), id: 'e3', status: 'in_progress', actor: { id: 'u9', name: 'Omar Ortho' }, ref: { entity_type: 'encounter', id: 'e3' } };
+    vi.mocked(patientsApi.timeline).mockResolvedValue(page([foreign, own, open]));
+    render({ user: doctorUser });
+    expect(within(await itemOf(/ENC-00007/)).queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(within(await itemOf(/ENC-00009/)).getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    await user.click(within(await itemOf(/ENC-00008/)).getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('target /encounters/e2?from=timeline')).toBeInTheDocument();
+  });
+
   it.each([
     ['Visit ENC-00007', 'target /encounters/e1?from=timeline'],
     ['Treatment plan TP-00001 - Full mouth plan', 'target /treatment-plans/tp1?from=timeline'],

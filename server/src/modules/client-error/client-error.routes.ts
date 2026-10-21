@@ -11,7 +11,7 @@ import { CLIENT_ERROR_RATE_LIMIT, CLIENT_ERROR_RATE_WINDOW_SECONDS } from './cli
  * 20 reports per minute per user — the ceiling fails open (best-effort reporting must never itself become a cause
  * of an outage), never audited (`client-errors` is not an audit registry resource).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.post(
   '/',

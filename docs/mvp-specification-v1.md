@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.28 (1.28 — 2026-10-20, feature 033 (landing experience): §26 *The Doctor's Journey —
+> **Document Version:** 1.29 (1.29 — 2026-10-20, project audit (`docs/audits/2026-10-19-project-audit.md`): §6 rule 26 —
+> only an Owner changes another Owner's e-mail, password, status, deletion or second factor; *Subscription* and *Support
+> Access* grants held by the Owner role only; e-mail addresses compared in lower case; §7 rule 8 and §20 note (a) —
+> doctors and assistants read all of one patient's visits and appointments on the patient hub (clinical continuity),
+> appointment items there need Appointments Read)
+> (1.28 — 2026-10-20, feature 033 (landing experience): §26 *The Doctor's Journey —
 > Experience* rules G27–G32 — registry freshness and live journey reads, the honest workspace from keyed included
 > coverage, the 2.5D explorer with anchors, label cards and zoom inside the site's budgets, new journey events and
 > funnel steps, tour screenshots captured only from the fictional demo clinic, the not-yet specialty catalogue)
@@ -819,6 +824,13 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     password, makes the user `active` and signs them in like rule 10; a used, replaced or expired link is refused. An
     e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 034). Invitations,
     re-sends and acceptances are audited.
+26. *v1.29* — **Owner accounts and Owner-only grants** (project audit 2026-10-20). Only a user who holds the Owner role
+    may change another Owner's e-mail, password or status, delete them, or reset their second factor; anyone else —
+    an Admin included — is refused with 403 `errors.owner_account_restricted` (a sole Owner locked out of their account
+    is recovered by platform support after the identity check, §25 rule P39). The *Subscription* and *Support Access*
+    grants (§20) belong to the Owner role only: they cannot be given to any other role, directly
+    (`PUT /roles/:id/permissions`) or by copying a role (rule 11), and such a grant found on another role is ignored.
+    E-mail addresses are stored and compared in lower case (sign-in, forgot-password, invitations, sign-up, uniqueness).
 
 ### Authentication Flow
 
@@ -1002,7 +1014,11 @@ Patient Hub
    (`GET /patients/:id/summary`). Each part is included only when the caller may read its data (§20): clinical parts
    need the grant of their module (Encounters, Dental Chart, Perio Chart, Treatment Plans, Documents Read; the
    intake per feature 020), appointment parts need Appointments Read (own scope applies). Parts the caller may not
-   read are left out, not refused.
+   read are left out, not refused. *v1.29* (project audit 2026-10-20, clinical continuity): on the patient hub — the
+   summary, the timeline and the patient's appointment list (`GET /patients/:id/appointments`) — a Doctor or Assistant
+   with Encounters / Appointments Read sees **all** of that patient's visits and appointments, whoever the provider;
+   "(a) own records only" keeps applying to lists, the Today board, follow-ups and reports (§20 note (a)). Appointment
+   items on the hub (summary, timeline, appointment list) need Appointments Read; visit items need Encounters Read.
 9. *v1.16* — **Tabs**: a tab whose data the caller may not read is not offered; a link to it opens *Overview*.
    A tab's data is read only when the tab is first opened. Billing items (balance, payments, invoices) are not
    shown until §12 is implemented.
@@ -3961,7 +3977,8 @@ migrations/
 | Audit Logs        | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 
 **Notes:**
-- (a) = Own records only (their own appointments/encounters)
+- (a) = Own records only (their own appointments/encounters). *v1.29*: except on one patient's hub (§7 rule 8), where
+  a Doctor or Assistant reads all of that patient's visits and appointments (clinical continuity).
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
@@ -5588,6 +5605,8 @@ RATE_LIMIT_FORGOT=5             # per address per hour (and 3 per e-mail address
 RATE_LIMIT_RESET=10             # per address per hour
 RATE_LIMIT_REFRESH=60           # per address per minute
 RATE_LIMIT_API=1200             # per address per minute, every other route
+RATE_LIMIT_WEBHOOK=3000         # v1.29 (audit AUD-23): provider callbacks per address per minute (fails open)
+RATE_LIMIT_WEBHOOK_REFUSED=30   # v1.29 (audit AUD-23): refused payment callbacks recorded per address per 15 minutes
 ERROR_TRACKING_DSN=             # optional; empty = nothing is sent
 SUPPORT_PHONE=
 SUPPORT_WHATSAPP=

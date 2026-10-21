@@ -83,7 +83,9 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `billing.payment_failed` | warn | `organization_id`, `subscription_id`, `decline`, `retry` | — | — | Subscription charge failed (dunning) |
 | `billing.clinic_status` | info | `organization_id`, `from`, `to` | — | — | Clinic status moved by its subscription |
 | `billing.callback` | info | `provider`, `type`, `outcome` | — | — | Payment gateway callback handled |
-| `billing.run` | info | `renewed`, `failed`, `suspended`, `canceled` | — | — | Hourly billing run finished |
+| `billing.run` | info | `renewed`, `failed`, `suspended`, `canceled` | — | — | Hourly billing run finished (also carries `busy` and `lock_lost`; logged as error when the run lost its lock and stopped) |
+| `billing.unapplied_payment` | error | `organization_id`, `payment_id` | yes | — | A payment that paid nothing (its invoice was paid or voided first) could not be refunded — finance refunds it from the console |
+| `billing.refund_unrecorded` | error | `organization_id`, `payment_id`, `amount` | yes | — | A gateway refund went through but its credit note could not be recorded — repeating the same refund replays the gateway's answer and records it |
 
 Names never change once released; a renamed event keeps the old name as deprecated for one release.
 

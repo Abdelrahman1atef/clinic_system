@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import AdminClinicalExport from '../../pages/AdminClinicalExport';
+import * as exchangeApi from '../../api/exchange';
+import * as download from '../../utils/download';
 import { renderPage } from '../render';
-import { switchLanguage } from '../setup';
+import { switchLanguage, t } from '../setup';
 import { adminUser, doctorUser } from '../mocks/api';
 
 /**
@@ -15,6 +18,16 @@ import { adminUser, doctorUser } from '../mocks/api';
 vi.mock('../../api/exchange', () => ({
   exportCohort: vi.fn().mockResolvedValue(new Blob()),
 }));
+vi.mock('../../utils/download', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/download')>()), saveBlob: vi.fn() }));
+
+// jsdom's Blob has no text() — read it back with FileReader.
+const readBlobText = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
 
 describe('<AdminClinicalExport> (cohort export, clinical_data:export_cohort)', () => {
   beforeEach(async () => {
@@ -38,5 +51,47 @@ describe('<AdminClinicalExport> (cohort export, clinical_data:export_cohort)', (
   it('a doctor without clinical_data:export_cohort does not see the form (route guard redirects elsewhere)', async () => {
     renderPage(<AdminClinicalExport />, { route: '/admin/clinical-export', path: '/admin/clinical-export', user: doctorUser });
     expect(screen.queryByRole('heading', { name: /export/i })).not.toBeInTheDocument();
+  });
+});
+
+/** Audit 2026-10-19 (A6-02): the default JSON cohort export was fetched and audited, but nothing was saved. */
+describe('<AdminClinicalExport> saves the file', () => {
+  const owner = { ...adminUser, permissions: [...adminUser.permissions, 'clinical_data:export_cohort'] };
+  const rows = [{ patient_token: 'pt-1', birth_year: 1980, gender: 'female' }];
+
+  beforeEach(() => {
+    vi.mocked(exchangeApi.exportCohort).mockReset();
+    vi.mocked(download.saveBlob).mockReset();
+  });
+
+  const render = () => renderPage(<AdminClinicalExport />, { route: '/admin/clinical-export', path: '/admin/clinical-export', user: owner });
+
+  it('saves the default JSON export as cohort-export.json', async () => {
+    vi.mocked(exchangeApi.exportCohort).mockResolvedValue(rows);
+    render();
+    await userEvent.click(await screen.findByRole('button', { name: t('exchange.cohort.export') }));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledTimes(1));
+    expect(exchangeApi.exportCohort).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chart', format: 'json' }));
+    const [blob, name] = vi.mocked(download.saveBlob).mock.calls[0];
+    expect(name).toBe('cohort-export.json');
+    expect(blob.type).toBe('application/json');
+    expect(JSON.parse(await readBlobText(blob))).toEqual(rows);
+  });
+
+  it('saves a CSV export as the file the API returned', async () => {
+    const csv = new Blob(['patient_token\r\npt-1'], { type: 'text/csv' });
+    vi.mocked(exchangeApi.exportCohort).mockResolvedValue(csv);
+    render();
+    await userEvent.selectOptions(await screen.findByLabelText(t('exchange.cohort.format')), 'csv');
+    await userEvent.click(screen.getByRole('button', { name: t('exchange.cohort.export') }));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledWith(csv, 'cohort-export.csv'));
+  });
+
+  it('offers only the formats a cohort export has (the API refuses FHIR for a cohort)', async () => {
+    render();
+    const select = await screen.findByLabelText(t('exchange.cohort.format'));
+    expect(within(select).queryByRole('option', { name: t('exchange.export.format_fhir') })).toBeNull();
+    expect(within(select).getByRole('option', { name: t('exchange.export.format_json') })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: t('exchange.export.format_csv') })).toBeInTheDocument();
   });
 });

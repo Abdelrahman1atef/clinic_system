@@ -14,7 +14,7 @@ import { validateAppointmentIntake, validateEncounterIntake, validateSaveAppoint
  * `encounterIntakeRoutes` -> `/encounters/:encounterId/intake`.
  * The appointment and encounter modules never import this module; it imports their services.
  */
-export const appointmentIntakeRoutes = Router({ mergeParams: true });
+export const appointmentIntakeRoutes = Router({ mergeParams: true, caseSensitive: true });
 appointmentIntakeRoutes.use(authenticate);
 
 // Reading needs Appointments Read together with *Record intake* or Encounters Read (rule 18). The appointment guard
@@ -36,7 +36,7 @@ appointmentIntakeRoutes.put(
   c.saveForAppointment
 );
 
-export const encounterIntakeRoutes = Router({ mergeParams: true });
+export const encounterIntakeRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterIntakeRoutes.use(authenticate);
 
 // Both visit routes need Encounters Read: a holder without it (the Receptionist) is refused (FR-008). Which visits

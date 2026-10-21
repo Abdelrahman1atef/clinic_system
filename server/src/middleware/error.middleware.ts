@@ -56,6 +56,13 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     }
   }
 
+  // Audit 2026-10-19 (AUD-21): a malformed `%`-escape in a path parameter (`/patients/%E0%A4%A`) makes the router throw a
+  // URIError before any route runs — the caller's mistake, so 400 rather than a 500 and an error-tracking event anyone
+  // could raise at will.
+  if (err instanceof URIError) {
+    return errorResponse(res, 400, 'errors.malformed_url');
+  }
+
   const httpish = err as HttpishError;
   if (httpish?.type === 'entity.parse.failed') {
     return errorResponse(res, 400, 'errors.invalid_json');

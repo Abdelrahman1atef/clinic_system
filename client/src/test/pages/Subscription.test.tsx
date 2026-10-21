@@ -72,19 +72,30 @@ describe('<Subscription>', () => {
     expect(status.goToGateway).toHaveBeenCalledWith('https://pay.example/cs_1');
   });
 
+  // The gateway sends the Owner back with the payment's id (a UUID — the API's `/subscription/payments/:id` checks it).
+  const PAYMENT_ID = '7d0b3a52-1c1e-4b8e-9a43-2f6f0c9d5e11';
+
   it('confirms a payment on the way back from the gateway', async () => {
     vi.mocked(subscriptionApi.paymentStatus).mockResolvedValue({ status: 'succeeded', decline_kind: null });
     vi.mocked(subscriptionApi.get).mockResolvedValue(active());
-    render('/admin/subscription?payment=pay1');
+    render(`/admin/subscription?payment=${PAYMENT_ID}`);
     expect(await screen.findByText(t('subscription.return_payment_succeeded'))).toBeInTheDocument();
-    expect(subscriptionApi.paymentStatus).toHaveBeenCalledWith('pay1');
+    expect(subscriptionApi.paymentStatus).toHaveBeenCalledWith(PAYMENT_ID);
     expect(await screen.findByText(/Visa ending in 4242/)).toBeInTheDocument();
   });
 
   it('shows the declined result', async () => {
     vi.mocked(subscriptionApi.paymentStatus).mockResolvedValue({ status: 'failed', decline_kind: 'hard' });
-    render('/admin/subscription?payment=pay1');
+    render(`/admin/subscription?payment=${PAYMENT_ID}`);
     expect(await screen.findByText(t('subscription.return_failed_hard'))).toBeInTheDocument();
+  });
+
+  // Audit 2026-10-19 (P3): `?payment=` went into the API path as it was — `../../users` walked to another endpoint.
+  it.each(['../../users', '..%2F..%2Fusers', 'pay1', `${PAYMENT_ID}/../x`])('ignores a payment parameter that is not an id (%s) and never polls it', async (value) => {
+    render(`/admin/subscription?payment=${value}`);
+    expect(await screen.findByText(t('subscription.trialing', { count: 6 }))).toBeInTheDocument();
+    expect(subscriptionApi.paymentStatus).not.toHaveBeenCalled();
+    expect(screen.queryByText(t('subscription.return_payment_waiting'))).toBeNull();
   });
 
   it('offers Pay now with the open amount when a payment failed', async () => {

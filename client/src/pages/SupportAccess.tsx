@@ -9,6 +9,7 @@ import {
   Alert, Badge, Button, Card, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const STATUS_BADGE: Record<supportApi.SupportSessionStatus, BadgeVariant> = {
   pending: 'warning',
@@ -60,7 +61,7 @@ export default function SupportAccess() {
     }
   };
 
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language === 'ar' ? 'ar-SA' : 'en-GB') : '—');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
 
   return (
     <div>

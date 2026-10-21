@@ -18,7 +18,7 @@ import { uuidParam } from '../../shared/validation';
  * `leads:write` (platform owners and support), erasure `leads:erase` plus a fresh code, the CSV form `leads:export` plus a fresh
  * code. Validation answers 422 as the contract names. `/leads/match` and `/leads/due-for-anonymisation` come before `/leads/:id`.
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const invalid = validateRequestWith(422);
 
 /** The CSV form of the list needs `leads:export` on top of `leads:read`, and a fresh code. */

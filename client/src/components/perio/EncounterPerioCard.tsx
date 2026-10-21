@@ -5,6 +5,7 @@ import { Stethoscope } from 'lucide-react';
 import * as perioApi from '../../api/perio';
 import { isApiError } from '../../api/client';
 import { Alert, Badge, Button, Card } from '../ui';
+import { dateLocale } from '../../utils/date';
 
 export interface EncounterPerioCardProps {
   encounter: { id: string; patient: { id: string } };
@@ -61,7 +62,7 @@ export function EncounterPerioCard({ encounter, onNew, starting = false, onLinke
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
-  const dateFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const open = (id: string) => navigate(`/patients/${patientId}/perio/${id}`);
 
   const examRow = (row: perioApi.PerioExamRow) => (

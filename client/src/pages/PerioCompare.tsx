@@ -13,6 +13,7 @@ import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink } from '../components/patients/backLink';
 import { PerioGraph } from '../components/perio/PerioGraph';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, Skeleton, StatCard, StatsGrid, cn } from '../components/ui';
+import { dateLocale } from '../utils/date';
 
 const ROWS: { id: string; arch: Arch; side: PerioSide }[] = [
   { id: 'upper-buccal', arch: 'upper', side: 'buccal' },
@@ -74,7 +75,7 @@ export default function PerioCompare() {
   const comparison = useMemo(() => (exams ? compareExams(exams.a.teeth, exams.b.teeth) : null), [exams]);
   const changes = useMemo(() => new Map<string, SiteChange>((comparison?.changes ?? []).map((c) => [`${c.tooth_number}:${c.site}`, c])), [comparison]);
 
-  const dateText = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(arabic ? 'ar-SA' : 'en-GB');
+  const dateText = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const options = (rows ?? []).map((row) => ({
     value: row.id,
     label: `${dateText(row.exam_date)} · ${arabic && row.examiner.name_ar ? row.examiner.name_ar : row.examiner.name}`,

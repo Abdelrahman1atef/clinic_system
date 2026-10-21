@@ -84,6 +84,19 @@ describe('<Combobox>', () => {
     expect(input).toHaveValue('');
   });
 
+  it('opens again on ↓ after Escape closed it, with the answer for the term in the field', async () => {
+    const user = fakeUser();
+    setup();
+    const input = screen.getByRole('combobox');
+    await user.type(input, 'k04');
+    await flush();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await user.keyboard('{ArrowDown}');
+    await flush();
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['K04.0']);
+  });
+
   it('closes on an outside pointer press', async () => {
     const user = fakeUser();
     setup();
@@ -123,6 +136,55 @@ describe('<Combobox>', () => {
     await act(async () => { resolvers.a(['STALE']); });
     expect(screen.getByText('FRESH')).toBeInTheDocument();
     expect(screen.queryByText('STALE')).not.toBeInTheDocument();
+  });
+
+  // Audit 2026-10-19 (A13-01): typing "K04.0" + Enter quickly picked an option of the previous term's list.
+  it('does not select from the previous term’s results while the new term waits for its debounce', async () => {
+    const user = fakeUser();
+    const { onSelect } = setup();
+    const input = screen.getByRole('combobox');
+    await user.type(input, 'k02');
+    await flush();
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['K02.1', 'K02.52']);
+    await user.clear(input);
+    await user.type(input, 'k04{Enter}');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input).toHaveValue('k04');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    await flush();
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['K04.0']);
+    await user.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('K04.0');
+  });
+
+  it('does not select anything while the request for the current term is in flight, nor submit the form', async () => {
+    const user = fakeUser();
+    const resolvers: Record<string, (v: string[]) => void> = {};
+    const loadOptions = vi.fn((q: string) => new Promise<string[]>((resolve) => { resolvers[q] = resolve; }));
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    const onSelect = vi.fn();
+    render(
+      <form onSubmit={onSubmit}>
+        <Combobox name="cb" label="Search findings" loadOptions={loadOptions} getKey={(c) => c} renderOption={(c) => <span>{c}</span>} onSelect={onSelect} />
+      </form>
+    );
+    const input = screen.getByRole('combobox');
+    await user.type(input, 'k0');
+    await flush();
+    await act(async () => { resolvers.k0(['K02.1', 'K04.0']); });
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    await user.type(input, '4');
+    await flush();
+    expect(loadOptions).toHaveBeenLastCalledWith('k04');
+    await user.keyboard('{Enter}');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await act(async () => { resolvers.k04(['K04.0']); });
+    await user.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledWith('K04.0');
   });
 
   it('with minChars=0 loads the list on focus', async () => {

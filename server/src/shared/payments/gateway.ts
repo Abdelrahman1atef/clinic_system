@@ -34,6 +34,18 @@ export interface ChargeInput {
   amount: string;
   currency: 'SAR';
   description: string;
+  /**
+   * Audit 2026-10-19 (AUD-11): the same key twice is one charge — the gateway answers the first result again (a retry after a
+   * time-out never charges twice). The caller uses its own payment id.
+   */
+  idempotencyKey?: string;
+}
+
+export interface RefundInput {
+  providerPaymentId: string;
+  amount: string;
+  /** Audit 2026-10-19 (AUD-11/16): the same key twice is one refund. */
+  idempotencyKey?: string;
 }
 
 export interface ChargeResult {
@@ -67,7 +79,7 @@ export interface PaymentGateway {
   createCardSetup(input: CardSetupInput): Promise<{ sessionId: string; url: string }>;
   chargeToken(input: ChargeInput): Promise<ChargeResult>;
   retrievePayment(providerPaymentId: string): Promise<RetrievedPayment | null>;
-  refund(input: { providerPaymentId: string; amount: string }): Promise<{ status: 'succeeded' | 'failed'; refundId: string }>;
+  refund(input: RefundInput): Promise<{ status: 'succeeded' | 'failed'; refundId: string }>;
   verifySignature(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): boolean;
   parseEvent(rawBody: Buffer): GatewayEvent;
 }

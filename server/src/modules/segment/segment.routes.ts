@@ -17,7 +17,7 @@ const validate422 = validateRequestWith(422);
 const readers = requirePermission('segmentation', 'read');
 const writers = requirePermission('segmentation', 'write');
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.post('/preview', readers, validatePreview, c.preview);
 router.get('/options', readers, c.options);

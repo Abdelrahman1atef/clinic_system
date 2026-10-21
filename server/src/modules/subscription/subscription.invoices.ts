@@ -128,7 +128,11 @@ export const submitInvoice = async (invoice: repo.InvoiceRow): Promise<repo.Invo
   }
 };
 
-/** Issues a draft: number, snapshots, chain place, e-invoice data — then submits it (rule B16). */
+/**
+ * Issues a draft: number, snapshots, chain place, e-invoice data — then submits it (rule B16). Audit 2026-10-19 (AUD-12):
+ * a draft someone else issued meanwhile (a payment's callback racing the charge that made it) is returned as it is —
+ * never numbered, chained or submitted a second time.
+ */
 export const issue = async (invoiceId: string, organization_id: string, now: Date = new Date()): Promise<repo.InvoiceRow> => {
   const draft = await repo.findInvoice(invoiceId, organization_id);
   if (!draft) throw notFound('errors.not_found');
@@ -136,25 +140,31 @@ export const issue = async (invoiceId: string, organization_id: string, now: Dat
   const [seller, buyer] = [sellerSnapshot(), await buyerSnapshot(organization_id)];
   const type = typeFor(buyer);
   const year = riyadhYear(now);
-  const issued = await repo.issueInChain(`pinv:${year}`, (n) => `PINV-${year}-${String(n).padStart(5, '0')}`, (place) => {
-    const uuid = crypto.randomUUID();
-    const numbered = { ...draft, number: place.number, issue_date: now, seller, buyer, einvoice_type: type } as unknown as repo.InvoiceRow;
-    const prepared = prepare(invoiceDocument(numbered), { icv: place.icv, pih: place.pih, uuid });
-    return {
-      hash: prepared.hash,
-      write: (tx) =>
-        tx.platformInvoice.update({
-          where: { id: draft.id },
-          data: {
-            number: place.number, status: 'issued', issue_date: now, seller: seller as object, buyer: buyer as object,
-            einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
-            einvoice_hash: prepared.hash, einvoice_qr: prepared.qr,
-          },
-        }),
-    };
-  });
-  const row = await repo.findInvoice(issued.id, organization_id);
-  return submitInvoice(row!);
+  const issued = await repo.issueInChain(
+    `pinv:${year}`,
+    (n) => `PINV-${year}-${String(n).padStart(5, '0')}`,
+    (place) => {
+      const uuid = crypto.randomUUID();
+      const numbered = { ...draft, number: place.number, issue_date: now, seller, buyer, einvoice_type: type } as unknown as repo.InvoiceRow;
+      const prepared = prepare(invoiceDocument(numbered), { icv: place.icv, pih: place.pih, uuid });
+      return {
+        hash: prepared.hash,
+        write: (tx) =>
+          tx.platformInvoice.update({
+            where: { id: draft.id },
+            data: {
+              number: place.number, status: 'issued', issue_date: now, seller: seller as object, buyer: buyer as object,
+              einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
+              einvoice_hash: prepared.hash, einvoice_qr: prepared.qr,
+            },
+          }),
+      };
+    },
+    async (tx) => (await repo.lockInvoice(tx, draft.id))?.status === 'draft'
+  );
+  const row = await repo.findInvoice(draft.id, organization_id);
+  if (!row) throw notFound('errors.not_found');
+  return issued ? submitInvoice(row) : row;
 };
 
 /** Whether the Owner may download the invoice now (rule B18). */
@@ -171,24 +181,53 @@ export const voidInvoice = async (invoiceId: string, organization_id: string, re
   if (invoice.status === 'paid' || shared(invoice) || invoice.payments.some((p) => p.status === 'succeeded')) {
     throw conflict('errors.platform_invoice_shared');
   }
-  return repo.updateInvoice(invoice.id, { status: 'void', void_reason: reason.slice(0, 300) });
+  // Audit 2026-10-19 (AUD-16): only from the status read above — a payment, an issue or a report landing meanwhile wins
+  // (a payment that then arrives for a voided invoice is refunded by its callback).
+  if (!(await repo.voidIfOpen(invoice.id, invoice.status as 'draft' | 'issued', reason.slice(0, 300)))) {
+    const current = await repo.findInvoice(invoice.id, organization_id);
+    if (current?.status === 'void') return current;
+    throw conflict('errors.platform_invoice_shared');
+  }
+  return (await repo.findInvoice(invoice.id, organization_id))!;
 };
+
+/** A refund recorded with its credit note: the payment's refunded amount moves from `from` to `to` (halalas as money strings). */
+export interface RefundRecord {
+  payment_id: string;
+  from: string;
+  to: string;
+  status: 'refunded' | 'partially_refunded';
+}
+
+const creditExceeded = () => new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.credit_exceeds_invoice' }]);
 
 /**
  * A credit note against an issued or paid invoice for `totalHalalas` (VAT included — the VAT part is derived at the
  * invoice's rate), numbered and chained like an invoice, of the invoice's e-invoice type (rule B17).
+ *
+ * Audit 2026-10-19 (AUD-12/16): the invoice row is locked and its credit re-added inside the numbering transaction, so two
+ * credit notes at once never exceed the invoice; with `refund`, the payment's refunded amount moves in the same
+ * transaction only if nothing was refunded since it was read (409 `errors.refund_unrecorded` otherwise — nothing written).
  */
 export const creditNote = async (
   invoiceId: string,
   organization_id: string,
-  input: { total_halalas: number; reason: string; payment_id?: string | null; admin_id?: string | null },
+  input: { total_halalas: number; reason: string; payment_id?: string | null; admin_id?: string | null; refund?: RefundRecord },
   now: Date = new Date()
 ) => {
   const invoice = await repo.findInvoice(invoiceId, organization_id);
   if (!invoice || invoice.status === 'draft' || invoice.status === 'void') throw notFound('errors.not_found');
   const credited = invoice.credit_notes.reduce((sum, note) => sum + toHalalas(String(note.total)), 0);
   const total = toHalalas(String(invoice.total));
-  if (input.total_halalas <= 0 || credited + input.total_halalas > total) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.credit_exceeds_invoice' }]);
+  if (input.total_halalas <= 0 || credited + input.total_halalas > total) throw creditExceeded();
+  const guard = async (tx: Prisma.TransactionClient) => {
+    const locked = await repo.lockInvoice(tx, invoice.id);
+    if (!locked || locked.status === 'draft' || locked.status === 'void') throw notFound('errors.not_found');
+    if (toHalalas(await repo.creditedTotal(tx, invoice.id)) + input.total_halalas > total) throw creditExceeded();
+    const { refund } = input;
+    if (refund && !(await repo.recordRefund(tx, refund.payment_id, refund.from, refund.to, refund.status))) throw conflict('errors.refund_unrecorded');
+    return true;
+  };
   const rate = Number(invoice.vat_rate);
   const subtotal = Math.floor((input.total_halalas * 100 * 2 + (100 + rate)) / (2 * (100 + rate)));
   const vat = input.total_halalas - subtotal;
@@ -223,7 +262,8 @@ export const creditNote = async (
           },
         }),
     };
-  });
+  }, guard);
+  if (!note) throw creditExceeded(); // the guard throws its own reason; never reached
   return submitCreditNote(note, invoice);
 };
 

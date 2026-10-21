@@ -9,6 +9,7 @@ import * as auditApi from '../api/audit';
 import type { AuditEntry, AuditOutcome, AuditQuery } from '../api/audit';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const OUTCOME_VARIANT: Record<AuditOutcome, BadgeVariant> = { success: 'success', refused: 'warning', failed: 'danger' };
 
@@ -29,7 +30,7 @@ const saveBlob = (blob: Blob, name: string) => {
  * with the operator, the clinic, the reason and the address, and *Export* for owners (a step-up code first).
  */
 export default function AuditLog() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const [draft, setDraft] = useState<Pick<AuditQuery, 'action' | 'outcome' | 'from' | 'to'>>({ action: '', outcome: '', from: '', to: '' });
   const [applied, setApplied] = useState<AuditQuery>({});
@@ -75,7 +76,7 @@ export default function AuditLog() {
   };
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
-  const formatTime = (iso: string) => new Date(iso).toLocaleString();
+  const formatTime = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language));
   const entryAdmin = (entry: AuditEntry) => entry.admin?.name ?? t('audit.nobody');
 
   return (

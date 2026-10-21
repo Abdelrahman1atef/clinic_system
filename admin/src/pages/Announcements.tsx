@@ -15,6 +15,7 @@ import * as tenantsApi from '../api/tenants';
 import type { TenantRow } from '../api/tenants';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { dateLocale } from '@clinic/ui/date-locale';
 
 const STATE_VARIANT: Record<AnnouncementState, 'info' | 'success' | 'neutral'> = { scheduled: 'info', live: 'success', ended: 'neutral' };
 const SEVERITY_VARIANT = { info: 'info', warning: 'warning', critical: 'danger' } as const;
@@ -60,7 +61,7 @@ export default function Announcements() {
     void load();
   }, [load]);
 
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
   const titleOf = (a: Announcement) => (i18n.language === 'ar' ? a.title_ar : a.title);
 
   const confirmEnd = async () => {

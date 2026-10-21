@@ -14,7 +14,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
 // Spec §10 endpoints, guarded per the §20 Dental Chart rows.
 
 export const patientDentalChartRoutes = (() => {
-  const router = Router({ mergeParams: true });
+  const router = Router({ mergeParams: true, caseSensitive: true });
   router.use(authenticate);
   router.get('/', requirePermission('dental_chart', 'read'), validatePatientIdParam, validateRequest, c.getChart);
   router.post('/', requirePermission('dental_chart', 'write'), [...validatePatientIdParam, ...validateCreateChart], validateRequest, c.createChart);
@@ -22,7 +22,7 @@ export const patientDentalChartRoutes = (() => {
 })();
 
 export const dentalChartRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requirePermission('dental_chart', 'write'), validateUpdateChart, validateRequest, c.updateChart);
   router.get('/:id/teeth', requirePermission('dental_chart', 'read'), [uuidParam('id')], validateRequest, c.listTeeth);
@@ -32,7 +32,7 @@ export const dentalChartRoutes = (() => {
 })();
 
 export const teethRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requirePermission('dental_chart', 'write'), validateUpdateTooth, validateRequest, c.updateTooth);
   router.post('/:id/conditions', requirePermission('dental_chart', 'write'), validateCreateCondition, validateRequest, c.addCondition);
@@ -41,7 +41,7 @@ export const teethRoutes = (() => {
 })();
 
 export const toothConditionRoutes = (() => {
-  const router = Router();
+  const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requirePermission('dental_chart', 'write'), validateUpdateCondition, validateRequest, c.updateCondition);
   return router;

@@ -11,7 +11,7 @@ import { requirePlatformPermission } from '../../middleware/platform-role.middle
  * session is checked against `support:full` in the service, because the mode is in the body) and a fresh code; opening and
  * ending are the session's own operator (an end is also open to a platform owner).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get('/support-sessions', authenticatePlatform, requirePlatformPermission('support:read_only'), validateListSessions, validateRequest, controller.list);
 router.post('/tenants/:id/support-sessions', authenticatePlatform, requirePlatformPermission('support:read_only'), requireStepUp, validateStartSession, validateRequest, controller.start);

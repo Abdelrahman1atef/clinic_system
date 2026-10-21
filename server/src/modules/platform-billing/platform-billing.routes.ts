@@ -13,7 +13,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * `billing:read`; changes `billing:write` and a reason; a refund `billing:refund` and a fresh code (step-up). Every
  * request is recorded in the platform audit log (`billing.*`, platform-audit.registry.ts).
  */
-const router = Router();
+const router = Router({ caseSensitive: true });
 const read = [authenticatePlatform, requirePlatformPermission('billing:read')];
 const write = [authenticatePlatform, requirePlatformPermission('billing:write')];
 

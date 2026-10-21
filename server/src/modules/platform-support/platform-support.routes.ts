@@ -7,7 +7,7 @@ import { authenticatePlatform } from '../../middleware/platform-auth.middleware'
 import { requirePlatformPermission } from '../../middleware/platform-role.middleware';
 
 /** 027 US9 (MVP v1.22 §25 P28): support for a locked-out user — search, reset link, unlock, end sessions. */
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get('/staff', authenticatePlatform, requirePlatformPermission('support:act'), validateSearch, validateRequest, controller.search);
 for (const action of ['reset-link', 'unlock', 'revoke-sessions'] as const) {

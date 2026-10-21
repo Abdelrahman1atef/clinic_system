@@ -10,12 +10,12 @@ import { validateCreateSample, validatePatientId, validateSampleId, validateUpda
  * `patientMicrobiologyRoutes` -> `/patients/:patientId/microbiology-samples` (before `/patients`) and
  * `microbiologyRoutes` -> `/microbiology-samples`. `microbiology:read` / `microbiology:write`.
  */
-export const patientMicrobiologyRoutes = Router({ mergeParams: true });
+export const patientMicrobiologyRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientMicrobiologyRoutes.use(authenticate);
 patientMicrobiologyRoutes.get('/', requirePermission('microbiology', 'read'), validatePatientId, validateRequest, c.listForPatient);
 patientMicrobiologyRoutes.post('/', requirePermission('microbiology', 'write'), validateCreateSample, validateRequest, c.createSample);
 
-export const microbiologyRoutes = Router();
+export const microbiologyRoutes = Router({ caseSensitive: true });
 microbiologyRoutes.use(authenticate);
 microbiologyRoutes.get('/:id', requirePermission('microbiology', 'read'), validateSampleId, validateRequest, c.getSample);
 microbiologyRoutes.put('/:id', requirePermission('microbiology', 'write'), validateUpdateSample, validateRequest, c.updateSample);

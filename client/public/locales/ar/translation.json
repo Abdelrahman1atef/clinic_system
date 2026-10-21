@@ -145,6 +145,14 @@
       "rescheduled_hint_few": "{{value}} مواعيد أُعيدت جدولتها",
       "rescheduled_hint_many": "{{value}} موعدًا أُعيدت جدولته",
       "rescheduled_hint_other": "{{value}} موعد أُعيدت جدولته",
+      "to_come_hint_zero": "لا مواعيد متبقية",
+      "to_come_hint_one": "موعد واحد لم يحن بعد",
+      "to_come_hint_two": "موعدان لم يحينا بعد",
+      "to_come_hint_few": "{{value}} مواعيد لم تحن بعد",
+      "to_come_hint_many": "{{value}} موعدًا لم يحن بعد",
+      "to_come_hint_other": "{{value}} موعد لم يحن بعد",
+      "empty_day": "لا توجد مواعيد محجوزة لهذا اليوم بعد.",
+      "book": "احجز موعدًا",
       "next_hour": "الساعة القادمة",
       "waiting": "في الانتظار",
       "in_chair": "على الكرسي",
@@ -342,6 +350,20 @@
     "pick_provider_date": "اختر مقدم الخدمة والتاريخ لعرض الفترات المتاحة",
     "holiday_notice": "الفرع مغلق في هذا التاريخ (عطلة)",
     "slot_duration": "المدة {{minutes}} دقيقة",
+    "service": "الخدمة",
+    "service_hint": "تحدد مدة الموعد",
+    "no_service": "بدون خدمة",
+    "service_option": "{{name}} ({{length}})",
+    "service_previous": "خدمة الموعد السابق",
+    "duration": "المدة",
+    "duration_default": "المدة المعتادة لمقدم الخدمة",
+    "duration_of_service": "مدة الخدمة",
+    "duration_minutes_zero": "{{count}} دقيقة",
+    "duration_minutes_one": "دقيقة واحدة",
+    "duration_minutes_two": "دقيقتان",
+    "duration_minutes_few": "{{count}} دقائق",
+    "duration_minutes_many": "{{count}} دقيقة",
+    "duration_minutes_other": "{{count}} دقيقة",
     "search_patient": "ابحث عن مريض",
     "search_results": "نتائج المرضى",
     "select_patient": "اختر مريضًا أولًا",
@@ -461,7 +483,15 @@
     "invite_send": "إرسال الدعوة",
     "invite_sent": "أُرسلت الدعوة إلى {{email}}",
     "invite_again": "إرسال مرة أخرى",
-    "status_invited": "مدعو"
+    "status_invited": "مدعو",
+    "deactivate": "إيقاف التفعيل",
+    "deactivate_title": "إيقاف تفعيل الحساب",
+    "deactivate_confirm": "إيقاف تفعيل حساب {{name}}؟ لن يستطيع الدخول حتى يُعاد تفعيل الحساب: تنتهي جلساته المفتوحة فورًا ويتوقف رابط الدعوة إن لم يُستخدم. تبقى سجلاته كما هي.",
+    "deactivated": "تم إيقاف تفعيل حساب {{name}}",
+    "reactivate": "إعادة التفعيل",
+    "reactivate_title": "إعادة تفعيل الحساب",
+    "reactivate_confirm": "إعادة تفعيل حساب {{name}}؟ يستطيع الدخول مجددًا، ويُحتسب الحساب ضمن مستخدمي باقتك.",
+    "reactivated": "تمت إعادة تفعيل حساب {{name}}"
   },
   "roles": {
     "title": "الأدوار والصلاحيات",
@@ -738,7 +768,11 @@
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
     "microbiology": "الأحياء الدقيقة",
-    "message_templates": "قوالب الرسائل"
+    "message_templates": "قوالب الرسائل",
+    "clinical_data": "البيانات السريرية",
+    "support_access": "وصول الدعم",
+    "subscription": "الاشتراك",
+    "plan": "الخطة والاستخدام"
   },
   "actions": {
     "read": "قراءة",
@@ -753,7 +787,11 @@
     "reopen": "إعادة الفتح",
     "record_intake": "تسجيل القياسات الأولية",
     "analyze": "التحليل",
-    "import": "استيراد"
+    "import": "استيراد",
+    "export": "تصدير",
+    "export_anonymised": "تصدير مجهول الهوية",
+    "export_cohort": "تصدير مجموعة",
+    "manage": "إدارة"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -2260,6 +2298,10 @@
       "has_consent": "لديه موافقة مسجلة",
       "has_messages": "لديه رسالة",
       "has_intake": "لديه قياسات مسجلة",
+      "has_perio": "لديه فحص لثة",
+      "has_microbiology": "لديه عينة ميكروبيولوجية",
+      "has_clinical_import": "لديه سجل سريري مستورد",
+      "has_campaign": "كان ضمن حملة",
       "edited": "تم تعديله"
     }
   },
@@ -2620,7 +2662,26 @@
       "add_to_findings_none": "لا توجد زيارة مفتوحة لإضافة هذه النتيجة إليها.",
       "stability_report": "تقرير الاستقرار",
       "not_confirmed": "لم يتم تأكيد هذا التقييم بعد.",
-      "incomplete": "لا توجد قياسات كافية في هذا الفحص لتقييم كامل."
+      "incomplete": "لا توجد قياسات كافية في هذا الفحص لتقييم كامل.",
+      "no_suggestion": "لا يوجد اقتراح",
+      "missing_bleeding": "لم يُسجَّل النزف عند السبر، فلا يمكن التمييز بين الصحة والمرض.",
+      "missing_gingival_margin": "لم تُسجَّل حواف اللثة حيث تزيد الجيوب على 3 مم، فلا يمكن قياس فقد الارتباط.",
+      "rules": {
+        "case_definition": "فقد ارتباط بين الأسنان في {{interdental_teeth}} أسنان، أو فقد في السطح الشدقي/الفموي مع جيوب عميقة في {{midfacial_teeth}} أسنان (تعريف الحالة 2018).",
+        "gingivitis": "نزف عند السبر في {{bop_pct}}% من المواقع (10% أو أكثر) دون فقد ارتباط.",
+        "health": "نزف عند السبر أقل من 10% ({{bop_pct}}%) ولا جيب أعمق من 3 مم.",
+        "undetermined": "نزف عند السبر {{bop_pct}}%، وأعمق جيب {{max_pd}} مم — القياسات لا تكفي للتمييز بين الصحة والمرض.",
+        "cal": "أسوأ فقد ارتباط بين الأسنان {{worst_cal}} مم (السن {{tooth}}).",
+        "bone_loss_estimated": "فقد عظمي شعاعي بنسبة {{bone_loss_pct}}%.",
+        "teeth_lost": "فُقدت {{teeth_lost_perio}} أسنان بسبب التهاب دواعم السن.",
+        "complexity_iii": "التعقيد: أعمق جيب {{max_pd}} مم، ودرجة إصابة مفترق الجذور {{max_furcation}}.",
+        "complexity_iv": "التعقيد: حركة بدرجة {{max_mobility}} مع وجود {{present_teeth}} أسنان.",
+        "extent": "{{involved_pct}}% من الأسنان مصابة.",
+        "ratio": "فقد عظمي {{bone_loss_pct}}% في عمر {{age_years}} — النسبة {{ratio}}.",
+        "grade_missing_bone_loss_or_age": "الفقد العظمي أو عمر المريض غير مسجَّل.",
+        "risk_high": "التدخين أو السكري يرفعان الدرجة.",
+        "risk_modest": "التدخين أو السكري مسجَّل."
+      }
     },
     "recall": {
       "title": "المتابعة",
