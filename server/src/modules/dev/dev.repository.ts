@@ -1,8 +1,11 @@
-import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
+
+// Both look-ups run before any organisation is known (like the typed sign-in's in auth.repository): under row-level
+// security the application client would see no user, so they go through the audited bypass client.
 
 /** Every active account with what the quick sign-in list shows (development only — see dev.constants.ts). */
 export const findActiveUsers = () =>
-  prisma.user.findMany({
+  bypassDb.user.findMany({
     where: { status: 'active' },
     select: {
       id: true,
@@ -19,4 +22,4 @@ export const findActiveUsers = () =>
   });
 
 /** The full row, as `auth.service.completeLogin` takes it. */
-export const findUserById = (id: string) => prisma.user.findUnique({ where: { id } });
+export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { id } });

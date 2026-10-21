@@ -22,6 +22,8 @@ const ALLOWED: RegExp[] = [
   /^modules\/support-session\//,
   /^modules\/limit\//,
   /^modules\/auth\/auth\.repository\.ts$/,
+  // The development-only quick sign-in looks accounts up before any clinic is known, as the typed sign-in does.
+  /^modules\/dev\/dev\.repository\.ts$/,
   /^modules\/channel\/channel\.repository\.ts$/,
   // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
