@@ -113,6 +113,9 @@ describe('certificates', () => {
     const ask = (domain: string) => request(app).get('/internal/tls-ask').query({ domain });
     expect((await ask('app.smile-dental.sa')).status).toBe(200);
     expect((await ask('smile.clinics.test')).status).toBe(200);
+    // A former address name still gets its certificate (it loads, then moves to the current name).
+    await prisma.organizationSlugHistory.create({ data: { organization_id: ctx.organizationId, slug: 'smile-old' } });
+    expect((await ask('smile-old.clinics.test')).status).toBe(200);
     expect((await ask('nobody.clinics.test')).status).toBe(404);
     expect((await ask('bright.example.com')).status).toBe(404);
     expect((await ask('evil.example.org')).status).toBe(404);

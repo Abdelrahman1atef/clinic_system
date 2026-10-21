@@ -96,7 +96,7 @@ owner item** (`docs/todo-later.md`).
   can be added again (a new token, verified anew). A host belongs to one clinic only.
 - **Certificates**: Caddy obtains them on the first visit (on-demand TLS) after asking `GET /internal/tls-ask?domain=`
   (with `TLS_ASK_TOKEN`), which answers 200 only for an active custom domain of a clinic that is not deleted, or for a
-  current `<slug>.<APP_BASE_DOMAIN>`. Every public site answers 404 for `/internal/*`. Let's Encrypt rate limits apply
+  current or former `<slug>.<APP_BASE_DOMAIN>` (a former name loads, then moves to the current one). Every public site answers 404 for `/internal/*`. Let's Encrypt rate limits apply
   per registered domain — a large number of new subdomains in one week can hit them; a wildcard certificate (a DNS
   plugin for Caddy) is the alternative if that ever matters.
 

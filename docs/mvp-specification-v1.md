@@ -5378,7 +5378,7 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
   daily); a verified host becomes *active*; three failed daily checks in a row disable it and notify the Owners; the
   platform owner disables a host from the console (step-up).
 - **L18** — **Certificates.** Certificates are obtained on demand only for an active custom domain of an organisation
-  allowed to sign in or for a current slug host of a non-deleted organisation (the reverse proxy asks
+  allowed to sign in or for a current or former slug host of a non-deleted organisation (a former name loads, then moves to the current one) (the reverse proxy asks
   `GET /internal/tls-ask`, which answers by status only), with issuance rate-limited.
 - **L19** — **Restore drills.** The backup and restore procedure is documented; platform owners record each restore
   drill (step-up); the console shows the last successful drill and warns when it is older than 90 days.

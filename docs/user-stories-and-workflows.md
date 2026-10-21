@@ -2373,7 +2373,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   > *Lets the reverse proxy obtain a certificate only for an address that really belongs to a clinic.*
 - **System Execution Flow:**
   1. On the first visit to an address without a certificate, the reverse proxy (Caddy) asks the API `GET /internal/tls-ask?domain=<host>`, with a shared token, before requesting a certificate.
-  2. The API answers yes only for an active custom domain of a clinic that is not deleted, or for a current `<name>.<base domain>` address of such a clinic; anything else (an unknown host, a deleted clinic) is refused.
+  2. The API answers yes only for an active custom domain of a clinic that is not deleted, or for a current or former `<name>.<base domain>` address of such a clinic (a former name loads, then moves to the current one); anything else (an unknown host, a deleted clinic) is refused.
   3. `/internal/*` is never reachable from the public sites.
 
 ---

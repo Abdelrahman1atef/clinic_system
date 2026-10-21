@@ -9,7 +9,8 @@ import * as directory from './modules/platform-lifecycle/platform-lifecycle.host
  * 034 (MVP v1.30 §25 L18, research R10): `/internal` — reached by the reverse proxy on the private network only (the
  * public sites answer 404 for `/internal/*`, deploy/Caddyfile). `GET /internal/tls-ask?domain=` is Caddy's on-demand TLS
  * `ask`: 200 lets it obtain a certificate, anything else refuses. Allowed: an active custom domain of a clinic that is not
- * deleted, or `<slug>.<APP_BASE_DOMAIN>` for a current address name of such a clinic. No envelope — Caddy reads the status.
+ * deleted, or `<slug>.<APP_BASE_DOMAIN>` for a current or former address name of such a clinic (a former name loads and
+ * then moves to the current one). No envelope — Caddy reads the status.
  */
 const router = Router();
 
@@ -25,7 +26,8 @@ export const mayIssueCertificate = async (domain: string): Promise<boolean> => {
   const host = hostnameOf(domain);
   if (!host) return false;
   const label = subdomainLabel(host);
-  const owner = label ? await directory.findBySlug(label) : await directory.findByActiveDomain(host);
+  // A former address name still needs its certificate: the page loads over HTTPS and then moves to the current name.
+  const owner = label ? ((await directory.findBySlug(label)) ?? (await directory.findByFormerSlug(label))) : await directory.findByActiveDomain(host);
   return !!owner && owner.status !== 'deleted';
 };
 
