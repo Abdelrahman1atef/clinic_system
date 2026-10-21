@@ -225,6 +225,8 @@ tour and demo booking, the Owner's two-step set-up confirmation.
 | W-18 | P2 | Sign-up's required mobile and city were dropped: trial clinics had no phone, the trial lead no number | Fixed `d40698d` |
 | W-19 | P2 | Locally no e-mail is sent at all, so sign-up / invitation / reset could not be finished on a developer machine | Docs fixed `5ea6ed3` (mail catcher step) |
 | W-20 | P2 | Perio assessment: missing inputs never shown, "not confirmed" printed as the suggestion, raw rule codes in *Why* | Fixed `72eec00` + label guard test |
+| W-21 | P2 | Onboarding *Billing settings* never ticked when the Owner reviewed the defaults and saved them unchanged (only a save that changed a value was recorded; G22 counts a recorded save) | Fixed `85ae1fb` (owner's report) |
+| W-22 | P3 | Dashboard *Today at a glance*: a tall column of twelve look-alike tiles beside two short cards (large empty space), no grouping, a quiet day = twelve tiny ٠ dots with nothing to do next | Fixed `7daeefc` (owner's request): full-width row, appointments beside money under headings, day-progress bar, quiet zeros, empty day → *Book an appointment*. Not checked at phone width in the browser (the window would not resize); covered by the 2-column grid below `sm` |
 
 Confirmed live from earlier audit fixes: case-insensitive sign-in and reset e-mail (AUD-04), the Owner rail (AUD-18),
 the Accountant's hub without appointments (AUD-20), hub opening audited (A3-3), Gregorian Arabic dates (A13-03), the
