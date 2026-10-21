@@ -222,7 +222,9 @@ cd ../packages/ui; npm run typecheck; npx vitest run
 - Run **one** server Jest process per test database. Two people or two agents on the same machine each use their own
   database and Redis index, e.g. `$env:DATABASE_URL = "<the .env.test URL with the database clinic_system_<you>_test>"`
   and `$env:REDIS_DB = "7"` before `npx jest …` (the test setup keeps both). The database name must end in `_test`.
-- On a low-memory machine: `npx jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit`, and client tests in
+- On a low-memory machine, run a large server folder (`billing`, `cli`, `communication`, `reports`, `workspace`, …)
+  **one test file per `npx jest <file> --maxWorkers=1 --forceExit`**: with `--maxWorkers=1` Jest keeps the whole folder
+  in one process, which grows until hooks time out or the heap runs out (seen 2026-10-21 at ~4 GB). Client tests in
   shards: `npx vitest run --maxWorkers=1 --shard=1/8` … `8/8`.
 - Do not run server and client suites at the same time.
 

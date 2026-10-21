@@ -24,6 +24,8 @@ J. Roadmap · K. Implementation summary · L. Release readiness and limitations.
 | P2 left as proposals (need a business decision) | 2 — AUD-10, A8-2 |
 | P3/P4 recorded as proposals (section J) | about 40 — from the reviews; items not re-verified line by line are marked as such in the review notes |
 | Corrected or rejected claims | 3 (C.4) |
+| Live-walk findings (section F) | 22 — 16 fixed in code (one P1: W-09), 1 fixed in the docs, 4 proposals, 1 owner decision (W-05) |
+| Codex follow-ups merged (section K) | 3 — toast close/pause, page language before first paint, 6to4/Teredo/NAT64 outbound guard |
 | Spec amendment | MVP **v1.29** — §6 rule 26 (Owner accounts, Owner-only grants, lower-case e-mail), §7 rule 8 + §20 note (a) (clinical continuity on the patient hub), App. B webhook limits |
 
 **The three most serious problems found**, all fixed:
@@ -349,6 +351,9 @@ Commits on `bugfix/project-audit` (each with its tests; red proof run against th
 | `cabe38e` | AUD-20 + A3-3 (hub continuity, hub read audited) |
 | `26d3843` `bfa5139` `5abf0d4` | A11a-1, A11a-5, A11a-2/3/4 |
 | `259c94d` `73f3498` `384daeb` `f70bc75` | A5-01, P3 set (+ 2026-10 F1), A2-2, AUD-08 |
+| `f47fb24` `deaa78f` `6e207a5` `3a346ec` `f1a3ca4` `4c6bfe7` `78731ab` `211526d` `c5e8eee` `3f8493c` `85bfba8` `5b968fe` `d40698d` `72eec00` `85ae1fb` `7daeefc` | Live-walk fixes W-01 … W-22 (section F) |
+| `b661cce` (merge of `9dd71c1` `b91a6f1` `b4a3687`) | Codex follow-ups on J items: kit toast has its own close button and pauses on hover/focus; `<html lang/dir>` set before first paint; outbound guard reads 6to4 by its embedded IPv4 and refuses Teredo and local NAT64 |
+| `0264a62` `ef6f811` `cd98580` `9e6f96d` | Test harness: rate-limit users created one at a time; Owner-copy role test; the table reset waits for, and retries after, late platform audit writes |
 
 Docs: `docs/rules.md` §8 item 6 (money moves once), `docs/operations/{billing,backup-restore,logging}.md`,
 `specs/032-subscription-billing/contracts/gateway.md`, App. B variables (`RATE_LIMIT_WEBHOOK`,
@@ -366,4 +371,39 @@ restart; console dates are day-first; perio assessment may suggest nothing (nami
 
 ## L. Release readiness and limitations
 
-*(Gate results, live walk and remaining checks are recorded at the end of this pass.)*
+**Gate** (local; `master` with 033 + this branch; the audit's own test database `clinic_system_audit_test`, Redis DB 4,
+one test process at a time):
+
+| Step | Result |
+|---|---|
+| Server lint, typecheck, migration safety, `prisma migrate diff` | clean (one existing lint warning, `lead.validator.ts` unused import) |
+| Server tests, 87 folders / platform files (2026-10-20/21) | all green — 82 on the first pass; `auth`, `encounters`, `feature-flags`, `modules`, `platform/auth.test.ts` re-run green (load timeouts, a rate-limit test that raced its own users, a TRUNCATE deadlock with a late platform audit write — the last two fixed in the harness) |
+| Server re-runs after the live-walk fixes and the Codex merge (2026-10-21) | green: appointments 64, auth 55, encounters 81, feature-flags 26, shared 126, signup 19, leads 49, onboarding 7, channels 47, modules 115, communication 339, clinical-catalog 52, webhooks 17, architecture 425, platform/auth 22; billing, cli, workspace, reports file by file; cycle 44, organizations 8, trials 29, entitlements 26, announcements 15, audit 51, tenant-status 241, platform provision 14 / support 8 / perf 2 |
+| Client (4 shards) | 269 files, 2 686 passed, 1 skipped; lint (existing warnings only), typecheck, `build:check` 257.2 KB of 267 KB |
+| Console (`admin/`) | 29 files, 241 passed; lint, typecheck, `build:check` 192.4 KB of 200 KB |
+| Kit (`packages/ui`) | 30 files, 210 passed; typecheck |
+| Public site (`landing/`) | 12 files passed, lint, typecheck (no change after the first pass) |
+| `npm audit --omit=dev` | root 0; server 22 moderate, 0 high or critical |
+
+**On this machine** a whole server folder in one Jest process grows until garbage collection stalls (hook time-outs) or
+the heap runs out (`billing`, `cli`); every such folder passed when re-run file by file. CI runs folders in shards on
+fresh runners and is not affected, but a developer machine with little free memory should run large folders file by
+file (`AGENTS.md` and the coworker guide say so).
+
+**Live walk**: section F (22 findings; 17 fixed, 4 proposals, 1 owner decision).
+
+**Not run or not verified here**:
+
+- the Playwright end-to-end suite (`e2e/`) — its environment is fixed (AUD-08) but the stack needs more Docker memory
+  than this machine had free; run it in CI or on a larger machine before the pilot;
+- the CI backup-restore drill (`workflow_dispatch`); `pg_dump` as the bypass role was verified locally (AUD-07);
+- the phone-width check of the new *Today at a glance* in a browser (W-22) — covered by the responsive classes only;
+- walk of segments and campaigns, support sessions, the remaining console pages, the tour and demo booking;
+- a real payment gateway and ZATCA onboarding (032 placeholders D7) — the billing race fixes are proven on the sandbox
+  gateway only; the real driver must honour the idempotency keys (`specs/032-subscription-billing/contracts/gateway.md`);
+- load and timing budgets (section G hypotheses were not measured on production-sized data).
+
+**Release readiness**: this pass removes the defects listed in section C and F, but it does **not** make the system
+production-ready or secure by itself. Before a pilot: the owner decisions in `docs/todo-later.md` (*Project audit
+2026-10-19*: AUD-10 documents in backups, A8-2, W-05, currencies), the e2e suite and the backup drill on CI, the 032
+gateway and ZATCA placeholders, and the go-live checklist in `docs/operations/go-live-checklist.md`.

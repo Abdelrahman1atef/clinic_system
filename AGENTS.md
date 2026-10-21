@@ -45,7 +45,9 @@ Most rules below name the **test that fails** when they are broken. Run that tes
   `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`)
   and wait if one is. Typechecks and lint are light and may run any time.
 - Run **one test file or one `server/tests/<folder>`** at a time (`npx jest <path> --maxWorkers=1 --forceExit`;
-  `npx vitest run <file> --maxWorkers=1`). Never the whole suite unless the owner asked for it.
+  `npx vitest run <file> --maxWorkers=1`). Never the whole suite unless the owner asked for it. With little free memory,
+  run a large folder file by file: one Jest process holding a whole folder grows until hooks time out or the heap runs
+  out — a failure that disappears when the file runs alone is that, not a product defect (still re-run it to green).
 - Never start dev servers on the standard ports (5000, 5173, 5174, 4321) — someone may be using them.
 
 ## 4. How to do a task (every time)
