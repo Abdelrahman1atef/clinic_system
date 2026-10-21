@@ -64,6 +64,12 @@ import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campai
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
 import billingWebhookRoutes from './modules/billing-webhook/billing-webhook.routes';
 import subscriptionRoutes from './modules/subscription/subscription.routes';
+import tenantExportRoutes from './modules/tenant-export/tenant-export.routes';
+import tenantDeletionRoutes from './modules/tenant-deletion/tenant-deletion.routes';
+import dataRequestRoutes from './modules/data-request/data-request.routes';
+import tenantAddressRoutes from './modules/tenant-address/tenant-address.routes';
+import tenantDomainRoutes from './modules/tenant-domain/tenant-domain.routes';
+import internalRouter from './internal.router';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
 import { mountDevRoutes } from './modules/dev/dev.routes';
@@ -127,6 +133,9 @@ app.get('/health/ready', async (_req, res) => {
   if (failing.length === 0) return successResponse(res, { status: 'ready' });
   return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing });
 });
+
+// 034 (§25 L18): the reverse proxy's certificate question — private network only, the public sites block /internal/*.
+app.use('/internal', internalRouter);
 
 // 027: the platform realm (operator console API) — its own chain, mounted before the clinic routers.
 app.use('/api/v1/platform', platformRouter);
@@ -219,6 +228,12 @@ app.use('/api/v1/announcements', clinicAnnouncementRoutes);
 app.use('/api/v1/support-access', supportAccessRoutes);
 // 032 (MVP v1.27 §25 part 3): the Owner's subscription — plan, payment, card, invoices.
 app.use('/api/v1/subscription', subscriptionRoutes);
+// 034 (MVP v1.30 §25 part 4): the clinic's data lifecycle and addresses.
+app.use('/api/v1/tenant-exports', tenantExportRoutes);
+app.use('/api/v1/tenant-deletion', tenantDeletionRoutes);
+app.use('/api/v1/data-requests', dataRequestRoutes);
+app.use('/api/v1/organization/address', tenantAddressRoutes);
+app.use('/api/v1/domains', tenantDomainRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.
 app.use('/api/v1/messages', messageRoutes);

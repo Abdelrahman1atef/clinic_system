@@ -10,6 +10,9 @@ export const validateLogin = [
 /** 026 (R1): the refresh token travels only in the `clinic_rt` cookie — no body to validate. */
 export const validateRefresh = [];
 
+/** 034: a hand-over code — 43 URL-safe base64 characters (32 random bytes). */
+export const validateHandoff = [body('code').isString().matches(/^[A-Za-z0-9_-]{43}$/).withMessage(msg('validation.invalid_value', 'code'))];
+
 export const validateLogout = [optionalBoolean('all')];
 
 export const validateForgotPassword = [requiredUserEmail('email')];

@@ -18,12 +18,13 @@ import TenantChannels from '../components/TenantChannels';
 import FeaturesTab from '../components/tenant/FeaturesTab';
 import SupportTab from '../components/tenant/SupportTab';
 import SubscriptionTab from '../components/tenant/SubscriptionTab';
+import DataTab from '../components/tenant/DataTab';
 import PlanLimitsTab from '../components/tenant/PlanLimitsTab';
 import SpecialtiesCard from '../components/tenant/SpecialtiesCard';
 import { ActivateDialog, ExtendTrialDialog } from '../components/tenant/TrialDialogs';
 import { dateLocale } from '@clinic/ui/date-locale';
 
-type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'subscription' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
+type TabId = 'profile' | 'staff' | 'branches' | 'plan' | 'subscription' | 'data' | 'features' | 'support' | 'usage' | 'channels' | 'audit';
 
 /**
  * Runs a loader when its tab is first shown and keeps the result; a new loader (the reload key changed) fetches again. A
@@ -78,6 +79,8 @@ export default function Tenant() {
     { id: 'branches', label: t('tenant.tabs.branches') },
     { id: 'plan', label: t('tenant.tabs.plan') },
     ...(can('billing:read') ? [{ id: 'subscription' as const, label: t('tenant.tabs.subscription') }] : []),
+    // 034 (§25 part 4): exports, the deletion, domains and data requests — every operator reads, owners act.
+    { id: 'data', label: t('tenant.tabs.data') },
     { id: 'features', label: t('tenant.tabs.features') },
     ...(can('support:read_only') ? [{ id: 'support' as const, label: t('tenant.tabs.support') }] : []),
     { id: 'usage', label: t('tenant.tabs.usage') },
@@ -129,7 +132,7 @@ export default function Tenant() {
     ...(['trialing', 'active', 'past_due'].includes(tenant.status) && can('tenants:suspend') ? (['suspend'] as const) : []),
     ...(tenant.status === 'suspended' && can('tenants:suspend') ? (['reactivate'] as const) : []),
     ...(tenant.status === 'cancelled' && can('tenants:cancel') ? (['reactivate'] as const) : []),
-    ...(tenant.status !== 'cancelled' && can('tenants:cancel') ? (['cancel'] as const) : []),
+    ...(tenant.status !== 'cancelled' && tenant.status !== 'deleted' && can('tenants:cancel') ? (['cancel'] as const) : []),
   ];
   // 028 (P42-P43): extend / activate apply to a trial in any of its states, but never lift an operator's suspension.
   const inTrial = tenant.status === 'trialing' || tenant.status === 'past_due' || (tenant.status === 'suspended' && tenant.status_cause === 'trial_ended');
@@ -374,6 +377,10 @@ export default function Tenant() {
 
       <TabPanel tabsId="tenant" id="subscription" active={tab === 'subscription'}>
         {tab === 'subscription' && <SubscriptionTab tenantId={id} />}
+      </TabPanel>
+
+      <TabPanel tabsId="tenant" id="data" active={tab === 'data'}>
+        {tab === 'data' && <DataTab tenantId={id} />}
       </TabPanel>
 
       <TabPanel tabsId="tenant" id="features" active={tab === 'features'}>

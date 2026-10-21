@@ -680,8 +680,12 @@ describe('spec §20 permission matrix', () => {
   it('transcribes §20 faithfully (spot checks on every column)', () => {
     expect(grants('owner').size).toBe(PERMISSION_CATALOGUE.length);
     expect(grants('admin').has('organization:write')).toBe(false);
-    // Admin lacks `organization:write`, since 028 `support_access:read|manage` and since 032 `subscription:read|manage` (Owner only).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 5);
+    // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
+    // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 8);
+    expect(grants('admin').has('domains:read')).toBe(true);
+    expect(grants('admin').has('domains:write')).toBe(false);
+    expect(grants('admin').has('tenant_data:export')).toBe(false);
     expect(grants('doctor').has('patients:create')).toBe(false);
     expect(grants('doctor').has('encounters:create')).toBe(true);
     expect(grants('assistant').has('dental_chart:write')).toBe(false);

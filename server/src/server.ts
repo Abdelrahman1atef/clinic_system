@@ -18,6 +18,8 @@ import { closeMessages, startMessageWorker } from './modules/message/message.que
 import { closeCommunication, startCommunicationJobs } from './modules/communication/communication.queue';
 import { closeUsage, startUsageJobs } from './modules/usage/usage.queue';
 import { closeTrials, startTrialJobs } from './modules/trial/trial.queue';
+import { closeLifecycle, startLifecycleJobs } from './modules/lifecycle/lifecycle.queue';
+import './modules/lifecycle/lifecycle.steps';
 import { closeSubscriptionBilling, startSubscriptionBillingJobs } from './modules/platform-billing/platform-billing.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
@@ -54,7 +56,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeSubscriptionBilling(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeLifecycle(), closeSubscriptionBilling(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -106,6 +108,9 @@ const startServer = async () => {
     // 028 (US6): the daily trial run - notices, trial end, grace end.
     await startTrialJobs();
     logger.info('Trial jobs scheduled');
+    // 034: exports on demand and the daily lifecycle run (deletions, reminders, cleanup, domain checks).
+    await startLifecycleJobs();
+    logger.info('Lifecycle jobs scheduled');
 
     // 032 (research R9): the hourly subscription billing run - renewals, retries, grace, reminders, e-invoice retries.
     await startSubscriptionBillingJobs();

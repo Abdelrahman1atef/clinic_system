@@ -4,6 +4,7 @@ import cors from 'cors';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
 import { isProductionDeployment } from '../shared/deployment';
+import { isTenantOrigin } from '../shared/tenant-hosts';
 
 /** `CLIENT_URL`'s origin plus every extra `CORS_ORIGINS` entry (026 R12) — shared with the CORS allowlist (US2). */
 export const allowedOrigins = (): string[] => {
@@ -15,6 +16,19 @@ export const allowedOrigins = (): string[] => {
     clientOrigin = undefined;
   }
   return [...new Set([clientOrigin, ...extra].filter((o): o is string => !!o))];
+};
+
+/**
+ * 034 (MVP v1.30 §25 L15): an origin the clinic app may call from — a configured one, or a live clinic address
+ * (`<slug>.<APP_BASE_DOMAIN>` or an active custom domain). A lookup failure answers false (fail closed).
+ */
+export const isAllowedOrigin = async (origin: string): Promise<boolean> => {
+  if (allowedOrigins().includes(origin)) return true;
+  try {
+    return await isTenantOrigin(origin);
+  } catch {
+    return false;
+  }
 };
 
 const originOf = (value: string): string | null => {
@@ -39,12 +53,9 @@ export const SAME_SITE_HEADER_VALUE = 'clinic-web';
 export const requireSameSiteRequest = (req: Request, res: Response, next: NextFunction) => {
   const origin = req.get('origin') || req.get('referer');
   const requestedWith = req.get(SAME_SITE_HEADER);
-  const allowed = allowedOrigins();
-  const originOk = !!origin && allowed.includes(originOf(origin) ?? '');
-  if (!originOk || requestedWith !== SAME_SITE_HEADER_VALUE) {
-    return errorResponse(res, 403, 'errors.cross_site_request');
-  }
-  return next();
+  const candidate = origin ? originOf(origin) : null;
+  if (!candidate || requestedWith !== SAME_SITE_HEADER_VALUE) return errorResponse(res, 403, 'errors.cross_site_request');
+  void isAllowedOrigin(candidate).then((ok) => (ok ? next() : errorResponse(res, 403, 'errors.cross_site_request')), next);
 };
 
 /**
@@ -109,7 +120,8 @@ export const corsPolicy = (): RequestHandler =>
         callback(null, true);
         return;
       }
-      callback(null, allowedOrigins().includes(origin));
+      // 034 (§25 L15): configured origins plus live clinic addresses.
+      void isAllowedOrigin(origin).then((ok) => callback(null, ok), () => callback(null, false));
     },
     credentials: true,
   });

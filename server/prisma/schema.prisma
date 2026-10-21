@@ -17,6 +17,8 @@ enum OrganizationStatus {
   trialing
   past_due
   cancelled
+  /// 034 (MVP v1.30 §25 L9–L10): terminal — reached only by an executed deletion; the organisation stays as a tombstone.
+  deleted
 }
 
 enum OrganizationType {
@@ -465,6 +467,9 @@ model Organization {
   slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
   country                      String             @default("SA") @db.VarChar(2)
   status_changed_at            DateTime?
+  /// 034 (§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
+  deleted_at                   DateTime?
+  slug_changed_at              DateTime?
   /// 031 (MVP v1.26 §26 G21–G23): self-service sign-up time, first appointment booked, onboarding checklist hidden.
   signup_at                    DateTime?
   first_appointment_at         DateTime?
@@ -492,42 +497,48 @@ model Organization {
   created_at                   DateTime           @default(now())
   updated_at                   DateTime           @updatedAt
 
-  message_templates       MessageTemplate[]
-  message_automations     MessageAutomation[]
-  notifications           Notification[]
-  saved_segments          SavedSegment[]
-  campaigns               Campaign[]
-  services                Service[]
-  service_categories      ServiceCategory[]
-  invoices                Invoice[]
-  payments                Payment[]
-  credit_notes            CreditNote[]
-  insurer_payments        InsurerPayment[]
-  branches                Branch[]
-  users                   User[]
-  roles                   Role[]
-  audit_logs              AuditLog[]
-  sequence_counters       SequenceCounter[]
-  clinical_catalog_items  ClinicalCatalogItem[]
-  insurance_companies     InsuranceCompany[]
+  message_templates           MessageTemplate[]
+  message_automations         MessageAutomation[]
+  notifications               Notification[]
+  saved_segments              SavedSegment[]
+  campaigns                   Campaign[]
+  services                    Service[]
+  service_categories          ServiceCategory[]
+  invoices                    Invoice[]
+  payments                    Payment[]
+  credit_notes                CreditNote[]
+  insurer_payments            InsurerPayment[]
+  branches                    Branch[]
+  users                       User[]
+  roles                       Role[]
+  audit_logs                  AuditLog[]
+  slug_history                OrganizationSlugHistory[]
+  tenant_exports              TenantExport[]
+  tenant_deletions            TenantDeletion[]
+  data_subject_requests       DataSubjectRequest[]
+  data_subject_request_events DataSubjectRequestEvent[]
+  tenant_domains              TenantDomain[]
+  sequence_counters           SequenceCounter[]
+  clinical_catalog_items      ClinicalCatalogItem[]
+  insurance_companies         InsuranceCompany[]
   /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
-  patients                Patient[]
-  appointments            Appointment[]
-  encounters              Encounter[]
-  treatment_plans         TreatmentPlan[]
-  patient_imports         PatientImport[]
-  status_changes          OrganizationStatusChange[]
-  channel_settings        TenantChannelSetting[]
-  usage_daily             TenantUsageDaily[]
-  platform_audit_logs     PlatformAuditLog[]
-  plan                    Plan                       @relation(fields: [plan_id], references: [id])
-  plan_changes            OrganizationPlanChange[]
-  limit_overrides         TenantLimitOverride[]
-  feature_overrides       TenantFeatureOverride[]
-  support_sessions        SupportSession[]
-  specialties             OrganizationSpecialty[]
-  announcement_dismissals AnnouncementDismissal[]
-  leads                   Lead[]
+  patients                    Patient[]
+  appointments                Appointment[]
+  encounters                  Encounter[]
+  treatment_plans             TreatmentPlan[]
+  patient_imports             PatientImport[]
+  status_changes              OrganizationStatusChange[]
+  channel_settings            TenantChannelSetting[]
+  usage_daily                 TenantUsageDaily[]
+  platform_audit_logs         PlatformAuditLog[]
+  plan                        Plan                       @relation(fields: [plan_id], references: [id])
+  plan_changes                OrganizationPlanChange[]
+  limit_overrides             TenantLimitOverride[]
+  feature_overrides           TenantFeatureOverride[]
+  support_sessions            SupportSession[]
+  specialties                 OrganizationSpecialty[]
+  announcement_dismissals     AnnouncementDismissal[]
+  leads                       Lead[]
 
   rooms                         Room[]
   working_hours                 WorkingHours[]
@@ -3807,4 +3818,228 @@ model EInvoiceChain {
   last_hash String
 
   @@map("einvoice_chains")
+}
+
+// ---- 034 (MVP v1.30 §25 part 4): tenant data lifecycle and domains ----------------------------------------------------
+
+enum TenantExportStatus {
+  queued
+  preparing
+  ready
+  failed
+  expired
+}
+
+enum TenantDeletionStatus {
+  scheduled
+  confirmed
+  running
+  completed
+  cancelled
+}
+
+enum DeletionCopy {
+  export_downloaded
+  kept_elsewhere
+}
+
+enum DataRequestType {
+  access
+  correction
+  erasure
+  objection
+}
+
+enum DataRequestChannel {
+  in_person
+  phone
+  email
+  whatsapp
+  letter
+  other
+}
+
+enum DataRequestStatus {
+  received
+  in_progress
+  completed
+  refused
+}
+
+enum DataRequestAction {
+  created
+  status_changed
+  extended
+  note
+}
+
+enum TenantDomainStatus {
+  pending
+  active
+  disabled
+}
+
+enum TenantDomainDisabledReason {
+  operator
+  verification_lost
+  removed
+}
+
+enum RestoreDrillResult {
+  passed
+  failed
+}
+
+/// 034 (§25 L12): former address names — unique, so a name is never given to another clinic; they redirect.
+model OrganizationSlugHistory {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  slug            String   @unique @db.VarChar(40)
+  replaced_at     DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
+  @@map("organization_slug_history")
+}
+
+/// 034 (§25 L1–L4): a whole-clinic export. User and operator ids are plain references (users are never removed).
+model TenantExport {
+  id                    String             @id @default(uuid()) @db.Uuid
+  organization_id       String             @db.Uuid
+  requested_by_user_id  String?            @db.Uuid
+  requested_by_admin_id String?            @db.Uuid
+  status                TenantExportStatus @default(queued)
+  progress              Int                @default(0) @db.SmallInt
+  storage_key           String?            @db.VarChar(300)
+  size_bytes            BigInt?
+  counts                Json               @default("{}")
+  ready_at              DateTime?
+  expires_at            DateTime?
+  removed_at            DateTime?
+  last_downloaded_at    DateTime?
+  download_count        Int                @default(0)
+  error                 String?            @db.VarChar(300)
+  created_at            DateTime           @default(now())
+  updated_at            DateTime           @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id, created_at(sort: Desc)])
+  @@index([status, ready_at])
+  @@map("tenant_exports")
+}
+
+/// 034 (§25 L5–L10): a scheduled deletion; platform-owned, kept after it runs (the tombstone's history).
+model TenantDeletion {
+  id                         String               @id @default(uuid()) @db.Uuid
+  organization_id            String               @db.Uuid
+  scheduled_for              DateTime             @db.Date
+  retention_ends_at          DateTime
+  scheduled_by_admin_id      String               @db.Uuid
+  scheduled_reason           String               @db.VarChar(300)
+  owner_confirmed_by_user_id String?              @db.Uuid
+  owner_confirmed_at         DateTime?
+  owner_copy                 DeletionCopy?
+  status                     TenantDeletionStatus @default(scheduled)
+  cancelled_at               DateTime?
+  cancelled_reason           String?              @db.VarChar(300)
+  cancelled_by_admin_id      String?              @db.Uuid
+  step                       String?              @db.VarChar(60)
+  result_counts              Json                 @default("{}")
+  started_at                 DateTime?
+  completed_at               DateTime?
+  created_at                 DateTime             @default(now())
+  updated_at                 DateTime             @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id, created_at(sort: Desc)])
+  @@index([status, scheduled_for])
+  @@map("tenant_deletions")
+}
+
+/// 034 (§25 L11): a patient's data-protection request recorded by the clinic (PDPL: 30 days, one extension).
+model DataSubjectRequest {
+  id                  String             @id @default(uuid()) @db.Uuid
+  organization_id     String             @db.Uuid
+  patient_id          String?            @db.Uuid
+  patient_file_number String?            @db.VarChar(40)
+  requester_name      String?            @db.VarChar(120)
+  type                DataRequestType
+  channel             DataRequestChannel
+  received_at         DateTime           @db.Date
+  due_at              DateTime           @db.Date
+  extended_at         DateTime?
+  extension_reason    String?            @db.VarChar(500)
+  status              DataRequestStatus  @default(received)
+  decision_reason     String?            @db.VarChar(500)
+  notes               String?            @db.VarChar(1000)
+  created_by          String             @db.Uuid
+  updated_by          String?            @db.Uuid
+  decided_at          DateTime?
+  reminded_at         DateTime?
+  created_at          DateTime           @default(now())
+  updated_at          DateTime           @default(now()) @updatedAt
+
+  organization Organization              @relation(fields: [organization_id], references: [id])
+  events       DataSubjectRequestEvent[]
+
+  @@index([organization_id, status, due_at])
+  @@map("data_subject_requests")
+}
+
+/// 034: the history of a data-subject request (organisation filled from the request by trigger).
+model DataSubjectRequestEvent {
+  id              String             @id @default(uuid()) @db.Uuid
+  request_id      String             @db.Uuid
+  organization_id String             @db.Uuid
+  action          DataRequestAction
+  from_status     DataRequestStatus?
+  to_status       DataRequestStatus?
+  reason          String?            @db.VarChar(500)
+  user_id         String             @db.Uuid
+  created_at      DateTime           @default(now())
+
+  request      DataSubjectRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
+  organization Organization       @relation(fields: [organization_id], references: [id])
+
+  @@index([request_id, created_at])
+  @@map("data_subject_request_events")
+}
+
+/// 034 (§25 L17–L18): a clinic's custom domain; host unique across clinics.
+model TenantDomain {
+  id                 String                      @id @default(uuid()) @db.Uuid
+  organization_id    String                      @db.Uuid
+  host               String                      @unique @db.VarChar(253)
+  verification_token String                      @db.VarChar(64)
+  status             TenantDomainStatus          @default(pending)
+  verified_at        DateTime?
+  last_checked_at    DateTime?
+  check_failures     Int                         @default(0) @db.SmallInt
+  disabled_reason    TenantDomainDisabledReason?
+  created_by         String?                     @db.Uuid
+  created_at         DateTime                    @default(now())
+  updated_at         DateTime                    @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
+  @@index([status])
+  @@map("tenant_domains")
+}
+
+/// 034 (§25 L19): a recorded restore drill — platform-level (no organisation, RLS-exempt).
+model RestoreDrill {
+  id                   String             @id @default(uuid()) @db.Uuid
+  performed_on         DateTime           @db.Date
+  duration_minutes     Int
+  result               RestoreDrillResult
+  notes                String?            @db.VarChar(1000)
+  recorded_by_admin_id String             @db.Uuid
+  created_at           DateTime           @default(now())
+
+  @@index([performed_on(sort: Desc)])
+  @@map("restore_drills")
 }

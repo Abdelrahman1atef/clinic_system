@@ -32,6 +32,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
+import * as tenantDeletionService from '../tenant-deletion/tenant-deletion.service';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
 const CACHE_TTL_SECONDS = 60;
@@ -62,7 +63,7 @@ export const overview = async (now: Date = new Date()) =>
       repo.countTrialsEnding(new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS), new Date((Math.floor(now.getTime() / DAY_MS) + 7) * DAY_MS)),
       leadService.overviewCounts(now),
     ]);
-    const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
+    const statuses: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
     return {
       by_status: Object.fromEntries(statuses.map((status) => [status, byStatus[status] ?? 0])),
       created_7d: created7,
@@ -291,6 +292,8 @@ export const moveStatus = async (id: string, from: OrganizationStatus, to: Organ
     await campaignService.cancelAllForOrganization(id);
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
+  // 034 (§25 L7): a clinic that comes back keeps its data — an open deletion is cancelled.
+  if (from === 'cancelled' && to !== 'deleted') await tenantDeletionService.cancelOnReactivation(id);
   return true;
 };
 

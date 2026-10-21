@@ -18,7 +18,7 @@ export default function FactorSetup() {
   const location = useLocation();
   const { login } = useAuth();
   const challenge = (location.state as { challenge_token?: string } | null)?.challenge_token;
-  const pending = useRef<authApi.LoginResult | null>(null);
+  const pending = useRef<authApi.LoginResult | authApi.Handoff | null>(null);
 
   if (!challenge) return <Navigate to="/login" replace />;
 
@@ -33,6 +33,8 @@ export default function FactorSetup() {
         }}
         doneLabel={t('mfa.continue')}
         onDone={() => {
+          // 034: on another clinic's address the codes are shown here, then the user goes to their own address.
+          if (pending.current && authApi.isHandoff(pending.current)) return authApi.followHandoff(pending.current);
           if (pending.current) login(pending.current);
           navigate('/dashboard', { replace: true });
         }}

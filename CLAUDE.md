@@ -91,6 +91,7 @@ npm run db:roles                                              # 028: create/refr
 node dist/cli/rls-check.js                                    # 028: every clinic table has forced row-level security
 node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once (031: + expired sign-ups, old site events)
 node dist/cli/billing-tick.js [--at <ISO>]                    # 032: the hourly subscription billing run, once (renewals, retries, grace, bank transfer, reminders, e-invoice retries)
+node dist/cli/lifecycle-tick.js [--at <ISO>]                  # 034: the daily tenant-lifecycle run, once (export expiry, deletion reminders + due deletions, data-request reminders, domain re-checks)
 npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
 npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
@@ -444,6 +445,36 @@ server/src/
                                      #   menu + banner *Choose a plan* / *Pay now*. Console: Subscriptions, Subscription, PlatformInvoices,
                                      #   PlatformInvoice, Revenue, tenant *Subscription* tab, components/billing/BillingDialog (reason 3–300).
                                      #   Placeholders: real gateway (D7), ZATCA onboarding, SELLER_*, prices (D4) — docs/todo-later.md.
+  # 034 (tenant data lifecycle and domains, MVP v1.30 §25 part 4 rules L1–L20, §6 rule 27 — see
+                                     #   specs/034-tenant-lifecycle-domains/tasks.md, runbook docs/operations/tenant-lifecycle.md): organisation status
+                                     #   `deleted` (terminal; shared/tenant-status.ts — a missing organisation reads as deleted; 403 organization_deleted);
+                                     #   shared/tar.ts (streaming ustar + PAX writer), shared/tenant-tables.ts (EVERY model with organization_id classified
+                                     #   KEEP / DELETE / NOT_EXPORTED — tests/architecture/tenant-tables.test.ts fails on a new unclassified table;
+                                     #   deletionOrder() children-first on required links, optionalLinksToClear()), shared/tenant-hosts.ts (host →
+                                     #   organisation by slug / former slug / active custom domain, cached 60 s, invalidateHosts), shared/app-url.ts
+                                     #   appUrlFor (mail links on the clinic's address), middleware/security.middleware.ts async isAllowedOrigin (tenant
+                                     #   origins allowed); modules/lifecycle (queue `tenant-lifecycle`, scheduler `platform:lifecycle` 01:40,
+                                     #   registerLifecycleStep / runLifecycle, notifyClinic bell + e-mail with a Redis claim; lifecycle.steps.ts imports the
+                                     #   self-registering services — imported by server.ts and src/cli/lifecycle-tick.ts only); modules/tenant-export
+                                     #   (/tenant-exports: Owner, one active, 3/24 h, background tar.gz of data/*.json + csv/*.csv + files/ + manifest,
+                                     #   single-use 5-minute download token, 24 h expiry, archive removed after 7 days); modules/tenant-deletion
+                                     #   (/tenant-deletion confirm/withdraw by the Owner with the slug and a copy; schedule/cancel from the console; runner =
+                                     #   files → links → delete order → anonymise users + branches → tombstone, `step` checkpoints, resumable; reminders
+                                     #   30/7/1; platform-tenant.service moveStatus cancels on reactivation); modules/data-request (/data-requests PDPL
+                                     #   register: due 30 days, one 30-day extension, refusal needs a reason, events, reminders 7 days before + overdue);
+                                     #   modules/tenant-address (GET/PUT /organization/address: slug rules, reserved words, once a day, former names in
+                                     #   organization_slug_history); modules/tenant-host (public /api/public/tenant-host + /tenant-logo/:slug); auth hand-over
+                                     #   (modules/auth/auth.handoff.ts: a sign-in on another clinic's address answers { handoff: { url } } — no cookie —
+                                     #   POST /auth/handoff/redeem on the right address; refresh from a foreign address 401 wrong_host); modules/tenant-domain
+                                     #   (/domains: module org.custom_domains, TXT _clinic-verify.<host> via tenant-domain.dns.ts setTxtResolver seam, daily
+                                     #   re-check, 3 failures → disabled + notice); src/internal.router.ts GET /internal/tls-ask (Caddy on-demand TLS ask,
+                                     #   TLS_ASK_TOKEN); modules/platform-lifecycle (bypass reads + console routes /platform/tenants/:id/data|exports|deletion|
+                                     #   domains/:domainId/disable, /platform/restore-drills). Client: pages ClinicData, DataRequests, AddressDomains,
+                                     #   AuthHandoff (/auth/handoff), hooks/useTenantHost (sign-in branding, former-name redirect, unknown-address page),
+                                     #   api/lifecycle.ts. Console: components/tenant/DataTab (*Data* tab), components/RestoreDrillsCard (Health).
+                                     #   deploy/Caddyfile: (clinic_app) snippet on {$SITE_ADDRESS} and a catch-all `https://` site with on-demand TLS;
+                                     #   /internal/* 404 on public sites. New command: `node dist/cli/lifecycle-tick.js [--at <ISO>]`.
+                                     #   Placeholders: TENANT_RETENTION_DAYS (D10), org.custom_domains on Enterprise (D9), PDPL wording — docs/todo-later.md.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -623,5 +654,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/032-subscription-billing/plan.md
+at specs/034-tenant-lifecycle-domains/plan.md
 <!-- SPECKIT END -->

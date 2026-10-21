@@ -40,8 +40,9 @@ export const findEnding = async (from: Date, to: Date) => {
   return { limits, features };
 };
 
-/** Every clinic, whatever its status (the overview counts them all). */
-export const findOrganizationIds = async (): Promise<string[]> => (await prisma.organization.findMany({ select: { id: true }, orderBy: { created_at: 'asc' } })).map((o) => o.id);
+/** Every clinic but a deleted one (034) — the overview counts the rest. */
+export const findOrganizationIds = async (): Promise<string[]> =>
+  (await prisma.organization.findMany({ where: { status: { not: 'deleted' } }, select: { id: true }, orderBy: { created_at: 'asc' } })).map((o) => o.id);
 
 /** How many limit overrides end within the window (the overview tile). */
 export const countEndingSoon = async (from: Date, to: Date): Promise<number> => {

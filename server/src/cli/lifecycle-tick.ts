@@ -1,0 +1,44 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+// Imported after dotenv so the shared Prisma client, Redis and env validation see the .env values.
+import prisma from '../config/db';
+import redis from '../config/redis';
+import { runLifecycle } from '../modules/lifecycle/lifecycle.service';
+import '../modules/lifecycle/lifecycle.steps';
+
+/**
+ * 034 (MVP v1.30 §25 part 4): runs the daily lifecycle job once at a given moment — due deletions and their reminders,
+ * export archive expiry and removal, data-request reminders and overdue flags, custom-domain re-checks. Safe to rerun at
+ * the same moment. Compiled into the API image as `dist/cli/lifecycle-tick.js`; `scripts/lifecycle-tick.ts` wraps it for tsx.
+ *
+ *   npx tsx src/cli/lifecycle-tick.ts --at "2026-12-01T01:40:00Z"
+ */
+const argument = (name: string): string | undefined => {
+  const inline = process.argv.find((a) => a.startsWith(`${name}=`));
+  if (inline) return inline.slice(name.length + 1);
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] : undefined;
+};
+
+async function main() {
+  const at = argument('--at');
+  const now = at ? new Date(at) : new Date();
+  if (Number.isNaN(now.getTime())) {
+    console.error(`--at must be an ISO date and time, e.g. 2026-12-01T01:40:00Z (got "${at}")`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(JSON.stringify({ at: now.toISOString(), steps: await runLifecycle(now) }));
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+    redis.disconnect();
+  });

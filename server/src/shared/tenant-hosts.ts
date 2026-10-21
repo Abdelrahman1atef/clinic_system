@@ -1,0 +1,83 @@
+import { env } from '../config/env';
+import { hostKey, remember } from './cache';
+import * as directory from '../modules/platform-lifecycle/platform-lifecycle.hosts.repository';
+import type { HostOwner } from '../modules/platform-lifecycle/platform-lifecycle.hosts.repository';
+
+/**
+ * 034 (MVP v1.30 §25 L12–L16, research R7–R9): clinic addresses. A host is a clinic's when it is
+ * `<slug>.<APP_BASE_DOMAIN>` (current or former slug, with `TENANT_SUBDOMAINS` on) or one of its active custom domains.
+ * The answer is cached 60 seconds and cleared on every address or domain change. The host never grants access — it
+ * only names the clinic whose sign-in page is shown and where a signed-in person belongs.
+ */
+const HOST_TTL_SECONDS = 60;
+
+export type HostKind = 'subdomain' | 'former' | 'custom';
+
+export interface ResolvedHost extends HostOwner {
+  host: string;
+  kind: HostKind;
+}
+
+/** The lower-case host name of an origin, URL or Host header (no port), or null. */
+export const hostnameOf = (value: string | undefined | null): string | null => {
+  if (!value) return null;
+  try {
+    return new URL(value.includes('://') ? value : `http://${value}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+
+/** The slug label of `<slug>.<APP_BASE_DOMAIN>`, when subdomains are on and the host is exactly one level below. */
+export const subdomainLabel = (hostname: string): string | null => {
+  const base = env.APP_BASE_DOMAIN;
+  if (!env.TENANT_SUBDOMAINS || !base || !hostname.endsWith(`.${base}`)) return null;
+  const label = hostname.slice(0, -(base.length + 1));
+  return /^[a-z0-9-]+$/.test(label) ? label : null;
+};
+
+/** The configured main hosts (`CLIENT_URL`, `CORS_ORIGINS`) — never a clinic's address. */
+export const mainHostnames = (): string[] =>
+  [env.CLIENT_URL, ...env.CORS_ORIGINS.split(',')].map((value) => hostnameOf(value.trim())).filter((h): h is string => !!h);
+
+const lookup = async (hostname: string): Promise<ResolvedHost | null> => {
+  const label = subdomainLabel(hostname);
+  if (label) {
+    const current = await directory.findBySlug(label);
+    if (current) return { ...current, host: hostname, kind: 'subdomain' };
+    const former = await directory.findByFormerSlug(label);
+    return former ? { ...former, host: hostname, kind: 'former' } : null;
+  }
+  if (mainHostnames().includes(hostname)) return null;
+  const custom = await directory.findByActiveDomain(hostname);
+  return custom ? { ...custom, host: hostname, kind: 'custom' } : null;
+};
+
+/** The clinic a host belongs to (cached 60 s), or null for the main address and unknown hosts. */
+export const resolveHost = async (value: string | undefined | null): Promise<ResolvedHost | null> => {
+  const hostname = hostnameOf(value);
+  if (!hostname) return null;
+  // `remember` stores JSON — null is kept as a "not a clinic host" answer too.
+  return remember<ResolvedHost | null>(hostKey(hostname), HOST_TTL_SECONDS, () => lookup(hostname));
+};
+
+/** True when `origin` is a live clinic address (a deleted clinic's addresses are not). */
+export const isTenantOrigin = async (origin: string): Promise<boolean> => {
+  const resolved = await resolveHost(origin);
+  return !!resolved && resolved.status !== 'deleted';
+};
+
+/**
+ * The address a clinic is reached at: its active custom domain, else its subdomain (when on), else null (the main
+ * address). Scheme and port follow `CLIENT_URL` for subdomains (development runs on `<slug>.localhost:5173`).
+ */
+export const originForOrganization = async (organizationId: string): Promise<string | null> => {
+  const facts = await directory.addressFacts(organizationId);
+  if (!facts || facts.status === 'deleted') return null;
+  if (facts.domain) return `https://${facts.domain}`;
+  if (env.TENANT_SUBDOMAINS && env.APP_BASE_DOMAIN) {
+    const main = new URL(env.CLIENT_URL);
+    return `${main.protocol}//${facts.slug}.${env.APP_BASE_DOMAIN}${main.port ? `:${main.port}` : ''}`;
+  }
+  return null;
+};

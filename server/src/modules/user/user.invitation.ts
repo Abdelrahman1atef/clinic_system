@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import i18next from 'i18next';
 import redis from '../../config/redis';
-import { env } from '../../config/env';
 import { sendMail } from '../../shared/mailer';
+import { appUrlFor } from '../../shared/app-url';
 
 /**
  * 031 (MVP v1.26 §6 rule 25; research R13): the invitation link of an invited user. The token lives only in the e-mail;
@@ -44,13 +44,14 @@ export const takeInvitation = async (token: string): Promise<string | null> => {
 /** The e-mail with the link, in the clinic's language. */
 export const sendInvitation = async (
   user: { email: string; first_name: string; last_name: string },
-  clinic: { name: string; name_ar: string | null; locale: string },
+  clinic: { id: string; name: string; name_ar: string | null; locale: string },
   token: string
 ) => {
   const language = clinic.locale === 'en' ? 'en' : 'ar';
   const t = i18next.getFixedT(language) as unknown as (key: string, options?: Record<string, unknown>) => string;
   const clinicName = language === 'ar' && clinic.name_ar ? clinic.name_ar : clinic.name;
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/invite?token=${token}`;
+  // 034 (§25 L16): the link opens the clinic's own address.
+  const link = `${await appUrlFor(clinic.id)}/invite?token=${token}`;
   const text = [
     t('mail.invite_greeting', { name: `${user.first_name} ${user.last_name}`.trim() }),
     '',

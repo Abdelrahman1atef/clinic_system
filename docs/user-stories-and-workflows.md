@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.28 / Production System Baseline
+> **Version Alignment:** MVP Specification v1.30 / Production System Baseline
 
 ---
 
@@ -62,6 +62,7 @@
    - [US-ADM-09: System Audit Log & Forensic Inspection](#us-adm-09-system-audit-log--forensic-inspection)
    - [US-ADM-10: Inviting Staff by E-mail](#us-adm-10-inviting-staff-by-e-mail)
    - [US-ADM-11: Connecting the Clinic's WhatsApp Sender](#us-adm-11-connecting-the-clinics-whatsapp-sender)
+   - [US-ADM-12: Recording Patients' Data Requests (PDPL)](#us-adm-12-recording-patients-data-requests-pdpl)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
@@ -76,6 +77,10 @@
    - [US-OWN-11: Paying a Failed Payment & Replacing the Card](#us-own-11-paying-a-failed-payment--replacing-the-card)
    - [US-OWN-12: Subscription Invoices (PDF with QR Code)](#us-own-12-subscription-invoices-pdf-with-qr-code)
    - [US-OWN-13: Changing Plan, Cancelling or Resuming the Subscription](#us-own-13-changing-plan-cancelling-or-resuming-the-subscription)
+   - [US-OWN-14: Exporting All of the Clinic's Data](#us-own-14-exporting-all-of-the-clinics-data)
+   - [US-OWN-15: Confirming or Withdrawing a Scheduled Deletion](#us-own-15-confirming-or-withdrawing-a-scheduled-deletion)
+   - [US-OWN-16: The Clinic's Address Name](#us-own-16-the-clinics-address-name)
+   - [US-OWN-17: Using Your Own Domain](#us-own-17-using-your-own-domain)
 9. [Persona 7: Patient (Patient Journey & Experience)](#9-persona-7-patient-patient-journey--experience)
    - [US-PAT-01: Appointment Confirmation & Pre-Visit Notice](#us-pat-01-appointment-confirmation--pre-visit-notice)
    - [US-PAT-02: WhatsApp 24-Hour & 2-Hour Arrival Reminders](#us-pat-02-whatsapp-24-hour--2-hour-arrival-reminders)
@@ -86,6 +91,7 @@
     - [US-ALL-01: Choosing Light, Dark or System Theme](#us-all-01-choosing-light-dark-or-system-theme)
     - [US-ALL-02: Reading Platform Announcements](#us-all-02-reading-platform-announcements)
     - [US-ALL-03: Understanding the Clinic Status Banner](#us-all-03-understanding-the-clinic-status-banner)
+    - [US-ALL-04: Signing In on a Clinic's Address](#us-all-04-signing-in-on-a-clinics-address)
 11. [Persona 9: Prospective Clinic / Website Visitor](#11-persona-9-prospective-clinic--website-visitor)
     - [US-VIS-01: Exploring My Specialty on the Public Site](#us-vis-01-exploring-my-specialty-on-the-public-site)
     - [US-VIS-02: Requesting a Specialty That Is Not Ready](#us-vis-02-requesting-a-specialty-that-is-not-ready)
@@ -116,6 +122,10 @@
     - [US-OPS-19: Commerce — Bank-Transfer Subscriptions](#us-ops-19-commerce--bank-transfer-subscriptions)
     - [US-OPS-20: Commerce — Refunds and Credit Notes](#us-ops-20-commerce--refunds-and-credit-notes)
     - [US-OPS-21: Commerce — Revenue](#us-ops-21-commerce--revenue)
+    - [US-OPS-22: A Clinic's Data Tab — Exports for the Owners](#us-ops-22-a-clinics-data-tab--exports-for-the-owners)
+    - [US-OPS-23: Scheduling or Cancelling a Clinic's Deletion](#us-ops-23-scheduling-or-cancelling-a-clinics-deletion)
+    - [US-OPS-24: Disabling a Clinic's Custom Domain](#us-ops-24-disabling-a-clinics-custom-domain)
+    - [US-OPS-25: Recording a Restore Drill](#us-ops-25-recording-a-restore-drill)
 13. [Persona 11: System Automated Background Services](#13-persona-11-system-automated-background-services)
     - [US-SYS-01: Automated Message Delivery Queue (BullMQ)](#us-sys-01-automated-message-delivery-queue-bullmq)
     - [US-SYS-02: Appointment Status & Slot Invalidation Engine](#us-sys-02-appointment-status--slot-invalidation-engine)
@@ -129,9 +139,12 @@
     - [US-SYS-10: Payment Gateway Callbacks](#us-sys-10-payment-gateway-callbacks)
     - [US-SYS-11: Row-Level Security Isolation](#us-sys-11-row-level-security-isolation)
     - [US-SYS-12: Production Logging](#us-sys-12-production-logging)
+    - [US-SYS-13: Daily Tenant-Lifecycle Run](#us-sys-13-daily-tenant-lifecycle-run)
+    - [US-SYS-14: Certificates on Demand for Clinic Addresses](#us-sys-14-certificates-on-demand-for-clinic-addresses)
 14. [Cross-Role Collaborative Scenarios: End-to-End Walkthroughs](#14-cross-role-collaborative-scenarios-end-to-end-walkthroughs)
     - [Scenario A: A Patient's Emergency Visit](#scenario-a-a-patients-emergency-visit)
     - [Scenario B: A Clinic From First Visit to Paid Subscription](#scenario-b-a-clinic-from-first-visit-to-paid-subscription)
+    - [Scenario C: A Clinic Leaves the Platform](#scenario-c-a-clinic-leaves-the-platform)
 
 ---
 
@@ -210,17 +223,19 @@ Every clinical and operational lifecycle is governed by a strict deterministic s
 *(Post-payment refund: Paid -> Partially Paid / Issued / Refunded)*
 ```
 
-### 5. Clinic (Tenant) Status Lifecycle *(v1.22–v1.27)*
+### 5. Clinic (Tenant) Status Lifecycle *(v1.22–v1.30)*
 ```
 [Trialing] ──────────► [Active] | [Past Due] | [Suspended] | [Cancelled]
 [Active]   ◄─────────► [Past Due]
 [Active] / [Past Due] ──────────► [Suspended] ──(reactivate)──► [Active]
 Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner only)──► [Active]
+[Cancelled] ──(deletion scheduled by the platform owner, confirmed by an Owner, run by the daily job)──► [Deleted]   (terminal)
 ```
 - **Trial end** (daily job): *Trialing → Past Due* (cause `trial_ended`), then 7 days later *→ Suspended* (cause `trial_ended`). Extending the trial returns the clinic to *Trialing*.
 - **Failed subscription payment** (billing run): *Active → Past Due* (cause `payment_failed`), then after the 14-day grace *→ Suspended* (cause `payment_failed`). Paying the open invoice returns the clinic to *Active*.
 - **Operator suspension** (cause `operator`) is lifted only by *Reactivate* in the console — never by a payment.
-- **What each status allows:** *Trialing / Active / Past Due* — everything. *Suspended* — everyone can sign in, read and export; no changes, no patient messages. *Cancelled* — only Owners can sign in, read-only.
+- **Deletion** *(v1.30)*: only a cancelled clinic, after the retention period (90 days after cancellation — placeholder). A platform owner schedules it, an Owner must confirm it, and reactivating the clinic cancels it (US-OPS-23, US-OWN-15, US-SYS-13).
+- **What each status allows:** *Trialing / Active / Past Due* — everything. *Suspended* — everyone can sign in, read and export; no changes, no patient messages. *Cancelled* — only Owners can sign in, read-only. *Deleted* (terminal) — nothing: no sign-in, link, address or job reaches the clinic; only a *Deleted clinic* record and its audit history remain.
 
 ### 6. Subscription Lifecycle *(v1.27)*
 ```
@@ -1163,6 +1178,25 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 ---
 
+### US-ADM-12: Recording Patients' Data Requests (PDPL)
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to record every request a patient makes about their personal data and follow it to its due date, so that the clinic answers on time under the Personal Data Protection Law (PDPL).*
+- **Permissions Required:** `data_requests:read` to view, `data_requests:write` to record and update (Owner, Admin)
+- **UI Route:** `/admin/data-requests` (Administration → **Data requests**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Data requests** and click **Record a request**.
+  2. Pick the **Patient** — or, when the person is not a registered patient, type the **Requester name**.
+  3. Choose the **Type** — *Access*, *Correction*, *Erasure* or *Objection* — how it was received (**Received by**: *In person, Phone, E-mail, WhatsApp, Letter, Other*) and the date **Received**. For an erasure request, read the retention note. Save.
+  4. Click **View** on a request to work on it: **Start working on it**, **Mark as completed**, **Refuse** (a reason is required) or **Extend by 30 days** (once, with a reason). **History** lists every change.
+  5. Filter the list by status and type, or tick **Overdue only**.
+- **Expected Outcome & System Side Effects:**
+  - Each request is due 30 days after it was received. In the last week the list shows *N days left*; after the due date, *Overdue*.
+  - Owners and Admins get a reminder 7 days before the due date and a notice when a request becomes overdue (US-SYS-13).
+  - Recording a request changes no patient record: medical records are kept for the legal retention period, even when erasure is asked.
+  - Every change is recorded in the audit log. Requests can still be recorded while the clinic is suspended or cancelled (in a cancelled clinic, by an Owner).
+
+---
+
 ## 8. Persona 6: Clinic Owner / Medical Director
 
 **Role Slug:** `owner`  
@@ -1400,6 +1434,78 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 ---
 
+### US-OWN-14: Exporting All of the Clinic's Data
+- **User Story:**
+  > *As a Clinic Owner, I want to download a full copy of everything the clinic stores, so that our records are never locked in and can leave with us if we leave the platform.*
+- **Permissions Required:** `tenant_data:export` (Owner only)
+- **UI Route:** `/admin/clinic-data` (Administration → **Clinic data**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Clinic data**.
+  2. Click **Export everything**. The export is prepared in the background; the **Exports** list shows its status — *Queued*, then *Preparing* with a progress bar, then *Ready*.
+  3. When it is ready you get a bell notice and an e-mail (you can leave the page meanwhile).
+  4. Click **Download** on the row. A single-use link, valid 5 minutes, downloads the archive (`.tar.gz`).
+- **Expected Outcome & System Side Effects:**
+  - The archive holds every table of the clinic's records as JSON and CSV, every stored file (X-rays, documents, logos) and a manifest with the counts. Secrets — passwords, second-factor secrets and the like — are never included.
+  - One export at a time, at most 3 requests in 24 hours. An export can be downloaded for 24 hours (then it shows *Expired*); its archive is removed after 7 days.
+  - Every request and every download is recorded in the audit log.
+  - Still possible while the clinic is suspended or cancelled (Owners can still sign in to a cancelled clinic). An export the platform started for you shows *Requested by the platform* (US-OPS-22).
+
+---
+
+### US-OWN-15: Confirming or Withdrawing a Scheduled Deletion
+- **User Story:**
+  > *As the Owner of a cancelled clinic, I want the clinic's data deleted only after I have confirmed it and kept a copy, so that nothing is lost by mistake and nothing is kept longer than needed.*
+- **Permissions Required:** `tenant_data:delete_confirm` (Owner only)
+- **UI Route:** `/admin/clinic-data` → **Deletion of the clinic** card
+- **How to Do the Job (Step-by-Step):**
+  1. Only a cancelled clinic can be deleted. After the retention period (90 days after cancellation — placeholder), the platform owner may schedule the deletion (US-OPS-23); you receive a notice in the bell and by e-mail.
+  2. Open **Clinic data**. The **Deletion of the clinic** card shows the day chosen.
+  3. Take a copy first: **Export everything** and download it (US-OWN-14) — or tick **The clinic keeps its records elsewhere**.
+  4. Type the clinic's address name (shown in the card) and click **Confirm deletion**.
+  5. Until the deletion runs, **Withdraw confirmation** stops it again.
+- **Expected Outcome & System Side Effects:**
+  - The deletion never runs without an Owner's confirmation. Owners are reminded 30, 7 and 1 days before the day, each time with the offer of a final export.
+  - Reactivating the clinic (choosing a plan and paying, or a reactivation by the platform) cancels the deletion.
+  - When it runs, every patient, record and file is removed for good; staff accounts are anonymised and can no longer sign in; the clinic is kept only as a *Deleted clinic* record with its audit history. Nobody can sign in afterwards.
+  - Confirming and withdrawing are recorded in the audit log.
+
+---
+
+### US-OWN-16: The Clinic's Address Name
+- **User Story:**
+  > *As a Clinic Owner, I want to choose the address my team uses to reach the clinic, so that it is easy to remember and carries our clinic's name.*
+- **Permissions Required:** `domains:write` to change (Owner); `domains:read` to view (Owner, Admin)
+- **UI Route:** `/admin/address` (Administration → **Address and domains**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Address and domains**. The **Address name** card shows *Your clinic is reached at …* — `https://<name>.<base domain>` when clinic addresses are turned on (otherwise the clinic uses the main address and the name is kept for later).
+  2. Type the new **Address name**: 3–40 lower-case letters, digits or hyphens. The hint shows the address it will give.
+  3. Click **Change address**.
+- **Expected Outcome & System Side Effects:**
+  - The name can change at most once a day; reserved words and names used before (by any clinic) are refused.
+  - The old address keeps working and leads to the new one; it is never given to another clinic. Former names are listed on the card.
+  - The sign-in page on the clinic's address shows the clinic's name and logo (US-ALL-04). E-mails from the clinic (password reset, invitations) link to the clinic's address.
+  - Every change is recorded in the audit log.
+
+---
+
+### US-OWN-17: Using Your Own Domain
+- **User Story:**
+  > *As a Clinic Owner, I want my team to reach the clinic on our own domain (for example app.yourclinic.com), so that the clinic's brand is the one everyone sees.*
+- **Permissions Required:** `domains:write` (Owner), and a plan that includes custom domains (placeholder: the Enterprise plan)
+- **UI Route:** `/admin/address` → **Your own domains** card
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Address and domains** and find **Your own domains**.
+  2. Type the domain (e.g. `app.yourclinic.com`) and click **Add domain**. It shows as *Waiting for verification*.
+  3. At your domain provider, create the two DNS records shown on the row: a TXT record `_clinic-verify.<host>` holding the token, and a CNAME pointing to the service.
+  4. Click **Verify**. Once the records are found, the status becomes *Active*.
+- **Expected Outcome & System Side Effects:**
+  - A certificate is obtained automatically on the first visit; there is nothing to upload (US-SYS-14).
+  - The domain is checked every day. If its record disappears three days in a row, it is turned off (*Turned off — record missing*) and the Owners are told.
+  - **Remove** stops using the domain. A domain belongs to one clinic only.
+  - Without the module in the plan, the card explains that custom domains are not included (US-OWN-08). Adding, verifying and removing are recorded in the audit log.
+
+---
+
 ## 9. Persona 7: Patient (Patient Journey & Experience)
 
 **Persona:** The Patient / Client  
@@ -1517,6 +1623,23 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Expected Outcome & System Side Effects:**
   - The bar re-reads the clinic's status every minute; a change made by the platform reaches every open session within 60 seconds.
   - *Choose a plan* and *Pay now* show only to the Owner and open the Subscription page (US-OWN-10, US-OWN-11).
+
+---
+
+### US-ALL-04: Signing In on a Clinic's Address
+- **User Story:**
+  > *As any staff member, I want to sign in on my clinic's own address and see its name and logo, and to be taken to my own clinic if I open another clinic's address, so that signing in is simple and safe.*
+- **Permissions Required:** none
+- **UI Route:** `/login` on `https://<clinic>.<base domain>` or on the clinic's own domain
+- **How to Do the Job (Step-by-Step):**
+  1. Open your clinic's address. The sign-in page shows the clinic's name and logo.
+  2. Sign in as usual — with your second factor if you have one (US-OWN-06).
+  3. If the address belongs to another clinic, you are taken to your own clinic's address and signed in there automatically (*Signing you in — Taking you to your clinic…*).
+- **Expected Outcome & System Side Effects:**
+  - The address never decides who gets in — your account does. No session is ever opened on another clinic's address.
+  - An address no clinic uses shows *Address not in use* with **Go to the main sign-in**.
+  - The main address keeps working for everyone.
+  - The hand-over link works once and for 60 seconds; an expired one asks you to sign in again.
 
 ---
 
@@ -1700,7 +1823,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 - **UI Route:** `/tenants/:id` (`?tab=` keeps the open tab)
 - **How to Do the Job (Step-by-Step):**
   1. Open a clinic from the list. The header shows its name, address name, plan, trial end date and status badge, with the actions your role allows.
-  2. Use the tabs: **Profile** (details, Owners, specialties, status history with who and why), **Staff** (names, roles, status, locked, two-step state), **Branches**, **Plan & limits**, **Subscription**, **Features**, **Support access**, **Usage** (daily figures), **Channels**, **Audit**.
+  2. Use the tabs: **Profile** (details, Owners, specialties, status history with who and why), **Staff** (names, roles, status, locked, two-step state), **Branches**, **Plan & limits**, **Subscription**, **Features**, **Support access**, **Usage** (daily figures), **Channels**, **Audit**, **Data** (exports, deletion, custom domains — US-OPS-22).
 - **Expected Outcome & System Side Effects:**
   - Browsing is safe for every role and is recorded; nothing clinical is ever shown.
 
@@ -1998,6 +2121,67 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 
 ---
 
+### US-OPS-22: A Clinic's Data Tab — Exports for the Owners
+- **User Story:**
+  > *As a platform operator, I want to see a clinic's exports, custom domains and data-request load in one place, and to start an export for its Owners when they ask, without ever handling the clinic's data myself.*
+- **Permissions Required:** `tenants:read` to view (every role); `tenants:data_export` to export (owner, step-up)
+- **UI Route:** `/tenants/:id?tab=data` (tab **Data**)
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic and choose the **Data** tab.
+  2. Read **Exports** (requested, by an Owner or the platform, status, downloads), **Custom domains** (status, last check) and **Data requests** — counted only, e.g. *2 open, 1 overdue*.
+  3. Platform owner: click **Export for the Owners**, give a reason and enter your code.
+- **Expected Outcome & System Side Effects:**
+  - The clinic's Owners are told when the export is ready and download it themselves in the clinic app (US-OWN-14); the console never downloads clinic data.
+  - The request is recorded in the platform audit log.
+
+---
+
+### US-OPS-23: Scheduling or Cancelling a Clinic's Deletion
+- **User Story:**
+  > *As a platform owner, I want to schedule the deletion of a cancelled clinic's data once the retention period has passed, so that data is not kept longer than needed — and is never deleted without the clinic's own confirmation.*
+- **Permissions Required:** `tenants:delete` (owner, step-up)
+- **UI Route:** `/tenants/:id?tab=data` → **Deletion** card
+- **How to Do the Job (Step-by-Step):**
+  1. Only a cancelled clinic can be scheduled, and only after the retention period; the card shows the earliest day (*Earliest: … (end of the retention period)*).
+  2. Click **Schedule deletion**, pick the **Deletion day**, give a reason and enter your code. The clinic's Owners are told.
+  3. Follow the card: the status (*Scheduled*, *Confirmed by the Owner*, *Running*, *Completed*, *Cancelled*) and the **Owner confirmation** (when, and whether an export was downloaded or the records are kept elsewhere).
+  4. Until it runs, **Cancel deletion** with a reason stops it; the clinic keeps all its data.
+- **Expected Outcome & System Side Effects:**
+  - It runs only after an Owner confirms it (US-OWN-15), on the chosen day, in the daily run (US-SYS-13). Reactivating the clinic cancels it.
+  - The history keeps every deletion with its counts (*N records removed*); a deleted clinic's page says when it was deleted.
+  - Scheduling, cancelling and every deletion step are recorded in the clinic's audit log and in the platform audit log.
+
+---
+
+### US-OPS-24: Disabling a Clinic's Custom Domain
+- **User Story:**
+  > *As a platform owner, I want to switch off a clinic's custom domain at once, so that a misused or disputed domain stops serving the clinic.*
+- **Permissions Required:** `tenants:domains` (owner, step-up)
+- **UI Route:** `/tenants/:id?tab=data` → **Custom domains**
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic's **Data** tab.
+  2. In **Custom domains**, click **Disable** on the domain, give a reason and enter your code.
+- **Expected Outcome & System Side Effects:**
+  - The domain stops serving the clinic at once (the clinic app shows *Turned off by the platform*); the Owners are told.
+  - The Owners can add it again later (US-OWN-17). The action is recorded in the platform audit log.
+
+---
+
+### US-OPS-25: Recording a Restore Drill
+- **User Story:**
+  > *As a platform owner, I want to record each time we restore a backup for practice, so that we know the backups really work and can show when that was last proven.*
+- **Permissions Required:** `health:read` to view (every role); `health:drill` to record (owner, step-up)
+- **UI Route:** `/health` → **Restore drills** card
+- **How to Do the Job (Step-by-Step):**
+  1. Restore the latest backup on a separate environment, following `docs/operations/backup-restore.md`.
+  2. On **Health**, in **Restore drills**, click **Record drill**.
+  3. Enter **Done on**, **Duration (minutes)**, the **Result** (*Passed* / *Failed*) and **Notes**, then enter your code.
+- **Expected Outcome & System Side Effects:**
+  - The card shows the last successful drill and warns when none passed in the last 90 days (*A drill is due*).
+  - Do one every quarter. Each drill is recorded in the platform audit log.
+
+---
+
 ## 13. Persona 11: System Automated Background Services
 
 **Persona:** Automated Background Workers & Schedulers  
@@ -2170,6 +2354,30 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 
 ---
 
+### US-SYS-13: Daily Tenant-Lifecycle Run
+- **Service Responsibility:**
+  > *Expires exports, sends deletion and data-request reminders, runs confirmed deletions and re-checks custom domains, once a day (`platform:lifecycle` at 01:40, or by hand: `node dist/cli/lifecycle-tick.js [--at <ISO>]`).*
+- **System Execution Flow (each step runs on its own):**
+  1. **Exports**: an export expires 24 hours after it is ready; its archive is removed after 7 days.
+  2. **Deletion reminders**: Owners are reminded 30, 7 and 1 days before a scheduled deletion.
+  3. **Deletions**: a confirmed deletion whose day has come runs inside the clinic's own context — stored files first, then every content table in a fixed children-first order. Each step is checkpointed, so a failed run resumes where it stopped on the next run.
+  4. Staff accounts are anonymised (names and phone cleared, e-mail replaced, password removed) and their sessions revoked; the organisation is kept as a *deleted* tombstone with its audit logs and its platform records (status history, subscriptions, platform invoices, usage).
+  5. **Data requests**: Owners and Admins are reminded 7 days before a request's due date and told when it becomes overdue.
+  6. **Custom domains**: a pending domain whose record has appeared becomes active; an active domain whose record is missing three days in a row is turned off and the Owners are told.
+  7. One failing step never stops the others, and every notice is sent once.
+
+---
+
+### US-SYS-14: Certificates on Demand for Clinic Addresses
+- **Service Responsibility:**
+  > *Lets the reverse proxy obtain a certificate only for an address that really belongs to a clinic.*
+- **System Execution Flow:**
+  1. On the first visit to an address without a certificate, the reverse proxy (Caddy) asks the API `GET /internal/tls-ask?domain=<host>`, with a shared token, before requesting a certificate.
+  2. The API answers yes only for an active custom domain of a clinic that is not deleted, or for a current or former `<name>.<base domain>` address of such a clinic (a former name loads, then moves to the current one); anything else (an unknown host, a deleted clinic) is refused.
+  3. `/internal/*` is never reachable from the public sites.
+
+---
+
 ## 14. Cross-Role Collaborative Scenarios: End-to-End Walkthroughs
 
 ### Scenario A: A Patient's Emergency Visit
@@ -2270,6 +2478,44 @@ How a new clinic finds the platform, starts on its own, brings its team in, pays
 
 ---
 
+### Scenario C: A Clinic Leaves the Platform
+
+How a clinic that ends its subscription takes its data with it and is then deleted safely (feature 034):
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                 SCENARIO C: A CLINIC LEAVES THE PLATFORM                               │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                        │
+│ 1. OWNER: Cancels the subscription                                                     │
+│    - Subscription -> Cancel subscription -> Cancel at period end                       │
+│    - At the period end the clinic is cancelled: Owners only, read-only                 │
+│                                                                                        │
+│ 2. OWNER: Takes a full copy                                                            │
+│    - Clinic data -> Export everything -> Preparing -> Ready (bell + e-mail)            │
+│    - Download: single-use link, 5 minutes -> .tar.gz with every record and file        │
+│                                                                                        │
+│ 3. PLATFORM OWNER: Schedules the deletion                                              │
+│    - 90 days after cancellation (retention period) -> clinic page -> Data tab          │
+│    - Schedule deletion -> day, reason, fresh code -> the Owners are told               │
+│                                                                                        │
+│ 4. OWNER: Confirms                                                                     │
+│    - Clinic data -> Deletion of the clinic -> types the address name                   │
+│    - Export downloaded -> Confirm deletion (Withdraw confirmation until it runs)       │
+│                                                                                        │
+│ 5. SYSTEM: Reminds, then deletes                                                       │
+│    - Reminders 30, 7 and 1 days before, each offering a final export                   │
+│    - Daily run: files, then every table, checkpointed; staff anonymised                │
+│                                                                                        │
+│ 6. AFTERWARDS: Nothing left to sign in to                                              │
+│    - Status Deleted: nobody can sign in; the address name is never reused              │
+│    - The audit history and the platform records stay                                   │
+│                                                                                        │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Summary of Operational Standards
 
 1. **Bilingual Parity:** Every system catalog, invoice receipt, notification template, and user interface operates seamlessly in both English and Arabic with full LTR/RTL layout mirroring.
@@ -2278,4 +2524,4 @@ How a new clinic finds the platform, starts on its own, brings its team in, pays
 4. **Patient Privacy & Consent:** All communication channels strictly enforce patient consent settings and honour opt-out protocols (WhatsApp STOP) at runtime.
 5. **Clinic Isolation:** Each clinic's records are kept apart in the database itself (row-level security); the operator console shows account metadata only, never patient data.
 6. **Accountable Operators:** Every operator request, reads included, is written to an immutable platform audit log, and risky actions need a fresh second-factor confirmation.
-7. **Nothing Deleted for Non-Payment:** A past-due, suspended or cancelled clinic keeps every record readable and exportable; paying, or an operator's reactivation, restores full access.
+7. **Nothing Deleted for Non-Payment:** A past-due, suspended or cancelled clinic keeps every record readable and exportable; paying, or an operator's reactivation, restores full access. A clinic's data is deleted only after it is cancelled, the retention period has passed, the platform owner has scheduled the deletion and an Owner has confirmed it; the clinic then becomes *deleted*, which is final *(v1.30)*.

@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.29 (1.29 — 2026-10-20, project audit (`docs/audits/2026-10-19-project-audit.md`): §6 rule 26 —
+> **Document Version:** 1.30 (1.30 — 2026-10-21, feature 034 (tenant data lifecycle and domains): §25 part 4 *Tenant
+> Data Lifecycle and Domains* rules L1–L20 — whole-clinic export (contents, Owner-only single-use download, expiry,
+> console requests), scheduled deletion of a cancelled clinic after the retention period with the platform owner's
+> step-up and the Owner's confirmation and a copy, ordered removal keeping a tombstone and the audit history, the
+> `deleted` status, data-subject requests with the PDPL deadline, editable address names with history, tenant hosts and
+> branded sign-in, the host never granting access, allowed origins and mail links per clinic, verified custom domains
+> and on-demand certificates, restore drills; §5 status `deleted`, `deleted_at`, `slug_changed_at`; §6 rule 26 adds the
+> *Clinic data* grants to the Owner-only list; §6 rule 27 (hand-over); App. B lifecycle and host variables)
+> (1.29 — 2026-10-20, project audit (`docs/audits/2026-10-19-project-audit.md`): §6 rule 26 —
 > only an Owner changes another Owner's e-mail, password, status, deletion or second factor; *Subscription* and *Support
 > Access* grants held by the Owner role only; e-mail addresses compared in lower case; §7 rule 8 and §20 note (a) —
 > doctors and assistants read all of one patient's visits and appointments on the patient hub (clinical continuity),
@@ -467,7 +475,7 @@ erDiagram
 | currency           | String    | Default: "SAR"       | Default currency code (ISO 4217)   |
 | timezone           | String    | Default: "Asia/Riyadh" | Default timezone                |
 | locale             | String    | Default: "ar"        | Default language                   |
-| status             | Enum      | trialing / active / past_due / suspended / cancelled (*v1.22*; existing rows `active`) | Organization status — *v1.22*: **platform-owned**, changed only from the platform (§25 rules P10–P14) |
+| status             | Enum      | trialing / active / past_due / suspended / cancelled / deleted (*v1.22*; *v1.30* `deleted`, terminal, §25 L9–L10; existing rows `active`) | Organization status — *v1.22*: **platform-owned**, changed only from the platform (§25 rules P10–P14) |
 | plan_id            | UUID      | FK → Plan, required  | *v1.23* — replaces the `subscription_plan` label (§25 rule P34); platform-owned; existing rows get the Enterprise placeholder |
 | trial_ends_at      | Timestamp | Optional             | *v1.23* — end of the trial (§25 rules P41–P43) |
 | status_cause       | Enum      | operator / trial_ended / payment_failed, default operator | *v1.23* — why the current status was set (§25 rule P42); *v1.27* `payment_failed` (rules B2, B8–B9) |
@@ -477,7 +485,9 @@ erDiagram
 | type               | Enum      | dental_clinic / clinic / medical_center / hospital / group, default dental_clinic | *v1.22* — kind of organisation (§25) |
 | slug               | String    | Required, unique, lowercase a–z 0–9 and `-`, 3–40 | *v1.22* — URL-safe name; existing rows generated from the English name; reserved for life (also after cancel) |
 | country            | String    | Required, ISO 3166-1 alpha-2 | *v1.22* — existing rows take the main branch's country |
-| status_changed_at  | Timestamp | Optional             | *v1.22* — last status change (§25 P10; starts 033's retention clock on cancel) |
+| status_changed_at  | Timestamp | Optional             | *v1.22* — last status change (§25 P10; starts 034's retention clock on cancel, §25 L5) |
+| deleted_at         | Timestamp | Optional             | *v1.30* — when the deletion ran (§25 L9) |
+| slug_changed_at    | Timestamp | Optional             | *v1.30* — last address-name change, one per 24 hours (§25 L12) |
 | signup_at          | Timestamp | Optional             | *v1.26* — set when the clinic was created by self-service sign-up (§26 G21) |
 | first_appointment_at | Timestamp | Optional           | *v1.26* — the first appointment booked in the clinic (funnel, §26 G23) |
 | onboarding_hidden_at | Timestamp | Optional           | *v1.26* — the Owner/Admin hid the onboarding checklist (§26 G22) |
@@ -822,7 +832,7 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     the clinic's language. Sending again (`POST /users/:id/invitation`) replaces the link; deactivating the invited user
     cancels it. Accepting (`POST /api/public/invitations/accept` with the token and a password meeting rule 7) sets the
     password, makes the user `active` and signs them in like rule 10; a used, replaced or expired link is refused. An
-    e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 034). Invitations,
+    e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 035). Invitations,
     re-sends and acceptances are audited.
 26. *v1.29* — **Owner accounts and Owner-only grants** (project audit 2026-10-20). Only a user who holds the Owner role
     may change another Owner's e-mail, password or status, delete them, or reset their second factor; anyone else —
@@ -830,7 +840,13 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     is recovered by platform support after the identity check, §25 rule P39). The *Subscription* and *Support Access*
     grants (§20) belong to the Owner role only: they cannot be given to any other role, directly
     (`PUT /roles/:id/permissions`) or by copying a role (rule 11), and such a grant found on another role is ignored.
+    *v1.30*: the *Clinic data* grants (whole-clinic export, deletion confirmation — §25 L2, L6) join that list.
     E-mail addresses are stored and compared in lower case (sign-in, forgot-password, invitations, sign-up, uniqueness).
+27. *v1.30* — **Hand-over between clinic addresses.** When someone signs in on a tenant host (§25 L13) of an
+    organisation other than their own, no session is created there: after the full sign-in (second factor included)
+    the answer is a hand-over URL on their own organisation's address carrying a single-use code valid 60 seconds and
+    bound to that address; the address exchanges the code (`POST /auth/handoff/redeem`, same-site guard) for a normal
+    session. A refresh from a tenant host of another organisation is refused (`wrong_host`). Sessions are per address.
 
 ### Authentication Flow
 
@@ -4647,7 +4663,8 @@ Even though these are excluded from MVP, the architecture must support future ad
 > ("tenants") from a separate realm and a separate application (the operator console, `admin.<domain>`), without
 > database access and without seeing patient data. *v1.23*: plans, limits, entitlements, feature flags, trials,
 > support sessions, announcements, passkeys and row-level security are part 2 below (feature 028). *v1.27*:
-> subscriptions, platform invoices and revenue are part 3 (feature 032). Reserved: tenant export, deletion and domains (033).
+> subscriptions, platform invoices and revenue are part 3 (feature 032). *v1.30*: tenant export, deletion, data-subject
+> requests and domains are part 4 (feature 034).
 
 ### Entities
 
@@ -4772,7 +4789,8 @@ unique per organisation and date.
 - **P13** — Jobs (automations, campaigns, overdue invoices, waitlist expiry, usage, cleanup) iterate organisations one
   at a time and pass the organisation to every read and write; they skip organisations whose status forbids them.
 - **P14** — A cancelled organisation's slug and Owner e-mail stay reserved; its usage keeps being recorded; the
-  cancellation time starts 031's retention clock. Reactivation restores every staff member's access.
+  cancellation time starts 034's retention clock (part 4, L5). Reactivation restores every staff member's access and
+  cancels a scheduled deletion (L7).
 - **P15** — **Provisioning.** One routine creates, in one transaction: the organisation (names EN/AR, type, slug,
   country, currency, time zone, locale), its main branch, the system roles, the clinical catalogue, message templates
   and automations, the service catalogue and billing defaults, and the Owner (no password); it then sends the Owner a
@@ -5305,6 +5323,114 @@ POST   /api/v1/platform/platform-payments/:id/refund        # step-up
 GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
 ```
 
+### Tenant Data Lifecycle and Domains (*v1.30*, feature 034)
+
+> *v1.30 — feature 034, part 4.* A clinic can take all its data, leave for good after a retention period with both sides
+> agreeing, record its patients' data-protection requests, and be reached at its own address. Pending owner decisions are
+> placeholders, flagged: the retention period before a deletion (D10, default 90 days), which plans include custom
+> domains (D9, the Enterprise placeholder plan), the brand and base domain (D12), the legal confirmation of the
+> data-request deadline.
+
+#### Entities
+
+| Entity | Key fields | Notes |
+|---|---|---|
+| TenantExport | organization, requested by (user or platform admin), status queued / preparing / ready / failed / expired, progress, storage key, size, counts, ready / expires / removed at, downloads | One queued or preparing per organisation |
+| TenantDeletion | organization, scheduled for, retention ends at, scheduled by + reason, Owner confirmation (user, time, copy: export_downloaded / kept_elsewhere), status scheduled / confirmed / running / completed / cancelled, cancellation, step, result counts | One open per organisation |
+| DataSubjectRequest | organization, patient (or requester name), type access / correction / erasure / objection, channel, received, due, extension (once, reason), status received / in_progress / completed / refused, decision reason, notes | Events record every change |
+| OrganizationSlugHistory | organization, former slug (unique), replaced at | Former slugs never reused |
+| TenantDomain | organization, host (unique), verification token, status pending / active / disabled, last check, check failures, disabled reason | Custom domains |
+| RestoreDrill | performed on, duration, result passed / failed, notes, recorded by | Platform record |
+
+#### Business Rules
+
+- **L1** — **Export contents.** A whole-clinic export holds every record of the organisation as JSON and CSV per table,
+  every stored file of the organisation, a manifest (format version, generated-at, per-table counts, files and bytes,
+  files missing from storage) and a bilingual readme, in one compressed archive. Excluded: secrets (password hashes,
+  second-factor secrets and recovery codes, sealed channel credentials, payment tokens, token hashes) and operator-side
+  records (platform audit, leads, revenue movements, limit and feature overrides). A test classifies every table with an
+  organisation as exported or excluded.
+- **L2** — **Who exports.** Owners request exports in the clinic app (Tenant Data *Export*); platform owners request one
+  from the console after step-up. Only one export is queued or preparing per organisation; an Owner may request three in
+  24 hours. Exports are allowed in every status (cancelled: Owners).
+- **L3** — **Delivery.** A ready export notifies the organisation's Owners (bell and e-mail, their language). The archive
+  is downloaded only by a signed-in Owner, through a single-use link valid 5 minutes minted on request; the export
+  expires 24 hours after it is ready and its archive is removed after 7 days (and at once on deletion). Operators never
+  download exports.
+- **L4** — **Isolation.** Exports read through the application role inside the organisation's context (row-level
+  security applies); a two-organisation test proves an export holds nothing of another organisation.
+- **L5** — **Scheduling a deletion.** Only a *cancelled* organisation can be scheduled, by a platform owner after
+  step-up with a reason, for a date on or after cancellation + `TENANT_RETENTION_DAYS` (placeholder D10, default 90).
+- **L6** — **The Owner's confirmation.** A scheduled deletion runs only after an Owner confirms it in the clinic app by
+  typing the organisation's slug and either having downloaded an export or stating that the clinic keeps its records
+  elsewhere; the Owner may withdraw the confirmation until it runs.
+- **L7** — **Cancelling.** A platform owner (step-up) cancels a deletion until it runs; reactivating the organisation
+  cancels it automatically.
+- **L8** — **Reminders.** Owners are reminded 30, 7 and 1 days before the date, each reminder offering a final export.
+- **L9** — **Execution.** A daily job runs due, confirmed deletions inside the organisation's context: stored files
+  first, then every content table in a fixed children-first order, in batches with checkpoints so a failed run resumes;
+  users are kept but anonymised (e-mail `deleted+<id>@deleted.invalid`, names and phone cleared, password removed,
+  inactive, sessions revoked) because audit entries reference them; the organisation is kept as a tombstone (names
+  *Deleted clinic* / «عيادة محذوفة», contacts and logo cleared, status `deleted`, slug reserved); audit logs (§17) and
+  platform records (status and plan history, subscriptions and platform invoices, usage, platform audit) are kept. A
+  test classifies every table as deleted or kept. The deletion keeps its counts.
+- **L10** — **Deleted.** `deleted` is terminal: no sign-in, request, link, address or job reaches the organisation.
+- **L11** — **Data-subject requests.** Owners and Admins record requests (Data Requests *Read / Write*), each due 30
+  days after receipt, extendable once by 30 days with a reason; refusing needs a reason; erasure requests state that
+  medical records are kept for the retention period; open requests remind Owners and Admins 7 days before the due date
+  and are flagged when overdue. Recording a request erases nothing.
+- **L12** — **Address names.** The slug is the clinic's address name; the Owner changes it (Domains *Write*): lower-case
+  letters, digits and hyphens, 3–40 characters, not starting or ending with a hyphen, not reserved, not used now or
+  before, at most once per 24 hours. Former slugs are kept, never reused, and redirect to the current one.
+- **L13** — **Tenant hosts.** With `TENANT_SUBDOMAINS` on, `<slug>.<APP_BASE_DOMAIN>` serves the clinic app; its
+  sign-in page shows the organisation's name (page language) and logo through public reads; unknown or deleted slugs
+  show a neutral page linking to the main sign-in. The main address keeps working for everyone.
+- **L14** — **The host never grants access.** Sign-in on a tenant host of another organisation creates no session: it
+  answers a hand-over (§6 rule 27) to the user's own address; a refresh from such a host is refused (`wrong_host`).
+  Sessions are per host (host-only cookie).
+- **L15** — **Allowed origins.** Browser origins allowed by CORS and the same-site guard are the configured ones, the
+  current tenant hosts and the active custom domains (refreshed within 60 seconds of a change).
+- **L16** — **Mail links.** Links in clinic e-mails (password reset and set-password, invitations) use the
+  organisation's address: its active custom domain, else its subdomain, else `CLIENT_URL`.
+- **L17** — **Custom domains.** Organisations entitled to the `org.custom_domains` module (placeholder D9) add hosts
+  (unique across organisations), publish a `_clinic-verify.<host>` TXT record with the token and verify (on demand and
+  daily); a verified host becomes *active*; three failed daily checks in a row disable it and notify the Owners; the
+  platform owner disables a host from the console (step-up).
+- **L18** — **Certificates.** Certificates are obtained on demand only for an active custom domain of an organisation
+  allowed to sign in or for a current or former slug host of a non-deleted organisation (a former name loads, then moves to the current one) (the reverse proxy asks
+  `GET /internal/tls-ask`, which answers by status only), with issuance rate-limited.
+- **L19** — **Restore drills.** The backup and restore procedure is documented; platform owners record each restore
+  drill (step-up); the console shows the last successful drill and warns when it is older than 90 days.
+- **L20** — **Audit.** Export requests and downloads, every deletion step, every data-request change and every address
+  or domain change are recorded in the organisation's audit log (while it exists) and, for operator actions, in the
+  platform audit log.
+
+#### API Endpoints
+
+```
+# Clinic realm
+GET    /api/v1/tenant-exports ; POST /api/v1/tenant-exports            # Tenant Data Export (Owner)
+POST   /api/v1/tenant-exports/:id/download-link                        # single-use, 5 minutes
+GET    /api/v1/tenant-exports/download/:token                          # the archive (token only)
+GET    /api/v1/tenant-deletion ; POST /api/v1/tenant-deletion/confirm | /withdraw   # Tenant Data Delete confirm (Owner)
+GET    /api/v1/data-requests[/:id] ; POST /api/v1/data-requests ; PATCH /api/v1/data-requests/:id
+POST   /api/v1/data-requests/:id/extend
+GET    /api/v1/organization/address ; PUT /api/v1/organization/address
+GET    /api/v1/domains ; POST /api/v1/domains ; POST /api/v1/domains/:id/verify ; DELETE /api/v1/domains/:id
+POST   /api/v1/auth/handoff/redeem                                     # §6 rule 27
+# Public
+GET    /api/public/tenant-host?host= ; GET /api/public/tenant-logo/:slug   # { main: true } on the main address; 404 unknown_address + main_url
+# Internal (reverse proxy only)
+GET    /internal/tls-ask?domain=
+# Platform realm
+GET    /api/v1/platform/tenants/:id/data
+POST   /api/v1/platform/tenants/:id/exports                            # step-up
+POST   /api/v1/platform/tenants/:id/deletion ; DELETE …                # step-up
+POST   /api/v1/platform/tenants/:id/domains/:domainId/disable          # step-up
+GET    /api/v1/platform/restore-drills ; POST …                        # step-up to record
+```
+
+
 ---
 
 ## 26. Public Site, Specialty Registry & Growth
@@ -5689,6 +5815,11 @@ PUBLIC_BRAND_NAME=Clinic System         # placeholder until decision D12
 PUBLIC_BRAND_NAME_AR=نظام العيادة
 PUBLIC_APP_URL=http://localhost:5173    # sign-in / sign-up links
 PUBLIC_API_URL=http://localhost:5000    # snapshot reads at build time and form posts from the browser
+# v1.30 — tenant data lifecycle and domains (§25 part 4)
+TENANT_RETENTION_DAYS=90                # days after cancellation before a deletion may run (30–3650; placeholder D10)
+TENANT_SUBDOMAINS=false                 # true = <slug>.<APP_BASE_DOMAIN> serves the clinic app (L13)
+APP_BASE_DOMAIN=                        # e.g. example.com (D12); localhost in development
+TLS_ASK_TOKEN=                          # optional shared secret the reverse proxy adds to /internal/tls-ask (L18)
 
 # Development only (never set on a shared or production server)
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).

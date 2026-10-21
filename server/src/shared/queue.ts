@@ -18,7 +18,7 @@ export const queueConnection = (): ConnectionOptions => ({
 export const queueName = (base: string) => `${base}-${env.NODE_ENV}`;
 
 /** Every queue the application runs (the base name each module passes to `queueName`). */
-export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage'] as const;
+export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle'] as const;
 
 export interface QueueCounts {
   waiting: number;

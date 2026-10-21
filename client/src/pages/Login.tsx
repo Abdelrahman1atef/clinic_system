@@ -6,6 +6,7 @@ import { lastEmail, returnPath } from '../context/sessionReturn';
 import * as authApi from '../api/auth';
 import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { useTenantHost } from '../hooks/useTenantHost';
 import AuthLayout from '../layout/AuthLayout';
 import { Alert, Button, Input } from '../components/ui';
 
@@ -29,6 +30,9 @@ export default function Login() {
   const [challenge, setChallenge] = useState<FactorChallenge | null>(() => (state?.challenge?.challenge === 'code' ? state.challenge : null));
   const [code, setCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
+  // 034 (§25 L13): a clinic's own address shows its name and logo; an address nobody holds says so.
+  const host = useTenantHost();
+  const brand = host.kind === 'clinic' ? host.brand : null;
 
   useEffect(() => {
     if (isAuthenticated) navigate(returnPath(location.state) ?? '/dashboard', { replace: true });
@@ -52,6 +56,7 @@ export default function Login() {
     try {
       const result = await authApi.login(email, password);
       if (isChallenge(result)) takeChallenge(result);
+      else if (authApi.isHandoff(result)) authApi.followHandoff(result);
       else login(result);
     } catch (err) {
       setFromError(err);
@@ -66,7 +71,9 @@ export default function Login() {
     reset();
     setLoading(true);
     try {
-      login(await authApi.verifyFactor(challenge.challenge_token, useRecovery ? { recovery_code: code.trim() } : { code: code.trim() }));
+      const result = await authApi.verifyFactor(challenge.challenge_token, useRecovery ? { recovery_code: code.trim() } : { code: code.trim() });
+      if (authApi.isHandoff(result)) authApi.followHandoff(result);
+      else login(result);
     } catch (err) {
       // A challenge that expired answers with its own message; the footer link starts again from the password.
       setFromError(err);
@@ -75,9 +82,25 @@ export default function Login() {
     }
   };
 
+  if (host.kind === 'unknown') {
+    return (
+      <AuthLayout title={t('tenant_host.unknown_title')}>
+        <div className="space-y-ds-5 text-center">
+          <p className="text-md text-text-secondary">{t('tenant_host.unknown_body')}</p>
+          {host.mainUrl && (
+            <a href={`${host.mainUrl}/login`} className="font-semibold text-primary hover:underline">
+              {t('tenant_host.main_sign_in')}
+            </a>
+          )}
+        </div>
+      </AuthLayout>
+    );
+  }
+
   if (challenge) {
     return (
       <AuthLayout
+        brand={brand}
         title={t('mfa.code_title')}
         footer={
           <Button
@@ -139,6 +162,7 @@ export default function Login() {
 
   return (
     <AuthLayout
+      brand={brand}
       title={t('login.title')}
       footer={
         <>

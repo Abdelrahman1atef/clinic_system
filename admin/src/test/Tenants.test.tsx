@@ -17,7 +17,7 @@ const list = vi.mocked(tenantsApi.list);
 const exportCsv = vi.mocked(tenantsApi.exportCsv);
 
 const OVERVIEW: OverviewData = {
-  by_status: { trialing: 1, active: 12, past_due: 2, suspended: 3, cancelled: 4 },
+  by_status: { trialing: 1, active: 12, past_due: 2, suspended: 3, cancelled: 4, deleted: 0 },
   created_7d: 5,
   created_30d: 9,
   messages_today: { whatsapp: 120, sms: 30, email: 8 },

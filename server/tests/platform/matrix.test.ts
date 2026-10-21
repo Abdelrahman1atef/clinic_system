@@ -24,6 +24,7 @@ import leadRoutes from '../../src/modules/lead/lead.routes';
 import announcementRoutes from '../../src/modules/announcement/announcement.routes';
 import platformTenantRoutes from '../../src/modules/platform-tenant/platform-tenant.routes';
 import platformBillingRoutes from '../../src/modules/platform-billing/platform-billing.routes';
+import platformLifecycleRoutes from '../../src/modules/platform-lifecycle/platform-lifecycle.routes';
 
 /**
  * 027 T036 (FR-023, contracts/platform-matrix.md, MVP v1.22 §25): the platform permission matrix replayed against
@@ -33,7 +34,7 @@ import platformBillingRoutes from '../../src/modules/platform-billing/platform-b
  */
 
 /** Routers mounted under the platform router, by prefix — a router missing here fails the completeness test. */
-const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', specialtyRoutes], ['', leadRoutes], ['', announcementRoutes], ['', platformSettingsRoutes], ['', platformBillingRoutes], ['', platformTenantRoutes]];
+const ROUTERS: Array<[string, Router]> = [['/auth', platformAuthRoutes], ['/admins', platformAdminRoutes], ['/audit-logs', platformAuditRoutes], ['', platformChannelRoutes], ['', platformSupportRoutes], ['', supportSessionRoutes], ['', platformHealthRoutes], ['', planRoutes], ['', limitRoutes], ['', featureFlagRoutes], ['', specialtyRoutes], ['', leadRoutes], ['', announcementRoutes], ['', platformSettingsRoutes], ['', platformBillingRoutes], ['', platformLifecycleRoutes], ['', platformTenantRoutes]];
 
 /** The routes with a platform token that each router declares (the sign-in ones, with no token, are exempt). */
 const SIGN_IN_ROUTES = new Set(['POST /auth/login', 'POST /auth/factor/setup', 'POST /auth/factor/confirm', 'POST /auth/factor/verify', 'POST /auth/refresh', 'POST /auth/logout', 'POST /auth/accept-invite']);
@@ -48,7 +49,7 @@ const routesOf = (prefix: string, router: Router): string[] =>
     );
 
 const normalise = (route: string): string =>
-  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace(/\/users\/[0-9a-f-]{36}\/factor-reset$/, '/users/:userId/factor-reset').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key');
+  route.replace(UNKNOWN, ':id').replace('/staff/:id', '/staff/:userId').replace(/\/users\/[0-9a-f-]{36}\/factor-reset$/, '/users/:userId/factor-reset').replace('/queues/messages', '/queues/:name').replace(/\?.*$/, '').replace(/\/channels\/(whatsapp|sms|email)/, '/channels/:channel').replace(/\/limits\/[a-z_]+$/, '/limits/:limit').replace(/\/features\/[a-z0-9.]+$/, '/features/:key').replace(/\/feature-flags\/[a-z0-9.]+$/, '/feature-flags/:key').replace(/\/domains\/[0-9a-f-]{36}\/disable$/, '/domains/:domainId/disable');
 
 describe('platform permission matrix', () => {
   const sessions = {} as Record<PlatformRole, PlatformSessionInfo>;

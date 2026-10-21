@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Filter, Gauge, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -84,6 +84,11 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/subscription', labelKey: 'nav.subscription', icon: CreditCard, permissions: ['subscription:read'] },
       // 028 US8 (§25 P46, P51): who from the platform may help, and the sessions so far - Support Access Read (Owner).
       { to: '/admin/support-access', labelKey: 'nav.support_access', icon: LifeBuoy, permissions: ['support_access:read'] },
+      // 034 (MVP v1.30 §25 part 4): the clinic's data (export, deletion — Owner), patients' data requests (Owner, Admin) and the
+      // clinic's address and custom domains (Owner changes, Admin reads).
+      { to: '/admin/clinic-data', labelKey: 'nav.clinic_data', icon: Archive, permissions: ['tenant_data:export'] },
+      { to: '/admin/data-requests', labelKey: 'nav.data_requests', icon: FileLock2, permissions: ['data_requests:read'] },
+      { to: '/admin/address', labelKey: 'nav.address_domains', icon: Globe, permissions: ['domains:read'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
       { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },

@@ -1,0 +1,59 @@
+import type { DataRequestAction, DataRequestStatus, DataRequestType, Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+
+/**
+ * 034 (MVP v1.30 §25 L11): the clinic's register of data-subject requests and their history. Runs inside the
+ * organisation's context (row-level security); recording a request touches no patient data.
+ */
+export interface ListFilters {
+  status?: DataRequestStatus;
+  type?: DataRequestType;
+  overdueBefore?: Date;
+}
+
+const OPEN: DataRequestStatus[] = ['received', 'in_progress'];
+
+export const list = (organization_id: string, filters: ListFilters) =>
+  prisma.dataSubjectRequest.findMany({
+    where: {
+      organization_id,
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.type ? { type: filters.type } : {}),
+      ...(filters.overdueBefore ? { status: { in: OPEN }, due_at: { lt: filters.overdueBefore } } : {}),
+    },
+    orderBy: [{ due_at: 'asc' }, { created_at: 'desc' }],
+    take: 500,
+  });
+
+export const find = (organization_id: string, id: string) =>
+  prisma.dataSubjectRequest.findFirst({ where: { id, organization_id }, include: { events: { orderBy: { created_at: 'asc' } } } });
+
+export const patientBrief = (organization_id: string, id: string) =>
+  prisma.patient.findFirst({ where: { id, organization_id }, select: { id: true, patient_number: true, first_name: true, last_name: true } });
+
+export const patientNames = async (organization_id: string, ids: string[]) =>
+  ids.length
+    ? prisma.patient.findMany({ where: { organization_id, id: { in: ids } }, select: { id: true, patient_number: true, first_name: true, last_name: true } })
+    : [];
+
+interface EventInput {
+  action: DataRequestAction;
+  from_status?: DataRequestStatus | null;
+  to_status?: DataRequestStatus | null;
+  reason?: string | null;
+  user_id: string;
+}
+
+export const create = (data: Prisma.DataSubjectRequestUncheckedCreateInput, event: EventInput) =>
+  prisma.$transaction(async (tx) => {
+    const row = await tx.dataSubjectRequest.create({ data });
+    await tx.dataSubjectRequestEvent.create({ data: { ...event, request_id: row.id, organization_id: row.organization_id } });
+    return row;
+  });
+
+export const update = (id: string, organization_id: string, data: Prisma.DataSubjectRequestUncheckedUpdateInput, events: EventInput[]) =>
+  prisma.$transaction(async (tx) => {
+    const row = await tx.dataSubjectRequest.update({ where: { id }, data });
+    for (const event of events) await tx.dataSubjectRequestEvent.create({ data: { ...event, request_id: id, organization_id } });
+    return row;
+  });

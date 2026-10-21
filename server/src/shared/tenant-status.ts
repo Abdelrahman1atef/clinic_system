@@ -16,11 +16,15 @@ export const STATUS_TTL_SECONDS = 60;
 /** Statuses whose jobs, automations and queued messages run (P11: messages and jobs ✓). */
 export const JOB_STATUSES: readonly OrganizationStatus[] = ['trialing', 'active', 'past_due'];
 
-/** Sign-in and refresh: everyone, except a cancelled organisation where only Owners get in. */
-export const canSignIn = (status: OrganizationStatus, isOwner: boolean): boolean => status !== 'cancelled' || isOwner;
+/**
+ * Sign-in and refresh: everyone, except a cancelled organisation where only Owners get in. 034 (§25 L10): nobody signs in
+ * to a deleted organisation.
+ */
+export const canSignIn = (status: OrganizationStatus, isOwner: boolean): boolean =>
+  status !== 'deleted' && (status !== 'cancelled' || isOwner);
 
 /** Changes (every non-read-like write) are refused while suspended or cancelled. */
-export const canWrite = (status: OrganizationStatus): boolean => status !== 'suspended' && status !== 'cancelled';
+export const canWrite = (status: OrganizationStatus): boolean => status !== 'suspended' && status !== 'cancelled' && status !== 'deleted';
 
 /** Automations, campaigns, overdue runs and the message worker. */
 export const canRunJobs = (status: OrganizationStatus): boolean => JOB_STATUSES.includes(status);
@@ -53,9 +57,12 @@ export const bannerOf = (status: OrganizationStatus, isOwner: boolean, trial?: T
 
 const statusKey = (organizationId: string): string => cacheKey(organizationId, 'status');
 
-/** The organisation's status, cached for at most 60 seconds (P12). A missing organisation reads as `cancelled`. */
+/**
+ * The organisation's status, cached for at most 60 seconds (P12). A missing organisation reads as `deleted` (034 —
+ * nothing reaches it; before 034 it read as `cancelled`).
+ */
 export const statusOf = (organizationId: string): Promise<OrganizationStatus> =>
-  remember(statusKey(organizationId), STATUS_TTL_SECONDS, () => runAsOrganization(organizationId, async () => (await organizationRepository.findStatus(organizationId)) ?? 'cancelled'));
+  remember(statusKey(organizationId), STATUS_TTL_SECONDS, () => runAsOrganization(organizationId, async () => (await organizationRepository.findStatus(organizationId)) ?? 'deleted'));
 
 /** Clears the cached status; called on every lifecycle change so open sessions follow within the next request. */
 export const bustStatus = async (organizationId: string): Promise<void> => {

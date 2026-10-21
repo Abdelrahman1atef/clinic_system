@@ -60,6 +60,8 @@ services:
       PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
       # 029 (FR-002): `env` on every proxy access line (deploy/Caddyfile `access_log` snippet).
       APP_ENV: ${APP_ENV:-production}
+      # 034 (§25 L18): the on-demand TLS ask (deploy/Caddyfile global options) — the same token the API checks.
+      TLS_ASK_TOKEN: ${TLS_ASK_TOKEN:-}
     ports:
       - '80:80'
       - '443:443'

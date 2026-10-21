@@ -76,11 +76,12 @@ describe('GET /overview', () => {
   it('counts clinics by status, new clinics, today\'s messages, the queues and the errors of the last hour', async () => {
     const res = await get(viewer, '/overview');
     expect(res.status).toBe(200);
-    expect(res.body.data.by_status).toEqual({ trialing: 0, active: 1, past_due: 0, suspended: 1, cancelled: 1 });
+    // 034: `deleted` (the terminal status of a removed clinic) is counted too.
+    expect(res.body.data.by_status).toEqual({ trialing: 0, active: 1, past_due: 0, suspended: 1, cancelled: 1, deleted: 0 });
     expect(res.body.data.created_7d).toBe(3);
     expect(res.body.data.created_30d).toBe(3);
     expect(res.body.data.messages_today).toEqual({ whatsapp: 0, sms: 0, email: 0 });
-    expect(Object.keys(res.body.data.queues).sort()).toEqual(['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage']);
+    expect(Object.keys(res.body.data.queues).sort()).toEqual(['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'tenant-lifecycle', 'usage']);
     expect(res.body.data.queues.audit).toEqual({ waiting: expect.any(Number), active: expect.any(Number), delayed: expect.any(Number), failed: expect.any(Number) });
     expect(res.body.data.errors_last_hour).toEqual(expect.any(Number));
   });

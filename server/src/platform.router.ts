@@ -16,6 +16,7 @@ import platformSupportRoutes from './modules/platform-support/platform-support.r
 import supportSessionRoutes from './modules/support-session/support-session.routes';
 import platformSettingsRoutes from './modules/platform-settings/platform-settings.routes';
 import platformHealthRoutes from './modules/platform-health/platform-health.routes';
+import platformLifecycleRoutes from './modules/platform-lifecycle/platform-lifecycle.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
 import { scopeToTenant } from './middleware/platform-tenant-scope.middleware';
 
@@ -46,6 +47,8 @@ platform.use('/', leadRoutes);
 platform.use('/', announcementRoutes);
 // 032 (MVP v1.27 §25 part 3): subscriptions, platform invoices and payments, revenue.
 platform.use('/', platformBillingRoutes);
+// 034 (MVP v1.30 §25 part 4): a clinic's data lifecycle (export, deletion, domains) and the restore drills.
+platform.use('/', platformLifecycleRoutes);
 platform.use('/', platformTenantRoutes);
 
 export default platform;

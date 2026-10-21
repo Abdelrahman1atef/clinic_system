@@ -7,7 +7,7 @@ import * as tenantsApi from '../api/tenants';
 import type { Overview as OverviewData, TenantStatus } from '../api/tenants';
 import { isApiError } from '../api/client';
 
-const STATUSES: TenantStatus[] = ['active', 'trialing', 'past_due', 'suspended', 'cancelled'];
+const STATUSES: TenantStatus[] = ['active', 'trialing', 'past_due', 'suspended', 'cancelled', 'deleted'];
 
 /**
  * Overview (contracts/ui.md): clinics by status (each tile opens the filtered list), new clinics in 7 and 30 days,

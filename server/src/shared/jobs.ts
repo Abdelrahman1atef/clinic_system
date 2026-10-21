@@ -8,7 +8,11 @@ import { runAsOrganization } from './request-context';
  * inside `runAsOrganization` so every query in it carries that organisation and the row-level policies apply.
  */
 export const organizationsForJob = <T extends Prisma.OrganizationFindManyArgs>(args: Prisma.SelectSubset<T, Prisma.OrganizationFindManyArgs>) =>
-  bypassDb.organization.findMany<T>(args);
+  // 034 (§25 L10): no job ever reaches a deleted organisation.
+  bypassDb.organization.findMany<T>({
+    ...(args as Prisma.OrganizationFindManyArgs),
+    where: { AND: [(args as Prisma.OrganizationFindManyArgs).where ?? {}, { status: { not: 'deleted' } }] },
+  } as Prisma.SelectSubset<T, Prisma.OrganizationFindManyArgs>);
 
 /** Runs `work` as `organizationId` — a thin, named alias that reads well at job call sites. */
 export const asOrganization = <R>(organizationId: string, work: () => Promise<R>): Promise<R> => runAsOrganization(organizationId, work);

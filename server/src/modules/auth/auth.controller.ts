@@ -6,10 +6,22 @@ import { currentUser } from '../../middleware/auth.middleware';
 import { readCookie, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from '../../shared/cookies';
 import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
+import { isHandoff } from './auth.handoff';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const sessionContext = (req: Request) => ({ user_agent: userAgent(req) });
+
+/** 034 (§6 rule 27): the browser origin of the request (Origin, else the Referer's origin) — hand-over and `wrong_host`. */
+export const requestOrigin = (req: Request): string | null => {
+  const origin = req.get('origin');
+  if (origin && origin !== 'null') return origin;
+  try {
+    return new URL(req.get('referer') ?? '').origin;
+  } catch {
+    return null;
+  }
+};
 
 const requestMeta = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
 
@@ -21,9 +33,11 @@ const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
 
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body as { email: string; password: string };
-  const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req) });
+  const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) });
   // 028: a correct password may only earn a second step — no session and no cookie until it is taken.
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
+  // 034: on another clinic's address — no session here, the user is handed over to their own.
+  if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
   setSessionCookie(res, result.refreshToken);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
 };
@@ -31,7 +45,15 @@ export const login = async (req: Request, res: Response) => {
 /** `POST /auth/factor/verify`: the second step with a code or a recovery code — the session opens here. */
 export const verifyFactor = async (req: Request, res: Response) => {
   const { challenge_token, code, recovery_code } = req.body as { challenge_token: string; code?: string; recovery_code?: string };
-  const session = await authService.verifyFactor(challenge_token, { code, recovery_code }, { ...sessionContext(req), ip_address: clientIp(req) }, requestMeta(req));
+  const session = await authService.verifyFactor(challenge_token, { code, recovery_code }, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));
+  if (isHandoff(session)) return successResponse(res, session, 'messages.handoff_required');
+  setSessionCookie(res, session.refreshToken);
+  return successResponse(res, stripRefreshToken(session), 'messages.login_success');
+};
+
+/** `POST /auth/handoff/redeem` (034, §6 rule 27): the hand-over code opens the session on this address. */
+export const redeemHandoff = async (req: Request, res: Response) => {
+  const session = await authService.redeemHandoff(String(req.body.code), { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));
   setSessionCookie(res, session.refreshToken);
   return successResponse(res, stripRefreshToken(session), 'messages.login_success');
 };
@@ -40,11 +62,11 @@ export const refresh = async (req: Request, res: Response) => {
   const cookieToken = readCookie(req, SESSION_COOKIE_NAME);
   if (!cookieToken) return errorResponse(res, 401, 'errors.invalid_refresh_token');
   try {
-    const { session, rotated } = await authService.refreshSession(cookieToken, sessionContext(req));
+    const { session, rotated } = await authService.refreshSession(cookieToken, { ...sessionContext(req), origin: requestOrigin(req) });
     if (rotated) setSessionCookie(res, session.refreshToken);
     return successResponse(res, stripRefreshToken(session), 'messages.token_refreshed');
   } catch (err) {
-    if (isAppError(err) && (err.messageKey === 'errors.invalid_refresh_token' || err.messageKey === 'errors.session_reused')) {
+    if (isAppError(err) && (err.messageKey === 'errors.invalid_refresh_token' || err.messageKey === 'errors.session_reused' || err.messageKey === 'errors.wrong_host')) {
       clearSessionCookie(res);
     }
     throw err;

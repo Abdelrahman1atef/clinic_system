@@ -246,12 +246,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 
-> **Feature 034 `tenant-data-lifecycle-domains`** and **feature 035 `identity-memberships`** (renumbered 2026-10-20: the owner's landing experience took 033).
+> **Feature 034 `tenant-lifecycle-domains`** (MVP v1.30 §25 part 4, branch `034-tenant-lifecycle-domains`) and **feature 035 `identity-memberships`** (renumbered 2026-10-20: the owner's landing experience took 033).
 > Exit: whole-tenant export and deletion working; clinic subdomains; doctors with memberships in several clinics.
 
-- [ ] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034)
-- [ ] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (034)
-- [ ] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (034)
+- [x] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034, merged 2026-10-22)
+- [x] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (034, merged 2026-10-22; retention period D10 still a placeholder)
+- [x] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (034, merged 2026-10-22; custom-domain plans D9 still a placeholder)
 - [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035)
 
 ## Phase 11 — Second specialty (milestone M6)

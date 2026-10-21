@@ -1,0 +1,162 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import zlib from 'zlib';
+import { once } from 'events';
+import { TarWriter } from '../../shared/tar';
+import { toCsv } from '../../shared/csv';
+import { storage, exportKey, putFileInto } from '../../shared/storage';
+import { exportedColumns, exportedModels, tableOf } from '../../shared/tenant-tables';
+import * as repo from './tenant-export.repository';
+
+/**
+ * 034 (MVP v1.30 §25 L1; research R1–R2): builds one whole-clinic archive — `README.txt` (both languages), every
+ * exported table as `data/<table>.json` and `csv/<table>.csv`, every stored file under `files/<storage key>`, and
+ * `manifest.json` last (counts, files, missing files). Tables are read page by page and staged in temporary files, so
+ * memory stays bounded whatever the clinic's size; the archive is written to a temporary file and then stored.
+ */
+const PAGE = 1000;
+export const FORMAT_VERSION = 1;
+
+export interface BuildResult {
+  storage_key: string;
+  size_bytes: number;
+  counts: { tables: Record<string, number>; files: number; file_bytes: number; missing_files: string[] };
+}
+
+/** JSON-safe values: big integers as strings (Decimals and dates serialise themselves). */
+const jsonValue = (_key: string, value: unknown) => (typeof value === 'bigint' ? value.toString() : value);
+
+const csvRow = (row: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      value === null || value === undefined
+        ? ''
+        : typeof value === 'bigint'
+          ? value.toString()
+          : value instanceof Date
+            ? value.toISOString()
+            : typeof value === 'object'
+              ? JSON.stringify(value, jsonValue)
+              : value,
+    ])
+  );
+
+const README = (clinic: { name: string; name_ar: string | null; slug: string }, generatedAt: string) =>
+  [
+    `Clinic data export — ${clinic.name} (${clinic.slug})`,
+    `Generated: ${generatedAt}`,
+    '',
+    'data/<table>.json — every record of each table, as JSON (one array per file).',
+    'csv/<table>.csv   — the same records as CSV (UTF-8 with BOM; open in Excel or Google Sheets).',
+    'files/<path>      — every stored file (documents, X-rays, photos, the logo), by its storage path.',
+    'manifest.json     — counts per table, files, and any file that was missing from storage.',
+    'Passwords, second-factor secrets, tokens and channel credentials are never exported.',
+    '',
+    `تصدير بيانات العيادة — ${clinic.name_ar ?? clinic.name} (${clinic.slug})`,
+    `تاريخ الإنشاء: ${generatedAt}`,
+    '',
+    'data/<table>.json — جميع سجلات كل جدول بصيغة JSON (مصفوفة واحدة لكل ملف).',
+    'csv/<table>.csv   — السجلات نفسها بصيغة CSV (UTF-8 مع BOM؛ تُفتح في Excel أو Google Sheets).',
+    'files/<path>      — جميع الملفات المخزنة (المستندات والأشعة والصور والشعار) حسب مسار تخزينها.',
+    'manifest.json     — عدد السجلات لكل جدول والملفات وأي ملف لم يكن موجودًا في التخزين.',
+    'لا تُصدَّر كلمات المرور ولا أسرار التحقق الثنائي ولا الرموز ولا بيانات اعتماد القنوات أبدًا.',
+    '',
+  ].join('\n');
+
+/** Writes one table to two staged files (JSON array and CSV) and returns its row count. */
+const stageTable = async (model: string, organizationId: string, dir: string): Promise<{ json: string; csv: string; rows: number }> => {
+  const columns = exportedColumns(model);
+  const json = path.join(dir, `${tableOf(model)}.json`);
+  const csv = path.join(dir, `${tableOf(model)}.csv`);
+  const jsonOut = fs.createWriteStream(json);
+  const csvOut = fs.createWriteStream(csv);
+  const write = async (stream: fs.WriteStream, chunk: string | Buffer) => {
+    if (!stream.write(chunk)) await once(stream, 'drain');
+  };
+  let rows = 0;
+  await write(jsonOut, '[');
+  for (let skip = 0; ; skip += PAGE) {
+    const page = await repo.pageOf(model, organizationId, columns, skip, PAGE);
+    for (let i = 0; i < page.length; i += 1) await write(jsonOut, `${rows + i === 0 ? '' : ','}\n${JSON.stringify(page[i], jsonValue)}`);
+    const headers = Object.fromEntries(columns.map((c) => [c, c]));
+    const chunk = toCsv(page.map(csvRow), { headers, guardFormulas: true });
+    // The first page keeps the BOM and the header line; later pages add their lines only.
+    await write(csvOut, skip === 0 ? chunk : chunk.subarray(chunk.indexOf('\r\n') + 2));
+    rows += page.length;
+    if (page.length < PAGE) break;
+  }
+  await write(jsonOut, '\n]\n');
+  jsonOut.end();
+  csvOut.end();
+  await Promise.all([once(jsonOut, 'finish'), once(csvOut, 'finish')]);
+  return { json, csv, rows };
+};
+
+export const buildArchive = async (
+  exportId: string,
+  organizationId: string,
+  onProgress: (percent: number) => Promise<void> = async () => undefined
+): Promise<BuildResult> => {
+  const clinic = await repo.organizationBrief(organizationId);
+  if (!clinic) throw new Error('tenant-export: organisation not found');
+  const generatedAt = new Date().toISOString();
+  const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `clinic-export-${exportId}-`));
+  const archivePath = path.join(workDir, 'archive.tar.gz');
+  try {
+    const gzip = zlib.createGzip({ level: 6 });
+    const file = fs.createWriteStream(archivePath);
+    gzip.pipe(file);
+    const fileDone = once(file, 'finish');
+    const tar = new TarWriter(gzip);
+    await tar.addBuffer('README.txt', Buffer.from(README(clinic, generatedAt), 'utf8'));
+
+    const models = exportedModels();
+    const keys = [...new Set(await repo.storageKeys(organizationId))];
+    const steps = models.length + keys.length;
+    let done = 0;
+    const tick = async () => {
+      done += 1;
+      if (done % 5 === 0 || done === steps) await onProgress(Math.min(99, Math.floor((done / Math.max(1, steps)) * 100)));
+    };
+
+    const tables: Record<string, number> = {};
+    for (const model of models) {
+      const staged = await stageTable(model, organizationId, workDir);
+      tables[tableOf(model)] = staged.rows;
+      for (const [entry, local] of [[`data/${tableOf(model)}.json`, staged.json], [`csv/${tableOf(model)}.csv`, staged.csv]] as const) {
+        const { size } = await fs.promises.stat(local);
+        await tar.addStream(entry, size, fs.createReadStream(local));
+        await fs.promises.unlink(local);
+      }
+      await tick();
+    }
+
+    const missing: string[] = [];
+    let fileBytes = 0;
+    for (const key of keys) {
+      const opened = await storage().open(key);
+      if (!opened) {
+        missing.push(key);
+      } else {
+        await tar.addStream(`files/${key}`, opened.size, opened.stream);
+        fileBytes += opened.size;
+      }
+      await tick();
+    }
+
+    const counts = { tables, files: keys.length - missing.length, file_bytes: fileBytes, missing_files: missing };
+    const manifest = { format_version: FORMAT_VERSION, generated_at: generatedAt, clinic: { name: clinic.name, name_ar: clinic.name_ar, slug: clinic.slug }, ...counts };
+    await tar.addBuffer('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8'));
+    await tar.finish();
+    await fileDone;
+
+    const key = exportKey(organizationId, exportId);
+    const { size } = await fs.promises.stat(archivePath);
+    await putFileInto(storage(), key, archivePath, 'application/gzip');
+    return { storage_key: key, size_bytes: size, counts };
+  } finally {
+    await fs.promises.rm(workDir, { recursive: true, force: true });
+  }
+};

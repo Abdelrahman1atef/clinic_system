@@ -17,9 +17,11 @@ import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
 import { bannerOf, canSignIn, statusOf, trialDaysLeft } from '../../shared/tenant-status';
 import { runAsOrganization } from '../../shared/request-context';
+import { appUrlFor } from '../../shared/app-url';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
+import { consumeHandoff, handoffFor, isForeignHost, type Handoff } from './auth.handoff';
 
 const HASH_ROUNDS = 10;
 /**
@@ -52,6 +54,8 @@ export interface SessionContext {
   user_agent: string | null;
   /** 026 (R8): the client address — only the sign-in path uses it, to count a failed attempt against it. */
   ip_address?: string | null;
+  /** 034 (§6 rule 27): the browser origin of a sign-in or refresh — another clinic's address gets a hand-over or `wrong_host`. */
+  origin?: string | null;
 }
 
 export interface SupportContact {
@@ -248,11 +252,35 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
  * up), answers with a challenge. The lock-out counters stay as they are until the second step succeeds, so a known
  * password does not reset the guess limit for the code.
  */
-export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge> => {
+export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge | Handoff> => {
   await assertCanSignIn(user);
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
   if (challenge) return issueFactorChallenge(user, challenge);
-  return completeLogin(user, ctx);
+  return completeOrHandOver(user, ctx, 'password');
+};
+
+/**
+ * 034 (§6 rule 27, research R8): the end of a complete sign-in — the session, or, on another clinic's address, a
+ * hand-over to the user's own (no session, no cookie on the wrong host).
+ */
+const completeOrHandOver = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code'): Promise<Awaited<ReturnType<typeof completeLogin>> | Handoff> => {
+  await assertCanSignIn(user);
+  const handoff = await handoffFor(user, ctx.origin);
+  if (handoff) {
+    logEvent('auth.login.succeeded', { realm: 'clinic', method: `${method}_handoff` });
+    return handoff;
+  }
+  return completeLogin(user, ctx, method);
+};
+
+/** `POST /auth/handoff/redeem`: the hand-over code, on the address it was minted for, opens the session there. */
+export const redeemHandoff = async (code: string, ctx: SessionContext, meta: ResetMeta) => {
+  const userId = await consumeHandoff(code, ctx.origin);
+  const user = await authRepository.findUserById(userId);
+  if (!user || user.status !== 'active') throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
+  const session = await completeLogin(user, ctx, 'handoff');
+  await loginAudit(user, meta, 'after a hand-over from another clinic address');
+  return session;
 };
 
 const issueFactorChallenge = async (user: { id: string; organization_id: string }, purpose: 'code' | 'factor_setup'): Promise<FactorChallenge> => {
@@ -272,6 +300,8 @@ const issueFactorChallenge = async (user: { id: string; organization_id: string 
 const assertTenantAllowsSignIn = (user: { id: string; organization_id: string }): Promise<void> =>
   runAsOrganization(user.organization_id, async () => {
     const status = await statusOf(user.organization_id);
+    // 034 (§25 L10): a deleted organisation lets nobody in.
+    if (status === 'deleted') throw new AppError(403, 'errors.organization_deleted');
     if (status !== 'cancelled') return;
     const roles = await permissionService.rolesOfUser(user.id);
     if (!canSignIn(status, roles.includes('owner'))) throw new AppError(403, 'errors.organization_cancelled');
@@ -285,7 +315,7 @@ const assertCanSignIn = async (user: SessionUser): Promise<void> => {
 };
 
 /** The session itself — no second step (the development-only quick login and the end of a completed challenge). */
-export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' = 'password') => {
+export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' | 'handoff' = 'password') => {
   await assertCanSignIn(user);
 
   await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
@@ -312,11 +342,17 @@ export interface RefreshResult {
  *     session of the user and refuse.
  *  4. never existed (or already fully expired): refuse.
  */
+/** 034 (§25 L14, defence in depth): a session never refreshes on another clinic's address. */
+const assertRightHost = async (user: { organization_id: string }, ctx: SessionContext): Promise<void> => {
+  if (await isForeignHost(ctx.origin, user.organization_id)) throw new AppError(401, 'errors.wrong_host', { code: 'wrong_host' });
+};
+
 export const refreshSession = async (refreshToken: string, ctx: SessionContext): Promise<RefreshResult> => {
   const consumed = await authRepository.consumeRefreshToken(refreshToken);
   if (consumed) {
     const user = await authRepository.findUserById(consumed.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     await authRepository.markRotated(refreshToken, consumed.user_id);
@@ -327,6 +363,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   if (grace) {
     const user = await authRepository.findUserById(grace.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     const session = await openSession(user, ctx);
     return { session, rotated: false };
@@ -393,7 +430,8 @@ export const forgotPassword = async (email: string, t: Translate) => {
   if (!(await maySignIn(user))) return;
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  // 034 (§25 L16): the link opens the user's clinic address.
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const name = `${user.first_name} ${user.last_name}`;
   const text = [t('mail.reset_greeting', { name }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
   // Audit 2026-10-19 (AUD-05): not awaited — waiting for the mail server only for real accounts told them apart by time.
@@ -403,10 +441,10 @@ export const forgotPassword = async (email: string, t: Translate) => {
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
-export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const text = [t('mail.reset_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.reset_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link, '', t('mail.reset_ignore')].join('\n');
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
@@ -418,10 +456,10 @@ export const unlock = (userId: string): Promise<unknown> => authRepository.clear
  * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
  * clinic's language. No password travels anywhere; the same reset-token flow signs the Owner in afterwards.
  */
-export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string }, t: Translate) => {
+export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
-  const link = `${env.CLIENT_URL.replace(/\/$/, '')}/reset-password?token=${token}`;
+  const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
   const text = [t('mail.welcome_greeting', { name: `${user.first_name} ${user.last_name}` }), '', t('mail.welcome_body', { minutes: env.PASSWORD_RESET_TTL_MINUTES }), link].join('\n');
   await sendMail({ to: user.email, subject: t('mail.welcome_subject'), text, kind: 'welcome' });
 };
@@ -429,6 +467,7 @@ export const sendSetPasswordLink = async (user: { id: string; email: string; fir
 const maySignIn = (user: { id: string; organization_id: string }): Promise<boolean> =>
   runAsOrganization(user.organization_id, async () => {
     const status = await statusOf(user.organization_id);
+    if (status === 'deleted') return false;
     if (status !== 'cancelled') return true;
     return canSignIn(status, (await permissionService.rolesOfUser(user.id)).includes('owner'));
   });
@@ -573,8 +612,8 @@ export const verifyFactor = async (token: string, input: { code?: string; recove
   }
   await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
-  const session = await completeLogin(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
-  await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
+  const session = await completeOrHandOver(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
+  if (!('handoff' in session)) await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
   return session;
 };
 
@@ -598,7 +637,7 @@ export const confirmFactorSetup = async (token: string, code: string, ctx: Sessi
   await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
-  const session = await completeLogin(enrolled, ctx, 'code');
-  await loginAudit(enrolled, meta, 'after setting up a second factor');
+  const session = await completeOrHandOver(enrolled, ctx, 'code');
+  if (!('handoff' in session)) await loginAudit(enrolled, meta, 'after setting up a second factor');
   return { session, recovery_codes: codes.recovery_codes };
 };

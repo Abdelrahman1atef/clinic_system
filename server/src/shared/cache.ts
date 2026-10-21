@@ -119,6 +119,13 @@ export const notificationCountKey = (organizationId: string, userId: string): st
 //
 // The only cache keys without an organisation: the public specialty registry and public plans hold no clinic data and
 // are read by anonymous visitors. Built here so the tenancy rule (every module key comes from a builder) still holds.
+/** 034 (§25 L13–L15): which organisation a host belongs to — public, platform-level, cleared on address changes. */
+export const hostPrefix = (): string => 'public:host:';
+export const hostKey = (host: string): string => `${hostPrefix()}${host}`;
+export const invalidateHosts = async (): Promise<void> => {
+  await invalidatePrefix(hostPrefix());
+};
+
 export const publicCatalogPrefix = (): string => 'public:catalog:';
 export const publicCatalogKey = (part: 'specialties' | 'plans'): string => `${publicCatalogPrefix()}${part}`;
 

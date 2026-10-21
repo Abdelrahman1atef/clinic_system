@@ -1,5 +1,5 @@
 import { solveChallenge, type PowChallenge, type PowSolution } from '@clinic/ui/pow';
-import { publicApi } from './client';
+import { publicApi, PUBLIC_API_BASE_URL } from './client';
 import { isChallengePayload, openSession, type LoginResult, type SessionPayload } from './auth';
 import type { FactorChallenge } from './mfa';
 
@@ -52,6 +52,16 @@ export const signup = async (input: SignupInput, pow: PowSolution | null): Promi
 export const resendSignup = async (email: string, pow: PowSolution | null): Promise<void> => {
   await publicApi.post('/signup/resend', { email, pow });
 };
+
+/**
+ * 034 (MVP v1.30 §25 L13): the clinic behind this address, for its sign-in page — the main address answers `main`, a
+ * former address name carries `redirect_to`, an unknown or deleted address answers 404 (`unknown_address`, `main_url`).
+ */
+export type TenantHost = { main: true } | { slug: string; name: string; name_ar: string | null; has_logo: boolean; redirect_to?: string };
+
+export const tenantHost = async (host: string): Promise<TenantHost> => (await publicApi.get<TenantHost>('/tenant-host', { params: { host } })).data;
+
+export const tenantLogoUrl = (slug: string) => `${PUBLIC_API_BASE_URL}/tenant-logo/${encodeURIComponent(slug)}`;
 
 export type VerifyResult = LoginResult | FactorChallenge | { status: 'already_verified' | 'sign_in_instead' };
 

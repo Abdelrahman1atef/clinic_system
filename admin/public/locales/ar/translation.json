@@ -274,7 +274,8 @@
     "active": "نشطة",
     "past_due": "متأخرة السداد",
     "suspended": "موقوفة",
-    "cancelled": "ملغاة"
+    "cancelled": "ملغاة",
+    "deleted": "محذوفة"
   },
   "types": {
     "dental_clinic": "عيادة أسنان",
@@ -359,7 +360,8 @@
       "channels": "القنوات",
       "plan": "الخطة والحدود",
       "support": "وصول الدعم",
-      "subscription": "الاشتراك"
+      "subscription": "الاشتراك",
+      "data": "البيانات"
     },
     "profile": "الملف",
     "name_en": "الاسم (بالإنجليزية)",
@@ -1558,5 +1560,99 @@
     "latest": "آخر شهر",
     "reconciliation_note": "الإيراد الشهري المتكرر هو المكافئ الشهري للاشتراكات القائمة (السنوي ÷ 12)؛ والمفوتر هو ما حُصّل في الشهر بعد خصم الإشعارات الدائنة.",
     "no_data": "لا توجد إيرادات بعد."
+  },
+  "data_tab": {
+    "deleted": "حُذفت هذه العيادة في {{when}}. أُزيلت سجلاتها، ويبقى سجل التدقيق وسجلات المنصة.",
+    "deleted_short": "محذوفة.",
+    "deletion_title": "الحذف",
+    "schedule": "جدولة الحذف",
+    "cancel_deletion": "إلغاء الحذف",
+    "status": "الحالة",
+    "scheduled_for": "يوم الحذف",
+    "owner_confirmation": "تأكيد المالك",
+    "confirmed_on": "أكّده في {{when}} ({{copy}})",
+    "not_confirmed": "لم يُؤكَّد بعد — لا يتم الحذف إلا بعد تأكيد المالك من تطبيق العيادة.",
+    "reason": "السبب",
+    "step": "آخر خطوة منجزة",
+    "can_schedule": "العيادة ملغاة. يمكن جدولة حذفها في {{date}} أو بعده.",
+    "only_cancelled": "لا يمكن حذف إلا العيادة الملغاة.",
+    "reactivated": "أُلغي عند عودة العيادة",
+    "removed_rows_zero": "لم يُحذف أي سجل",
+    "removed_rows_one": "حُذف سجل واحد",
+    "removed_rows_two": "حُذف سجلان",
+    "removed_rows_few": "حُذفت {{count}} سجلات",
+    "removed_rows_many": "حُذف {{count}} سجلًا",
+    "removed_rows_other": "حُذف {{count}} سجل",
+    "copies": {
+      "export_downloaded": "نُزّل التصدير",
+      "kept_elsewhere": "السجلات محفوظة في مكان آخر"
+    },
+    "deletion_statuses": {
+      "scheduled": "مجدول",
+      "confirmed": "أكّده المالك",
+      "running": "قيد التنفيذ",
+      "completed": "مكتمل",
+      "cancelled": "ملغى"
+    },
+    "exports_title": "التصديرات",
+    "export": "تصدير للمالكين",
+    "export_explain": "يجهّز أرشيفًا لكل ما تخزنه العيادة. يُبلَّغ المالكون عند جاهزيته وينزّلونه من تطبيق العيادة؛ لا يمكن تنزيله من هنا.",
+    "export_queued": "أُضيف التصدير إلى قائمة الانتظار. سيُبلَّغ مالكو العيادة عند جاهزيته.",
+    "requested": "تاريخ الطلب",
+    "by": "بواسطة",
+    "by_owner": "مالك",
+    "by_platform": "المنصة",
+    "downloads": "مرات التنزيل",
+    "no_exports": "لا يوجد تصدير بعد.",
+    "export_statuses": {
+      "queued": "في الانتظار",
+      "preparing": "قيد التجهيز",
+      "ready": "جاهز",
+      "failed": "تعذّر",
+      "expired": "منتهي الصلاحية"
+    },
+    "domains_title": "النطاقات الخاصة",
+    "domain": "النطاق",
+    "last_checked": "آخر فحص",
+    "no_domains": "لا يوجد نطاق خاص.",
+    "disable_domain": "تعطيل",
+    "disable_explain": "سيتوقف {{host}} عن خدمة العيادة فورًا. يُبلَّغ مالكو العيادة، ويمكنهم إضافته مجددًا.",
+    "domain_disabled": "تم تعطيل النطاق.",
+    "domain_statuses": {
+      "pending": "بانتظار التحقق",
+      "active": "فعّال",
+      "disabled": "متوقف"
+    },
+    "requests_title": "طلبات البيانات",
+    "requests": "{{open}} مفتوح، {{overdue}} متأخر",
+    "schedule_explain": "ستُحذف بيانات العيادة نهائيًا في هذا اليوم بعد تأكيد المالك. يُذكَّر المالكون قبل 30 و7 ويوم واحد، ويمكنك الإلغاء حتى التنفيذ.",
+    "earliest": "أقرب موعد: {{date}} (نهاية مدة الاحتفاظ)",
+    "scheduled": "تمت جدولة الحذف وإبلاغ مالكي العيادة.",
+    "cancel_explain": "تحتفظ العيادة بكل بياناتها، ويُبلَّغ المالكون.",
+    "cancelled": "تم إلغاء الحذف."
+  },
+  "drills": {
+    "title": "تجارب الاستعادة",
+    "record": "تسجيل تجربة",
+    "recorded": "تم تسجيل التجربة.",
+    "last_passed": "آخر تجربة ناجحة: {{date}}.",
+    "never": "لم تُسجَّل أي تجربة ناجحة بعد.",
+    "overdue": "حان موعد تجربة — ينبغي أن تنجح تجربة كل {{days}} يومًا على الأقل.",
+    "performed_on": "تاريخ التنفيذ",
+    "result": "النتيجة",
+    "duration": "المدة (بالدقائق)",
+    "notes": "ملاحظات",
+    "none": "لم تُسجَّل أي تجربة.",
+    "minutes_zero": "{{count}} دقيقة",
+    "minutes_one": "دقيقة واحدة",
+    "minutes_two": "دقيقتان",
+    "minutes_few": "{{count}} دقائق",
+    "minutes_many": "{{count}} دقيقة",
+    "minutes_other": "{{count}} دقيقة",
+    "explain": "اتبع دليل الاستعادة (docs/operations/backup-restore.md) على بيئة منفصلة، ثم سجّل ما حدث.",
+    "results": {
+      "passed": "نجحت",
+      "failed": "فشلت"
+    }
   }
 }

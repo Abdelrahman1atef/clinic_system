@@ -39,6 +39,11 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/webhooks/payments/:provider' },
   { method: 'get', path: '/api/v1/webhooks/payments/sandbox/pay/:session' },
   { method: 'post', path: '/api/v1/webhooks/payments/sandbox/pay/:session' },
+  // 034 (§6 rule 27, §25 L3, L18): the hand-over code, the single-use export download token and the proxy's certificate
+  // question (private network, optional shared token) are their own credentials.
+  { method: 'post', path: '/api/v1/auth/handoff/redeem' },
+  { method: 'get', path: '/api/v1/tenant-exports/download/:token' },
+  { method: 'get', path: '/internal/tls-ask' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -67,6 +72,24 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/subscription/cancel' },
   { method: 'post', path: '/api/v1/subscription/resume' },
   { method: 'post', path: '/api/v1/subscription/card' },
+  // 034 (MVP v1.30 §25 part 4): the clinic's data lifecycle, data requests, address and domains.
+  { method: 'get', path: '/api/v1/tenant-exports' },
+  { method: 'post', path: '/api/v1/tenant-exports' },
+  { method: 'post', path: '/api/v1/tenant-exports/:id/download-link' },
+  { method: 'get', path: '/api/v1/tenant-deletion' },
+  { method: 'post', path: '/api/v1/tenant-deletion/confirm' },
+  { method: 'post', path: '/api/v1/tenant-deletion/withdraw' },
+  { method: 'get', path: '/api/v1/data-requests' },
+  { method: 'post', path: '/api/v1/data-requests' },
+  { method: 'get', path: '/api/v1/data-requests/:id' },
+  { method: 'patch', path: '/api/v1/data-requests/:id' },
+  { method: 'post', path: '/api/v1/data-requests/:id/extend' },
+  { method: 'get', path: '/api/v1/organization/address' },
+  { method: 'put', path: '/api/v1/organization/address' },
+  { method: 'get', path: '/api/v1/domains' },
+  { method: 'post', path: '/api/v1/domains' },
+  { method: 'post', path: '/api/v1/domains/:id/verify' },
+  { method: 'delete', path: '/api/v1/domains/:id' },
   // 028 (rule 22): the signed-in user's own second factor (self-service) and an administrator's reset.
   { method: 'get', path: '/api/v1/users/me/factor' },
   { method: 'post', path: '/api/v1/users/me/factor/recovery-codes' },

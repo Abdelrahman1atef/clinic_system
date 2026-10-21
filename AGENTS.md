@@ -198,8 +198,9 @@ A new or changed route must be added to the contract the matrix tests replay (`t
 matrix. *Guards: those tests.*
 
 **Owner rules (spec §6 rule 26)** — only an Owner changes another Owner's e-mail, password, status, deletion or second
-factor; the `subscription` and `support_access` grants belong to the Owner role only (`config/permissions.ts`
-`OWNER_ONLY_RESOURCES`). E-mail addresses are stored and compared in lower case.
+factor; the `subscription`, `support_access` and `tenant_data` grants belong to the Owner role only
+(`config/permissions.ts` `OWNER_ONLY_RESOURCES`, mirrored in `client/src/pages/AdminRoles.tsx`). E-mail addresses are
+stored and compared in lower case.
 
 **Audit trail** — writes are recorded by `middleware/audit.middleware.ts` from `modules/audit/audit.registry.ts`; a new
 write route needs its registry entry (or `selfAudited` if the service records it), a sensitive read its `readSubs` entry.
@@ -213,6 +214,22 @@ parameter). Every new table holding clinic data has `organization_id` and a **fo
 migration (child tables fill it from the parent by trigger). The cross-organisation `bypassDb` client is used only from
 its allow-list. Never `$transaction([...])` (array form). Cache keys only via `cacheKey(orgId, …)` builders.
 *Guards: `tenant-scope.test.ts`, `rls.test.ts`, `bypass-usage.test.ts`, `no-array-transaction.test.ts`, `security.test.ts`.*
+
+**Tenant lifecycle (034, spec §25 part 4)** — every model with `organization_id` is classified in
+`shared/tenant-tables.ts` (deleted with the clinic, kept, or not exported) so export and deletion stay complete; a new
+clinic table without a class fails `tenant-tables.test.ts`. The deletion order is derived from the schema
+(`deletionOrder()`), never hand-written. `deleted` is a terminal organisation status: a missing organisation reads as
+deleted, and no sign-in, request, job, link or address may reach it. Export and deletion run inside the organisation's
+context (application client, row-level security). Secrets (password hashes, second-factor secrets, domain tokens) never
+enter an export.
+
+**Clinic addresses (034, spec §6 rule 27, §25 L12–L18)** — the host never grants access: a session belongs to the
+account's organisation, a sign-in on another clinic's address answers a hand-over (no cookie there), and a refresh from
+a foreign address is refused (`wrong_host`). Allowed origins come from `isAllowedOrigin` (configured + clinic
+addresses), host look-ups from `shared/tenant-hosts.ts` (call `invalidateHosts()` after a slug or domain change), mail
+links from `shared/app-url.ts` `appUrlFor`. `/internal/*` is for the proxy only (404 on every public site — keep the
+`@internal` block in the Caddyfile's `(clinic_app)` snippet). DNS look-ups go through the `tenant-domain.dns.ts` seam
+(tests use `setTxtResolver`), never a live resolver in tests. *Guards: `tests/domains/*`, `caddy-domains.test.ts`.*
 
 **Transactions** — inside `prisma.$transaction(async (tx) => …)` every query goes through `tx`; a query on `prisma`
 there takes a second pooled connection (the AUD-14 detector logs "Query on a second connection inside a transaction").
@@ -250,7 +267,9 @@ step needs `-- rollback-safe: <reason>`; data steps must be idempotent and work 
 **Language** — every user-facing string is a key read with `req.t()`, present in `src/config/locales/en` **and** `ar`.
 
 **Jobs, CLIs, scripts** — run each unit of work as its organisation (`runAsOrganization`); jobs skip clinics that are not
-active (`shared/tenant-status.ts`); seed/demo/perf scripts call `assertNotProduction`.
+active (`shared/tenant-status.ts`); seed/demo/perf scripts call `assertNotProduction`. A daily lifecycle duty is a step
+registered with `registerLifecycleStep` by its own service (034 `modules/lifecycle`), each step independent and
+idempotent (a step that fails must not stop the others; deletions resume from their checkpoint).
 
 ## 6. Clinic app, console and public site (`client/`, `admin/`, `landing/`, `packages/ui/`)
 

@@ -22,7 +22,8 @@ const PRISMA_ALLOWED = [
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
   /^shared\/tenant-tx\.ts$/, // 027 (FR-044): the transaction-local organisation setting for 028's row-level security — one $transaction wrapper
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
-  /^cli\/(communication|campaign|trials|billing)-tick\.ts$/, // 026 (R21), 032: standalone CLI entry points — $disconnect() on exit, same as server.ts
+  /^shared\/tenant-tables\.ts$/, // 034 (R2): reads the schema's own metadata (`Prisma.dmmf`) to classify tables — no query
+  /^cli\/(communication|campaign|trials|billing|lifecycle)-tick\.ts$/, // 026 (R21), 032, 034: standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/(platform-(bootstrap|reset-factor)|rewrap-secrets)\.ts$/, // 027 (R5): standalone CLI entry points — $disconnect() on exit, same as bootstrap.ts
   /^cli\/(db-roles|rls-check)\.ts$/, // 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts

@@ -1,0 +1,70 @@
+// 034: cross-organisation reads of the lifecycle job and the console (the audited bypass client — modules/platform-*/).
+import prisma from '../../config/db-bypass';
+
+/**
+ * 034 (MVP v1.30 §25 part 4): what the daily lifecycle job and the operator console read across clinics — export and
+ * deletion bookkeeping, domain states, restore drills. Never clinic content.
+ */
+
+/** The organisation an export belongs to (the queued job carries only the export id). */
+export const exportOwner = async (exportId: string): Promise<string | null> =>
+  (await prisma.tenantExport.findUnique({ where: { id: exportId }, select: { organization_id: true } }))?.organization_id ?? null;
+
+/** Ready exports whose link time is over, and archives older than the keep time that are still stored. */
+export const exportsToExpire = (now: Date) =>
+  prisma.tenantExport.findMany({ where: { status: 'ready', expires_at: { lt: now } }, select: { id: true, organization_id: true } });
+
+export const archivesToRemove = (before: Date) =>
+  prisma.tenantExport.findMany({
+    where: { removed_at: null, storage_key: { not: null }, ready_at: { lt: before } },
+    select: { id: true, organization_id: true, storage_key: true },
+  });
+
+/** Confirmed deletions whose day has come, and runs to resume (§25 L9). */
+export const deletionsDue = (today: Date) =>
+  prisma.tenantDeletion.findMany({ where: { status: { in: ['confirmed', 'running'] }, scheduled_for: { lte: today } }, select: { id: true, organization_id: true } });
+
+/** Open deletions scheduled on one of the given days (the 30 / 7 / 1-day reminders, §25 L8). */
+export const deletionsOn = (days: Date[]) =>
+  prisma.tenantDeletion.findMany({
+    where: { status: { in: ['scheduled', 'confirmed'] }, scheduled_for: { in: days } },
+    select: { id: true, organization_id: true, scheduled_for: true },
+  });
+
+/** Open data-subject requests due on `day` (the 7-day reminder) or already past due (§25 L11). */
+export const dataRequestsDueOn = (day: Date) =>
+  prisma.dataSubjectRequest.findMany({ where: { status: { in: ['received', 'in_progress'] }, due_at: day }, select: { id: true, organization_id: true, due_at: true } });
+
+export const dataRequestsOverdue = (today: Date) =>
+  prisma.dataSubjectRequest.findMany({ where: { status: { in: ['received', 'in_progress'] }, due_at: { lt: today } }, select: { id: true, organization_id: true, due_at: true } });
+
+/** The facts the console's *Data* tab needs about a clinic: its address name, status and when it was cancelled. */
+export const tenantFacts = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, slug: true, status: true, status_changed_at: true, deleted_at: true } });
+
+/** Open data-subject requests of a clinic, and how many are overdue (counts only — never the requests). */
+export const dataRequestCounts = async (organization_id: string, today: Date) => {
+  const [open, overdue] = await Promise.all([
+    prisma.dataSubjectRequest.count({ where: { organization_id, status: { in: ['received', 'in_progress'] } } }),
+    prisma.dataSubjectRequest.count({ where: { organization_id, status: { in: ['received', 'in_progress'] }, due_at: { lt: today } } }),
+  ]);
+  return { open, overdue };
+};
+
+// ---- restore drills (§25 L19) -------------------------------------------------------------------------------------------------
+
+export const restoreDrills = () => prisma.restoreDrill.findMany({ orderBy: [{ performed_on: 'desc' }, { created_at: 'desc' }], take: 20 });
+
+export const lastPassedDrill = () => prisma.restoreDrill.findFirst({ where: { result: 'passed' }, orderBy: { performed_on: 'desc' } });
+
+export const createRestoreDrill = (data: { performed_on: Date; duration_minutes: number; result: 'passed' | 'failed'; notes: string | null; recorded_by_admin_id: string }) =>
+  prisma.restoreDrill.create({ data });
+
+/** A clinic's exports as the console sees them (no storage key, no download). */
+export const exportsOf = (organization_id: string) =>
+  prisma.tenantExport.findMany({
+    where: { organization_id },
+    orderBy: { created_at: 'desc' },
+    take: 20,
+    select: { id: true, status: true, progress: true, size_bytes: true, requested_by_user_id: true, requested_by_admin_id: true, created_at: true, ready_at: true, expires_at: true, removed_at: true, download_count: true, last_downloaded_at: true, error: true },
+  });

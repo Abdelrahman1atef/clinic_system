@@ -254,7 +254,36 @@
     "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
     "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",
     "refund_exceeds_payment": "The amount is more than what is left to refund on this payment.",
-    "gateway_signature_invalid": "Invalid signature."
+    "gateway_signature_invalid": "Invalid signature.",
+    "organization_deleted": "This clinic account has been deleted.",
+    "tenant_export_in_progress": "An export is already being prepared.",
+    "tenant_export_limit": "You can request at most 3 exports in 24 hours.",
+    "tenant_export_expired": "This export has expired. Request a new one.",
+    "tenant_export_not_ready": "This export is not ready yet.",
+    "tenant_export_not_found": "Export not found.",
+    "deletion_not_cancelled": "Only a cancelled clinic can be scheduled for deletion.",
+    "deletion_before_retention": "The earliest allowed date is {{date}}.",
+    "deletion_exists": "A deletion is already scheduled for this clinic.",
+    "deletion_not_found": "No deletion is scheduled for this clinic.",
+    "deletion_slug_mismatch": "Type the clinic's address name exactly to confirm.",
+    "deletion_needs_copy": "Download an export first, or confirm that the clinic keeps its records elsewhere.",
+    "deletion_not_open": "This deletion can no longer be changed.",
+    "address_invalid": "Use 3–40 lower-case letters, digits or hyphens, not starting or ending with a hyphen.",
+    "address_reserved": "This address name is reserved.",
+    "address_taken": "This address name is taken.",
+    "address_too_soon": "The address name can be changed once a day.",
+    "domain_invalid": "Enter a valid domain name, for example app.example.com.",
+    "domain_taken": "This domain is already used by another clinic.",
+    "domain_not_found": "Domain not found.",
+    "domain_not_verified": "The verification record was not found yet. DNS changes can take a while.",
+    "domain_base_host": "Use your own domain, not an address of this service.",
+    "data_request_not_found": "Request not found.",
+    "data_request_reason_required": "Give a reason for refusing.",
+    "data_request_already_extended": "This request has already been extended once.",
+    "data_request_closed": "This request is already decided.",
+    "data_request_requester_required": "Choose a patient or enter the requester's name.",
+    "wrong_host": "Please sign in at your clinic's address.",
+    "handoff_invalid": "This sign-in link has expired. Please sign in again."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -447,7 +476,21 @@
     "lead_request_mapped": "Request mapped to the specialty",
     "announcement_created": "Announcement created",
     "announcement_updated": "Announcement updated",
-    "announcement_ended": "Announcement ended"
+    "announcement_ended": "Announcement ended",
+    "tenant_export_queued": "The export is being prepared. You will be told when it is ready.",
+    "deletion_scheduled": "Deletion scheduled.",
+    "deletion_cancelled": "Deletion cancelled.",
+    "deletion_confirmed": "Deletion confirmed.",
+    "deletion_withdrawn": "Confirmation withdrawn.",
+    "data_request_created": "Request recorded.",
+    "data_request_updated": "Request updated.",
+    "address_updated": "Address name changed.",
+    "domain_added": "Domain added. Add the DNS record to verify it.",
+    "domain_verified": "Domain verified.",
+    "domain_removed": "Domain removed.",
+    "domain_disabled": "Domain disabled.",
+    "restore_drill_recorded": "Restore drill recorded.",
+    "handoff_required": "Continue on your clinic’s address."
   },
   "validation": {
     "required": "{{field}} is required",
@@ -1126,6 +1169,38 @@
     "billing_subscription_ended": {
       "title": "Subscription ended",
       "body": "Ended on {{date}}. Subscribe again any time."
+    },
+    "lifecycle_export_ready": {
+      "title": "Your clinic export is ready",
+      "body": "Download it from Clinic data within 24 hours."
+    },
+    "lifecycle_export_failed": {
+      "title": "The clinic export failed",
+      "body": "Request a new export from Clinic data."
+    },
+    "lifecycle_deletion_scheduled": {
+      "title": "Deletion of the clinic is scheduled",
+      "body": "The clinic's data will be deleted on {{date}} once you confirm. Download an export first."
+    },
+    "lifecycle_deletion_reminder": {
+      "title": "The clinic will be deleted in {{days}} days",
+      "body": "Download a final export from Clinic data before {{date}}."
+    },
+    "lifecycle_deletion_cancelled": {
+      "title": "The scheduled deletion was cancelled",
+      "body": "The clinic's data will be kept."
+    },
+    "lifecycle_data_request_due": {
+      "title": "A data request is due soon",
+      "body": "A patient's data request is due on {{date}}."
+    },
+    "lifecycle_data_request_overdue": {
+      "title": "A data request is overdue",
+      "body": "A patient's data request was due on {{date}}."
+    },
+    "lifecycle_domain_disabled": {
+      "title": "Your custom domain was disabled",
+      "body": "{{host}} no longer shows its verification record."
     }
   },
   "webhook": {

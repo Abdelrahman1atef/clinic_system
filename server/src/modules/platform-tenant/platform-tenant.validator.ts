@@ -1,7 +1,7 @@
 import { body, query } from 'express-validator';
 import { msg, reasonText, uuidParam, isTimeZone } from '../../shared/validation';
 
-const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
+const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
 
 export const validateTenantId = [uuidParam('id')];

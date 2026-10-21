@@ -9,7 +9,16 @@ import path from 'path';
  */
 const caddy = fs.readFileSync(path.resolve(__dirname, '../../../deploy/Caddyfile'), 'utf8');
 
-/** The top-level site block whose header line starts with `header`, comments dropped. */
+/** A snippet's body (`(name) { … }`) without its braces, or null when there is none. */
+const snippetBody = (name: string): string | null => {
+  if (!caddy.split(/\r?\n/).some((line) => line.startsWith(`(${name})`))) return null;
+  return siteBlock(`(${name})`).split('\n').slice(1, -1).join('\n');
+};
+
+/**
+ * The top-level site block whose header line starts with `header`, comments dropped, every imported snippet expanded in
+ * place (034: the clinic app's body lives in the `(clinic_app)` snippet).
+ */
 const siteBlock = (header: string): string => {
   const lines = caddy.split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith(header));
@@ -22,7 +31,10 @@ const siteBlock = (header: string): string => {
     out.push(code.trim());
     if (depth === 0 && out.length > 1) break;
   }
-  return out.filter(Boolean).join('\n');
+  return out
+    .filter(Boolean)
+    .join('\n')
+    .replace(/^import ([a-z_]+)$/gm, (whole, name: string) => snippetBody(name) ?? whole);
 };
 
 describe('platform API on the clinic host (audit AUD-06)', () => {

@@ -13,7 +13,7 @@ import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
  * read-like writes — for an Owner and for a non-Owner, and how fast a change reaches a signed-in user.
  */
 const ALL: OrganizationStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled'];
-const WRITES_ALLOWED: Record<OrganizationStatus, boolean> = { trialing: true, active: true, past_due: true, suspended: false, cancelled: false };
+const WRITES_ALLOWED: Record<OrganizationStatus, boolean> = { trialing: true, active: true, past_due: true, suspended: false, cancelled: false, deleted: false };
 
 let ctx: SeededContext;
 let ownerToken: string;

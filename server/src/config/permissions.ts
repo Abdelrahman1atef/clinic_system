@@ -125,6 +125,14 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // 032 (MVP v1.27 §25 rule B1): the clinic's subscription, invoices and card — the Owner only.
   row('subscription', 'read',                      true,  false, false,      false,     false,     false),
   row('subscription', 'manage',                    true,  false, false,      false,     false,     false),
+  // 034 (MVP v1.30 §25 L2, L6, L11, L12, L17): the whole-clinic export and the deletion confirmation (Owner only), patients'
+  // data-subject requests (Owner, Admin), the clinic's address and custom domains (Owner writes, Admin reads).
+  row('tenant_data', 'export',                     true,  false, false,      false,     false,     false),
+  row('tenant_data', 'delete_confirm',             true,  false, false,      false,     false,     false),
+  row('data_requests', 'read',                     true,  true,  false,      false,     false,     false),
+  row('data_requests', 'write',                    true,  true,  false,      false,     false,     false),
+  row('domains', 'read',                           true,  true,  false,      false,     false,     false),
+  row('domains', 'write',                          true,  false, false,      false,     false,     false),
   row('plan', 'read',                              true,  true,  false,      false,     false,     false),
 ];
 
@@ -174,9 +182,10 @@ export const findCatalogueEntry = (resource: string, action: string) =>
 /**
  * MVP v1.29 §6 rule 26 (project audit AUD-19): resources whose grants belong to the Owner role only (§20: Subscription
  * B1, Support Access §5 rule 15). No other role may be given them — directly or by copying a role — and such a grant
- * found on another role (made before this rule) is ignored when permissions are resolved.
+ * found on another role (made before this rule) is ignored when permissions are resolved. 034 (v1.30): Clinic data
+ * (whole-clinic export, deletion confirmation — §25 L2, L6).
  */
-export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access'];
+export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data'];
 export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RESOURCES.includes(resource);
 
 /**

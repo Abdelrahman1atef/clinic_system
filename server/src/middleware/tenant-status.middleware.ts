@@ -14,7 +14,7 @@ export interface TenantRefusal {
   status: number;
   key: string;
   /** Machine-readable, for the clinic app (it never compares translated text). */
-  code: 'organization_read_only' | 'organization_cancelled';
+  code: 'organization_read_only' | 'organization_cancelled' | 'organization_deleted';
 }
 
 /**
@@ -25,6 +25,8 @@ export interface TenantRefusal {
  */
 export const tenantRefusal = async (req: Request, user: { organization_id: string; roles?: string[] }): Promise<TenantRefusal | null> => {
   const status = await statusOf(user.organization_id);
+  // 034 (§25 L10): nothing reaches a deleted organisation.
+  if (status === 'deleted') return { status: 403, key: 'errors.organization_deleted', code: 'organization_deleted' };
   if (status === 'cancelled' && !(user.roles ?? []).includes('owner')) return { status: 403, key: 'errors.organization_cancelled', code: 'organization_cancelled' };
   if (SAFE_METHODS.includes(req.method.toUpperCase()) || canWrite(status) || isReadLikeWrite(req.method, pathOf(req))) return null;
   return { status: 403, key: 'errors.organization_read_only', code: 'organization_read_only' };

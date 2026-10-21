@@ -209,5 +209,8 @@ export const ENTITY_TYPES = [
     // 032 (MVP v1.27 §25 part 3): recorded by the subscription service — `subscription` (checkout, change, cancel,
     // resume, card) and `platform_invoice` (the Owner's download of a tax invoice is not recorded; issues and payments are).
     'subscription', 'platform_invoice',
+    // 034 (MVP v1.30 §25 L20): recorded by their own services — whole-clinic exports (request `export`, download `read`),
+    // deletion steps, data-subject requests, the address name and custom domains.
+    'tenant_export', 'tenant_deletion', 'data_subject_request', 'organization_address', 'tenant_domain',
   ]),
 ];

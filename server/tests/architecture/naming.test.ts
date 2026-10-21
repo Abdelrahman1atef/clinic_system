@@ -4,7 +4,8 @@ import { prisma, disconnectDb } from '../setup/db';
 
 /** FR-012 / spec App. A: database tables are snake_case plural; the 003 migration renamed the ten originals in place. */
 /** 027: the one table whose spec name (MVP v1.22 §19, `tenant_usage_daily`: "usage, daily") is not a plural noun. */
-const PLURAL_EXCEPTIONS = ['tenant_usage_daily'];
+// Uncountable names: a daily usage row per clinic (027) and the history of a clinic's former address names (034).
+const PLURAL_EXCEPTIONS = ['tenant_usage_daily', 'organization_slug_history'];
 const isSnakePlural = (name: string): boolean => PLURAL_EXCEPTIONS.includes(name) || /^[a-z][a-z0-9_]*s$/.test(name);
 
 describe('database naming (spec App. A)', () => {

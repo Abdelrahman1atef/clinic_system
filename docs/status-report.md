@@ -553,7 +553,37 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-19 | 031 public-site-onboarding (MVP v1.26; migrations `20261019110000_user_status_invited`, `20261019120000_public_site_onboarding`; `landing/` Astro site, `/api/public` with proof-of-work bot check and limits, self-service sign-up → trial clinic, onboarding checklist, staff invitations, funnel visitor steps, third Caddy site) | yes (2026-10-19, `git merge --no-ff`) | server 374 suites / 6 642 tests (10 skipped), clinic 263 files / 2 624, console 224, kit 191, site 33 (all green); lint/typecheck/builds clean; migration safety + drift clean; Lighthouse mobile ar 94/100/96/100, en 97/100/96/100; headless walk 10/10 |
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-21 | bugfix/project-audit (whole-system audit after 032 + live walk; MVP v1.29 §6 rule 26, §7 rule 8, §20 (a), App. B webhook limits; migration `20261020130000_platform_invoice_period_key`; 52 register findings — 9 P1 / 35 P2 / 6 P3 fixed — and 22 walk findings — 17 fixed; Codex follow-ups merged; report `docs/audits/2026-10-19-project-audit.md`) | yes (2026-10-21, `git merge --no-ff`) | server 87 folders/files green (large folders re-run file by file after Jest ran out of memory on this machine), client 269 files / 2 686 tests, console 29 / 241, kit 30 / 210, landing 12; lint, typecheck, builds within budget, migration safety and drift clean; `npm audit` 0 high. Not run: Playwright e2e and the CI backup drill (Docker memory) |
+| 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
+
+### 034 tenant-lifecycle-domains — hand-off (2026-10-22, merged after the project audit)
+
+**What is built** (MVP v1.30 §25 part 4 rules L1–L20, §6 rule 27, §5): an Owner exports everything the clinic stores
+(*Administration → Clinic data*: one archive with every table as JSON and CSV plus every stored file and a manifest,
+prepared in the background, downloaded once through a 5-minute link, available 24 hours, removed after 7 days); a
+platform owner can ask for one for a clinic's Owners from the console. A **cancelled** clinic can be deleted: the platform
+owner schedules it after the retention period (placeholder 90 days, D10) with a reason and a fresh code, an Owner must
+confirm it by typing the address name with a copy of the records in hand, Owners are reminded 30/7/1 days before,
+reactivation cancels it, and the daily job removes files and every content table in a fixed order with checkpoints
+(resumable), anonymises the staff, and leaves a tombstone organisation with status **deleted** (no sign-in, no request,
+no job) while the audit history and the platform's records stay. Patients' PDPL requests are kept in *Administration →
+Data requests* (due 30 days, one 30-day extension, refusal with a reason, erasure retention note, reminders and overdue
+flags; nothing is erased by recording). Every clinic has an **address name** (*Address and domains*; changed once a day,
+former names redirect and stay reserved); with `TENANT_SUBDOMAINS` on, `<slug>.<APP_BASE_DOMAIN>` serves the clinic app
+with its name and logo on the sign-in page; signing in on another clinic's address opens no session there — the user is
+handed over to their own address (single-use 60-second code), and a refresh from a foreign address is refused. E-mail
+links and allowed origins follow the clinic's address. Clinics whose plan has `org.custom_domains` (Enterprise
+placeholder, D9) add their own domains, verified by a DNS TXT record and re-checked daily (three misses turn one off);
+Caddy issues certificates on demand only for hosts the API approves (`/internal/tls-ask`). The console gets a *Data* tab
+per clinic (exports without download, the deletion with its history, domains with *Disable*, data-request counts) and a
+*Restore drills* card on *Health* (warning after 90 days without a passed drill). Runbook:
+`docs/operations/tenant-lifecycle.md`.
+
+**Verified by the agent**: see the 034 row of the feature log (§6) and `specs/034-tenant-lifecycle-domains/quickstart.md`.
+
+**Owner must still** (all listed in `docs/todo-later.md` → *034*): decide the retention period (D10) and which plans get
+custom domains (D9), have the PDPL wording read by a lawyer, turn clinic addresses on when ready (wildcard DNS, token),
+run the first restore drill, and walk the screens in a browser in both languages.
 
 ### Project audit — hand-off (2026-10-20, `bugfix/project-audit`)
 
