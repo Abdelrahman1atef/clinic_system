@@ -252,7 +252,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034, merged 2026-10-22)
 - [x] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (034, merged 2026-10-22; retention period D10 still a placeholder)
 - [x] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (034, merged 2026-10-22; custom-domain plans D9 still a placeholder)
-- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035)
+- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035, in progress on branch `035-identity-memberships`; MVP v1.31 §6 rules 28–33)
 
 ## Phase 11 — Second specialty (milestone M6)
 
