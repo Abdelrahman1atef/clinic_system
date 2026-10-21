@@ -42,6 +42,17 @@ describe('the Data tab', () => {
     expect(entry).not.toBeNull();
     await prisma.tenantExport.updateMany({ where: { organization_id: ctx.organizationId }, data: { status: 'failed' } });
   });
+
+  it('lists a ready export with its size as a number (walk 2026-10-21: the BigInt column broke the tab with a 500)', async () => {
+    await prisma.tenantExport.updateMany({
+      where: { organization_id: ctx.organizationId },
+      data: { status: 'ready', progress: 100, size_bytes: BigInt(122_945), ready_at: new Date(), expires_at: new Date(Date.now() + DAY) },
+    });
+    const res = await request(app).get(`${PLATFORM_API}/tenants/${ctx.organizationId}/data`).set(platformBearer(viewer.token));
+    expect(res.status).toBe(200);
+    expect(res.body.data.exports[0]).toMatchObject({ status: 'ready', size_bytes: 122_945, requested_by: 'platform' });
+    await prisma.tenantExport.updateMany({ where: { organization_id: ctx.organizationId }, data: { status: 'failed', size_bytes: null } });
+  });
 });
 
 describe('scheduling a deletion', () => {

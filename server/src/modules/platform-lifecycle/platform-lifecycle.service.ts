@@ -43,7 +43,8 @@ export const dataOf = async (organization_id: string, now = new Date()) => {
     can_schedule_deletion: org.status === 'cancelled' && !open,
     deletion: open,
     deletion_history: deletions,
-    exports: exports.map((e) => ({ ...e, requested_by: e.requested_by_admin_id ? 'platform' : 'owner' })),
+    // size_bytes is a BigInt column: JSON cannot carry it (an export's archive is far below 2^53 bytes).
+    exports: exports.map((e) => ({ ...e, size_bytes: e.size_bytes === null ? null : Number(e.size_bytes), requested_by: e.requested_by_admin_id ? 'platform' : 'owner' })),
     domains,
     data_requests: requests,
   };
