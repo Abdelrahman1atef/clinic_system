@@ -21,6 +21,7 @@ const BASE = {
 };
 
 const NAMES = [
+  'TENANT_SUBDOMAINS', 'APP_BASE_DOMAIN', 'TLS_ASK_TOKEN',
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
@@ -149,6 +150,14 @@ describe('028 commerce settings (T003)', () => {
 
   it('refuses production without DATABASE_BYPASS_URL', () => {
     expect((load({ DATABASE_BYPASS_URL: undefined }) as Error)?.message).toMatch(/DATABASE_BYPASS_URL/);
+  });
+
+  it('034: refuses clinic addresses without a strong TLS_ASK_TOKEN (the certificate check would answer anyone)', () => {
+    const addresses = { TENANT_SUBDOMAINS: 'true', APP_BASE_DOMAIN: 'clinic.example.com' };
+    expect((load({ ...addresses, TLS_ASK_TOKEN: undefined }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
+    expect((load({ ...addresses, TLS_ASK_TOKEN: 'short' }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
+    expect(load({ ...addresses, TLS_ASK_TOKEN: 't'.repeat(40) })).toBeUndefined();
+    expect(load({ TENANT_SUBDOMAINS: 'false', TLS_ASK_TOKEN: undefined })).toBeUndefined();
   });
 
   it('defaults the trial, grace, retention and relying-party settings', () => {

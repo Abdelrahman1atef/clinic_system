@@ -40,7 +40,13 @@ export const subdomainLabel = (hostname: string): string | null => {
 export const mainHostnames = (): string[] =>
   [env.CLIENT_URL, ...env.CORS_ORIGINS.split(',')].map((value) => hostnameOf(value.trim())).filter((h): h is string => !!h);
 
+/** The service's own hosts (the main address, the console, the public site): never a clinic's, whatever its slug. */
+const serviceHostnames = (): string[] =>
+  [...mainHostnames(), hostnameOf(env.ADMIN_URL), hostnameOf(env.PUBLIC_SITE_URL)].filter((h): h is string => !!h);
+
 const lookup = async (hostname: string): Promise<ResolvedHost | null> => {
+  // First: with the main address at `app.<base>`, a clinic named "app" would otherwise take it over.
+  if (serviceHostnames().includes(hostname)) return null;
   const label = subdomainLabel(hostname);
   if (label) {
     const current = await directory.findBySlug(label);
@@ -48,9 +54,15 @@ const lookup = async (hostname: string): Promise<ResolvedHost | null> => {
     const former = await directory.findByFormerSlug(label);
     return former ? { ...former, host: hostname, kind: 'former' } : null;
   }
-  if (mainHostnames().includes(hostname)) return null;
   const custom = await directory.findByActiveDomain(hostname);
   return custom ? { ...custom, host: hostname, kind: 'custom' } : null;
+};
+
+/** The exact origin a clinic host is served on: custom domains over https, clinic addresses like `CLIENT_URL`. */
+const servedOrigin = (resolved: ResolvedHost): string => {
+  if (resolved.kind === 'custom') return `https://${resolved.host}`;
+  const main = new URL(env.CLIENT_URL);
+  return `${main.protocol}//${resolved.host}${main.port ? `:${main.port}` : ''}`;
 };
 
 /** The clinic a host belongs to (cached 60 s), or null for the main address and unknown hosts. */
@@ -64,7 +76,13 @@ export const resolveHost = async (value: string | undefined | null): Promise<Res
 /** True when `origin` is a live clinic address (a deleted clinic's addresses are not). */
 export const isTenantOrigin = async (origin: string): Promise<boolean> => {
   const resolved = await resolveHost(origin);
-  return !!resolved && resolved.status !== 'deleted';
+  if (!resolved || resolved.status === 'deleted') return false;
+  // Scheme and port too: `http://<clinic>` (or another port) is another origin a network attacker could serve.
+  try {
+    return new URL(origin).origin === servedOrigin(resolved);
+  } catch {
+    return false;
+  }
 };
 
 /**

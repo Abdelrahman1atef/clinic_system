@@ -23,6 +23,9 @@ export const RESERVED_SLUGS = new Set([
   'dev', 'staging', 'stage', 'test', 'qa', 'demo', 'sandbox', 'preview', 'internal', 'landing', 'public', 'root', 'system', 'platform',
 ]);
 
+/** Reserved, or shaped like an internationalised (punycode `xn--`) label, which could pose as another name. */
+export const isReservedSlug = (slug: string): boolean => RESERVED_SLUGS.has(slug) || /^[a-z0-9]{2}--/.test(slug);
+
 export interface Actor {
   id: string;
   organization_id: string;
@@ -49,7 +52,7 @@ export const change = (actor: Actor, slug: string, meta: { ip_address: string | 
   runAsOrganization(actor.organization_id, async () => {
     const next = slug.trim().toLowerCase();
     if (!SLUG_PATTERN.test(next)) throw validationError([{ field: 'slug', key: 'errors.address_invalid' }]);
-    if (RESERVED_SLUGS.has(next)) throw validationError([{ field: 'slug', key: 'errors.address_reserved' }]);
+    if (isReservedSlug(next)) throw validationError([{ field: 'slug', key: 'errors.address_reserved' }]);
     const org = await repo.current(actor.organization_id);
     if (!org) throw notFound('errors.organization_not_found');
     if (org.slug === next) return get(actor, now);

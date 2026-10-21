@@ -34,6 +34,8 @@ import * as limitService from '../limit/limit.service';
 import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as tenantDeletionService from '../tenant-deletion/tenant-deletion.service';
+import { isReservedSlug } from '../tenant-address/tenant-address.service';
+import * as hostsDirectory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
 const CACHE_TTL_SECONDS = 60;
@@ -414,7 +416,9 @@ export interface ProvisionOptions {
 export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole } | null, options: ProvisionOptions = {}) => {
   const signup = options.source === 'signup';
   const email = input.owner.email.trim().toLowerCase();
-  if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
+  // 034 (§25 L12): the address-name rules hold from the start — never reserved, never a name any clinic had.
+  if (isReservedSlug(input.organization.slug)) throw validationError([{ field: 'organization.slug', key: 'errors.address_reserved' }]);
+  if (await hostsDirectory.slugInUse(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
   if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
 
   const trial = input.trial === true;
@@ -493,5 +497,5 @@ const sendOwnerLink = async (owner: { id: string; email: string; first_name: str
   await authService.sendSetPasswordLink(owner, t);
 };
 
-/** 031: whether an organisation slug is already used (sign-up picks a free one). */
-export const slugTaken = (slug: string) => repo.slugTaken(slug);
+/** 031: whether an organisation slug cannot be given (sign-up picks a free one) — 034: reserved, used now or before. */
+export const slugTaken = async (slug: string): Promise<boolean> => isReservedSlug(slug) || hostsDirectory.slugInUse(slug);

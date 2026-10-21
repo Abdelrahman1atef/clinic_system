@@ -11,6 +11,7 @@ import { resolveHost } from '../../src/shared/tenant-hosts';
 import { setTxtResolver } from '../../src/modules/tenant-domain/tenant-domain.dns';
 import * as domainService from '../../src/modules/tenant-domain/tenant-domain.service';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
+import { startAudit, waitForAudit } from '../setup/audit';
 
 /**
  * 034 (T018; MVP v1.30 §25 L17–L18): custom domains — only with the module, unique across clinics, verified by the TXT
@@ -36,6 +37,7 @@ const entitle = async (organization_id: string, enabled: boolean) => {
 
 beforeAll(async () => {
   await resetDb();
+  await startAudit();
   ctx = await seedOrgBranchAdmin();
   Object.assign(mutableEnv, { TENANT_SUBDOMAINS: true, APP_BASE_DOMAIN: 'clinics.test', TLS_ASK_TOKEN: '' });
   await prisma.organization.update({ where: { id: ctx.organizationId }, data: { slug: 'smile' } });
@@ -95,6 +97,22 @@ describe('adding a domain', () => {
 });
 
 describe('verifying', () => {
+  it('needs the custom-domains module too (a clinic whose plan dropped it cannot activate a host)', async () => {
+    const row = await prisma.tenantDomain.findFirstOrThrow({ where: { organization_id: ctx.organizationId, host: 'app.smile-dental.sa' } });
+    txt.set('_clinic-verify.app.smile-dental.sa', [[row.verification_token]]);
+    await entitle(ctx.organizationId, false);
+    try {
+      const res = await request(app).post(`${API}/${row.id}/verify`).set(bearer(ownerToken));
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatchObject({ code: 'module_not_entitled' });
+      expect(await domainService.recheck(new Date())).toMatchObject({ verified: 0 });
+      expect((await prisma.tenantDomain.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('pending');
+    } finally {
+      await entitle(ctx.organizationId, true);
+      txt.clear();
+    }
+  });
+
   it('refuses until the TXT record is there, then activates the host', async () => {
     const row = await prisma.tenantDomain.findFirstOrThrow({ where: { organization_id: ctx.organizationId, host: 'app.smile-dental.sa' } });
     const early = await request(app).post(`${API}/${row.id}/verify`).set(bearer(ownerToken));
@@ -129,14 +147,19 @@ describe('certificates', () => {
 describe('the daily check', () => {
   it('disables a host after three failed checks and tells the Owners once', async () => {
     txt.clear();
-    const now = new Date();
-    expect(await domainService.recheck(now)).toMatchObject({ failed: 1 });
-    expect(await domainService.recheck(now)).toMatchObject({ failed: 1 });
-    expect(await domainService.recheck(now)).toMatchObject({ disabled: 1 });
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+    expect(await domainService.recheck(day(0))).toMatchObject({ failed: 1 });
+    // "Three daily checks in a row": a second run the same day (the CLI after the 01:40 run) counts nothing more.
+    await domainService.recheck(day(0));
+    expect((await prisma.tenantDomain.findFirstOrThrow({ where: { host: 'app.smile-dental.sa' } })).check_failures).toBe(1);
+    expect(await domainService.recheck(day(1))).toMatchObject({ failed: 1 });
+    expect(await domainService.recheck(day(2))).toMatchObject({ disabled: 1 });
     const row = await prisma.tenantDomain.findFirstOrThrow({ where: { organization_id: ctx.organizationId, host: 'app.smile-dental.sa' } });
     expect(row).toMatchObject({ status: 'disabled', disabled_reason: 'verification_lost', check_failures: 3 });
     expect(outbox.filter((m) => m.kind === 'lifecycle_domain_disabled')).toHaveLength(1);
     expect(await resolveHost('https://app.smile-dental.sa')).toBeNull();
+    // §25 L20: the job's change is in the clinic's audit log (on behalf of the Owner who added the host).
+    await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'tenant_domain', description: { contains: 'failed daily checks' } });
   });
 
   it('starts a disabled host again when it is added back', async () => {
@@ -149,6 +172,7 @@ describe('the daily check', () => {
     const row = await prisma.tenantDomain.findFirstOrThrow({ where: { organization_id: ctx.organizationId, host: 'app.smile-dental.sa' } });
     txt.set('_clinic-verify.app.smile-dental.sa', [[row.verification_token]]);
     expect(await domainService.recheck(new Date())).toMatchObject({ verified: 1 });
+    await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'tenant_domain', description: { contains: 'activated by the daily check' } });
   });
 });
 
