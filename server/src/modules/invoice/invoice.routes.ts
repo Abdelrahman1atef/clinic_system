@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import './invoice.hooks';
 import {
-  addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem,
+  addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem,
   waiveVisit,
 } from './invoice.controller';
 import {
-  validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
+  validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
   validateWaiveVisit,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -43,6 +43,14 @@ invoiceItemRoutes.delete('/:id', requirePermission('invoices', 'create'), valida
 export const encounterInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterInvoiceRoutes.use(authenticate);
 encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateEncounterInvoice, validate422, invoiceForEncounter);
+
+/**
+ * Mounted at /api/v1/appointments/:appointmentId/invoice, before the appointments router (037, MVP v1.33 §12 rule 28): the check-in
+ * invoice — the consultation paid at reception before the doctor (Invoices Create, the front desk).
+ */
+export const appointmentInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true });
+appointmentInvoiceRoutes.use(authenticate);
+appointmentInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateAppointmentInvoice, validate422, invoiceForAppointment);
 
 /**
  * Mounted at /api/v1/encounters/:encounterId/no-charge, before the encounter router (MVP v1.17 §12 rule 27, revised 2026-10-08):

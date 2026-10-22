@@ -1,5 +1,6 @@
 import { body } from 'express-validator';
-import { msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
+import { NATIONAL_ID_TYPES } from './patient.constants';
 import { COVERAGE_TEXT_MAX, FILE_TYPES, PERCENT_FIELDS } from '../../shared/coverage';
 import { isoDate, parseDate } from '../../shared/time';
 
@@ -27,4 +28,7 @@ export const validateSaveCoverage = [
   uuidBody('insurance_company_id', true),
   ...Object.entries(COVERAGE_TEXT_MAX).map(([field, max]) => optionalString(field, max)),
   body('card_expiry').optional({ values: 'null' }).custom(isCalendarDate).withMessage(msg('validation.invalid_date', 'card_expiry')),
+  // 037 (MVP v1.33 §7 rule 13): the patient's ID may come with an insurance coverage (saved on the patient).
+  optionalString('national_id', 50),
+  enumIn('national_id_type', NATIONAL_ID_TYPES),
 ];

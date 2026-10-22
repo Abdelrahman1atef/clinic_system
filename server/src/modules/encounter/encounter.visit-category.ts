@@ -9,6 +9,7 @@
 import { notFound } from '../../shared/errors';
 import { addDays, nowInZone, parseDate } from '../../shared/time';
 import { visitCategoryFor, type VisitCategory } from '../../shared/visit-category';
+import { consultationFee, fromCents, toCents } from '../../shared/billing-math';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as repo from './encounter.repository';
 import { categorySettings, type Actor, type Scope } from './encounter.service';
@@ -49,7 +50,15 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
     windowDays: settings.follow_up_window_days,
     encounters: history,
   });
-  return { ...answer, window_days: settings.follow_up_window_days };
+  // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
+  const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
+  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toCents(v.toString()));
+  const fee = consultationFee({
+    provider: { new_consultation_fee: cents(fees.provider?.new_consultation_fee), follow_up_fee: cents(fees.provider?.follow_up_fee) },
+    category: answer.category,
+    settings: { default_new_consultation_fee: cents(fees.organization?.default_new_consultation_fee) ?? 0, default_follow_up_fee: cents(fees.organization?.default_follow_up_fee) ?? 0 },
+  });
+  return { ...answer, window_days: settings.follow_up_window_days, consultation_fee: fromCents(fee) };
 };
 
 // ---- Today board card fields ----------------------------------------------------------------------------------
@@ -98,7 +107,8 @@ const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) =>
 /** Both card fields come from one lookup per board: the board hands every field the same list of appointments. */
 const perBoard = new WeakMap<TodayAppointmentRef[], Promise<Map<string, BoardCategory>>>();
 
-const boardCategories = (refs: TodayAppointmentRef[], actor: Actor) => {
+/** 037: also read by billing's `consultation_fee` card field (the fee follows the card's category), from the same one lookup. */
+export const boardCategories = (refs: TodayAppointmentRef[], actor: Actor) => {
   let pending = perBoard.get(refs);
   if (!pending) {
     pending = loadBoardCategories(refs, actor);

@@ -44,7 +44,8 @@ describe('patients: ID type and the insurance coverage (§7 rule 13 v1.33)', () 
 
   it('refuses an unknown ID type', async () => {
     const res = await register({ national_id: 'X1', national_id_type: 'driving_licence' });
-    expect(res.status).toBe(422);
+    // The patient routes answer field errors with 400 (validation_error), as for every other patient field.
+    expect(res.status).toBe(400);
   });
 
   it('refuses an insurance coverage for a patient without an ID: 422 coverage.id_required naming both fields', async () => {

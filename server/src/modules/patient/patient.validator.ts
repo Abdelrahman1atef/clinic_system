@@ -3,7 +3,7 @@ import {
   enumIn, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import {
-  BLOOD_TYPE_LITERALS, GENDERS, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, TOOTH_HISTORY_KINDS,
+  BLOOD_TYPE_LITERALS, GENDERS, NATIONAL_ID_TYPES, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, TOOTH_HISTORY_KINDS,
 } from './patient.constants';
 import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 import { isValidToothNumber } from '../../shared/teeth';
@@ -29,6 +29,8 @@ const optionalFields = [
   optionalString('last_name_ar', 100),
   enumIn('gender', GENDERS),
   optionalString('national_id', 50),
+  // 037 (MVP v1.33 §7 rule 13): national ID, Iqama, passport or border number; `null` clears it.
+  enumIn('national_id_type', NATIONAL_ID_TYPES),
   // 021 US18 (MVP v1.16 §7): a country code; whether it is on the ISO list is the service's (422 patient.nationality_unknown).
   body('nationality').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'nationality')).bail().trim().toUpperCase(),
   phone('phone_secondary', true),

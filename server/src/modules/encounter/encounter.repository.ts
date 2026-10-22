@@ -171,6 +171,15 @@ export const findPatient = (id: string, organization_id: string) =>
 export const findProvider = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true, branch_id: true } });
 
+/** 037 (MVP v1.33 §8 rule 21): a provider's consultation fees and the organisation's defaults — the walk-in dialog's fee. */
+export const findConsultationFees = async (provider_id: string, organization_id: string) => {
+  const [provider, organization] = await Promise.all([
+    prisma.user.findFirst({ where: { id: provider_id, organization_id }, select: { new_consultation_fee: true, follow_up_fee: true } }),
+    prisma.organization.findUnique({ where: { id: organization_id }, select: { default_new_consultation_fee: true, default_follow_up_fee: true } }),
+  ]);
+  return { provider, organization };
+};
+
 // ---- diagnoses ----------------------------------------------------------------------------------
 
 export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>

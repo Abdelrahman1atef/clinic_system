@@ -831,7 +831,8 @@
     "expiry_required": "Enter the card's expiry date",
     "pct_range": "Percentages are between 0 and 100",
     "company_inactive": "This insurance company is no longer offered — choose another one",
-    "company_unknown": "Choose an insurance company from the organization's list"
+    "company_unknown": "Choose an insurance company from the organization's list",
+    "id_required": "An insurance file needs the patient's ID number and its type"
   },
   "dental": {
     "detail_not_allowed": "This detail does not belong to this condition",
@@ -982,7 +983,11 @@
     "nothing_to_invoice": "There is nothing left to invoice",
     "encounter_cancelled": "The visit of this invoice was cancelled",
     "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
-    "visit_has_invoice": "This visit already has an invoice; cancel it first"
+    "visit_has_invoice": "This visit already has an invoice; cancel it first",
+    "no_consultation_fee": "Nothing to collect: the consultation fee of this visit is 0",
+    "appointment_not_billable": "The consultation can be collected only for an open appointment of today",
+    "visit_already_invoiced": "This visit is already invoiced with its consultation",
+    "discount_over_max": "The discount is above the clinic's maximum of {{max}} %; the owner or an admin can give it"
   },
   "message": {
     "opted_out": "The patient has opted out of messages by $t(message.channels.{{channel}})",

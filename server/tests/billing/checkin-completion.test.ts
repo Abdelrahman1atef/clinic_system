@@ -105,8 +105,8 @@ describe('billing: completion after a check-in invoice (rule 29)', () => {
     await complete(encounterId);
     const res = await post(ctx.accountant.token, `encounters/${encounterId}/invoice`);
     expect([200, 201]).toContain(res.status);
-    expect(res.body.data.invoice.id).not.toBe(invoiceId);
-    expect((res.body.data.invoice.items as Line[]).some((l) => l.line_kind === 'consultation')).toBe(false);
+    expect(res.body.data.id).not.toBe(invoiceId);
+    expect((res.body.data.items as Line[]).some((l) => l.line_kind === 'consultation')).toBe(false);
   });
 
   it('*Visits to invoice* never lists a visit paid at check-in as not invoiced', async () => {

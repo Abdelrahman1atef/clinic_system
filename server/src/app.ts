@@ -30,7 +30,7 @@ import providerRoutes from './modules/provider/provider.routes';
 import encounterRoutes, { appointmentVisitCategoryRoutes, diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
 import serviceRoutes from './modules/service/service.routes';
 import serviceCategoryRoutes from './modules/service-category/service-category.routes';
-import invoiceRoutes, { invoiceItemRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes, planInvoiceRoutes } from './modules/invoice/invoice.routes';
+import invoiceRoutes, { invoiceItemRoutes, appointmentInvoiceRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes, planInvoiceRoutes } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import reportRoutes from './modules/report/report.routes';
@@ -152,6 +152,8 @@ app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);
 app.use('/api/v1/holidays', holidayRoutes);
 app.use('/api/v1/appointments/:appointmentId/intake', appointmentIntakeRoutes);
+// 037 (MVP v1.33 §12 rule 28): the check-in invoice — billing owns it; the appointment module stays unaware of invoices.
+app.use('/api/v1/appointments/:appointmentId/invoice', appointmentInvoiceRoutes);
 app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);

@@ -25,6 +25,8 @@ const settingsOf = (o: Settings) => ({
   default_new_consultation_fee: money(o.default_new_consultation_fee.toString()),
   default_follow_up_fee: money(o.default_follow_up_fee.toString()),
   payment_terms_days: o.payment_terms_days,
+  // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
+  max_discount_pct: o.max_discount_pct === null ? null : money(o.max_discount_pct.toString()),
   currency: o.currency,
   tax_id: o.tax_id,
 });
@@ -67,6 +69,8 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   if (!before) throw notFound('errors.not_found');
   const data: Record<string, unknown> = {};
   for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
+  // 037: the maximum discount may be cleared (`null` = no cap).
+  if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
   const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
   // Every save is recorded, a confirming one too (`changes` null): the onboarding checklist counts a recorded save
   // (MVP §26 G22) — an Owner who reviewed the defaults and pressed *Save* has done that step.

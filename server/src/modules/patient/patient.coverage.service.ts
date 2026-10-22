@@ -105,6 +105,43 @@ const audit = (action: 'create' | 'update', coverageId: string, actor: CoverageA
     user_agent: meta.user_agent,
   });
 
+/**
+ * 037 (MVP v1.33 §7 rule 13, owner decision D3): an insurance coverage needs the patient's ID number and its type — insurers match
+ * the document. Either may come with the coverage request (then it is saved on the patient in the same transaction); missing on both
+ * sides → 422 `coverage.id_required` on each missing field.
+ */
+const identityFor = async (patientId: string, body: Record<string, unknown>) => {
+  const stored = await repo.findIdentity(patientId);
+  const before = { national_id: stored?.national_id ?? null, national_id_type: stored?.national_id_type ?? null };
+  const sentId = typeof body.national_id === 'string' && body.national_id.trim() ? body.national_id.trim() : null;
+  const sentType = typeof body.national_id_type === 'string' ? (body.national_id_type as repo.IdentityUpdate['national_id_type']) : null;
+  const national_id = sentId ?? before.national_id;
+  const national_id_type = sentType ?? before.national_id_type;
+  const missing = [...(national_id ? [] : ['national_id']), ...(national_id_type ? [] : ['national_id_type'])];
+  if (missing.length) throw new AppError(422, 'coverage.id_required', missing.map((field) => ({ field, key: 'coverage.id_required' })));
+  const changed = national_id !== before.national_id || national_id_type !== before.national_id_type;
+  return { before, update: changed ? { national_id: national_id as string, national_id_type: national_id_type as repo.IdentityUpdate['national_id_type'] } : undefined };
+};
+
+/** The patient's ID saved with a coverage is a patient update in the audit log (§17), as an edit of the patient would be. */
+const auditIdentity = (patientId: string, before: { national_id: string | null; national_id_type: string | null }, after: repo.IdentityUpdate, actor: CoverageActor, meta: RequestMeta) => {
+  const changes: Changes = {};
+  if (before.national_id !== after.national_id) changes.national_id = { before: before.national_id, after: after.national_id };
+  if (before.national_id_type !== after.national_id_type) changes.national_id_type = { before: before.national_id_type, after: after.national_id_type };
+  return auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'patient',
+    entity_id: patientId,
+    description: auditService.describe('update', 'patient', patientId),
+    changes,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+};
+
 // ---- routes -------------------------------------------------------------------------------------------------
 
 /** `GET /patients/:id/coverage` — the current coverage with its status, or `null` (the file is cash). */
@@ -138,8 +175,11 @@ export const saveCoverage = async (patientId: string, body: Record<string, unkno
     if (!company.is_active) throw refusal([{ field: 'insurance_company_id', key: 'coverage.company_inactive' }]);
   }
 
+  const identity = coverage.file_type === 'insurance' ? await identityFor(patientId, body) : undefined;
+
   const today = await organizationToday(actor.organization_id);
-  const { previous, created } = await repo.replaceCurrent(patientId, dataOf(coverage, actor.id), parseDate(today));
+  const { previous, created } = await repo.replaceCurrent(patientId, dataOf(coverage, actor.id), parseDate(today), identity?.update);
+  if (identity?.update) await auditIdentity(patientId, identity.before, identity.update, actor, meta);
   await audit('create', created.id, actor, meta, recordedValues(coverage, today));
   if (previous) {
     await audit('update', previous.id, actor, meta, {

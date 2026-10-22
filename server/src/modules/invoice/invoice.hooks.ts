@@ -8,13 +8,17 @@
  * - the Today board's `invoice` card field: `{ id, status, patient_balance }` of the visit's live invoice, filled only
  *   for a caller who holds Invoices Read (the seam has no permission field, so the check lives here);
  * - the Today board's `billing_state` card field (MVP v1.17 §12 rule 27, revised 2026-10-08): invoiced / no charge / not
- *   invoiced of each completed visit, under the same check.
+ *   invoiced of each completed visit, under the same check;
+ * - 037 (MVP v1.33 §8 rule 21, §12 rules 28–29): the `checkin_invoice` card field (the consultation paid at reception — a
+ *   doctor's summary view gets its state only), the `consultation_fee` card field (Invoices Create holders: whether *Check in and
+ *   pay* has something to collect), and `invoice` falling back to the check-in invoice for a visit without its own.
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
 import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
 import * as invoiceService from './invoice.service';
+import { boardCategories } from '../encounter/encounter.visit-category';
 
 registerClinicalHooks({
   beforeProcedureSave: async ({ existingProcedure, status }) => {
@@ -32,7 +36,9 @@ registerClinicalHooks({
 });
 
 /** The seam has no permission field: a board field about money is filled only for a caller who holds Invoices Read. */
-const readsInvoices = async (actorId: string) => ((await permissionService.effectivePermissions(actorId)) ?? []).some((p) => p.resource === 'invoices' && p.action === 'read');
+const invoiceGrant = async (actorId: string, action: 'read' | 'create') =>
+  ((await permissionService.effectivePermissions(actorId)) ?? []).find((p) => p.resource === 'invoices' && p.action === action) ?? null;
+const readsInvoices = async (actorId: string) => !!(await invoiceGrant(actorId, 'read'));
 
 /** One board lookup by visit, mapped back to the appointments that carry a visit. */
 const byAppointment = async <T>(appointments: TodayAppointmentRef[], load: (encounterIds: string[]) => Promise<Map<string, T>>) => {
@@ -50,7 +56,35 @@ const byAppointment = async <T>(appointments: TodayAppointmentRef[], load: (enco
 registerTodayCardField({
   key: 'invoice',
   fallback: null,
-  load: async (appointments, actor) => ((await readsInvoices(actor.id)) ? byAppointment(appointments, invoiceService.todayInvoices) : new Map()),
+  load: async (appointments, actor) => {
+    if (!(await readsInvoices(actor.id))) return new Map();
+    const values = await byAppointment(appointments, invoiceService.todayInvoices);
+    // 037 (rule 29): a visit without a live invoice of its own is billed by its appointment's check-in invoice.
+    const without = appointments.filter((a) => a.encounter_id && !values.has(a.id)).map((a) => a.id);
+    for (const [id, value] of await invoiceService.todayCheckIns(without, 'all')) values.set(id, value);
+    return values;
+  },
+});
+
+// 037 (MVP v1.33 §8 rule 21): the consultation paid at reception — every card with a live check-in invoice shows its chip.
+registerTodayCardField({
+  key: 'checkin_invoice',
+  fallback: null,
+  load: async (appointments, actor) => {
+    const grant = await invoiceGrant(actor.id, 'read');
+    if (!grant) return new Map();
+    return invoiceService.todayCheckIns(appointments.map((a) => a.id), grant.scope === 'summary' ? 'summary' : 'all');
+  },
+});
+
+// 037: the fee *Check in and pay* would collect — for who may prepare the invoice (the front desk), from the board's categories.
+registerTodayCardField({
+  key: 'consultation_fee',
+  fallback: null,
+  load: async (appointments, actor) => {
+    if (!(await invoiceGrant(actor.id, 'create'))) return new Map();
+    return invoiceService.todayConsultationFees(appointments, await boardCategories(appointments, actor), actor.organization_id);
+  },
 });
 
 // MVP v1.17 §12 rule 27 (R9): `{ state, reason, plan_invoice_id? }` of each completed visit — *No charge* cards offer no *Create invoice*.
