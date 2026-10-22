@@ -29,7 +29,7 @@ Resolved/excised lesions included; deleted ones never.
 |---|---|---|
 | `POST /patients/:patientId/lesions` | `derm_chart:write` | `{ body_site, side?, view, pos_x, pos_y, lesion_type, size_mm?, colour?, border?, distribution?, note?, encounter_id? }` → 201 lesion (number assigned) |
 | `GET /derm-lesions/:id` | `derm_chart:read` | lesion + `observations[]` (newest first) + `photos[]` (`{ id, document_id, observation_id, title, created_at, observed_on, size_mm }`) + `biopsies[]` + `procedures[]` (settings rows naming the lesion: procedure name, date, kind, settings) |
-| `PATCH /derm-lesions/:id` | `derm_chart:write` | any of the create fields (a site move keeps the number) + `status` (+ `status_on`) + `clinical_concern` → 200 lesion |
+| `PATCH /derm-lesions/:id` | `derm_chart:write` | any of the create fields (a site move keeps the number) + `status` (+ `status_on`) + `clinical_concern` + optional `expected_updated_at` → 200 lesion with `overwritten: true` when the lesion changed after `expected_updated_at` (last save wins) |
 | `DELETE /derm-lesions/:id` | `derm_chart:write` | 204; 409 `errors.lesion_not_deletable` unless created today with no observation, photograph, biopsy or settings link |
 
 ## Observations and photographs

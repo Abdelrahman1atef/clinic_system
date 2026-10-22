@@ -256,7 +256,7 @@ can be added.
   cancelled visit is kept for the record.
 - Support sessions (read-only operator access) can read but never write dermatology records; clinical photographs are
   shown only after the clinic's Owner approved full access, as for other documents.
-- Exports: the whole-clinic export (034) and the clinic-data request include the new dermatology records; the clinical
+- Exports: the whole-clinic export (034) includes the new dermatology records; the clinical
   FHIR export (021) does not include them in this version.
 - Deleting a clinic (034): dermatology records are removed with the clinic's other clinical data.
 
@@ -302,7 +302,8 @@ can be added.
   flag or unflag *clinical concern* by hand; the ABCDE flag MUST clear when a later observation has none of these or a
   biopsy result is recorded (a manual flag clears only by hand).
 - **FR-011**: Photographs MUST be stored through the existing documents module (same size, type, privacy and permission rules,
-  existing category *photo*) and linked to the lesion and, when taken in a visit, to the visit.
+  existing category *photo*) and linked to the lesion and, when taken in a visit, to the visit; unlinking a photograph
+  from a lesion is a lesion edit (Owner, Admin, Doctor) and archives the document (restorable).
 - **FR-012**: The lesion page MUST let the viewer compare any two of its photographs side by side with their dates and
   recorded sizes.
 
@@ -345,7 +346,7 @@ can be added.
   biopsies — Owner, Admin, Doctor; add observations and photographs — Owner, Admin, Doctor, Assistant; consent — Owner,
   Admin, Doctor, Assistant; Receptionist and Accountant none.
 - **FR-023**: Every dermatology record MUST belong to one organisation, be protected by row-level security, and be included
-  in the whole-clinic export and removed with a deleted clinic.
+  in the whole-clinic export (034) and removed with a deleted clinic.
 - **FR-024**: Every write MUST be validated and audited; reading clinical photographs MUST be audited as a sensitive read,
   as for other documents.
 - **FR-025**: The patient hub summary MUST include the patient's lesion counts and flagged lesions for viewers with the read
