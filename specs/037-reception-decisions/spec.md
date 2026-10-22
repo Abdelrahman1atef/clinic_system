@@ -24,6 +24,22 @@ identity documents are kept as entered with an ID type that insurance needs, doc
 treatment plans, and the visit page's earlier visits fold to two rows. A patient who returns the next day is booked
 as a free follow-up.
 
+## Clarifications
+
+### Session 2026-10-22
+
+- Q: Who is bound by the clinic's maximum discount? → A: every holder of the discount grant except the users who may
+  change the billing settings (Owner and Admin by default) — they set the cap and give larger discounts themselves.
+  *Auto-picked after checking point-of-sale practice: the cap belongs to the role, and a manager handles anything above
+  it; inline manager approval (a PIN prompt) is not built.*
+- Q: May the patient pay only part of the consultation at check-in? → A: yes — the payment dialog proposes the whole
+  patient share and accepts less, as any payment (§12 rule 18); the card then shows *Part paid* and the rest is
+  collected later from the card or the invoice. *Auto-picked: partial payments are already allowed and collecting
+  while the patient is at the desk is the common practice; a clinic's hardship policy decides the rest.*
+- Q: What does an insured patient pay at check-in? → A: their own share of the consultation (the copay of the
+  coverage snapshot); the insurer's share stays on the invoice for the insurer as for any invoice (§12 rules 15–16,
+  22). *Auto-picked: copay at the desk is the standard front-desk practice.*
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 — Collect the consultation when a booked patient arrives (Priority: P1)
@@ -211,6 +227,10 @@ rows.
 - **Maximum discount and a fixed discount**: compared with the patient share before discount; a fixed amount above that
   share's maximum percentage is refused.
 - **Insurance coverage where the patient already has an ID and type**: nothing extra is asked.
+- **Insured patient at check-in**: pays the copay of the consultation; the insurer's share is collected from the
+  insurer later as for any invoice.
+- **Part payment at check-in**: the card shows *Part paid* and keeps *Take payment* until the patient share is paid.
+- **Owner or Admin above the maximum discount**: allowed (they set the cap).
 - **Older invoices**: invoices made before this feature have no appointment; attribution and lists behave as before for
   them.
 - **Another day in the waiting room** (read-only, from the reception branch): no *Check in and pay* and no *Walk-in*.
@@ -238,7 +258,8 @@ rows.
   not invoiced.
 - **FR-006**: A today card MUST offer *Check in and pay* (check-in, check-in invoice, payment dialog) when the
   appointment is Scheduled or Confirmed, the visit's fee is above 0 and the user may check in, create invoices and
-  record payments; a card whose check-in invoice is a draft MUST offer *Take payment*.
+  record payments; the dialog proposes the patient's whole share (the copay for an insured patient) and accepts
+  less; a card whose check-in invoice is a draft or still has a patient balance MUST offer *Take payment*.
 - **FR-007**: A today card whose appointment has a live check-in invoice MUST show its state — *Paid*, *Part paid*,
   *To pay* or *Draft* — to every user who may read invoices, doctors included (state only for the summary view).
 - **FR-008**: The walk-in check-in MUST show the fee of the visit category for the chosen doctor and, when it is above
@@ -264,7 +285,8 @@ rows.
 - **FR-013**: Setting or changing an invoice-level discount or a line discount on a draft MUST require the grant;
   lines copied from the visit's procedures MUST keep their recorded discount.
 - **FR-014**: The billing settings MUST offer an optional maximum discount percentage; an invoice-level discount above
-  it (compared with the patient share before discount) MUST be refused with a message naming the maximum.
+  it (compared with the patient share before discount) MUST be refused with a message naming the maximum, except for
+  users who may change the billing settings (Owner and Admin by default).
 - **FR-015**: The payment dialog MUST show a discount field on a draft only to holders of the grant.
 
 **Identity (D3)**

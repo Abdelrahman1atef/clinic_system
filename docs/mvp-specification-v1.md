@@ -2864,8 +2864,10 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
     consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
     and credited (rule 20) as any other; an Invoices Read holder sees it on the patient's *Billing* tab and the
-    Invoices list. Cancelling or marking the appointment *No-show* leaves a paid check-in invoice as it is — money goes
-    back only by a refund (Payments Refund) and a credit note (Invoices Update).
+    Invoices list. At check-in the patient pays their share (the copay for an insured patient; the insurer's share is
+    collected as for any invoice) — in full or in part (rule 18). Cancelling or marking the appointment *No-show* leaves
+    a paid check-in invoice as it is — money goes back only by a refund (Payments Refund) and a credit note (Invoices
+    Update).
 29. **Completion after a check-in invoice** (D4): when an encounter's appointment has a live check-in invoice, the
     encounter's own lines (rule 14) leave out the consultation line — on the completion draft, on a refresh and on
     `POST /encounters/:id/invoice`; procedures are billed on the completion draft as before, so a visit may have two
@@ -2879,7 +2881,8 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     (403). Lines copied from the visit's procedures keep the discount the provider recorded. When `max_discount_pct`
     is set, an invoice-level discount above that percentage of the patient share before discount (a percentage
     discount above the value, or a fixed one above the amount it represents) is refused with 422
-    `invoice.discount_over_max`. The payment dialog shows a discount field on a draft only to grant holders.
+    `invoice.discount_over_max`, except for holders of Services Write (who change the billing settings — Owner and
+    Admin by default). The payment dialog shows a discount field on a draft only to grant holders.
 31. **Doctors' plan invoices** (D6): a doctor's (b) invoice list, invoice detail and patient outstanding cover the
     invoices of their own encounters, of their own treatment plans and of their own appointments' check-in invoices —
     summary only (no payment or credit-note rows), so the list explains *My income* (rule 25).
