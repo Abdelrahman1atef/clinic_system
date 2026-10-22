@@ -27,7 +27,8 @@ match (`NNN-short-name`).
 > read **031–035**. The prompt headings below keep their historical numbers; the table is authoritative.
 >
 > **Numbering note (2026-10-22)**: the owner inserted **036 landing-body-figure** (a layered anatomy figure for the
-> explorer, inspired by Human Atlas), so the second specialty becomes **037**.
+> explorer, inspired by Human Atlas), so the second specialty becomes **037**. The same day the owner inserted **037
+> reception-decisions** (the answers D1–D6 to the tester's reception notes), so the second specialty becomes **038**.
 
 Every prompt below already cites the sections of `docs/mvp-specification-v1.md` it implements and the
 `phases.md` items it covers — keep that when you paste it. Read the cited sections before running
@@ -73,10 +74,11 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 034 | tenant-lifecycle-domains *merged 2026-10-22 (MVP v1.30)* — whole-tenant export, scheduled deletion with a tombstone, data-subject requests, address names and subdomains with hand-over, verified custom domains with on-demand certificates, restore drills | §25 part 4, §5, §6 rule 27 | Phase 10: Tenant export, Tenant deletion, Tenant domains |
 | 035 | identity-memberships *proposed* — one sign-in, memberships per clinic, clinic chooser | §6, §5 | Phase 10: Identity memberships |
 | 036 | landing-body-figure *merged 2026-10-22 (MVP v1.32)* — the explorer's figure as layered original SVG anatomy (skin, skeleton, organs as the selectable regions) with a *Skin / Skeleton / Organs* switch, gentle heartbeat and breathing (none under reduced motion), explorer chunk ≤ 15 KB gzip | §26 (G33–G34) | Phase 9: Public site — layered body figure |
-| 037 | second-specialty *proposed* — first non-dental module, chosen from measured demand | §27 (new) | Phase 11: all items |
+| 037 | reception-decisions *in progress (branch `037-reception-decisions`; MVP v1.33)* — the consultation paid at check-in on a check-in invoice of the appointment (completion leaves the consultation out), *Check in and pay* / *Walk-in* / *Register and check in*, payment chip on the Today card, `invoices:discount` grant + optional cap, ID type required with insurance, doctors' own plan invoices, earlier visits folded | §12 (rules 28–32), §7 rule 13, §8 rule 21, §9 rule 16, §15, §20 | Phase 6: Front desk from the tester's notes |
+| 038 | second-specialty *proposed* — first non-dental module, chosen from measured demand | §27 (new) | Phase 11: all items |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
-7–11 (features 027–037, with 029 observability, 030 dark mode, 033 landing experience and 036 body figure interleaved) are the SaaS platform.
+7–11 (features 027–038, with 029 observability, 030 dark mode, 033 landing experience, 036 body figure and 037 reception decisions interleaved) are the SaaS platform.
 
 **SaaS roadmap (owner decisions 2026-10-12)**:
 - **Separate front-ends:** `client/` stays the clinic app; the operator console is `admin/` (Vite + React, its own

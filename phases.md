@@ -1,7 +1,7 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
-Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–037, from
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–038, from
 `docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
@@ -144,6 +144,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Data seeding for demo — `node dist/cli/demo-clinic.js [--size small|full] [--reset]`: a fictional bilingual "Demo Dental Clinic" organisation with staff in every role, built through the real services end to end (patients, bookings, visits with findings, a billable procedure and completion, treatment plans, perio exams, invoices/payments/credit notes, a log-channel message, a segment and campaign); refused in production (feature 026, T076)
 - [x] User documentation / guide — `docs/user-stories-and-workflows.md` (pre-026); 026 adds the in-app, bilingual, task-oriented Help guide per role (receptionist, doctor, assistant, accountant, owner/admin), reachable in one click from the header and two from any screen to that screen's own topic
 - [x] Deployment configuration — container images for the API and the web client, a single-host pilot topology (reverse proxy with TLS, Postgres, Redis, storage, backup job), pinned Node 24, a production environment template, migrations applied on deploy, `deploy.sh`/`rollback.sh`, a bilingual maintenance page during restarts (feature 026)
+- [ ] Front desk from the tester's notes — the consultation paid at check-in (*Check in and pay*, *Walk-in* on the dashboard, *Register and check in*, payment chip on the Today card), the `invoices:discount` grant with an optional cap, an ID type required with insurance, doctors' own plan invoices, earlier visits folded (feature 037, MVP v1.33; owner decisions D1–D6 of 2026-10-22, `docs/feedback/2026-10-22-reception-notes.md`)
 - [ ] Real clinic pilot test — prepared by 026 (bootstrap, demo data, runbooks, go-live checklist, restore drill, Help guide); the pilot week itself (one clinic, five working days, `docs/operations/pilot-exit.md`) is the owner's
 
 ---
@@ -257,12 +258,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 037 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036). Exit: the first non-dental organisation live with design-partner
+> **Feature 038 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036 and the reception decisions 037). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (037)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (037)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (038)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (038)
 
 ## Later (not scheduled)
 
