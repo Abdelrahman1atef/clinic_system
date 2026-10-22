@@ -6,6 +6,7 @@ import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, type SeededCo
 import { outbox } from '../../src/shared/mailer';
 import { bustStatus } from '../../src/shared/tenant-status';
 import * as dataRequestService from '../../src/modules/data-request/data-request.service';
+import * as notificationService from '../../src/modules/notification/notification.service';
 
 /**
  * 034 (T014; MVP v1.30 §25 L11): the register of data-subject requests — Owners and Admins, due in 30 days, one
@@ -117,9 +118,50 @@ describe('reminders', () => {
     const day = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + offset * DAY);
     await prisma.dataSubjectRequest.create({ data: { organization_id: ctx.organizationId, requester_name: 'Soon', type: 'access', channel: 'email', received_at: day(-23), due_at: day(7), created_by: ctx.userId } });
     await prisma.dataSubjectRequest.create({ data: { organization_id: ctx.organizationId, requester_name: 'Late', type: 'access', channel: 'email', received_at: day(-31), due_at: day(-1), created_by: ctx.userId } });
-    expect(await dataRequestService.remind(now)).toEqual({ due: 1, overdue: 1 });
-    expect(await dataRequestService.remind(now)).toEqual({ due: 0, overdue: 0 });
+    expect(await dataRequestService.remind(now)).toMatchObject({ due: 1, overdue: 1 });
+    expect(await dataRequestService.remind(now)).toMatchObject({ due: 0, overdue: 0 });
     expect(outbox.filter((m) => m.kind === 'lifecycle_data_request_due')).toHaveLength(2);
     expect(outbox.filter((m) => m.kind === 'lifecycle_data_request_overdue')).toHaveLength(2);
+  });
+
+  it('still reminds a request recorded late or after a missed run (due in less than 7 days), once', async () => {
+    await prisma.dataSubjectRequest.deleteMany({ where: { organization_id: ctx.organizationId } });
+    const now = new Date();
+    const day = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + offset * DAY);
+    await prisma.dataSubjectRequest.create({ data: { organization_id: ctx.organizationId, requester_name: 'Late entry', type: 'access', channel: 'email', received_at: day(-25), due_at: day(5), created_by: ctx.userId } });
+    expect(await dataRequestService.remind(now)).toMatchObject({ due: 1 });
+    expect(await dataRequestService.remind(now)).toMatchObject({ due: 0 });
+  });
+
+  it("keeps reminding the other requests when one clinic's notice fails (and that one is tried again next run)", async () => {
+    await prisma.dataSubjectRequest.deleteMany({ where: { organization_id: ctx.organizationId } });
+    const now = new Date();
+    const day = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + offset * DAY);
+    for (const name of ['First', 'Second']) {
+      await prisma.dataSubjectRequest.create({ data: { organization_id: ctx.organizationId, requester_name: name, type: 'access', channel: 'email', received_at: day(-24), due_at: day(6), created_by: ctx.userId } });
+    }
+    const spy = jest.spyOn(notificationService, 'createForUsers').mockRejectedValueOnce(new Error('bell down'));
+    try {
+      expect(await dataRequestService.remind(now)).toMatchObject({ due: 1, errors: 1 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await dataRequestService.remind(now)).toMatchObject({ due: 1, errors: 0 });
+  });
+});
+
+describe("the clinic's own calendar day", () => {
+  it("dates a request by the clinic's day, not the server's (00:30 in Riyadh is still yesterday in UTC)", async () => {
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { timezone: 'Asia/Riyadh' } });
+    const now = new Date('2026-10-21T21:30:00.000Z'); // 00:30 on 22 October in Riyadh
+    const actor = { id: ctx.userId, organization_id: ctx.organizationId };
+    const row = await dataRequestService.create(actor, { requester_name: 'Night visitor', type: 'access', channel: 'phone', received_at: '2026-10-22' }, { ip_address: null, user_agent: null }, now);
+    expect(row).toMatchObject({ received_at: '2026-10-22', due_at: '2026-11-21', days_left: 30, overdue: false });
+  });
+
+  it('filters overdue requests within the chosen status', async () => {
+    const res = await request(app).get(`${API}?status=completed&overdue=true`).set(bearer(ownerToken));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
   });
 });

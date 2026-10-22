@@ -238,14 +238,25 @@ export const runDue = async (now: Date): Promise<Record<string, number>> => {
   return { completed, skipped, failed };
 };
 
+/**
+ * §25 L8: the 30-, 7- and 1-day reminders. Each run sends the nearest one already reached and not yet sent, so a
+ * missed run (or a date fewer than 30 days away) still reminds — late, with the real days left — and never twice.
+ */
 export const remind = async (now: Date): Promise<Record<string, number>> => {
   let sent = 0;
-  const days = REMINDER_DAYS.map((d) => new Date(dayOf(now).getTime() + d * DAY_MS));
-  for (const row of await platformRepo.deletionsOn(days)) {
-    const left = Math.round((dayOf(row.scheduled_for).getTime() - dayOf(now).getTime()) / DAY_MS);
-    if (await notifyClinic(row.organization_id, 'deletion_reminder', { days: left, date: isoDay(row.scheduled_for) }, `${row.id}:${left}`)) sent += 1;
+  let errors = 0;
+  const today = dayOf(now);
+  for (const row of await platformRepo.deletionsBetween(new Date(today.getTime() + DAY_MS), new Date(today.getTime() + Math.max(...REMINDER_DAYS) * DAY_MS))) {
+    const left = Math.round((dayOf(row.scheduled_for).getTime() - today.getTime()) / DAY_MS);
+    const threshold = Math.min(...REMINDER_DAYS.filter((days) => left <= days));
+    try {
+      if (await notifyClinic(row.organization_id, 'deletion_reminder', { days: left, date: isoDay(row.scheduled_for) }, `${row.id}:${threshold}`)) sent += 1;
+    } catch (err) {
+      errors += 1;
+      logger.warn('Deletion reminder failed', { deletionId: row.id, error: (err as Error).message });
+    }
   }
-  return { reminders: sent };
+  return { reminders: sent, errors };
 };
 
 registerLifecycleStep('deletion-reminders', remind);

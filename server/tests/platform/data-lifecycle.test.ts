@@ -70,6 +70,9 @@ describe('scheduling a deletion', () => {
     await stepUp(app, owner);
     const path = `${PLATFORM_API}/tenants/${ctx.organizationId}/deletion`;
     expect((await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date()) })).status).toBe(400);
+    // The reason columns hold 300 characters: a longer one is a 400, never a database error (500).
+    const long = await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date(Date.now() + 10 * DAY)), reason: 'x'.repeat(301) });
+    expect(long.status).toBe(400);
     const res = await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date(Date.now() + 10 * DAY)), reason: 'Contract ended' });
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('scheduled');

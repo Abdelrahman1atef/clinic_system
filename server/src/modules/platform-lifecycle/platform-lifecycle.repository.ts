@@ -28,16 +28,19 @@ export const archivesToRemove = (before: Date) =>
 export const deletionsDue = (today: Date) =>
   prisma.tenantDeletion.findMany({ where: { status: { in: ['confirmed', 'running'] }, scheduled_for: { lte: today } }, select: { id: true, organization_id: true } });
 
-/** Open deletions scheduled on one of the given days (the 30 / 7 / 1-day reminders, §25 L8). */
-export const deletionsOn = (days: Date[]) =>
+/** Open deletions scheduled between two days (the 30 / 7 / 1-day reminders, caught up after a missed run — §25 L8). */
+export const deletionsBetween = (from: Date, to: Date) =>
   prisma.tenantDeletion.findMany({
-    where: { status: { in: ['scheduled', 'confirmed'] }, scheduled_for: { in: days } },
+    where: { status: { in: ['scheduled', 'confirmed'] }, scheduled_for: { gte: from, lte: to } },
     select: { id: true, organization_id: true, scheduled_for: true },
   });
 
-/** Open data-subject requests due on `day` (the 7-day reminder) or already past due (§25 L11). */
-export const dataRequestsDueOn = (day: Date) =>
-  prisma.dataSubjectRequest.findMany({ where: { status: { in: ['received', 'in_progress'] }, due_at: day }, select: { id: true, organization_id: true, due_at: true } });
+/** Open data-subject requests due between two days (the 7-day reminder, also for one recorded late) — §25 L11. */
+export const dataRequestsDueBetween = (from: Date, to: Date) =>
+  prisma.dataSubjectRequest.findMany({
+    where: { status: { in: ['received', 'in_progress'] }, due_at: { gte: from, lte: to } },
+    select: { id: true, organization_id: true, due_at: true },
+  });
 
 export const dataRequestsOverdue = (today: Date) =>
   prisma.dataSubjectRequest.findMany({ where: { status: { in: ['received', 'in_progress'] }, due_at: { lt: today } }, select: { id: true, organization_id: true, due_at: true } });

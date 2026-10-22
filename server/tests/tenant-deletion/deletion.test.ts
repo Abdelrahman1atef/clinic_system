@@ -6,7 +6,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, provisionRoles, type SeededContext } from '../setup/auth';
 import { LocalFileStorage, setStorage, storage } from '../../src/shared/storage';
 import { outbox } from '../../src/shared/mailer';
 import { bustStatus } from '../../src/shared/tenant-status';
@@ -48,6 +48,7 @@ beforeAll(async () => {
   await startAudit();
   adminId = (await createAdmin()).id;
   a = await seedOrgBranchAdmin();
+  await prisma.user.update({ where: { id: a.userId }, data: { license_number: 'LIC-1', specialty: 'Endodontics', mfa_enrolled_at: new Date(), totp_last_step: BigInt(1) } });
   ownerToken = await loginAs(app);
   doctorToken = (await createUserWithRoles(app, a, ['doctor'])).token;
   const patient = await prisma.patient.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, first_name: 'Sara', last_name: 'Ali', patient_number: 'P-0001', phone: '+966500000001' } as never });
@@ -121,9 +122,26 @@ describe('reminders', () => {
   it('reminds 30, 7 and 1 days before, once each', async () => {
     const open = await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: a.organizationId, status: 'confirmed' } });
     const sevenBefore = new Date(open.scheduled_for.getTime() - 7 * DAY + 3 * 60 * 60 * 1000);
-    expect(await deletionService.remind(sevenBefore)).toEqual({ reminders: 1 });
-    expect(await deletionService.remind(sevenBefore)).toEqual({ reminders: 0 });
-    expect(await deletionService.remind(new Date(open.scheduled_for.getTime() - 5 * DAY))).toEqual({ reminders: 0 });
+    expect(await deletionService.remind(sevenBefore)).toMatchObject({ reminders: 1 });
+    expect(await deletionService.remind(sevenBefore)).toMatchObject({ reminders: 0 });
+    expect(await deletionService.remind(new Date(open.scheduled_for.getTime() - 5 * DAY))).toMatchObject({ reminders: 0 });
+  });
+
+  it('catches up a missed reminder (a day without a run, or a date less than 30 days away), once', async () => {
+    const org = await prisma.organization.create({ data: { name: 'Soon Clinic', slug: 'soon-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'S', code: 'S1' } });
+    const roles = await provisionRoles(org.id);
+    await prisma.user.create({ data: { organization_id: org.id, branch_id: branch.id, email: 'owner@soon.test', password_hash: '!', first_name: 'Soon', last_name: 'Owner', user_roles: { create: [{ role_id: roles.owner }] } } });
+    const row = await deletionService.schedule(org.id, { scheduled_for: isoDay(new Date(today().getTime() + 10 * DAY)), reason: 'Contract ended' }, adminId, meta);
+    const at = (daysBefore: number) => new Date(new Date(`${row!.scheduled_for}T00:00:00.000Z`).getTime() - daysBefore * DAY + 3 * 60 * 60 * 1000);
+    const mine = () => outbox.filter((m) => m.kind === 'lifecycle_deletion_reminder' && m.text.includes(row!.scheduled_for)).length;
+    await deletionService.remind(at(10)); // the 30-day reminder, late
+    expect(mine()).toBe(1);
+    await deletionService.remind(at(9));
+    expect(mine()).toBe(1);
+    await deletionService.remind(at(6)); // the 7-day one, a day late
+    expect(mine()).toBe(2);
+    await prisma.tenantDeletion.update({ where: { id: row!.id }, data: { status: 'cancelled' } });
   });
 });
 
@@ -214,6 +232,7 @@ describe('execution', () => {
     expect(org.deleted_at).not.toBeNull();
     const users = await prisma.user.findMany({ where: { organization_id: a.organizationId } });
     expect(users.every((u) => u.email.endsWith('@deleted.invalid') && u.status === 'inactive' && u.password_hash === '!deleted')).toBe(true);
+    expect(users.every((u) => u.license_number === null && u.specialty === null && u.mfa_enrolled_at === null && u.totp_last_step === null)).toBe(true);
     expect(await prisma.organizationStatusChange.count({ where: { organization_id: a.organizationId, to_status: 'deleted' } })).toBe(1);
     expect(await prisma.patient.count({ where: { organization_id: otherOrgId } })).toBe(1);
     // §25 L20 / FR-033: the run is in the kept audit log, on behalf of the confirming Owner and the scheduling operator.

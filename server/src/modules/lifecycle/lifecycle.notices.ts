@@ -53,9 +53,10 @@ export const notifyClinic = async (
   params: Record<string, string | number> = {},
   claim?: string
 ): Promise<boolean> => {
-  if (claim) {
+  const claimKey = claim ? `lifecycle:notice:${organization_id}:${notice}:${claim}` : null;
+  if (claimKey) {
     try {
-      if ((await redis.set(`lifecycle:notice:${organization_id}:${notice}:${claim}`, '1', 'EX', CLAIM_TTL_SECONDS, 'NX')) !== 'OK') return false;
+      if ((await redis.set(claimKey, '1', 'EX', CLAIM_TTL_SECONDS, 'NX')) !== 'OK') return false;
     } catch (err) {
       logger.warn('Lifecycle notice claim failed', { organization_id, notice, error: (err as Error).message });
       return false;
@@ -65,10 +66,16 @@ export const notifyClinic = async (
     const [recipients, locale] = await Promise.all([repo.findRecipients(organization_id, AUDIENCE[notice]), repo.findLocale(organization_id)]);
     if (!recipients.length) return false;
     const key = `notification.lifecycle_${notice}`;
-    await notificationService.createForUsers(
-      recipients.map((r) => r.id),
-      { organization_id, type: 'system', title_key: `${key}.title`, body_key: `${key}.body`, params, action_url: PAGE[notice], event_key: null }
-    );
+    try {
+      await notificationService.createForUsers(
+        recipients.map((r) => r.id),
+        { organization_id, type: 'system', title_key: `${key}.title`, body_key: `${key}.body`, params, action_url: PAGE[notice], event_key: null }
+      );
+    } catch (err) {
+      // Nothing was told: give the claim back so the next run sends it (else it would be lost for the claim's lifetime).
+      if (claimKey) await redis.del(claimKey).catch(() => undefined);
+      throw err;
+    }
     const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar');
     const options = { ...params, interpolation: { escapeValue: false } };
     const link = `${await appUrlFor(organization_id)}${PAGE[notice]}`;

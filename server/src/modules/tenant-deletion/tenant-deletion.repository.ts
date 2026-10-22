@@ -82,8 +82,12 @@ export const anonymiseUser = (id: string) =>
       // Not a bcrypt hash — no password can ever match it.
       password_hash: '!deleted',
       employee_number: null,
+      license_number: null,
+      specialty: null,
       preferences: {},
       totp_secret: Prisma.DbNull,
+      totp_last_step: null,
+      mfa_enrolled_at: null,
       recovery_codes: [],
       status: 'inactive',
       default_room_id: null,
