@@ -14,6 +14,7 @@ const DETAIL_INCLUDE = {
   organization: { select: { currency: true, vat_exempt_citizens: true } },
   patient: { select: PATIENT_SELECT },
   encounter: { select: { id: true, encounter_number: true, encounter_date: true, visit_category: true, status: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
   items: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
   // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have.
@@ -24,6 +25,8 @@ const DETAIL_INCLUDE = {
 const LIST_INCLUDE = {
   patient: { select: PATIENT_SELECT },
   encounter: { select: { id: true, encounter_number: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  // A plan invoice (no visit) belongs to its plan's provider (§15 attribution) — the list names that doctor too.
+  treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
 } satisfies Prisma.InvoiceInclude;
 

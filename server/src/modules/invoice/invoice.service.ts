@@ -594,7 +594,8 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   patient: patientRef(r.patient),
   encounter_id: r.encounter_id,
   treatment_plan_id: r.treatment_plan_id,
-  provider: r.encounter ? personRef(r.encounter.provider) : null,
+  // §15 attribution (`shared/attribution.ts`): the visit's provider, else — a plan invoice — the plan's; a hand-made invoice has none.
+  provider: r.encounter ? personRef(r.encounter.provider) : r.treatment_plan ? personRef(r.treatment_plan.provider) : null,
   insurance_company: r.insurance_company,
   file_type: r.file_type,
   total: moneyOf(r.total),
