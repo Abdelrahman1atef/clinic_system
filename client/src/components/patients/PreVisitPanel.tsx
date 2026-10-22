@@ -27,7 +27,10 @@ export interface PreVisitPanelProps {
    * of the day itself; `null` = known to have none (no doctor card).
    */
   card?: appointmentsApi.TodayCard | null;
-  /** The board's day (`YYYY-MM-DD`) — the visit category is worked out for it; today by default. */
+  /**
+   * The board's day (`YYYY-MM-DD`) — the visit category is worked out for it; today by default. Another day (reception
+   * notes N11/N19) is for looking up: no *Start visit* from it.
+   */
   date?: string;
 }
 
@@ -122,6 +125,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
   // The Today card's rules (§9 rule 8): only providers open visits — their own patients, or any with full access.
   const showStart =
     !!appointment &&
+    day === localToday() &&
     isProvider &&
     can('encounters', 'create') &&
     (own || canFully('appointments', 'read')) &&

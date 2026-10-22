@@ -170,6 +170,14 @@ describe('<PreVisitPanel>', () => {
     expect(within(patient).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
+  it('opened from another day of the waiting room (reception notes N11/N19), it offers no Start visit', async () => {
+    renderPanel({ date: addDays(localToday(), -1) });
+    const patient = await waitFor(() => region('Patient'));
+    expect(await within(patient).findByText('Sara Ali')).toBeInTheDocument();
+    expect(within(patient).getByRole('link', { name: 'Open file' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
+  });
+
   it('opens the visit already in progress instead of starting one', async () => {
     renderPanel({ card: { ...CARD, appointment: { ...CARD.appointment, status: 'in_progress' }, encounter: { id: 'e5', status: 'in_progress', start_time: new Date().toISOString(), follow_up_needed: false, follow_up_date: null } } });
     const patient = await waitFor(() => region('Patient'));
