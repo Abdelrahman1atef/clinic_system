@@ -584,8 +584,9 @@ to several clinics, sign-in e-mail changes, shared factor reset by platform supp
 person), plan the clean-up migration after the pilot, run `identity-check` before and after the deploy, and walk two
 clinics with one doctor in a browser in both languages.
 
-**Numbering**: 036 is the public site's body figure (`036-landing-body-figure`, MVP v1.32 §26 G33–G34, another session);
-the second specialty moves to **037**.
+**Numbering**: 036 is the public site's body figure (`036-landing-body-figure`, MVP v1.32 §26 G33–G34) and 037 the
+reception decisions (`037-reception-decisions`, MVP v1.33), both built by another session; the second specialty moves to
+**038**.
 
 ### 036 landing-body-figure — hand-off (2026-10-22, MVP v1.32 §26 G33–G34)
 

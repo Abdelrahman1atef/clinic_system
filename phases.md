@@ -1,7 +1,7 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
-Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–037, from
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–038, from
 `docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
@@ -257,12 +257,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 037 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036). Exit: the first non-dental organisation live with design-partner
+> **Feature 038 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036 and the reception decisions 037). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (037)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (037)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (038)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (038)
 
 ## Later (not scheduled)
 

@@ -69,8 +69,9 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
 5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
 6. [x] 035 identity memberships — merged 2026-10-23 (after the 034 review).
-7. [ ] 037 second specialty (renumbered 2026-10-22: 036 is the public site's body figure, MVP v1.32, built by another
-   session; build and merge, open decisions as flagged placeholders).
+7. [ ] 038 second specialty (renumbered 2026-10-22: 036 is the public site's body figure, MVP v1.32, and 037 the
+   reception decisions, MVP v1.33 — both built by another session; build and merge, open decisions as flagged
+   placeholders).
 
 ## 035 identity and memberships follow-ups (owner decisions)
 
