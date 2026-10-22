@@ -445,6 +445,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Enter reference/transaction number if paying via POS terminal.
   5. Click **Submit Payment**.
   6. Click **Print Receipt** or **Send via WhatsApp** to deliver the digital receipt.
+  - **Shortcut (2026-10-22, tester's notes N9/N18)**: when the doctor completes a visit, its card in the dashboard's *Waiting room* (and the Today board) shows **Take payment** on the visit's draft. The dialog lists the invoice's lines, total, doctor and warnings; **Issue and save payment** issues the invoice and records the payment (cash, full amount pre-filled) — two clicks. A zero total is issued as paid with nothing due. The **Invoices** list offers the same per row: **Take payment** on a draft, **Record payment** on an open invoice with a balance.
+  - The consultation fee is billed on the visit's invoice when the doctor completes the visit, so it counts in that doctor's income. The patient file's *Billing* tab → **Create invoice** makes an invoice of no visit and no doctor — only for charges outside a visit (paying before the visit is an owner decision, `docs/feedback/2026-10-22-reception-notes.md` D4).
 - **Expected Outcome & System Side Effects:**
   - Invoice transitions: `Issued` -> `Paid` (or `Partially Paid`).
   - Patient outstanding balance decrements accordingly.
