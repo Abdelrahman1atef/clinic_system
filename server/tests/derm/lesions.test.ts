@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { createClinic } from '../setup/identity';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { createEncounter, createLesion, seedDermContext, type DermContext } from './fixtures';
+import { createEncounter, createLesion, seedDermContext, today, type DermContext } from './fixtures';
 
 /** 038 (MVP v1.34 §27.3 DM4, §27.4–27.5): lesions on the body map — numbering, rules, permissions, the module gate. */
 describe('dermatology lesions', () => {
@@ -43,7 +43,7 @@ describe('dermatology lesions', () => {
 
   it('refuses a deletion once the lesion has an observation (it can only be resolved)', async () => {
     const lesion = await createLesion(app, ctx.doctorToken, ctx.patientId);
-    await request(app).post(`/api/v1/derm-lesions/${lesion.body.data.id}/observations`).set(bearer(ctx.doctorToken)).send({ observed_on: new Date().toISOString().slice(0, 10) });
+    await request(app).post(`/api/v1/derm-lesions/${lesion.body.data.id}/observations`).set(bearer(ctx.doctorToken)).send({ observed_on: today() });
     const del = await request(app).delete(`/api/v1/derm-lesions/${lesion.body.data.id}`).set(bearer(ctx.doctorToken));
     expect(del.status).toBe(409);
   });

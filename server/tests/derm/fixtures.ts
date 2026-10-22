@@ -4,6 +4,9 @@ import type { Express } from 'express';
 import { prisma } from '../setup/db';
 import { bearer, loginAs, seedOrgBranchAdmin, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
+import * as specialtyService from '../../src/modules/specialty/specialty.service';
+// The dermatology seeder registers itself with its module (as when the API loads its routes).
+import '../../src/modules/derm/derm.seed';
 
 /** 038 (MVP v1.34 §27): a clinic holding Dermatology (beta), its staff of every role and two patients. */
 export interface DermContext extends SeededContext {
@@ -39,6 +42,8 @@ export const giveDermatology = async (organizationId: string) => {
     update: {},
   });
   await entitlementService.bust(organizationId);
+  // As after the console's assignment (DM3): the dermatology catalogue and starter services, once.
+  await specialtyService.seedHeldSpecialties(organizationId);
 };
 
 const createUser = async (app: Express, ctx: SeededContext, slug: keyof SeededContext['roles'], isProvider: boolean, tag: string) => {
@@ -135,5 +140,7 @@ export const uploadPhoto = (app: Express, token: string, lesionId: string, field
   return req.attach('file', file, name);
 };
 
-export const today = () => new Date().toISOString().slice(0, 10);
-export const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+/** The clinic's calendar day (organisations default to Asia/Riyadh) — the server compares dates in that zone. */
+const clinicDay = (instant: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+export const today = () => clinicDay(new Date());
+export const daysAgo = (n: number) => clinicDay(new Date(Date.now() - n * 86_400_000));
