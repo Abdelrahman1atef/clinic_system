@@ -2,6 +2,7 @@
 // Walks what `dist/index.html` loads before any interaction — module scripts, island components and renderers, and their
 // static imports, recursively — and fails above 90 KB gzip. Chunks reached only through a dynamic `import()` (the
 // journey's explorer, scenes, status screen and tour) load on demand; each must stay at or under 35 KB gzip.
+// 036 (MVP v1.32 G33; research R7): the body explorer's chunk (its closure) has its own, tighter limit of 15 KB gzip.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -9,6 +10,7 @@ import zlib from 'node:zlib';
 const dist = path.resolve(process.argv[2] ?? 'dist');
 const HOME_LIMIT = 90 * 1024;
 const CHUNK_LIMIT = 35 * 1024;
+const EXPLORER_LIMIT = 15 * 1024;
 
 const gzip = (file) => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
@@ -63,9 +65,11 @@ const onDemand = [...lazy]
   .filter((file) => !initial.has(file) && fs.existsSync(file))
   .map((file) => ({ file: path.relative(dist, file).split(path.sep).join('/'), size: [...closure(file)].reduce((sum, f) => sum + gzip(f), 0) }));
 const heavy = onDemand.filter((c) => c.size > CHUNK_LIMIT);
+const explorer = onDemand.filter((c) => path.basename(c.file).startsWith('BodyExplorer'));
 
 console.log(`check-budget: home JS ${kb(total)} gzip over ${initial.size} files (limit ${kb(HOME_LIMIT)})`);
 for (const c of onDemand.sort((a, b) => b.size - a.size).slice(0, 8)) console.log(`  on demand ${c.file} ${kb(c.size)}`);
+for (const c of explorer) console.log(`check-budget: body explorer ${c.file} ${kb(c.size)} (limit ${kb(EXPLORER_LIMIT)})`);
 
 let failed = false;
 if (total > HOME_LIMIT) {
@@ -74,6 +78,14 @@ if (total > HOME_LIMIT) {
 }
 for (const c of heavy) {
   console.error(`check-budget: ${c.file} is ${kb(c.size)}, over the ${kb(CHUNK_LIMIT)} on-demand chunk budget`);
+  failed = true;
+}
+if (explorer.length === 0) {
+  console.error('check-budget: no BodyExplorer chunk found — the explorer limit cannot be checked');
+  failed = true;
+}
+for (const c of explorer.filter((e) => e.size > EXPLORER_LIMIT)) {
+  console.error(`check-budget: ${c.file} is ${kb(c.size)}, over the ${kb(EXPLORER_LIMIT)} body explorer budget`);
   failed = true;
 }
 process.exit(failed ? 1 : 0);
