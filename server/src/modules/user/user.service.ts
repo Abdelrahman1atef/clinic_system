@@ -102,7 +102,7 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
   const data = pick(body, USER_CREATE_FIELDS) as Prisma.UserUncheckedCreateInput;
   // Tenant isolation: users are always created inside the actor's organisation.
   data.organization_id = actor.organization_id;
-  if (await userRepository.findByEmail(data.email)) throw conflict('errors.email_taken');
+  if (await userRepository.findByEmail(actor.organization_id, data.email)) throw conflict('errors.email_taken');
   // 035 (§6 rule 32): a person who already has an account (in another clinic) is invited — a clinic never sets their password.
   if (await authService.emailInUse(data.email)) throw conflict('errors.identity_exists');
   const role_ids = body.role_ids as string[];
@@ -156,7 +156,7 @@ export const inviteUser = async (body: Record<string, unknown>, actor: InviteAct
   const email = String(body.email).trim().toLowerCase();
   // Already a member of this clinic (in any state): refused. 035 (§6 rule 32): a person with an account elsewhere is
   // invited as a further membership of that person — they accept by signing in with their own password.
-  if (await userRepository.findByEmail(email)) throw conflict('errors.email_taken');
+  if (await userRepository.findByEmail(actor.organization_id, email)) throw conflict('errors.email_taken');
   const person = await identityService.findByEmail(email);
   const role_ids = [...new Set(body.role_ids as string[])];
   await resolveRoles(actor, role_ids);
@@ -255,7 +255,7 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   if (identityId && (await identityService.hasOtherMembership(identityId))) throw conflict(emailChange ? 'errors.email_shared' : 'errors.account_shared');
   if (emailChange) {
     // Case-insensitive (§6 rule 26): only another person's address is taken — not this user's own, in other capitals.
-    const holder = await userRepository.findByEmail(emailChange);
+    const holder = await userRepository.findByEmail(actor.organization_id, emailChange);
     if (holder && holder.id !== id) throw conflict('errors.email_taken');
     const person = await identityService.findByEmail(emailChange);
     if (person && person.id !== identityId) throw conflict('errors.identity_exists');

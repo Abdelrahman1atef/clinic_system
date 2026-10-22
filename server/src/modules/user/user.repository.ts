@@ -41,8 +41,9 @@ export const findById = async (id: string, organization_id: string) => {
 };
 
 /** MVP v1.29 §6 rule 26 (audit AUD-04): the e-mail is taken whatever its case. */
-export const findByEmail = (email: string) =>
-  prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, select: { id: true } });
+/** 035 (§6 rule 28): a staff e-mail is unique within one clinic — the look-up names the organisation (not only RLS). */
+export const findByEmail = (organization_id: string, email: string) =>
+  prisma.user.findFirst({ where: { organization_id, email: { equals: email.trim(), mode: 'insensitive' } }, select: { id: true } });
 
 /** 031: the clinic's name and language — an invitation e-mail is written in them. */
 export const findOrganizationBrief = (organization_id: string) =>
