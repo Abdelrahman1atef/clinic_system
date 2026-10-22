@@ -13,6 +13,9 @@
   --color-scene-glass: rgb(148 163 184 / 0.12);
   --color-scene-glass-strong: rgb(148 163 184 / 0.22);
   --color-scene-glass-border: rgb(226 232 240 / 0.16);
+  /* 036 (MVP v1.32 G33): the layered figure — bone white for the skeleton, a soft coral for the organs. */
+  --color-scene-bone: #dbe4ee;
+  --color-scene-organ: #f4a6b8;
   --duration-scene: 560ms;
 }
 
@@ -38,4 +41,61 @@
 .anatomy-body,
 .anatomy-arch {
   filter: drop-shadow(0 0 18px color-mix(in srgb, var(--color-scene-glow) 25%, transparent));
+}
+
+/*
+ * 036 (MVP v1.32 G34; research R3): the heart beats and the lungs breathe — on the compositor, round each organ's own
+ * centre, and only without a reduced-motion preference. By themselves they move for at most 5 seconds when the body
+ * appears (the wrapper's iteration count, WCAG 2.2.2); a pointed organ (pointer or its button's focus) moves until it
+ * is no longer lit. The opening runs on the wrapper, the pointed loop on the organ, so leaving never replays the opening.
+ */
+.anatomy-motion-heart,
+.anatomy-motion-lung,
+.anatomy-heart,
+.anatomy-lung {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes anatomy-heartbeat {
+    0%,
+    30%,
+    60%,
+    100% {
+      transform: scale(1);
+    }
+    15% {
+      transform: scale(1.08);
+    }
+    45% {
+      transform: scale(1.04);
+    }
+  }
+
+  @keyframes anatomy-breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.035);
+    }
+  }
+
+  .anatomy-motion-heart {
+    animation: anatomy-heartbeat 1s ease-out 5;
+  }
+
+  .anatomy-motion-lung {
+    animation: anatomy-breathe 4s ease-in-out 1;
+  }
+
+  .anatomy-heart.is-pointed {
+    animation: anatomy-heartbeat 1s ease-out infinite;
+  }
+
+  .anatomy-lung.is-pointed {
+    animation: anatomy-breathe 4s ease-in-out infinite;
+  }
 }

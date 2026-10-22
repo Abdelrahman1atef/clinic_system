@@ -1,7 +1,7 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
-Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–036, from
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–037, from
 `docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
@@ -243,6 +243,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032 — sandbox provider until ZATCA onboarding)
 - [x] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
 - [x] Public site experience v2 — dark journey, 2.5D body explorer with label cards and zoom, dental-arch workspace scene from included coverage, real screenshots from the demo clinic, live registry reads, broad not-yet catalogue (033, merged 2026-10-20)
+- [x] Public site — layered body figure: original SVG anatomy (skin, skeleton, organs as the selectable regions), a *Skin / Skeleton / Organs* switch, gentle heartbeat and breathing without reduced motion, inside the site's budgets (036)
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 
@@ -256,12 +257,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 036 `second-specialty`** (§27). Exit: the first non-dental organisation live with design-partner
+> **Feature 037 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (036)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (036)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (037)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (037)
 
 ## Later (not scheduled)
 

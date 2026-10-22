@@ -35,7 +35,7 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
 | App. A | Naming conventions | App. B | Environment variables |
 
-**SaaS track (Phases 7–11, features 027–036)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+**SaaS track (Phases 7–11, features 027–037)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
 operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
 React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
@@ -475,6 +475,11 @@ server/src/
                                      #   deploy/Caddyfile: (clinic_app) snippet on {$SITE_ADDRESS} and a catch-all `https://` site with on-demand TLS;
                                      #   /internal/* 404 on public sites. New command: `node dist/cli/lifecycle-tick.js [--at <ISO>]`.
                                      #   Placeholders: TENANT_RETENTION_DAYS (D10), org.custom_domains on Enterprise (D9), PDPL wording — docs/todo-later.md.
+  # 036 (landing body figure, MVP v1.32 §26 G33–G34 — see specs/036-landing-body-figure/tasks.md): landing only —
+                                     #   explorer/anatomy.ts layered figure (outline, generated SKELETON, organs with `part` per anchor + `hit` targets
+                                     #   ≥ 033, bboxOf, ORGAN_DETAILS), SvgAnatomy layers + `layer` prop (AnatomyRenderer AnatomyLayer), BodyExplorer
+                                     #   kit SegmentedControl *Skin / Skeleton / Organs*, scene.css bone/organ tokens + heartbeat/breath (no-preference
+                                     #   only, 5 s opening window), check-budget BodyExplorer chunk ≤ 15 KB; tests anatomy / explorer / scene.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

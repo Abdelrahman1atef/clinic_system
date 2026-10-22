@@ -1,29 +1,42 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { cn } from '@clinic/ui';
-import { ANCHORS, ARCH_VIEW, CENTRE_LINE, OUTLINE, VIEWS, archOutlines, archTeeth, toothPath, type Box, type Shape } from './anatomy';
+import { ANCHORS, ARCH_VIEW, CENTRE_LINE, ORGAN_DETAILS, OUTLINE, SKELETON, VIEWS, archOutlines, archTeeth, toothPath, type Anchor, type Box, type Shape } from './anatomy';
 import { reducedMotion, zoomViewBox } from '../motion';
-import type { AnatomyRendererProps } from './AnatomyRenderer';
+import type { AnatomyLayer, AnatomyRendererProps } from './AnatomyRenderer';
 
 /**
- * 033 (LANDING §5 S3, §15; MVP v1.28 G29): the 2.5D renderer — layered SVG (halo, figure, skin overlay, regions, focus
- * ring), a gentle parallax on fine pointers, and a camera zoom between the body and the head (the same drawing) or a
- * cross-fade into the dental arch (its own drawing). Decorative for assistive technology: the explorer's button list is
- * the accessible path, so every shape here is `aria-hidden` and mirrors a button.
+ * 033 (LANDING §5 S3, §15; MVP v1.28 G29): the 2.5D renderer — layered SVG, a gentle parallax on fine pointers, and a
+ * camera zoom between the body and the head (the same drawing) or a cross-fade into the dental arch (its own drawing).
+ * Decorative for assistive technology: the explorer's button list is the accessible path, so every shape here is
+ * `aria-hidden` and mirrors a button.
+ * 036 (MVP v1.32 G33–G34; research R3, R4): at body depth the layers are halo → skin → skeleton → organs → hit
+ * targets. The chosen layer is drawn at full strength and the others dimmed per element, so a lit organ is always fully
+ * visible; only organs whose region has specialties react. The organs group is keyed by depth, so coming back to the
+ * body replays the opening heartbeat and breath (CSS in scene.css, none under reduced motion).
  */
 const ARCH_TEETH = archTeeth();
 const ARCH_LINES = archOutlines(ARCH_TEETH);
+const BODY_ANCHORS = ANCHORS.filter((a) => a.depth === 'body');
 
-const renderShape = (shape: Shape, key: string, className: string) =>
+const renderShape = (shape: Shape, key: string, className: string, extra: Record<string, unknown> = {}) =>
   shape.kind === 'ellipse' ? (
-    <ellipse key={key} className={className} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} />
+    <ellipse key={key} className={className} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} {...extra} />
   ) : (
-    <path key={key} className={className} d={shape.d} />
+    <path key={key} className={className} d={shape.d} {...extra} />
   );
 
 const regionClass = (on: boolean) =>
   cn('cursor-pointer transition-[fill-opacity,stroke-opacity] duration-base', on ? 'fill-scene-region-active/60 stroke-scene-region-active' : 'fill-scene-region/20 stroke-scene-region/70');
 
-export function SvgAnatomy({ depth, live, active, hover, skin, onHover, onSelect }: AnatomyRendererProps) {
+/** Per-element dimming of the layers not in front (research R4); joints count as part of the skeleton. */
+const organDim = (layer: AnatomyLayer, joint: boolean) => (layer === 'skin' ? 'opacity-25' : layer === 'skeleton' && !joint ? 'opacity-30' : undefined);
+const SKELETON_DIM: Record<AnatomyLayer, string> = { organs: 'opacity-20', skeleton: 'opacity-90', skin: 'opacity-15' };
+/** Resting colour of a live organ: the heart and the kidneys are filled more, so they read among the others. */
+const organFill = (part: Shape['part']) =>
+  part === 'heart' ? 'fill-scene-organ/55 stroke-scene-organ' : part === 'kidney' || part === 'bladder' ? 'fill-scene-organ/45 stroke-scene-organ/90' : 'fill-scene-organ/30 stroke-scene-organ/90';
+const SKIN_FILL: Record<AnatomyLayer, number> = { organs: 0.8, skeleton: 0.45, skin: 1 };
+
+export function SvgAnatomy({ depth, live, active, hover, skin, layer, onHover, onSelect }: AnatomyRendererProps) {
   const svg = useRef<SVGSVGElement>(null);
   const shownBox = useRef<Box>(VIEWS.body);
   const [tilt, setTilt] = useState<[number, number]>([0, 0]);
@@ -42,7 +55,7 @@ export function SvgAnatomy({ depth, live, active, hover, skin, onHover, onSelect
     const rect = event.currentTarget.getBoundingClientRect();
     setTilt([((event.clientX - rect.left) / rect.width - 0.5) * 2, ((event.clientY - rect.top) / rect.height - 0.5) * 2]);
   };
-  const layer = (depthPx: number) => (fine ? { transform: `translate(${tilt[0] * depthPx}px, ${tilt[1] * depthPx}px)` } : undefined);
+  const parallax = (depthPx: number) => (fine ? { transform: `translate(${tilt[0] * depthPx}px, ${tilt[1] * depthPx}px)` } : undefined);
 
   if (depth === 'mouth') {
     const on = (key: string) => active === key || hover === key;
@@ -62,24 +75,106 @@ export function SvgAnatomy({ depth, live, active, hover, skin, onHover, onSelect
     );
   }
 
-  const shown = ANCHORS.filter((a) => (depth === 'body' ? a.depth === 'body' : true) && live.includes(a.key) && !(depth === 'head' && a.key === 'head'));
+  const isLive = (key: string) => live.includes(key);
+  const isLit = (key: string) => isLive(key) && (active === key || hover === key);
+  const pointer = (key: string) => (isLive(key) ? { onPointerEnter: () => onHover(key), onPointerLeave: () => onHover(null), onClick: () => onSelect(key) } : {});
+  const body = depth === 'body';
+
+  const organShape = (anchor: Anchor, shape: Shape, i: number) => {
+    const joint = shape.part === 'joint';
+    const lit = isLit(anchor.key);
+    const element = renderShape(
+      shape,
+      `${anchor.key}-${i}`,
+      cn(
+        'anatomy-organ transition-[fill-opacity,stroke-opacity,opacity] duration-base',
+        shape.part === 'heart' && 'anatomy-heart',
+        shape.part === 'lung' && 'anatomy-lung',
+        isLive(anchor.key) ? 'is-live cursor-pointer' : 'pointer-events-none',
+        lit && 'is-lit',
+        lit && hover === anchor.key && 'is-pointed',
+        lit
+          ? 'fill-scene-region-active/60 stroke-scene-region-active'
+          : joint
+            ? 'fill-scene-bone/30 stroke-scene-bone/80'
+            : isLive(anchor.key)
+              ? organFill(shape.part)
+              : 'fill-scene-organ/15 stroke-scene-organ/50',
+        !lit && organDim(layer, joint)
+      ),
+      { 'data-part': shape.part, 'data-anchor': anchor.key, strokeWidth: 1.2, ...pointer(anchor.key) }
+    );
+    // The opening motion runs on a wrapper, the pointed loop on the organ itself (scene.css).
+    return shape.part === 'heart' || shape.part === 'lung' ? (
+      <g key={`${anchor.key}-${i}`} className={shape.part === 'heart' ? 'anatomy-motion-heart' : 'anatomy-motion-lung'}>
+        {element}
+      </g>
+    ) : (
+      element
+    );
+  };
+
+  const shownRegions = ANCHORS.filter((a) => a.depth === 'head' && depth === 'head' && isLive(a.key));
   return (
-    <svg ref={svg} viewBox={VIEWS.body.join(' ')} className="anatomy-body h-full w-full" aria-hidden="true" onPointerMove={onMove} onPointerLeave={() => setTilt([0, 0])}>
+    <svg ref={svg} viewBox={VIEWS.body.join(' ')} className="anatomy-body h-full w-full" aria-hidden="true" data-layer={layer} onPointerMove={onMove} onPointerLeave={() => setTilt([0, 0])}>
       <defs>
         <radialGradient id="anatomy-figure" cx="50%" cy="32%" r="72%">
           <stop offset="0" stopColor="var(--color-scene-figure)" stopOpacity={0.55} />
           <stop offset="1" stopColor="var(--color-scene-deep)" stopOpacity={0.9} />
         </radialGradient>
       </defs>
-      <g style={layer(6)}>
+      <g style={parallax(6)}>
         <ellipse className="fill-scene-glow/10" cx={200} cy={380} rx={190} ry={380} />
       </g>
-      <g style={layer(2)}>
-        <path fill="url(#anatomy-figure)" className={cn(skin ? 'stroke-scene-line' : 'stroke-scene-line/80')} strokeWidth={skin ? 3 : 1.5} d={OUTLINE} />
+      <g style={parallax(2)}>
+        <path
+          fill="url(#anatomy-figure)"
+          fillOpacity={body ? SKIN_FILL[layer] : 1}
+          className={cn('anatomy-skin transition-[stroke-width] duration-base', skin ? 'is-skin stroke-scene-line' : 'stroke-scene-line/80')}
+          strokeWidth={skin ? 3 : 1.5}
+          d={OUTLINE}
+        />
         <path className="fill-none stroke-scene-line/20" d={CENTRE_LINE} />
       </g>
-      <g style={layer(3)}>
-        {shown.map((anchor) =>
+      {body && (
+        <g key="skeleton" className={cn('anatomy-skeleton pointer-events-none fill-none stroke-scene-bone transition-opacity duration-base', SKELETON_DIM[layer])} strokeLinecap="round" strokeLinejoin="round" style={parallax(2.5)}>
+          {SKELETON.map((bone, i) => (
+            <path key={i} d={bone.d} strokeWidth={bone.w} />
+          ))}
+        </g>
+      )}
+      {body && (
+        <g key={`organs-${depth}`} className="anatomy-organs" style={parallax(3)}>
+          {BODY_ANCHORS.flatMap((anchor) => anchor.shapes.map((shape, i) => (shape.part ? organShape(anchor, shape, i) : null)))}
+          <g className="pointer-events-none fill-none">
+            {ORGAN_DETAILS.map(({ anchor, d }, i) => (
+              <path key={i} d={d} strokeWidth={1} className={cn(isLit(anchor) ? 'stroke-scene-region-active' : 'stroke-scene-organ/60', !isLit(anchor) && organDim(layer, false))} />
+            ))}
+          </g>
+        </g>
+      )}
+      {body && (
+        <g className="anatomy-hits" style={parallax(3)}>
+          {BODY_ANCHORS.filter((a) => isLive(a.key)).flatMap((anchor) =>
+            anchor.shapes.map((shape, i) =>
+              shape.hit
+                ? renderShape(
+                    shape,
+                    `${anchor.key}-hit-${i}`,
+                    cn(
+                      'anatomy-hit cursor-pointer transition-[fill-opacity,stroke-opacity] duration-base',
+                      // An anchor with no organ of its own (the head) glows on its target when lit.
+                      anchor.shapes.some((s) => s.part) || !isLit(anchor.key) ? 'fill-scene-region/0 stroke-none' : 'fill-scene-region-active/10 stroke-scene-region-active/60'
+                    ),
+                    { 'data-anchor': anchor.key, ...pointer(anchor.key) }
+                  )
+                : null
+            )
+          )}
+        </g>
+      )}
+      <g style={parallax(3)}>
+        {shownRegions.map((anchor) =>
           anchor.shapes.map((shape, i) => (
             <g key={`${anchor.key}-${i}`} onPointerEnter={() => onHover(anchor.key)} onPointerLeave={() => onHover(null)} onClick={() => onSelect(anchor.key)}>
               {renderShape(shape, `${anchor.key}-${i}`, regionClass(active === anchor.key || hover === anchor.key))}
