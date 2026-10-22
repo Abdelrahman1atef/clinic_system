@@ -368,7 +368,7 @@ describe('<ClinicDashboard>', () => {
 
     it("reception notes N11/N19: the day picker shows another day's list for looking up only; Today brings the actions back", async () => {
       const user = userEvent.setup();
-      vi.mocked(appointmentsApi.today).mockImplementation(async ({ date }) => ({ ...BOARD(), date: date ?? localToday() }));
+      vi.mocked(appointmentsApi.today).mockImplementation(async (query) => ({ ...BOARD(), date: query?.date ?? localToday() }));
       const today = localToday();
       const yesterday = addDays(today, -1);
       renderDashboard(receptionistUser);
@@ -383,7 +383,7 @@ describe('<ClinicDashboard>', () => {
       await waitFor(() => expect(within(list).queryByRole('button', { name: 'Record intake' })).toBeNull());
       // The row still opens the pre-visit panel; the figures stay on today, as their title says.
       expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Omar Hasan' })).toBeInTheDocument();
-      expect(vi.mocked(appointmentsApi.todayStats).mock.calls.every(([q]) => q.date === today)).toBe(true);
+      expect(vi.mocked(appointmentsApi.todayStats).mock.calls.every(([q]) => q?.date === today)).toBe(true);
 
       await user.click(within(list).getByRole('button', { name: 'Today' }));
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: today }));
