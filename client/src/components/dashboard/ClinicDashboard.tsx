@@ -54,6 +54,7 @@ export const ClinicDashboard = () => {
   return (
     <div data-testid="clinic-dashboard">
       <PageHeader
+        className="mb-ds-4"
         title={t('dashboard.greeting', { name })}
         icon={<LayoutDashboard />}
         subtitle={subtitle}
@@ -72,14 +73,16 @@ export const ClinicDashboard = () => {
       <OnboardingChecklist />
 
       {/* Live walk 2026-10-21 (owner's request): the two short cards share a row and the day's figures take the full
-          width below them — side by side, the figures made a tall column beside a large empty space. */}
-      <div className={cn('mb-ds-5 grid gap-ds-5', searchable && 'md:grid-cols-2')}>
+          width below them — side by side, the figures made a tall column beside a large empty space.
+          Reception notes N10/N17 (2026-10-21/22): tighter gaps, compact cards and folded figures on a short screen, so the
+          waiting room shows without scrolling on a 1366×768 laptop. */}
+      <div className={cn('mb-ds-4 grid gap-ds-4', searchable && 'md:grid-cols-2')}>
         <MyCard />
         {searchable && (
           <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
         )}
       </div>
-      <div className="mb-ds-6">
+      <div className="mb-ds-4">
         {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
         {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
       </div>

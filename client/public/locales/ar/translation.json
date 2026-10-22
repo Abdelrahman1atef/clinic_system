@@ -172,7 +172,9 @@
       "outstanding": "المستحقات",
       "overdue_hint": "{{amount}} متأخرة السداد",
       "insurers_owe": "مستحق على شركات التأمين",
-      "load_failed": "تعذّر تحميل أرقام اليوم."
+      "load_failed": "تعذّر تحميل أرقام اليوم.",
+      "show_details": "عرض التفاصيل",
+      "hide_details": "إخفاء التفاصيل"
     },
     "finance": {
       "figures": "أموال اليوم",

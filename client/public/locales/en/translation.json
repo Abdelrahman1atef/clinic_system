@@ -164,7 +164,9 @@
       "outstanding": "Outstanding",
       "overdue_hint": "{{amount}} overdue",
       "insurers_owe": "Insurers owe",
-      "load_failed": "Today's figures could not be loaded."
+      "load_failed": "Today's figures could not be loaded.",
+      "show_details": "Show details",
+      "hide_details": "Hide details"
     },
     "finance": {
       "figures": "Today's money",

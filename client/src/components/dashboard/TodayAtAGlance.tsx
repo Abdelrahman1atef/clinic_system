@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronDown, Wallet } from 'lucide-react';
 import * as reportsApi from '../../api/reports';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
 import { useFormatTime } from '../../utils/time';
@@ -10,7 +11,7 @@ import { clockTime, formatNumber } from '../reports/format';
 import { GeneratedAt } from '../reports/GeneratedAt';
 import { reportScopeOf } from '../reports/reportTabs';
 import { useReport } from '../reports/useReport';
-import { Alert, Card, Skeleton, buttonClassName, cn } from '../ui';
+import { Alert, Button, Card, Skeleton, buttonClassName, cn } from '../ui';
 
 export interface TodayAtAGlanceProps {
   /** The board's day (`YYYY-MM-DD`). */
@@ -158,6 +159,7 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
   const own = scope === 'summary';
   const report = useReport((fresh) => reportsApi.dashboard({ date, fresh }), [date, reloadKey], { enabled: reloadKey !== null });
   const data = report.data;
+  const bodyId = useId();
 
   const title = t(own ? 'dashboard.glance.title_own' : 'dashboard.glance.title');
   const count = (n: number) => formatNumber(n, language, 0);
@@ -299,17 +301,43 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
 
   const moneyList = data ? moneyFigures(data.money) : [];
 
+  // Reception notes N10/N15/N17 (2026-10-21/22): on a short screen (a 1366×768 laptop) the figures start folded to one line,
+  // so the waiting room below shows without scrolling; *Show details* opens the full card, which a tall screen shows at once.
+  const roomy = useMediaQuery('(min-height: 900px)');
+  const [unfolded, setUnfolded] = useState<boolean | null>(null);
+  const expanded = unfolded ?? roomy;
+  const summary = (d: reportsApi.DashboardAnswer) =>
+    [
+      ...(d.appointments
+        ? [
+            { key: 'appointments', label: t('dashboard.glance.appointments'), value: count(d.appointments.total) },
+            { key: 'waiting', label: t('dashboard.glance.waiting'), value: count(d.appointments.waiting) },
+            { key: 'in_chair', label: t('dashboard.glance.in_chair'), value: count(d.appointments.in_chair) },
+            { key: 'completed', label: t('dashboard.glance.completed'), value: count(d.appointments.completed) },
+          ]
+        : []),
+      ...moneyList.map((figure) => ({ key: figure.key, label: figure.label, value: figure.value })),
+    ];
+
   return (
     <Card
       title={title}
       aria-label={title}
       className="min-w-0"
       actions={
-        <GeneratedAt
-          generatedAt={data?.generated_at}
-          onRefresh={reloadKey === null ? null : () => report.refresh(true)}
-          refreshing={report.loading && data !== null}
-        />
+        <>
+          {data && (
+            <Button variant="ghost" size="sm" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setUnfolded(!expanded)}>
+              <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+              {expanded ? t('dashboard.glance.hide_details') : t('dashboard.glance.show_details')}
+            </Button>
+          )}
+          <GeneratedAt
+            generatedAt={data?.generated_at}
+            onRefresh={reloadKey === null ? null : () => report.refresh(true)}
+            refreshing={report.loading && data !== null}
+          />
+        </>
       }
     >
       {failedText && (
@@ -317,8 +345,17 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
           {failedText}
         </Alert>
       )}
-      {data ? (
-        <div className="grid gap-ds-5 xl:grid-cols-3">
+      {data && !expanded ? (
+        <ul id={bodyId} data-testid="glance-summary" className="flex flex-wrap gap-x-ds-5 gap-y-ds-1 text-md">
+          {summary(data).map((part) => (
+            <li key={part.key} className="inline-flex items-baseline gap-ds-1">
+              <span className="text-text-secondary">{part.label}</span>
+              <span className="font-semibold tabular-nums text-text">{part.value}</span>
+            </li>
+          ))}
+        </ul>
+      ) : data ? (
+        <div id={bodyId} className="grid gap-ds-5 xl:grid-cols-3">
           {data.appointments && (
             <Section
               id="glance-appointments-heading"

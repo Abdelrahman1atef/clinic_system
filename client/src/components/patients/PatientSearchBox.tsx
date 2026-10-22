@@ -119,7 +119,9 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
   const pageCount = resultPage ? Math.max(1, Math.ceil(resultPage.total / RESULT_LIMIT)) : 1;
 
   return (
-    <Card title={title} aria-label={title} className="min-w-0">
+    // Reception notes N10/N17: compact — no title bar (the field says what it does; the card keeps its name for screen
+    // readers) and no empty gap under the field, so the waiting room below shows without scrolling.
+    <Card aria-label={title} padding="none" className="min-w-0 p-ds-4">
       <div className="flex items-start gap-ds-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute start-ds-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-faint" aria-hidden="true" />
@@ -186,14 +188,14 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
         </ul>
       )}
 
-      <div aria-live="polite" className="mt-ds-3">
+      <div aria-live="polite" className="mt-ds-3 empty:mt-0">
         {term.length > 0 && term.length < MIN_CHARS && <p className="text-sm text-text-secondary">{t('dashboard.search.hint')}</p>}
         {shown.kind === 'failed' && <p className="text-sm text-danger-text">{t('dashboard.search.failed')}</p>}
         {shown.kind === 'results' && shown.page.items.length === 0 && <p className="text-sm text-text-secondary">{t('dashboard.search.none')}</p>}
       </div>
       {resultPage && resultPage.items.length > 0 && (
         <>
-          <ul aria-label={t('dashboard.search.results')} className="max-h-[320px] space-y-ds-2 overflow-y-auto">
+          <ul aria-label={t('dashboard.search.results')} className="mt-ds-3 max-h-[320px] space-y-ds-2 overflow-y-auto">
             {resultPage.items.map((patient) => {
               const name = displayName(patient, i18n.language);
               return (
