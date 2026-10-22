@@ -486,6 +486,8 @@ model Organization {
   default_new_consultation_fee Decimal            @default(0) @db.Decimal(12, 2)
   default_follow_up_fee        Decimal            @default(0) @db.Decimal(12, 2)
   payment_terms_days           Int                @default(0) @db.SmallInt
+  /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
+  max_discount_pct             Decimal?           @db.Decimal(5, 2)
   /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start         String             @default("08:00") @db.VarChar(5)
@@ -906,6 +908,8 @@ model Patient {
   date_of_birth              DateTime?       @db.Date
   gender                     Gender?
   national_id                String?
+  /// 037 (MVP v1.33 §7 rule 13): the document the number is from; required with the number for an insurance coverage.
+  national_id_type           NationalIdType?
   /// Spec §7 (v1.16): ISO 3166-1 alpha-2.
   nationality                String?         @db.Char(2)
   /// Spec §7 rule 12 (v1.16): storage key of the patient's photo.
@@ -1035,6 +1039,8 @@ model Appointment {
   rebooked       Appointment?   @relation("Rebook", fields: [rebooked_from], references: [id])
   rebookings     Appointment[]  @relation("Rebook")
   encounters     Encounter[]
+  /// 037 (MVP v1.33 §12 rule 28): the check-in invoice(s) of the appointment (one live at most).
+  invoices       Invoice[]
   waitlist_entry WaitlistEntry?
   /// Spec §9 (v1.15): the intake this appointment carries (0..1).
   intake         VisitIntake?
@@ -2131,6 +2137,14 @@ enum InsurerPaymentMethod {
   other
 }
 
+/// 037 (MVP v1.33 §7 rule 13): the identity document a patient's `national_id` comes from.
+enum NationalIdType {
+  national_id
+  iqama
+  passport
+  border_number
+}
+
 /// Spec §12 rule 27 (v1.17, revised 2026-10-08): why a completed visit has no invoice. `free_follow_up` and
 /// `covered_by_plan` are set by billing when the visit is completed with nothing billable; `waived` by a person, with a note.
 enum NoChargeReason {
@@ -2164,6 +2178,9 @@ model Invoice {
   patient_id           String          @db.Uuid
   encounter_id         String?         @db.Uuid
   treatment_plan_id    String?         @db.Uuid
+  /// 037 (MVP v1.33 §12 rule 28): set only on a check-in invoice — the consultation paid at reception before the visit.
+  /// One live (non-cancelled) invoice per appointment is a hand-written partial unique index (`invoices_appointment_live_key`).
+  appointment_id       String?         @db.Uuid
   invoice_number       String?         @db.VarChar(20)
   invoice_date         DateTime        @db.Date
   due_date             DateTime?       @db.Date
@@ -2207,6 +2224,7 @@ model Invoice {
   patient           Patient                    @relation(fields: [patient_id], references: [id])
   encounter         Encounter?                 @relation(fields: [encounter_id], references: [id])
   treatment_plan    TreatmentPlan?             @relation(fields: [treatment_plan_id], references: [id])
+  appointment       Appointment?               @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
   insurance_company InsuranceCompany?          @relation(fields: [insurance_company_id], references: [id])
   issuer            User?                      @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
   canceller         User?                      @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
@@ -2221,6 +2239,7 @@ model Invoice {
   @@index([branch_id, invoice_date])
   @@index([insurance_company_id, status])
   @@index([treatment_plan_id])
+  @@index([appointment_id])
   /// Spec §19 (v1.20): billed by issue day (reports)
   @@index([organization_id, issued_at])
   @@map("invoices")
