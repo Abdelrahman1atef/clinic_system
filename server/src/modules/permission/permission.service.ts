@@ -119,8 +119,14 @@ const APPROVER_ROLES = ['owner', 'admin'];
 export const isApprover = async (userId: string): Promise<boolean> =>
   (await rolesOfUser(userId)).some((r) => APPROVER_ROLES.includes(r));
 
-/** Spec §6 rule 1: every organisation owns the six system roles with their §20 grants (idempotent). */
+/**
+ * Spec §6 rule 1: every organisation owns the six system roles with their §20 grants (idempotent). A role takes only
+ * grants whose permission rows exist and is never topped up later (an Owner may have narrowed it), so the catalogue
+ * is written first when it is incomplete — a clinic created before the API's first start (bootstrap, demo-clinic on a
+ * fresh database) otherwise got near-empty roles for good.
+ */
 export const provisionDefaultRoles = async (organization_id: string) => {
+  if ((await permissionRepository.countCatalogue()) < PERMISSION_CATALOGUE.length) await syncCatalogue();
   for (const role of SYSTEM_ROLES) {
     await permissionRepository.createSystemRole(organization_id, role, DEFAULT_ROLE_GRANTS[role.slug]);
   }
