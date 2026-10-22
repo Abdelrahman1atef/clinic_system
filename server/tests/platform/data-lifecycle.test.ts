@@ -35,11 +35,13 @@ describe('the Data tab', () => {
     expect((await request(app).post(path).set(platformBearer(viewer.token))).status).toBe(403);
     expect((await request(app).post(path).set(platformBearer(owner.token))).status).toBe(403);
     await stepUp(app, owner);
-    const res = await request(app).post(path).set(platformBearer(owner.token));
+    // US-OPS-22: "give a reason and enter your code" — the reason is required and kept in the platform audit.
+    expect((await request(app).post(path).set(platformBearer(owner.token))).status).toBe(400);
+    const res = await request(app).post(path).set(platformBearer(owner.token)).send({ reason: 'Owner asked by phone' });
     expect(res.status).toBe(202);
     expect(res.body.data).toMatchObject({ status: 'queued', requested_by: 'platform' });
-    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.export_request', organization_id: ctx.organizationId } });
-    expect(entry).not.toBeNull();
+    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.export_request', organization_id: ctx.organizationId, outcome: 'success' } });
+    expect(entry?.reason).toBe('Owner asked by phone');
     await prisma.tenantExport.updateMany({ where: { organization_id: ctx.organizationId }, data: { status: 'failed' } });
   });
 

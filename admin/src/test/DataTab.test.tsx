@@ -42,6 +42,15 @@ describe('<DataTab>', () => {
     expect(screen.getByText('2 open, 1 overdue')).toBeInTheDocument();
   });
 
+  it('sends the reason given for an export for the Owners', async () => {
+    vi.mocked(api.requestExport).mockResolvedValue({} as never);
+    renderPage(<DataTab tenantId="t1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export for the Owners' }));
+    await userEvent.type(screen.getByRole('textbox'), 'Owner asked by phone');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Export for the Owners' }).at(-1)!);
+    await waitFor(() => expect(api.requestExport).toHaveBeenCalledWith('t1', 'Owner asked by phone'));
+  });
+
   it('schedules a deletion no earlier than the end of the retention period, with a reason', async () => {
     vi.mocked(api.scheduleDeletion).mockResolvedValue({} as never);
     renderPage(<DataTab tenantId="t1" />);

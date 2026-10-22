@@ -67,7 +67,8 @@ export interface TenantData {
 
 export const tenantData = async (id: string): Promise<TenantData> => (await api.get<TenantData>(`/tenants/${id}/data`)).data;
 
-export const requestExport = async (id: string): Promise<TenantExportRow> => (await api.post<TenantExportRow>(`/tenants/${id}/exports`)).data;
+export const requestExport = async (id: string, reason: string): Promise<TenantExportRow> =>
+  (await api.post<TenantExportRow>(`/tenants/${id}/exports`, { reason })).data;
 
 export const scheduleDeletion = async (id: string, body: { scheduled_for: string; reason: string }): Promise<Deletion> =>
   (await api.post<Deletion>(`/tenants/${id}/deletion`, body)).data;

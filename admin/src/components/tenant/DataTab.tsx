@@ -210,8 +210,8 @@ export default function DataTab({ tenantId }: { tenantId: string }) {
         explain={t('data_tab.export_explain')}
         confirmLabel={t('data_tab.export')}
         onClose={() => setDialog(null)}
-        onConfirm={async () => {
-          await lifecycleApi.requestExport(tenantId);
+        onConfirm={async (reason) => {
+          await lifecycleApi.requestExport(tenantId, reason);
           await done(t('data_tab.export_queued'));
         }}
       />
