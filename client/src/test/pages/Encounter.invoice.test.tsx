@@ -186,6 +186,36 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
     expect(screen.queryByRole('button', { name: /invoice/i })).toBeNull();
     expect(screen.queryByText(/No charge|Not invoiced/)).toBeNull();
   });
+
+  describe('reception notes N6: the Services section says where the invoice comes from', () => {
+    const services = () => within(document.getElementById('step-procedures') as HTMLElement);
+    const renderServices = (user: typeof doctorUser) =>
+      renderPage(<Encounter />, {
+        route: '/encounters/e1?panel=procedures',
+        path: '/encounters/:id',
+        user,
+        extraRoutes: <Route path="/billing/invoices/:id" element={<Where />} />,
+      });
+
+    it('an open visit: the invoice goes to reception on completion, and Complete visit is right there for the doctor', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.complete).mockResolvedValue(completed({ invoice_id: 'inv1' }));
+      renderServices(reader);
+      expect(await services().findByText(/prepared for reception when the visit is completed/)).toBeInTheDocument();
+      await user.click(services().getByRole('button', { name: 'Complete visit' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm' }));
+      await waitFor(() => expect(encountersApi.complete).toHaveBeenCalled());
+    });
+
+    it('a finished visit links its invoice from the Services section', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(completed());
+      vi.mocked(invoicesApi.list).mockResolvedValue({ items: [summary()], total: 1, skip: 0, take: 5 });
+      renderServices(reader);
+      await user.click(await services().findByRole('button', { name: 'Open invoice' }));
+      expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
+    });
+  });
 });
 
 /** MVP v1.17 §12 rule 27 (revised 2026-10-08, R10): a visit completed with nothing to bill — no dead *Open invoice*. */

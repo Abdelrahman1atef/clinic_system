@@ -697,12 +697,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Pick the active condition on that tooth (e.g., *Caries - MOD*).
   5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
   6. Click **Save Procedure**.
+  7. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm. Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7).
+  8. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
 - **Expected Outcome & System Side Effects:**
   - Procedure row is logged with provider ID, timestamp, and standard fee.
   - Linked tooth condition status transitions to `Resolved`.
   - Odontogram updates the visual rendering from Red (Pathology) to Blue (Completed Restoration).
   - Billable items become immediately available for invoice generation.
   - The **Services** button shows the new count and its tick.
+  - Cancelled services revert the plan items and chart work they completed and stay listed as *Cancelled*.
 
 ---
 

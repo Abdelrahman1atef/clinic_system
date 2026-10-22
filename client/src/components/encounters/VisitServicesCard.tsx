@@ -1,0 +1,208 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FileText, Plus, XCircle } from 'lucide-react';
+import * as encountersApi from '../../api/encounters';
+import type { PlanSummary } from '../../api/treatment-plans';
+import { isApiError } from '../../api/client';
+import {
+  Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast,
+} from '../ui';
+
+export interface VisitServicesCardProps {
+  procedures: encountersApi.Procedure[];
+  /** The visit's plans — a procedure of a plan carries its plan number (Treatment Plans Read only). */
+  plans: PlanSummary[];
+  showPlanBadges: boolean;
+  /** An open visit the user may change: add, edit, select and cancel services. */
+  editable: boolean;
+  onAdd: () => void;
+  onEdit: (procedure: encountersApi.Procedure) => void;
+  /** After *Cancel selected*: each cancelled procedure as the server answered it. */
+  onCancelled: (saved: encountersApi.Procedure[]) => void;
+  /** Under the list: how the visit's services reach billing (reception notes N6). */
+  billing?: ReactNode;
+}
+
+/**
+ * The visit's *Services* section (MVP §9; US-DOC-06). Reception notes N6/N7 (2026-10-21): a box per service, *Select all* and
+ * *Cancel selected* — procedures are cancelled, never deleted (`PUT /procedures/:id` status `cancelled`, the same request as the
+ * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
+ */
+export function VisitServicesCard({ procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing }: VisitServicesCardProps) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled') : [];
+  const chosen = selectable.filter((p) => selected.has(p.id));
+  const allChosen = selectable.length > 0 && chosen.length === selectable.length;
+  const total = procedures.filter((p) => p.status !== 'cancelled').reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
+
+  // A service cancelled elsewhere (its dialog) or a visit that closed drops out of the selection.
+  useEffect(() => {
+    setSelected((prev) => {
+      const open = new Set(selectable.map((p) => p.id));
+      const next = new Set([...prev].filter((id) => open.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [procedures, editable]);
+
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const cancelChosen = async () => {
+    setCancelling(true);
+    const done: encountersApi.Procedure[] = [];
+    let failure: unknown = null;
+    // One at a time: each cancel reverts its own plan item and chart work on the server.
+    for (const procedure of chosen) {
+      try {
+        done.push(await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' }));
+      } catch (err) {
+        failure = err;
+        break;
+      }
+    }
+    setCancelling(false);
+    setConfirming(false);
+    if (done.length > 0) {
+      onCancelled(done);
+      setSelected((prev) => new Set([...prev].filter((id) => !done.some((d) => d.id === id))));
+    }
+    if (failure) {
+      toast.show({ variant: 'error', message: isApiError(failure) ? failure.message : t('errors.unexpected') });
+      return;
+    }
+    toast.show({ variant: 'success', message: t('encounter.services.cancelled_selected', { count: done.length }) });
+    if (done.some((d) => d.warnings?.includes('billing.credit_note_suggested'))) {
+      toast.show({ variant: 'warning', message: t('encounter.services.credit_note_hint') });
+    }
+  };
+
+  return (
+    <Card
+      title={t('encounter.procedures')}
+      actions={
+        editable && (
+          <>
+            {chosen.length > 0 && (
+              <Button size="sm" variant="danger" onClick={() => setConfirming(true)}>
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+                {t('encounter.services.cancel_selected', { count: chosen.length })}
+              </Button>
+            )}
+            <Button size="sm" onClick={onAdd}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('encounter.add_procedure')}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="md:col-span-2">
+        {procedures.length === 0 ? (
+          <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
+        ) : (
+          <Table>
+            <TableHead>
+              <TableRow>
+                {editable && (
+                  <TableHeaderCell className="w-ds-8">
+                    <Checkbox
+                      name="services-select-all"
+                      label={<span className="sr-only">{t('encounter.services.select_all')}</span>}
+                      checked={allChosen}
+                      disabled={selectable.length === 0}
+                      onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((p) => p.id)) : new Set())}
+                    />
+                  </TableHeaderCell>
+                )}
+                <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
+                {editable && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {procedures.map((p) => (
+                <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
+                  {editable && (
+                    <TableCell>
+                      {p.status !== 'cancelled' && (
+                        <Checkbox
+                          name={`service-${p.id}`}
+                          label={<span className="sr-only">{t('encounter.services.select_one', { name: p.name })}</span>}
+                          checked={selected.has(p.id)}
+                          onChange={(e) => toggle(p.id, e.target.checked)}
+                        />
+                      )}
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    {p.name}
+                    {showPlanBadges && p.treatment_plan_id && (
+                      <Badge variant="info" className="ms-ds-2">
+                        {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="tabular-nums">{p.quantity}</TableCell>
+                  <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
+                  <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
+                  {editable && (
+                    <TableCell align="end">
+                      <TableActions>
+                        <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                      </TableActions>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {procedures.length > 0 && (
+          <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
+            {t('encounter.procedure.visit_total')}: <span dir="ltr">{total}</span>
+          </p>
+        )}
+        {billing && <div className="mt-ds-3 border-t border-border pt-ds-3" data-testid="visit-services-billing">{billing}</div>}
+      </div>
+
+      <Modal
+        open={confirming}
+        onClose={() => !cancelling && setConfirming(false)}
+        title={t('encounter.services.cancel_selected_title')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" disabled={cancelling} onClick={() => setConfirming(false)}>{t('encounter.services.keep')}</Button>
+            <Button variant="danger" isLoading={cancelling} onClick={() => void cancelChosen()}>
+              {t('encounter.services.cancel_selected', { count: chosen.length })}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-ds-3">
+          <Alert variant="warning">{t('encounter.services.cancel_selected_confirm', { count: chosen.length })}</Alert>
+          <ul className="list-inside list-disc text-md text-text">
+            {chosen.map((p) => (
+              <li key={p.id}>{p.name}</li>
+            ))}
+          </ul>
+        </div>
+      </Modal>
+    </Card>
+  );
+}
+
+export default VisitServicesCard;

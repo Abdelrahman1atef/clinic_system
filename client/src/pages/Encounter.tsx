@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MessageSquareText, Paperclip, Plus, Receipt, RotateCcw, Smile, Stethoscope, Syringe,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, MessageSquareText, Paperclip, Receipt, RotateCcw, Smile, Stethoscope, Syringe,
   XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
@@ -43,6 +43,7 @@ import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlans
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
+import { VisitServicesCard } from '../components/encounters/VisitServicesCard';
 import { ageParts, localToday, dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
@@ -50,8 +51,7 @@ import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, Table, TableActions, TableBody, TableCell,
-  TableHead, TableHeaderCell, TableRow, Textarea, Toggle, cn, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, Textarea, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -526,7 +526,37 @@ export default function Encounter() {
   const followUpOpen = followUp.follow_up_needed && !(upcoming && isFollowUpBooked(upcoming));
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
-  const visitTotal = activeProcedures.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
+
+  // Reception notes N6 (2026-10-21): the services list says where the invoice comes from — an open visit's invoice is made when
+  // the visit is completed (§12 rule 13) and reception collects it; a finished visit links its invoice (or creates it).
+  const servicesBilling = isOpen ? (
+    <div className="flex flex-wrap items-center justify-between gap-ds-3">
+      <p className="text-sm text-text-secondary">{t('encounter.services.invoice_on_complete')}</p>
+      {isProvider && (
+        <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          {t('encounter.actions.complete')}
+        </Button>
+      )}
+    </div>
+  ) : isCompleted && canReadInvoices ? (
+    <div className="flex flex-wrap items-center gap-ds-2">
+      {noChargeReason && <Badge variant="neutral">{noChargeLabel(noChargeReason, t)}</Badge>}
+      {notInvoiced && <Badge variant="warning">{t('billing.no_charge.not_invoiced')}</Badge>}
+      {invoiceTarget && (
+        <Button variant="secondary" size="sm" onClick={openInvoice}>
+          <Receipt className="h-4 w-4" aria-hidden="true" />
+          {t('encounter.actions.open_invoice')}
+        </Button>
+      )}
+      {canCreateInvoice && !invoiceTarget && visitInvoice === null && (
+        <Button variant="secondary" size="sm" isLoading={invoiceBusy} onClick={() => void createInvoice()}>
+          <Receipt className="h-4 w-4" aria-hidden="true" />
+          {t('encounter.actions.create_invoice')}
+        </Button>
+      )}
+    </div>
+  ) : null;
 
   // 021 US13 (T123): the visit report — patient header + sections the viewer may read (FR-085).
   const visitReportSource: VisitReportSource = {
@@ -860,65 +890,21 @@ export default function Encounter() {
           {documentsCard && <section {...sectionProps('documents')}>{documentsCard}</section>}
 
           <section {...sectionProps('procedures')}>
-            <Card
-              title={t('encounter.procedures')}
-              actions={
-                isOpen && canUpdate && (
-                  <Button size="sm" onClick={() => setProcedureDialog({ open: true, item: null })}>
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.add_procedure')}
-                  </Button>
-                )
-              }
-            >
-              <div className="md:col-span-2">
-                {encounter.procedures.length === 0 ? (
-                  <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
-                ) : (
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
-                        <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
-                        <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
-                        <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
-                        {isOpen && canUpdate && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {encounter.procedures.map((p) => (
-                        <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
-                          <TableCell>
-                            {p.name}
-                            {canReadPlans && p.treatment_plan_id && (
-                              <Badge variant="info" className="ms-ds-2">
-                                {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
-                              </Badge>
-                            )}
-                          </TableCell>
-                          <TableCell className="tabular-nums">{p.quantity}</TableCell>
-                          <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
-                          <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
-                          {isOpen && canUpdate && (
-                            <TableCell align="end">
-                              <TableActions>
-                                <Button variant="ghost" size="sm" onClick={() => setProcedureDialog({ open: true, item: p })}>{t('common.edit')}</Button>
-                              </TableActions>
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-                {encounter.procedures.length > 0 && (
-                  <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
-                    {t('encounter.procedure.visit_total')}: <span dir="ltr">{visitTotal}</span>
-                  </p>
-                )}
-              </div>
-            </Card>
-
+            {/* Reception notes N6/N7: select, select all, cancel the selected services; where the invoice comes from. */}
+            <VisitServicesCard
+              procedures={encounter.procedures}
+              plans={plans}
+              showPlanBadges={canReadPlans}
+              editable={isOpen && canUpdate}
+              onAdd={() => setProcedureDialog({ open: true, item: null })}
+              onEdit={(p) => setProcedureDialog({ open: true, item: p })}
+              onCancelled={(saved) => {
+                setEncounter((e) => e && { ...e, procedures: saved.reduce((rows, row) => upsertById(rows, row), e.procedures) });
+                setPlansVersion((v) => v + 1);
+                setChartVersion((v) => v + 1);
+              }}
+              billing={activePanel === 'procedures' ? servicesBilling : undefined}
+            />
           </section>
 
           {canReadPlans && (
