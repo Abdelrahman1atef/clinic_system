@@ -58,8 +58,12 @@ Each needs an MVP spec amendment before code (AGENTS.md B4/B6/B7).
 
 **Decided 2026-10-22 (owner: "the open Q make your recommendations")** — every recommendation below is accepted: D1
 recommended, D2 **B**, D3 **B**, D4 **B** (consultation line skipped on completion when the check-in invoice exists),
-D5 **A**, D6 recommended. Built as feature 037 (`specs/037-*`), after this branch is merged. The *Today at a glance*
-fold on short screens (N10) stays as built.
+D5 **A**, D6 recommended. Built as feature 037 (`specs/037-reception-decisions`, MVP v1.33 §12 rules 28–32, §7 rule 13,
+§8 rule 21, §9 rule 16) on top of this branch: D1 earlier visits folded to two rows; D2 the `invoices:discount` grant and
+*Maximum discount per invoice (%)*; D3 the ID type, required with insurance, Arabic names and the ID on the patient forms;
+D4 the check-in invoice — *Check in and pay*, *Walk-in* in the waiting room, *Register and check in*, the chip on the
+card, no second consultation charge on completion; D5 the next-day follow-up in the guide; D6 the doctor's own plan and
+check-in invoices in their list. The *Today at a glance* fold on short screens (N10) stays as built.
 
 ### D1 — Visit page beyond the 2026-10-19 layout (N3, N5, N15)
 

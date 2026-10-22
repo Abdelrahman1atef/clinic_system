@@ -480,6 +480,16 @@ server/src/
                                      #   ≥ 033, bboxOf, ORGAN_DETAILS), SvgAnatomy layers + `layer` prop (AnatomyRenderer AnatomyLayer), BodyExplorer
                                      #   kit SegmentedControl *Skin / Skeleton / Organs*, scene.css bone/organ tokens + heartbeat/breath (no-preference
                                      #   only, 5 s opening window), check-budget BodyExplorer chunk ≤ 15 KB; tests anatomy / explorer / scene.
+  # 037 (reception decisions, MVP v1.33 §12 rules 28–32, §7 rule 13, §8 rule 21 — see specs/037-reception-decisions/tasks.md):
+                                     #   invoices.appointment_id = the check-in invoice (POST /appointments/:appointmentId/invoice in invoice.routes
+                                     #   appointmentInvoiceRoutes, mounted before the appointments router; one live per appointment, partial unique index);
+                                     #   encounterLines skips the consultation after it; billing state / visits-to-invoice / Today `invoice` count it;
+                                     #   card fields `checkin_invoice` + `consultation_fee` (invoice.hooks, encounter.visit-category boardCategories);
+                                     #   attribution encounter → plan → appointment (shared/attribution.ts + report.repository ATTRIBUTED); doctors'
+                                     #   summary scope = attributedTo; `invoices:discount` + organizations.max_discount_pct (invoice.service discountRights);
+                                     #   patients.national_id_type, an insurance coverage needs the ID (patient.coverage.service identityFor). Client:
+                                     #   TodayCard *Check in and pay* + chip, WalkInCheckInDialog (patient step, fee, onPay), WaitingList *Walk-in*,
+                                     #   AddPatient *Register and check in* (?walk_in=1), PaymentDialog discount, PatientForm identity, CoverageDialog ID.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

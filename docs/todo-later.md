@@ -71,6 +71,18 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 6. [ ] 035 identity memberships, 036 second specialty (renumbered 2026-10-20; build and merge each, open decisions as
    flagged placeholders).
 
+## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
+
+- [ ] **Walk the front desk with the tester (N20)** — side by side, reception and doctor: *Check in and pay* on a booked
+  patient (the card turns *Paid*, the doctor sees *Paid*, completing the visit adds no second consultation), *Walk-in*
+  from the waiting room, *Register and check in*, a free follow-up the next day (D5), an insured patient's copay.
+- [ ] **Who may discount** — the Receptionist has no *Invoices — Discount* by default (D2 B); grant it in *Roles* if
+  the clinic wants it, and set *Maximum discount per invoice (%)* in *Billing settings* (empty = no cap; Owner and
+  Admin are never capped).
+- [ ] **Visit page buttons (D1)** — the eight buttons stay; decide in the joint session whether *Treatment plan* and
+  *Documents* should share a *More* button.
+- [ ] **Patient import** — the CSV import keeps only the ID number; say if an ID-type column is wanted.
+
 ## 034 data lifecycle and domains follow-ups (owner decisions)
 
 - [ ] **Retention period (D10)** — `TENANT_RETENTION_DAYS` is a placeholder of **90 days** after cancellation before a

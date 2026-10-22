@@ -92,7 +92,7 @@ build is a separate phase after them. Tasks keep their story labels ([US1] organ
 - [X] T018 [P] Docs: `docs/todo-later.md` (033 *Art direction* item answered by 036; owner sign-off of the look),
   `docs/status-report.md` 036 hand-off with the budget numbers and the T017 Lighthouse scores, `phases.md` item ticked, `specs/README.md` row
   *merged*, `CLAUDE.md` one-line 036 entry in the project structure
-- [ ] T019 Review the whole diff (`git diff master...`), then merge `--no-ff` into `master` and push `master` and
+- [X] T019 Review the whole diff (`git diff master...`), then merge `--no-ff` into `master` and push `master` and
   `036-landing-body-figure`
 
 ## Dependencies
