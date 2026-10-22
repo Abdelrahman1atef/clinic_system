@@ -479,7 +479,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   1. Click **Dashboard** in the sidebar. Tabs run across the top: **Dashboard · Appointments · Waitlist · Follow-ups · Visits**. Each tab keeps its own address and shows only when your role has its grant (a receptionist has no *Visits* tab).
   2. On the Dashboard, the **Waiting room** card lists the patients who are in the clinic today. Select its title to refresh the list.
   3. Under it, the **Appointment waitlist (n)** link shows how many patients are waiting for a slot and opens the **Waitlist** tab (US-REC-06).
-  4. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
+  4. To look at another day (e.g. a patient who came yesterday and returns today), use **Previous day** / the date field / **Next day** in the *Waiting room* header; **Today** brings today back. Another day is for looking up only — its cards open the pre-visit panel, the visit, the invoice or the patient file, but offer no check-in, intake, visit start or payment. The day's figures above stay on today (2026-10-22, tester's notes N11/N19).
+  5. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
 - **Expected Outcome & System Side Effects:**
   - *Waiting room* (Arabic «غرفة الانتظار») always means patients in the building; *Appointment waitlist* («قائمة انتظار الحجز») always means patients waiting for an appointment.
   - The sidebar shows a single *Dashboard* entry, which stays highlighted on every workspace tab.

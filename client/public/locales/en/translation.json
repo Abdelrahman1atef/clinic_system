@@ -131,7 +131,11 @@
       "title": "Waiting room",
       "refresh_hint": "Select the title to refresh the list",
       "updated": "Updated {{time}}",
-      "refresh_failed": "The waiting room could not be refreshed. Showing the list from {{time}}."
+      "refresh_failed": "The waiting room could not be refreshed. Showing the list from {{time}}.",
+      "day": "Day shown",
+      "previous_day": "Previous day",
+      "next_day": "Next day",
+      "other_day": "Showing {{date}} — for looking up only. Check-in, payments and visits are done on today's list."
     },
     "glance": {
       "title": "Today at a glance",

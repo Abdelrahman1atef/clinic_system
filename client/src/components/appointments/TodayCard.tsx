@@ -35,6 +35,11 @@ export interface TodayCardProps {
   onChanged: () => void;
   /** Opens the appointment (the Today page: the appointment dialog). */
   onOpen?: (card: appointmentsApi.TodayCard) => void;
+  /**
+   * Reception notes N11/N19: another day on the dashboard's waiting room is for looking up — no check-in, intake, no-show,
+   * visit start, payment, invoice or booking from it; opening the visit, the invoice or the patient file stays.
+   */
+  readOnly?: boolean;
 }
 
 const ALERTS = [
@@ -49,7 +54,7 @@ const ALERTS = [
  * running time — with the actions the user may take on it. The API enforces every rule again (§20).
  * 021 US16 (FR-107): coloured by visit category, which it also names (the type badge only when it says more).
  */
-export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen }: TodayCardProps) {
+export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen, readOnly = false }: TodayCardProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
@@ -69,13 +74,14 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const status = appointment.status;
   const timer = timerOf(card, now);
 
-  const mayUpdate = can('appointments', 'update') && (own || canFully('appointments', 'update'));
+  const writable = !readOnly;
+  const mayUpdate = writable && can('appointments', 'update') && (own || canFully('appointments', 'update'));
   const showCheckIn = mayUpdate && isToday && appointmentsApi.canTransition(status, 'checked_in');
   const showNoShow = mayUpdate && appointmentsApi.canTransition(status, 'no_show');
-  const showIntake = canRecordOnAppointment(can, { status, date: boardDate }, today);
+  const showIntake = writable && canRecordOnAppointment(can, { status, date: boardDate }, today);
   // §9 rule 8: only providers open visits — their own patients, or any with full appointment access.
   const showStart =
-    isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
+    writable && isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
   const showOpenVisit =
     encounter?.status === 'in_progress' && can('encounters', 'read') && (own || canFully('encounters', 'read') || canFully('encounters', 'record_findings'));
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
@@ -85,17 +91,18 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   // visit page keeps that for charging anyway) or *Not invoiced* (a warning chip and *Create invoice*).
   const billing = status === 'completed' && !!encounter && canReadInvoices && !card.invoice ? (card.billing_state ?? null) : null;
   const chip = billing ? billingChip(billing, t) : null;
-  const showCreateInvoice = status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null && billing?.state !== 'no_charge';
+  const showCreateInvoice = writable && status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null && billing?.state !== 'no_charge';
   // 022 US3: *Record payment* on a completed card whose invoice is issued and still has a balance — two clicks with *Save*.
   // Reception notes N18 (2026-10-22): a finished visit's *draft* gets *Take payment* too — the dialog shows its lines, issues it
   // (Invoices Create, §12 rule 17) and records the payment, so the front desk never leaves the waiting room to collect.
   const payDraft = showOpenInvoice && card.invoice?.status === 'draft' && can('invoices', 'create');
   const showPay =
+    writable &&
     showOpenInvoice &&
     can('payments', 'create') &&
     !!card.invoice &&
     (payDraft || (['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0));
-  const showFollowUp = status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
+  const showFollowUp = writable && status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
 
   const act = async (key: string, fn: () => Promise<void>) => {
     if (running.current) return;

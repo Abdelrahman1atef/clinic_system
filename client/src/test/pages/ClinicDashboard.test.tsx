@@ -12,7 +12,7 @@ import { clearImageCache } from '../../components/imageStore';
 import { renderPage } from '../render';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
-import { localToday } from '../../utils/date';
+import { addDays, localToday } from '../../utils/date';
 import * as reportsApi from '../../api/reports';
 import { dashboardAnswer } from '../components/reports/fixtures';
 import { doctorWithReports, ownerWithReports } from '../components/reports/users';
@@ -364,6 +364,31 @@ describe('<ClinicDashboard>', () => {
       const list = await region('Waiting room');
       expect(await within(list).findByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
       expect(within(await rowOf('Omar Hasan')).getByText('Dina Doctor')).toBeInTheDocument();
+    });
+
+    it("reception notes N11/N19: the day picker shows another day's list for looking up only; Today brings the actions back", async () => {
+      const user = userEvent.setup();
+      vi.mocked(appointmentsApi.today).mockImplementation(async ({ date }) => ({ ...BOARD(), date: date ?? localToday() }));
+      const today = localToday();
+      const yesterday = addDays(today, -1);
+      renderDashboard(receptionistUser);
+      const list = await region('Waiting room');
+      expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
+      expect(within(list).queryByRole('button', { name: 'Today' })).toBeNull();
+
+      await user.click(within(list).getByRole('button', { name: 'Previous day' }));
+      await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: yesterday }));
+      expect(await within(list).findByText(/for looking up only/)).toBeInTheDocument();
+      expect(within(list).getByLabelText('Day shown')).toHaveValue(yesterday);
+      await waitFor(() => expect(within(list).queryByRole('button', { name: 'Record intake' })).toBeNull());
+      // The row still opens the pre-visit panel; the figures stay on today, as their title says.
+      expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Omar Hasan' })).toBeInTheDocument();
+      expect(vi.mocked(appointmentsApi.todayStats).mock.calls.every(([q]) => q.date === today)).toBe(true);
+
+      await user.click(within(list).getByRole('button', { name: 'Today' }));
+      await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: today }));
+      expect(within(list).queryByText(/for looking up only/)).toBeNull();
+      expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
     });
   });
 

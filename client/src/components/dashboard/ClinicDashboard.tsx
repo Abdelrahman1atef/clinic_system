@@ -35,7 +35,9 @@ export const ClinicDashboard = () => {
   const { can } = usePermissions();
   // The clinic's day when the page opened: a dashboard left open across midnight keeps its day until reloaded.
   const [date] = useState(localToday);
-  const board = useTodayBoard({ date });
+  // Reception notes N11/N19: the waiting room may show another day (read-only); the figures stay on today, as they say.
+  const [day, setDay] = useState(date);
+  const board = useTodayBoard({ date: day });
   // A row hands its card over; a search result takes the patient's card from the list shown, else (`undefined`) the
   // panel reads the day itself — smoke walk 1 D1 (FR-113).
   const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
@@ -82,9 +84,9 @@ export const ClinicDashboard = () => {
         {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
       </div>
 
-      <WaitingList board={board} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
+      <WaitingList board={board} date={day} onDateChange={setDay} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
 
-      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={date} onClose={() => setPreview(null)} />}
+      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={day} onClose={() => setPreview(null)} />}
     </div>
   );
 };
