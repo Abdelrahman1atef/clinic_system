@@ -1,7 +1,7 @@
 # Clinic Management System - Project Phases
 
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
-Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–036, from
+Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–037, from
 `docs/saas-docs/`).
 
 ## Phase 0 — Product & Domain Design
@@ -252,16 +252,16 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Tenant export — whole-tenant JSON/CSV plus files, delivered to the Owner by a short-lived link (034, merged 2026-10-22)
 - [x] Tenant deletion — scheduled after the contractual retention period, Owner confirmation and platform-owner step-up; data-subject requests recorded (034, merged 2026-10-22; retention period D10 still a placeholder)
 - [x] Tenant domains — clinic subdomains and verified custom domains with automatic TLS; the host never grants access (034, merged 2026-10-22; custom-domain plans D9 still a placeholder)
-- [ ] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035, in progress on branch `035-identity-memberships`; MVP v1.31 §6 rules 28–33)
+- [x] Identity memberships — one sign-in for a person, memberships per clinic with roles, a clinic chooser, switching clinics issues a new session (035, merged 2026-10-23; MVP v1.31 §6 rules 28–33)
 
 ## Phase 11 — Second specialty (milestone M6)
 
-> **Feature 036 `second-specialty`** (§27). Exit: the first non-dental organisation live with design-partner
-> clinics.
+> **Feature 037 `second-specialty`** (§27; renumbered 2026-10-22 — 036 is the public site's body figure, MVP v1.32).
+> Exit: the first non-dental organisation live with design-partner clinics.
 
 - [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (036)
-- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (036)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (037)
+- [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (037)
 
 ## Later (not scheduled)
 

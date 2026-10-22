@@ -126,16 +126,16 @@
 
 ## Phase 9: Polish
 
-- [ ] T021 Docs: `docs/operations/identity.md` (check → deploy → check, rollback, shared factor support), CLAUDE.md 035
+- [X] T021 Docs: `docs/operations/identity.md` (check → deploy → check, rollback, shared factor support), CLAUDE.md 035
   block, AGENTS.md identity invariants, `docs/status-report.md` hand-off + feature log, `docs/todo-later.md` owner items
   (multi-clinic policy per plan, sign-in e-mail policy, column clean-up migration, new clinic for an existing person),
   user-stories guide (EN/AR)
-- [ ] T022 Gate: server (own test DB, chunked runner), client / console / kit suites, lint, typecheck, builds, migration
+- [X] T022 Gate: server (own test DB, chunked runner), client / console / kit suites, lint, typecheck, builds, migration
   safety and drift, `rls-check`
-- [ ] T023 Headless walk (two clinics, one doctor: invite known e-mail → accept with password → last-used → switch →
+- [X] T023 Headless walk (two clinics, one doctor: invite known e-mail → accept with password → last-used → switch →
   chooser → password change ends both → shared factor refused for an Owner → console reset; clinic address opens the
   host membership) recorded in quickstart.md
-- [ ] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory notes
+- [X] T024 Commit, `git merge --no-ff` into `master`, push both branches; memory notes
 
 ## Dependencies
 

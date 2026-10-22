@@ -40,5 +40,5 @@ Rollback rehearsal (test database only): `tests/migrations/identity-rollback.tes
 
 | Check | Result |
 |---|---|
-| Automated suites | *(after the gate)* |
-| Walk | *(after the walk)* |
+| Automated suites (2026-10-23, after merging master with the 034 review) | server 435 files / 7 304 tests, 10 conditional skips (own test database, chunks with a recycled worker); clinic 275 files / 2 720 (1 existing skip); console 30 / 250; kit 30 / 210; site 12 / 65 — all green. Lint and typecheck clean in every workspace; server, clinic (bundle 259.6 / 267 KB) and console builds; migration safety and drift clean; `rls-check` clean as `clinic_app` |
+| Walk (2026-10-23, `clinic_app` / `clinic_bypass` as in production) | 17/17 — invitation of a known person is a pending membership of the same identity; direct creation refused (409); accepted with the existing password (no new-password field); the last-used clinic opens; *Switch clinic* in two clicks; the Arabic chooser lists both clinics and opens the chosen one; a password change ends the other browser session and the new password works; a clinic Owner's shared-factor reset is refused (409 `factor_shared`); the console lists the person once with 2 clinics; Bright's own address opens that membership with no chooser or hand-over; no page errors. The first run, as the database owner, found `userRepository.findByEmail` relying on row-level security alone — fixed (the look-up names the clinic) |

@@ -554,7 +554,38 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-19 | 030 dark-mode (MVP v1.25; migration `20261019100000_platform_admin_theme`; kit dark token set + light islands, theme module and pre-paint script, clinic `theme` preference + user-menu switch, console theme column + header menu, AA contrast corrections; fixed `check-migration-safety.mjs` paths) | yes (2026-10-19, `git merge --no-ff`) | server 364 suites / 6 553 tests (10 skipped), clinic 258 files / 2 594, console 223, kit 29 files (all green); lint/typecheck/builds clean; migration safety + drift clean; headless first-paint probe 5/5 |
 | 2026-10-21 | bugfix/project-audit (whole-system audit after 032 + live walk; MVP v1.29 §6 rule 26, §7 rule 8, §20 (a), App. B webhook limits; migration `20261020130000_platform_invoice_period_key`; 52 register findings — 9 P1 / 35 P2 / 6 P3 fixed — and 22 walk findings — 17 fixed; Codex follow-ups merged; report `docs/audits/2026-10-19-project-audit.md`) | yes (2026-10-21, `git merge --no-ff`) | server 87 folders/files green (large folders re-run file by file after Jest ran out of memory on this machine), client 269 files / 2 686 tests, console 29 / 241, kit 30 / 210, landing 12; lint, typecheck, builds within budget, migration safety and drift clean; `npm audit` 0 high. Not run: Playwright e2e and the CI backup drill (Docker memory) |
 | 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
+| 2026-10-23 | 035 identity-memberships (MVP v1.31 §6 Identity entity, rules 28–33; migration `20261022100000_identity_memberships` with a tested rollback `prisma/rollback/20261022100000_identity_memberships.sql`; one sign-in per person with a membership per clinic, the clinic chooser after sign-in, *Switch clinic*, one password / lock-out / second factor per person, invitations of an existing account, the person's own sign-in e-mail, the console's people list and shared-factor reset, `identity-check` CLI; merged on top of the 034 review) | yes (2026-10-23, `git merge --no-ff`) | server 435 files / 7 304 tests (10 conditional skips), clinic 275 files / 2 720 (1 existing skip), console 30 / 250, kit 30 / 210, site 12 / 65 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 259.6 / 267 KB); migration safety + drift clean; `rls-check` clean as `clinic_app`; headless walk 17/17 as `clinic_app` (found and fixed a staff e-mail look-up that relied on row-level security alone) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
+
+### 035 identity-memberships — hand-off (2026-10-23)
+
+**What is built** (MVP v1.31 §6 Identity entity, rules 28–33): a person now signs in once — one e-mail, one password, one
+second factor, one lock-out — and may work in several clinics, each through its own membership (roles, branch, status,
+preferences, plan seat, sessions and audit trail stay per clinic). After the password (and code) the session opens the
+only clinic, else the clinic of the address in use (034), else the only one that can be opened, else the last one used,
+else a **clinic chooser** (single use, 5 minutes). *Switch clinic* in the account menu opens a fresh session for the other
+clinic and ends the current one in that browser; no session ever spans two clinics. Changing or resetting the password
+ends every clinic's sessions. Inviting an e-mail that already has an account adds a pending membership the person accepts
+by signing in with the password they already have; creating staff with a known e-mail is refused in favour of an
+invitation; a clinic cannot change the e-mail or password of someone who also works elsewhere (the person changes their
+own sign-in e-mail in *My profile*). A second factor shared by several clinics is reset only from the console's *Staff
+search*, which now groups memberships by person. Deleting a clinic (034) anonymises the person only when no other clinic
+is left. The migration copies every staff row into a person with the same id (second-factor secrets stay valid) and keeps
+the old sign-in columns unread for a later clean-up. Runbook: `docs/operations/identity.md`.
+
+**Verified by the agent**: see the 035 row of the feature log (§6) and `specs/035-identity-memberships/quickstart.md`.
+Master (with the 034 review) was merged into the branch before the gate; two of the review's new tests were taught the
+035 routes and audit family. The walk now runs the API as `clinic_app` / `clinic_bypass`, as in production — run as the
+database owner it showed that inviting someone from another clinic depended on row-level security alone
+(`userRepository.findByEmail` had no clinic filter); the look-up now names the clinic.
+
+**Owner must still** (all listed in `docs/todo-later.md` → *035*): review the auto-answered clarifications (who may belong
+to several clinics, sign-in e-mail changes, shared factor reset by platform support only, a second clinic for a signed-in
+person), plan the clean-up migration after the pilot, run `identity-check` before and after the deploy, and walk two
+clinics with one doctor in a browser in both languages.
+
+**Numbering**: 036 is the public site's body figure (`036-landing-body-figure`, MVP v1.32 §26 G33–G34, another session);
+the second specialty moves to **037**.
 
 ### 034 review and second walk — hand-off (2026-10-22, `bugfix/review-034-walk`)
 

@@ -68,11 +68,13 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 032 | subscription-billing ✅ *implemented and merged 2026-10-20 (branch `032-subscription-billing`; MVP v1.27)* — subscriptions and trial conversion by card on the gateway's page (sandbox driver until D7), proration, renewals, dunning (retries 1/3/7, 14-day grace → read-only), bank-transfer invoices, the operator's ZATCA Phase 2 e-invoices (sandbox provider until onboarding), console Subscriptions / Invoices / Revenue | §25 part 3, §18 | Phase 9: Subscription billing, Payment gateway, Dunning, Operator e-invoices, Revenue metrics |
 | 033 | landing-experience ✅ *implemented and merged 2026-10-20 (branch `033-landing-experience`; MVP v1.28)* — the owner's "Meet your clinic before you create it" journey: dark stage, 2.5D body explorer with zoom, dental-arch workspace from included coverage, real screenshots, live registry, not-yet catalogue | §26 (G27–G32) | Phase 9: Public site experience v2 |
 | 034 | tenant-lifecycle-domains *merged 2026-10-22 (MVP v1.30)* — whole-tenant export, scheduled deletion with a tombstone, data-subject requests, address names and subdomains with hand-over, verified custom domains with on-demand certificates, restore drills | §25 part 4, §5, §6 rule 27 | Phase 10: Tenant export, Tenant deletion, Tenant domains |
-| 035 | identity-memberships *in progress (branch `035-identity-memberships`; MVP v1.31)* — one sign-in, memberships per clinic, clinic chooser | §6, §5 | Phase 10: Identity memberships |
-| 036 | second-specialty *proposed* — first non-dental module, chosen from measured demand | §27 (new) | Phase 11: all items |
+| 035 | identity-memberships ✅ *implemented and merged 2026-10-23 (branch `035-identity-memberships`; MVP v1.31)* — one sign-in, memberships per clinic, clinic chooser, *Switch clinic*, invitations of an existing account, shared-factor reset from the console | §6, §5 | Phase 10: Identity memberships |
+| 036 | landing-body-figure *(another session, branch `036-landing-body-figure`; MVP v1.32 §26 G33–G34)* — the public site's body figure | §26 | Phase 9 (public site) |
+| 037 | second-specialty *proposed* (was 036 until 2026-10-22) — first non-dental module, chosen from measured demand | §27 (new) | Phase 11: all items |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
-7–11 (features 027–035, with 029 observability and 030 dark mode interleaved) are the SaaS platform.
+7–11 (features 027–037, with 029 observability, 030 dark mode and 036 the site's body figure interleaved) are the SaaS
+platform.
 
 **SaaS roadmap (owner decisions 2026-10-12)**:
 - **Separate front-ends:** `client/` stays the clinic app; the operator console is `admin/` (Vite + React, its own
