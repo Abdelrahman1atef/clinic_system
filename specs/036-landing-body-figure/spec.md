@@ -35,6 +35,14 @@ phase (written first) and a separate UI build phase."
 - Q: Add a way to look through the layers? → A: Yes — a *Skin / Skeleton / Organs* switch.
 - Q: How should the work be organised? → A: As its own Spec Kit feature; the tasks keep the tests (written first) and
   the interface build in separate phases.
+- Q: Should the *Skin / Skeleton / Organs* switch behave as three on/off buttons or as one choice of three? → A: One
+  choice of three — a radio group (the kit's segmented control: one tab stop on the chosen view, arrow keys move and
+  choose, mirrored in Arabic, Home/End). *Auto-picked after research: WAI-ARIA keeps `aria-pressed` for on/off toggles;
+  a mutually exclusive set is a radio group.*
+- Q: How long may the heartbeat and breathing run on their own? → A: At most 5 seconds when the body view appears,
+  then the figure rests; the heart or lungs move again only while the visitor points at them or focuses their button.
+  *Auto-picked after research: WCAG 2.2.2 (Level A) requires a pause control for motion that starts by itself, lasts
+  more than 5 seconds and runs beside other content; motion the visitor starts by pointing is not covered.*
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -70,7 +78,7 @@ real and "how nice" without making the page heavier. Everything else in this fea
 
 ### User Story 2 — Look through the body by layer (Priority: P2)
 
-Above the figure, three buttons — *Skin*, *Skeleton*, *Organs* — let the doctor bring one layer forward. *Organs* is
+Above the figure, a choice of three — *Skin*, *Skeleton*, *Organs* — lets the doctor bring one layer forward. *Organs* is
 shown first. *Skeleton* brings the bones forward and dims the rest; *Skin* shows the body's surface and lights the
 skin region (dermatology) the way hovering *Skin* does today. The choice changes only the picture: the region buttons,
 the label cards and what a click does stay the same.
@@ -78,44 +86,49 @@ the label cards and what a click does stay the same.
 **Why this priority**: it is the part of Human Atlas the owner wanted to keep — a sense of looking inside the body —
 but the figure is already useful without it.
 
-**Independent Test**: at body depth press *Skeleton* → the bones are in front and *Skeleton* shows as pressed; press
-*Skin* → the outline glows; press *Organs* → back to the first look; zoom into the head → the three buttons are gone;
+**Independent Test**: at body depth choose *Skeleton* → the bones are in front and *Skeleton* shows as chosen; choose
+*Skin* → the outline glows; choose *Organs* → back to the first look; zoom into the head → the choice is gone;
 zoom out → they are back with the same choice; do it all by keyboard.
 
 **Acceptance Scenarios**:
 
-1. **Given** the explorer opens, **When** the body is shown, **Then** *Organs* is the pressed choice.
-2. **Given** body depth, **When** the doctor presses *Skeleton*, **Then** the skeleton is drawn in front, the organs
-   and skin are dimmed, and only *Skeleton* shows as pressed.
-3. **Given** body depth, **When** the doctor presses *Skin*, **Then** the body surface is in front and the skin region
+1. **Given** the explorer opens, **When** the body is shown, **Then** *Organs* is the chosen view.
+2. **Given** body depth, **When** the doctor chooses *Skeleton*, **Then** the skeleton is drawn in front, the organs
+   and skin are dimmed, and only *Skeleton* shows as chosen.
+3. **Given** body depth, **When** the doctor chooses *Skin*, **Then** the body surface is in front and the skin region
    is lit as when hovering its button.
 4. **Given** any choice, **When** the doctor hovers, focuses or clicks a region, **Then** that region behaves as in
    User Story 1 (the lit region is always fully visible, whatever layer is in front).
-5. **Given** the head or mouth depth, **When** it is shown, **Then** the three buttons are not shown; **When** the
-   doctor zooms back to the body, **Then** they return with the earlier choice still pressed.
-6. **Given** keyboard only, **When** the doctor tabs to the three buttons, **Then** each is reachable, shows its focus
-   and toggles with Enter or Space, and screen readers announce which one is pressed.
+5. **Given** the head or mouth depth, **When** it is shown, **Then** the choice is not shown; **When** the
+   doctor zooms back to the body, **Then** they return with the earlier choice still chosen.
+6. **Given** keyboard only, **When** the doctor tabs to the choice, **Then** focus lands on the chosen view, the arrow
+   keys move to and choose the next view (in reading order, mirrored in Arabic), and screen readers announce the
+   group's name and which view is chosen.
 
 ---
 
 ### User Story 3 — A calm, living figure that never slows the page (Priority: P2)
 
-The heart beats gently about once a second and the lungs breathe about every four seconds — enough to feel alive,
-never distracting. A doctor who asked the device for reduced motion sees a still figure. The page stays as quick as
-before: the figure arrives with the explorer, after the greeting, within the site's limits.
+When the body appears, the heart beats gently about once a second and the lungs breathe about every four seconds for
+a few seconds, then the figure rests — enough to feel alive, never distracting. Pointing at the heart or the lungs
+wakes them again while the pointer stays. A doctor who asked the device for reduced motion sees a still figure. The
+page stays as quick as before: the figure arrives with the explorer, after the greeting, within the site's limits.
 
 **Why this priority**: the motion adds life but must never cost speed or comfort.
 
-**Independent Test**: open the explorer → the heart and lungs move softly; switch the device to reduced motion and
-reload → nothing moves; build the site → the size check passes with the explorer at or below its target.
+**Independent Test**: open the explorer → the heart and lungs move softly, then rest within 5 seconds; rest the
+pointer on the heart → it beats until the pointer leaves; switch the device to reduced motion and reload → nothing
+moves; build the site → the size check passes with the explorer at or below its target.
 
 **Acceptance Scenarios**:
 
 1. **Given** no reduced-motion preference, **When** the body is shown, **Then** the heart pulses about once a second
-   and the lungs expand and relax about every four seconds.
-2. **Given** a reduced-motion preference, **When** the body is shown, **Then** nothing on the figure moves (the
-   existing zoom also settles at once, as in 033).
-3. **Given** the site is built, **When** the size check runs, **Then** the home page and every on-demand part stay
+   and the lungs expand and relax about every four seconds, and all of it stops within 5 seconds.
+2. **Given** the figure at rest, **When** the heart or the lungs are lit by the pointer or by their button's focus,
+   **Then** that organ moves again until it is no longer lit.
+3. **Given** a reduced-motion preference, **When** the body is shown or an organ is lit, **Then** nothing on the figure
+   moves (the existing zoom also settles at once, as in 033).
+4. **Given** the site is built, **When** the size check runs, **Then** the home page and every on-demand part stay
    within the 033 limits and the explorer stays within its own target.
 
 ### Edge Cases
@@ -124,14 +137,17 @@ reload → nothing moves; build the site → the size check passes with the expl
   new anchor; an anchor with no specialties leaves its organ quiet.
 - **Older snapshot without anchors**: regions fall back to their slug's default anchor (033), so the organs still map.
 - **Region without a place on the figure** (e.g. the mind, whole person): stays a button only, as today.
-- **Phone width (~390 px)**: the three layer buttons fit on one line above the figure in both languages, and the
+- **Phone width (~390 px)**: the three layer options fit on one line above the figure in both languages, and the
   smallest organ (kidneys) is still easy to tap (its target is no smaller than today's).
 - **Arabic**: the page reads right-to-left, the figure is not mirrored (the heart stays on the viewer's right), and the
-  three buttons follow the page's direction.
+  three options follow the page's direction.
 - **Site theme**: the journey stage stays dark in the light and dark site themes; the figure's colours do not change.
 - **Reduced motion turned on while the page is open**: the motion stops without a reload.
 - **Changing layer while a region is chosen**: the chosen region and its list stay; only the picture changes.
-- **Hovering *Skin* in the region list while *Skeleton* is pressed**: the outline lights as today; the pressed layer
+- **Resting the pointer on the heart for a long time**: it keeps beating while lit — motion the visitor started — and
+  rests when the pointer leaves; a region that is only *chosen* (not pointed at) glows without moving.
+- **Coming back to the body view** (zoom out): the opening motion plays again for at most 5 seconds.
+- **Hovering *Skin* in the region list while *Skeleton* is chosen**: the outline lights as today; the chosen layer
   does not change.
 - **No script / slow device**: the journey keeps 033's fallback (the region buttons and specialty list remain the
   path); the figure is decoration for assistive technology.
@@ -153,18 +169,20 @@ reload → nothing moves; build the site → the size check passes with the expl
   select on click); the others MUST stay drawn and quiet.
 - **FR-005**: A lit organ (hovered, focused through its button, or chosen) MUST be fully visible whatever layer is in
   front.
-- **FR-006**: The explorer MUST show a *Skin / Skeleton / Organs* switch of three toggle buttons at body depth only,
-  with *Organs* pressed by default and exactly one pressed at a time; each MUST be reachable and operable by keyboard
-  and announce its pressed state.
-- **FR-007**: The pressed layer MUST be drawn in front at full strength and the other layers dimmed; *Skin* MUST also
+- **FR-006**: The explorer MUST show a *Skin / Skeleton / Organs* choice at body depth only — one named group of three
+  options behaving as a radio group (one tab stop on the chosen option, arrow keys move and choose in reading order,
+  mirrored in Arabic, Home/End jump), with *Organs* chosen by default and exactly one chosen at a time; screen readers
+  MUST hear the group's name and which option is chosen.
+- **FR-007**: The chosen layer MUST be drawn in front at full strength and the other layers dimmed; *Skin* MUST also
   light the outline as the skin overlay does today.
 - **FR-008**: The switch MUST NOT change the region buttons, the label cards, the chosen region, the zoom, the tracked
-  site events, or what a click on an organ does; pressing it MUST NOT send any site event.
+  site events, or what a click on an organ does; changing it MUST NOT send any site event.
 - **FR-009**: The layer choice MUST survive zooming into the head or mouth and back for the rest of the visit; it is
   not remembered between visits.
-- **FR-010**: Without a reduced-motion preference, the heart MUST pulse about once a second and the lungs MUST breathe
-  about every four seconds; with the preference (including one turned on while the page is open), nothing on the figure
-  MUST move.
+- **FR-010**: Without a reduced-motion preference, when the body view appears the heart MUST pulse about once a second
+  and the lungs MUST breathe about every four seconds, and this motion MUST stop within 5 seconds (WCAG 2.2.2); after
+  that, the heart or the lungs MUST move only while lit by the pointer or by their button's focus. With the preference
+  (including one turned on while the page is open), nothing on the figure MUST move.
 - **FR-011**: The figure MUST NOT be mirrored in Arabic; the switch's labels MUST be available in Arabic and English
   (*Skin / Skeleton / Organs* — «الجلد / الهيكل العظمي / الأعضاء»).
 - **FR-012**: New figure colours MUST be stage tokens with at least 3:1 contrast against the stage; no colour values
@@ -193,8 +211,8 @@ reload → nothing moves; build the site → the size check passes with the expl
   keyboard — the same as before.
 - **SC-002**: The explorer's on-demand code is at most 15 KB compressed, and the home page stays at most 90 KB (today
   about 83 KB); the size check passes.
-- **SC-003**: With reduced motion, 0 animations run on the figure; without it, the heart beats at 55–65 per minute and
-  the lungs complete a breath every 3.5–4.5 seconds.
+- **SC-003**: With reduced motion, 0 animations run on the figure; without it, the heart beats at 55–65 per minute,
+  the lungs complete a breath every 3.5–4.5 seconds, and the motion that starts by itself ends within 5 seconds.
 - **SC-004**: 100% of the new figure colours reach at least 3:1 contrast against the stage.
 - **SC-005**: The journey's quality scores stay at or above 90 in both languages (033 measured 97 Arabic, 98 English).
 - **SC-006**: The owner signs off the figure's look after a live review in both languages, on a desktop and a phone

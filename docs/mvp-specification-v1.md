@@ -5657,12 +5657,13 @@ its code, models or data is used):
   organs are the selectable shapes of G29: brain → `brain`, heart → `chest`, lungs → `lungs`, liver, stomach and
   intestines → `abdomen`, kidneys → `kidneys`, bladder → `pelvis`, the large joints → `joints`; the head depth keeps
   eyes, ears and nose, face and mouth, and the mouth depth keeps the dental arch. Anchor keys, the button list, the
-  label cards, the zoom and the tracked events are unchanged. A *Skin / Skeleton / Organs* view switch (three toggle
-  buttons, *Organs* by default, shown at body depth only, keyboard reachable, not tracked) brings one layer forward and
+  label cards, the zoom and the tracked events are unchanged. A *Skin / Skeleton / Organs* view switch (one choice of
+  three as a radio group, *Organs* by default, shown at body depth only, keyboard reachable, not tracked) brings one layer forward and
   dims the others; it changes only the drawing. *Skin* also lights the `skin` region as G29's skin overlay does. Small
   organs keep a pointer target at least as large as G29's shapes. The figure is never mirrored in Arabic.
 - **G34** — **Calm and light**: the heart beats about once a second and the lungs breathe about every four seconds
-  only when the visitor has not asked for reduced motion; reduced motion shows a still figure. The figure stays inside
+  for at most five seconds when the body view appears and again while the visitor points at them or focuses their
+  button (WCAG 2.2.2), only when the visitor has not asked for reduced motion; reduced motion shows a still figure. The figure stays inside
   G29's budgets (home page JavaScript ≤ 90 KB gzip, every on-demand chunk ≤ 35 KB, build-checked) with a target of
   ≤ 15 KB gzip for the explorer chunk; its new colours are stage tokens with at least 3:1 contrast against the stage.
 
