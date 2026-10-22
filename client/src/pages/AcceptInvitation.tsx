@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as publicApi from '../api/public';
@@ -15,7 +15,7 @@ import { Alert, Button, Input, useToast } from '../components/ui';
  * the clinic for a new one.
  */
 export default function AcceptInvitation() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
   const { login } = useAuth();
@@ -27,11 +27,28 @@ export default function AcceptInvitation() {
   const [invalid, setInvalid] = useState(!token);
   const [loading, setLoading] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+  // 035 (MVP v1.31 §6 rule 32): a person who already has an account signs in to join — no new password.
+  const [info, setInfo] = useState<publicApi.InvitationInfo | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    publicApi
+      .invitationInfo(token)
+      .then((next) => live && setInfo(next))
+      .catch((err: unknown) => {
+        if (live && isApiError(err) && err.status === 404) setInvalid(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  const existing = info?.existing_account === true;
+  const clinicName = info ? (i18n.language.startsWith('ar') && info.organization.name_ar ? info.organization.name_ar : info.organization.name) : '';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     reset();
-    if (password !== confirm) {
+    if (!existing && password !== confirm) {
       setMismatch(t('auth.passwords_mismatch'));
       return;
     }
@@ -66,6 +83,41 @@ export default function AcceptInvitation() {
         }
       >
         <Alert variant="error">{t('invite.invalid_body')}</Alert>
+      </AuthLayout>
+    );
+  }
+
+  if (existing) {
+    return (
+      <AuthLayout
+        title={t('invite.existing_title', { clinic: clinicName })}
+        footer={
+          <Link to="/forgot-password" className="text-primary hover:underline">
+            {t('login.forgot_password')}
+          </Link>
+        }
+      >
+        <form className="space-y-ds-5" onSubmit={submit} noValidate>
+          <p className="text-md text-text-secondary">{t('invite.existing_hint', { clinic: clinicName })}</p>
+          {banner && <Alert variant="error">{banner}</Alert>}
+          <Input
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            dir="ltr"
+            label={t('login.password')}
+            value={password}
+            error={fieldErrors.password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearField('password');
+            }}
+          />
+          <Button type="submit" isLoading={loading} className="w-full">
+            {t('invite.existing_submit')}
+          </Button>
+        </form>
       </AuthLayout>
     );
   }

@@ -74,6 +74,14 @@ export const acceptInvitation = async (token: string, password: string): Promise
   return isChallengePayload(data) ? data : openSession(data);
 };
 
+/** 035 (§6 rule 32): `GET /invitations/:token` — the clinic and whether the person already has an account (nothing spent). */
+export interface InvitationInfo {
+  organization: { name: string; name_ar: string | null };
+  existing_account: boolean;
+}
+
+export const invitationInfo = async (token: string): Promise<InvitationInfo> => (await publicApi.get<InvitationInfo>(`/invitations/${encodeURIComponent(token)}`)).data;
+
 /** `POST /signup/verify` — the new Owner's session (kept in memory, the cookie set by the API), a factor challenge, or a status. */
 export const verifySignup = async (token: string): Promise<VerifyResult> => {
   const data = (await publicApi.post<SessionPayload | FactorChallenge | { status: 'already_verified' | 'sign_in_instead' }>('/signup/verify', { token })).data;

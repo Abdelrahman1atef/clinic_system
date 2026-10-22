@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, CreditCard, KeyRound, LogOut, MonitorOff, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, CreditCard, KeyRound, LogOut, MonitorOff, Repeat, ShieldCheck, UserRound } from 'lucide-react';
+import * as authApi from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { Button, Modal, Popover, ThemeChoiceControl } from '../components/ui';
@@ -13,6 +14,7 @@ import TimeFormatToggle from './TimeFormatToggle';
 import MyProfileDialog from './MyProfileDialog';
 import ChangePasswordDialog from '../components/auth/ChangePasswordDialog';
 import SecurityDialog from '../components/mfa/SecurityDialog';
+import SwitchClinicDialog from '../components/auth/SwitchClinicDialog';
 
 /**
  * 021 US17 (FR-108, research R31): the user button at the end of the control bar — name and role, *My profile*,
@@ -33,6 +35,26 @@ export default function UserMenu() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const theme = usePreference('theme');
+  // 035 (MVP v1.31 §6 rule 30): a person in several clinics switches here — two clicks (menu, clinic).
+  const [clinics, setClinics] = useState<authApi.MembershipChoice[]>([]);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const supportSession = Boolean(user?.support_session);
+  useEffect(() => {
+    if (!user || supportSession) return;
+    let live = true;
+    void (async () => {
+      try {
+        const list = await authApi.memberships();
+        if (live) setClinics(Array.isArray(list) ? list : []);
+      } catch {
+        // No list, no *Switch clinic* — the rest of the menu works as before.
+        if (live) setClinics([]);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [user?.id, supportSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
   const fullName = user ? personNames(user, i18n.language).primary : '';
@@ -82,6 +104,20 @@ export default function UserMenu() {
           </div>
         </div>
         <div className="flex flex-col gap-ds-1 pt-ds-2">
+          {clinics.length > 1 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={itemClass}
+              onClick={() => {
+                setOpen(false);
+                setSwitchOpen(true);
+              }}
+            >
+              <Repeat className="h-4 w-4" aria-hidden="true" />
+              {t('clinic_choice.switch')}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -163,6 +199,7 @@ export default function UserMenu() {
       <MyProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       <ChangePasswordDialog open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
       <SecurityDialog open={securityOpen} onClose={() => setSecurityOpen(false)} />
+      {switchOpen && <SwitchClinicDialog open={switchOpen} memberships={clinics} onClose={() => setSwitchOpen(false)} />}
 
       <Modal
         open={confirmAll}
