@@ -39,8 +39,8 @@ its 1:2 box); motion on the compositor (CSS `transform` only)
 `aria-hidden` and `dir="ltr"`, CSP without inline style attributes in server-rendered HTML (the explorer renders on the
 client, as in 033), WCAG 2.2.2 motion window, reduced motion = no figure motion
 
-**Scale/Scope**: 1 renderer, ~12 organ shapes, ~40 skeleton primitives, 4 i18n keys × 2 languages, 3 test files
-extended + 1 new
+**Scale/Scope**: 1 renderer, ~12 organ shapes, ~40 skeleton primitives, 4 i18n keys × 2 languages, 2 test files
+extended (`explorer`, `scene`) + 1 new (`anatomy`)
 
 ## Constitution Check
 

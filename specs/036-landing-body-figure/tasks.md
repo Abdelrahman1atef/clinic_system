@@ -87,9 +87,10 @@ build is a separate phase after them. Tasks keep their story labels ([US1] organ
   WebGL, original geometry, no licence); `docs/user-stories-and-workflows.md` + `.ar.md` US-VIS-01 step 3 (organs on
   the figure, the *Skin / Skeleton / Organs* choice, the calm motion)
 - [ ] T017 Live look in the local Windows browser per `quickstart.md` (desktop and ~390 px, English and Arabic, light
-  and dark site theme, reduced motion, every organ, head zoom and mouth depth); fix what it shows and re-run T015
+  and dark site theme, reduced motion, every organ, head zoom and mouth depth), plus a Lighthouse run of `/` and `/en/`
+  (performance, accessibility, best practices — each ≥ 90, SC-005); fix what it shows and re-run T015
 - [ ] T018 [P] Docs: `docs/todo-later.md` (033 *Art direction* item answered by 036; owner sign-off of the look),
-  `docs/status-report.md` 036 hand-off with the budget numbers, `phases.md` item ticked, `specs/README.md` row
+  `docs/status-report.md` 036 hand-off with the budget numbers and the T017 Lighthouse scores, `phases.md` item ticked, `specs/README.md` row
   *merged*, `CLAUDE.md` one-line 036 entry in the project structure
 - [ ] T019 Review the whole diff (`git diff master...`), then merge `--no-ff` into `master` and push `master` and
   `036-landing-body-figure`

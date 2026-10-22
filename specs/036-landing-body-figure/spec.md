@@ -188,7 +188,7 @@ moves; build the site → the size check passes with the explorer at or below it
 - **FR-012**: New figure colours MUST be stage tokens with at least 3:1 contrast against the stage; no colour values
   outside the tokens.
 - **FR-013**: The home page MUST stay within its 90 KB (compressed) script limit and every on-demand part within 35 KB;
-  the explorer's part SHOULD stay at or below 15 KB compressed; the size check of the build MUST pass.
+  the explorer's part MUST stay at or below 15 KB compressed; the size check of the build MUST pass.
 - **FR-014**: The drawing MUST stay decorative for assistive technology (hidden from it); the region buttons remain the
   equal keyboard and screen-reader path.
 - **FR-015**: Each organ's pointer target MUST be at least as large as the shape that anchor had in 033.
