@@ -56,6 +56,20 @@ describe('<ClinicData>', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringContaining('/api/v1/tenant-exports/download/abc')));
   });
 
+  it('learns of the download shortly after it starts (the deletion card then knows a copy was taken)', async () => {
+    const scheduled = { id: 'd1', status: 'scheduled' as const, scheduled_for: '2027-01-20', retention_ends_at: '2027-01-18T00:00:00.000Z', owner_confirmed_at: null, owner_copy: null };
+    vi.mocked(lifecycleApi.getDeletion)
+      .mockResolvedValueOnce({ deletion: scheduled, slug: 'smile', export_downloaded: false })
+      .mockResolvedValueOnce({ deletion: scheduled, slug: 'smile', export_downloaded: false })
+      .mockResolvedValue({ deletion: scheduled, slug: 'smile', export_downloaded: true });
+    vi.mocked(lifecycleApi.downloadLink).mockResolvedValue({ url: '/api/v1/tenant-exports/download/abc', expires_in: 300 });
+    Object.defineProperty(window, 'location', { value: { ...window.location, assign: vi.fn(), origin: 'http://localhost' }, writable: true });
+    render();
+    expect(await screen.findByLabelText('The clinic keeps its records elsewhere')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(await screen.findByText(/You have downloaded/, {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it('confirms a scheduled deletion only with the address name and a copy', async () => {
     vi.mocked(lifecycleApi.getDeletion).mockResolvedValue({
       deletion: { id: 'd1', status: 'scheduled', scheduled_for: '2027-01-20', retention_ends_at: '2027-01-18T00:00:00.000Z', owner_confirmed_at: null, owner_copy: null },

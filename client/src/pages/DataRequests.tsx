@@ -244,7 +244,7 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
   const toast = useToast();
   const { fieldErrors, banner, setFromError, reset } = useFieldErrors();
   const [row, setRow] = useState<lifecycleApi.DataRequest | null>(null);
-  const [mode, setMode] = useState<'view' | 'refuse' | 'extend'>('view');
+  const [mode, setMode] = useState<'view' | 'complete' | 'refuse' | 'extend'>('view');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -313,9 +313,8 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
                   {t('data_requests.start')}
                 </Button>
               )}
-              <Button isLoading={busy === 'complete'} onClick={() => void run('complete', () => lifecycleApi.updateDataRequest(row.id, { status: 'completed' }), t('data_requests.updated'))}>
-                {t('data_requests.complete')}
-              </Button>
+              {/* Completing closes a legal register entry for good: it asks first, like refusing. */}
+              <Button onClick={() => setMode('complete')}>{t('data_requests.complete')}</Button>
               <Button variant="secondary" onClick={() => setMode('refuse')}>
                 {t('data_requests.refuse')}
               </Button>
@@ -326,7 +325,20 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
               )}
             </div>
           )}
-          {canWrite && open && mode !== 'view' && (
+          {canWrite && open && mode === 'complete' && (
+            <div className="space-y-ds-3">
+              <Alert variant="warning">{t('data_requests.complete_confirm')}</Alert>
+              <div className="flex gap-ds-2">
+                <Button isLoading={busy === 'complete'} onClick={() => void run('complete', () => lifecycleApi.updateDataRequest(row.id, { status: 'completed' }), t('data_requests.updated'))}>
+                  {t('data_requests.complete_yes')}
+                </Button>
+                <Button variant="ghost" onClick={() => setMode('view')}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {canWrite && open && (mode === 'refuse' || mode === 'extend') && (
             <form
               className="space-y-ds-3"
               noValidate

@@ -72,6 +72,18 @@ describe('<DataRequests>', () => {
     await waitFor(() => expect(lifecycleApi.updateDataRequest).toHaveBeenCalledWith('r1', { status: 'refused', decision_reason: 'Identity not confirmed' }));
   });
 
+  it('asks before closing a request as completed (it is closed for good)', async () => {
+    vi.mocked(lifecycleApi.updateDataRequest).mockResolvedValue(row({ status: 'completed', can_extend: false, days_left: null }));
+    render();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View' }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Mark as completed' }));
+    expect(lifecycleApi.updateDataRequest).not.toHaveBeenCalled();
+    expect(within(dialog).getByText(/closed for good/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, mark as completed' }));
+    await waitFor(() => expect(lifecycleApi.updateDataRequest).toHaveBeenCalledWith('r1', { status: 'completed' }));
+  });
+
   it('speaks Arabic', async () => {
     await switchLanguage('ar');
     render();

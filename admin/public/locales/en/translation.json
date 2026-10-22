@@ -701,6 +701,9 @@
     "org": {
       "multibranch": {
         "name": "Multiple branches"
+      },
+      "custom_domains": {
+        "name": "Custom domains"
       }
     }
   },

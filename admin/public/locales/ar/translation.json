@@ -713,6 +713,9 @@
     "org": {
       "multibranch": {
         "name": "تعدد الفروع"
+      },
+      "custom_domains": {
+        "name": "النطاقات الخاصة"
       }
     }
   },

@@ -40,6 +40,13 @@ describe('sign-in on a clinic address', () => {
     expect(screen.getByRole('link', { name: 'Go to the main sign-in' })).toHaveAttribute('href', 'https://app.example.com/login');
   });
 
+  it('keeps the ordinary sign-in on any other 404 (an older API, a misrouted proxy)', async () => {
+    vi.mocked(publicApi.tenantHost).mockRejectedValue(makeApiError(404, 'Route not found', {}, { code: 'route_not_found' }));
+    renderAnonymous(<Login />, '/login');
+    expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Address not in use' })).toBeNull();
+  });
+
   it('follows a hand-over instead of opening a session', async () => {
     vi.mocked(publicApi.tenantHost).mockResolvedValue({ main: true });
     const handoff = { handoff: { url: 'https://smile.example.com/auth/handoff#code=abc', expires_in: 60 } };
