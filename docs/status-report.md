@@ -587,6 +587,26 @@ clinics with one doctor in a browser in both languages.
 **Numbering**: 036 is the public site's body figure (`036-landing-body-figure`, MVP v1.32 §26 G33–G34, another session);
 the second specialty moves to **037**.
 
+### 036 landing-body-figure — hand-off (2026-10-22, MVP v1.32 §26 G33–G34)
+
+- **Built** (`landing/` only, no server or data change): the explorer's body is layered original SVG — the refined
+  outline (skin), a generated skeleton, and the organs as the body regions (brain → `brain`, heart → `chest`, lungs →
+  `lungs`, liver/stomach/intestines → `abdomen`, kidneys → `kidneys`, bladder → `pelvis`, shoulders/elbows/knees →
+  `joints`); an organ without specialties is drawn but quiet; small organs and the head carry hit targets ≥ their 033
+  shapes. *Skin / Skeleton / Organs* is the kit's `SegmentedControl` at body depth (organs first, kept across the zoom,
+  no site event). Heartbeat 1 s × 5 and one 4 s breath when the body appears, again while pointed at; nothing moves
+  under reduced motion (`scene.css`). New stage tokens `--color-scene-bone` / `--color-scene-organ`. Also: the label
+  card of a button that vanished with the zoom no longer lingers.
+- **Verified by the agent**: tests written first and run red (24 new cases failing, the 9 tests from 033 green), then green — landing
+  13 files / 91 tests; lint, typecheck, build clean; `check-budget` home JS 83.9 KB (limit 90, was 83.3), explorer
+  chunk 8.1 KB (new limit 15, was 6.2); Lighthouse mobile on `astro preview` — Arabic 97 / 100 / 96 / 100, English
+  99 / 100 / 96 / 100 (best practices 96 only because the local API was off: connection-refused console errors); live
+  look in the local browser — the three layers, hover/click on the heart (*Cardiology · Not yet*), head zoom, mouth
+  arch, zoom out keeps the layer, Arabic (options right to left, figure not mirrored), 390 px frame (one line, no
+  sideways scroll, kidney targets 16 × 26 px).
+- **Owner**: sign off the look (`docs/todo-later.md` *036 look sign-off*); reduced motion is covered by the CSS test,
+  not by a live check with the OS setting.
+
 ### 034 review and second walk — hand-off (2026-10-22, `bugfix/review-034-walk`)
 
 **What changed**: 034 was reviewed like the project audit and walked live; 36 defects fixed, each with a test that fails

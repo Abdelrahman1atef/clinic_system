@@ -141,8 +141,11 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 
 ## 033 landing experience follow-ups (owner decisions)
 
-- [ ] **Art direction** — the body figure, its colours (stage tokens in `landing/src/styles/scene.css`) and the dental
-  arch are drawn in house as placeholders; approve or send a reference.
+- [x] **Art direction** — answered 2026-10-22: the owner sent Human Atlas as the reference; 036 drew the body as layered
+  original anatomy (skin, skeleton, organs as the regions) with a *Skin / Skeleton / Organs* choice.
+- [ ] **036 look sign-off** — open the journey (*Explore the body*) in Arabic and English, on a desktop and a phone:
+  the organs, the three layers, the heartbeat and breath when the body appears (they rest within 5 seconds), and the
+  colours (`--color-scene-bone`, `--color-scene-organ` in `landing/src/styles/scene.css`). Approve or say what to change.
 - [ ] **Tour screenshots** — captured from the fictional demo clinic (`docs/operations/public-site.md` *Tour screenshots*);
   look at all 28 images (7 steps × Arabic/English × desktop/phone) before they go public.
 - [ ] **Not-yet specialties' copy** — twelve specialties seeded as *requested* (cardiology … general practice) with

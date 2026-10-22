@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.31 (1.31 — 2026-10-22, feature 035 (identity and memberships): §6 *Identity* entity — one
+> **Document Version:** 1.32 (1.32 — 2026-10-22, feature 036 (landing body figure): §26 *The Doctor's Journey —
+> Experience* rules G33–G34 — the explorer's figure becomes layered original vector anatomy (skin, skeleton, organs; the
+> organs are the selectable regions, anchors unchanged) with a *Skin / Skeleton / Organs* view switch at body depth, a
+> gentle heartbeat and breathing only without reduced motion, inside the 033 budgets)
+> (1.31 — 2026-10-22, feature 035 (identity and memberships): §6 *Identity* entity — one
 > sign-in per person (e-mail, password, second factor, lock-out) — and the *User* row as a membership of that person in
 > one clinic (e-mail unique per clinic); rules 28–33 — choosing the clinic after sign-in, the 5-minute single-use
 > chooser, switching clinic with a new session, one password / factor / lock-out per person, inviting a person who
@@ -5709,6 +5713,24 @@ security, pricing, FAQ, legal). Design source: `docs/saas-docs/LANDING_PAGE_SPEC
 - **G32** — **Catalogue**: the registry seed adds the common specialties that are not built yet as *requested* (with
   their regions and anchors) and keyed coverage for the dental specialties; it never changes an existing row except to
   fill an anchor that is still empty or coverage that is still empty.
+
+*v1.32, feature 036 — the body figure* (owner 2026-10-22: Human Atlas, MIT, as the reference for the look; nothing of
+its code, models or data is used):
+
+- **G33** — **Layered figure**: the explorer's body depth draws original vector anatomy generated in code (no traced,
+  stock or atlas artwork) in three layers — the skin (the body outline), a simplified skeleton, and the organs. The
+  organs are the selectable shapes of G29: brain → `brain`, heart → `chest`, lungs → `lungs`, liver, stomach and
+  intestines → `abdomen`, kidneys → `kidneys`, bladder → `pelvis`, the large joints → `joints`; the head depth keeps
+  eyes, ears and nose, face and mouth, and the mouth depth keeps the dental arch. Anchor keys, the button list, the
+  label cards, the zoom and the tracked events are unchanged. A *Skin / Skeleton / Organs* view switch (one choice of
+  three as a radio group, *Organs* by default, shown at body depth only, keyboard reachable, not tracked) brings one layer forward and
+  dims the others; it changes only the drawing. *Skin* also lights the `skin` region as G29's skin overlay does. Small
+  organs keep a pointer target at least as large as G29's shapes. The figure is never mirrored in Arabic.
+- **G34** — **Calm and light**: the heart beats about once a second and the lungs breathe about every four seconds
+  for at most five seconds when the body view appears and again while the visitor points at them or focuses their
+  button (WCAG 2.2.2), only when the visitor has not asked for reduced motion; reduced motion shows a still figure. The figure stays inside
+  G29's budgets (home page JavaScript ≤ 90 KB gzip, every on-demand chunk ≤ 35 KB, build-checked) with a target of
+  ≤ 15 KB gzip for the explorer chunk; its new colours are stage tokens with at least 3:1 contrast against the stage.
 
 ---
 

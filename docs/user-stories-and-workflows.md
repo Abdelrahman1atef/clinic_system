@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.31 (up to feature 035 — identity and memberships) / Production System Baseline
+> **Version Alignment:** MVP Specification v1.32 (up to feature 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 
@@ -1813,7 +1813,7 @@ The public site is static and bilingual: Arabic at `/`, English at `/en/` (every
 - **How to Do the Job (Step-by-Step):**
   1. Open the site. On a dark stage the intro greets you — *Hi, Doc. Let's dive into your practice.* — with **Explore my specialty** and **Skip intro**.
   2. Answer *What do you practise?*: **Explore the body** or **Browse all specialties**. Every specialty carries a status chip: *Available*, *Partly covered*, *Early access*, *Coming* or *Not yet*.
-  3. **Explore the body** shows a drawn figure beside the same regions as buttons (*Choose a part of the body*), so the keyboard works as well as the mouse. Point at a region or tab to its button: a label card lists its specialties with their status and, for available or partly covered ones, *N workflows* (the lines the specialty really includes).
+  3. **Explore the body** shows a drawn figure beside the same regions as buttons (*Choose a part of the body*), so the keyboard works as well as the mouse. The figure is see-through: the skeleton and the organs are drawn inside the body, and each organ is its region (brain, heart, lungs, liver/stomach/intestines for the abdomen, kidneys, bladder for the pelvis, the large joints); an organ whose region has no specialty yet stays drawn but quiet. Above it, **Skin / Skeleton / Organs** brings one layer forward (*Organs* first; arrow keys move between them; it changes only the picture and comes back after zooming in and out). When the body appears the heart beats and the lungs breathe gently for a few seconds, then rest; pointing at them wakes them again (nothing moves when the device asks for reduced motion). Point at a region or tab to its button: a label card lists its specialties with their status and, for available or partly covered ones, *N workflows* (the lines the specialty really includes).
   4. Choose a region to list its specialties (*Specialties for {region}*). **Head and neck** zooms into the head (*Choose a part of the head*, e.g. *Eyes* or *Mouth*); **Mouth** turns into a dental arch with **Teeth**, **Gums** and **Jaw** (*Teeth, gums or jaw*). **Zoom out** or Escape steps back one level. **Skin** (it lights up the whole outline) and **Whole person** are chosen from their buttons only.
   5. Pick a specialty: an available or partly covered one assembles its workspace (US-VIS-07); any other opens the honest *We're not there yet.* screen (US-VIS-02). **Back** returns to *What do you practise?*; **My specialty isn't listed** opens the request form.
 - **Expected Outcome & System Side Effects:**
