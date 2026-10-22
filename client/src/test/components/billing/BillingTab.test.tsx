@@ -85,6 +85,8 @@ describe('<BillingTab>', () => {
     await screen.findByText('INV-2026-00002');
     expect(screen.getAllByRole('button', { name: /^Record payment on invoice/ })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Record payment on invoice INV-2026-00001' })).toBeInTheDocument();
+    // Reception notes N16: the button says it makes an invoice of no visit and no doctor.
+    expect(screen.getByText(/counts in that doctor's income\. Use Create invoice only for charges outside a visit/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Create invoice' }));
     await waitFor(() => expect(invoicesApi.create).toHaveBeenCalledWith({ patient_id: 'p1' }));
@@ -113,6 +115,7 @@ describe('<BillingTab>', () => {
     expect(screen.queryByText('PAY-00001')).toBeNull();
     expect(screen.queryByRole('button', { name: /Record payment/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create invoice' })).toBeNull();
+    expect(screen.queryByText(/Use Create invoice only for charges outside a visit/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Statement' })).toBeNull();
   });
 

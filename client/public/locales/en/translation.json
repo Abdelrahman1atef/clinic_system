@@ -3713,7 +3713,8 @@
       "note_hint": "Kept with the visit for the accounts desk (3–500 characters).",
       "saved": "Visit marked as no charge",
       "open_plan_invoice": "Open the invoice that covers this visit"
-    }
+    },
+    "manual_invoice_hint": "A visit's invoice is prepared when the doctor completes the visit and counts in that doctor's income. Use Create invoice only for charges outside a visit — it is linked to no visit and no doctor."
   },
   "invoice": {
     "title": "Invoices",
