@@ -260,8 +260,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 > **Feature 038 `second-specialty`** (§27; renumbered 2026-10-22: the owner's landing body figure took 036 and the reception decisions 037). Exit: the first non-dental organisation live with design-partner
 > clinics.
 
-- [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk)
-- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (038)
+- [ ] Choose the specialty — scored from the demand view (qualified requests, core fit, design partners, market, risk) (038: provisionally **dermatology** by core fit — no pilot demand yet; owner review pending)
+- [ ] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (038 dermatology, in progress on branch `038-dermatology-module`; MVP v1.34 §27)
 - [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (038)
 
 ## Later (not scheduled)

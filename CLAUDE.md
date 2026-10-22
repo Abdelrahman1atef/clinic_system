@@ -33,7 +33,8 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
-| App. A | Naming conventions | App. B | Environment variables |
+| 27 | Specialty modules — Dermatology (v1.34, 038, beta) | App. A | Naming conventions |
+| App. B | Environment variables | | |
 
 **SaaS track (Phases 7–11, features 027–037)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
