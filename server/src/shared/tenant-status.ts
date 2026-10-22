@@ -4,6 +4,7 @@ import redis from '../config/redis';
 import { runAsOrganization } from './request-context';
 import { logger } from '../config/logger';
 import * as organizationRepository from '../modules/organization/organization.repository';
+import * as tenantDeletionRepository from '../modules/tenant-deletion/tenant-deletion.repository';
 
 /**
  * 027 (MVP v1.22 §25 P11–P13): what an organisation's lifecycle status allows. Pure rules plus the cached lookup used at
@@ -63,6 +64,10 @@ const statusKey = (organizationId: string): string => cacheKey(organizationId, '
  */
 export const statusOf = (organizationId: string): Promise<OrganizationStatus> =>
   remember(statusKey(organizationId), STATUS_TTL_SECONDS, () => runAsOrganization(organizationId, async () => (await organizationRepository.findStatus(organizationId)) ?? 'deleted'));
+
+/** 034 (§25 L7, L9): true while the (cancelled) organisation's content is being removed. Not cached — asked on writes only. */
+export const beingDeleted = (organizationId: string): Promise<boolean> =>
+  runAsOrganization(organizationId, () => tenantDeletionRepository.isRunning(organizationId));
 
 /** Clears the cached status; called on every lifecycle change so open sessions follow within the next request. */
 export const bustStatus = async (organizationId: string): Promise<void> => {

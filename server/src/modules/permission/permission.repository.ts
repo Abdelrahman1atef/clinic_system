@@ -12,6 +12,8 @@ export interface EffectiveGrant {
 
 export const findAll = () => prisma.permission.findMany({ orderBy: [{ resource: 'asc' }, { action: 'asc' }] });
 
+export const countCatalogue = () => prisma.permission.count();
+
 export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; action: string }>) =>
   prisma.$transaction(async (tx) => {
     const rows = [];

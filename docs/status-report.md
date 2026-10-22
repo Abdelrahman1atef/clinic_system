@@ -556,6 +556,23 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+### 034 review and second walk — hand-off (2026-10-22, `bugfix/review-034-walk`)
+
+**What changed**: 034 was reviewed like the project audit and walked live; 36 defects fixed, each with a test that fails
+on the old code — two **P1s** in deleting a clinic (any real clinic's deletion failed after its files were gone; a
+clinic reactivated during a stuck run could still be deleted, and a cancel could lose a race with the run), a P2 that
+left clinics created before the API's first start with near-empty roles, CSV exports broken at every 1,000 rows,
+reserved and former address names taken at sign-up, confirmations before permanent address / domain / request changes,
+catch-up reminders, a run lock, the clinic's own calendar day for data requests, and smaller items. Full list, the
+walked journeys and the proposals: `docs/audits/2026-10-19-project-audit.md` section M; owner items in
+`docs/todo-later.md` (*034 review proposals*).
+
+**For you to know**: a cancelled clinic whose deletion is running refuses writes (409 *being deleted*) and cannot be
+reactivated until the run ends; console *Export for the Owners* now asks for a reason (3–300 characters); deletion
+reasons are limited to 300 characters (as the column); the development quick sign-in works again with row-level
+security on. Not walked: two-step sign-in set-up, administrators and passkeys, real subdomains and the cross-address
+hand-over, custom-domain verification against real DNS.
+
 ### 034 tenant-lifecycle-domains — hand-off (2026-10-22, merged after the project audit)
 
 **What is built** (MVP v1.30 §25 part 4 rules L1–L20, §6 rule 27, §5): an Owner exports everything the clinic stores

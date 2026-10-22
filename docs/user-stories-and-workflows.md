@@ -1187,10 +1187,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   1. Open **Administration -> Data requests** and click **Record a request**.
   2. Pick the **Patient** — or, when the person is not a registered patient, type the **Requester name**.
   3. Choose the **Type** — *Access*, *Correction*, *Erasure* or *Objection* — how it was received (**Received by**: *In person, Phone, E-mail, WhatsApp, Letter, Other*) and the date **Received**. For an erasure request, read the retention note. Save.
-  4. Click **View** on a request to work on it: **Start working on it**, **Mark as completed**, **Refuse** (a reason is required) or **Extend by 30 days** (once, with a reason). **History** lists every change.
+  4. Click **View** on a request to work on it: **Start working on it**, **Mark as completed** (it asks first — a completed request is closed for good), **Refuse** (a reason is required) or **Extend by 30 days** (once, with a reason). **History** lists every change.
   5. Filter the list by status and type, or tick **Overdue only**.
 - **Expected Outcome & System Side Effects:**
-  - Each request is due 30 days after it was received. In the last week the list shows *N days left*; after the due date, *Overdue*.
+  - Each request is due 30 days after it was received (dates follow the clinic's own calendar day, its time zone). In the last week the list shows *N days left*; after the due date, *Overdue*. The patient is named in the page's language.
   - Owners and Admins get a reminder 7 days before the due date and a notice when a request becomes overdue (US-SYS-13).
   - Recording a request changes no patient record: medical records are kept for the legal retention period, even when erasure is asked.
   - Every change is recorded in the audit log. Requests can still be recorded while the clinic is suspended or cancelled (in a cancelled clinic, by an Owner).
@@ -1465,9 +1465,9 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   5. Until the deletion runs, **Withdraw confirmation** stops it again.
 - **Expected Outcome & System Side Effects:**
   - The deletion never runs without an Owner's confirmation. Owners are reminded 30, 7 and 1 days before the day, each time with the offer of a final export.
-  - Reactivating the clinic (choosing a plan and paying, or a reactivation by the platform) cancels the deletion.
+  - Reactivating the clinic (choosing a plan and paying, or a reactivation by the platform) cancels the deletion — until it starts. While it runs, the clinic stays cancelled: nothing can be changed (exports, payments and data requests are refused) and it cannot be reactivated.
   - When it runs, every patient, record and file is removed for good; staff accounts are anonymised and can no longer sign in; the clinic is kept only as a *Deleted clinic* record with its audit history. Nobody can sign in afterwards.
-  - Confirming and withdrawing are recorded in the audit log.
+  - Confirming and withdrawing are recorded in the audit log, and so are the start and the end of the deletion (with its counts).
 
 ---
 
@@ -1479,9 +1479,9 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **How to Do the Job (Step-by-Step):**
   1. Open **Administration -> Address and domains**. The **Address name** card shows *Your clinic is reached at …* — `https://<name>.<base domain>` when clinic addresses are turned on (otherwise the clinic uses the main address and the name is kept for later).
   2. Type the new **Address name**: 3–40 lower-case letters, digits or hyphens. The hint shows the address it will give.
-  3. Click **Change address**.
+  3. Click **Change address** (or press Enter), read the confirmation — the old name can never be used again, not even by this clinic — and click **Change address** in it.
 - **Expected Outcome & System Side Effects:**
-  - The name can change at most once a day; reserved words and names used before (by any clinic) are refused.
+  - The name can change at most once a day; reserved words and names used before (by any clinic) are refused — also when a clinic signs up or is created from the console.
   - The old address keeps working and leads to the new one; it is never given to another clinic. Former names are listed on the card.
   - The sign-in page on the clinic's address shows the clinic's name and logo (US-ALL-04). E-mails from the clinic (password reset, invitations) link to the clinic's address.
   - Every change is recorded in the audit log.
@@ -1501,8 +1501,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Expected Outcome & System Side Effects:**
   - A certificate is obtained automatically on the first visit; there is nothing to upload (US-SYS-14).
   - The domain is checked every day. If its record disappears three days in a row, it is turned off (*Turned off — record missing*) and the Owners are told.
-  - **Remove** stops using the domain. A domain belongs to one clinic only.
-  - Without the module in the plan, the card explains that custom domains are not included (US-OWN-08). Adding, verifying and removing are recorded in the audit log.
+  - **Remove** asks first, then stops using the domain at once; using it again means adding it again and verifying a new record. A domain belongs to one clinic only.
+  - Without the module in the plan, the card explains that custom domains are not included (US-OWN-08), and a domain added earlier cannot be verified. Adding, verifying, removing and the daily check's changes are recorded in the audit log.
 
 ---
 
@@ -2131,8 +2131,8 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   2. Read **Exports** (requested, by an Owner or the platform, status, downloads), **Custom domains** (status, last check) and **Data requests** — counted only, e.g. *2 open, 1 overdue*.
   3. Platform owner: click **Export for the Owners**, give a reason and enter your code.
 - **Expected Outcome & System Side Effects:**
-  - The clinic's Owners are told when the export is ready and download it themselves in the clinic app (US-OWN-14); the console never downloads clinic data.
-  - The request is recorded in the platform audit log.
+  - The clinic's Owners are told when the export is ready and download it themselves in the clinic app (US-OWN-14); the console never downloads clinic data. An export started for the Owners does not count towards their three a day.
+  - The request and its reason are recorded in the platform audit log.
 
 ---
 
@@ -2147,7 +2147,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   3. Follow the card: the status (*Scheduled*, *Confirmed by the Owner*, *Running*, *Completed*, *Cancelled*) and the **Owner confirmation** (when, and whether an export was downloaded or the records are kept elsewhere).
   4. Until it runs, **Cancel deletion** with a reason stops it; the clinic keeps all its data.
 - **Expected Outcome & System Side Effects:**
-  - It runs only after an Owner confirms it (US-OWN-15), on the chosen day, in the daily run (US-SYS-13). Reactivating the clinic cancels it.
+  - It runs only after an Owner confirms it (US-OWN-15), on the chosen day, in the daily run (US-SYS-13). Reactivating the clinic cancels it until it starts; while it runs, **Reactivate** is refused and the clinic stays cancelled. Reasons are 3–300 characters.
   - The history keeps every deletion with its counts (*N records removed*); a deleted clinic's page says when it was deleted.
   - Scheduling, cancelling and every deletion step are recorded in the clinic's audit log and in the platform audit log.
 
@@ -2359,12 +2359,12 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   > *Expires exports, sends deletion and data-request reminders, runs confirmed deletions and re-checks custom domains, once a day (`platform:lifecycle` at 01:40, or by hand: `node dist/cli/lifecycle-tick.js [--at <ISO>]`).*
 - **System Execution Flow (each step runs on its own):**
   1. **Exports**: an export expires 24 hours after it is ready; its archive is removed after 7 days.
-  2. **Deletion reminders**: Owners are reminded 30, 7 and 1 days before a scheduled deletion.
-  3. **Deletions**: a confirmed deletion whose day has come runs inside the clinic's own context — stored files first, then every content table in a fixed children-first order. Each step is checkpointed, so a failed run resumes where it stopped on the next run.
+  2. **Deletion reminders**: Owners are reminded 30, 7 and 1 days before a scheduled deletion; a reminder missed (a day without a run, or a day chosen fewer than 30 days ahead) is sent on the next run, once.
+  3. **Deletions**: a confirmed deletion whose day has come runs inside the clinic's own context — only while the clinic is still cancelled — stored files first, then every content table in a fixed children-first order (a row before the rows it points to). Each step is checkpointed, so a failed run resumes where it stopped on the next run; the start and the end are in the clinic's audit log.
   4. Staff accounts are anonymised (names and phone cleared, e-mail replaced, password removed) and their sessions revoked; the organisation is kept as a *deleted* tombstone with its audit logs and its platform records (status history, subscriptions, platform invoices, usage).
-  5. **Data requests**: Owners and Admins are reminded 7 days before a request's due date and told when it becomes overdue.
-  6. **Custom domains**: a pending domain whose record has appeared becomes active; an active domain whose record is missing three days in a row is turned off and the Owners are told.
-  7. One failing step never stops the others, and every notice is sent once.
+  5. **Data requests**: Owners and Admins are reminded once a request is due within 7 days (also one recorded late) and told when it becomes overdue.
+  6. **Custom domains**: a pending domain whose record has appeared becomes active (when the plan includes custom domains); an active domain whose record is missing on three days in a row is turned off and the Owners are told — a second run on the same day counts nothing more. Exports still waiting after six hours (their job was lost) are marked failed, so a new one can be asked for.
+  7. One failing step — or one clinic's failure inside a step — never stops the others; every notice is sent once, and a notice that could not be written is tried again on the next run. Only one run at a time (the 01:40 run and a run by hand never overlap).
 
 ---
 

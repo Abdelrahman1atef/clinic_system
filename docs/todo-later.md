@@ -90,6 +90,34 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 - [ ] Walk in a browser, both languages: *Clinic data* → export → download; console *Data* tab → schedule a deletion of a
   cancelled test clinic → confirm as its Owner → run `lifecycle-tick`; *Data requests* → record, extend, refuse;
   *Address and domains* → change the name; sign in on `<slug>.localhost:5173` of another clinic → you are handed over.
+  (2026-10-22: the agent walked all of these but the hand-over and the extend/refuse buttons — audit report section M.3.)
+
+### 034 review proposals (2026-10-22 — audit report section M.4; not built)
+
+- [ ] **Check clinics created before the first API start** — a clinic made by `bootstrap` or `demo-clinic` on a fresh
+  database before the API had ever started got near-empty system roles (fixed for new clinics, W2-01). For each existing
+  clinic, compare its roles' grant counts with a new one (console → clinic → Staff, or `SELECT r.slug, count(*) FROM
+  roles r JOIN role_permissions rp ON rp.role_id = r.id WHERE r.organization_id = '<id>' GROUP BY r.slug` — a
+  receptionist has about 20, an admin about 61); fix a short one under *Roles* by hand.
+- [ ] **Hand-over confirmation** (P3) — before redeeming a hand-over code, show the account and clinic and ask
+  *Continue*; never replace a different session silently. Adds one click to a cross-address sign-in.
+- [ ] **Clinic addresses certificates** (P3) — before turning `TENANT_SUBDOMAINS` on: a wildcard certificate for
+  `*.<APP_BASE_DOMAIN>` (DNS-01 with your DNS provider) so on-demand issuance is only for custom domains — Let's Encrypt
+  allows 50 new certificates a week per registered domain.
+- [ ] **Custom domains: squatting and pointing** (P3) — decide: hosts unique only once active (whoever verifies first),
+  pending hosts expire after N days, a cap per clinic; the daily check also verifies the CNAME points at the service;
+  reset / invitation / hand-over links use the clinic's subdomain, not its custom domain. A clinic whose plan dropped
+  custom domains: turn its hosts off (needs a new *not in plan* reason).
+- [ ] **Overdue data requests** (P3, legal) — may a request be extended once it is already overdue? Today it can, and
+  the overdue flag clears.
+- [ ] **A "system" actor in the clinic audit log** (P3, spec §17) — the daily job's changes need a person today (the
+  Owner who added a domain; the confirming Owner and the scheduling operator for a deletion run).
+- [ ] **Large clinics** (P3) — keyset paging for exports, multipart upload for archives over 5 GB, batched deletes.
+- [ ] Smaller items (P4): rate-limit `/api/public/tenant-host`; drop HSTS `includeSubDomains` on customers' apex
+  domains; refuse console writes to a deleted clinic and a future `--at` in production; sweep cached reports after a
+  deletion; edit notes on a data request; "Due today"; translated step names on the console's deletion card;
+  a clear message for a deleted clinic; Arabic names in Arabic e-mails; lead page labels; the public site's
+  "1 workflows"; a support session that survives a reload.
 
 ## 033 landing experience follow-ups (owner decisions)
 

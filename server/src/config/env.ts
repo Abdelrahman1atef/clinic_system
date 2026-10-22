@@ -405,6 +405,10 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (vars.PAYMENT_GATEWAY !== 'none' && (vars.PAYMENT_WEBHOOK_SECRET.length < 32 || isKnownExampleSecret(vars.PAYMENT_WEBHOOK_SECRET))) {
     throw new Error('PAYMENT_WEBHOOK_SECRET is required in production (at least 32 characters) — it checks gateway callbacks');
   }
+  // 034 (§25 L18): with clinic addresses on, the reverse proxy's certificate check must prove itself.
+  if (vars.TENANT_SUBDOMAINS && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
+    throw new Error('TLS_ASK_TOKEN is required in production with TENANT_SUBDOMAINS (at least 32 random characters) — Caddy sends it to /internal/tls-ask');
+  }
 };
 
 assertProductionSecretsAreSafe();

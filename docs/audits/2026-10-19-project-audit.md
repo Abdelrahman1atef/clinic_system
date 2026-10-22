@@ -9,7 +9,8 @@
 
 **Contents** — A. Summary · B. Architecture and trust boundaries · C. Findings register · D. OWASP / API Top 10 ·
 E. Role × resource notes · F. User journeys · G. Performance · H. UX and accessibility · I. Edge cases × tests ·
-J. Roadmap · K. Implementation summary · L. Release readiness and limitations.
+J. Roadmap · K. Implementation summary · L. Release readiness and limitations · **M. Feature 034 review and second
+live walk (2026-10-22)**.
 
 ---
 
@@ -398,7 +399,8 @@ file (`AGENTS.md` and the coworker guide say so).
   than this machine had free; run it in CI or on a larger machine before the pilot;
 - the CI backup-restore drill (`workflow_dispatch`); `pg_dump` as the bypass role was verified locally (AUD-07);
 - the phone-width check of the new *Today at a glance* in a browser (W-22) — covered by the responsive classes only;
-- walk of segments and campaigns, support sessions, the remaining console pages, the tour and demo booking;
+- walk of segments and campaigns, support sessions, the remaining console pages, the tour and demo booking (walked
+  on 2026-10-22 — section M);
 - a real payment gateway and ZATCA onboarding (032 placeholders D7) — the billing race fixes are proven on the sandbox
   gateway only; the real driver must honour the idempotency keys (`specs/032-subscription-billing/contracts/gateway.md`);
 - load and timing budgets (section G hypotheses were not measured on production-sized data).
@@ -407,3 +409,89 @@ file (`AGENTS.md` and the coworker guide say so).
 production-ready or secure by itself. Before a pilot: the owner decisions in `docs/todo-later.md` (*Project audit
 2026-10-19*: AUD-10 documents in backups, A8-2, W-05, currencies), the e2e suite and the backup drill on CI, the 032
 gateway and ZATCA placeholders, and the go-live checklist in `docs/operations/go-live-checklist.md`.
+
+---
+
+## M. Feature 034 review and second live walk (2026-10-22)
+
+Feature 034 (tenant data lifecycle and domains, MVP v1.30 §25 part 4, §6 rule 27) merged after this audit (`8709cd8`).
+It was reviewed the same way — five read-only reviewers (export; deletion and the `deleted` status; data requests, the
+daily run, console routes and audit; addresses, hosts, domains, TLS and the hand-over; clinic and console screens), every
+claim re-read by the main agent, the decisive ones reproduced (the deletion order printed from `deletionOrder()`, the CSV
+join red-checked against the old line, money cells and the single-use link checked in a real archive) — then walked live
+on a fresh walk database (row-level security on, the API as `clinic_app`, development quick sign-in so no password was
+typed). Branch `bugfix/review-034-walk`; every fix has a test that fails on the old code.
+
+### M.1 Fixed (review)
+
+| ID | P | Finding | Fix (commit) |
+|---|---|---|---|
+| R-01 | P1 | **Deleting any real clinic failed** — the order honoured required links only, so the `links` step emptied both sources of every tooth procedure and an intake's appointment, which CHECK constraints forbid; the run failed after removing every stored file, again every day | the order honours optional links unless a cycle forces otherwise (21 → 10 emptied links); an architecture test reads every one-of CHECK from the migrations (`2c95755`) |
+| R-02 | P1 | **An active clinic could be deleted** — a run resumed on a clinic reactivated while its deletion was `running`; a cancel that read `confirmed` just before the run answered 200 and the clinic was deleted anyway; the run itself was not audited (FR-033) | the run removes nothing unless the clinic is cancelled and takes the deletion by compare-and-set; cancel / confirm / withdraw compare-and-set; reactivation and the Owner's writes (export, payment, data requests) refused while it runs (409); started / completed audit entries for the Owner and operator (`b31d46b`) |
+| R-03 | P2 | Export CSVs broke at every 1,000-row page (rows glued; an empty last page appended BOM bytes and the header) | a line break before later pages, nothing for an empty page (`ee3391f`) |
+| R-04…R-09 | P3 | Money as `"""15"""`; an export lost by the queue blocked all later ones; a failed notice failed a ready export; platform exports counted against the Owners' three a day; legacy free-text logo/avatar values failed the export (and could name another clinic's file, removed by a deletion); a write error could hang the worker or crash the API | (`ee3391f`) |
+| R-10 | P2 | Sign-up and console provisioning skipped the reserved names and the former-name history (L12) | one rule, also `xx--` labels (`1ba1f92`) |
+| R-11…R-16 | P3–P4 | With the main address one label under the base, a clinic named like it took it over; clinic origins allowed with any scheme or port; domains verified without the module; a same-day re-run counted a domain failure twice; the daily check's changes reached no audit log (an entry needs a person — `audit_logs_actor_check`); production accepted subdomains without a TLS ask token | (`1ba1f92`) |
+| R-17…R-25 | P3–P4 | No run lock (the CLI and the 01:40 run could execute a deletion twice); reminders only on the exact day (lost after a missed run or a late entry); a failed bell write kept the once-only claim; one clinic's failure stopped the step; data requests dated by the UTC day (Riyadh 00:00–03:00 refused "today"); overdue + status filter; no `changes` in data-request audit entries; reasons over 300 characters → 500; anonymisation left licence, specialty and factor dates; `lifecycle-tick` never exited | (`b53b82c`) |
+| R-26…R-31 | P2–P4 | Address change and domain removal one click (Enter was enough) — permanent in effect; the not-in-plan card empty (the notice renders for record modules only) and the module name a raw key; *Mark as completed* one click; any 404 hid the sign-in form; the deletion card stale after a download; polling in hidden tabs wiped action errors; a calendar day parsed as UTC; the Arabic comma in English | (`ab6ef72`) |
+| R-32 | P3 | The console's *Export for the Owners* reason was asked for and thrown away | required and kept in the platform audit (`86a25b4`) |
+
+### M.2 Fixed (walk)
+
+| ID | P | Finding | Fix |
+|---|---|---|---|
+| W2-01 | P2 | **System roles near-empty** for a clinic created before the API's first start (bootstrap / demo-clinic on a fresh database): roles take only the grants whose permission rows exist, the catalogue is written at boot, and nothing tops roles up — the receptionist had 3 of 20 grants and saw no page (found as an empty read-only support session) | the catalogue is written before system roles are created (`270a3db`); existing clinics untouched — `docs/todo-later.md` has the check |
+| W2-02 | P4 | Data requests showed a patient's English name on the Arabic page | `patient_name_ar` (`92273b5`) |
+| W2-03 | P4 | "1 leads", "1 jobs retried", "1 requesters notified"; a stale funnel note | plural forms, Arabic six forms (`514bdba`) |
+| W2-04 | P4 | The development quick sign-in listed no user and signed nobody in since 028 (row-level security) | bypass client in the dev repository, allow-listed (`fef347b`) |
+
+### M.3 Walked live (2026-10-22, local Windows browser; clinic app, console, public site)
+
+US-ADM-12 (an erasure request — retention note, due date, confirmation before completing), US-OWN-14 (export; the archive
+read in memory: 138 entries, a manifest, no password or factor columns; the link single-use), US-OWN-16 (address name
+change with confirmation, former name listed, next change after 24 hours), US-OWN-17 (domain added with its records;
+removal asks first), US-OPS-22 (export for the Owners with a reason, kept in the platform audit; the Owners told),
+US-OPS-24 (domain disabled with a code), US-OPS-25 (restore drill recorded; the 90-day warning before it), US-OPS-07
+(staff search, reset link — an Arabic e-mail, the link on the main address), US-OPS-08 / US-OWN-09 (a read-only session
+starts at once; a full session waits, the Owner approves, the doctor's view with the banner, ended from the banner),
+US-OPS-14 (logging drill — its reference found in the log), US-OPS-12 (demo request → lead → contacted; demand; funnel
+with visitor steps), US-ADM-07 / US-SYS-03 (segment from a preset, campaign to 8 patients, all sent in the marketing
+window), US-VIS-03 (demo booking), US-VIS-07 (body → head → mouth → Dentistry workspace → 7-step tour → closing call;
+events recorded), US-OPS-23 / US-OWN-15 / US-SYS-13 (cancel → scheduling refused before the retention end → scheduled →
+nothing runs unconfirmed → the Owner confirms → the run completes on a clinic holding a visit's tooth procedure and an
+appointment-only intake: tombstone, 819 records counted, 7 staff anonymised, 61 audit entries kept, the run audited, the
+Owner can no longer sign in — through the same API calls the screens make, the browser having disconnected).
+
+**Not walked**: US-OWN-06 (two-step sign-in — needs a typed password and an authenticator, which this session does not
+handle), US-OPS-16 (administrators, My account, passkeys — the local browser disconnected; passkeys need a real
+authenticator), clinic addresses on real subdomains and the cross-address hand-over (`TENANT_SUBDOMAINS` off in the
+walk), custom-domain verification against real DNS, the Arabic pass of the public site, phone width.
+
+### M.4 Proposals (not fixed — owner decision or larger change; `docs/todo-later.md`)
+
+- **P3** The hand-over can be forced on a victim (an attacker's fresh code redeemed silently on another address): ask
+  before redeeming, never replace a different session silently.
+- **P3** Domain squatting: a pending host is unique forever (another clinic can claim `realclinic.com` without proof) —
+  uniqueness for active hosts only, ownership to whoever verifies first, pending hosts expire, a per-clinic cap (a
+  migration).
+- **P3** Certificate issuance: every `<slug>.<base>` gets its own on-demand certificate (Let's Encrypt allows 50 a week
+  per registered domain; Caddy 2.8+ has no `interval`/`burst`) — a wildcard certificate for the base by DNS-01, on-demand
+  only for custom domains.
+- **P3** An active custom domain is never checked to point at the service, and token links (reset, invitation,
+  hand-over) go to it — check the CNAME/A target; build token links on the subdomain or the main address.
+- **P3** A clinic whose plan dropped custom domains keeps its active hosts serving (needs a disable reason).
+- **P3** A hand-over minted when a second factor is confirmed expires (60 s) while the user saves the recovery codes.
+- **P3** Extending a request already overdue clears the overdue flag (a legal question).
+- **P3** Export paging by OFFSET (rows can be missed or doubled while the clinic works; slow on large tables) — keyset
+  paging; an S3 single PUT caps archives at 5 GB — multipart; deletions run one statement per table, not in batches.
+- **P3** System actions have no actor in the clinic audit log (`audit_logs_actor_check`): they are attributed to the
+  Owner who added a domain, or to the confirming Owner and the scheduling operator — a real *system* actor needs a §17
+  decision.
+- **P4** Reset / invitation / sign-up sign-ins on a foreign address are not handed over; `/api/public/tenant-host` has
+  no rate limit; HSTS `includeSubDomains` is sent on customers' apex domains; console writes still reach a deleted clinic
+  and `lifecycle-tick --at` accepts a future time in production; cached reports are not swept after a deletion; a
+  request's notes cannot be edited; "0 days left" instead of "Due today"; raw step keys on the console's deletion card;
+  `organization_deleted` shown as "session expired"; restore-drill dates by the UTC day; a download counted before it
+  finishes; an export already preparing when a deletion starts can outlive it.
+- **P4 (walk)** A support session's view is lost on reload (its token lives in memory); Arabic e-mails greet staff by
+  their English name; the lead page shows raw role / country / language values; the public site's "1 workflows".

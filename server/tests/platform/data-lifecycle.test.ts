@@ -35,11 +35,13 @@ describe('the Data tab', () => {
     expect((await request(app).post(path).set(platformBearer(viewer.token))).status).toBe(403);
     expect((await request(app).post(path).set(platformBearer(owner.token))).status).toBe(403);
     await stepUp(app, owner);
-    const res = await request(app).post(path).set(platformBearer(owner.token));
+    // US-OPS-22: "give a reason and enter your code" — the reason is required and kept in the platform audit.
+    expect((await request(app).post(path).set(platformBearer(owner.token))).status).toBe(400);
+    const res = await request(app).post(path).set(platformBearer(owner.token)).send({ reason: 'Owner asked by phone' });
     expect(res.status).toBe(202);
     expect(res.body.data).toMatchObject({ status: 'queued', requested_by: 'platform' });
-    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.export_request', organization_id: ctx.organizationId } });
-    expect(entry).not.toBeNull();
+    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.export_request', organization_id: ctx.organizationId, outcome: 'success' } });
+    expect(entry?.reason).toBe('Owner asked by phone');
     await prisma.tenantExport.updateMany({ where: { organization_id: ctx.organizationId }, data: { status: 'failed' } });
   });
 
@@ -70,6 +72,9 @@ describe('scheduling a deletion', () => {
     await stepUp(app, owner);
     const path = `${PLATFORM_API}/tenants/${ctx.organizationId}/deletion`;
     expect((await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date()) })).status).toBe(400);
+    // The reason columns hold 300 characters: a longer one is a 400, never a database error (500).
+    const long = await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date(Date.now() + 10 * DAY)), reason: 'x'.repeat(301) });
+    expect(long.status).toBe(400);
     const res = await request(app).post(path).set(platformBearer(owner.token)).send({ scheduled_for: isoDay(new Date(Date.now() + 10 * DAY)), reason: 'Contract ended' });
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('scheduled');

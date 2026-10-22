@@ -19,6 +19,8 @@ const STATUS_BADGE: Record<lifecycleApi.ExportStatus, BadgeVariant> = {
 };
 const COLUMNS = 5;
 const POLL_MS = 5000;
+/** The download is counted when the server opens the archive: read the deletion facts again shortly after. */
+const AFTER_DOWNLOAD_MS = 2000;
 
 const formatSize = (bytes: number | null, language: string): string => {
   if (bytes === null) return '—';
@@ -56,7 +58,6 @@ export default function ClinicData() {
       ]);
       setExports(list);
       setDeletion(del);
-      setError(null);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
@@ -66,16 +67,20 @@ export default function ClinicData() {
     void load();
   }, [load]);
 
-  // While an export is being prepared, refresh its progress.
+  // While an export is being prepared, refresh its progress (not while the tab is hidden; a refresh never clears the
+  // error of an action the Owner just took).
   const working = exports?.some((e) => e.status === 'queued' || e.status === 'preparing') ?? false;
   useEffect(() => {
     if (!working) return undefined;
-    const timer = window.setInterval(() => void load(), POLL_MS);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [working, load]);
 
   const run = async (key: string, action: () => Promise<unknown>, done?: string) => {
     setBusy(key);
+    setError(null);
     try {
       await action();
       if (done) toast.show({ variant: 'success', message: done });
@@ -91,10 +96,13 @@ export default function ClinicData() {
     run(`download-${id}`, async () => {
       const { url } = await lifecycleApi.downloadLink(id);
       window.location.assign(lifecycleApi.absoluteApiUrl(url));
+      // The deletion card then knows a copy was taken (else it would offer "kept elsewhere" for a downloaded copy).
+      window.setTimeout(() => void load(), AFTER_DOWNLOAD_MS);
     });
 
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
-  const date = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
+  // A calendar day (YYYY-MM-DD) read at local midnight — as UTC it would show the day before west of Greenwich.
+  const date = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
   const open = deletion?.deletion && (deletion.deletion.status === 'scheduled' || deletion.deletion.status === 'confirmed') ? deletion.deletion : null;
   const copyOk = !!deletion && (deletion.export_downloaded || keptElsewhere);
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as controller from './platform-lifecycle.controller';
-import { validateCancel, validateDisableDomain, validateDrill, validateSchedule, validateTenantId } from './platform-lifecycle.validator';
+import { validateCancel, validateDisableDomain, validateDrill, validateExport, validateSchedule, validateTenantId } from './platform-lifecycle.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticatePlatform } from '../../middleware/platform-auth.middleware';
 import { requirePlatformPermission } from '../../middleware/platform-role.middleware';
@@ -13,7 +13,7 @@ import { requireStepUp } from '../../middleware/step-up.middleware';
 const router = Router({ caseSensitive: true });
 
 router.get('/tenants/:id/data', authenticatePlatform, requirePlatformPermission('tenants:read'), validateTenantId, validateRequest, controller.data);
-router.post('/tenants/:id/exports', authenticatePlatform, requirePlatformPermission('tenants:data_export'), requireStepUp, validateTenantId, validateRequest, controller.requestExport);
+router.post('/tenants/:id/exports', authenticatePlatform, requirePlatformPermission('tenants:data_export'), requireStepUp, validateExport, validateRequest, controller.requestExport);
 router.post('/tenants/:id/deletion', authenticatePlatform, requirePlatformPermission('tenants:delete'), requireStepUp, validateSchedule, validateRequest, controller.scheduleDeletion);
 router.delete('/tenants/:id/deletion', authenticatePlatform, requirePlatformPermission('tenants:delete'), requireStepUp, validateCancel, validateRequest, controller.cancelDeletion);
 router.post('/tenants/:id/domains/:domainId/disable', authenticatePlatform, requirePlatformPermission('tenants:domains'), requireStepUp, validateDisableDomain, validateRequest, controller.disableDomain);

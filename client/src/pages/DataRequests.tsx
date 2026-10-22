@@ -16,6 +16,9 @@ import {
 const STATUS_BADGE: Record<lifecycleApi.DataRequestStatus, BadgeVariant> = { received: 'info', in_progress: 'warning', completed: 'success', refused: 'neutral' };
 const COLUMNS = 6;
 
+/** The patient's name in the page language (the Arabic one when recorded). */
+const patientNameOf = (r: lifecycleApi.DataRequest, lang: string) => (lang === 'ar' && r.patient_name_ar ? r.patient_name_ar : r.patient_name);
+
 /**
  * 034 (MVP v1.30 §25 L11, US4): the clinic's register of patients' data requests (PDPL) — recorded by Owners and Admins,
  * due 30 days after receipt (one extension of 30 days with a reason), refused only with a reason, reminded a week before
@@ -45,7 +48,10 @@ export default function DataRequests() {
   }, [load]);
 
   const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(dateLocale(i18n.language));
-  const who = (r: lifecycleApi.DataRequest) => (r.patient_name ? `${r.patient_name}${r.patient_file_number ? ` · ${r.patient_file_number}` : ''}` : (r.requester_name ?? r.patient_file_number ?? '—'));
+  const who = (r: lifecycleApi.DataRequest) => {
+    const name = patientNameOf(r, i18n.language);
+    return name ? `${name}${r.patient_file_number ? ` · ${r.patient_file_number}` : ''}` : (r.requester_name ?? r.patient_file_number ?? '—');
+  };
 
   return (
     <div>
@@ -244,7 +250,7 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
   const toast = useToast();
   const { fieldErrors, banner, setFromError, reset } = useFieldErrors();
   const [row, setRow] = useState<lifecycleApi.DataRequest | null>(null);
-  const [mode, setMode] = useState<'view' | 'refuse' | 'extend'>('view');
+  const [mode, setMode] = useState<'view' | 'complete' | 'refuse' | 'extend'>('view');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -281,7 +287,7 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
           {banner && <Alert variant="error">{banner}</Alert>}
           <dl className="grid grid-cols-2 gap-ds-3 text-md">
             <dt className="text-text-secondary">{t('data_requests.who')}</dt>
-            <dd className="text-text">{row.patient_name ?? row.requester_name ?? row.patient_file_number}</dd>
+            <dd className="text-text">{patientNameOf(row, i18n.language) ?? row.requester_name ?? row.patient_file_number}</dd>
             <dt className="text-text-secondary">{t('data_requests.type')}</dt>
             <dd className="text-text">{t(`data_requests.types.${row.type}`)}</dd>
             <dt className="text-text-secondary">{t('data_requests.channel')}</dt>
@@ -313,9 +319,8 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
                   {t('data_requests.start')}
                 </Button>
               )}
-              <Button isLoading={busy === 'complete'} onClick={() => void run('complete', () => lifecycleApi.updateDataRequest(row.id, { status: 'completed' }), t('data_requests.updated'))}>
-                {t('data_requests.complete')}
-              </Button>
+              {/* Completing closes a legal register entry for good: it asks first, like refusing. */}
+              <Button onClick={() => setMode('complete')}>{t('data_requests.complete')}</Button>
               <Button variant="secondary" onClick={() => setMode('refuse')}>
                 {t('data_requests.refuse')}
               </Button>
@@ -326,7 +331,20 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
               )}
             </div>
           )}
-          {canWrite && open && mode !== 'view' && (
+          {canWrite && open && mode === 'complete' && (
+            <div className="space-y-ds-3">
+              <Alert variant="warning">{t('data_requests.complete_confirm')}</Alert>
+              <div className="flex gap-ds-2">
+                <Button isLoading={busy === 'complete'} onClick={() => void run('complete', () => lifecycleApi.updateDataRequest(row.id, { status: 'completed' }), t('data_requests.updated'))}>
+                  {t('data_requests.complete_yes')}
+                </Button>
+                <Button variant="ghost" onClick={() => setMode('view')}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {canWrite && open && (mode === 'refuse' || mode === 'extend') && (
             <form
               className="space-y-ds-3"
               noValidate

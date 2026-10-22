@@ -17,13 +17,20 @@ export const list = (organization_id: string, filters: ListFilters) =>
   prisma.dataSubjectRequest.findMany({
     where: {
       organization_id,
-      ...(filters.status ? { status: filters.status } : {}),
+      // Overdue = open and past due, within the chosen status (a closed status and "overdue" find nothing).
+      AND: [
+        filters.status ? { status: filters.status } : {},
+        filters.overdueBefore ? { status: { in: OPEN }, due_at: { lt: filters.overdueBefore } } : {},
+      ],
       ...(filters.type ? { type: filters.type } : {}),
-      ...(filters.overdueBefore ? { status: { in: OPEN }, due_at: { lt: filters.overdueBefore } } : {}),
     },
     orderBy: [{ due_at: 'asc' }, { created_at: 'desc' }],
     take: 500,
   });
+
+/** The clinic's time zone (its calendar day dates a request). */
+export const timezoneOf = async (organization_id: string): Promise<string> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'UTC';
 
 export const find = (organization_id: string, id: string) =>
   prisma.dataSubjectRequest.findFirst({ where: { id, organization_id }, include: { events: { orderBy: { created_at: 'asc' } } } });
@@ -33,7 +40,10 @@ export const patientBrief = (organization_id: string, id: string) =>
 
 export const patientNames = async (organization_id: string, ids: string[]) =>
   ids.length
-    ? prisma.patient.findMany({ where: { organization_id, id: { in: ids } }, select: { id: true, patient_number: true, first_name: true, last_name: true } })
+    ? prisma.patient.findMany({
+        where: { organization_id, id: { in: ids } },
+        select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
+      })
     : [];
 
 interface EventInput {

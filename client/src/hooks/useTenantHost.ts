@@ -35,10 +35,11 @@ export function useTenantHost(): TenantHostState {
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        // Only a clear "this address is nobody's" changes the page; a network failure keeps the ordinary sign-in.
-        if (isApiError(err) && err.status === 404) {
-          const details = err.details as { main_url?: string } | undefined;
-          return setState({ kind: 'unknown', mainUrl: details?.main_url ?? null });
+        // Only a clear "this address is nobody's" changes the page; any other failure (the network, another 404 from
+        // an older API or a misrouted proxy) keeps the ordinary sign-in — nobody may be locked out by a wrong 404.
+        const details = isApiError(err) ? (err.details as { code?: string; main_url?: string } | undefined) : undefined;
+        if (isApiError(err) && err.status === 404 && details?.code === 'unknown_address') {
+          return setState({ kind: 'unknown', mainUrl: details.main_url ?? null });
         }
         setState({ kind: 'main' });
       });

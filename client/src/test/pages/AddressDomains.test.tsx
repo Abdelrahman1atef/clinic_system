@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AddressDomains from '../../pages/AddressDomains';
 import * as lifecycleApi from '../../api/lifecycle';
@@ -45,9 +45,31 @@ describe('<AddressDomains>', () => {
     await userEvent.type(input, 'Smile-Dental');
     expect(screen.getByText('Your address will be smile-dental.clinic.example')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Change address' }));
+    // A permanent change (the old name is never usable again): it asks first, naming both.
+    const dialog = await screen.findByRole('dialog', { name: 'Change the clinic’s address?' });
+    expect(within(dialog).getByText(/smile becomes smile-dental/)).toBeInTheDocument();
+    expect(lifecycleApi.changeAddress).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change address' }));
     await waitFor(() => expect(lifecycleApi.changeAddress).toHaveBeenCalledWith('smile-dental'));
-    expect(await screen.findByText(/Former names/)).toBeInTheDocument();
+    expect(await screen.findByText('Former names (they lead here): smile')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change address' })).toBeDisabled();
+  });
+
+  it('lists former names with the page language’s separator', async () => {
+    vi.mocked(lifecycleApi.getAddress).mockResolvedValue(address({ former: [{ slug: 'smile-old', replaced_at: '2026-10-01T00:00:00.000Z' }, { slug: 'smile-first', replaced_at: '2026-09-01T00:00:00.000Z' }] }));
+    render();
+    expect(await screen.findByText('Former names (they lead here): smile-old, smile-first')).toBeInTheDocument();
+  });
+
+  it('asks before removing a domain', async () => {
+    vi.mocked(lifecycleApi.listDomains).mockResolvedValue([{ ...domain, status: 'active' }]);
+    vi.mocked(lifecycleApi.removeDomain).mockResolvedValue({ ...domain, status: 'disabled', disabled_reason: 'removed' });
+    render(owner(['org.custom_domains', 'core.admin']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove app.smile.sa?' });
+    expect(lifecycleApi.removeDomain).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(lifecycleApi.removeDomain).toHaveBeenCalledWith('d1'));
   });
 
   it('shows the server’s refusal on the field', async () => {
@@ -57,6 +79,7 @@ describe('<AddressDomains>', () => {
     await userEvent.clear(input);
     await userEvent.type(input, 'admin');
     await userEvent.click(screen.getByRole('button', { name: 'Change address' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Change address' }));
     expect(await screen.findByText('This address name is reserved.')).toBeInTheDocument();
   });
 
@@ -74,6 +97,7 @@ describe('<AddressDomains>', () => {
     await screen.findByLabelText('Address name');
     expect(lifecycleApi.listDomains).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Add domain' })).toBeNull();
+    expect(screen.getByText(/Your own domains are not included in your clinic plan/)).toBeInTheDocument();
   });
 
   it('speaks Arabic', async () => {

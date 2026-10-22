@@ -93,20 +93,29 @@ const outgoing = (name: ModelName) =>
     .map((f) => ({ target: f.type, columns: f.relationFromFields as string[], required: f.isRequired }));
 
 /**
- * DELETE sorted so that a row is always removed before the rows it points to through a **required** link (children
- * first). Optional links may point either way (the schema has cycles through them, e.g. a plan's acknowledgment
- * document): `optionalLinksToClear()` lists the ones whose target goes first, emptied before the deletion starts.
+ * DELETE sorted children first: a row is removed before the rows it points to — always through a **required** link,
+ * and through an optional one too unless a cycle of optional links forbids it (e.g. a plan's acknowledgment document).
+ * Only then does one model of the cycle go early, and `optionalLinksToClear()` lists the links emptied before the
+ * deletion starts. Emptying links needlessly is not harmless: some rows must keep one of two links (a tooth procedure's
+ * visit procedure or import, an intake's appointment or visit — CHECK constraints), so that UPDATE would fail.
  */
 export const deletionOrder = (): ModelName[] => {
   const remaining = new Set<string>(DELETE);
   const order: string[] = [];
-  // A model can go once no other remaining model points at it through a required link.
+  // How many other remaining models still point at `candidate` (through any link, or required links only).
+  const pointers = (candidate: string, requiredOnly: boolean) =>
+    [...remaining].filter(
+      (other) => other !== candidate && outgoing(other).some((link) => link.target === candidate && (!requiredOnly || link.required))
+    ).length;
   while (remaining.size > 0) {
-    const ready = [...remaining].filter((candidate) =>
-      ![...remaining].some((other) => other !== candidate && outgoing(other).some((link) => link.required && link.target === candidate))
-    );
-    if (ready.length === 0) throw new Error(`tenant-tables: a reference cycle among ${[...remaining].join(', ')}`);
-    for (const name of ready.sort()) {
+    let ready = [...remaining].filter((candidate) => pointers(candidate, false) === 0).sort();
+    if (ready.length === 0) {
+      // A cycle through optional links: let the one model go that no required link holds and the fewest links point at.
+      const free = [...remaining].filter((candidate) => pointers(candidate, true) === 0);
+      if (free.length === 0) throw new Error(`tenant-tables: a reference cycle among ${[...remaining].join(', ')}`);
+      ready = [free.sort((x, y) => pointers(x, false) - pointers(y, false) || x.localeCompare(y))[0]];
+    }
+    for (const name of ready) {
       order.push(name);
       remaining.delete(name);
     }

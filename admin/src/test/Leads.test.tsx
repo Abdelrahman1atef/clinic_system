@@ -60,6 +60,12 @@ describe('<Leads>', () => {
     expect(within(screen.getByTestId('lead-b')).getByText('Sam Support')).toBeInTheDocument();
   });
 
+  it('counts one lead in the singular (walk 2026-10-22: "1 leads")', async () => {
+    vi.mocked(leadsApi.list).mockResolvedValue(page([row('a')]));
+    renderPage(<Leads />);
+    expect(await screen.findByText('1 lead')).toBeInTheDocument();
+  });
+
   it('keeps the filters in the address and asks the book with them', async () => {
     renderPage(<Leads />, { route: '/leads?status=won&assigned=me&review=true', path: '/leads' });
     await waitFor(() => expect(leadsApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'won', assigned: 'me', review: true })));

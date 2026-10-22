@@ -143,7 +143,6 @@ export default function Funnel() {
           </TableBody>
         </Table>
       </TableCard>
-      <p className="mt-ds-3 text-sm text-text-faint">{t('funnel.note')}</p>
 
       {/* 031 (§26 G12, G20, G23): the public site before anyone is a lead, and how fast a new clinic books. */}
       {data?.visitor_steps && (
