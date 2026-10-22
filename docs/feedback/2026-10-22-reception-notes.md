@@ -56,6 +56,11 @@ Stories updated: US-REC-04 step 6, US-REC-09 (shortcut), US-REC-11 step 4, US-DO
 
 Each needs an MVP spec amendment before code (AGENTS.md B4/B6/B7).
 
+**Decided 2026-10-22 (owner: "the open Q make your recommendations")** — every recommendation below is accepted: D1
+recommended, D2 **B**, D3 **B**, D4 **B** (consultation line skipped on completion when the check-in invoice exists),
+D5 **A**, D6 recommended. Built as feature 037 (`specs/037-*`), after this branch is merged. The *Today at a glance*
+fold on short screens (N10) stays as built.
+
 ### D1 — Visit page beyond the 2026-10-19 layout (N3, N5, N15)
 
 The requested order already exists. Open points: which buttons to drop or merge (e.g. *Treatment plan* and *Documents*
