@@ -60,7 +60,7 @@ describe('billing: review fixes', () => {
 
   const insured = async () => {
     const patient = await newPatient();
-    const set = await put(ctx.ownerToken, `patients/${patient.id}/coverage`, { file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20 });
+    const set = await put(ctx.ownerToken, `patients/${patient.id}/coverage`, { file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20, national_id: '1000000099', national_id_type: 'national_id' });
     expect(set.status).toBe(200);
     return patient;
   };

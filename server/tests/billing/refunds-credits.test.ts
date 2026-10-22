@@ -103,7 +103,7 @@ describe('billing: refunds and credit notes', () => {
 
     it('a refund on an insured invoice changes only the patient share paid; the insurer balance is untouched', async () => {
       const patient = await newPatient();
-      const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20 });
+      const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20, national_id: '1000000099', national_id_type: 'national_id' });
       expect(set.status).toBe(200);
       const inv = await issued(patient.id);
       // 100.00 line: patient 20 + 3 tax = 23.00; insurer 80 + 12 tax = 92.00.
@@ -166,7 +166,7 @@ describe('billing: refunds and credit notes', () => {
 
     it('credits the insurer share too, and caps it at the insurer total', async () => {
       const patient = await newPatient();
-      await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20 });
+      await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20, national_id: '1000000099', national_id_type: 'national_id' });
       const inv = await issued(patient.id);
       expect((await credit(ctx.accountant.token, inv.id, { reason: 'Too high', insurer_amount: '92.01' })).status).toBe(422);
       const res = await credit(ctx.accountant.token, inv.id, { reason: 'Insurer rejected a line', insurer_amount: '46.00' });

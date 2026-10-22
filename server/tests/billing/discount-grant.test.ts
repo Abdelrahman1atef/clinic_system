@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit } from '../setup/audit';
+import { msgWith } from '../setup/i18n';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 /**
@@ -87,11 +88,10 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       const inv = await draft();
       const pct = await send('put', ctx.accountant.token, `invoices/${inv.id}`, { discount_type: 'percentage', discount_amount: 15 });
       expect(pct.status).toBe(422);
-      expect(pct.body.error.key).toBe('invoice.discount_over_max');
-      expect(pct.body.error.message).toContain('10');
+      expect(pct.body.message).toBe(msgWith('invoice.discount_over_max', { max: 10 }));
       const fixed = await send('put', ctx.accountant.token, `invoices/${inv.id}`, { discount_type: 'fixed', discount_amount: 150 });
       expect(fixed.status).toBe(422);
-      expect(fixed.body.error.key).toBe('invoice.discount_over_max');
+      expect(fixed.body.message).toBe(msgWith('invoice.discount_over_max', { max: 10 }));
     });
 
     it('lets the Owner and an Admin go above the cap (they set it)', async () => {

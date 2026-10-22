@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { msg } from '../setup/i18n';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 
 /**
@@ -52,8 +53,8 @@ describe('patients: ID type and the insurance coverage (§7 rule 13 v1.33)', () 
     const patient = await register();
     const res = await send('put', ctx.receptionist.token, `patients/${patient.body.data.id}/coverage`, insurance());
     expect(res.status).toBe(422);
-    expect(res.body.error.key).toBe('coverage.id_required');
-    expect((res.body.error.fields as { field: string }[]).map((f) => f.field).sort()).toEqual(['national_id', 'national_id_type']);
+    expect(res.body.message).toBe(msg('coverage.id_required'));
+    expect((res.body.error as { field: string }[]).map((f) => f.field).sort()).toEqual(['national_id', 'national_id_type']);
     expect(await prisma.patientCoverage.count({ where: { patient_id: patient.body.data.id } })).toBe(0);
   });
 

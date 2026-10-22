@@ -37,7 +37,10 @@ describe('billing: coverage split', () => {
     return res.body.data as Invoice;
   };
   const insurance = (extra: Record<string, unknown> = {}) => ({
-    file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20, medication_copay_pct: 50, ...extra,
+    file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20, medication_copay_pct: 50,
+    // 037 (MVP v1.33 §7 rule 13): an insurance file needs the patient's ID number and type.
+    national_id: '1000000099', national_id_type: 'national_id',
+    ...extra,
   });
 
   beforeAll(async () => {

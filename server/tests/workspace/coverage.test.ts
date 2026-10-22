@@ -72,7 +72,10 @@ describe('patient coverage API', () => {
 
   const insurance = (over: Record<string, unknown> = {}) => ({
     file_type: 'insurance', insurance_company_id: companies.gulf, insurance_class: 'Gold', policy_number: 'POL-778', policy_name: 'Aramco staff',
-    member_number: 'M-55012', card_expiry: dayFromToday(200), copay_pct: 20, medication_copay_pct: 10, ...over,
+    member_number: 'M-55012', card_expiry: dayFromToday(200), copay_pct: 20, medication_copay_pct: 10,
+    // 037 (MVP v1.33 §7 rule 13): an insurance file carries the patient's ID number and type.
+    national_id: '1000000099', national_id_type: 'national_id',
+    ...over,
   });
 
   let patientSeq = 0;

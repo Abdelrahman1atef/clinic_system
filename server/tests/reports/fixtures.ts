@@ -141,7 +141,8 @@ export const billingWrites = (app: Express, token: string) => {
     },
     /** Records the patient's file type (insurance with a co-payment, or a discount file). */
     async coverage(patientId: string, body: Record<string, unknown>): Promise<void> {
-      expectStatus(await api.put(token, `patients/${patientId}/coverage`, { card_expiry: '2099-01-01', ...body }), 200, 'coverage');
+      // 037 (MVP v1.33 §7 rule 13): an insurance file carries the patient's ID number and type.
+      expectStatus(await api.put(token, `patients/${patientId}/coverage`, { card_expiry: '2099-01-01', national_id: '1000000099', national_id_type: 'national_id', ...body }), 200, 'coverage');
     },
   };
 };

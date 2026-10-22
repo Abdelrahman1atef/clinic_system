@@ -4,6 +4,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { msg } from '../setup/i18n';
 import { createAppointment, dayFromToday, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Line { line_kind: string; description: string; unit_price: string; quantity: number }
@@ -72,7 +73,7 @@ describe('billing: the check-in invoice (rule 28)', () => {
     const apt = await appointment({ providerId: ctx.otherDoctor.id });
     const res = await checkInInvoice(ctx.receptionist.token, apt.id);
     expect(res.status).toBe(422);
-    expect(res.body.error.key).toBe('invoice.no_consultation_fee');
+    expect(res.body.message).toBe(msg('invoice.no_consultation_fee'));
     expect(await prisma.invoice.count({ where: { appointment_id: apt.id } })).toBe(0);
   });
 
@@ -85,7 +86,7 @@ describe('billing: the check-in invoice (rule 28)', () => {
     const apt = await appointment(options);
     const res = await checkInInvoice(ctx.receptionist.token, apt.id);
     expect(res.status).toBe(409);
-    expect(res.body.error.key).toBe('invoice.appointment_not_billable');
+    expect(res.body.message).toBe(msg('invoice.appointment_not_billable'));
   });
 
   it('refuses when the visit already has a live invoice with the consultation: 409 invoice.visit_already_invoiced', async () => {
@@ -98,7 +99,7 @@ describe('billing: the check-in invoice (rule 28)', () => {
     await prisma.appointment.update({ where: { id: apt.id }, data: { status: 'in_progress' } });
     const res = await checkInInvoice(ctx.receptionist.token, apt.id);
     expect(res.status).toBe(409);
-    expect(res.body.error.key).toBe('invoice.visit_already_invoiced');
+    expect(res.body.message).toBe(msg('invoice.visit_already_invoiced'));
   });
 
   it('is for Invoices Create holders: the doctor and the assistant are refused, an unknown appointment is not found', async () => {
