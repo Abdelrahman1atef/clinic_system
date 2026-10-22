@@ -2860,6 +2860,7 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     returns its live one. It has `appointment_id`, no `encounter_id`, the coverage snapshot of the appointment's day
     (rule 16) and one `consultation` line at the fee of rule 14 for the visit category of §9 rule 23 (the encounter's
     fixed category when one exists, else the rule's answer for the appointment's provider and day). It is refused with
+    409 `invoice.appointment_not_billable` for an appointment of another day or in another status, with
     422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect), and with 409
     `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
     consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
@@ -2877,8 +2878,9 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     `invoice` is the completion invoice when one exists, else the check-in invoice.
 30. **Discount grant** (D2): setting or changing an invoice-level discount, or a line's discount, on a draft needs
     **Invoices Discount** (`invoices:discount` — Owner, Admin and Accountant by default; the Receptionist and other
-    roles only when a role is granted it in *Roles*); a request carrying a discount without the grant is refused
-    (403). Lines copied from the visit's procedures keep the discount the provider recorded. When `max_discount_pct`
+    roles only when a role is granted it in *Roles*); a request that changes a discount (a new invoice discount, or
+    a line discount other than the stored one) without the grant is refused (403); the same request may carry the
+    unchanged values. Lines copied from the visit's procedures keep the discount the provider recorded. When `max_discount_pct`
     is set, an invoice-level discount above that percentage of the patient share before discount (a percentage
     discount above the value, or a fixed one above the amount it represents) is refused with 422
     `invoice.discount_over_max`, except for holders of Services Write (who change the billing settings — Owner and
