@@ -51,7 +51,7 @@ import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
 import {
-  Alert, Badge, Button, Card, DetailCard, FileTrigger, DetailRow, EmptyState, Modal, PageHeader, Skeleton, Textarea, Toggle, cn, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Textarea, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -77,6 +77,14 @@ const PANEL_ICONS: Record<PanelId, ReactNode> = {
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Reception notes N5: one label and its value on a single line, in the visit's compact patient and visit cards. */
+const Fact = ({ label, value }: { label: string; value: ReactNode }) => (
+  <div className="flex min-w-0 items-baseline gap-ds-1">
+    <dt className="text-text-secondary">{label}</dt>
+    <dd className="min-w-0 truncate text-text">{value}</dd>
+  </div>
+);
 
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
@@ -734,24 +742,31 @@ export default function Encounter() {
       )}
 
       {/* Reception walk 2026-10-19: the patient and the visit side by side, the earlier visits under them, then one button per section. */}
-      <div className="mb-ds-5 grid gap-ds-5 md:grid-cols-2">
-        <DetailCard title={t('encounter.patient')}>
-          <DetailRow label={t('encounters.patient')} value={patientName} full />
-          <DetailRow label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{encounter.patient.patient_number}</span>} />
-          <DetailRow label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
-          {encounter.patient.date_of_birth && (
-            <DetailRow
-              label={t('encounter.age')}
-              value={t('patient_profile.age_years', { count: ageParts(encounter.patient.date_of_birth.slice(0, 10), localToday())?.years ?? 0 })}
-            />
-          )}
-        </DetailCard>
+      {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
+          visit's actions in a row — so the section buttons come up without scrolling. */}
+      <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
+        <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
+          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
+          <p className="truncate text-md font-semibold text-text">{patientName}</p>
+          <dl className="mt-ds-1 flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
+            <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{encounter.patient.patient_number}</span>} />
+            <Fact label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
+            {encounter.patient.date_of_birth && (
+              <Fact
+                label={t('encounter.age')}
+                value={t('patient_profile.age_years', { count: ageParts(encounter.patient.date_of_birth.slice(0, 10), localToday())?.years ?? 0 })}
+              />
+            )}
+          </dl>
+        </Card>
 
-        <DetailCard title={t('encounter.visit_card')}>
-          <DetailRow label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
-          <DetailRow label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
-          <DetailRow label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} full />
-            <DetailRow
+        <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 p-ds-4">
+          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.visit_card')}</h2>
+          <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
+            <Fact label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
+            <Fact label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
+            <Fact label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} />
+            <Fact
               label={t('encounter.appointment')}
               value={
                 !encounter.appointment ? (
@@ -760,6 +775,7 @@ export default function Encounter() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="h-auto px-ds-1 py-0"
                     aria-label={t('visit.strip.open_appointment', { number: encounter.appointment.appointment_number })}
                     onClick={() => openAppointment(encounter.appointment!.id)}
                   >
@@ -769,41 +785,39 @@ export default function Encounter() {
                   encounter.appointment.appointment_number
                 )
               }
-              full
             />
+          </dl>
           {canUpdate && (
-            <div className="space-y-ds-2 border-t border-border pt-ds-3 md:col-span-2" data-testid="visit-actions">
-              <div className="flex flex-col gap-ds-2">
-                {isOpen && (
-                  <Button variant="danger" onClick={() => setCancelOpen(true)}>
-                    <XCircle className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.actions.cancel')}
-                  </Button>
-                )}
-                {/* 013 B009-2: reopening needs the full-scope grant (Owner/Admin), not a doctor's own-records one. */}
-                {encounter.status === 'completed' && canFully('encounters', 'update') && (
-                  <Button variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    {t('encounter.actions.reopen')}
-                  </Button>
-                )}
-                {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
-                {isProvider && encounter.status !== 'cancelled' && (
-                  <div className="space-y-ds-1">
-                    <Toggle
-                      name="case_closed"
-                      label={t('visitCategory.treatment_finished')}
-                      checked={!!encounter.case_closed}
-                      disabled={caseBusy}
-                      onChange={(closed) => void setCaseClosed(closed)}
-                    />
-                    <p className="text-sm text-text-secondary">{t('visitCategory.treatment_finished_hint')}</p>
-                  </div>
-                )}
-              </div>
+            <div className="mt-ds-3 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-3" data-testid="visit-actions">
+              {isOpen && (
+                <Button size="sm" variant="danger" onClick={() => setCancelOpen(true)}>
+                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                  {t('encounter.actions.cancel')}
+                </Button>
+              )}
+              {/* 013 B009-2: reopening needs the full-scope grant (Owner/Admin), not a doctor's own-records one. */}
+              {encounter.status === 'completed' && canFully('encounters', 'update') && (
+                <Button size="sm" variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  {t('encounter.actions.reopen')}
+                </Button>
+              )}
+              {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
+              {isProvider && encounter.status !== 'cancelled' && (
+                <div className="min-w-0">
+                  <Toggle
+                    name="case_closed"
+                    label={t('visitCategory.treatment_finished')}
+                    checked={!!encounter.case_closed}
+                    disabled={caseBusy}
+                    onChange={(closed) => void setCaseClosed(closed)}
+                  />
+                  <p className="text-sm text-text-secondary">{t('visitCategory.treatment_finished_hint')}</p>
+                </div>
+              )}
             </div>
           )}
-        </DetailCard>
+        </Card>
       </div>
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
