@@ -243,7 +243,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Operator e-invoices — the operator's own tax invoices as ZATCA Phase 2 e-invoices, VAT 15 %, SAR (032 — sandbox provider until ZATCA onboarding)
 - [x] Revenue metrics — MRR, ARR, net new MRR, churn, ARPA, trial conversion reconciled to invoices (032)
 - [x] Public site experience v2 — dark journey, 2.5D body explorer with label cards and zoom, dental-arch workspace scene from included coverage, real screenshots from the demo clinic, live registry reads, broad not-yet catalogue (033, merged 2026-10-20)
-- [ ] Public site — layered body figure: original SVG anatomy (skin, skeleton, organs as the selectable regions), a *Skin / Skeleton / Organs* switch, gentle heartbeat and breathing without reduced motion, inside the site's budgets (036)
+- [x] Public site — layered body figure: original SVG anatomy (skin, skeleton, organs as the selectable regions), a *Skin / Skeleton / Organs* switch, gentle heartbeat and breathing without reduced motion, inside the site's budgets (036)
 
 ## Phase 10 — Lifecycle and scale (milestone M5)
 

@@ -59,6 +59,8 @@ export function BodyExplorer({ lang, snapshot, onSelect, onRegion }: BodyExplore
   };
 
   useEffect(() => {
+    // A button under the pointer may vanish with the depth (no pointer-leave): drop its label card too.
+    setHover(null);
     heading.current?.focus({ preventScroll: true });
   }, [depth]);
 

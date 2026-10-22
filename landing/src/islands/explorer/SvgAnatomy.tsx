@@ -30,7 +30,10 @@ const regionClass = (on: boolean) =>
 
 /** Per-element dimming of the layers not in front (research R4); joints count as part of the skeleton. */
 const organDim = (layer: AnatomyLayer, joint: boolean) => (layer === 'skin' ? 'opacity-25' : layer === 'skeleton' && !joint ? 'opacity-30' : undefined);
-const SKELETON_DIM: Record<AnatomyLayer, string> = { organs: 'opacity-30', skeleton: 'opacity-90', skin: 'opacity-15' };
+const SKELETON_DIM: Record<AnatomyLayer, string> = { organs: 'opacity-20', skeleton: 'opacity-90', skin: 'opacity-15' };
+/** Resting colour of a live organ: the heart and the kidneys are filled more, so they read among the others. */
+const organFill = (part: Shape['part']) =>
+  part === 'heart' ? 'fill-scene-organ/55 stroke-scene-organ' : part === 'kidney' || part === 'bladder' ? 'fill-scene-organ/45 stroke-scene-organ/90' : 'fill-scene-organ/30 stroke-scene-organ/90';
 const SKIN_FILL: Record<AnatomyLayer, number> = { organs: 0.8, skeleton: 0.45, skin: 1 };
 
 export function SvgAnatomy({ depth, live, active, hover, skin, layer, onHover, onSelect }: AnatomyRendererProps) {
@@ -95,7 +98,7 @@ export function SvgAnatomy({ depth, live, active, hover, skin, layer, onHover, o
           : joint
             ? 'fill-scene-bone/30 stroke-scene-bone/80'
             : isLive(anchor.key)
-              ? 'fill-scene-organ/30 stroke-scene-organ/90'
+              ? organFill(shape.part)
               : 'fill-scene-organ/15 stroke-scene-organ/50',
         !lit && organDim(layer, joint)
       ),

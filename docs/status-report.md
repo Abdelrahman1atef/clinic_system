@@ -556,6 +556,26 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 
+### 036 landing-body-figure — hand-off (2026-10-22, MVP v1.32 §26 G33–G34)
+
+- **Built** (`landing/` only, no server or data change): the explorer's body is layered original SVG — the refined
+  outline (skin), a generated skeleton, and the organs as the body regions (brain → `brain`, heart → `chest`, lungs →
+  `lungs`, liver/stomach/intestines → `abdomen`, kidneys → `kidneys`, bladder → `pelvis`, shoulders/elbows/knees →
+  `joints`); an organ without specialties is drawn but quiet; small organs and the head carry hit targets ≥ their 033
+  shapes. *Skin / Skeleton / Organs* is the kit's `SegmentedControl` at body depth (organs first, kept across the zoom,
+  no site event). Heartbeat 1 s × 5 and one 4 s breath when the body appears, again while pointed at; nothing moves
+  under reduced motion (`scene.css`). New stage tokens `--color-scene-bone` / `--color-scene-organ`. Also: the label
+  card of a button that vanished with the zoom no longer lingers.
+- **Verified by the agent**: tests written first and run red (24 new cases failing, the 9 tests from 033 green), then green — landing
+  13 files / 91 tests; lint, typecheck, build clean; `check-budget` home JS 83.9 KB (limit 90, was 83.3), explorer
+  chunk 8.1 KB (new limit 15, was 6.2); Lighthouse mobile on `astro preview` — Arabic 97 / 100 / 96 / 100, English
+  99 / 100 / 96 / 100 (best practices 96 only because the local API was off: connection-refused console errors); live
+  look in the local browser — the three layers, hover/click on the heart (*Cardiology · Not yet*), head zoom, mouth
+  arch, zoom out keeps the layer, Arabic (options right to left, figure not mirrored), 390 px frame (one line, no
+  sideways scroll, kidney targets 16 × 26 px).
+- **Owner**: sign off the look (`docs/todo-later.md` *036 look sign-off*); reduced motion is covered by the CSS test,
+  not by a live check with the OS setting.
+
 ### 034 review and second walk — hand-off (2026-10-22, `bugfix/review-034-walk`)
 
 **What changed**: 034 was reviewed like the project audit and walked live; 36 defects fixed, each with a test that fails

@@ -7,6 +7,12 @@ mouth (a generated 32-tooth arch); a renderer seam (`AnatomyRenderer`) for a lat
 **Rationale**: no model licence, tiny (code-generated paths), works on every phone, keeps LCP and the JS budget.
 **Alternatives**: three.js + GLB (licence, weight, needs a 2D fallback anyway — later, behind the seam); a stock
 illustration (licence and tracing risk).
+**Addendum (036, 2026-10-22)**: the owner gave Human Atlas (github.com/slorksmo/Human-Atlas; MIT code, CC BY 4.0
+data) as the art-direction reference. 036 keeps this decision — SVG behind the same seam, not its Three.js model of
+2,200+ structures (~34–37 MB, hundreds of times the 35 KB chunk budget) — and takes only its look: a see-through body
+with a simplified skeleton and the organs as the selectable regions, and a *Skin / Skeleton / Organs* choice. Every
+point is written for this project (nothing traced or copied), so no licence notice is needed. See
+`specs/036-landing-body-figure/research.md` R1.
 
 ## R2 — Honest workspace cards and counts
 **Decision**: cards and "N workflows" come only from a specialty's *included* coverage lines; a line may carry a key

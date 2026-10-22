@@ -475,6 +475,11 @@ server/src/
                                      #   deploy/Caddyfile: (clinic_app) snippet on {$SITE_ADDRESS} and a catch-all `https://` site with on-demand TLS;
                                      #   /internal/* 404 on public sites. New command: `node dist/cli/lifecycle-tick.js [--at <ISO>]`.
                                      #   Placeholders: TENANT_RETENTION_DAYS (D10), org.custom_domains on Enterprise (D9), PDPL wording — docs/todo-later.md.
+  # 036 (landing body figure, MVP v1.32 §26 G33–G34 — see specs/036-landing-body-figure/tasks.md): landing only —
+                                     #   explorer/anatomy.ts layered figure (outline, generated SKELETON, organs with `part` per anchor + `hit` targets
+                                     #   ≥ 033, bboxOf, ORGAN_DETAILS), SvgAnatomy layers + `layer` prop (AnatomyRenderer AnatomyLayer), BodyExplorer
+                                     #   kit SegmentedControl *Skin / Skeleton / Organs*, scene.css bone/organ tokens + heartbeat/breath (no-preference
+                                     #   only, 5 s opening window), check-budget BodyExplorer chunk ≤ 15 KB; tests anatomy / explorer / scene.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
