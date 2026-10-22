@@ -103,4 +103,62 @@ describe('<PaymentDialog>', () => {
     await waitFor(() => expect(screen.getByLabelText(/Amount/)).toHaveValue(115));
     expect(invoicesApi.get).toHaveBeenCalledWith('inv1');
   });
+
+  describe('a draft (reception notes N9/N18): reviewed, issued, then paid in the same dialog', () => {
+    const draft = {
+      ...invoice,
+      invoice_number: null,
+      status: 'draft',
+      total: '115.00',
+      provider: { id: 'd1', name: 'Dina Doctor', name_ar: null },
+      encounter: { ...invoice.encounter, visit_category: 'new_consultation' },
+      items: [{ id: 'l1', line_kind: 'consultation', service_id: null, description: 'New consultation', quantity: 1, total: '100.00' }],
+      warnings: ['billing.no_nationality'],
+    } as unknown as invoicesApi.Invoice;
+
+    beforeEach(() => {
+      vi.mocked(invoicesApi.get).mockResolvedValue(draft);
+      vi.mocked(invoicesApi.issue).mockReset().mockResolvedValue({ ...invoice, status: 'issued', invoice_number: 'INV-2026-00007', patient_balance: '115.00' } as invoicesApi.Invoice);
+    });
+
+    it('shows the lines, the total, the doctor and the warnings, then issues and records the payment on one click', async () => {
+      const user = userEvent.setup();
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      const review = await screen.findByTestId('payment-review');
+      expect(screen.getByRole('heading', { name: 'Issue the invoice and take payment' })).toBeInTheDocument();
+      expect(review).toHaveTextContent(/New consultation/);
+      expect(review).toHaveTextContent(/115\.00/);
+      expect(screen.getByText(/Doctor: Dina Doctor/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Amount/)).toHaveValue(115);
+
+      await user.click(screen.getByRole('button', { name: 'Issue and save payment' }));
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+      expect(invoicesApi.issue).toHaveBeenCalledWith('inv1');
+      expect(vi.mocked(invoicesApi.issue).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(paymentsApi.create).mock.invocationCallOrder[0]);
+      expect(await screen.findByTestId('payment-saved')).toHaveTextContent('PAY-00001');
+    });
+
+    it('a zero total is issued as paid: no payment, the dialog says nothing is due', async () => {
+      const user = userEvent.setup();
+      vi.mocked(invoicesApi.issue).mockResolvedValue({ ...invoice, status: 'paid', invoice_number: 'INV-2026-00008', patient_balance: '0.00' } as invoicesApi.Invoice);
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
+      expect(await screen.findByText('Invoice INV-2026-00008 issued — nothing is due.')).toBeInTheDocument();
+      expect(paymentsApi.create).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Issue and save payment' })).toBeNull();
+    });
+
+    it('a payment refused after the issue keeps the issued invoice in the dialog, and a retry only pays', async () => {
+      const user = userEvent.setup();
+      vi.mocked(paymentsApi.create).mockRejectedValueOnce(makeApiError(422, 'The payment is more than the patient balance', { amount: 'The payment is more than the patient balance' }));
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
+      expect((await screen.findAllByText('The payment is more than the patient balance')).length).toBeGreaterThan(0);
+      expect(screen.queryByTestId('payment-review')).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Save payment' }));
+      expect(await screen.findByTestId('payment-saved')).toBeInTheDocument();
+      expect(invoicesApi.issue).toHaveBeenCalledTimes(1);
+    });
+  });
 });

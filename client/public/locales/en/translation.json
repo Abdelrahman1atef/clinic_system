@@ -3854,7 +3854,15 @@
     "open_invoice": "Open invoice",
     "open_invoice_named": "Open invoice {{number}}",
     "subtitle_one": "{{count}} payment matches",
-    "subtitle_other": "{{count}} payments match"
+    "subtitle_other": "{{count}} payments match",
+    "take": "Take payment",
+    "take_named": "Take payment on invoice {{number}}",
+    "take_title": "Issue the invoice and take payment",
+    "issue_and_save": "Issue and save payment",
+    "issued_nothing_due": "Invoice {{number}} issued — nothing is due.",
+    "review": "Invoice to issue",
+    "issue_hint": "Issuing gives the invoice its number and freezes its lines; a credit note corrects it afterwards.",
+    "provider": "Doctor: {{name}}"
   },
   "creditNote": {
     "title": "Credit notes",

@@ -87,8 +87,14 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const chip = billing ? billingChip(billing, t) : null;
   const showCreateInvoice = status === 'completed' && !!encounter && canReadInvoices && can('invoices', 'create') && card.invoice === null && billing?.state !== 'no_charge';
   // 022 US3: *Record payment* on a completed card whose invoice is issued and still has a balance — two clicks with *Save*.
+  // Reception notes N18 (2026-10-22): a finished visit's *draft* gets *Take payment* too — the dialog shows its lines, issues it
+  // (Invoices Create, §12 rule 17) and records the payment, so the front desk never leaves the waiting room to collect.
+  const payDraft = showOpenInvoice && card.invoice?.status === 'draft' && can('invoices', 'create');
   const showPay =
-    showOpenInvoice && can('payments', 'create') && !!card.invoice && ['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0;
+    showOpenInvoice &&
+    can('payments', 'create') &&
+    !!card.invoice &&
+    (payDraft || (['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0));
   const showFollowUp = status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
 
   const act = async (key: string, fn: () => Promise<void>) => {
@@ -246,7 +252,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
         {showPay && (
           <Button size="sm" onClick={() => setPaying(true)}>
             <Banknote className="h-4 w-4" aria-hidden="true" />
-            {t('payment.record')}
+            {payDraft ? t('payment.take') : t('payment.record')}
           </Button>
         )}
         {showCreateInvoice && (

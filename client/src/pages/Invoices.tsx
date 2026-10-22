@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Inbox, Receipt } from 'lucide-react';
+import { Banknote, Inbox, Receipt } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
 import * as insuranceApi from '../api/insurance-companies';
 import * as billingApi from '../api/billing';
@@ -14,6 +14,7 @@ import { localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
 import { VisitsToInvoicePanel } from '../components/billing/VisitsToInvoicePanel';
+import { PaymentDialog } from '../components/billing/PaymentDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow,
@@ -21,6 +22,7 @@ import {
 
 const PAGE_SIZE = 20;
 const STATUSES: invoicesApi.InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded'];
+const PAYABLE: invoicesApi.InvoiceStatus[] = ['issued', 'partially_paid', 'overdue'];
 
 /**
  * 022 US2 (contracts/ui.md *Invoices*): the invoice list with its filters — status, dates, patient, provider, insurer and
@@ -53,6 +55,12 @@ export default function Invoices() {
   const setView = (next: 'invoices' | 'visits') => setSearchParams(next === 'visits' ? { view: 'visits' } : {}, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the desk and accounts.
   const canFilterProvider = canFully('invoices', 'read') && !!providers.length;
+  // Reception notes N9 (2026-10-22): payment straight from the list — an issued invoice with a balance, or a draft that the
+  // payment dialog issues first (Invoices Create) — instead of *Open* → *Issue* → *Record payment*.
+  const [paying, setPaying] = useState<string | null>(null);
+  const payableNow = (invoice: invoicesApi.InvoiceSummary) =>
+    can('payments', 'create') &&
+    (invoice.status === 'draft' ? can('invoices', 'create') : PAYABLE.includes(invoice.status) && Number(invoice.patient_balance) > 0);
 
   useEffect(() => {
     // The doctor list comes from an Invoices Read source — the provider-income picker — so the accounts desk (no Appointments
@@ -214,6 +222,16 @@ export default function Invoices() {
                   <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
                   <TableCell>
                     <TableActions>
+                      {payableNow(invoice) && (
+                        <Button
+                          size="sm"
+                          aria-label={t(invoice.status === 'draft' ? 'payment.take_named' : 'payment.record_named', { number: invoiceLabel(invoice, t('invoice.draft')) })}
+                          onClick={() => setPaying(invoice.id)}
+                        >
+                          <Banknote className="h-4 w-4" aria-hidden="true" />
+                          {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
                         {t('invoice.open')}
                       </Button>
@@ -226,6 +244,17 @@ export default function Invoices() {
         </Table>
         <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
       </TableCard>
+
+      {paying && (
+        <PaymentDialog
+          open
+          invoiceId={paying}
+          onClose={() => {
+            setPaying(null);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -3934,7 +3934,15 @@
     "subtitle_two": "دفعتان مطابقتان",
     "subtitle_few": "{{count}} دفعات مطابقة",
     "subtitle_many": "{{count}} دفعة مطابقة",
-    "subtitle_other": "{{count}} دفعة مطابقة"
+    "subtitle_other": "{{count}} دفعة مطابقة",
+    "take": "تحصيل الدفعة",
+    "take_named": "تحصيل دفعة الفاتورة {{number}}",
+    "take_title": "إصدار الفاتورة وتحصيل الدفعة",
+    "issue_and_save": "إصدار وحفظ الدفعة",
+    "issued_nothing_due": "تم إصدار الفاتورة {{number}} — لا يوجد مبلغ مستحق.",
+    "review": "الفاتورة قبل الإصدار",
+    "issue_hint": "الإصدار يمنح الفاتورة رقمها ويثبّت بنودها؛ ويُصحَّح بعدها بإشعار دائن.",
+    "provider": "الطبيب: {{name}}"
   },
   "creditNote": {
     "title": "الإشعارات الدائنة",
