@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, Lock, Search } from 'lucide-react';
-import { Alert, Badge, Button, Input, PageHeader, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast } from '@clinic/ui';
+import { Alert, Badge, Button, Card, Input, PageHeader, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast } from '@clinic/ui';
 import * as api from '../api/operations';
-import type { StaffHit, SupportAction } from '../api/operations';
+import type { StaffHit, StaffPerson, SupportAction } from '../api/operations';
+import { useAuth } from '../context/AuthContext';
 import { isApiError } from '../api/client';
 import ReasonDialog from '../components/ReasonDialog';
 import { dateLocale } from '@clinic/ui/date-locale';
@@ -22,6 +23,10 @@ export default function StaffSearch() {
   const [rows, setRows] = useState<StaffHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{ user: StaffHit; action: SupportAction } | null>(null);
+  // 035 (MVP v1.31 §6 rule 31): people who work in several clinics, and the reset of their shared second factor.
+  const [people, setPeople] = useState<StaffPerson[]>([]);
+  const [resetting, setResetting] = useState<StaffPerson | null>(null);
+  const { can } = useAuth();
 
   const search = async (event: FormEvent) => {
     event.preventDefault();
@@ -31,7 +36,9 @@ export default function StaffSearch() {
     }
     setError(null);
     try {
-      setRows(await api.searchStaff(q.trim()));
+      const found = await api.searchStaffPeople(q.trim());
+      setRows(found.items);
+      setPeople(found.people.filter((p) => p.memberships.length > 1));
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected', { reference: '' }));
     }
@@ -52,6 +59,35 @@ export default function StaffSearch() {
         </Button>
       </form>
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+      {people.length > 0 && (
+        <Card title={t('staff.people_title')} className="mb-ds-5">
+          <ul className="space-y-ds-3">
+            {people.map((person) => (
+              <li key={person.identity.id} className="flex flex-wrap items-center justify-between gap-ds-3">
+                <div className="min-w-0">
+                  <p className="text-md font-semibold text-text" dir="ltr">
+                    {person.identity.email}
+                  </p>
+                  <p className="text-sm text-text-secondary">
+                    {t('staff.people_clinics', {
+                      count: person.memberships.length,
+                      clinics: person.memberships.map((m) => (i18n.language === 'ar' && m.organization.name_ar ? m.organization.name_ar : m.organization.name)).join(i18n.language === 'ar' ? '، ' : ', '),
+                    })}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-ds-2">
+                  <Badge variant={person.identity.factor ? 'success' : 'secondary'}>{person.identity.factor ? t('staff.factor_on') : t('staff.factor_off')}</Badge>
+                  {person.identity.factor && can('staff:factor_reset') && (
+                    <Button size="sm" variant="secondary" onClick={() => setResetting(person)}>
+                      {t('staff.reset_shared_factor')}
+                    </Button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {rows && (
         <TableCard title={t('staff.results')}>
           <Table>
@@ -116,6 +152,20 @@ export default function StaffSearch() {
           const updated = await api.supportAction(pending.user.id, pending.action, reason);
           setRows((current) => (current ?? []).map((r) => (r.id === updated.id ? updated : r)));
           toast.show({ variant: 'success', message: t(`staff.actions.${pending.action}_done`) });
+        }}
+      />
+      <ReasonDialog
+        open={resetting !== null}
+        danger
+        title={resetting ? t('staff.reset_shared_factor_title', { email: resetting.identity.email }) : ''}
+        explain={resetting ? t('staff.reset_shared_factor_explain', { count: resetting.memberships.length }) : ''}
+        confirmLabel={t('staff.reset_shared_factor')}
+        onClose={() => setResetting(null)}
+        onConfirm={async (reason) => {
+          if (!resetting) return;
+          await api.resetIdentityFactor(resetting.identity.id, reason);
+          setPeople((current) => current.map((p) => (p.identity.id === resetting.identity.id ? { ...p, identity: { ...p.identity, factor: false } } : p)));
+          toast.show({ variant: 'success', message: t('staff.reset_shared_factor_done') });
         }}
       />
     </>
