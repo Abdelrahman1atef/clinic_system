@@ -33,12 +33,36 @@ procedures through services, courses through treatment plans) and already sits i
 owner may replace the choice after the pilot; the module ships as **beta** — visible only to clinics the platform owner
 gives the specialty (design partners), never offered at self-service sign-up until it is moved to *available*.
 
+## Clarifications
+
+### Session 2026-10-23
+
+Auto-answered after checking current practice online (owner review: `docs/todo-later.md` → *038*).
+
+- Q: Which list of body sites should the body map use? → A: The British Association of Dermatologists' body-site
+  classification (about 36 sites, scalp to soles, including flexures, genital and perianal sites) with a side (left /
+  right / midline) and the view (front / back); no published standard fixes a finer count, and the BAD list is the one
+  used in UK dermatology data sets.
+- Q: When is a lesion flagged with warning signs? → A: When its latest observation has any one ABCDE feature (asymmetry,
+  irregular border, colour variation, evolving, or a diameter of 6 mm or more), or when the doctor flags *clinical
+  concern* by hand (for lesions ABCDE misses — small, amelanotic or nodular ones, the "ugly duckling"); guidance treats a
+  single positive feature as reason to look further.
+- Q: When does a biopsy leave the follow-up list? → A: Only when its result is recorded **and** the patient has been
+  told (date and how — in person, phone, message); overdue after 14 days without a result (pathology services report
+  within 7–10 days of receipt). Risk guidance stresses tracking from specimen to patient notification.
+- Q: What consent choices does a photo consent hold? → A: Three separate yes/no choices — the clinical record, teaching
+  (identifiable or not), publication (journals, books, social media) — with a printed note that a published image may
+  not be withdrawable; adding a photograph needs a current *clinical record* consent or a recorded verbal consent.
+- Q: Where are clinical photographs stored and who sees them? → A: As patient documents in the existing *photo* category
+  (no new core category), so the documents module's rules apply unchanged — readable by Owner, Admin, Doctor and
+  Assistant, never Receptionist or Accountant — and linked to lesions only through the module's own link records.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Map a patient's skin lesions (Priority: P1)
 
 A dermatologist examining a patient marks each lesion on a body map (front and back views of the whole body, divided
-into named body sites). Each lesion gets the next number for that patient and is described with its type (for example
+into the standard named body sites, each with its side). Each lesion gets the next number for that patient and is described with its type (for example
 macule, papule, plaque, nodule, vesicle, pustule, ulcer, scar, naevus), size in millimetres, colour, border, distribution
 and a free note. The lesions appear as numbered markers on the map, in a list beside it, and on the patient's *Skin* tab
 in the patient hub. A lesion that heals or is removed is marked resolved or excised and stays in the history.
@@ -82,13 +106,14 @@ by side in two clicks; the second observation's larger size and *evolving* answe
 **Acceptance Scenarios**:
 
 1. **Given** a lesion, **When** an observation with a photograph is saved, **Then** the photograph is stored as a patient
-   document (category *clinical photograph*), linked to the lesion and the visit, and appears in the lesion's gallery and
+   document (category *photo*), linked to the lesion and the visit, and appears in the lesion's gallery and
    the patient's documents.
 2. **Given** a lesion with two or more photographs, **When** the doctor chooses *Compare* and two photographs, **Then**
    they show side by side with their dates and recorded sizes.
 3. **Given** an observation whose ABCDE answers include at least one warning sign or a diameter of 6 mm or more,
    **When** it is saved, **Then** the lesion is flagged *warning signs* on the map, in the list, and in the patient hub's
-   summary until a later observation clears it or a biopsy result is recorded.
+   summary until a later observation clears it or a biopsy result is recorded; the doctor can also flag *clinical
+   concern* by hand on a lesion ABCDE does not catch.
 4. **Given** an assistant without the recording grant for lesions, **When** they open the lesion, **Then** they can add
    photographs and observations but cannot create, edit or resolve lesions.
 5. **Given** a role without the dermatology read grant (receptionist, accountant), **When** they open the patient,
@@ -101,14 +126,16 @@ by side in two clicks; the second observation's larger size and *evolving* answe
 When the doctor takes a biopsy of a lesion (shave, punch, incisional or excisional), it is recorded on the lesion with the
 date, the method, the laboratory and the specimen label. The biopsy then waits for its result: it appears on the clinic's
 follow-up list and, once overdue, in the doctor's alerts. When the pathology report arrives, the doctor records the
-histological diagnosis (chosen from the catalogue or typed), the margins and the report (attached as a document). The
-lesion's status follows the result (for example excised, or flagged for further treatment).
+histological diagnosis (chosen from the catalogue or typed), the margins and the report (attached as a document), and then
+records when and how the patient was told. The lesion's status follows the result (for example excised, or flagged for
+further treatment).
 
 **Why this priority**: a lost pathology result is one of the most serious safety failures in dermatology; tracking each
 biopsy until its result is recorded closes that loop.
 
 **Independent Test**: record a biopsy on a lesion; it appears on the follow-up list; after 14 days without a result it
-appears in the doctor's alerts; recording the result removes it from both and shows the diagnosis on the lesion.
+appears in the doctor's alerts; recording the result shows the diagnosis on the lesion and stops the overdue alert; recording that the patient was told
+removes it from the follow-up list.
 
 **Acceptance Scenarios**:
 
@@ -117,8 +144,9 @@ appears in the doctor's alerts; recording the result removes it from both and sh
 2. **Given** a biopsy awaiting its result for more than the clinic's expected turnaround (14 days by default), **When** the
    doctor opens the alerts, **Then** an overdue-biopsy alert leads to that lesion.
 3. **Given** a biopsy awaiting its result, **When** the doctor records the diagnosis, margins and attaches the report,
-   **Then** the biopsy is *resulted*, leaves the follow-up list and alerts, the result shows on the lesion and the
-   patient's timeline, and the lesion's warning flag is cleared.
+   **Then** the biopsy is *resulted*, leaves the alerts, the result shows on the lesion and the patient's
+   timeline, and the lesion's warning flag is cleared; it stays on the follow-up list as *patient to be told* until the
+   doctor records the date and way the patient was informed.
 4. **Given** a biopsy, **When** it is recorded, **Then** the biopsy can also be charged through the visit's procedures
    (the biopsy service) without entering it twice.
 
@@ -255,7 +283,8 @@ can be added.
 **Lesions and body map**
 
 - **FR-006**: A lesion MUST belong to one patient, carry a per-patient number that is never reused, a body site from a fixed
-  bilingual list (front and back views), a type, morphology details (size in mm with up to one decimal, colour, border,
+  bilingual list (the British Association of Dermatologists' body-site classification) with a side (left, right,
+  midline) and a view (front, back), a type, morphology details (size in mm with up to one decimal, colour, border,
   distribution), a status (active, resolved, excised) with its date, an optional note, the visit it was first recorded in,
   and who recorded it.
 - **FR-007**: Doctors (and Owners/Admins) MUST be able to create, edit, move to another site, and resolve lesions; a lesion
@@ -269,10 +298,11 @@ can be added.
 - **FR-009**: An observation MUST record its date, the lesion's size, the five ABCDE answers (each yes / no / not
   assessed), an optional dermoscopy note and an optional free note, the visit, and who recorded it.
 - **FR-010**: A lesion MUST be flagged *warning signs* when its latest observation answers yes to any of asymmetry,
-  irregular border, colour variation or evolving, or records a diameter of 6 mm or more; the flag MUST clear when a later
-  observation has none of these or a biopsy result is recorded.
-- **FR-011**: Photographs MUST be stored through the existing documents module (same size, type and privacy rules, category
-  *clinical photograph*) and linked to the lesion and, when taken in a visit, to the visit.
+  irregular border, colour variation or evolving, or records a diameter of 6 mm or more; the doctor MUST also be able to
+  flag or unflag *clinical concern* by hand; the ABCDE flag MUST clear when a later observation has none of these or a
+  biopsy result is recorded (a manual flag clears only by hand).
+- **FR-011**: Photographs MUST be stored through the existing documents module (same size, type, privacy and permission rules,
+  existing category *photo*) and linked to the lesion and, when taken in a visit, to the visit.
 - **FR-012**: The lesion page MUST let the viewer compare any two of its photographs side by side with their dates and
   recorded sizes.
 
@@ -280,11 +310,13 @@ can be added.
 
 - **FR-013**: A biopsy MUST record the lesion, date, method (shave, punch, incisional, excisional), laboratory, specimen
   label, status (awaiting result, resulted, cancelled with a reason) and, when resulted, the histological diagnosis
-  (catalogue entry or free text), margins (clear, involved, not stated), result date and an optional attached report.
-- **FR-014**: Biopsies awaiting a result MUST appear on the follow-up list; those waiting longer than the clinic's expected
+  (catalogue entry or free text), margins (clear, involved, not stated), result date, an optional attached report, and the date and way
+  (in person, phone, message) the patient was told.
+- **FR-014**: Biopsies awaiting a result, and resulted biopsies whose patient has not yet been told, MUST appear on the
+  follow-up list; those waiting longer than the clinic's expected
   turnaround (default 14 days) MUST appear in the recording doctor's alerts (and Owners/Admins with the read grant).
-- **FR-015**: Recording a result MUST remove the biopsy from the follow-up list and alerts, add it to the patient's timeline
-  and clear the lesion's warning flag.
+- **FR-015**: Recording a result MUST remove the biopsy from the alerts, add it to the patient's timeline and clear the
+  lesion's ABCDE warning flag; recording that the patient was told MUST remove it from the follow-up list.
 
 **Procedures and courses**
 
@@ -298,7 +330,8 @@ can be added.
 
 **Consent and printouts**
 
-- **FR-019**: A photo consent MUST record three choices (clinical record, teaching, publication), the date, who recorded it,
+- **FR-019**: A photo consent MUST record three separate yes/no choices (clinical record, teaching, publication — the
+  printed form warns that a published image may not be withdrawable), the date, who recorded it,
   an optional signed copy (document), and a withdrawal date; the latest consent applies.
 - **FR-020**: Adding a photograph without a current consent for the clinical record MUST require recording one first, or
   confirming verbal consent (recorded as a consent for the clinical record by the person adding the photograph).
@@ -325,16 +358,17 @@ can be added.
 
 - **Lesion**: one skin lesion of a patient — per-patient number, body site and view, type, morphology (size, colour,
   border, distribution), status and status date, note, first visit, recorder, warning flag. Belongs to a patient and an
-  organisation.
+  organisation; a manual *clinical concern* flag besides the ABCDE one.
 - **Lesion observation**: a dated look at one lesion — size, ABCDE answers, dermoscopy note, note, visit, recorder.
 - **Lesion photograph link**: joins a patient document (clinical photograph) to a lesion and optionally an observation.
 - **Biopsy**: a specimen taken from a lesion — method, laboratory, specimen label, status, result (diagnosis, margins,
-  date, report document), the visit and the procedure that charged it.
+  date, report document), patient notification (date, way), the visit and the procedure that charged it.
 - **Procedure settings**: optional settings recorded for one visit procedure (laser / cryotherapy / injection fields) and
   the lesions it treated.
 - **Photo consent**: a patient's consent choices (clinical record, teaching, publication), date, recorder, signed copy,
   withdrawal.
-- **Body site** (reference list, not stored per clinic): bilingual names of the sites on the front and back views.
+- **Body site** (reference list, not stored per clinic): the BAD body-site classification with bilingual names, the view
+  (front / back) each site is drawn on, and whether it takes a side.
 
 ## Success Criteria *(mandatory)*
 
@@ -344,7 +378,8 @@ can be added.
   the open visit.
 - **SC-002**: Comparing two photographs of a lesion takes at most 2 clicks from the lesion.
 - **SC-003**: 100 % of biopsies awaiting a result appear on the follow-up list, and 100 % of those past the turnaround
-  appear in alerts, until their result is recorded or they are cancelled.
+  appear in alerts, until their result is recorded and the patient told,
+  or they are cancelled.
 - **SC-004**: A clinic without the dermatology specialty shows 0 dermatology screens, actions or catalogue entries, and its
   existing dental behaviour is unchanged (the whole existing test suite stays green).
 - **SC-005**: Receptionists and accountants can see 0 lesions, observations or clinical photographs.
