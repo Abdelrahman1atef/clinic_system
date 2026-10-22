@@ -1,11 +1,14 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, ListOrdered, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListOrdered, RefreshCw, UserPlus } from 'lucide-react';
 import * as waitlistApi from '../../api/waitlist';
 import type { TodayCard } from '../../api/appointments';
 import type { TodayBoardState } from '../appointments/useTodayBoard';
 import { TodayBoard } from '../appointments/TodayBoard';
+import { WalkInCheckInDialog } from '../appointments/WalkInCheckInDialog';
+import { PaymentDialog } from '../billing/PaymentDialog';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useFormatTime } from '../../utils/time';
 import { addDays, dateLocale, localToday } from '../../utils/date';
 import { Alert, Button, Input, Skeleton, cn } from '../ui';
@@ -89,11 +92,16 @@ function DayPicker({ date, onChange }: { date: string; onChange: (date: string) 
  */
 export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListProps) {
   const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
   const otherDay = !!date && date !== localToday();
   const fmt = useFormatTime();
   const titleId = useId();
   const updatedId = useId();
   const [refreshing, setRefreshing] = useState(false);
+  // 037 (MVP v1.33 §8 rule 21; reception note N14): a walk-in from the waiting room — find the patient, check in, take the fee.
+  const showWalkIn = !otherDay && can('appointments', 'create');
+  const [walkIn, setWalkIn] = useState(false);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
   const updated = board.updatedAt ? fmt(hhmm(board.updatedAt)) : null;
 
@@ -123,6 +131,12 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
           </Button>
         </h2>
         <div className="flex flex-wrap items-center gap-ds-4">
+          {showWalkIn && (
+            <Button variant="secondary" size="sm" onClick={() => setWalkIn(true)}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {t('dashboard.waiting_list.walk_in')}
+            </Button>
+          )}
           {date && onDateChange && <DayPicker date={date} onChange={onDateChange} />}
           <WaitlistLink reloadKey={board.updatedAt?.getTime()} />
           <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
@@ -158,6 +172,28 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
       ) : board.data ? (
         <TodayBoard compact readOnly={otherDay} data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />
       ) : null}
+
+      {walkIn && (
+        <WalkInCheckInDialog
+          open
+          onClose={() => setWalkIn(false)}
+          onDone={() => {
+            setWalkIn(false);
+            void board.refresh();
+          }}
+          onPay={(invoice) => setPayingId(invoice.id)}
+        />
+      )}
+      {payingId && (
+        <PaymentDialog
+          open
+          invoiceId={payingId}
+          onClose={() => {
+            setPayingId(null);
+            void board.refresh();
+          }}
+        />
+      )}
     </section>
   );
 }

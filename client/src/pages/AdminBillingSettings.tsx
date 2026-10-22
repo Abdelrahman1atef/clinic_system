@@ -17,6 +17,8 @@ interface SettingsForm {
   default_new_consultation_fee: string;
   default_follow_up_fee: string;
   payment_terms_days: string;
+  /** 037 (MVP v1.33 §12 rule 30): '' = no cap. */
+  max_discount_pct: string;
 }
 
 const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
@@ -25,6 +27,7 @@ const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
   default_new_consultation_fee: s.default_new_consultation_fee,
   default_follow_up_fee: s.default_follow_up_fee,
   payment_terms_days: String(s.payment_terms_days),
+  max_discount_pct: s.max_discount_pct ?? '',
 });
 
 /** An empty fee box sends `null` (use the default); anything else is the amount typed. */
@@ -85,6 +88,7 @@ export default function AdminBillingSettings() {
         default_new_consultation_fee: form.default_new_consultation_fee.trim(),
         default_follow_up_fee: form.default_follow_up_fee.trim(),
         payment_terms_days: Number(form.payment_terms_days),
+        max_discount_pct: form.max_discount_pct.trim() === '' ? null : form.max_discount_pct.trim(),
       });
       setSettings((prev) => (prev ? { ...prev, ...saved } : prev));
       setForm(formOf({ ...(settings as settingsApi.BillingSettings), ...saved }));
@@ -131,6 +135,7 @@ export default function AdminBillingSettings() {
               <div className="grid gap-ds-4 sm:grid-cols-2">
                 <Input name="vat_rate" label={t('billingSettings.vat_rate')} type="number" min="0" max="100" step="0.01" inputMode="decimal" value={form.vat_rate} error={fieldErrors.vat_rate} onChange={(e) => set('vat_rate', e.target.value)} />
                 <Input name="payment_terms_days" label={t('billingSettings.payment_terms_days')} type="number" min="0" max="365" step="1" hint={t('billingSettings.payment_terms_hint')} value={form.payment_terms_days} error={fieldErrors.payment_terms_days} onChange={(e) => set('payment_terms_days', e.target.value)} />
+                <Input name="max_discount_pct" label={t('billingSettings.max_discount_pct')} type="number" min="0" max="100" step="0.01" dir="ltr" hint={t('billingSettings.max_discount_hint')} value={form.max_discount_pct} error={fieldErrors.max_discount_pct} onChange={(e) => set('max_discount_pct', e.target.value)} />
                 <Input name="default_new_consultation_fee" label={`${t('billingSettings.default_new_fee')} (${currency})`} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_new_consultation_fee} error={fieldErrors.default_new_consultation_fee} onChange={(e) => set('default_new_consultation_fee', e.target.value)} />
                 <Input name="default_follow_up_fee" label={`${t('billingSettings.default_follow_up_fee')} (${currency})`} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_follow_up_fee} error={fieldErrors.default_follow_up_fee} onChange={(e) => set('default_follow_up_fee', e.target.value)} />
               </div>

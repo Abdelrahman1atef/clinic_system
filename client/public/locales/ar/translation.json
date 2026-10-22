@@ -135,7 +135,8 @@
       "day": "اليوم المعروض",
       "previous_day": "اليوم السابق",
       "next_day": "اليوم التالي",
-      "other_day": "عرض {{date}} — للاطلاع فقط. تسجيل الحضور والدفع والزيارات تتم من قائمة اليوم."
+      "other_day": "عرض {{date}} — للاطلاع فقط. تسجيل الحضور والدفع والزيارات تتم من قائمة اليوم.",
+      "walk_in": "حضور بدون موعد"
     },
     "glance": {
       "title": "اليوم في لمحة",
@@ -254,7 +255,22 @@
     "incomplete": "بيانات غير مكتملة",
     "complete_details": "استكمال البيانات",
     "previous_file_number": "رقم الملف السابق",
-    "import": "استيراد"
+    "import": "استيراد",
+    "identity": {
+      "hint": "كما هي مكتوبة في الوثائق: الاسم العربي كما في الهوية الوطنية، والإنجليزي كما في جواز السفر — لا تُترجم الأسماء أبدًا.",
+      "first_name_ar": "الاسم الأول (بالعربية)",
+      "middle_name_ar": "الاسم الأوسط (بالعربية)",
+      "last_name_ar": "اسم العائلة (بالعربية)",
+      "national_id": "رقم الهوية",
+      "national_id_type": "نوع الهوية",
+      "choose_type": "اختر الوثيقة",
+      "types": {
+        "national_id": "الهوية الوطنية",
+        "iqama": "الإقامة",
+        "passport": "جواز السفر",
+        "border_number": "رقم الحدود"
+      }
+    }
   },
   "patient_profile": {
     "timeline": "الجدول الزمني للمريض",
@@ -324,7 +340,10 @@
       "confirm": "تسجيل الحضور",
       "no_slot": "لا يوجد وقت متاح لدى مقدم الخدمة اليوم.",
       "done": "تم تسجيل الحضور للساعة {{time}}. يمكن لمقدم الخدمة بدء الزيارة.",
-      "choose_provider": "اختر الطبيب"
+      "choose_provider": "اختر الطبيب",
+      "patient": "المريض",
+      "fee": "رسوم الكشف: {{amount}}",
+      "collect": "تحصيل رسوم الكشف الآن"
     }
   },
   "appointments": {
@@ -583,7 +602,8 @@
     "register_and_book": "تسجيل وحجز موعد",
     "book_for_patient": "حجز موعد لهذا المريض",
     "nationality": "الجنسية",
-    "photo": "الصورة"
+    "photo": "الصورة",
+    "register_and_check_in": "تسجيل المريض وتسجيل حضوره"
   },
   "nav": {
     "main": "الرئيسية",
@@ -805,7 +825,8 @@
     "export_anonymised": "تصدير مجهول الهوية",
     "export_cohort": "تصدير مجموعة",
     "manage": "إدارة",
-    "delete_confirm": "تأكيد الحذف"
+    "delete_confirm": "تأكيد الحذف",
+    "discount": "الخصم"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -1299,7 +1320,8 @@
       "failed": "تعذر تحميل الزيارات السابقة.",
       "none": "لا توجد زيارات سابقة",
       "no_complaint": "لا شكوى مسجلة",
-      "counts": "{{findings}} تشخيص · {{services}} خدمة"
+      "counts": "{{findings}} تشخيص · {{services}} خدمة",
+      "show_more": "عرض المزيد ({{count}})"
     },
     "services": {
       "select_all": "تحديد كل الخدمات",
@@ -2979,9 +3001,16 @@
       "book_follow_up": "حجز موعد متابعة",
       "open_patient": "فتح ملف المريض",
       "open_invoice": "فتح الفاتورة",
-      "create_invoice": "إنشاء فاتورة"
+      "create_invoice": "إنشاء فاتورة",
+      "check_in_and_pay": "تسجيل الحضور والدفع"
     },
-    "invoice_chip": "الفاتورة: {{status}}"
+    "invoice_chip": "الفاتورة: {{status}}",
+    "checkin_chip": {
+      "paid": "مدفوع",
+      "part_paid": "مدفوع جزئيًا",
+      "to_pay": "للدفع",
+      "draft": "مسودة"
+    }
   },
   "toothHistory": {
     "open": "السجل",
@@ -3606,8 +3635,10 @@
       "since": "منذ {{date}}"
     },
     "errors": {
-      "number": "أدخل رقمًا بين 0 و100"
-    }
+      "number": "أدخل رقمًا بين 0 و100",
+      "id_required": "مطلوب لملف التأمين"
+    },
+    "id_hint": "تطابق شركات التأمين الرقم المكتوب على البطاقة"
   },
   "insuranceCompanies": {
     "title": "شركات التأمين",
@@ -3919,7 +3950,9 @@
     "subtitle_two": "فاتورتان مطابقتان",
     "subtitle_few": "{{count}} فواتير مطابقة",
     "subtitle_many": "{{count}} فاتورة مطابقة",
-    "subtitle_other": "{{count}} فاتورة مطابقة"
+    "subtitle_other": "{{count}} فاتورة مطابقة",
+    "checkin": "مدفوعة عند الحضور",
+    "checkin_of": "كشف موعد الساعة {{time}}"
   },
   "payment": {
     "title": "المدفوعات",
@@ -3960,7 +3993,9 @@
     "issued_nothing_due": "تم إصدار الفاتورة {{number}} — لا يوجد مبلغ مستحق.",
     "review": "الفاتورة قبل الإصدار",
     "issue_hint": "الإصدار يمنح الفاتورة رقمها ويثبّت بنودها؛ ويُصحَّح بعدها بإشعار دائن.",
-    "provider": "الطبيب: {{name}}"
+    "provider": "الطبيب: {{name}}",
+    "apply_discount": "تطبيق الخصم",
+    "discount_invalid": "أدخل خصمًا يساوي صفرًا أو أكثر"
   },
   "creditNote": {
     "title": "الإشعارات الدائنة",
@@ -4121,7 +4156,9 @@
     "fees_saved": "تم حفظ الرسوم",
     "no_providers": "لا يوجد أطباء فعّالون",
     "save_fees": "حفظ الرسوم",
-    "fee_for": "{{fee}} للطبيب {{name}}"
+    "fee_for": "{{fee}} للطبيب {{name}}",
+    "max_discount_pct": "أقصى خصم للفاتورة (%)",
+    "max_discount_hint": "اتركه فارغًا لعدم وضع حد. يستطيع المالك والمديرون منح خصم أكبر."
   },
   "refund": {
     "title": "استرداد دفعة",

@@ -135,7 +135,8 @@
       "day": "Day shown",
       "previous_day": "Previous day",
       "next_day": "Next day",
-      "other_day": "Showing {{date}} — for looking up only. Check-in, payments and visits are done on today's list."
+      "other_day": "Showing {{date}} — for looking up only. Check-in, payments and visits are done on today's list.",
+      "walk_in": "Walk-in"
     },
     "glance": {
       "title": "Today at a glance",
@@ -246,7 +247,22 @@
     "incomplete": "Incomplete",
     "complete_details": "Complete details",
     "previous_file_number": "Previous file number",
-    "import": "Import"
+    "import": "Import",
+    "identity": {
+      "hint": "As written on the documents: the Arabic name as on the national ID, the English name as on the passport — names are never translated.",
+      "first_name_ar": "First name (Arabic)",
+      "middle_name_ar": "Middle name (Arabic)",
+      "last_name_ar": "Last name (Arabic)",
+      "national_id": "ID number",
+      "national_id_type": "ID type",
+      "choose_type": "Choose the document",
+      "types": {
+        "national_id": "National ID",
+        "iqama": "Iqama",
+        "passport": "Passport",
+        "border_number": "Border number"
+      }
+    }
   },
   "patient_profile": {
     "timeline": "Patient Timeline",
@@ -316,7 +332,10 @@
       "confirm": "Check in",
       "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit.",
-      "choose_provider": "Choose the doctor"
+      "choose_provider": "Choose the doctor",
+      "patient": "Patient",
+      "fee": "Consultation fee: {{amount}}",
+      "collect": "Take the consultation fee now"
     }
   },
   "appointments": {
@@ -571,7 +590,8 @@
     "register_and_book": "Register and book",
     "book_for_patient": "Book for this patient",
     "nationality": "Nationality",
-    "photo": "Photo"
+    "photo": "Photo",
+    "register_and_check_in": "Register and check in"
   },
   "nav": {
     "main": "Main",
@@ -789,7 +809,8 @@
     "export_anonymised": "Export anonymised",
     "export_cohort": "Export cohort",
     "manage": "Manage",
-    "delete_confirm": "Confirm deletion"
+    "delete_confirm": "Confirm deletion",
+    "discount": "Discount"
   },
   "audit": {
     "title": "Audit log",
@@ -1283,7 +1304,8 @@
       "failed": "Earlier visits could not be loaded.",
       "none": "No earlier visits",
       "no_complaint": "No complaint recorded",
-      "counts": "{{findings}} findings · {{services}} services"
+      "counts": "{{findings}} findings · {{services}} services",
+      "show_more": "Show more ({{count}})"
     },
     "services": {
       "select_all": "Select all services",
@@ -2943,9 +2965,16 @@
       "book_follow_up": "Book follow-up",
       "open_patient": "Open patient",
       "open_invoice": "Open invoice",
-      "create_invoice": "Create invoice"
+      "create_invoice": "Create invoice",
+      "check_in_and_pay": "Check in and pay"
     },
-    "invoice_chip": "Invoice: {{status}}"
+    "invoice_chip": "Invoice: {{status}}",
+    "checkin_chip": {
+      "paid": "Paid",
+      "part_paid": "Part paid",
+      "to_pay": "To pay",
+      "draft": "Draft"
+    }
   },
   "toothHistory": {
     "open": "History",
@@ -3538,8 +3567,10 @@
       "since": "Since {{date}}"
     },
     "errors": {
-      "number": "Enter a number between 0 and 100"
-    }
+      "number": "Enter a number between 0 and 100",
+      "id_required": "Required for an insurance file"
+    },
+    "id_hint": "Insurers match the number on the card"
   },
   "insuranceCompanies": {
     "title": "Insurance companies",
@@ -3843,7 +3874,9 @@
     "cancel_confirm": "Cancel invoice",
     "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
     "subtitle_one": "{{count}} invoice matches",
-    "subtitle_other": "{{count}} invoices match"
+    "subtitle_other": "{{count}} invoices match",
+    "checkin": "Paid at check-in",
+    "checkin_of": "The consultation of the appointment at {{time}}"
   },
   "payment": {
     "title": "Payments",
@@ -3880,7 +3913,9 @@
     "issued_nothing_due": "Invoice {{number}} issued — nothing is due.",
     "review": "Invoice to issue",
     "issue_hint": "Issuing gives the invoice its number and freezes its lines; a credit note corrects it afterwards.",
-    "provider": "Doctor: {{name}}"
+    "provider": "Doctor: {{name}}",
+    "apply_discount": "Apply discount",
+    "discount_invalid": "Enter a discount of 0 or more"
   },
   "creditNote": {
     "title": "Credit notes",
@@ -4033,7 +4068,9 @@
     "fees_saved": "Fees saved",
     "no_providers": "No active providers",
     "save_fees": "Save fees",
-    "fee_for": "{{fee}} for {{name}}"
+    "fee_for": "{{fee}} for {{name}}",
+    "max_discount_pct": "Maximum discount per invoice (%)",
+    "max_discount_hint": "Leave it empty for no cap. The owner and admins can give more."
   },
   "refund": {
     "title": "Refund payment",

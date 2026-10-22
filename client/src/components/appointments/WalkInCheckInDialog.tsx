@@ -1,38 +1,63 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as appointmentsApi from '../../api/appointments';
+import type * as invoicesApi from '../../api/invoices';
+import type * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
 import { isApiError } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Input, Modal, Select } from '../ui';
+import { formatMoney } from '../../utils/money';
+import { Alert, Button, Checkbox, Input, Modal, Select } from '../ui';
+import PatientPicker from '../patients/PatientPicker';
 import { NoProvidersNotice } from './NoProvidersNotice';
 
 export interface WalkInCheckInDialogProps {
   open: boolean;
-  patientId: string;
+  /** The patient; without it (037: the waiting room's *Walk-in*) the dialog starts with the patient search. */
+  patientId?: string;
   onClose: () => void;
   /** The walk-in was booked into the next free slot today and checked in. */
   onDone: (appointment: appointmentsApi.Appointment) => void;
+  /** 037: the consultation is to be collected now — the caller opens the payment dialog on this check-in invoice. */
+  onPay?: (invoice: invoicesApi.Invoice) => void;
 }
 
 /**
  * A walk-in for staff who may book appointments but not open visits (the receptionist): the patient is booked into
  * the chosen provider's next free slot today (source *walk-in*) and checked in at once, so the provider starts the
  * visit from that appointment. No new endpoint and no permission change — it is a booking plus the check-in.
+ * 037 (MVP v1.33 §8 rule 21, owner decision D4): it shows the consultation fee of the visit category and, for who may invoice and
+ * take payments, offers *Take the consultation fee now* (ticked) — the check-in invoice is then prepared and handed to the payment.
  */
-export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkInCheckInDialogProps) {
+export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }: WalkInCheckInDialogProps) {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const { can } = usePermissions();
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [providersLoaded, setProvidersLoaded] = useState(false);
   const [providerId, setProviderId] = useState('');
+  const [picked, setPicked] = useState<patientsApi.Patient | null>(null);
   const [complaint, setComplaint] = useState('');
+  // The fee answered for one patient and doctor (`key`); another pair shows none until its own answer arrives.
+  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null }>({ key: '', fee: null });
+  const [collect, setCollect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const patient = patientId ?? picked?.id ?? null;
+  const feeKey = open && patient && providerId ? `${patient}:${providerId}` : '';
+  const fee = feeKey && feeOf.key === feeKey ? feeOf.fee : null;
+  const mayCollect = !!onPay && can('invoices', 'create') && can('payments', 'create');
+  const offerCollect = mayCollect && fee !== null && Number(fee) > 0;
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setComplaint('');
+    setPicked(null);
+    setCollect(true);
     setProvidersLoaded(false);
     providersApi
       .list()
@@ -50,8 +75,25 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
       });
   }, [open, t]);
 
+  // 037: the fee of the visit category for this patient and doctor today (§12 rule 14) — `null` until both are known.
+  useEffect(() => {
+    if (!feeKey || !patient) return;
+    let cancelled = false;
+    appointmentsApi
+      .visitCategory({ patient_id: patient, provider_id: providerId, date: localToday() })
+      .then((info) => {
+        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null });
+      })
+      .catch(() => {
+        if (!cancelled) setFeeOf({ key: feeKey, fee: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [feeKey, patient, providerId]);
+
   const submit = async () => {
-    if (!providerId || busy) return;
+    if (!providerId || !patient || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -62,7 +104,7 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
         return;
       }
       const booked = await appointmentsApi.book({
-        patient_id: patientId,
+        patient_id: patient,
         provider_id: providerId,
         date: today,
         start_time: slot.start_time,
@@ -72,7 +114,9 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
         ...(complaint.trim() ? { chief_complaint: complaint.trim() } : {}),
       });
       const checkedIn = await appointmentsApi.checkIn(booked.id);
+      const invoice = offerCollect && collect ? (await appointmentsApi.checkInInvoice(booked.id)).invoice : null;
       onDone(checkedIn);
+      if (invoice) onPay?.(invoice);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
@@ -89,13 +133,14 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button isLoading={busy} disabled={!providerId} onClick={submit}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
+          <Button isLoading={busy} disabled={!providerId || !patient} onClick={submit}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
         </>
       }
     >
       <div className="space-y-ds-4">
         <p className="text-md text-text-secondary">{t('patient_profile.walk_in_checkin.hint')}</p>
         {error && <Alert variant="error">{error}</Alert>}
+        {!patientId && <PatientPicker value={picked} onChange={setPicked} label={t('patient_profile.walk_in_checkin.patient')} />}
         {providersLoaded && providers.length === 0 && <NoProvidersNotice />}
         <Select
           name="walk_in_provider"
@@ -105,6 +150,14 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
           placeholder={providers.length > 1 ? t('patient_profile.walk_in_checkin.choose_provider') : undefined}
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />
+        {fee !== null && Number(fee) > 0 && (
+          <p className="text-md text-text" data-testid="walk-in-fee">
+            {t('patient_profile.walk_in_checkin.fee', { amount: formatMoney(fee, user?.organization?.currency ?? 'SAR', i18n.language) })}
+          </p>
+        )}
+        {offerCollect && (
+          <Checkbox name="walk_in_collect" label={t('patient_profile.walk_in_checkin.collect')} checked={collect} onChange={(e) => setCollect(e.target.checked)} />
+        )}
         <Input name="walk_in_complaint" label={t('encounter.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
       </div>
     </Modal>

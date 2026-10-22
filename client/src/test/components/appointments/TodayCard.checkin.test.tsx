@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import Today from '../../../pages/Today';
 import * as appointmentsApi from '../../../api/appointments';
 import * as invoicesApi from '../../../api/invoices';
-import * as paymentsApi from '../../../api/payments';
 import { renderPage } from '../../render';
 import { adminUser, doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';

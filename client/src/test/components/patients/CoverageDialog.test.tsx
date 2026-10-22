@@ -162,7 +162,7 @@ describe('<CoverageDialog>', () => {
   it("shows the server's refusal on its field (a co-pay of 120 %)", async () => {
     vi.mocked(coverageApi.save).mockRejectedValue(makeApiError(422, 'Percentages are between 0 and 100', { copay_pct: 'Percentages are between 0 and 100' }));
     vi.mocked(coverageApi.history).mockResolvedValue([insured()]);
-    const props = renderDialog();
+    const props = renderDialog({ patient: { id: 'p1', name: 'Sara Ali', national_id: '2100000001', national_id_type: 'iqama' } });
     const dialog = await findDialog();
     const copay = await within(dialog).findByLabelText(/^Co-pay \(%\)/);
     await userEvent.clear(copay);

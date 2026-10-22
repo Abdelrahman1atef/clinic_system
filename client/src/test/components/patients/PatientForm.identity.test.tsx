@@ -36,8 +36,8 @@ describe('patient form — identity as on the documents', () => {
   it('registers the Arabic names, the ID number and its type as typed', async () => {
     const user = userEvent.setup();
     renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: <Route path="/patients/:id" element={<p>profile</p>} /> });
-    await user.type(screen.getByLabelText(/^First Name$|^First Name \*/), 'Sara');
-    await user.type(screen.getByLabelText(/^Last Name$|^Last Name \*/), 'Ali');
+    await user.type(screen.getByLabelText(/^First Name/), 'Sara');
+    await user.type(screen.getByLabelText(/^Last Name/), 'Ali');
     await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
     await user.type(screen.getByLabelText('First name (Arabic)'), 'سارة');
     await user.type(screen.getByLabelText('Last name (Arabic)'), 'علي');
@@ -52,15 +52,15 @@ describe('patient form — identity as on the documents', () => {
     );
   });
 
-  it('shows the stored identity on the edit form and sends a cleared type as null', async () => {
+  it('shows the stored identity on the edit form and sends a changed type', async () => {
     const user = userEvent.setup();
     renderPage(<EditPatient />, { route: '/patients/p1/edit', path: '/patients/:id/edit' });
     expect(await screen.findByLabelText('ID number')).toHaveValue('2100000001');
     expect(screen.getByRole('combobox', { name: 'ID type' })).toHaveValue('iqama');
     expect(screen.getByLabelText('First name (Arabic)')).toHaveValue('سارة');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'ID type' }), '');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'ID type' }), 'passport');
     await user.click(screen.getByRole('button', { name: /Save/ }));
-    await waitFor(() => expect(patientsApi.update).toHaveBeenCalledWith('p1', expect.objectContaining({ national_id_type: null })));
+    await waitFor(() => expect(patientsApi.update).toHaveBeenCalledWith('p1', { national_id_type: 'passport' }));
   });
 
   it('round-trips the identity through the form values', () => {

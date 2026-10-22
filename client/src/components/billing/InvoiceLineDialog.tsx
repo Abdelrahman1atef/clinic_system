@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as invoicesApi from '../../api/invoices';
 import * as servicesApi from '../../api/services';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Input, Modal, Select, Toggle, useToast } from '../ui';
 
 export interface InvoiceLineDialogProps {
@@ -44,6 +45,7 @@ const formOf = (item: invoicesApi.InvoiceItem | null): Form => ({
  */
 export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: InvoiceLineDialogProps) {
   const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
   const toast = useToast();
   const [form, setForm] = useState<Form>(formOf(item));
   const [services, setServices] = useState<servicesApi.Service[]>([]);
@@ -141,7 +143,10 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
         <div className="grid gap-ds-4 sm:grid-cols-3">
           <Input name="quantity" label={t('invoice.quantity')} type="number" min="1" step="1" value={form.quantity} error={fieldErrors.quantity} onChange={(e) => set('quantity', e.target.value)} />
           <Input name="unit_price" label={t('invoice.unit_price')} type="number" min="0" step="0.01" inputMode="decimal" value={form.unit_price} error={fieldErrors.unit_price} onChange={(e) => set('unit_price', e.target.value)} />
-          <Input name="discount" label={t('invoice.discount')} type="number" min="0" step="0.01" inputMode="decimal" value={form.discount} error={fieldErrors.discount} onChange={(e) => set('discount', e.target.value)} />
+          {/* 037 (MVP v1.33 §12 rule 30): a line discount is set by Invoices Discount holders only. */}
+          {can('invoices', 'discount') && (
+            <Input name="discount" label={t('invoice.discount')} type="number" min="0" step="0.01" inputMode="decimal" value={form.discount} error={fieldErrors.discount} onChange={(e) => set('discount', e.target.value)} />
+          )}
         </div>
         <div className="grid gap-ds-4 sm:grid-cols-2">
           <Select

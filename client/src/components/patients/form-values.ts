@@ -21,6 +21,13 @@ export interface PatientFormValues {
   tags: string;
   /** 026 (D21, FR-048): the clinic's old file number. */
   previous_file_number: string;
+  /** 037 (MVP v1.33 §7 rule 13): the names as on the national ID (never translated), the ID number and its document. */
+  first_name_ar: string;
+  middle_name_ar: string;
+  last_name_ar: string;
+  national_id: string;
+  /** '' = not given. */
+  national_id_type: patientsApi.NationalIdType | '';
 }
 
 export const EMPTY_PATIENT_FORM: PatientFormValues = {
@@ -39,6 +46,11 @@ export const EMPTY_PATIENT_FORM: PatientFormValues = {
   current_medications: '',
   tags: '',
   previous_file_number: '',
+  first_name_ar: '',
+  middle_name_ar: '',
+  last_name_ar: '',
+  national_id: '',
+  national_id_type: '',
 };
 
 const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications', 'tags'] as const;
@@ -70,6 +82,11 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   current_medications: (p.current_medications ?? []).join(', '),
   tags: (p.tags ?? []).join(', '),
   previous_file_number: p.previous_file_number ?? '',
+  first_name_ar: p.first_name_ar ?? '',
+  middle_name_ar: p.middle_name_ar ?? '',
+  last_name_ar: p.last_name_ar ?? '',
+  national_id: p.national_id ?? '',
+  national_id_type: p.national_id_type ?? '',
 });
 
 /** Registration payload: blanks are left out (the patient simply has no value), lists are split. */
@@ -90,6 +107,11 @@ export const toCreateInput = (v: PatientFormValues, branch_id: string): patients
   current_medications: splitList(v.current_medications),
   tags: splitList(v.tags),
   previous_file_number: v.previous_file_number || undefined,
+  first_name_ar: v.first_name_ar || undefined,
+  middle_name_ar: v.middle_name_ar || undefined,
+  last_name_ar: v.last_name_ar || undefined,
+  national_id: v.national_id || undefined,
+  national_id_type: v.national_id_type || undefined,
 });
 
 /**

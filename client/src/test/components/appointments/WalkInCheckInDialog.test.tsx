@@ -99,7 +99,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
   it('starts with the patient search when no patient is given', async () => {
     const user = userEvent.setup();
     renderPage(<WalkInCheckInDialog open onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });
-    await user.type(await screen.findByRole('textbox', { name: /search/i }), 'Walk');
+    await user.type(await screen.findByRole('searchbox', { name: /search/i }), 'Walk');
     await user.click(screen.getByRole('button', { name: 'Search' }));
     await user.click(await screen.findByRole('option', { name: /Walk In/ }));
     await chooseDoctor(user, 'Dina Doctor');

@@ -35,7 +35,7 @@ describe('<WaitingList> — 037 Walk-in', () => {
     renderPage(<WaitingList board={board(today)} onOpen={vi.fn()} date={today} onDateChange={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Walk-in' }));
     expect(await screen.findByRole('dialog', { name: 'Walk-in check-in' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /search/i })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: /search/i })).toBeInTheDocument();
   });
 
   it('offers no Walk-in on another day or without the booking grant', () => {

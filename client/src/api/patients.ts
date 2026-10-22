@@ -20,7 +20,6 @@ export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 
 /** 037 (MVP v1.33 §7 rule 13): national ID, Iqama, passport or border number. */
 export type NationalIdType = 'national_id' | 'iqama' | 'passport' | 'border_number';
-export const NATIONAL_ID_TYPES: readonly NationalIdType[] = ['national_id', 'iqama', 'passport', 'border_number'];
 
 export interface Patient {
   id: string;

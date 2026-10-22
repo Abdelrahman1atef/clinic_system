@@ -225,7 +225,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
       {patient && (
         <CoverageDialog
           open={open && coverageOpen}
-          patient={{ id: patient.id, name: patientName }}
+          patient={{ id: patient.id, name: patientName, national_id: patient.national_id, national_id_type: patient.national_id_type }}
           onClose={() => setCoverageOpen(false)}
           onSaved={(saved) => setCoverage(saved)}
         />

@@ -42,6 +42,15 @@ export interface TodayCardProps {
   readOnly?: boolean;
 }
 
+/** 037 (MVP v1.33 §8 rule 21): the check-in invoice's chip — *Paid*, *Part paid*, *To pay* (issued, nothing paid) or *Draft*. */
+const checkInChipOf = (status: string, t: (key: string) => string): { label: string; variant: 'success' | 'warning' | 'neutral' } | null => {
+  if (status === 'paid') return { label: t('today.checkin_chip.paid'), variant: 'success' };
+  if (status === 'partially_paid') return { label: t('today.checkin_chip.part_paid'), variant: 'warning' };
+  if (status === 'issued' || status === 'overdue') return { label: t('today.checkin_chip.to_pay'), variant: 'warning' };
+  if (status === 'draft') return { label: t('today.checkin_chip.draft'), variant: 'neutral' };
+  return null;
+};
+
 const ALERTS = [
   { key: 'allergies', icon: ShieldAlert },
   { key: 'chronic', icon: HeartPulse },
@@ -63,7 +72,8 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const { can, canFully, isProvider } = usePermissions();
   const [busy, setBusy] = useState<string | null>(null);
   const running = useRef(false); // a double click sends one request
-  const [paying, setPaying] = useState(false);
+  // The invoice the payment dialog is open on: the visit's, or (037) the appointment's check-in invoice.
+  const [payingId, setPayingId] = useState<string | null>(null);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
 
   const { appointment, encounter } = card;
@@ -103,6 +113,22 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
     !!card.invoice &&
     (payDraft || (['issued', 'partially_paid', 'overdue'].includes(card.invoice.status) && Number(card.invoice.patient_balance) > 0));
   const showFollowUp = writable && status === 'completed' && !!encounter?.follow_up_needed && can('appointments', 'create');
+  // 037 (MVP v1.33 §8 rule 21, §12 rule 28; owner decision D4): the consultation paid at reception. *Check in and pay* = check-in,
+  // the appointment's check-in invoice and the payment dialog (review, issue, pay); the card then shows the check-in invoice's chip
+  // (doctors included — the state only) and *Take payment* while it is a draft or still owes.
+  const checkInInvoice = card.checkin_invoice ?? null;
+  const mayCollect = writable && isToday && can('invoices', 'create') && can('payments', 'create');
+  const showCheckInPay = showCheckIn && mayCollect && !checkInInvoice && Number(card.consultation_fee ?? 0) > 0;
+  const sameAsVisitInvoice = !!checkInInvoice && showOpenInvoice && card.invoice?.id === checkInInvoice.id;
+  const checkInChip = canReadInvoices && checkInInvoice && !sameAsVisitInvoice ? checkInChipOf(checkInInvoice.status, t) : null;
+  const showCheckInTakePay =
+    writable &&
+    !!checkInInvoice &&
+    !sameAsVisitInvoice &&
+    can('payments', 'create') &&
+    (checkInInvoice.status === 'draft'
+      ? can('invoices', 'create')
+      : ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status) && Number(checkInInvoice.patient_balance ?? 0) > 0);
 
   const act = async (key: string, fn: () => Promise<void>) => {
     if (running.current) return;
@@ -123,6 +149,15 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
       await appointmentsApi.checkIn(appointment.id);
       toast.show({ variant: 'success', message: t('appointments.checked_in_patient', { name }) });
       onChanged();
+    });
+
+  const checkInAndPay = () =>
+    act('check_in_pay', async () => {
+      await appointmentsApi.checkIn(appointment.id);
+      onChanged();
+      // The patient is checked in whatever happens next: a closed dialog leaves a draft the card offers to *Take payment* for.
+      const { invoice } = await appointmentsApi.checkInInvoice(appointment.id);
+      setPayingId(invoice.id);
     });
 
   const noShow = () =>
@@ -208,6 +243,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
           </Button>
         )}
         {chip && !billing?.plan_invoice_id && <Badge variant={chip.variant}>{chip.label}</Badge>}
+        {checkInChip && <Badge variant={checkInChip.variant}>{checkInChip.label}</Badge>}
       </div>
 
       {timer && (
@@ -232,10 +268,22 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             {t('appointments.actions.open_visit')}
           </Button>
         )}
+        {showCheckInPay && (
+          <Button size="sm" isLoading={busy === 'check_in_pay'} onClick={() => void checkInAndPay()}>
+            <Banknote className="h-4 w-4" aria-hidden="true" />
+            {t('today.actions.check_in_and_pay')}
+          </Button>
+        )}
         {showCheckIn && (
-          <Button size="sm" isLoading={busy === 'check_in'} onClick={() => void checkIn()}>
+          <Button size="sm" variant={showCheckInPay ? 'secondary' : 'primary'} isLoading={busy === 'check_in'} onClick={() => void checkIn()}>
             <LogIn className="h-4 w-4" aria-hidden="true" />
             {t('appointments.actions.check_in')}
+          </Button>
+        )}
+        {showCheckInTakePay && checkInInvoice && (
+          <Button size="sm" onClick={() => setPayingId(checkInInvoice.id)}>
+            <Banknote className="h-4 w-4" aria-hidden="true" />
+            {t('payment.take')}
           </Button>
         )}
         {showIntake && (
@@ -257,7 +305,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
           </Button>
         )}
         {showPay && (
-          <Button size="sm" onClick={() => setPaying(true)}>
+          <Button size="sm" onClick={() => setPayingId(card.invoice!.id)}>
             <Banknote className="h-4 w-4" aria-hidden="true" />
             {payDraft ? t('payment.take') : t('payment.record')}
           </Button>
@@ -282,12 +330,12 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
         )}
       </div>
 
-      {showPay && card.invoice && (
+      {payingId && (
         <PaymentDialog
-          open={paying}
-          invoiceId={card.invoice.id}
+          open
+          invoiceId={payingId}
           onClose={() => {
-            setPaying(false);
+            setPayingId(null);
             onChanged();
           }}
         />

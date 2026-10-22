@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
+import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Skeleton, Textarea } from '../ui';
 import { ReportMenu } from '../reports/ReportMenu';
@@ -45,8 +47,16 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+  // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
+  const { can } = usePermissions();
+  const [discounted, setDiscounted] = useState<invoicesApi.Invoice | null>(null);
+  const [discountType, setDiscountType] = useState<invoicesApi.DiscountType>('fixed');
+  const [discount, setDiscount] = useState('');
+  const [discountError, setDiscountError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
 
-  const invoice = issued ?? given ?? loaded;
+  const invoice = issued ?? discounted ?? given ?? loaded;
+  const canDiscount = can('invoices', 'discount');
   const isDraft = invoice?.status === 'draft';
   // Issued with nothing left to pay (a zero total is issued as paid, rule 17): the dialog only confirms the issue.
   const issuedOnly = !!issued && !saved && Number(issued.patient_balance) <= 0;
@@ -57,6 +67,10 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     reset();
     setIssued(null);
     setSaved(null);
+    setDiscounted(null);
+    setDiscountType('fixed');
+    setDiscount('');
+    setDiscountError(null);
     setMethod('cash');
     setReference('');
     setNotes('');
@@ -111,6 +125,27 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       setFromError(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** 037: saves the discount on the draft; the amount to take follows the new balance. A refusal (e.g. over the maximum) shows under the field. */
+  const applyDiscount = async () => {
+    if (!invoice || applying) return;
+    const value = Number(discount);
+    if (!discount.trim() || Number.isNaN(value) || value < 0) {
+      setDiscountError(t('payment.discount_invalid'));
+      return;
+    }
+    setApplying(true);
+    setDiscountError(null);
+    try {
+      const updated = await invoicesApi.update(invoice.id, { discount_type: discountType, discount_amount: value });
+      setDiscounted(updated);
+      setAmount(updated.patient_balance);
+    } catch (err) {
+      setDiscountError(isApiError(err) ? (err.fieldErrors.discount_amount ?? err.message) : t('errors.unexpected'));
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -206,6 +241,40 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
                 <span>{t('invoice.total')}</span>
                 <span className="tabular-nums">{money(invoice.total)}</span>
               </p>
+              {canDiscount && (
+                <div className="flex flex-wrap items-end gap-ds-2 border-t border-border pt-ds-2">
+                  <SegmentedControl
+                    name="payment-discount-type"
+                    aria-label={t('invoice.invoice_discount')}
+                    value={discountType}
+                    onChange={(v) => v && setDiscountType(v)}
+                    options={[
+                      { value: 'fixed', label: t('invoice.discount_fixed') },
+                      { value: 'percentage', label: t('invoice.discount_percentage') },
+                    ]}
+                  />
+                  <div className="min-w-[8rem] flex-1">
+                    <Input
+                      name="discount"
+                      label={t('invoice.discount_amount')}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      dir="ltr"
+                      value={discount}
+                      error={discountError ?? undefined}
+                      onChange={(e) => {
+                        setDiscount(e.target.value);
+                        setDiscountError(null);
+                      }}
+                    />
+                  </div>
+                  <Button variant="secondary" size="sm" isLoading={applying} onClick={() => void applyDiscount()}>
+                    {t('payment.apply_discount')}
+                  </Button>
+                </div>
+              )}
               <p className="text-sm text-text-secondary">{t('payment.issue_hint')}</p>
             </section>
           )}
