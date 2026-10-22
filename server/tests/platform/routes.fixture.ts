@@ -163,6 +163,8 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/staff/${UNKNOWN}/unlock`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/staff/${UNKNOWN}/revoke-sessions`, key: 'support:act', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'post', path: `/tenants/${UNKNOWN}/users/${UNKNOWN}/factor-reset`, key: 'staff:factor_reset', stepUp: true, body: { reason: 'matrix probe' } },
+  // 035 (§6 rule 31): a person's shared second factor.
+  { method: 'post', path: `/identities/${UNKNOWN}/factor/reset`, key: 'staff:factor_reset', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/support-sessions', key: 'support:read_only' },
   { method: 'post', path: `/tenants/${UNKNOWN}/support-sessions`, key: 'support:read_only', stepUp: true, body: { user_id: UNKNOWN, mode: 'read_only', ticket_reference: 'T-1', reason: 'matrix probe reason', minutes: 10 } },
   { method: 'post', path: `/support-sessions/${UNKNOWN}/open`, key: 'support:read_only' },
@@ -209,4 +211,6 @@ export const ACTION_FAMILIES_028 = [
   'billing',
   // 034
   'lifecycle',
+  // 035
+  'identity',
 ] as const;

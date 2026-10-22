@@ -1,10 +1,9 @@
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalString, optionalUserEmail, requiredString, requiredUserEmail, strongPassword, uuidBody, uuidParam,
   uuidArray,
 } from '../../shared/validation';
 import { EMPLOYEE_NUMBER_MAX, SETTABLE_USER_STATUSES, isAllowedPreference, isPreferenceKey } from './user.constants';
-import { isWeakPassword } from '../../shared/weak-passwords';
 
 export const validateUserId = [uuidParam('id')];
 
@@ -72,8 +71,20 @@ export const validateResendInvitation = [uuidParam('id')];
 /** `POST /api/public/invitations/accept` — the link's token and a strong, uncommon password. */
 export const validateAcceptInvitation = [
   body('token').isString().withMessage(msg('validation.required', 'token')).bail().isLength({ min: 20, max: 100 }).withMessage(msg('errors.invitation_invalid', 'token')),
-  strongPassword('password'),
-  body('password').custom((value: string) => !isWeakPassword(String(value ?? ''))).withMessage(msg('errors.password_too_common', 'password')),
+  // 035 (§6 rule 32): a person who already has an account types their existing password here — the strength and
+  // common-password rules apply only when a new person chooses one (user.service acceptInvitation).
+  body('password').isString().notEmpty().withMessage(msg('validation.required', 'password')).bail().isLength({ max: 200 }).withMessage(msg('validation.invalid_value', 'password')),
+];
+
+/** 035 (§6 rule 32): the invitation link's token in the address (the same shape the accept body checks). */
+export const validateInvitationToken = [
+  param('token').isString().isLength({ min: 20, max: 100 }).withMessage(msg('errors.invitation_invalid', 'token')),
+];
+
+/** 035 (§6 rule 33): the new sign-in e-mail and the current password. */
+export const validateSignInEmail = [
+  requiredUserEmail('email'),
+  body('current_password').isString().notEmpty().withMessage(msg('validation.required', 'current_password')),
 ];
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

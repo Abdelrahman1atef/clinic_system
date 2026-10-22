@@ -21,6 +21,10 @@ const PASSWORD_LOWER = /[a-z]/;
 const PASSWORD_UPPER = /[A-Z]/;
 const PASSWORD_DIGIT = /[0-9]/;
 
+/** §6 rule 7 as a predicate — for a check that depends on the case (035: only a new person chooses a password). */
+export const isStrongPassword = (value: string): boolean =>
+  value.length >= 8 && PASSWORD_LOWER.test(value) && PASSWORD_UPPER.test(value) && PASSWORD_DIGIT.test(value);
+
 export const uuidParam = (name = 'id'): ValidationChain =>
   param(name).isUUID().withMessage(msg('validation.invalid_uuid', name));
 

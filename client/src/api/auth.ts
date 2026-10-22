@@ -99,11 +99,40 @@ export const isHandoff = (data: unknown): data is Handoff => typeof data === 'ob
 /** Leaves for the user's own address (a full page load — that address has its own session). */
 export const followHandoff = (handoff: Handoff) => window.location.assign(handoff.handoff.url);
 
+/** 035 (MVP v1.31 §6 rules 29–30): one of the person's clinics, as the chooser and *Switch clinic* show it. */
+export interface MembershipChoice {
+  user_id: string;
+  organization: { id: string; name: string; name_ar: string | null; slug: string; has_logo: boolean; status: string };
+  roles: string[];
+  current?: boolean;
+}
+
+/** 035 (§6 rule 29): several clinics and none to open by itself — the person chooses (single use, 5 minutes). */
+export interface ClinicChoice {
+  choose: { token: string; expires_in: number; memberships: MembershipChoice[] };
+}
+
+export const isChoice = (data: unknown): data is ClinicChoice => typeof data === 'object' && data !== null && 'choose' in data;
+
+type SignInAnswer = LoginResult | FactorChallenge | Handoff;
+const answerOf = (data: SessionPayload | FactorChallenge | Handoff): SignInAnswer => (isChallengePayload(data) || isHandoff(data) ? data : openSession(data));
+
 /** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
-export const login = async (email: string, password: string): Promise<LoginResult | FactorChallenge | Handoff> => {
-  const data = (await api.post<SessionPayload | FactorChallenge | Handoff>('/auth/login', { email, password })).data;
-  return isChallengePayload(data) || isHandoff(data) ? data : openSession(data);
+export const login = async (email: string, password: string): Promise<SignInAnswer | ClinicChoice> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice>('/auth/login', { email, password })).data;
+  return isChoice(data) ? data : answerOf(data);
 };
+
+/** `POST /auth/choose` (035): the chosen clinic — the ordinary sign-in of that membership follows (factor, hand-over). */
+export const chooseMembership = async (token: string, userId: string): Promise<SignInAnswer> =>
+  answerOf((await api.post<SessionPayload | FactorChallenge | Handoff>('/auth/choose', { token, user_id: userId }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
+
+/** `GET /auth/memberships` (035): the person's clinics for the account menu. */
+export const memberships = async (): Promise<MembershipChoice[]> => (await api.get<MembershipChoice[]>('/auth/memberships')).data;
+
+/** `POST /auth/switch` (035, §6 rule 30): another of the person's clinics — this browser's session ends. */
+export const switchMembership = async (userId: string): Promise<SignInAnswer> =>
+  answerOf((await api.post<SessionPayload | FactorChallenge | Handoff>('/auth/switch', { user_id: userId }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
 
 /** `POST /auth/factor/verify`: the second step of a sign-in — an authenticator code or a recovery code. */
 export const verifyFactor = async (challengeToken: string, input: { code: string } | { recovery_code: string }): Promise<LoginResult | Handoff> => {

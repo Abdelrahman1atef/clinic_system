@@ -25,7 +25,7 @@ const PRISMA_ALLOWED = [
   /^shared\/tenant-tables\.ts$/, // 034 (R2): reads the schema's own metadata (`Prisma.dmmf`) to classify tables — no query
   /^cli\/(communication|campaign|trials|billing|lifecycle)-tick\.ts$/, // 026 (R21), 032, 034: standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/(platform-(bootstrap|reset-factor)|rewrap-secrets)\.ts$/, // 027 (R5): standalone CLI entry points — $disconnect() on exit, same as bootstrap.ts
-  /^cli\/(db-roles|rls-check)\.ts$/, // 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
+  /^cli\/(db-roles|rls-check|identity-check)\.ts$/, // 035 (R8): identity-check reads counts the same way; 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
   /^cli\/demo-clinic\.ts$/, // 026 (R30): standalone CLI entry point — builds through the real services, but `--reset`'s cross-module cascade

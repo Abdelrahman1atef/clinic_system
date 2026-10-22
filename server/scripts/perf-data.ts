@@ -88,7 +88,7 @@ const upsertUser = async (
   roles: Map<string, string>,
   user: { email: string; first: string; last: string; slug: string; provider?: boolean }
 ) => {
-  const existing = await prisma.user.findUnique({ where: { email: user.email } });
+  const existing = await prisma.user.findFirst({ where: { email: user.email } });
   if (existing) return existing.id;
   const created = await prisma.user.create({
     data: {

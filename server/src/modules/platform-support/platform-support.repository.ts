@@ -2,7 +2,8 @@
 import prisma from '../../config/db-bypass';
 
 const SELECT = {
-  id: true, organization_id: true, branch_id: true, first_name: true, last_name: true, email: true, status: true, last_login_at: true,
+  id: true, organization_id: true, branch_id: true, first_name: true, last_name: true, email: true, status: true, last_login_at: true, identity_id: true,
+  identity: { select: { id: true, email: true, mfa_enrolled_at: true, status: true } },
   organization: { select: { id: true, name: true, name_ar: true, locale: true, status: true } },
   user_roles: { select: { role: { select: { slug: true } } } },
 } as const;
@@ -17,3 +18,7 @@ export const searchStaff = (q: string) =>
   });
 
 export const findStaffMember = (id: string) => prisma.user.findUnique({ where: { id }, select: SELECT });
+
+/** 035 (§6 rule 31): every membership of a person — one per clinic — for a shared factor reset. */
+export const findIdentityMembers = (identity_id: string) =>
+  prisma.user.findMany({ where: { identity_id }, select: { id: true, organization_id: true }, orderBy: { created_at: 'asc' } });

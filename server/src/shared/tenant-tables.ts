@@ -54,7 +54,7 @@ export const NOT_EXPORTED = [
 
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  User: ['password_hash', 'totp_secret', 'recovery_codes'],
+  User: ['password_hash', 'totp_secret', 'recovery_codes', 'totp_last_step', 'identity_id'],
   TenantDomain: ['verification_token'],
 };
 

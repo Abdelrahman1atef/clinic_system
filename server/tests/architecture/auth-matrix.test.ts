@@ -44,6 +44,8 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/handoff/redeem' },
   { method: 'get', path: '/api/v1/tenant-exports/download/:token' },
   { method: 'get', path: '/internal/tls-ask' },
+  // 035 (§6 rule 29): the clinic chooser's single-use token is its own credential (issued after a proven password).
+  { method: 'post', path: '/api/v1/auth/choose' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */
@@ -53,6 +55,9 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/auth/change-password' },
   // 027 (MVP v1.22 §25 P12): the organisation's status and banner for the signed-in user.
   { method: 'get', path: '/api/v1/auth/status' },
+  // 035 (§6 rule 30): the person's clinics and switching between them — the signed-in membership.
+  { method: 'get', path: '/api/v1/auth/memberships' },
+  { method: 'post', path: '/api/v1/auth/switch' },
   // 028 US8 (§25 P47, P51): a support token ends its own session; the Owner's Support access page.
   { method: 'post', path: '/api/v1/auth/support-session/end' },
   { method: 'get', path: '/api/v1/support-access' },

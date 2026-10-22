@@ -17,6 +17,9 @@ const EXEMPT = new Set([
   'gateway_events', 'platform_counters', 'einvoice_chains',
   // 034 (§25 L19): recorded restore drills are a platform record.
   'restore_drills',
+  // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
+  // access to it at all (tests/identity/migration-shape.test.ts proves the REVOKE).
+  'identities',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */

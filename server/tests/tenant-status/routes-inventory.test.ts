@@ -3,7 +3,7 @@ import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, loginAs, bearer, sameSite, type SeededContext } from '../setup/auth';
 import { bustStatus } from '../../src/shared/tenant-status';
 import { READ_LIKE_WRITES, isReadLikeWrite } from '../../src/config/tenant-status';
 
@@ -50,6 +50,8 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/support-session',
   // 034 (§6 rule 27): the hand-over — its single-use code is the credential, and the sign-in rules apply on redeem.
   'POST /api/v1/auth/handoff/redeem',
+  // 035 (§6 rule 29): the clinic chooser — its single-use selection token is the credential.
+  'POST /api/v1/auth/choose',
   'POST /api/v1/webhooks/whatsapp',
   'POST /api/v1/webhooks/whatsapp/:endpointToken',
   // 032: the payment gateway's signed callbacks and the sandbox gateway's page.
@@ -90,7 +92,8 @@ describe('tenant status covers every clinic write route', () => {
   it.each(writes.map((r) => [`${r.method.toUpperCase()} ${r.path}`, r] as [string, Route]))('%s while suspended', async (_label, route) => {
     const readLike = isReadLikeWrite(route.method, route.path.replace('/api/v1', ''));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const res = await (request(app) as any)[route.method](concrete(route.path)).set(bearer(token)).send({});
+    // Sent as the application sends it (same-site headers), so a route guarded against cross-site posts reaches its own rules.
+    const res = await (request(app) as any)[route.method](concrete(route.path)).set(bearer(token)).set(sameSite()).send({});
     if (readLike) {
       expect(res.status).not.toBe(403);
     } else {

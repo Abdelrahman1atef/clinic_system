@@ -185,9 +185,9 @@ export const staff = async (id: string) => {
       roles: u.user_roles.map((ur) => ur.role.slug),
       status: u.status,
       last_login_at: u.last_login_at,
-      locked: (await authService.lockRemainingSeconds(u.id)) > 0,
+      locked: (await authService.lockRemainingSeconds(u.identity_id)) > 0,
       // 028: the second factor — `on` once enrolled, `required` while one is still owed (a privileged role or the clinic's setting), else `off`.
-      factor: u.mfa_enrolled_at ? 'on' : forAll || u.user_roles.some((ur) => (mfaService.REQUIRED_ROLES as readonly string[]).includes(ur.role.slug)) ? 'required' : 'off',
+      factor: u.identity.mfa_enrolled_at ? 'on' : forAll || u.user_roles.some((ur) => (mfaService.REQUIRED_ROLES as readonly string[]).includes(ur.role.slug)) ? 'required' : 'off',
     }))
   );
   const byRole: Record<string, number> = {};

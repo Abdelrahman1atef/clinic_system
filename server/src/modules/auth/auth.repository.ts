@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
 import redis from '../../config/redis';
@@ -13,10 +12,7 @@ import {
 
 // 028: sign-in, refresh and reset look a user up before any organisation is known — the audited bypass client
 // (tests/architecture/bypass-usage.test.ts allow-lists this file). The caller continues inside `runAsOrganization`.
-/** MVP v1.29 §6 rule 26 (audit AUD-04): e-mail is matched without regard to case (rows written before the rule may carry capitals). */
-export const findUserByEmail = (email: string) =>
-  bypassDb.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } }, orderBy: { created_at: 'asc' } });
-
+// 035 (§6 rule 28): a person is found by e-mail through the identity module; a membership (this row) by id.
 export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { id } });
 
 /** 021 US17: what the top bar shows without a logo — the organisation's name (any member, no Organization Read). */
@@ -27,11 +23,6 @@ export const findOrganizationBrief = (id: string) =>
 export const findRoomBrief = (id: string) => prisma.room.findUnique({ where: { id }, select: { id: true, name: true } });
 
 export const updateLastLogin =(id: string) => bypassDb.user.update({ where: { id }, data: { last_login_at: new Date() } });
-
-export const updatePasswordByEmail = (email: string, password_hash: string) =>
-  bypassDb.user.update({ where: { email }, data: { password_hash } });
-
-export const updatePasswordById = (id: string, password_hash: string) => bypassDb.user.update({ where: { id }, data: { password_hash } });
 
 // ---- Redis: refresh tokens (026 R3: keyed by sha256(token), grace + reuse detection) ----------
 
@@ -114,6 +105,8 @@ export const revokedBefore = async (userId: string): Promise<number | null> => {
 };
 
 // ---- Redis: lockout (spec §6 rule 8) ---------------------------------------------------------
+// 035 (§6 rule 31, research R11): keyed by the person (identity id) — a lock-out holds in every clinic of the person. For
+// every person who existed before 035 the identity id is their user id, so existing counters keep their meaning.
 
 /**
  * Increments the failure counter (window = lock duration) and returns the new count. Audit 2026-10-19 (AUD-22): sign-in
@@ -144,14 +137,3 @@ export const saveResetToken = (token: string, userId: string) => redis.set(RESET
 
 /** Single use: read and delete in one step. */
 export const consumeResetToken = (token: string) => redis.getdel(RESET_KEY(hashToken(token)));
-
-// ---- master-key rotation (027 P3) ----------------------------------------------------------------------------------
-
-/**
- * Audit 2026-10-19 (A11a-5): staff second-factor secrets are sealed with the platform master key too — the rotation tool
- * re-wraps them with the channel credentials and operator secrets (all clinics, through the bypass client).
- */
-export const findAllSealedFactors = () =>
-  bypassDb.user.findMany({ where: { totp_secret: { not: Prisma.DbNull } }, select: { id: true, totp_secret: true } });
-
-export const saveSealedFactor = (id: string, totp_secret: Prisma.InputJsonValue) => bypassDb.user.update({ where: { id }, data: { totp_secret }, select: { id: true } });

@@ -67,6 +67,12 @@ enum BranchStatus {
   inactive
 }
 
+/// 035 (§6 rule 28): inactive = no membership of the person may open (anonymised, or stopped by the platform).
+enum IdentityStatus {
+  active
+  inactive
+}
+
 enum UserStatus {
   active
   inactive
@@ -632,11 +638,41 @@ model Branch {
   @@map("branches")
 }
 
+/// 035 (MVP v1.31 §6 rules 28–33): a person's sign-in — e-mail, password, second factor, lock-out — across the clinics
+/// they belong to. Platform-level: no organisation, no row-level security; the application role has no access at all
+/// (read and written only by the identity and auth repositories through the bypass client). The unique index on
+/// lower(email) is hand-written in the migration.
+model Identity {
+  id                 String         @id @db.Uuid
+  email              String
+  password_hash      String?
+  totp_secret        Json?
+  totp_last_step     BigInt?
+  recovery_codes     Json?
+  mfa_enrolled_at    DateTime?
+  status             IdentityStatus @default(active)
+  last_login_at      DateTime?
+  /// The membership opened last (§6 rule 29) — a plain id, a membership may go.
+  last_membership_id String?        @db.Uuid
+  anonymised_at      DateTime?
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+
+  memberships User[]
+
+  @@map("identities")
+}
+
 model User {
   id                   String     @id @default(uuid()) @db.Uuid
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
-  email                String     @unique
+  /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
+  /// `users_identity_fill` creates the person from the row (same id); set → a further membership of that person.
+  identity_id          String     @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// 035: a copy of the identity's sign-in e-mail, unique within the organisation.
+  email                String
+  /// 035: moved to the identity — kept, no longer read (removed by a later clean-up).
   password_hash        String
   first_name           String
   last_name            String
@@ -668,6 +704,7 @@ model User {
   updated_at           DateTime   @updatedAt
 
   organization                Organization                 @relation(fields: [organization_id], references: [id])
+  identity                    Identity                     @relation(fields: [identity_id], references: [id])
   branch                      Branch                       @relation(fields: [branch_id], references: [id])
   default_room                Room?                        @relation("UserDefaultRoom", fields: [default_room_id], references: [id])
   appointments                Appointment[]
@@ -720,6 +757,8 @@ model User {
   patient_imports_applied PatientImport[] @relation("PatientImportAppliedBy")
   patient_imports_undone  PatientImport[] @relation("PatientImportUndoneBy")
 
+  @@unique([organization_id, email])
+  @@unique([organization_id, identity_id])
   @@map("users")
 }
 

@@ -2,65 +2,70 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import redis from '../../config/redis';
 import { storeChallenge, findChallenge, deleteChallenge } from '../../shared/challenge';
+import * as identityRepository from '../identity/identity.repository';
 
 /**
  * 028 (research R5, MVP v1.23 §6 rule 22): the clinic staff second factor — the sealed authenticator secret, the hashed
- * recovery codes and the replay marker on `users`, plus the secret held between *set up* and *confirm*. Every call runs
- * inside the user's organisation (the request's, or `runAsOrganization` during sign-in).
+ * recovery codes and the replay marker, plus the secret held between *set up* and *confirm*. The membership is read
+ * inside its organisation (the request's, or `runAsOrganization` during sign-in). 035 (§6 rule 31): the factor itself
+ * belongs to the person — it is read and written on the identity (one authenticator for every clinic of the person).
  */
 
-const FACTOR_SELECT = {
+const MEMBER_SELECT = {
   id: true,
+  identity_id: true,
   email: true,
   first_name: true,
   last_name: true,
   organization_id: true,
   branch_id: true,
-  totp_secret: true,
-  totp_last_step: true,
-  recovery_codes: true,
-  mfa_enrolled_at: true,
   organization: { select: { locale: true, mfa_required_for_all: true } },
 } satisfies Prisma.UserSelect;
 
-export type FactorUser = Prisma.UserGetPayload<{ select: typeof FACTOR_SELECT }>;
+type Member = Prisma.UserGetPayload<{ select: typeof MEMBER_SELECT }>;
 
-export const findFactorUser = (id: string) => prisma.user.findUnique({ where: { id }, select: FACTOR_SELECT });
+export type FactorUser = Member & {
+  totp_secret: Prisma.JsonValue | null;
+  totp_last_step: bigint | null;
+  recovery_codes: Prisma.JsonValue | null;
+  mfa_enrolled_at: Date | null;
+};
+
+const withFactor = async (member: Member | null): Promise<FactorUser | null> => {
+  if (!member) return null;
+  const identity = await identityRepository.findById(member.identity_id);
+  return {
+    ...member,
+    totp_secret: identity?.totp_secret ?? null,
+    totp_last_step: identity?.totp_last_step ?? null,
+    recovery_codes: identity?.recovery_codes ?? null,
+    mfa_enrolled_at: identity?.mfa_enrolled_at ?? null,
+  };
+};
+
+export const findFactorUser = async (id: string) => withFactor(await prisma.user.findUnique({ where: { id }, select: MEMBER_SELECT }));
 
 /** Same, but only inside this organisation (the Users Write reset must not reach another clinic's user). */
-export const findFactorUserIn = (id: string, organization_id: string) =>
-  prisma.user.findFirst({ where: { id, organization_id }, select: FACTOR_SELECT });
+export const findFactorUserIn = async (id: string, organization_id: string) =>
+  withFactor(await prisma.user.findFirst({ where: { id, organization_id }, select: MEMBER_SELECT }));
 
-/** Marks a code's time step as used; false when that step (or a later one) was already accepted. */
-export const claimStep = async (id: string, step: number): Promise<boolean> =>
-  (
-    await prisma.user.updateMany({
-      where: { id, OR: [{ totp_last_step: null }, { totp_last_step: { lt: BigInt(step) } }] },
-      data: { totp_last_step: BigInt(step) },
-    })
-  ).count === 1;
+/** Marks a code's time step as used (on the person); false when that step (or a later one) was already accepted. */
+export const claimStep = (identityId: string, step: number): Promise<boolean> => identityRepository.claimStep(identityId, step);
 
 /** Replaces the recovery-code set only if it is still the one the caller read (compare-and-swap on the JSON). */
-export const swapRecoveryCodes = async (id: string, previous: Prisma.InputJsonValue, next: Prisma.InputJsonValue): Promise<boolean> =>
-  (await prisma.user.updateMany({ where: { id, recovery_codes: { equals: previous } }, data: { recovery_codes: next } })).count === 1;
+export const swapRecoveryCodes = (identityId: string, previous: Prisma.InputJsonValue, next: Prisma.InputJsonValue): Promise<boolean> =>
+  identityRepository.swapRecoveryCodes(identityId, previous, next);
 
-export const enrol = (id: string, sealed: Prisma.InputJsonValue, step: number, recovery: Prisma.InputJsonValue) =>
-  prisma.user.update({
-    where: { id },
-    data: { totp_secret: sealed, totp_last_step: BigInt(step), recovery_codes: recovery, mfa_enrolled_at: new Date() },
-    select: { id: true },
-  });
+export const enrol = (identityId: string, sealed: Prisma.InputJsonValue, step: number, recovery: Prisma.InputJsonValue) =>
+  identityRepository.enrol(identityId, sealed, step, recovery);
 
-export const setRecoveryCodes = (id: string, recovery: Prisma.InputJsonValue) =>
-  prisma.user.update({ where: { id }, data: { recovery_codes: recovery }, select: { id: true } });
+export const setRecoveryCodes = (identityId: string, recovery: Prisma.InputJsonValue) => identityRepository.setRecoveryCodes(identityId, recovery);
 
 /** Clears the authenticator (secret, replay marker, recovery codes) so the next sign-in sets a new one up. */
-export const clear = (id: string) =>
-  prisma.user.update({
-    where: { id },
-    data: { totp_secret: Prisma.DbNull, totp_last_step: null, recovery_codes: Prisma.DbNull, mfa_enrolled_at: null },
-    select: { id: true },
-  });
+export const clear = (identityId: string) => identityRepository.clearFactor(identityId);
+
+/** 035 (§6 rule 31): how many clinics the person belongs to — a shared factor is not a single clinic's to reset. */
+export const membershipCount = (identityId: string) => identityRepository.countMemberships(identityId);
 
 // ---- the secret held between *set up* and *confirm* ----------------------------------------------------------------
 

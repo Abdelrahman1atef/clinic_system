@@ -68,7 +68,7 @@ describe('rewrap-secrets', () => {
     const user = await prisma.user.create({ data: { organization_id: orgId, branch_id: branch.id, email: 'factor@keys.test', password_hash: 'x', first_name: 'F', last_name: 'A' } });
     const factorAad = `user:${user.id}:totp`;
     const cardAad = `organization:${orgId}:payment-token`;
-    await prisma.user.update({ where: { id: user.id }, data: { totp_secret: seal('totp-seed', factorAad) as never } });
+    await prisma.identity.update({ where: { id: user.identity_id }, data: { totp_secret: seal('totp-seed', factorAad) as never } });
     await prisma.savedPaymentMethod.create({
       data: { organization_id: orgId, provider: 'sandbox', token_sealed: JSON.stringify(seal('tok_sbx.card', cardAad)), brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 },
     });
@@ -77,7 +77,7 @@ describe('rewrap-secrets', () => {
     useKeys('k2');
     expect(await runRewrap()).toEqual({ rewrapped: 2, unchanged: 0 });
     expect(await storedKeyIds()).toEqual({ k2: 2 });
-    const factor = (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).totp_secret as unknown as SecretBox;
+    const factor = (await prisma.identity.findUniqueOrThrow({ where: { id: user.identity_id } })).totp_secret as unknown as SecretBox;
     expect(open(factor, factorAad)).toBe('totp-seed');
     const card = JSON.parse((await prisma.savedPaymentMethod.findFirstOrThrow()).token_sealed) as SecretBox;
     expect(open(card, cardAad)).toBe('tok_sbx.card');

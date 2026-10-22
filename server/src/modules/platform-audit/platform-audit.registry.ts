@@ -126,6 +126,8 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /staff/:userId/reset-link': { action: 'support.reset_link', targetType: 'user', targetParam: 'userId' },
   'POST /staff/:userId/unlock': { action: 'support.unlock', targetType: 'user', targetParam: 'userId' },
   'POST /tenants/:id/users/:userId/factor-reset': { action: 'staff.factor_reset', targetType: 'user', targetParam: 'userId', organizationParam: 'id' },
+  // 035 (§6 rule 31): a person's factor shared by several clinics — each clinic's own log records it too.
+  'POST /identities/:id/factor/reset': { action: 'identity.factor_reset', targetType: 'identity', targetParam: 'id' },
   'POST /staff/:userId/revoke-sessions': { action: 'support.revoke_sessions', targetType: 'user', targetParam: 'userId' },
 
   // 028 support sessions: the service names the exact event (start or request) and records the session's own lifecycle.

@@ -27,6 +27,8 @@ export const READ_LIKE_WRITES: readonly string[] = [
   'POST /data-requests',
   'PATCH /data-requests/:id',
   'POST /data-requests/:id/extend',
+  // 035 (MVP v1.31 §6 rule 30): leaving a read-only clinic for the person's other clinic changes nothing here.
+  'POST /auth/switch',
 ];
 
 /**

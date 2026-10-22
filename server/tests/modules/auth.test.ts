@@ -29,11 +29,11 @@ describe('auth module — envelope, credentials and token handling (FR-006..FR-0
   });
 
   it('rejects an inactive account with 403', async () => {
-    await prisma.user.update({ where: { email: ADMIN_EMAIL }, data: { status: 'inactive' } });
+    await prisma.user.updateMany({ where: { email: ADMIN_EMAIL }, data: { status: 'inactive' } });
     const res = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     expect(res.status).toBe(403);
     expect(res.body.message).toBe(msg('errors.account_inactive'));
-    await prisma.user.update({ where: { email: ADMIN_EMAIL }, data: { status: 'active' } });
+    await prisma.user.updateMany({ where: { email: ADMIN_EMAIL }, data: { status: 'active' } });
   });
 
   it('reports every missing field in the validation envelope (English)', async () => {

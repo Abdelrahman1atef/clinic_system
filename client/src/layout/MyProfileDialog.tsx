@@ -5,7 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as usersApi from '../api/users';
 import { isApiError } from '../api/client';
-import { Alert, DetailRow, FileTrigger, Modal } from '../components/ui';
+import { Alert, Button, DetailRow, FileTrigger, Modal } from '../components/ui';
+import SignInEmailForm from '../components/auth/SignInEmailForm';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { SecondName } from '../components/SecondName';
 import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
@@ -21,6 +22,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
   const { user, updateUser } = useAuth();
   const { roleLabel } = usePermissions();
   const [uploading, setUploading] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
   const [notice, setNotice] = useState<{ variant: 'success' | 'error'; text: string } | null>(null);
   if (!user) return null;
 
@@ -70,7 +72,21 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
         <span className="text-sm text-text-secondary">{t('previsit.photo.hint')}</span>
       </div>
       <dl className="mt-ds-5 grid gap-ds-4">
-        <DetailRow label={t('topbar.profile_email')} value={<span dir="ltr">{user.email}</span>} />
+        <DetailRow
+          label={t('topbar.profile_email')}
+          value={
+            <span className="flex flex-wrap items-center gap-ds-2">
+              <span dir="ltr">{user.email}</span>
+              {/* 035 (§6 rule 33): the person's own sign-in e-mail — not offered in a support session. */}
+              {!user.support_session && !editingEmail && (
+                <Button variant="ghost" size="sm" onClick={() => setEditingEmail(true)}>
+                  {t('sign_in_email.change')}
+                </Button>
+              )}
+            </span>
+          }
+        />
+        {editingEmail && <SignInEmailForm onDone={() => setEditingEmail(false)} />}
         {user.phone && <DetailRow label={t('topbar.profile_phone')} value={<span dir="ltr">{user.phone}</span>} />}
         {user.specialty && <DetailRow label={t('topbar.profile_specialty')} value={user.specialty} />}
         {user.employee_number && <DetailRow label={t('topbar.profile_employee_number')} value={<span dir="ltr">{user.employee_number}</span>} />}

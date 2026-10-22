@@ -7,20 +7,32 @@ import { totpAad } from '../../src/modules/mfa/mfa.service';
 import { ADMIN_PASSWORD, type SeededContext } from './auth';
 import type { SystemRoleSlug } from '../../src/config/permissions';
 
+/** 035 (§6 rule 31): the person behind a membership — the factor and the password live on it. */
+export const identityOf = async (userId: string): Promise<string> =>
+  (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { identity_id: true } })).identity_id;
+
+/** The person's factor columns (035: on the identity), for assertions. */
+export const factorOf = async (userId: string) =>
+  prisma.identity.findUniqueOrThrow({
+    where: { id: await identityOf(userId) },
+    select: { totp_secret: true, totp_last_step: true, recovery_codes: true, mfa_enrolled_at: true },
+  });
+
 /** 028 (rule 22): turns a staff factor on directly in the database — the sign-in tests start from an enrolled user. */
 export const enrolFactor = async (userId: string): Promise<{ secret: string; recoveryCodes: string[] }> => {
   const secret = totp.generateSecret();
   const codes = recoveryCodes.generate();
-  await prisma.user.update({
-    where: { id: userId },
-    data: { totp_secret: seal(secret, totpAad(userId)) as never, totp_last_step: null, recovery_codes: codes.stored as never, mfa_enrolled_at: new Date() },
+  const identityId = await identityOf(userId);
+  await prisma.identity.update({
+    where: { id: identityId },
+    data: { totp_secret: seal(secret, totpAad(identityId)) as never, totp_last_step: null, recovery_codes: codes.stored as never, mfa_enrolled_at: new Date() },
   });
   return { secret, recoveryCodes: codes.plain };
 };
 
 /** A code valid right now whose step is newer than the last accepted one (clears the replay marker first). */
 export const freshCode = async (userId: string, secret: string, offsetSteps = 0): Promise<string> => {
-  await prisma.user.update({ where: { id: userId }, data: { totp_last_step: null } });
+  await prisma.identity.update({ where: { id: await identityOf(userId) }, data: { totp_last_step: null } });
   return totp.codeAt(secret, totp.stepOf(Date.now()) + offsetSteps);
 };
 

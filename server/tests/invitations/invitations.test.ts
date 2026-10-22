@@ -51,7 +51,9 @@ describe('staff invitations', () => {
     // Nobody holds the invited user's password (401) — and even the right one is refused like an inactive account.
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'rana@clinic.test', password: PASSWORD })).status).toBe(401);
     const probe = await invite({ email: 'probe@clinic.test' });
-    await prisma.user.update({ where: { id: probe.body.data.id }, data: { password_hash: await bcrypt.hash(PASSWORD, 4) } });
+    // 035: the password is the person's (the identity made with the invited membership).
+    const { identity_id } = await prisma.user.findUniqueOrThrow({ where: { id: probe.body.data.id }, select: { identity_id: true } });
+    await prisma.identity.update({ where: { id: identity_id }, data: { password_hash: await bcrypt.hash(PASSWORD, 4) } });
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'probe@clinic.test', password: PASSWORD })).status).toBe(403);
   });
 
@@ -66,7 +68,7 @@ describe('staff invitations', () => {
     expect(res.body.data.token).toEqual(expect.any(String));
     expect(res.body.data).not.toHaveProperty('refreshToken');
     expect((res.headers['set-cookie'] as unknown as string[]).some((c) => c.startsWith('clinic_rt='))).toBe(true);
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const user = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect(user.status).toBe('active');
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'rana@clinic.test', password: PASSWORD })).status).toBe(200);
     await waitForAudit({ entity_id: user.id, description: 'invite_accept' });
@@ -87,7 +89,7 @@ describe('staff invitations', () => {
     expect((await accept(old)).status).toBe(400);
     await waitForAudit({ entity_id: res.body.data.id, description: 'invite_resend' });
 
-    const active = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const active = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect((await request(app).post(`/api/v1/users/${active.id}/invitation`).set(bearer(token))).status).toBe(409);
   });
 
@@ -99,7 +101,7 @@ describe('staff invitations', () => {
   });
 
   it('never lets invited be set by hand', async () => {
-    const active = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const active = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     expect((await request(app).put(`/api/v1/users/${active.id}`).set(bearer(token)).send({ status: 'invited' })).status).toBe(400);
   });
 
@@ -123,7 +125,7 @@ describe('staff invitations', () => {
   });
 
   it('is for Users Write holders only', async () => {
-    const created = await prisma.user.findUniqueOrThrow({ where: { email: 'rana@clinic.test' } });
+    const created = await prisma.user.findFirstOrThrow({ where: { email: 'rana@clinic.test' } });
     const receptionistToken = await loginAs(app, created.email, PASSWORD);
     expect((await request(app).post('/api/v1/users/invitations').set(bearer(receptionistToken)).send({ first_name: 'X', last_name: 'Y', email: 'x@clinic.test', role_ids: [ctx.roles.receptionist] })).status).toBe(403);
   });

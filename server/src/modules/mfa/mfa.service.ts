@@ -12,6 +12,7 @@ import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import * as repo from './mfa.repository';
 import { logEvent } from '../../shared/log/events';
+import { runAsOrganization } from '../../shared/request-context';
 
 /**
  * 028 (research R5, MVP v1.23 §6 rule 22, FR-031–FR-035): a second factor for clinic staff — an authenticator code
@@ -67,9 +68,9 @@ const requireUser = async (userId: string): Promise<User> => {
 
 // ---- attempts ---------------------------------------------------------------------------------------------------------
 
-/** §6 rule 8: a locked account refuses a second step too. */
-export const assertNotLocked = async (userId: string): Promise<void> => {
-  const seconds = await authRepository.lockRemainingSeconds(userId);
+/** §6 rule 8: a locked account refuses a second step too (035: the lock is the person's — keyed by identity id). */
+export const assertNotLocked = async (identityId: string): Promise<void> => {
+  const seconds = await authRepository.lockRemainingSeconds(identityId);
   if (seconds > 0) throw new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
 };
 
@@ -99,10 +100,10 @@ export const failAttempt = async (user: User, slot?: AttemptSlot): Promise<never
     slot.spent = true; // the attempt counted before the check is this failure
     failures = slot.failures;
   } else {
-    failures = await authRepository.recordLoginFailure(user.id);
+    failures = await authRepository.recordLoginFailure(user.identity_id);
   }
   if (failures >= env.LOGIN_MAX_FAILURES) {
-    await authRepository.lockAccount(user.id);
+    await authRepository.lockAccount(user.identity_id);
     logger.warn('Account locked after repeated failed second-factor codes', { user_id: user.id });
   }
   if (await repo.claimFailureMail(user.id)) await mail(user, 'failed');
@@ -115,14 +116,14 @@ export const failAttempt = async (user: User, slot?: AttemptSlot): Promise<never
  */
 export const checkCode = async (user: User, code: string, slot?: AttemptSlot): Promise<void> => {
   if (!isEnrolled(user)) throw new AppError(409, 'errors.mfa_not_enrolled');
-  const secret = open(user.totp_secret as unknown as SecretBox, totpAad(user.id));
+  const secret = open(user.totp_secret as unknown as SecretBox, totpAad(user.identity_id));
   const last = user.totp_last_step === null ? null : Number(user.totp_last_step);
   const step = totp.verify(secret, code, last);
   if (step === null) {
     if (totp.verify(secret, code, null) !== null) throw new AppError(401, 'errors.mfa_code_invalid');
     return failAttempt(user, slot);
   }
-  if (!(await repo.claimStep(user.id, step))) throw new AppError(401, 'errors.mfa_code_invalid');
+  if (!(await repo.claimStep(user.identity_id, step))) throw new AppError(401, 'errors.mfa_code_invalid');
 };
 
 /** Spends one recovery code (compare-and-swap, so a code cannot be spent twice); the user is told by e-mail. */
@@ -130,7 +131,7 @@ export const useRecoveryCode = async (user: User, input: string, slot?: AttemptS
   const next = recoveryCodes.consume(user.recovery_codes, input);
   if (!next) return failAttempt(user, slot);
   const previous = recoveryCodes.asStored(user.recovery_codes);
-  if (!(await repo.swapRecoveryCodes(user.id, previous as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue))) return failAttempt(user, slot);
+  if (!(await repo.swapRecoveryCodes(user.identity_id, previous as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue))) return failAttempt(user, slot);
   const left = recoveryCodes.remaining(next);
   await mail(user, 'recovery_used', left);
   return left;
@@ -143,11 +144,11 @@ export const useRecoveryCode = async (user: User, input: string, slot?: AttemptS
  */
 export const verifyForSignIn = async (userId: string, input: { code?: string; recovery_code?: string }): Promise<void> => {
   const user = await requireUser(userId);
-  await assertNotLocked(user.id);
-  const slot: AttemptSlot = { failures: await authRepository.recordLoginFailure(user.id), spent: false };
+  await assertNotLocked(user.identity_id);
+  const slot: AttemptSlot = { failures: await authRepository.recordLoginFailure(user.identity_id), spent: false };
   try {
     if (slot.failures > env.LOGIN_MAX_FAILURES) {
-      await authRepository.lockAccount(user.id);
+      await authRepository.lockAccount(user.identity_id);
       throw new AppError(423, 'errors.account_locked', undefined, { minutes: env.LOGIN_LOCK_MINUTES });
     }
     if (input.recovery_code) {
@@ -156,7 +157,7 @@ export const verifyForSignIn = async (userId: string, input: { code?: string; re
     }
     await checkCode(user, input.code ?? '', slot);
   } finally {
-    if (!slot.spent) await authRepository.releaseLoginAttempt(user.id);
+    if (!slot.spent) await authRepository.releaseLoginAttempt(user.identity_id);
   }
 };
 
@@ -166,7 +167,7 @@ export const verifyForSignIn = async (userId: string, input: { code?: string; re
 export const beginEnrolment = async (userId: string) => {
   const user = await requireUser(userId);
   if (isEnrolled(user)) throw new AppError(409, 'errors.mfa_already_enrolled');
-  await assertNotLocked(user.id);
+  await assertNotLocked(user.identity_id);
   const secret = (await repo.findPending(user.id)) ?? totp.generateSecret();
   await repo.savePending(user.id, secret);
   return { secret, otpauth_uri: totp.otpauthUri(user.email, secret, 'Clinic') };
@@ -176,14 +177,14 @@ export const beginEnrolment = async (userId: string) => {
 export const confirmEnrolment = async (userId: string, code: string, meta: RequestMeta) => {
   const user = await requireUser(userId);
   if (isEnrolled(user)) throw new AppError(409, 'errors.mfa_already_enrolled');
-  await assertNotLocked(user.id);
+  await assertNotLocked(user.identity_id);
   const pending = await repo.findPending(user.id);
   if (!pending) throw new AppError(409, 'errors.mfa_setup_expired');
   const step = totp.verify(pending, code, null);
   if (step === null) return failAttempt(user);
 
   const { plain, stored } = recoveryCodes.generate();
-  await repo.enrol(user.id, seal(pending, totpAad(user.id)) as unknown as Prisma.InputJsonValue, step, stored as unknown as Prisma.InputJsonValue);
+  await repo.enrol(user.identity_id, seal(pending, totpAad(user.identity_id)) as unknown as Prisma.InputJsonValue, step, stored as unknown as Prisma.InputJsonValue);
   await repo.deletePending(user.id);
   await audit(user, 'factor.enrol', { mfa_enrolled: { before: false, after: true } }, meta);
   logEvent('auth.factor.changed', { realm: 'clinic', change: 'enabled' });
@@ -195,10 +196,10 @@ export const confirmEnrolment = async (userId: string, code: string, meta: Reque
 /** New recovery codes (the old ones stop working); the current authenticator code is required. */
 export const regenerate = async (userId: string, code: string, meta: RequestMeta) => {
   const user = await requireUser(userId);
-  await assertNotLocked(user.id);
+  await assertNotLocked(user.identity_id);
   await checkCode(user, code);
   const { plain, stored } = recoveryCodes.generate();
-  await repo.setRecoveryCodes(user.id, stored as unknown as Prisma.InputJsonValue);
+  await repo.setRecoveryCodes(user.identity_id, stored as unknown as Prisma.InputJsonValue);
   await mail(user, 'regenerated');
   await audit(user, 'factor.recovery_codes', { recovery_codes: { before: null, after: 'replaced' } }, meta);
   logEvent('auth.factor.changed', { realm: 'clinic', change: 'codes_regenerated' });
@@ -209,9 +210,9 @@ export const regenerate = async (userId: string, code: string, meta: RequestMeta
 export const disable = async (userId: string, code: string, meta: RequestMeta): Promise<void> => {
   const user = await requireUser(userId);
   if (await isRequired(user)) throw new AppError(403, 'errors.mfa_required');
-  await assertNotLocked(user.id);
+  await assertNotLocked(user.identity_id);
   await checkCode(user, code);
-  await repo.clear(user.id);
+  await repo.clear(user.identity_id);
   await mail(user, 'disabled');
   await audit(user, 'factor.disable', { mfa_enrolled: { before: true, after: false } }, meta);
   logEvent('auth.factor.changed', { realm: 'clinic', change: 'disabled' });
@@ -221,6 +222,8 @@ export const disable = async (userId: string, code: string, meta: RequestMeta): 
  * An administrator (Users Write, never for oneself) or the platform clears someone's factor: the secret, the codes and the
  * enrolment date. The user is told by e-mail; where it is required they set up a new one at their next sign-in.
  * `organizationId` keeps a clinic's administrator from reaching another clinic's user.
+ * 035 (§6 rule 31): the factor is the person's — when the person belongs to another clinic too, no single clinic may
+ * clear it (409 `errors.factor_shared`); the platform owner resets a shared factor for the person (`resetShared`).
  */
 export const reset = async (userId: string, organizationId: string, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
   const user = await repo.findFactorUserIn(userId, organizationId);
@@ -228,8 +231,36 @@ export const reset = async (userId: string, organizationId: string, actor: { id:
   // Spec §6 rule 26 (MVP v1.29, audit AUD-18): a clinic actor resets an Owner's factor only as an Owner; platform
   // support (no clinic actor id) still resets it from the console after the identity check (§25 P39).
   if (actor.id) await permissionService.assertMayChangeOwnerAccount(actor.id, user.id);
-  await repo.clear(user.id);
-  await authRepository.clearLoginFailures(user.id);
+  if ((await repo.membershipCount(user.identity_id)) > 1) throw new AppError(409, 'errors.factor_shared');
+  await clearAndTell(user, actor, meta);
+};
+
+/**
+ * 035 (§6 rule 31, contracts/console-identity.md): the platform owner clears a person's shared factor — recorded in each
+ * clinic of the person (the console records its own entry). `members` = one membership per clinic, each read inside its
+ * organisation by the caller.
+ */
+export const resetShared = async (members: { userId: string; organizationId: string }[], actor: { impersonator_id: string; reason: string }, meta: RequestMeta): Promise<void> => {
+  let cleared = false;
+  for (const member of members) {
+    await runAsOrganization(member.organizationId, async () => {
+      const user = await repo.findFactorUserIn(member.userId, member.organizationId);
+      if (!user) return;
+      if (!cleared) {
+        await repo.clear(user.identity_id);
+        await authRepository.clearLoginFailures(user.identity_id);
+        await mail(user, 'reset');
+        logEvent('auth.factor.changed', { realm: 'clinic', change: 'reset' });
+        cleared = true;
+      }
+      await audit(user, 'factor.reset', { mfa_enrolled: { before: isEnrolled(user), after: false }, reason: { before: null, after: actor.reason.slice(0, 300) } }, meta, { id: null, impersonator_id: actor.impersonator_id });
+    });
+  }
+};
+
+const clearAndTell = async (user: User, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
+  await repo.clear(user.identity_id);
+  await authRepository.clearLoginFailures(user.identity_id);
   await mail(user, 'reset');
   await audit(
     user,

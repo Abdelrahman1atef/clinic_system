@@ -26,11 +26,11 @@ describe('<StaffSearch>', () => {
     await userEvent.type(screen.getByLabelText(/E-mail or name/), 'da');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Type at least 3 characters')).toBeInTheDocument();
-    expect(api.searchStaff).not.toHaveBeenCalled();
+    expect(api.searchStaffPeople).not.toHaveBeenCalled();
   });
 
   it('unlocks in three clicks: search, Unlock, confirm', async () => {
-    vi.mocked(api.searchStaff).mockResolvedValue([hit()]);
+    vi.mocked(api.searchStaffPeople).mockResolvedValue({ items: [hit()], people: [] });
     vi.mocked(api.supportAction).mockResolvedValue(hit({ locked: false }));
     renderPage(<StaffSearch />);
     await userEvent.type(screen.getByLabelText(/E-mail or name/), 'dana');
@@ -46,7 +46,7 @@ describe('<StaffSearch>', () => {
   });
 
   it('will not send an action without a reason', async () => {
-    vi.mocked(api.searchStaff).mockResolvedValue([hit()]);
+    vi.mocked(api.searchStaffPeople).mockResolvedValue({ items: [hit()], people: [] });
     renderPage(<StaffSearch />);
     await userEvent.type(screen.getByLabelText(/E-mail or name/), 'dana');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -56,8 +56,26 @@ describe('<StaffSearch>', () => {
     expect(api.supportAction).not.toHaveBeenCalled();
   });
 
+  it('shows a person in several clinics once and resets their shared factor with a reason (035)', async () => {
+    const second = hit({ id: 'u-2', organization: { id: 'org-2', name: 'Bright', name_ar: null, status: 'active' } });
+    vi.mocked(api.searchStaffPeople).mockResolvedValue({
+      items: [hit(), second],
+      people: [{ identity: { id: 'p-1', email: 'dana@noor.test', factor: true, locked: false }, memberships: [hit(), second] }],
+    });
+    vi.mocked(api.resetIdentityFactor).mockResolvedValue();
+    renderPage(<StaffSearch />);
+    await userEvent.type(screen.getByLabelText(/E-mail or name/), 'dana');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('2 clinics: Al Noor, Bright')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Identity checked by phone');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset second factor' }));
+    await waitFor(() => expect(api.resetIdentityFactor).toHaveBeenCalledWith('p-1', 'Identity checked by phone'));
+  });
+
   it('says so when nobody matches, and works in Arabic', async () => {
-    vi.mocked(api.searchStaff).mockResolvedValue([]);
+    vi.mocked(api.searchStaffPeople).mockResolvedValue({ items: [], people: [] });
     await switchLanguage('ar');
     renderPage(<StaffSearch />);
     await userEvent.type(screen.getByLabelText(/البريد الإلكتروني أو الاسم/), 'nobody');
