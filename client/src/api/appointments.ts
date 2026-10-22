@@ -1,6 +1,6 @@
 import api from './client';
 import type { CoverageBrief } from './coverage';
-import type { InvoiceDetail, VisitBillingState } from './invoices';
+import type { Invoice, VisitBillingState } from './invoices';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -190,8 +190,8 @@ export const complete = action('complete');
 export const noShow = action('no-show');
 
 /** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice — prepared as a draft, or the live one. */
-export const checkInInvoice = async (id: string): Promise<{ invoice: InvoiceDetail; created: boolean }> =>
-  (await api.post<{ invoice: InvoiceDetail; created: boolean }>(`/appointments/${id}/invoice`, {})).data;
+export const checkInInvoice = async (id: string): Promise<{ invoice: Invoice; created: boolean }> =>
+  (await api.post<{ invoice: Invoice; created: boolean }>(`/appointments/${id}/invoice`, {})).data;
 
 // ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
 
