@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@clinic/ui';
+import { Button, SegmentedControl } from '@clinic/ui';
 import { fill } from '../i18n/fill';
 import { useCopy } from './copy';
 import { nameOf, type Lang, type Region, type Snapshot, type Specialty } from '../data/site';
 import { StatusChip } from './StatusChip';
 import { track } from './track';
 import type { Depth } from './explorer/anatomy';
+import type { AnatomyLayer } from './explorer/AnatomyRenderer';
 import { SvgAnatomy } from './explorer/SvgAnatomy';
 import { LabelCard } from './explorer/LabelCard';
 import { ARCH_ANCHORS, liveAnchors, placeRegions, regionAt, type PlacedRegion } from './explorer/regions';
@@ -15,6 +16,8 @@ import { ARCH_ANCHORS, liveAnchors, placeRegions, regionAt, type PlacedRegion } 
  * keyboard / screen-reader path, head-to-toe). Hover or focus shows the label card; choosing a region zooms in (the
  * head opens its details, the mouth opens the dental arch) and lists its specialties; Escape or *Zoom out* steps back.
  * The drawing is positioned left-to-right in both languages (anatomy is never mirrored).
+ * 036 (MVP v1.32 G33): at body depth a *Skin / Skeleton / Organs* choice (a radio group) brings one layer of the figure
+ * forward; it changes only the picture, sends no event, and is kept for the visit across the zoom.
  */
 export interface BodyExplorerProps {
   lang: Lang;
@@ -29,6 +32,7 @@ export function BodyExplorer({ lang, snapshot, onSelect, onRegion }: BodyExplore
   const [depth, setDepth] = useState<Depth>('body');
   const [active, setActive] = useState<PlacedRegion | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [layer, setLayer] = useState<AnatomyLayer>('organs');
   const heading = useRef<HTMLHeadingElement>(null);
 
   const live = useMemo(() => {
@@ -71,19 +75,40 @@ export function BodyExplorer({ lang, snapshot, onSelect, onRegion }: BodyExplore
 
   return (
     <div className="grid gap-ds-6 md:grid-cols-[minmax(240px,320px)_1fr]">
-      <div dir="ltr" className="relative mx-auto aspect-[1/2] w-full max-w-80">
-        <SvgAnatomy
-          depth={depth}
-          live={live}
-          active={active?.anchor ?? null}
-          hover={hover}
-          skin={hover === 'skin' || active?.anchor === 'skin'}
-          onHover={setHover}
-          onSelect={(anchor) => {
-            const p = regionAt(placed, anchor);
-            if (p) choose(p);
-          }}
-        />
+      <div className="mx-auto w-full max-w-80 space-y-ds-3">
+        {/* The row keeps its height at every depth, so the drawing never jumps when the choice hides. */}
+        <div className="flex min-h-ds-8 items-center justify-center">
+          {depth === 'body' && (
+            <SegmentedControl<AnatomyLayer>
+              name="anatomy-layer"
+              aria-label={t.layer_label}
+              value={layer}
+              onChange={(next) => next && setLayer(next)}
+              options={[
+                { value: 'skin', label: t.layer_skin },
+                { value: 'skeleton', label: t.layer_skeleton },
+                { value: 'organs', label: t.layer_organs },
+              ]}
+              size="sm"
+              className="flex justify-center"
+            />
+          )}
+        </div>
+        <div dir="ltr" className="relative aspect-[1/2] w-full">
+          <SvgAnatomy
+            depth={depth}
+            live={live}
+            active={active?.anchor ?? null}
+            hover={hover}
+            skin={hover === 'skin' || active?.anchor === 'skin' || (depth === 'body' && layer === 'skin')}
+            layer={layer}
+            onHover={setHover}
+            onSelect={(anchor) => {
+              const p = regionAt(placed, anchor);
+              if (p) choose(p);
+            }}
+          />
+        </div>
       </div>
       <div className="space-y-ds-4">
         <div className="flex items-center justify-between gap-ds-3">
