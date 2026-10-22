@@ -11,6 +11,7 @@ import {
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
+import * as identityService from '../identity/identity.service';
 import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
 import * as limitService from '../limit/limit.service';
@@ -101,6 +102,8 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
   // Tenant isolation: users are always created inside the actor's organisation.
   data.organization_id = actor.organization_id;
   if (await userRepository.findByEmail(data.email)) throw conflict('errors.email_taken');
+  // 035 (§6 rule 32): a person who already has an account (in another clinic) is invited — a clinic never sets their password.
+  if (await authService.emailInUse(data.email)) throw conflict('errors.identity_exists');
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
@@ -138,7 +141,10 @@ const inviteAudit = (actor: InviteActor, meta: InviteMeta, action: 'create' | 'u
 const mailInvitation = async (user: { id: string; email: string; first_name: string; last_name: string }, organization_id: string) => {
   const clinic = await userRepository.findOrganizationBrief(organization_id);
   if (!clinic) throw notFound('errors.not_found');
-  await invitation.sendInvitation(user, clinic, await invitation.issueInvitation(user.id));
+  // 035 (§6 rule 32): a person who already has an account is asked to sign in to accept, not to choose a password.
+  const identityId = await identityService.identityIdOf(user.id);
+  const existingAccount = identityId ? await identityService.hasOtherMembership(identityId) : false;
+  await invitation.sendInvitation(user, clinic, await invitation.issueInvitation(user.id), existingAccount);
 };
 
 /**
@@ -147,8 +153,10 @@ const mailInvitation = async (user: { id: string; email: string; first_name: str
  */
 export const inviteUser = async (body: Record<string, unknown>, actor: InviteActor, meta: InviteMeta) => {
   const email = String(body.email).trim().toLowerCase();
-  // Any user anywhere (the address signs in to one clinic only) — the cross-organisation look-up of sign-in.
-  if (await authService.emailInUse(email)) throw conflict('errors.email_taken');
+  // Already a member of this clinic (in any state): refused. 035 (§6 rule 32): a person with an account elsewhere is
+  // invited as a further membership of that person — they accept by signing in with their own password.
+  if (await userRepository.findByEmail(email)) throw conflict('errors.email_taken');
+  const person = await identityService.findByEmail(email);
   const role_ids = [...new Set(body.role_ids as string[])];
   await resolveRoles(actor, role_ids);
   const data = {
@@ -163,7 +171,7 @@ export const inviteUser = async (body: Record<string, unknown>, actor: InviteAct
   await checkStaffDetails(data, actor.organization_id);
   const password_hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), HASH_ROUNDS);
   const needs = [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider ? 1 : 0 }];
-  const user = await limitService.guard(actor.organization_id, needs, () => userRepository.create({ ...data, password_hash }, role_ids));
+  const user = await limitService.guard(actor.organization_id, needs, () => userRepository.create({ ...data, password_hash, ...(person ? { identity_id: person.id } : {}) }, role_ids));
   await mailInvitation(user, actor.organization_id);
   await inviteAudit(actor, meta, 'create', user.id, 'invite', { email, first_name: data.first_name, last_name: data.last_name, is_provider: data.is_provider, status: 'invited', role_ids });
   return user;
@@ -184,14 +192,33 @@ export const resendInvitation = async (id: string, actor: InviteActor, meta: Inv
  */
 export const acceptInvitation = async (token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta) => {
   const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
-  // Audit 2026-10-19: the link is spent before anything else, so two requests with it cannot both set a password.
-  const userId = await invitation.takeInvitation(token);
-  if (!userId) throw refused();
-  const user = await authService.userForInvitation(userId);
+  const pendingId = await invitation.peekInvitation(token);
+  const user = pendingId ? await authService.userForInvitation(pendingId) : null;
   if (!user || user.status !== 'invited') throw refused();
-  const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
-  await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { password_hash, status: 'active' }));
+  // 035 (§6 rule 32): a person who already has an account proves their own password (counted towards their lock-out)
+  // before the link is spent; a new person chooses the password, which becomes the person's.
+  const existingAccount = await identityService.hasOtherMembership(user.identity_id);
+  if (existingAccount) await authService.provePassword(await identityService.findById(user.identity_id), password, ctx);
+  // Audit 2026-10-19: the link is spent before anything is written, so two requests with it cannot both succeed.
+  if ((await invitation.takeInvitation(token)) !== user.id) throw refused();
+  if (!existingAccount) await identityService.setPassword(user.identity_id, await bcrypt.hash(password, HASH_ROUNDS));
+  await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { status: 'active' }));
   return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept');
+};
+
+/**
+ * `GET /api/public/invitations/:token` (035, §6 rule 32): which form the invitation page shows — *Sign in to join* for a
+ * person who already has an account, *Choose your password* otherwise. Nothing is spent; an unknown link answers 404.
+ */
+export const invitationInfo = async (token: string) => {
+  const pendingId = await invitation.peekInvitation(token);
+  const user = pendingId ? await authService.userForInvitation(pendingId) : null;
+  if (!user || user.status !== 'invited') throw notFound('errors.invitation_invalid');
+  const clinic = await runAsOrganization(user.organization_id, () => userRepository.findOrganizationBrief(user.organization_id));
+  return {
+    organization: { name: clinic?.name ?? '', name_ar: clinic?.name_ar ?? null },
+    existing_account: await identityService.hasOtherMembership(user.identity_id),
+  };
 };
 
 export const listUsers = (organization_id: string) => userRepository.findMany(organization_id);
@@ -213,19 +240,26 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
     (data.status !== undefined && data.status !== existing.status);
   if (accountChange) await permissionService.assertMayChangeOwnerAccount(actor.id, id, existing.roles.map((r) => r.slug));
   await checkStaffDetails(data, actor.organization_id, existing);
-  if (typeof data.email === 'string' && data.email !== existing.email) {
+  // 035 (§6 rules 31, 33): the sign-in e-mail and the password are the person's — a clinic changes them only while the
+  // person belongs to no other clinic (else they change them themselves); they are written on the identity.
+  const emailChange = typeof data.email === 'string' && data.email !== existing.email ? data.email.trim().toLowerCase() : null;
+  const newPassword = typeof body.password === 'string' && body.password.length > 0 ? body.password : null;
+  const identityId = emailChange || newPassword ? await identityService.identityIdOf(id) : null;
+  if (identityId && (await identityService.hasOtherMembership(identityId))) throw conflict(emailChange ? 'errors.email_shared' : 'errors.account_shared');
+  if (emailChange) {
     // Case-insensitive (§6 rule 26): only another person's address is taken — not this user's own, in other capitals.
-    const holder = await userRepository.findByEmail(data.email);
+    const holder = await userRepository.findByEmail(emailChange);
     if (holder && holder.id !== id) throw conflict('errors.email_taken');
+    const person = await identityService.findByEmail(emailChange);
+    if (person && person.id !== identityId) throw conflict('errors.identity_exists');
+    delete data.email; // written below with the identity, which keeps the copy in step
   }
-  if (typeof body.password === 'string' && body.password.length > 0) {
-    data.password_hash = await bcrypt.hash(body.password, HASH_ROUNDS);
-  }
+  const passwordHash = newPassword ? await bcrypt.hash(newPassword, HASH_ROUNDS) : null;
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
   // 031: an invited user moved to any other status (deactivated, or activated by hand) — the e-mailed link dies.
   const leavesInvited = existing.status === 'invited' && data.status !== undefined && data.status !== 'invited';
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
-  const passwordSet = typeof data.password_hash === 'string';
+  const passwordSet = passwordHash !== null;
   // 028 (P36): reactivating a user, or switching *provider* on for an active one, adds to the plan's counts.
   const nextActive = (data.status ?? existing.status) === 'active';
   const nextProvider = (data.is_provider ?? existing.is_provider) === true;
@@ -236,7 +270,12 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
     { kind: 'users' as const, add: nextActive && !holdsSeat ? 1 : 0 },
     { kind: 'providers' as const, add: nextActive && nextProvider && !heldProvider ? 1 : 0 },
   ];
-  const updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
+  let updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
+  if (identityId && emailChange) {
+    await identityService.changeEmail(identityId, emailChange);
+    updated = await getUser(id, actor.organization_id);
+  }
+  if (identityId && passwordHash) await identityService.setPassword(identityId, passwordHash);
   if (leavesInvited) await invitation.revokeInvitation(id);
   // 026 (R6, D4, FR-005): an administrator setting a password, or moving the account away from `active`, ends
   // every one of its sessions and refuses its current access token on the very next request.
@@ -244,6 +283,39 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   // 028 (P48): a support session acting as this user ends with the account.
   if (deactivating) await supportSessionService.endAllFor({ target_user_id: id }, 'target_deactivated');
   return updated;
+};
+
+/**
+ * `PUT /users/me/sign-in-email` (035, §6 rule 33): the person changes the e-mail they sign in with — current password
+ * required (a wrong one counts towards their lock-out); every clinic's copy follows; the old address is told; each
+ * clinic of the person records it.
+ */
+export const changeSignInEmail = async (actor: { id: string; organization_id: string; branch_id: string }, email: string, currentPassword: string, meta: InviteMeta) => {
+  const next = email.trim().toLowerCase();
+  const identityId = await identityService.identityIdOf(actor.id);
+  const identity = identityId ? await identityService.findById(identityId) : null;
+  if (!identity) throw notFound('errors.user_not_found');
+  await authService.assertCurrentPassword(identity, currentPassword);
+  if (next === identity.email) return { email: next };
+  const holder = await identityService.findByEmail(next);
+  if (holder && holder.id !== identity.id) throw conflict('errors.email_taken');
+  const memberships = await identityService.membershipsOf(identity.id);
+  await identityService.changeEmail(identity.id, next);
+  await invitation.sendSignInEmailNotice(identity.email, next, (await userRepository.findOrganizationBrief(actor.organization_id))?.locale);
+  for (const m of memberships) {
+    await auditService.record({
+      organization_id: m.organization_id,
+      branch_id: m.branch_id,
+      user_id: m.id,
+      action: 'update',
+      entity_type: 'user',
+      entity_id: m.id,
+      description: 'user.sign_in_email',
+      changes: { email: { before: identity.email, after: next } },
+      ...meta,
+    });
+  }
+  return { email: next };
 };
 
 export const deleteUser = async (id: string, actor: Actor) => {

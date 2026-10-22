@@ -14,6 +14,13 @@ export const act = (action: service.SupportAction) => async (req: Request, res: 
   return successResponse(res, { user: result.user }, `messages.support_${action.replace('-', '_')}`);
 };
 
+/** `POST /identities/:id/factor/reset` (035, §6 rule 31): a person's shared second factor is cleared, with a reason. */
+export const identityFactorReset = async (req: Request, res: Response) => {
+  const result = await service.resetIdentityFactor(req.params.id as string, currentAdmin(req).id, String(req.body.reason).trim(), { ip_address: clientIp(req), user_agent: userAgent(req) });
+  setAuditContext(res, { organization_id: result.organization_ids[0] ?? null, target_id: result.identity_id });
+  return successResponse(res, result, 'messages.factor_reset');
+};
+
 /** `POST /tenants/:id/users/:userId/factor-reset` (028): the clinic user's second factor is cleared, with a reason. */
 export const factorReset = async (req: Request, res: Response) => {
   await service.resetFactor(req.params.id as string, req.params.userId as string, currentAdmin(req).id, String(req.body.reason).trim(), { ip_address: clientIp(req), user_agent: userAgent(req) });

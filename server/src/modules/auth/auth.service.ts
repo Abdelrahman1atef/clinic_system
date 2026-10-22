@@ -635,7 +635,7 @@ export const emailInUse = async (email: string): Promise<boolean> => Boolean(awa
 /** 031: the user behind an invitation link — found across organisations, as a reset link's user is. */
 export const userForInvitation = async (id: string) => {
   const user = await authRepository.findUserById(id);
-  return user ? { id: user.id, organization_id: user.organization_id, status: user.status } : null;
+  return user ? { id: user.id, organization_id: user.organization_id, status: user.status, identity_id: user.identity_id } : null;
 };
 
 /** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */

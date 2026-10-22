@@ -9,6 +9,7 @@ import { invalidateHosts } from '../../shared/cache';
 import { deletionOrder, keptReferencesToClear, optionalLinksToClear } from '../../shared/tenant-tables';
 import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
+import * as identityService from '../identity/identity.service';
 import * as exportRepo from '../tenant-export/tenant-export.repository';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
@@ -177,9 +178,11 @@ export const execute = (deletionId: string, organization_id: string, now: Date) 
         counts.links_cleared = cleared;
       } else if (step === STEP_PEOPLE) {
         const ids = await repo.userIds(organization_id);
-        for (const id of ids) {
+        for (const { id, identity_id } of ids) {
           await repo.anonymiseUser(id);
           await authService.revokeUser(id);
+          // 035 (§6 rule 33): the person is anonymised too once this was their last clinic; otherwise they keep signing in elsewhere.
+          await identityService.anonymiseIfOrphan(identity_id);
         }
         await repo.anonymiseBranches(organization_id);
         counts.users_anonymised = ids.length;

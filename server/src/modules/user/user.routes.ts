@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import {
   createUser, getUsers, getUser, updateUser, deleteUser, assignRoles, getMyAlerts, getMyPreferences, updateMyPreferences, uploadAvatar, uploadMyAvatar,
-  getAvatar, inviteUser, resendInvitation, acceptInvitation,
+  getAvatar, inviteUser, resendInvitation, acceptInvitation, invitationInfo, changeMySignInEmail,
 } from './user.controller';
 import {
   validateUserId, validateCreateUser, validateUpdateUser, validateAssignRoles, validatePreferences, validateAvatarUpload, validateMyAvatarUpload,
-  validateInvite, validateResendInvitation, validateAcceptInvitation,
+  validateInvite, validateResendInvitation, validateAcceptInvitation, validateInvitationToken, validateSignInEmail,
 } from './user.validator';
 import { publicAddressLimit } from '../../middleware/public.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -24,6 +24,8 @@ router.patch('/me/preferences', validatePreferences, validateRequest, updateMyPr
 router.get('/me/alerts', getMyAlerts);
 // 021 US18 (MVP v1.16 §6 rule 13): the user's own photo — self-service, audited by the service.
 router.post('/me/avatar', uploadImage, validateMyAvatarUpload, validateRequest, uploadMyAvatar);
+// 035 (MVP v1.31 §6 rule 33): the person's own sign-in e-mail — self-service with the current password, audited by the service.
+router.put('/me/sign-in-email', validateSignInEmail, validateRequest, changeMySignInEmail);
 
 router.post('/', requirePermission('users', 'write'), validateCreateUser, validateRequest, createUser);
 // 031 (MVP v1.26 §6 rule 25, §20 v1.26 note): invite by e-mail and send the link again — Users Write; audited by the service.
@@ -44,5 +46,7 @@ router.get('/:id/avatar', validateUserId, validateRequest, getAvatar);
  */
 export const invitationAcceptRoutes = Router({ caseSensitive: true });
 invitationAcceptRoutes.post('/invitations/accept', publicAddressLimit, validateAcceptInvitation, validateRequest, acceptInvitation);
+// 035 (§6 rule 32): which form the invitation page shows (nothing is spent) — under the same address limit.
+invitationAcceptRoutes.get('/invitations/:token', publicAddressLimit, validateInvitationToken, validateRequest, invitationInfo);
 
 export default router;

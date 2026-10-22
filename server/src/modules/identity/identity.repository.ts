@@ -31,6 +31,7 @@ export const findById = (id: string) => bypassDb.identity.findUnique({ where: { 
 const MEMBERSHIP_SELECT = {
   id: true,
   organization_id: true,
+  branch_id: true,
   status: true,
   created_at: true,
   organization: { select: { id: true, name: true, name_ar: true, slug: true, status: true, logo: true } },
