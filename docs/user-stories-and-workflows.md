@@ -343,7 +343,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   3. Verify patient arrival at the front desk.
   4. Click the **Check-In** button on the appointment card.
   5. The card immediately moves to the **Checked-In** column with an arrival timestamp badge.
-  6. For a walk-in patient with no appointment: open the patient page and click **Walk-in check-in**, pick the provider, and click **Check in** — the patient is booked into that provider's next free slot today and checked in (the doctor list shows only *Is Provider* staff; an empty list explains why).
+  6. For a walk-in patient with no appointment: open the patient page and click **Walk-in check-in**, pick the provider (with several doctors none is pre-selected, so the patient never goes to the wrong one by default), and click **Check in** — the patient is booked into that provider's next free slot today and checked in (the doctor list shows only *Is Provider* staff; an empty list explains why).
 - **Expected Outcome & System Side Effects:**
   - Appointment transitions: `Scheduled` -> `Checked-In` (or `Confirmed` -> `Checked-In`).
   - System logs `checked_in_at` timestamp.

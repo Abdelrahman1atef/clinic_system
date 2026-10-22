@@ -38,7 +38,9 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
       .list()
       .then((rows) => {
         setProviders(rows);
-        setProviderId((current) => current || rows[0]?.id || '');
+        // Reception notes N1 (2026-10-19): with several doctors the first one was picked silently and a patient went to the
+        // wrong doctor unless someone noticed — now reception chooses; a clinic with one doctor still gets them at once.
+        setProviderId((current) => current || (rows.length === 1 ? rows[0].id : ''));
         setProvidersLoaded(true);
       })
       .catch((err) => {
@@ -100,6 +102,7 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone }: WalkIn
           label={t('appointments.provider')}
           value={providerId}
           onChange={(e) => setProviderId(e.target.value)}
+          placeholder={providers.length > 1 ? t('patient_profile.walk_in_checkin.choose_provider') : undefined}
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />
         <Input name="walk_in_complaint" label={t('encounter.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
