@@ -51,7 +51,9 @@ describe('staff invitations', () => {
     // Nobody holds the invited user's password (401) — and even the right one is refused like an inactive account.
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'rana@clinic.test', password: PASSWORD })).status).toBe(401);
     const probe = await invite({ email: 'probe@clinic.test' });
-    await prisma.user.update({ where: { id: probe.body.data.id }, data: { password_hash: await bcrypt.hash(PASSWORD, 4) } });
+    // 035: the password is the person's (the identity made with the invited membership).
+    const { identity_id } = await prisma.user.findUniqueOrThrow({ where: { id: probe.body.data.id }, select: { identity_id: true } });
+    await prisma.identity.update({ where: { id: identity_id }, data: { password_hash: await bcrypt.hash(PASSWORD, 4) } });
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'probe@clinic.test', password: PASSWORD })).status).toBe(403);
   });
 

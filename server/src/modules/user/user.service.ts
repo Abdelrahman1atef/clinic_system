@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import type { Prisma } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { readImage, removeImage, storeImage } from '../../shared/images';
-import { pick } from '../../shared/validation';
+import { isStrongPassword, pick } from '../../shared/validation';
+import { isWeakPassword } from '../../shared/weak-passwords';
 import * as userRepository from './user.repository';
 import {
   USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, samePreferenceValue, type Preferences, type PreferenceValue,
@@ -198,7 +199,13 @@ export const acceptInvitation = async (token: string, password: string, ctx: aut
   // 035 (§6 rule 32): a person who already has an account proves their own password (counted towards their lock-out)
   // before the link is spent; a new person chooses the password, which becomes the person's.
   const existingAccount = await identityService.hasOtherMembership(user.identity_id);
-  if (existingAccount) await authService.provePassword(await identityService.findById(user.identity_id), password, ctx);
+  if (existingAccount) {
+    await authService.provePassword(await identityService.findById(user.identity_id), password, ctx);
+  } else {
+    // §6 rule 7: the new person's password — strong and not a well-known one (the validator no longer knows the case).
+    if (!isStrongPassword(password)) throw validationError([{ field: 'password', key: 'validation.password_weak' }]);
+    if (isWeakPassword(password)) throw validationError([{ field: 'password', key: 'errors.password_too_common' }]);
+  }
   // Audit 2026-10-19: the link is spent before anything is written, so two requests with it cannot both succeed.
   if ((await invitation.takeInvitation(token)) !== user.id) throw refused();
   if (!existingAccount) await identityService.setPassword(user.identity_id, await bcrypt.hash(password, HASH_ROUNDS));
