@@ -14,7 +14,24 @@ export interface StaffHit {
 
 export type SupportAction = 'reset-link' | 'unlock' | 'revoke-sessions';
 
+/** 035 (MVP v1.31 §6 rule 28): one person and the clinics they belong to (the second factor is the person's). */
+export interface StaffPerson {
+  identity: { id: string; email: string; factor: boolean; locked: boolean };
+  memberships: StaffHit[];
+}
+
 export const searchStaff = async (q: string): Promise<StaffHit[]> => (await api.get<{ items: StaffHit[] }>('/staff', { params: { q } })).data.items;
+
+/** The same search, with the memberships grouped by person (035). */
+export const searchStaffPeople = async (q: string): Promise<{ items: StaffHit[]; people: StaffPerson[] }> => {
+  const data = (await api.get<{ items: StaffHit[]; people?: StaffPerson[] }>('/staff', { params: { q } })).data;
+  return { items: data.items, people: data.people ?? [] };
+};
+
+/** 035 (§6 rule 31): clears a person's second factor shared by several clinics — a reason and a fresh code. */
+export const resetIdentityFactor = async (identityId: string, reason: string): Promise<void> => {
+  await api.post(`/identities/${identityId}/factor/reset`, { reason });
+};
 
 export const supportAction = async (userId: string, action: SupportAction, reason: string): Promise<StaffHit> =>
   (await api.post<{ user: StaffHit }>(`/staff/${userId}/${action}`, { reason })).data.user;

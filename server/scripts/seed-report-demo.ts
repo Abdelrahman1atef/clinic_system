@@ -107,7 +107,7 @@ const roleIds = async (organization_id: string) => {
 };
 
 const upsertUser = async (ctx: Pick<Ctx, 'organization_id' | 'branch_id'>, roles: Map<string, string>, user: { email: string; first: string; last: string; first_ar?: string; last_ar?: string; slug: string; provider?: boolean }) => {
-  const existing = await prisma.user.findUnique({ where: { email: user.email } });
+  const existing = await prisma.user.findFirst({ where: { email: user.email } });
   if (existing) return existing.id;
   const created = await prisma.user.create({
     data: {
@@ -453,7 +453,7 @@ const volume = async (dryRun: boolean) => {
   let ctx: Ctx;
   if (existing) {
     const branch = await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
-    const owner = await prisma.user.findUniqueOrThrow({ where: { email: 'volume.owner@clinic.com' } });
+    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: existing.id, email: 'volume.owner@clinic.com' } });
     ctx = { organization_id: existing.id, branch_id: branch.id, ownerId: owner.id, timezone: existing.timezone, today: nowInZone(existing.timezone).date, prefix: 'V-' };
     console.log(`"${VOLUME_ORG}" exists — timing only.`);
   } else {

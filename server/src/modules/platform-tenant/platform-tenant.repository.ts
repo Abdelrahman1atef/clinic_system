@@ -102,7 +102,9 @@ export const findStaff = (organization_id: string) =>
   prisma.user.findMany({
     where: { organization_id },
     select: {
-      id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, status: true, last_login_at: true, mfa_enrolled_at: true,
+      id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, status: true, last_login_at: true, identity_id: true,
+      // 035 (§6 rule 31): the second factor is the person's.
+      identity: { select: { mfa_enrolled_at: true } },
       user_roles: { select: { role: { select: { slug: true } } } },
     },
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
@@ -208,7 +210,8 @@ export const findNonOwnerUserIds = async (organization_id: string): Promise<stri
 export const slugTaken = async (slug: string): Promise<boolean> => (await prisma.organization.count({ where: { slug } })) > 0;
 
 export const ownerEmailTaken = async (email: string): Promise<boolean> =>
-  (await prisma.user.count({ where: { email: { equals: email.trim(), mode: 'insensitive' } } })) > 0;
+  // 035 (§6 rule 28): a person with this e-mail exists anywhere (e-mails are stored lower case).
+  (await prisma.identity.count({ where: { email: email.trim().toLowerCase() } })) > 0;
 
 export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
 

@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.30 / Production System Baseline
+> **Version Alignment:** MVP Specification v1.32 (up to feature 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 
@@ -63,6 +63,8 @@
    - [US-ADM-10: Inviting Staff by E-mail](#us-adm-10-inviting-staff-by-e-mail)
    - [US-ADM-11: Connecting the Clinic's WhatsApp Sender](#us-adm-11-connecting-the-clinics-whatsapp-sender)
    - [US-ADM-12: Recording Patients' Data Requests (PDPL)](#us-adm-12-recording-patients-data-requests-pdpl)
+   - [US-ADM-13: Inviting Someone Who Already Has an Account](#us-adm-13-inviting-someone-who-already-has-an-account)
+   - [US-ADM-14: Staff Who Also Work in Another Clinic](#us-adm-14-staff-who-also-work-in-another-clinic)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
@@ -92,6 +94,12 @@
     - [US-ALL-02: Reading Platform Announcements](#us-all-02-reading-platform-announcements)
     - [US-ALL-03: Understanding the Clinic Status Banner](#us-all-03-understanding-the-clinic-status-banner)
     - [US-ALL-04: Signing In on a Clinic's Address](#us-all-04-signing-in-on-a-clinics-address)
+    - [US-ALL-05: Signing In Once When You Work in Several Clinics](#us-all-05-signing-in-once-when-you-work-in-several-clinics)
+    - [US-ALL-06: Choosing a Clinic After Sign-In](#us-all-06-choosing-a-clinic-after-sign-in)
+    - [US-ALL-07: Switching Clinic From the User Menu](#us-all-07-switching-clinic-from-the-user-menu)
+    - [US-ALL-08: Joining Another Clinic With Your Existing Account](#us-all-08-joining-another-clinic-with-your-existing-account)
+    - [US-ALL-09: Changing Your Sign-In E-mail](#us-all-09-changing-your-sign-in-e-mail)
+    - [US-ALL-10: One Password and One Authenticator for All Your Clinics](#us-all-10-one-password-and-one-authenticator-for-all-your-clinics)
 11. [Persona 9: Prospective Clinic / Website Visitor](#11-persona-9-prospective-clinic--website-visitor)
     - [US-VIS-01: Exploring My Specialty on the Public Site](#us-vis-01-exploring-my-specialty-on-the-public-site)
     - [US-VIS-02: Requesting a Specialty That Is Not Ready](#us-vis-02-requesting-a-specialty-that-is-not-ready)
@@ -126,6 +134,8 @@
     - [US-OPS-23: Scheduling or Cancelling a Clinic's Deletion](#us-ops-23-scheduling-or-cancelling-a-clinics-deletion)
     - [US-OPS-24: Disabling a Clinic's Custom Domain](#us-ops-24-disabling-a-clinics-custom-domain)
     - [US-OPS-25: Recording a Restore Drill](#us-ops-25-recording-a-restore-drill)
+    - [US-OPS-26: Seeing a Person's Clinics in Staff Search](#us-ops-26-seeing-a-persons-clinics-in-staff-search)
+    - [US-OPS-27: Resetting a Shared Second Factor](#us-ops-27-resetting-a-shared-second-factor)
 13. [Persona 11: System Automated Background Services](#13-persona-11-system-automated-background-services)
     - [US-SYS-01: Automated Message Delivery Queue (BullMQ)](#us-sys-01-automated-message-delivery-queue-bullmq)
     - [US-SYS-02: Appointment Status & Slot Invalidation Engine](#us-sys-02-appointment-status--slot-invalidation-engine)
@@ -145,6 +155,7 @@
     - [Scenario A: A Patient's Emergency Visit](#scenario-a-a-patients-emergency-visit)
     - [Scenario B: A Clinic From First Visit to Paid Subscription](#scenario-b-a-clinic-from-first-visit-to-paid-subscription)
     - [Scenario C: A Clinic Leaves the Platform](#scenario-c-a-clinic-leaves-the-platform)
+    - [Scenario D: A Doctor Working in Two Clinics](#scenario-d-a-doctor-working-in-two-clinics)
 
 ---
 
@@ -992,6 +1003,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - User appears in branch assignment rosters.
   - The user counts toward the plan's user limit, and a provider toward the provider limit; going over a limit is refused with the plan message (US-OWN-08).
   - From the same list an Owner or Admin can **Reset second factor** for a person who lost their authenticator (US-OWN-06).
+  - *(v1.31)* An e-mail that already has an account (the person works in another clinic) is refused here — invite the person instead (US-ADM-13).
 
 ---
 
@@ -1157,7 +1169,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - The link is single use, valid 72 hours, in the clinic's language; a used, replaced or expired link says so and asks the clinic for a new invitation.
   - An invited person cannot sign in until they accept; accepting makes them *Active* and signs them in.
   - An invitation holds a plan seat (user limit, and provider limit for a provider); an invitation over the limit is refused with the plan message.
-  - Deactivating the invited user cancels the link. An e-mail that already belongs to a user cannot be invited. Invitations, re-sends and acceptances are audited.
+  - Deactivating the invited user cancels the link. An e-mail already on this clinic's list cannot be invited; a person who already has an account in another clinic is invited the same way and joins by signing in (US-ADM-13). Invitations, re-sends and acceptances are audited.
 
 ---
 
@@ -1194,6 +1206,42 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - Owners and Admins get a reminder 7 days before the due date and a notice when a request becomes overdue (US-SYS-13).
   - Recording a request changes no patient record: medical records are kept for the legal retention period, even when erasure is asked.
   - Every change is recorded in the audit log. Requests can still be recorded while the clinic is suspended or cancelled (in a cancelled clinic, by an Owner).
+
+---
+
+### US-ADM-13: Inviting Someone Who Already Has an Account
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to add a doctor who already works in another clinic by inviting the e-mail they already use, so that they join us with the account they have and never get a second one.*
+- **Permissions Required:** `users:write` (Owner, Admin)
+- **UI Route:** `/admin/users` → **Invite by e-mail**
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Administration -> Users** and click **Invite by e-mail**.
+  2. Enter the name and the e-mail the person already uses, choose the roles (and **Is Provider (Doctor/Nurse)** for a doctor) and click **Send invitation**. The person appears with the **Invited** badge.
+  3. The person receives *You are invited to join <clinic>*, which tells them they already have an account and should sign in with their usual password to join (US-ALL-08). **Send again** works as for any invitation.
+  4. When they accept, their row becomes *Active*.
+- **Expected Outcome & System Side Effects:**
+  - Do not use **+ Add User** for such a person: creating them directly is refused — *A person with this e-mail already has an account. Invite them instead — they join with their own password.* A clinic never sets the password of a person who already has one.
+  - An e-mail already on this clinic's list (in any state) is refused — *A user with this email already exists*.
+  - The invitation holds a plan seat like any other (US-ADM-10). If the link expires or you deactivate the invited row, the invitation is gone; the person's account and their other clinics are untouched.
+  - The roles, branch, names and photo you give the person are your clinic's alone. Their other clinic sees none of your data, and you see none of theirs.
+
+---
+
+### US-ADM-14: Staff Who Also Work in Another Clinic
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to know what I may change for a team member who also works in another clinic, so that our clinic never weakens their account in the other one.*
+- **Permissions Required:** `users:write` (Owner, Admin)
+- **UI Route:** `/admin/users`
+- **How to Do the Job (Step-by-Step):**
+  1. Manage the person as usual: roles, branch, names, phone, the provider switch and **Deactivate** — all for your clinic only.
+  2. Their e-mail, their password and **Reset second factor** are refused for a person who also works in another clinic, each with a message:
+     - E-mail: *This person also works in another clinic. They change their sign-in e-mail themselves from My profile.*
+     - Password: *This person also works in another clinic. They change their own password.*
+     - Second factor: *This person also works in another clinic, so only platform support can reset their second factor.*
+  3. Point the person to **My profile** (US-ALL-09), **Change password** or **Forgot password?** (US-ALL-10), or to platform support for a lost authenticator (US-OPS-27).
+- **Expected Outcome & System Side Effects:**
+  - Deactivating the person ends their access to your clinic only; they still sign in to their other clinics.
+  - For a person who works only in your clinic, everything stays as before (US-ADM-01, US-OWN-06), including the rule that only an Owner changes another Owner's account.
 
 ---
 
@@ -1299,9 +1347,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   3. Every later sign-in: after the password, **Enter your code** and click **Verify and sign in** — or **Use a recovery code** if the phone is lost (each code works once).
   4. Any other staff member can turn it on from the user menu → **Two-step sign-in** → **Turn on**. The same dialog gives **New recovery codes**, and **Turn off** when it is not required.
   5. Owner only: **Settings** (`/admin/org`) → **Require two-step sign-in for everyone**.
-  6. When someone loses their authenticator, an Owner or Admin opens **Users** and clicks **Reset second factor** on that row (the *Two-step* column shows who has one). An Owner with no other Owner asks platform support, who resets it from the console after checking who is asking (US-OPS-07).
+  6. When someone loses their authenticator, an Owner or Admin opens **Users** and clicks **Reset second factor** on that row (the *Two-step* column shows who has one). An Owner with no other Owner asks platform support, who resets it from the console after checking who is asking (US-OPS-07). *(v1.31)* For a person who also works in another clinic, the reset is refused here; platform support resets it (US-ADM-14, US-OPS-27).
 - **Expected Outcome & System Side Effects:**
   - Required for Owners and Admins on every plan, trials included; a required factor cannot be turned off. There is no "remember this device".
+  - *(v1.31)* The authenticator belongs to the person: one authenticator for all the clinics they work in, while each clinic decides whether to ask for it for their role there (US-ALL-10).
   - Wrong codes count toward the normal sign-in lockout. A failed code, using a recovery code, new codes, turning it off and a reset each e-mail the user.
   - A password reset does not open a session for a user with a factor until a code is given.
 
@@ -1466,7 +1515,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Expected Outcome & System Side Effects:**
   - The deletion never runs without an Owner's confirmation. Owners are reminded 30, 7 and 1 days before the day, each time with the offer of a final export.
   - Reactivating the clinic (choosing a plan and paying, or a reactivation by the platform) cancels the deletion — until it starts. While it runs, the clinic stays cancelled: nothing can be changed (exports, payments and data requests are refused) and it cannot be reactivated.
-  - When it runs, every patient, record and file is removed for good; staff accounts are anonymised and can no longer sign in; the clinic is kept only as a *Deleted clinic* record with its audit history. Nobody can sign in afterwards.
+  - When it runs, every patient, record and file is removed for good; staff accounts are anonymised and can no longer sign in; the clinic is kept only as a *Deleted clinic* record with its audit history. Nobody can sign in afterwards. *(v1.31)* A staff member who also works in another clinic keeps their sign-in there; only their place in the deleted clinic is anonymised.
   - Confirming and withdrawing are recorded in the audit log, and so are the start and the end of the deletion (with its counts).
 
 ---
@@ -1573,7 +1622,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ## 10. Persona 8: Every Signed-In Staff Member
 
 **Persona:** Any user of the clinic app, whatever their role  
-**Primary Mission:** Work comfortably on a light or dark screen, stay informed about the platform, and understand at once when the clinic's account limits what can be done.
+**Primary Mission:** Work comfortably on a light or dark screen, stay informed about the platform, understand at once when the clinic's account limits what can be done, and — when working in several clinics — move between them with one sign-in.
 
 ---
 
@@ -1640,6 +1689,110 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - An address no clinic uses shows *Address not in use* with **Go to the main sign-in**.
   - The main address keeps working for everyone.
   - The hand-over link works once and for 60 seconds; an expired one asks you to sign in again.
+  - *(v1.31)* If you work in several clinics and this address belongs to one of them, that clinic opens directly — no hand-over (US-ALL-05).
+
+---
+
+### US-ALL-05: Signing In Once When You Work in Several Clinics
+- **User Story:**
+  > *As a staff member who works in more than one clinic, I want to sign in once with one e-mail and one password and land in the clinic I used last, so that I never juggle two accounts.*
+- **Permissions Required:** none
+- **UI Route:** `/login` on the main address
+- **How to Do the Job (Step-by-Step):**
+  1. Open the sign-in page and sign in with your e-mail and password — and your code if the clinic asks for it (US-OWN-06).
+  2. The clinic you used last opens.
+  3. To go to your other clinic, use **Switch clinic** in the user menu (US-ALL-07).
+- **Expected Outcome & System Side Effects:**
+  - If you work in only one clinic, nothing changes: no extra step, no new password.
+  - On a clinic's own address (US-ALL-04), that clinic opens directly when you work there.
+  - If only one of your clinics can be opened, it opens directly. If no clinic was used before, or the one you used last can no longer be opened, and two or more can be opened, you choose (US-ALL-06).
+  - Each clinic sees only its own data and gives you only its own roles; a session always belongs to one clinic.
+  - A clinic that deactivates you closes only that clinic; you still sign in to the others. With no clinic left to open, sign-in says the account is inactive.
+
+---
+
+### US-ALL-06: Choosing a Clinic After Sign-In
+- **User Story:**
+  > *As a staff member who works in several clinics, I want to pick the clinic to open when the system cannot tell which one I want, so that I start in the right place.*
+- **Permissions Required:** none
+- **UI Route:** `/login` → *Choose a clinic*
+- **How to Do the Job (Step-by-Step):**
+  1. Sign in. When no clinic was used before, or the one you used last can no longer be opened, the page *Choose a clinic* appears: *You work in more than one clinic. Which one do you want to open?*
+  2. Read the list: each row shows the clinic's name and logo, your roles there and its state (*read-only* for a suspended clinic, *cancelled*).
+  3. Click a clinic. It opens (*Opening…*).
+  4. If that clinic asks for a second factor for your role, enter your code first.
+- **Expected Outcome & System Side Effects:**
+  - The choice works once and for 5 minutes; after that the page says *This clinic choice has expired. Please sign in again.*
+  - Only clinics you can open are listed: never one where you are inactive, never a deleted clinic, and a cancelled clinic only if you are its Owner.
+  - The clinic you choose becomes your last-used clinic for the next sign-in. A clinic with its own address takes you there and signs you in (US-ALL-04).
+
+---
+
+### US-ALL-07: Switching Clinic From the User Menu
+- **User Story:**
+  > *As a staff member who works in several clinics, I want to move to my other clinic in two clicks, so that I can check something there without signing out and in again.*
+- **Permissions Required:** none (the item shows only when you can open two or more clinics)
+- **UI Route:** user menu (your name in the top bar) → **Switch clinic**
+- **How to Do the Job (Step-by-Step):**
+  1. Click your name in the top bar and choose **Switch clinic**.
+  2. In *Switch clinic*, click the other clinic. The clinic you are in shows *open now*.
+  3. If that clinic asks for a second factor for your role and you have not entered your code since you signed in, enter it.
+- **Expected Outcome & System Side Effects:**
+  - The page reloads in the chosen clinic with a fresh session. Your session in the previous clinic ends on this device (*You will be signed out of this one on this device.*); your other devices are not affected.
+  - Nothing of the previous clinic stays on the screen. The switch is recorded in the audit logs of both clinics.
+  - The clinic you switch to becomes your last-used clinic. A clinic with its own address takes you there (US-ALL-04).
+  - Not available during a support session.
+
+---
+
+### US-ALL-08: Joining Another Clinic With Your Existing Account
+- **User Story:**
+  > *As a staff member who already has an account in one clinic, I want to accept another clinic's invitation by signing in with my usual password, so that I keep one account for both clinics.*
+- **Permissions Required:** none (the invitation link)
+- **UI Route:** `/invite` (the link in the e-mail)
+- **How to Do the Job (Step-by-Step):**
+  1. Open the e-mail *You are invited to join <clinic>*. It says you already have an account; open its link within 72 hours.
+  2. The page *Join <clinic>* says *You already have an account. Sign in with your usual password to join <clinic> — your other clinics stay as they are.* It asks only for your password.
+  3. Enter your password and click **Sign in and join**. If you have an authenticator and the clinic asks for it, enter your code.
+  4. You land in the new clinic, signed in.
+- **Expected Outcome & System Side Effects:**
+  - No second account and no new password; your other clinics are unchanged.
+  - A wrong password does not use up the link — try again. Wrong passwords count towards your lock-out like any sign-in (US-ALL-10).
+  - Forgot your password? **Forgot password?** on the page resets it for all your clinics.
+  - A used, replaced or expired link says *This invitation no longer works* — ask the clinic to send a new one. An invitation you let expire changes nothing in your account.
+
+---
+
+### US-ALL-09: Changing Your Sign-In E-mail
+- **User Story:**
+  > *As any staff member, I want to change the e-mail I sign in with myself, so that every clinic I work in follows without my asking each one.*
+- **Permissions Required:** none (your own account; not offered during a support session)
+- **UI Route:** user menu → **My profile** → **Change** next to your e-mail
+- **How to Do the Job (Step-by-Step):**
+  1. Open the user menu and click **My profile**.
+  2. Next to **Email**, click **Change**.
+  3. Enter the **New sign-in e-mail** and your **Current password**, then click **Change e-mail**.
+- **Expected Outcome & System Side Effects:**
+  - *Your sign-in e-mail was changed.* Every clinic you work in shows the new e-mail; sign in with it from now on.
+  - The old address receives a notice (*Your sign-in e-mail was changed*) in case it was not you.
+  - An e-mail already used by another account is refused. A wrong current password counts towards your lock-out.
+  - The change is recorded in the audit log of each of your clinics.
+
+---
+
+### US-ALL-10: One Password and One Authenticator for All Your Clinics
+- **User Story:**
+  > *As a staff member who works in several clinics, I want one password and one authenticator for all of them, so that I have a single set of credentials to protect.*
+- **Permissions Required:** none
+- **UI Route:** user menu → **Change password** and **Two-step sign-in**; **Forgot password?** on the sign-in page
+- **How to Do the Job (Step-by-Step):**
+  1. To change your password, open the user menu → **Change password**. The new password works in all your clinics.
+  2. If you forgot it, use **Forgot password?** on the sign-in page; the new password works in all your clinics.
+  3. Your authenticator (user menu → **Two-step sign-in**, US-OWN-06) is the same in every clinic. Each clinic decides whether to ask for it for your role there.
+- **Expected Outcome & System Side Effects:**
+  - Changing your password keeps you signed in on this screen and ends every other session — in all your clinics, on every device. A password reset ends them all.
+  - Five wrong passwords lock you out of all your clinics for 15 minutes, not just one: the lock is on you, not on a clinic.
+  - While you also work in another clinic, a clinic's Owner or Admin cannot change your password or e-mail or reset your authenticator (US-ADM-14). If you lose your authenticator, use a recovery code or ask platform support (US-OPS-27).
 
 ---
 
@@ -1888,7 +2041,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 - **How to Do the Job (Step-by-Step):**
   1. Open **Staff search**, type an e-mail or name (at least 3 characters) and click **Search**. Results show clinic, name, e-mail, status, last sign-in and lock state.
   2. Choose an action and give the reason: **Unlock** (clears the sign-in lock), **Send reset link** (a single-use link to their own e-mail), **End sessions** (signs them out on every device).
-  3. Lost authenticator: open the clinic's **Staff** tab and click **Reset second factor** on the person's row — only after checking who is asking (support runbook) — give the reason and confirm with your code.
+  3. Lost authenticator: open the clinic's **Staff** tab and click **Reset second factor** on the person's row — only after checking who is asking (support runbook) — give the reason and confirm with your code. *(v1.31)* For a person who works in several clinics, use **Reset second factor** in the **People in several clinics** card instead (US-OPS-27).
 - **Expected Outcome & System Side Effects:**
   - The platform never sets, shows or receives a clinic password.
   - Each action is recorded in both the clinic's and the platform's audit logs; a factor reset e-mails the person, who sets a new one at the next sign-in.
@@ -2182,6 +2335,38 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 
 ---
 
+### US-OPS-26: Seeing a Person's Clinics in Staff Search
+- **User Story:**
+  > *As a support operator, I want a person who works in several clinics to appear once with all their clinics, so that I help the right person and know which clinics a change affects.*
+- **Permissions Required:** `support:act` (owner, support)
+- **UI Route:** `/staff` (Staff search)
+- **How to Do the Job (Step-by-Step):**
+  1. Open **Staff search**, type an e-mail or name (at least 3 characters) and click **Search**.
+  2. A person who works in more than one clinic appears once in the **People in several clinics** card: their e-mail, their clinics (e.g. *2 clinics: Smile Dental, Bright Clinic*) and *Second factor on* or *No second factor*.
+  3. The results table below still lists one row per clinic, with the actions of US-OPS-07 (**Unlock**, **Send reset link**, **End sessions**).
+- **Expected Outcome & System Side Effects:**
+  - Names and e-mails only; never patient data.
+  - **Unlock** and **Send reset link** act on the person, so they help in all their clinics; **End sessions** ends the sessions of that one clinic's row.
+  - Every search and action is recorded in the platform audit log, as before.
+
+---
+
+### US-OPS-27: Resetting a Shared Second Factor
+- **User Story:**
+  > *As a support operator, I want to reset the authenticator of a person who works in several clinics, after checking who is asking, so that they can sign in again everywhere without any single clinic weakening their account.*
+- **Permissions Required:** `staff:factor_reset` (owner, support); step-up
+- **UI Route:** `/staff` → **People in several clinics** card
+- **How to Do the Job (Step-by-Step):**
+  1. Check who is asking, following the support runbook.
+  2. In **Staff search**, find the person. In **People in several clinics**, click **Reset second factor** on their row (shown when their second factor is on).
+  3. Read the dialog *Reset the second factor of <e-mail>* — the authenticator stops working in all their clinics and every session ends — give the **Reason** and confirm with your code.
+- **Expected Outcome & System Side Effects:**
+  - *The second factor was reset. Each clinic's audit log records it.* The reset is written to the platform audit log and to the audit log of every clinic of the person.
+  - Every session of the person ends, in every clinic. The person is e-mailed and sets up a new authenticator at the next sign-in where one is required.
+  - Neither the clinic's **Staff** tab (US-OPS-07) nor the clinic's Owners and Admins (US-ADM-14) can reset a factor shared by several clinics; it is done here (or by the person with a recovery code).
+
+---
+
 ## 13. Persona 11: System Automated Background Services
 
 **Persona:** Automated Background Workers & Schedulers  
@@ -2259,6 +2444,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
      - Rotates refresh token (issues new token, revokes old one).
      - Revokes all sessions on password reset.
   4. *(v1.23)* For a user with two-step sign-in, the session opens only after a valid authenticator or recovery code; wrong codes count toward the same lockout, and Owners and Admins without a factor can only set one up.
+  5. *(v1.31)* Failures are counted per person, not per clinic: a lock-out applies in every clinic the person works in, and wrong passwords given while accepting an invitation count too. A password change or reset ends the person's sessions in all their clinics (US-ALL-10).
 
 ---
 
@@ -2361,7 +2547,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   1. **Exports**: an export expires 24 hours after it is ready; its archive is removed after 7 days.
   2. **Deletion reminders**: Owners are reminded 30, 7 and 1 days before a scheduled deletion; a reminder missed (a day without a run, or a day chosen fewer than 30 days ahead) is sent on the next run, once.
   3. **Deletions**: a confirmed deletion whose day has come runs inside the clinic's own context — only while the clinic is still cancelled — stored files first, then every content table in a fixed children-first order (a row before the rows it points to). Each step is checkpointed, so a failed run resumes where it stopped on the next run; the start and the end are in the clinic's audit log.
-  4. Staff accounts are anonymised (names and phone cleared, e-mail replaced, password removed) and their sessions revoked; the organisation is kept as a *deleted* tombstone with its audit logs and its platform records (status history, subscriptions, platform invoices, usage).
+  4. Staff accounts are anonymised (names and phone cleared, e-mail replaced, password removed) and their sessions revoked — *(v1.31)* a person who also works in another clinic keeps their sign-in, which is anonymised only after their last clinic; the organisation is kept as a *deleted* tombstone with its audit logs and its platform records (status history, subscriptions, platform invoices, usage).
   5. **Data requests**: Owners and Admins are reminded once a request is due within 7 days (also one recorded late) and told when it becomes overdue.
   6. **Custom domains**: a pending domain whose record has appeared becomes active (when the plan includes custom domains); an active domain whose record is missing on three days in a row is turned off and the Owners are told — a second run on the same day counts nothing more. Exports still waiting after six hours (their job was lost) are marked failed, so a new one can be asked for.
   7. One failing step — or one clinic's failure inside a step — never stops the others; every notice is sent once, and a notice that could not be written is tried again on the next run. Only one run at a time (the 01:40 run and a run by hand never overlap).
@@ -2516,6 +2702,50 @@ How a clinic that ends its subscription takes its data with it and is then delet
 
 ---
 
+### Scenario D: A Doctor Working in Two Clinics
+
+How one person works in two clinics with a single account (feature 035):
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                      SCENARIO D: A DOCTOR WORKING IN TWO CLINICS                       │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                        │
+│ 1. OWNER OF BRIGHT CLINIC: Invites Dr. Yara, who already works at Smile Dental         │
+│    - Users -> Invite by e-mail -> her usual e-mail, Doctor role, Is Provider on        │
+│    - Row shows Invited (holds a plan seat)                                             │
+│    - + Add User with the same e-mail is refused: "Invite them instead"                 │
+│                                                                                        │
+│ 2. DR. YARA: Accepts with her existing password                                        │
+│    - E-mail "You are invited to join Bright Clinic" -> /invite -> Join Bright Clinic   │
+│    - Usual password -> Sign in and join -> lands in Bright Clinic, now Active          │
+│    - Smile Dental unchanged: still one e-mail, one password, one authenticator         │
+│                                                                                        │
+│ 3. NEXT SUNDAY: Signs in once                                                          │
+│    - Main sign-in page -> the clinic she used last (Bright Clinic) opens               │
+│    - User menu -> Switch clinic -> Smile Dental (two clicks, fresh session)            │
+│    - Her Bright Clinic session on this laptop ends; both audit logs record it          │
+│                                                                                        │
+│ 4. IF THE SYSTEM CANNOT TELL: The clinic chooser                                       │
+│    - No usable last-used clinic and two or more to open -> "Choose a clinic"           │
+│    - Name, logo, her roles, state -> one click; valid once, for 5 minutes              │
+│    - A clinic that asks for her code asks it, unless she gave it at this sign-in       │
+│                                                                                        │
+│ 5. DR. YARA: Changes her password                                                      │
+│    - User menu -> Change password: the new password works in both clinics              │
+│    - Her other sessions end in both clinics, on every device                           │
+│    - Five wrong passwords would lock her out of both clinics, not one                  │
+│                                                                                        │
+│ 6. BEHIND THE SCENES: Each clinic keeps its own                                        │
+│    - Roles, data and audit log stay per clinic; neither clinic sees the other          │
+│    - Neither Owner can change her e-mail, password or authenticator                    │
+│    - Lost authenticator -> platform support resets it once, both clinics record it     │
+│                                                                                        │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Summary of Operational Standards
 
 1. **Bilingual Parity:** Every system catalog, invoice receipt, notification template, and user interface operates seamlessly in both English and Arabic with full LTR/RTL layout mirroring.
@@ -2525,3 +2755,4 @@ How a clinic that ends its subscription takes its data with it and is then delet
 5. **Clinic Isolation:** Each clinic's records are kept apart in the database itself (row-level security); the operator console shows account metadata only, never patient data.
 6. **Accountable Operators:** Every operator request, reads included, is written to an immutable platform audit log, and risky actions need a fresh second-factor confirmation.
 7. **Nothing Deleted for Non-Payment:** A past-due, suspended or cancelled clinic keeps every record readable and exportable; paying, or an operator's reactivation, restores full access. A clinic's data is deleted only after it is cancelled, the retention period has passed, the platform owner has scheduled the deletion and an Owner has confirmed it; the clinic then becomes *deleted*, which is final *(v1.30)*.
+8. **One Person, One Sign-In:** A person who works in several clinics has one e-mail, one password and one authenticator; each clinic keeps its own roles, data, sessions and audit log, a session belongs to one clinic only, and no single clinic can change or weaken the person's sign-in in the others *(v1.31)*.

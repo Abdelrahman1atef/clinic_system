@@ -66,7 +66,7 @@ describe('POST /platform/tenants', () => {
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ from_status: null, to_status: 'active' });
 
-    const ownerUser = await prisma.user.findUniqueOrThrow({ where: { email: email }, include: { user_roles: { include: { role: true } } } });
+    const ownerUser = await prisma.user.findFirstOrThrow({ where: { email: email }, include: { user_roles: { include: { role: true } } } });
     expect(ownerUser.organization_id).toBe(org.id);
     expect(ownerUser.user_roles.map((r) => r.role.slug)).toEqual(['owner']);
 

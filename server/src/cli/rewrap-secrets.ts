@@ -14,7 +14,7 @@ import { assertKeysResolvable, isSecretBox, rewrap, type SecretBox } from '../sh
 import { env } from '../config/env';
 import * as channelRepository from '../modules/channel/channel.repository';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
-import * as authRepository from '../modules/auth/auth.repository';
+import * as identityRepository from '../modules/identity/identity.repository';
 import * as billingRepository from '../modules/platform-billing/platform-billing.repository';
 
 type Kind = 'channel' | 'admin' | 'user' | 'card';
@@ -32,7 +32,7 @@ const boxesOf = async (): Promise<Array<{ kind: Kind; id: string; box: SecretBox
   const out: Array<{ kind: Kind; id: string; box: SecretBox }> = [];
   for (const r of await channelRepository.findAllSealed()) if (isSecretBox(r.credentials)) out.push({ kind: 'channel', id: r.id, box: r.credentials });
   for (const r of await adminRepository.findAllSealed()) if (isSecretBox(r.totp_secret)) out.push({ kind: 'admin', id: r.id, box: r.totp_secret });
-  for (const r of await authRepository.findAllSealedFactors()) if (isSecretBox(r.totp_secret)) out.push({ kind: 'user', id: r.id, box: r.totp_secret });
+  for (const r of await identityRepository.findAllSealedFactors()) if (isSecretBox(r.totp_secret)) out.push({ kind: 'user', id: r.id, box: r.totp_secret });
   for (const r of await billingRepository.findAllSealedCards()) {
     const box = parsedBox(r.token_sealed);
     if (isSecretBox(box)) out.push({ kind: 'card', id: r.id, box });
@@ -62,7 +62,7 @@ export const runRewrap = async (): Promise<{ rewrapped: number; unchanged: numbe
     const next = rewrap(box) as unknown as import('@prisma/client').Prisma.InputJsonValue;
     if (kind === 'channel') await channelRepository.saveSealed(id, next);
     else if (kind === 'admin') await adminRepository.saveSealed(id, next);
-    else if (kind === 'user') await authRepository.saveSealedFactor(id, next);
+    else if (kind === 'user') await identityRepository.saveSealedFactor(id, next);
     else await billingRepository.saveSealedCard(id, JSON.stringify(next));
     rewrapped += 1;
   }

@@ -88,6 +88,10 @@ export const uploadMyAvatar = async (file: File): Promise<User> => {
 
 export const remove = async (id: string): Promise<User> => (await api.delete<User>(`/users/${id}`)).data;
 
+/** 035 (MVP v1.31 §6 rule 33): the person's own sign-in e-mail, with the current password — every clinic follows. */
+export const changeSignInEmail = async (email: string, currentPassword: string): Promise<{ email: string }> =>
+  (await api.put<{ email: string }>('/users/me/sign-in-email', { email, current_password: currentPassword })).data;
+
 export const setRoles = async (id: string, role_ids: string[]): Promise<User> =>
   (await api.put<User>(`/users/${id}/roles`, { role_ids })).data;
 

@@ -68,8 +68,29 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 3. [x] 032 subscription billing — merged 2026-10-19.
 4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
 5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
-6. [ ] 035 identity memberships, 036 second specialty (renumbered 2026-10-20; build and merge each, open decisions as
-   flagged placeholders).
+6. [x] 035 identity memberships — merged 2026-10-23 (after the 034 review).
+7. [ ] 038 second specialty (renumbered 2026-10-22: 036 is the public site's body figure, MVP v1.32, and 037 the
+   reception decisions, MVP v1.33 — both built by another session; build and merge, open decisions as flagged
+   placeholders).
+
+## 035 identity and memberships follow-ups (owner decisions)
+
+Built (MVP v1.31 §6 rules 28–33): one sign-in per person, a membership per clinic, the clinic chooser, *Switch clinic*,
+invitations of a person who already has an account, the person's own sign-in e-mail, the console's shared-factor reset.
+Clarifications were auto-answered (spec *Clarifications*) — please review:
+
+- [ ] **Who may belong to several clinics** — today anyone a second clinic invites. Restrict per plan? (placeholder)
+- [ ] **Sign-in e-mail changes** — the person changes it with their password; a clinic only while the person has no other
+  clinic. Keep this rule? (placeholder)
+- [ ] **Shared second factor** — only platform support resets it (after the identity check). OK, or let the person's
+  *primary* clinic do it?
+- [ ] **New clinic for an existing person** — the public sign-up still answers *sign in instead* for a known e-mail;
+  creating a second clinic while signed in is not built (decide if wanted).
+- [ ] **Clean-up migration** — drop the old sign-in columns on `users` after the pilot (they are unread since 035; the
+  rollback script needs them until then).
+- [ ] **Deploy step** — run `node dist/cli/identity-check.js` before and after the deploy (docs/operations/identity.md).
+- [ ] **Manual walk** — two clinics, one doctor: invite with an existing account, accept, last-used clinic, *Switch
+  clinic*, the chooser, password change signs out both, the console's *Staff search* people list — in both languages.
 
 ## 034 data lifecycle and domains follow-ups (owner decisions)
 

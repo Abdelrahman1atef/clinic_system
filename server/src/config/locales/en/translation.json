@@ -285,7 +285,13 @@
     "data_request_closed": "This request is already decided.",
     "data_request_requester_required": "Choose a patient or enter the requester's name.",
     "wrong_host": "Please sign in at your clinic's address.",
-    "handoff_invalid": "This sign-in link has expired. Please sign in again."
+    "handoff_invalid": "This sign-in link has expired. Please sign in again.",
+    "choice_invalid": "This clinic choice has expired. Please sign in again.",
+    "membership_not_found": "You are not a member of that clinic.",
+    "factor_shared": "This person also works in another clinic, so only platform support can reset their second factor.",
+    "identity_exists": "A person with this e-mail already has an account. Invite them instead — they join with their own password.",
+    "email_shared": "This person also works in another clinic. They change their sign-in e-mail themselves from My profile.",
+    "account_shared": "This person also works in another clinic. They change their own password."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -492,7 +498,9 @@
     "domain_removed": "Domain removed.",
     "domain_disabled": "Domain disabled.",
     "restore_drill_recorded": "Restore drill recorded.",
-    "handoff_required": "Continue on your clinic’s address."
+    "handoff_required": "Continue on your clinic’s address.",
+    "choose_clinic": "Choose the clinic to open.",
+    "sign_in_email_changed": "Your sign-in e-mail was changed."
   },
   "validation": {
     "required": "{{field}} is required",
@@ -794,6 +802,9 @@
     "invite_subject": "You are invited to join {{clinic}}",
     "invite_greeting": "Hello {{name}},",
     "invite_body": "{{clinic}} invited you to its clinic system. Open this link within {{hours}} hours to choose your password and sign in:",
+    "invite_existing_body": "{{clinic}} added you to its clinic system. You already have an account: open this link within {{hours}} hours and sign in with your usual password to join:",
+    "sign_in_email_subject": "Your sign-in e-mail was changed",
+    "sign_in_email_body": "The e-mail you sign in with was changed to {{email}}. If you did not do this, contact your clinic or our support right away.",
     "invite_ignore": "If you were not expecting this, you can ignore this e-mail.",
     "billing_payment_succeeded_subject": "Payment received — {{number}}",
     "billing_payment_succeeded_body": "We received your subscription payment of SAR {{total}} (invoice {{number}}). Thank you. Your invoices are on the Subscription page.",

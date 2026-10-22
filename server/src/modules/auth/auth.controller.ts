@@ -38,8 +38,42 @@ export const login = async (req: Request, res: Response) => {
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
   // 034: on another clinic's address — no session here, the user is handed over to their own.
   if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
+  // 035 (§6 rule 29): several clinics and none to open by itself — the person chooses (no session, no cookie yet).
+  if (authService.isChoice(result)) return successResponse(res, result, 'messages.choose_clinic');
   setSessionCookie(res, result.refreshToken);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
+};
+
+/** The end of a sign-in step that may also answer a challenge or a hand-over (035: choose, switch). */
+const sendSignIn = (res: Response, result: Awaited<ReturnType<typeof authService.chooseMembership>>) => {
+  if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
+  if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
+  setSessionCookie(res, result.refreshToken);
+  return successResponse(res, stripRefreshToken(result), 'messages.login_success');
+};
+
+/** `POST /auth/choose` (035, §6 rule 29): the chooser's token and the chosen membership. */
+export const choose = async (req: Request, res: Response) => {
+  const { token, user_id } = req.body as { token: string; user_id: string };
+  const result = await authService.chooseMembership(token, user_id, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));
+  return sendSignIn(res, result);
+};
+
+/** `GET /auth/memberships` (035, §6 rule 30): the person's clinics for *Switch clinic*. */
+export const memberships = async (req: Request, res: Response) => successResponse(res, await authService.membershipsFor(currentUser(req)));
+
+/** `POST /auth/switch` (035, §6 rule 30): another membership of the same person; this browser's session ends. */
+export const switchClinic = async (req: Request, res: Response) => {
+  const result = await authService.switchMembership(
+    currentUser(req),
+    String(req.body.user_id),
+    readCookie(req, SESSION_COOKIE_NAME),
+    { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) },
+    requestMeta(req)
+  );
+  // The old session is gone either way; a challenge or a hand-over leaves no cookie on this address.
+  if (authService.isChallenge(result) || isHandoff(result)) clearSessionCookie(res);
+  return sendSignIn(res, result);
 };
 
 /** `POST /auth/factor/verify`: the second step with a code or a recovery code — the session opens here. */

@@ -63,8 +63,8 @@ export const exportArchiveKeys = async (organization_id: string): Promise<string
   (await prisma.tenantExport.findMany({ where: { organization_id, storage_key: { not: null }, removed_at: null }, select: { storage_key: true } }))
     .map((r) => r.storage_key as string);
 
-export const userIds = async (organization_id: string): Promise<string[]> =>
-  (await prisma.user.findMany({ where: { organization_id }, select: { id: true } })).map((u) => u.id);
+export const userIds = async (organization_id: string): Promise<{ id: string; identity_id: string }[]> =>
+  prisma.user.findMany({ where: { organization_id }, select: { id: true, identity_id: true } });
 
 /** Kept because audit entries point at them — every personal detail cleared, no way to sign in (§25 L9). */
 export const anonymiseUser = (id: string) =>

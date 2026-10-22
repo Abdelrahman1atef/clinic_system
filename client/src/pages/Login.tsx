@@ -8,6 +8,7 @@ import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { useTenantHost } from '../hooks/useTenantHost';
 import AuthLayout from '../layout/AuthLayout';
+import ClinicChooser from '../components/auth/ClinicChooser';
 import { Alert, Button, Input } from '../components/ui';
 
 // DEVELOPMENT ONLY: one-click sign-in per user (server DEV_QUICK_LOGIN). `import.meta.env.DEV` is the literal `false`
@@ -33,6 +34,32 @@ export default function Login() {
   // 034 (§25 L13): a clinic's own address shows its name and logo; an address nobody holds says so.
   const host = useTenantHost();
   const brand = host.kind === 'clinic' ? host.brand : null;
+  // 035 (MVP v1.31 §6 rule 29): a person in several clinics with none to open by itself chooses one.
+  const [choice, setChoice] = useState<authApi.ClinicChoice['choose'] | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  /** The end of a sign-in step: the code step, the hand-over to the clinic's own address, or the session. */
+  const finish = (result: Awaited<ReturnType<typeof authApi.chooseMembership>>) => {
+    if (isChallenge(result)) takeChallenge(result);
+    else if (authApi.isHandoff(result)) authApi.followHandoff(result);
+    else login(result);
+  };
+
+  const handleChoose = async (userId: string) => {
+    if (!choice) return;
+    reset();
+    setOpening(userId);
+    try {
+      finish(await authApi.chooseMembership(choice.token, userId));
+      setChoice(null);
+    } catch (err) {
+      // An expired or spent choice: back to the password with the reason.
+      setChoice(null);
+      setFromError(err);
+    } finally {
+      setOpening(null);
+    }
+  };
 
   useEffect(() => {
     if (isAuthenticated) navigate(returnPath(location.state) ?? '/dashboard', { replace: true });
@@ -55,9 +82,8 @@ export default function Login() {
     setLoading(true);
     try {
       const result = await authApi.login(email, password);
-      if (isChallenge(result)) takeChallenge(result);
-      else if (authApi.isHandoff(result)) authApi.followHandoff(result);
-      else login(result);
+      if (authApi.isChoice(result)) setChoice(result.choose);
+      else finish(result);
     } catch (err) {
       setFromError(err);
     } finally {
@@ -92,6 +118,30 @@ export default function Login() {
               {t('tenant_host.main_sign_in')}
             </a>
           )}
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (choice) {
+    return (
+      <AuthLayout
+        brand={brand}
+        title={t('clinic_choice.title')}
+        footer={
+          <Button type="button" variant="ghost" size="sm" onClick={() => setChoice(null)}>
+            {t('auth.back_to_login')}
+          </Button>
+        }
+      >
+        <div className="space-y-ds-5">
+          <p className="text-md text-text-secondary">{t('clinic_choice.hint')}</p>
+          {banner && (
+            <Alert variant="error" className="text-center">
+              {banner}
+            </Alert>
+          )}
+          <ClinicChooser memberships={choice.memberships} busyId={opening} onChoose={(id) => void handleChoose(id)} />
         </div>
       </AuthLayout>
     );

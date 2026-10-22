@@ -7,7 +7,6 @@ import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
 import { canonicalPhone } from '../../shared/phone';
 import { operatingCountry } from '../../shared/operating-countries';
-import * as authRepository from '../auth/auth.repository';
 import * as authService from '../auth/auth.service';
 import type { SessionContext, ResetMeta } from '../auth/auth.service';
 import * as specialtyService from '../specialty/specialty.service';
@@ -73,7 +72,7 @@ export const signup = async (input: SignupInput): Promise<{ status: 'check_email
   if (!phone) throw fieldError('phone', 'validation.phone_format');
 
   const email = input.email.trim().toLowerCase();
-  if (await authRepository.findUserByEmail(email)) return { status: 'sign_in_instead' };
+  if (await authService.emailInUse(email)) return { status: 'sign_in_instead' };
 
   const token = newToken();
   const language = input.language === 'en' ? 'en' : 'ar';
@@ -135,7 +134,7 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
     throw fieldError('token', 'errors.signup_token_invalid');
   }
   if (pending.expires_at.getTime() < Date.now()) throw fieldError('token', 'errors.signup_token_invalid');
-  if (await authRepository.findUserByEmail(pending.email_normalized)) {
+  if (await authService.emailInUse(pending.email_normalized)) {
     await repo.remove(pending.id);
     return { status: 'sign_in_instead' as const };
   }

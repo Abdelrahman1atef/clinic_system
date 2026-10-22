@@ -4853,7 +4853,29 @@
     "submit": "Set password and sign in",
     "welcome": "Welcome to the team!",
     "invalid_title": "This invitation no longer works",
-    "invalid_body": "The link was used, replaced by a newer one, or is more than 72 hours old. Ask your clinic to send you a new invitation."
+    "invalid_body": "The link was used, replaced by a newer one, or is more than 72 hours old. Ask your clinic to send you a new invitation.",
+    "existing_title": "Join {{clinic}}",
+    "existing_hint": "You already have an account. Sign in with your usual password to join {{clinic}} — your other clinics stay as they are.",
+    "existing_submit": "Sign in and join"
+  },
+  "clinic_choice": {
+    "title": "Choose a clinic",
+    "hint": "You work in more than one clinic. Which one do you want to open?",
+    "list": "Your clinics",
+    "opening": "Opening…",
+    "read_only": "read-only",
+    "cancelled": "cancelled",
+    "current": "open now",
+    "switch": "Switch clinic",
+    "switch_title": "Switch clinic",
+    "switch_hint": "Open another of your clinics. You will be signed out of this one on this device."
+  },
+  "sign_in_email": {
+    "change": "Change",
+    "hint": "The e-mail you sign in with, in every clinic you work in. We will tell your old address.",
+    "new_email": "New sign-in e-mail",
+    "save": "Change e-mail",
+    "changed": "Your sign-in e-mail was changed."
   },
   "subscription": {
     "title": "Subscription",

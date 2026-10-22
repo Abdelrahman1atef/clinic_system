@@ -45,6 +45,8 @@ export interface RefreshSession {
   branch_id: string;
   user_agent: string | null;
   issued_at: string;
+  /** 035 (§6 rule 30, research R6): this sign-in proved the person's second factor — a switch need not ask it again. */
+  factor?: boolean;
 }
 
 /** The value stored at `REFRESH_GRACE_KEY` — enough to answer a grace-window refresh with a full session. */

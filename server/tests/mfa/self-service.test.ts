@@ -2,7 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, provisionRoles, loginAs, bearer, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
-import { enrolFactor, freshCode, rawCode } from '../setup/mfa';
+import { enrolFactor, factorOf, freshCode, rawCode } from '../setup/mfa';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
@@ -130,7 +130,7 @@ describe('an administrator resets another member', () => {
 
     const res = await resetOf(admin.token, doctor.userId);
     expect(res.status).toBe(204);
-    expect(await prisma.user.findUnique({ where: { id: doctor.userId }, select: { mfa_enrolled_at: true, totp_secret: true, recovery_codes: true } })).toEqual({
+    expect(await factorOf(doctor.userId)).toMatchObject({
       mfa_enrolled_at: null,
       totp_secret: null,
       recovery_codes: null,
@@ -161,7 +161,7 @@ describe('an administrator resets another member', () => {
 
     const res = await resetOf(admin.token, userB.id);
     expect(res.status).toBe(404);
-    expect((await prisma.user.findUnique({ where: { id: userB.id }, select: { mfa_enrolled_at: true } }))!.mfa_enrolled_at).not.toBeNull();
+    expect((await factorOf(userB.id)).mfa_enrolled_at).not.toBeNull();
   });
 });
 
@@ -189,7 +189,7 @@ describe('the console resets a clinic user', () => {
 
     const res = await consoleReset(support, doctor.userId);
     expect(res.status).toBe(200);
-    expect((await prisma.user.findUnique({ where: { id: doctor.userId }, select: { mfa_enrolled_at: true } }))!.mfa_enrolled_at).toBeNull();
+    expect((await factorOf(doctor.userId)).mfa_enrolled_at).toBeNull();
     expect(outbox.some((m) => m.to === doctor.email && m.subject === msg('mail.factor_reset_subject'))).toBe(true);
 
     await settle();

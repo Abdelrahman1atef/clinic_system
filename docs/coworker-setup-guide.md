@@ -232,6 +232,21 @@ Clinic addresses on your machine (optional): set `TENANT_SUBDOMAINS=true` and `A
 `server/.env`, restart the API, then open `http://<address name>.localhost:5173` — the sign-in page shows the clinic's
 name. Signing in there with a user of another clinic hands you over to that user's own address.
 
+## 11b. Try one person in two clinics (optional, feature 035)
+
+A person now has one sign-in (e-mail, password, second factor) and a membership in each clinic they work in.
+
+1. Create a second clinic (console → **Clinics** → **New clinic**).
+2. As that clinic's Owner → **Users** → **Invite by e-mail** an address that already works in your first clinic. The
+   person opens the link (in the local mail viewer, step 7a) and joins by typing the password **they already have** (no
+   new password).
+3. Sign in as that person: the last clinic used opens; with none used yet, a **clinic chooser** lists both. The account
+   menu → **Switch clinic** opens the other one (a new session; the old one ends on that browser).
+4. A clinic cannot change that person's e-mail or password, or reset their shared second factor — the person changes
+   their own sign-in e-mail in **My profile**, and the console's **Staff search** resets a shared factor.
+
+Before and after deploying 035 on a real database: `node dist/cli/identity-check.js` (see `docs/operations/identity.md`).
+
 ## 12. Daily workflow
 
 Terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev`, and `landing` → `npm run dev` when

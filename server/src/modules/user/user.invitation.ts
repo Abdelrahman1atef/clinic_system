@@ -41,11 +41,24 @@ export const takeInvitation = async (token: string): Promise<string | null> => {
   return userId;
 };
 
-/** The e-mail with the link, in the clinic's language. */
+/**
+ * 035 (§6 rule 32): the link's user without spending it — a person who already has an account proves their password
+ * first, and a mistyped password must not cost them the link. Taking it (above) stays the single-use step.
+ */
+export const peekInvitation = (token: string): Promise<string | null> => redis.get(tokenKey(hashOf(token)));
+
+/** 035 (§6 rule 33): the old address is told that the sign-in e-mail changed (in the clinic's language). */
+export const sendSignInEmailNotice = async (oldEmail: string, newEmail: string, locale: string | null | undefined) => {
+  const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar') as unknown as (key: string, options?: Record<string, unknown>) => string;
+  await sendMail({ to: oldEmail, subject: t('mail.sign_in_email_subject'), text: t('mail.sign_in_email_body', { email: newEmail }), kind: 'sign_in_email_changed' });
+};
+
+/** The e-mail with the link, in the clinic's language (035: "sign in to accept" for a person who already has an account). */
 export const sendInvitation = async (
   user: { email: string; first_name: string; last_name: string },
   clinic: { id: string; name: string; name_ar: string | null; locale: string },
-  token: string
+  token: string,
+  existingAccount = false
 ) => {
   const language = clinic.locale === 'en' ? 'en' : 'ar';
   const t = i18next.getFixedT(language) as unknown as (key: string, options?: Record<string, unknown>) => string;
@@ -55,10 +68,10 @@ export const sendInvitation = async (
   const text = [
     t('mail.invite_greeting', { name: `${user.first_name} ${user.last_name}`.trim() }),
     '',
-    t('mail.invite_body', { clinic: clinicName, hours: INVITATION_TTL_HOURS }),
+    t(existingAccount ? 'mail.invite_existing_body' : 'mail.invite_body', { clinic: clinicName, hours: INVITATION_TTL_HOURS }),
     link,
     '',
     t('mail.invite_ignore'),
   ].join('\n');
-  await sendMail({ to: user.email, subject: t('mail.invite_subject', { clinic: clinicName }), text, kind: 'staff_invitation' });
+  await sendMail({ to: user.email, subject: t('mail.invite_subject', { clinic: clinicName }), text, kind: existingAccount ? 'staff_invitation_existing' : 'staff_invitation' });
 };

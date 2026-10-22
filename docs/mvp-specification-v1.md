@@ -3,8 +3,13 @@
 > **Document Version:** 1.32 (1.32 — 2026-10-22, feature 036 (landing body figure): §26 *The Doctor's Journey —
 > Experience* rules G33–G34 — the explorer's figure becomes layered original vector anatomy (skin, skeleton, organs; the
 > organs are the selectable regions, anchors unchanged) with a *Skin / Skeleton / Organs* view switch at body depth, a
-> gentle heartbeat and breathing only without reduced motion, inside the 033 budgets; 1.31 is feature 035 (identity
-> and memberships))
+> gentle heartbeat and breathing only without reduced motion, inside the 033 budgets)
+> (1.31 — 2026-10-22, feature 035 (identity and memberships): §6 *Identity* entity — one
+> sign-in per person (e-mail, password, second factor, lock-out) — and the *User* row as a membership of that person in
+> one clinic (e-mail unique per clinic); rules 28–33 — choosing the clinic after sign-in, the 5-minute single-use
+> chooser, switching clinic with a new session, one password / factor / lock-out per person, inviting a person who
+> already has an identity, sign-in e-mail changes; endpoints `/auth/choose`, `/auth/switch`, `/auth/memberships`,
+> `/users/me/sign-in-email`, `GET /api/public/invitations/:token`; console staff search by person)
 > (1.30 — 2026-10-21, feature 034 (tenant data lifecycle and domains): §25 part 4 *Tenant
 > Data Lifecycle and Domains* rules L1–L20 — whole-clinic export (contents, Owner-only single-use download, expiry,
 > console requests), scheduled deletion of a cancelled clinic after the retention period with the platform owner's
@@ -643,8 +648,9 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | id                 | UUID      | PK                   |                                    |
 | organization_id    | UUID      | FK → Organization    |                                    |
 | branch_id          | UUID      | FK → Branch          | Primary branch                     |
-| email              | String    | Required, unique     | Login email                        |
-| password_hash      | String    | Required             | Bcrypt hashed password             |
+| identity_id        | UUID      | FK → Identity, required | *v1.31* — the person this membership belongs to (rule 28); unique with `organization_id` |
+| email              | String    | Required, unique per organisation | Login email — *v1.31*: a copy of the identity's sign-in e-mail, unique within the organisation (no longer across the system) |
+| password_hash      | String    | Required             | Bcrypt hashed password — *v1.31*: moved to the identity; the column stays unread until a later clean-up |
 | first_name         | String    | Required             |                                    |
 | last_name          | String    | Required             |                                    |
 | first_name_ar      | String    | Optional             | Arabic first name                  |
@@ -666,6 +672,27 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | mfa_enrolled_at    | Timestamp | Optional             | *v1.23* — set when the factor is confirmed; empty = no factor |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
+
+*v1.31*: a User row is a **membership** — one person in one organisation (rule 28). `totp_secret`, `totp_last_step`,
+`recovery_codes`, `mfa_enrolled_at` and `password_hash` moved to the Identity; the columns stay, unread, until a later
+clean-up migration. Names, photo, phone, roles, branch, status, preferences and the plan seat stay per membership.
+
+#### Identity (*v1.31*)
+
+A person's sign-in, platform-level (no organisation; not row-level secured — read and written only by the sign-in and
+identity modules through the audited cross-organisation client).
+
+| Field              | Type      | Constraints          | Description                        |
+| ------------------ | --------- | -------------------- | ---------------------------------- |
+| id                 | UUID      | PK                   | The id of the membership that created it (keeps sealed second-factor secrets valid) |
+| email              | String    | Required, unique (lower case) | The sign-in e-mail          |
+| password_hash      | String    | Optional             | Bcrypt; empty while only invited    |
+| totp_secret, totp_last_step, recovery_codes, mfa_enrolled_at | | | The second factor (rule 22), as on User before v1.31 |
+| status             | Enum      | active / inactive    | Inactive = no membership may open   |
+| last_login_at      | Timestamp | Optional             |                                    |
+| last_membership_id | UUID      | Optional             | The membership opened last (rule 29) |
+| anonymised_at      | Timestamp | Optional             | §25 L9 — set when its last membership is anonymised |
+| created_at / updated_at | Timestamp | Auto            |                                    |
 
 #### Role
 
@@ -837,7 +864,9 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     the clinic's language. Sending again (`POST /users/:id/invitation`) replaces the link; deactivating the invited user
     cancels it. Accepting (`POST /api/public/invitations/accept` with the token and a password meeting rule 7) sets the
     password, makes the user `active` and signs them in like rule 10; a used, replaced or expired link is refused. An
-    e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 035). Invitations,
+    e-mail that already belongs to any user cannot be invited (one identity per e-mail until feature 035 — *v1.31*: an
+    e-mail with an identity is invited as a pending membership accepted by signing in, rule 32; an e-mail already a
+    member of this organisation is still refused). Invitations,
     re-sends and acceptances are audited.
 26. *v1.29* — **Owner accounts and Owner-only grants** (project audit 2026-10-20). Only a user who holds the Owner role
     may change another Owner's e-mail, password or status, delete them, or reset their second factor; anyone else —
@@ -852,6 +881,36 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     the answer is a hand-over URL on their own organisation's address carrying a single-use code valid 60 seconds and
     bound to that address; the address exchanges the code (`POST /auth/handoff/redeem`, same-site guard) for a normal
     session. A refresh from a tenant host of another organisation is refused (`wrong_host`). Sessions are per address.
+    *v1.31*: when the person has a membership in the address's organisation, that membership opens directly (rule 29).
+28. *v1.31* — **Identity and memberships.** A person signs in with one identity (e-mail, password, second factor). Each
+    clinic the person works in holds a membership (a User row): its roles, primary branch, status, staff fields,
+    preferences and plan seat. Sessions, tokens, permissions, support sessions and audit entries stay per membership; a
+    session belongs to exactly one membership and never reaches another.
+29. *v1.31* — **Choosing the clinic.** After the password (and second factor) the session opens in: the only openable
+    membership; else the one of the organisation whose address is in use (§25 L13); else the last-used one; else the
+    person chooses — the answer `{ choose: { token, memberships } }` (no cookie; the token single use, 5 minutes, bound
+    to the identity and the list), then `POST /auth/choose { token, user_id }`, which signs in through the normal path
+    (the clinic's second-factor rule for that membership's roles, rule 22; the 034 hand-over when the clinic has its own
+    address). Openable = membership active, identity active, organisation not deleted, cancelled organisations for
+    Owners only (§25).
+30. *v1.31* — **Switching clinic.** `POST /auth/switch { user_id }` (signed in, same identity, openable, same-site guard)
+    ends the current session on this browser and signs in to that membership through the normal path; recorded in both
+    clinics' audit logs; refused in a support session. `GET /auth/memberships` lists the identity's openable memberships
+    for the account menu (*Switch clinic* shows with two or more).
+31. *v1.31* — **One password, one second factor, one lock-out.** Changing, resetting or setting the password applies to
+    the identity and ends every session of every membership; lock-out counts per identity (invitation acceptances
+    included). The second factor belongs to the identity; whether it is asked follows each clinic's rule for the
+    membership's roles (rule 22). An Owner resets a member's factor only when the identity has no other membership
+    (rule 26 still applies); otherwise the platform owner resets it from the console (step-up, reason), recorded in the
+    platform audit and in every clinic of the person.
+32. *v1.31* — **Adding a person who already has an identity.** Inviting such an e-mail (rule 25) creates a pending
+    membership (`invited`, holding a seat); it becomes active when the person accepts through the link by signing in with
+    their existing password (and factor). `GET /api/public/invitations/:token` tells the page which form to show (rate
+    limited). Creating a staff member directly with such an e-mail is refused (409 `errors.identity_exists`).
+33. *v1.31* — **Sign-in e-mail.** The person changes their own sign-in e-mail (`PUT /users/me/sign-in-email`, current
+    password required; every membership's copy follows; the old address is told). A clinic may change a staff member's
+    e-mail only while the identity has no other membership (409 `errors.email_shared`). When an organisation is deleted
+    (§25 L9) its memberships are anonymised; the identity is anonymised only when no other membership remains.
 
 ### Authentication Flow
 
@@ -897,9 +956,14 @@ POST   /api/v1/auth/factor/setup | /factor/confirm  # v1.23 — set up (challeng
 GET    /api/v1/users/me/factor                      # v1.23 — enrolled?, required?, recovery codes left
 POST   /api/v1/users/me/factor/recovery-codes       # v1.23 — new set (current code required)
 DELETE /api/v1/users/me/factor                      # v1.23 — turn off (current code; refused when required)
-POST   /api/v1/users/:id/factor/reset               # v1.23 — Users Write
-POST   /api/v1/users/invitations                    # v1.26 — Users Write: invite (rule 25)
+POST   /api/v1/users/:id/factor/reset               # v1.23 — Users Write (v1.31: only when the identity has no other membership — rule 31)
+POST   /api/v1/users/invitations                    # v1.26 — Users Write: invite (rule 25; v1.31: a known e-mail → pending membership, rule 32)
 POST   /api/v1/users/:id/invitation                 # v1.26 — Users Write: send a new link to an invited user
+POST   /api/v1/auth/choose                          # v1.31 — public, rate-limited, same-site: { token, user_id } after a login answered `choose` (rule 29)
+POST   /api/v1/auth/switch                          # v1.31 — signed in, same-site: { user_id } → new session for another membership (rule 30)
+GET    /api/v1/auth/memberships                     # v1.31 — signed in: the identity's openable memberships (rule 30)
+PUT    /api/v1/users/me/sign-in-email               # v1.31 — { email, current_password } (rule 33)
+GET    /api/public/invitations/:token               # v1.31 — public, rate-limited: { organization, existing_account } (rule 32)
 GET    /api/v1/plan                                 # v1.23 — Plan and usage (Owner, Admin — §25 rule P40)
 
 GET    /api/v1/roles                               # List roles
@@ -4915,8 +4979,9 @@ GET    /api/v1/platform/tenants/:id/staff | /branches | /usage?from&to | /audit-
 GET    /api/v1/platform/tenants/:id/channels
 PUT    /api/v1/platform/tenants/:id/channels/:channel  # manual credentials — step-up
 POST   /api/v1/platform/tenants/:id/channels/:channel/verify | /disable | /platform-default
-GET    /api/v1/platform/staff                          # ?email
+GET    /api/v1/platform/staff                          # ?email (v1.31: one row per person with their memberships — §6 rule 28)
 POST   /api/v1/platform/tenants/:id/users/:userId/reset-link | /unlock | /revoke-sessions   # { reason }
+POST   /api/v1/platform/identities/:id/factor/reset    # v1.31 — step-up, { reason }: a shared second factor (§6 rule 31), recorded in every clinic of the person
 GET    /api/v1/platform/health                         # readiness, queue counts, webhook errors, failed messages per clinic
 POST   /api/v1/platform/queues/:name/retry-failed
 GET    /api/v1/platform/audit-logs                     # ?admin&organization&action&from&to&page (&format=csv, step-up)

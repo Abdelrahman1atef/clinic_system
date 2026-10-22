@@ -22,6 +22,9 @@ import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, 
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
 import { consumeHandoff, handoffFor, isForeignHost, type Handoff } from './auth.handoff';
+import { CHOICE_TTL_SECONDS, consumeChoice, issueChoice } from './auth.choose';
+import * as identityService from '../identity/identity.service';
+import { resolveHost } from '../../shared/tenant-hosts';
 
 const HASH_ROUNDS = 10;
 /**
@@ -56,7 +59,16 @@ export interface SessionContext {
   ip_address?: string | null;
   /** 034 (§6 rule 27): the browser origin of a sign-in or refresh — another clinic's address gets a hand-over or `wrong_host`. */
   origin?: string | null;
+  /** 035 (§6 rule 30): the person's second factor was proven in this sign-in (kept on the refresh session). */
+  factor?: boolean;
 }
+
+/** 035 (§6 rule 29): the answer to a proven password when the person must choose a clinic — no session, no cookie. */
+export interface ClinicChoice {
+  choose: { token: string; expires_in: number; memberships: identityService.MembershipChoice[] };
+}
+
+export const isChoice = (result: unknown): result is ClinicChoice => typeof result === 'object' && result !== null && 'choose' in result;
 
 export interface SupportContact {
   phone?: string;
@@ -91,6 +103,7 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
     branch_id: user.branch_id,
     user_agent: ctx.user_agent,
     issued_at: new Date().toISOString(),
+    ...(ctx.factor ? { factor: true } : {}),
   };
   try {
     await authRepository.saveRefreshToken(refreshToken, session);
@@ -141,9 +154,11 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
     : organizationBrief;
 
   // The password hash, the sealed authenticator secret, the replay marker and the hashed recovery codes never leave the server.
-  const { password_hash: _omitted, totp_secret: _secret, totp_last_step: _step, recovery_codes: _codes, ...safeUser } = user;
+  // 035: those columns on the membership are no longer read — the person's factor decides `mfa.enrolled`.
+  const { password_hash: _omitted, totp_secret: _secret, totp_last_step: _step, recovery_codes: _codes, mfa_enrolled_at: _enrolled, ...safeUser } = user;
+  const identity = await identityService.findById(user.identity_id);
   const mfa = {
-    enrolled: mfaService.isEnrolled(user),
+    enrolled: identity ? mfaService.isEnrolled(identity) : false,
     required: await mfaService.isRequired({ id: user.id, organization: { mfa_required_for_all: organizationBrief?.mfa_required_for_all ?? false } }),
   };
   // MVP v1.6 §6 rule 9: the user's own interface preferences travel with the session (known keys only).
@@ -205,10 +220,13 @@ const releaseAddressSlot = async (ctx: SessionContext) => {
 
 const accountLocked = (seconds: number) => new AppError(423, 'errors.account_locked', undefined, { minutes: Math.max(1, Math.ceil(seconds / 60)) });
 
-export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
+/**
+ * 035 (§6 rules 28, 31): checks a person's password with the lock-out on the person (identity id) — shared by the sign-in
+ * and the acceptance of an invitation by someone who already has an account (rule 32). `null` identity = unknown e-mail.
+ */
+export const provePassword = async (identity: identityService.IdentityRecord | null, password: string, ctx: SessionContext): Promise<identityService.IdentityRecord> => {
   await takeAddressSlot(ctx);
-  const user = await authRepository.findUserByEmail(email);
-  if (!user) {
+  if (!identity || !identity.password_hash || identity.status !== 'active') {
     // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
     await bcrypt.compare(password, DUMMY_HASH);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
@@ -216,7 +234,7 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
   }
 
   // Spec §6 rule 8: a locked account refuses even the right password.
-  const lockedFor = await authRepository.lockRemainingSeconds(user.id);
+  const lockedFor = await authRepository.lockRemainingSeconds(identity.id);
   if (lockedFor > 0) {
     await releaseAddressSlot(ctx);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
@@ -225,26 +243,103 @@ export const loginUser = async (email: string, password: string, ctx: SessionCon
 
   // Audit 2026-10-19 (AUD-22): the attempt is counted before the password is checked, so parallel guesses past the limit
   // are refused unchecked; a right password gives its slot back (the counter keeps counting failures only).
-  const failures = await authRepository.recordLoginFailure(user.id);
+  const failures = await authRepository.recordLoginFailure(identity.id);
   if (failures > env.LOGIN_MAX_FAILURES) {
-    await authRepository.lockAccount(user.id);
+    await authRepository.lockAccount(identity.id);
     await releaseAddressSlot(ctx);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
     throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
   }
 
-  const matches = await bcrypt.compare(password, user.password_hash);
+  const matches = await bcrypt.compare(password, identity.password_hash);
   if (!matches) {
     if (failures >= env.LOGIN_MAX_FAILURES) {
-      await authRepository.lockAccount(user.id);
+      await authRepository.lockAccount(identity.id);
       logEvent('auth.account.locked', { realm: 'clinic', seconds: env.LOGIN_LOCK_MINUTES * 60 });
     }
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'wrong_password', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
 
-  await Promise.all([authRepository.releaseLoginAttempt(user.id), releaseAddressSlot(ctx)]);
+  await Promise.all([authRepository.releaseLoginAttempt(identity.id), releaseAddressSlot(ctx)]);
+  return identity;
+};
+
+export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
+  const identity = await provePassword(await identityService.findByEmail(email), password, ctx);
+  return openForIdentity(identity, ctx);
+};
+
+/**
+ * 035 (§6 rule 29, research R5): after the password, the membership that opens — the only one, the clinic of the address
+ * in use, the only openable one, the last used — or the chooser.
+ */
+const openForIdentity = async (identity: identityService.IdentityRecord, ctx: SessionContext) => {
+  const memberships = await identityService.membershipsOf(identity.id);
+  if (memberships.length === 0) throw new AppError(401, 'errors.invalid_credentials');
+  const host = await resolveHost(ctx.origin);
+  const pick = identityService.pickMembership(identity, memberships, host?.organization_id ?? null);
+  if (pick.kind === 'choose') {
+    const token = await issueChoice(identity.id, pick.options.map((o) => o.user_id));
+    logEvent('auth.login.succeeded', { realm: 'clinic', method: 'password_choose' });
+    const choice: ClinicChoice = { choose: { token, expires_in: CHOICE_TTL_SECONDS, memberships: pick.options } };
+    return choice;
+  }
+  const user = await authRepository.findUserById(pick.userId);
+  if (!user) throw new AppError(401, 'errors.invalid_credentials');
   return signIn(user, ctx);
+};
+
+/** `POST /auth/choose` (§6 rule 29): the chooser's token and a membership it offered → the ordinary sign-in of that membership. */
+export const chooseMembership = async (token: string, userId: string, ctx: SessionContext, meta: ResetMeta) => {
+  const chosen = await consumeChoice(token, userId);
+  const user = await authRepository.findUserById(chosen.userId);
+  if (!user || user.identity_id !== chosen.identityId) throw new AppError(400, 'errors.choice_invalid', { code: 'choice_invalid' });
+  const result = await signIn(user, ctx);
+  if (!isChallenge(result) && !('handoff' in result)) await loginAudit(user, meta, 'after choosing this clinic');
+  return result;
+};
+
+/** `GET /auth/memberships` (§6 rule 30): the person's openable memberships, for the account menu's *Switch clinic*. */
+export const membershipsFor = async (actor: { id: string }) => {
+  const user = await authRepository.findUserById(actor.id);
+  if (!user) throw new AppError(401, 'errors.unauthorized');
+  return identityService.openableChoices(user.identity_id, user.id);
+};
+
+/**
+ * `POST /auth/switch` (§6 rule 30): another membership of the same person — this browser's current session ends, the
+ * target's ordinary sign-in runs (its second factor unless this sign-in already proved the person's; a hand-over when the
+ * target clinic has its own address). Never in a support session; recorded in both clinics.
+ */
+export const switchMembership = async (
+  actor: { id: string; organization_id: string; branch_id: string; sid?: string },
+  targetUserId: string,
+  refreshToken: string | undefined,
+  ctx: SessionContext,
+  meta: ResetMeta
+) => {
+  if (actor.sid) throw new AppError(403, 'errors.support_session_read_only');
+  const current = await authRepository.findUserById(actor.id);
+  const target = await authRepository.findUserById(targetUserId);
+  if (!current || !target || target.id === current.id || target.identity_id !== current.identity_id) throw new AppError(404, 'errors.membership_not_found');
+  const session = refreshToken ? await authRepository.peekRefreshToken(refreshToken) : null;
+  const factorProven = Boolean(session && session.user_id === current.id && session.factor);
+  await assertCanSignIn(target);
+
+  const challenge = await runAsOrganization(target.organization_id, () => mfaService.challengeKind(target.id));
+  // A proven factor carries over to the person's other clinic; a factor still to be set up never does.
+  const result = challenge && !(challenge === 'code' && factorProven)
+    ? await issueFactorChallenge(target, challenge)
+    : await completeOrHandOver(target, { ...ctx, factor: factorProven }, factorProven ? 'code' : 'password');
+
+  if (refreshToken) await authRepository.revokeRefreshToken(refreshToken);
+  await identityService.setLastMembership(target.identity_id, target.id);
+  const entry = { entity_type: 'user', changes: null, action: 'update' as const, ...meta };
+  await auditService.record({ ...entry, organization_id: actor.organization_id, branch_id: actor.branch_id, user_id: current.id, entity_id: current.id, description: 'auth.switch_out' });
+  await auditService.record({ ...entry, organization_id: target.organization_id, branch_id: target.branch_id, user_id: target.id, entity_id: target.id, description: 'auth.switch_in' });
+  logEvent('auth.login.succeeded', { realm: 'clinic', method: 'switch' });
+  return result;
 };
 
 /**
@@ -318,10 +413,15 @@ const assertCanSignIn = async (user: SessionUser): Promise<void> => {
 export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' | 'handoff' = 'password') => {
   await assertCanSignIn(user);
 
-  await Promise.all([authRepository.clearLoginFailures(user.id), authRepository.updateLastLogin(user.id)]);
+  // 035: the lock-out and the last sign-in are the person's; the membership keeps its own `last_login_at` too.
+  await Promise.all([
+    authRepository.clearLoginFailures(user.identity_id),
+    authRepository.updateLastLogin(user.id),
+    identityService.touchLogin(user.identity_id, user.id),
+  ]);
 
   logEvent('auth.login.succeeded', { realm: 'clinic', method });
-  return openSession(user, ctx);
+  return openSession(user, { ...ctx, factor: Boolean(ctx.factor) || method === 'code' || method === 'recovery_code' });
 };
 
 export interface RefreshResult {
@@ -354,7 +454,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
-    const session = await openSession(user, ctx);
+    const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor) });
     await authRepository.markRotated(refreshToken, consumed.user_id);
     return { session, rotated: true };
   }
@@ -379,9 +479,9 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   throw new AppError(401, 'errors.invalid_refresh_token');
 };
 
-/** 026 (R6, D4): ends every session of this user and makes their current access token refused on its next use. */
-/** 027: seconds a user stays locked out after repeated failures (0 = not locked) — the console's staff list shows it. */
-export const lockRemainingSeconds = (userId: string): Promise<number> => authRepository.lockRemainingSeconds(userId);
+/** 027: seconds a person stays locked out after repeated failures (0 = not locked) — the console's staff list shows it.
+ * 035: the lock is the person's — pass the membership's `identity_id`. */
+export const lockRemainingSeconds = (identityId: string): Promise<number> => authRepository.lockRemainingSeconds(identityId);
 
 /** 027 (T067): `GET /auth/status` — the organisation's status and this user's banner, for the clinic app to re-read cheaply. */
 export const tenantStatusFor = async (user: { id: string; organization_id: string }, language: 'en' | 'ar' = 'en') => {
@@ -403,8 +503,14 @@ export const tenantStatusFor = async (user: { id: string; organization_id: strin
   };
 };
 
+/** 026 (R6, D4): ends every session of this membership and makes its current access token refused on its next use. */
 export const revokeUser = async (userId: string): Promise<void> => {
   await Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
+};
+
+/** 035 (§6 rule 31): ends every session of every membership of the person (a password change or reset). */
+export const revokeIdentity = async (identityId: string): Promise<void> => {
+  for (const m of await identityService.membershipsOf(identityId)) await revokeUser(m.id);
 };
 
 /**
@@ -424,7 +530,12 @@ export const logout = async (refreshToken: string | undefined, all: boolean): Pr
 
 /** Always succeeds from the caller's point of view; sends a single-use link for active accounts only. */
 export const forgotPassword = async (email: string, t: Translate) => {
-  const user = await authRepository.findUserByEmail(email);
+  // 035 (§6 rule 31): the password is the person's; the link opens the clinic they would sign in to (last used first).
+  const identity = await identityService.findByEmail(email);
+  if (!identity || identity.status !== 'active') return;
+  const openable = (await identityService.membershipsOf(identity.id)).filter(identityService.isOpenable);
+  const membership = openable.find((m) => m.id === identity.last_membership_id) ?? openable[0];
+  const user = membership ? await authRepository.findUserById(membership.id) : null;
   if (!user || user.status !== 'active') return;
   // 027: a link is sent only to someone who could sign in (a cancelled clinic's non-Owners get the same neutral answer).
   if (!(await maySignIn(user))) return;
@@ -449,8 +560,11 @@ export const sendResetLink = async (user: { id: string; email: string; first_nam
   await sendMail({ to: user.email, subject: t('mail.reset_subject'), text, kind: 'reset' });
 };
 
-/** 027 (P28): lifts a sign-in lock and the failure count. */
-export const unlock = (userId: string): Promise<unknown> => authRepository.clearLoginFailures(userId);
+/** 027 (P28): lifts a sign-in lock and the failure count (035: the person's — in every clinic of the person). */
+export const unlock = async (userId: string): Promise<unknown> => {
+  const identityId = await identityService.identityIdOf(userId);
+  return identityId ? authRepository.clearLoginFailures(identityId) : null;
+};
 
 /**
  * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
@@ -484,10 +598,11 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
   const resetUser = await authRepository.findUserById(userId);
   if (!resetUser || !(await maySignIn(resetUser))) throw new AppError(400, 'errors.invalid_reset_token');
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
-  await authRepository.updatePasswordById(userId, password_hash);
+  // 035 (§6 rule 31): the person's password — every session of every membership ends, the person's lock-out lifts.
+  await identityService.setPassword(resetUser.identity_id, password_hash);
   logEvent('auth.password.reset', { realm: 'clinic' });
   // A password change signs every device out (FR-006/FR-005) and lifts any lockout.
-  await Promise.all([revokeUser(userId), authRepository.clearLoginFailures(userId)]);
+  await Promise.all([revokeIdentity(resetUser.identity_id), authRepository.clearLoginFailures(resetUser.identity_id)]);
 
   return signInAfterPasswordSet(userId, ctx, meta, 'password_reset');
 };
@@ -508,19 +623,19 @@ export const signInAfterPasswordSet = async (userId: string, ctx: SessionContext
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
   if (challenge) return issueFactorChallenge(user, challenge);
 
-  await authRepository.updateLastLogin(user.id);
+  await Promise.all([authRepository.updateLastLogin(user.id), identityService.touchLogin(user.identity_id, user.id)]);
   const session = await openSession(user, ctx);
   await auditService.record({ ...entry, action: 'login', description: auditService.describe('login', 'user', user.id) });
   return session;
 };
 
-/** 031 (§6 rule 25): whether any user, in any clinic, has this e-mail — an address signs in to one clinic only. */
-export const emailInUse = async (email: string): Promise<boolean> => Boolean(await authRepository.findUserByEmail(email));
+/** 031 (§6 rule 25) / 035 (rule 28): whether a person with this e-mail exists — then they are invited, never re-created. */
+export const emailInUse = async (email: string): Promise<boolean> => Boolean(await identityService.findByEmail(email));
 
 /** 031: the user behind an invitation link — found across organisations, as a reset link's user is. */
 export const userForInvitation = async (id: string) => {
   const user = await authRepository.findUserById(id);
-  return user ? { id: user.id, organization_id: user.organization_id, status: user.status } : null;
+  return user ? { id: user.id, organization_id: user.organization_id, status: user.status, identity_id: user.identity_id } : null;
 };
 
 /** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */
@@ -533,21 +648,18 @@ export const changePassword = async (
 ) => {
   const user = await authRepository.findUserById(actor.id);
   if (!user) throw new AppError(401, 'errors.unauthorized');
-  const matches = await bcrypt.compare(currentPassword, user.password_hash);
-  if (!matches) {
-    const failures = await authRepository.recordLoginFailure(user.id);
-    if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(user.id);
-    throw new AppError(400, 'errors.current_password_wrong', [{ field: 'current_password', key: 'errors.current_password_wrong' }]);
-  }
-  if (await bcrypt.compare(newPassword, user.password_hash)) {
+  // 035 (§6 rule 31): the person's password — checked and changed on the identity, every clinic of the person follows.
+  const identity = await identityService.findById(user.identity_id);
+  if (!identity) throw new AppError(401, 'errors.unauthorized');
+  await assertCurrentPassword(identity, currentPassword);
+  if (identity.password_hash && (await bcrypt.compare(newPassword, identity.password_hash))) {
     throw new AppError(422, 'validation.password_weak', [{ field: 'new_password', key: 'validation.password_weak' }]);
   }
   const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
-  await authRepository.updatePasswordById(user.id, password_hash);
-  // Ends every *other* session; the caller gets a fresh pair below so their own session continues.
-  await authRepository.revokeAllRefreshTokens(user.id);
-  await authRepository.markRevokedBefore(user.id);
-  await authRepository.clearLoginFailures(user.id);
+  await identityService.setPassword(identity.id, password_hash);
+  // Ends every *other* session (in every clinic of the person); the caller gets a fresh pair below so their own continues.
+  await revokeIdentity(identity.id);
+  await authRepository.clearLoginFailures(identity.id);
 
   await auditService.record({
     organization_id: actor.organization_id,
@@ -566,10 +678,19 @@ export const changePassword = async (
   return openSession(refreshed!, ctx);
 };
 
-/** Kept for scripts/tests that reset a known account directly. */
-export const resetUserPassword = async (email: string, newPassword: string) => {
-  const password_hash = await bcrypt.hash(newPassword, HASH_ROUNDS);
-  await authRepository.updatePasswordByEmail(email, password_hash);
+/**
+ * The signed-in person's current password, for a change of password or sign-in e-mail (§6 rules 31, 33): a wrong one
+ * counts towards the person's lock-out like a wrong sign-in.
+ */
+export const assertCurrentPassword = async (identity: identityService.IdentityRecord, currentPassword: string): Promise<void> => {
+  const lockedFor = await authRepository.lockRemainingSeconds(identity.id);
+  if (lockedFor > 0) throw accountLocked(lockedFor);
+  const matches = identity.password_hash ? await bcrypt.compare(currentPassword, identity.password_hash) : false;
+  if (!matches) {
+    const failures = await authRepository.recordLoginFailure(identity.id);
+    if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(identity.id);
+    throw new AppError(400, 'errors.current_password_wrong', [{ field: 'current_password', key: 'errors.current_password_wrong' }]);
+  }
 };
 
 // ---- 028 (research R5): the second step of a sign-in -------------------------------------------------------------------

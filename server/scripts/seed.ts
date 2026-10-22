@@ -75,7 +75,7 @@ async function main() {
     where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } },
   });
   const ownerUser = await prisma.user.upsert({
-    where: { email: ADMIN_EMAIL },
+    where: { organization_id_email: { organization_id: org.id, email: ADMIN_EMAIL } },
     update: { status: 'active' },
     create: {
       organization_id: org.id,
@@ -108,7 +108,7 @@ async function main() {
       // doctor lists were empty. An existing seeded doctor is repaired on the next run.
       const isProvider = item.slug === 'doctor';
       const seededUser = await prisma.user.upsert({
-        where: { email },
+        where: { organization_id_email: { organization_id: org.id, email } },
         update: { status: 'active', ...(isProvider ? { is_provider: true } : {}) },
         create: {
           organization_id: org.id,

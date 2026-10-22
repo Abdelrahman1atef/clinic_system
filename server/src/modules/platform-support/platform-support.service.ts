@@ -14,12 +14,41 @@ const present = async (u: Member) => ({
   status: u.status,
   roles: u.user_roles.map((r) => r.role.slug),
   last_login_at: u.last_login_at,
-  locked: (await authService.lockRemainingSeconds(u.id)) > 0,
+  // 035 (§6 rule 31): the lock-out is the person's.
+  locked: (await authService.lockRemainingSeconds(u.identity_id)) > 0,
   organization: { id: u.organization.id, name: u.organization.name, name_ar: u.organization.name_ar, status: u.organization.status },
 });
 
-/** `GET /staff?q=`: find a person to help — metadata only (MVP v1.22 §25 P28). */
-export const search = async (q: string) => ({ items: await Promise.all((await repo.searchStaff(q)).map(present)) });
+/**
+ * `GET /staff?q=`: find a person to help — metadata only (MVP v1.22 §25 P28). 035 (§6 rule 28): `items` stays one row
+ * per membership (the per-clinic actions); `people` groups them by person, with the person's second factor.
+ */
+export const search = async (q: string) => {
+  const rows = await repo.searchStaff(q);
+  const items = await Promise.all(rows.map(present));
+  const people = new Map<string, { identity: { id: string; email: string; factor: boolean; locked: boolean }; memberships: typeof items }>();
+  rows.forEach((row, index) => {
+    const person = people.get(row.identity_id) ?? {
+      identity: { id: row.identity.id, email: row.identity.email, factor: row.identity.mfa_enrolled_at !== null, locked: items[index].locked },
+      memberships: [],
+    };
+    person.memberships.push(items[index]);
+    people.set(row.identity_id, person);
+  });
+  return { items, people: [...people.values()] };
+};
+
+/**
+ * 035 (§6 rule 31, contracts/console-identity.md): the platform owner clears a person's shared second factor after the
+ * identity check — every session of every membership ends; each clinic of the person records it.
+ */
+export const resetIdentityFactor = async (identityId: string, adminId: string, reason: string, meta: Meta) => {
+  const members = await repo.findIdentityMembers(identityId);
+  if (members.length === 0) throw notFound('errors.not_found');
+  await mfaService.resetShared(members.map((m) => ({ userId: m.id, organizationId: m.organization_id })), { impersonator_id: adminId, reason }, meta);
+  await authService.revokeIdentity(identityId);
+  return { identity_id: identityId, organization_ids: [...new Set(members.map((m) => m.organization_id))] };
+};
 
 export type SupportAction = 'reset-link' | 'unlock' | 'revoke-sessions';
 
