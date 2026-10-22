@@ -92,6 +92,7 @@ node dist/cli/rls-check.js                                    # 028: every clini
 node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once (031: + expired sign-ups, old site events)
 node dist/cli/billing-tick.js [--at <ISO>]                    # 032: the hourly subscription billing run, once (renewals, retries, grace, bank transfer, reminders, e-invoice retries)
 node dist/cli/lifecycle-tick.js [--at <ISO>]                  # 034: the daily tenant-lifecycle run, once (export expiry, deletion reminders + due deletions, data-request reminders, domain re-checks)
+node dist/cli/identity-check.js [--json]                      # 035: before/after the identity migration — case clashes, one person per staff row, no orphan or e-mail drift
 npx tsx scripts/perf-data.ts [--volume <preset>]             # pilot-plus dataset for budget timing, development only (026)
 npx tsx scripts/perf-timing.ts --base-url <url>              # p50/p95 per endpoint against the D14 budgets (026)
 
@@ -475,6 +476,23 @@ server/src/
                                      #   deploy/Caddyfile: (clinic_app) snippet on {$SITE_ADDRESS} and a catch-all `https://` site with on-demand TLS;
                                      #   /internal/* 404 on public sites. New command: `node dist/cli/lifecycle-tick.js [--at <ISO>]`.
                                      #   Placeholders: TENANT_RETENTION_DAYS (D10), org.custom_domains on Enterprise (D9), PDPL wording — docs/todo-later.md.
+  # 035 (identity and memberships, MVP v1.31 §6 Identity entity, rules 28–33 — see specs/035-identity-memberships/tasks.md,
+                                     #   runbook docs/operations/identity.md): table `identities` (platform-level, no RLS; REVOKEd from clinic_app —
+                                     #   prisma/roles.sql + cli/db-roles.ts repeat it) holds the person's e-mail, password, second factor, lock-out,
+                                     #   last membership; `users` = memberships (`identity_id`, e-mail unique per organisation, old sign-in columns
+                                     #   unread); DB trigger `users_identity_fill` makes the person for a staff row created without one (same id —
+                                     #   keeps sealed TOTP AAD `user:<identity_id>:totp`); modules/identity (identity.repository.ts = bypass,
+                                     #   allow-listed; identity.service pickMembership / isOpenable / choiceOf / anonymiseIfOrphan); auth: sign-in
+                                     #   proves the identity (provePassword, lock-out keyed by identity id) then pickMembership → signIn or the chooser
+                                     #   `{ choose: { token, memberships } }` (auth.choose.ts, 5 min single use) → POST /auth/choose; GET
+                                     #   /auth/memberships, POST /auth/switch (refresh session `factor` flag carries a proven factor); revokeIdentity on
+                                     #   password change/reset; mfa factor on the identity (reset refuses a shared factor — factor_shared; console
+                                     #   POST /platform/identities/:id/factor/reset); invitations of a known e-mail = pending membership accepted with the
+                                     #   existing password (GET /api/public/invitations/:token); PUT /users/me/sign-in-email; staff create refused for a
+                                     #   known person (identity_exists), clinic e-mail/password edits refused when shared (email_shared / account_shared).
+                                     #   Client: components/auth/{ClinicChooser,SwitchClinicDialog,SignInEmailForm}, Login choose step, UserMenu *Switch
+                                     #   clinic*, AcceptInvitation existing-account form. Console: StaffSearch people in several clinics + shared factor
+                                     #   reset. New commands: `node dist/cli/identity-check.js [--json]`; rollback prisma/rollback/20261022100000_identity_memberships.sql.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

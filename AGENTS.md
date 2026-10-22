@@ -223,6 +223,16 @@ deleted, and no sign-in, request, job, link or address may reach it. Export and 
 context (application client, row-level security). Secrets (password hashes, second-factor secrets, domain tokens) never
 enter an export.
 
+**People and memberships (035, spec §6 rules 28–33)** — a person's sign-in (e-mail, password, second factor, lock-out)
+lives in `identities`, which the application role cannot read; only `modules/identity/identity.repository.ts` and the auth
+repository touch it. A `users` row is one person's membership in one clinic: sessions, tokens, roles, audit and seats
+stay per membership, and a session never reaches another membership. Never read `users.password_hash` / `totp_*` /
+`recovery_codes` / `mfa_enrolled_at` (stale since 035) — go through the identity. Lock-out keys use the identity id. A
+change of password ends every membership's sessions (`revokeIdentity`). No clinic may change the e-mail, password or
+factor of a person who also belongs to another clinic. Do not expose `identity_id` in clinic API answers (it would tell
+a clinic about the person's other clinics). *Guards: `tests/identity/*`, `tests/migrations/identity-rollback.test.ts`,
+`bypass-usage.test.ts`, `rls.test.ts`.*
+
 **Clinic addresses (034, spec §6 rule 27, §25 L12–L18)** — the host never grants access: a session belongs to the
 account's organisation, a sign-in on another clinic's address answers a hand-over (no cookie there), and a refresh from
 a foreign address is refused (`wrong_host`). Allowed origins come from `isAllowedOrigin` (configured + clinic
