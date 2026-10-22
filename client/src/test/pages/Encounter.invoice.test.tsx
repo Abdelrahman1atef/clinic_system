@@ -201,6 +201,7 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
       const user = userEvent.setup();
       vi.mocked(encountersApi.complete).mockResolvedValue(completed({ invoice_id: 'inv1' }));
       renderServices(reader);
+      await screen.findByText('Visit ENC-00001');
       expect(await services().findByText(/prepared for reception when the visit is completed/)).toBeInTheDocument();
       await user.click(services().getByRole('button', { name: 'Complete visit' }));
       await user.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -212,6 +213,7 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
       vi.mocked(encountersApi.get).mockResolvedValue(completed());
       vi.mocked(invoicesApi.list).mockResolvedValue({ items: [summary()], total: 1, skip: 0, take: 5 });
       renderServices(reader);
+      await screen.findByText('Visit ENC-00001');
       await user.click(await services().findByRole('button', { name: 'Open invoice' }));
       expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
     });

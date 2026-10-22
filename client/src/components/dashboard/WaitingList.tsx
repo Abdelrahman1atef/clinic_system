@@ -57,7 +57,7 @@ function DayPicker({ date, onChange }: { date: string; onChange: (date: string) 
   const { t } = useTranslation();
   const today = localToday();
   return (
-    <div className="flex items-center gap-ds-1" role="group" aria-label={t('dashboard.waiting_list.day')}>
+    <div className="flex items-center gap-ds-1">
       <Button variant="secondary" size="sm" iconOnly aria-label={t('dashboard.waiting_list.previous_day')} onClick={() => onChange(addDays(date, -1))}>
         <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </Button>
