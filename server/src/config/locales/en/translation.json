@@ -291,7 +291,34 @@
     "factor_shared": "This person also works in another clinic, so only platform support can reset their second factor.",
     "identity_exists": "A person with this e-mail already has an account. Invite them instead — they join with their own password.",
     "email_shared": "This person also works in another clinic. They change their sign-in e-mail themselves from My profile.",
-    "account_shared": "This person also works in another clinic. They change their own password."
+    "account_shared": "This person also works in another clinic. They change their own password.",
+    "derm_lesion_not_found": "Lesion not found",
+    "derm_lesion_not_deletable": "This lesion can no longer be deleted — mark it resolved instead",
+    "derm_encounter_mismatch": "The visit belongs to another patient",
+    "encounter_cancelled": "The visit was cancelled",
+    "derm_date_in_future": "The date cannot be in the future",
+    "derm_view_not_applicable": "This body site is not drawn on that view",
+    "derm_side_not_applicable": "This body site has no left or right side",
+    "derm_observation_mismatch": "The observation belongs to another lesion",
+    "photo_consent_required": "Record the patient's photo consent (or confirm verbal consent) before adding a photograph",
+    "photo_consent_withdrawn": "The patient withdrew photo consent — record a new consent first",
+    "derm_photo_not_found": "Photograph not found",
+    "derm_document_mismatch": "The document belongs to another patient",
+    "derm_consent_not_found": "Photo consent not found",
+    "consent_already_withdrawn": "This consent was already withdrawn",
+    "derm_date_before_consent": "The withdrawal cannot be before the consent",
+    "derm_procedure_mismatch": "The procedure belongs to another patient",
+    "procedure_cancelled": "The procedure was cancelled",
+    "derm_biopsy_not_found": "Biopsy not found",
+    "biopsy_not_awaiting": "This biopsy is no longer awaiting its result",
+    "biopsy_not_resulted": "Record the biopsy result first",
+    "biopsy_already_notified": "The patient was already recorded as told",
+    "derm_result_before_biopsy": "The result cannot be before the biopsy",
+    "derm_diagnosis_required": "Choose a diagnosis or type the pathology diagnosis",
+    "derm_informed_before_result": "The patient cannot be told before the result",
+    "derm_settings_invalid": "Some procedure settings are not valid",
+    "derm_lesion_mismatch": "A treated lesion belongs to another patient",
+    "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -500,7 +527,19 @@
     "restore_drill_recorded": "Restore drill recorded.",
     "handoff_required": "Continue on your clinic’s address.",
     "choose_clinic": "Choose the clinic to open.",
-    "sign_in_email_changed": "Your sign-in e-mail was changed."
+    "sign_in_email_changed": "Your sign-in e-mail was changed.",
+    "derm_lesion_saved": "Lesion saved",
+    "derm_lesion_deleted": "Lesion deleted",
+    "derm_observation_saved": "Observation saved",
+    "derm_photo_saved": "Photograph added",
+    "derm_photo_removed": "Photograph removed from the lesion",
+    "derm_biopsy_saved": "Biopsy recorded",
+    "derm_biopsy_resulted": "Biopsy result recorded",
+    "derm_biopsy_notified": "Recorded that the patient was told",
+    "derm_biopsy_cancelled": "Biopsy cancelled",
+    "derm_settings_saved": "Procedure settings saved",
+    "derm_consent_saved": "Photo consent recorded",
+    "derm_consent_withdrawn": "Photo consent withdrawn"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -1531,6 +1570,11 @@
     "org": {
       "multibranch": {
         "name": "Multiple branches"
+      }
+    },
+    "derm": {
+      "chart": {
+        "name": "Dermatology chart"
       }
     }
   },

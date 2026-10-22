@@ -12,6 +12,9 @@ export interface ServiceSeed {
   duration: number;
   default_price: number;
   dental_kind?: DentalProcedureKind;
+  /** 038: a specialty module's services carry their Arabic name and specialty slug (no service code — it is unique per organisation). */
+  name_ar?: string;
+  specialty?: string;
 }
 
 export const DEFAULT_SERVICES: readonly ServiceSeed[] = [

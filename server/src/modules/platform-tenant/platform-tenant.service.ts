@@ -455,6 +455,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
       await channelRepository.ensureSettings(organization.id, actor?.id ?? null);
       const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
       await serviceService.seedBranchServices(branch.id, organization.id);
+      // 038 (§27.1 DM3): a non-dental specialty's starter catalogue and services, once the branch exists.
+      await specialtyService.seedHeldSpecialties(organization.id);
       const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
       if (!ownerRole) throw new Error('The owner role was not provisioned');
       const owner = await userRepository.create(

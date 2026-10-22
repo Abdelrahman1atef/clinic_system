@@ -218,7 +218,9 @@ describe('the starter registry seed', () => {
     const first = await prisma.specialty.count();
     expect(await prisma.specialty.findUnique({ where: { slug: 'periodontics' } })).toMatchObject({ status: 'available' });
     expect(await prisma.specialty.findUnique({ where: { slug: 'orthodontics' } })).toMatchObject({ status: 'partial' });
-    expect(await prisma.specialty.findUnique({ where: { slug: 'dermatology' } })).toMatchObject({ status: 'requested' });
+    // 038 (MVP v1.34 §27.1 DM2): dermatology is the second specialty, in beta.
+    expect(await prisma.specialty.findUnique({ where: { slug: 'dermatology' } })).toMatchObject({ status: 'beta', module_keys: ['derm.chart'] });
+    expect(await prisma.specialty.findUnique({ where: { slug: 'ophthalmology' } })).toMatchObject({ status: 'requested' });
     expect(await prisma.bodyRegion.findUnique({ where: { slug: 'teeth' } })).not.toBeNull();
     await prisma.specialty.update({ where: { slug: 'dermatology' }, data: { name: 'Edited' } });
     await seedRegistry();

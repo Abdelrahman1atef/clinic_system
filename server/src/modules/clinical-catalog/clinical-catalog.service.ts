@@ -3,7 +3,7 @@ import { badRequest, conflict, notFound } from '../../shared/errors';
 import { foldSearchText } from '../../shared/arabic';
 import { pick } from '../../shared/validation';
 import * as catalogRepository from './clinical-catalog.repository';
-import { CLINICAL_CATALOG_SEED } from './clinical-catalog.seed';
+import { CLINICAL_CATALOG_SEED, type SeedEntry } from './clinical-catalog.seed';
 import {
   CATALOG_CREATE_FIELDS, CATALOG_SYSTEM_EDITABLE, CATALOG_UPDATE_FIELDS, MOST_USED_DAYS, SEED_CHUNK,
 } from './clinical-catalog.constants';
@@ -147,9 +147,9 @@ export const setActive = async (id: string, is_active: boolean, organization_id:
  * added with `is_system = true`; existing rows are never updated, so clinic edits survive later releases.
  * Returns how many rows were added.
  */
-const seedOrganizationIn = async (organization_id: string): Promise<number> => {
+const seedEntriesIn = async (organization_id: string, entries: readonly SeedEntry[]): Promise<number> => {
   const have = await catalogRepository.existingSeedKeys(organization_id);
-  const missing = CLINICAL_CATALOG_SEED.filter((e) => !have.has(e.seed_key));
+  const missing = entries.filter((e) => !have.has(e.seed_key));
   for (let i = 0; i < missing.length; i += SEED_CHUNK) {
     await catalogRepository.createMany(
       missing.slice(i, i + SEED_CHUNK).map((e) => ({
@@ -170,6 +170,12 @@ const seedOrganizationIn = async (organization_id: string): Promise<number> => {
   }
   return missing.length;
 };
+
+const seedOrganizationIn = (organization_id: string): Promise<number> => seedEntriesIn(organization_id, CLINICAL_CATALOG_SEED);
+
+/** 038 (§27.1 DM3): a specialty module's own entries, inserted the same insert-only way, as that organisation. */
+export const seedEntries = (organization_id: string, entries: readonly SeedEntry[]): Promise<number> =>
+  runAsOrganization(organization_id, () => seedEntriesIn(organization_id, entries));
 
 /** 028: seeds one organisation's catalogue as that organisation (row-level security). */
 export const seedOrganization = (organization_id: string): Promise<number> =>

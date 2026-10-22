@@ -9,6 +9,7 @@ import * as permissionRepository from './permission.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import type { Entitlements } from '../entitlement/entitlement.service';
 import { seedRegistry } from '../specialty/specialty.seed';
+import * as specialtyService from '../specialty/specialty.service';
 import { READ_ACTIONS, moduleOf } from '../../config/modules';
 
 export interface EffectivePermission {
@@ -148,6 +149,8 @@ export const provisionAllOrganizations = async () => {
       await seedOrganization(id);
       await communicationService.seedOrganization(id);
       await channelService.promoteEnvChannels(id);
+      // 038 (§27.1 DM3): specialty modules' starter content for the specialties the clinic holds (insert-only).
+      await specialtyService.seedHeldSpecialties(id);
     });
   }
 };

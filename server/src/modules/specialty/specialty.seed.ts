@@ -144,7 +144,20 @@ export const SPECIALTIES: SpecialtySeed[] = [
       { text: 'Growth tracking', text_ar: 'متابعة النمو', included: false },
     ],
   },
-  { slug: 'dermatology', name: 'Dermatology', name_ar: 'الأمراض الجلدية', region: 'skin', status: 'requested', modules: [], sort: 100, summary: '', summary_ar: '' },
+  // 038 (MVP v1.34 §27.1 DM2): the second specialty, in beta with design partners (the deploy moves an existing
+  // "requested" row the same way — migration 20261023120000_dermatology_module).
+  {
+    slug: 'dermatology', name: 'Dermatology', name_ar: 'الأمراض الجلدية', region: 'skin', status: 'beta', modules: ['derm.chart'], sort: 100,
+    summary: 'Lesion mapping, photo follow-up and biopsy tracking for dermatology clinics — early access with design partners.',
+    summary_ar: 'خريطة للآفات الجلدية ومتابعة بالصور وتتبع للخزعات لعيادات الجلدية — وصول مبكر مع عيادات شريكة.',
+    coverage: [
+      line('skin_map', 'Body map of skin lesions on the standard body sites', 'خريطة الجسم للآفات الجلدية على مواضع الجسم المعتمدة'),
+      line('lesion_photos', 'Lesion follow-up with dated photographs, compared side by side', 'متابعة الآفة بصور مؤرخة ومقارنتها جنبًا إلى جنب'),
+      line('biopsies', 'Biopsies tracked until the result is recorded and the patient told', 'تتبع الخزعات حتى تسجيل النتيجة وإبلاغ المريض'),
+      line('treatment_plans', 'Procedures with their settings and multi-session courses', 'الإجراءات مع إعداداتها والجلسات المتعددة'),
+      { text: 'Photo consent and bilingual printouts', text_ar: 'موافقة التصوير ومطبوعات باللغتين', included: true },
+    ],
+  },
   { slug: 'ophthalmology', name: 'Ophthalmology', name_ar: 'طب العيون', region: 'eyes', status: 'requested', modules: [], sort: 110, summary: '', summary_ar: '' },
   { slug: 'pediatrics', name: 'Pediatrics', name_ar: 'طب الأطفال', region: 'whole-body', status: 'requested', modules: [], sort: 120, summary: '', summary_ar: '' },
   // 033: the not-yet catalogue — demand is measured, nothing is promised.

@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as repo from './service.repository';
-import { DEFAULT_SERVICES } from './service.seed';
+import { DEFAULT_SERVICES, type ServiceSeed } from './service.seed';
 import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
 
@@ -93,9 +93,9 @@ export const deactivateService = async (id: string, organization_id: string) => 
 
 /** The default services a branch does not have yet (by name) are added; existing ones are never changed. Returns how
  * many were added. */
-const seedBranchServicesIn = async (branch_id: string, organization_id: string): Promise<number> => {
+const seedBranchServicesIn = async (branch_id: string, organization_id: string, list: readonly ServiceSeed[] = DEFAULT_SERVICES): Promise<number> => {
   const have = await repo.findNamesOfBranch(branch_id);
-  const missing = DEFAULT_SERVICES.filter((s) => !have.has(s.name));
+  const missing = list.filter((s) => !have.has(s.name));
   if (missing.length > 0) await repo.createMany(missing.map((s) => ({ branch_id, organization_id, ...s })));
   return missing.length;
 };
@@ -103,3 +103,11 @@ const seedBranchServicesIn = async (branch_id: string, organization_id: string):
 /** 028: seeds one branch's services as its organisation (row-level security). */
 export const seedBranchServices = (branch_id: string, organization_id: string): Promise<number> =>
   runAsOrganization(organization_id, () => seedBranchServicesIn(branch_id, organization_id));
+
+/** 038 (§27.1 DM3): a specialty module's starter services in every branch of the organisation (insert-only by name). */
+export const seedOrganizationServiceList = (organization_id: string, list: readonly ServiceSeed[]): Promise<number> =>
+  runAsOrganization(organization_id, async () => {
+    let added = 0;
+    for (const branch_id of await repo.findBranchIdsOf(organization_id)) added += await seedBranchServicesIn(branch_id, organization_id, list);
+    return added;
+  });

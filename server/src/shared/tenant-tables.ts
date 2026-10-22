@@ -38,6 +38,8 @@ export const DELETE = [
   'ProviderSchedule', 'WaitlistEntry', 'Encounter', 'Diagnosis', 'ClinicalCatalogItem', 'Procedure', 'SequenceCounter',
   'DentalChart', 'ToothRecord', 'ToothCondition', 'ToothProcedure', 'TreatmentPlan', 'TreatmentPhase', 'PlannedProcedure',
   'Document', 'PerioExam', 'PerioToothReading', 'PerioSite', 'PerioAssessment', 'MicrobiologySample', 'VisitIntake',
+  // 038 (MVP v1.34 §27 DM11): dermatology records leave with the clinic.
+  'DermLesion', 'DermLesionObservation', 'DermLesionPhoto', 'DermBiopsy', 'DermProcedureSettings', 'DermPhotoConsent',
   'FindingSuggestionDismissal', 'InsuranceCompany', 'PatientCoverage', 'ClinicalImport', 'ServiceCategory', 'Invoice',
   'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
   'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
