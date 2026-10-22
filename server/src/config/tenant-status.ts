@@ -31,15 +31,36 @@ export const READ_LIKE_WRITES: readonly string[] = [
   'POST /auth/switch',
 ];
 
-const compiled = READ_LIKE_WRITES.map((entry) => {
-  const [method, pattern] = entry.split(' ');
-  return { method, regex: new RegExp(`^${pattern.replace(/:\w+/g, '[^/]+')}$`) };
-});
+/**
+ * 034 (MVP v1.30 §25 L7, L9): while a cancelled clinic's content is being removed, only these still pass — they change
+ * no clinic data. An export, a payment or a data request started then would outlive the run (or reactivate the clinic).
+ */
+export const WRITES_DURING_DELETION: readonly string[] = [
+  'POST /patients/search',
+  'POST /segments/preview',
+  'POST /client-errors',
+  'POST /auth/logout',
+  'POST /auth/support-session/end',
+];
+
+const compile = (list: readonly string[]) =>
+  list.map((entry) => {
+    const [method, pattern] = entry.split(' ');
+    return { method, regex: new RegExp(`^${pattern.replace(/:\w+/g, '[^/]+')}$`) };
+  });
+
+const matcher = (list: readonly string[]) => {
+  const compiled = compile(list);
+  return (method: string, path: string): boolean => {
+    const normalised = path.length > 1 ? path.replace(/\/+$/, '') : path;
+    return compiled.some((c) => c.method === method.toUpperCase() && c.regex.test(normalised));
+  };
+};
 
 /** True when `method` + `path` (relative to `/api/v1`, no query) is one of the listed read-like writes. */
-export const isReadLikeWrite = (method: string, path: string): boolean => {
-  const normalised = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return compiled.some((c) => c.method === method.toUpperCase() && c.regex.test(normalised));
-};
+export const isReadLikeWrite = matcher(READ_LIKE_WRITES);
+
+/** True when `method` + `path` still passes while the clinic's content is being removed. */
+export const isAllowedDuringDeletion = matcher(WRITES_DURING_DELETION);
 
 export const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS'];

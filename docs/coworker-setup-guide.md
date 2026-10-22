@@ -1,7 +1,8 @@
 # Coworker setup guide — run every app on your machine
 
 Step by step, from a clean Windows/macOS/Linux machine to all apps running. About 30 minutes. Last checked against the
-code on 2026-10-20 (project audit live walk).
+code on 2026-10-22 (`master` with feature 034 — clinic data, deletion, data requests, addresses and domains — and the
+second live walk).
 
 ## What you will run
 
@@ -107,6 +108,10 @@ npx tsx src/cli/demo-clinic.ts --size small      # staff: owner@, admin@, doctor
 Remove-Item Env:DEMO_PASSWORD
 ```
 
+Keep this order: `npm run seed` (or one start of the API) writes the permission list first. A clinic created by
+`demo-clinic` or `bootstrap` on a database where neither has run yet gets staff roles with almost no permissions — its
+receptionist or doctor then sees no page (see Troubleshooting).
+
 The demo clinic's branch has no phone number: add one in **Branch settings** (as the Owner or Admin) before sending
 messages by hand — the default templates end with the branch phone (see Troubleshooting).
 
@@ -201,6 +206,32 @@ a built-in snapshot is used when the API is down) and sends sign-ups to the clin
 3. The console's **Subscriptions / Invoices / Revenue** pages show the result; a refund asks for a reason and a code.
 4. The hourly billing run can be started by hand: `npx tsx src/cli/billing-tick.ts [--at <ISO date>]`.
 
+## 11a. Try the clinic's data, deletion and addresses (optional, feature 034)
+
+As the clinic's **Owner**, under **Administration**:
+
+1. **Clinic data** → **Export everything** → the export is prepared in the background (bell notice and e-mail) →
+   **Download** (a single-use link, 5 minutes; the archive is `.tar.gz` with JSON, CSV, the stored files and a manifest).
+2. **Data requests** (Owners and Admins) → **Record a request** → **View** → start, complete, refuse (with a reason) or
+   extend once by 30 days.
+3. **Address and domains** → change the **Address name** (once a day; the old name keeps working). Custom domains need
+   the plan module and real DNS records, so they can be added but not verified on your machine.
+
+Deleting a clinic (use a test clinic, never one you need):
+
+1. Console → the clinic → **Cancel clinic** (reason and code).
+2. Console → the clinic → **Data** tab → **Schedule deletion** — the earliest day is the cancellation plus
+   `TENANT_RETENTION_DAYS` (default 90, at least 30).
+3. Clinic app as that clinic's Owner → **Clinic data** → type the address name, tick *The clinic keeps its records
+   elsewhere* (or download an export first) → **Confirm deletion**.
+4. Run the daily lifecycle job for that day by hand:
+   `cd server; npx tsx src/cli/lifecycle-tick.ts --at <the scheduled day>T02:00:00Z`. The clinic becomes *Deleted
+   clinic*; its staff can no longer sign in.
+
+Clinic addresses on your machine (optional): set `TENANT_SUBDOMAINS=true` and `APP_BASE_DOMAIN=localhost` in
+`server/.env`, restart the API, then open `http://<address name>.localhost:5173` — the sign-in page shows the clinic's
+name. Signing in there with a user of another clinic hands you over to that user's own address.
+
 ## 12. Daily workflow
 
 Terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev`, and `landing` → `npm run dev` when
@@ -289,6 +320,10 @@ Codex reads `AGENTS.md` by itself when it starts in the repository. Those rules 
 | *Send* stays disabled in the message dialog ("Placeholders without a value: {{branch_phone}}") | The branch and the clinic have no phone: **Branch settings** → edit the branch → phone. |
 | Sign-up / invitation / reset e-mail never arrives | No SMTP locally — use the mail catcher (step 7a). |
 | No quick-login buttons | `DEV_QUICK_LOGIN=true` and `NODE_ENV=development` in `server/.env`, restart the API; the buttons show only in Vite dev builds (`npm run dev`), never in a built preview. |
+| The quick-login list is empty (the API runs as `clinic_app`) | Fixed on `master` on 2026-10-22 (the 034 review: the list is read through the audited cross-organisation client). Pull `master` and restart the API; on an older checkout sign in with an e-mail and password (`admin@clinic.com` / `password123` for the seed clinic). |
+| A receptionist, doctor or other staff member of the demo clinic sees no page | The clinic was created before the permission list was written (step 6 order). Use a fresh database and run `npm run seed` before `demo-clinic`, or give the role its permissions under **Roles**. |
+| `<name>.localhost:5173` shows "Address not in use" | `TENANT_SUBDOMAINS=true` and `APP_BASE_DOMAIN=localhost` in `server/.env`, restart the API, and use the clinic's current address name (**Address and domains**). |
+| The deletion did not run | It runs only after the Owner confirmed it, on or after the scheduled day: pass that day to `lifecycle-tick --at`. |
 | Port already in use | Another dev server is still running: stop stale `node` processes. |
 | Client calls fail with CORS or cookie errors | Use `http://localhost:5173` (not `127.0.0.1`) and keep `VITE_API_URL=/api/v1`. |
 | Public site forms fail (CORS) | The API's `PUBLIC_SITE_URL` must be the site's exact address (`http://localhost:4321`). |

@@ -599,7 +599,12 @@
     "delayed": "مؤجَّل",
     "failed": "فاشل",
     "retry": "إعادة محاولة الفاشل",
-    "retried": "أُعيدت محاولة {{count}} مهمة",
+    "retried_zero": "لم تُعَد محاولة أي مهمة",
+    "retried_one": "أُعيدت محاولة مهمة واحدة",
+    "retried_two": "أُعيدت محاولة مهمتين",
+    "retried_few": "أُعيدت محاولة {{count}} مهام",
+    "retried_many": "أُعيدت محاولة {{count}} مهمة",
+    "retried_other": "أُعيدت محاولة {{count}} مهمة",
     "queue_names": {
       "audit": "التدقيق",
       "billing": "الفوترة",
@@ -731,6 +736,9 @@
     "org": {
       "multibranch": {
         "name": "تعدد الفروع"
+      },
+      "custom_domains": {
+        "name": "النطاقات الخاصة"
       }
     }
   },
@@ -982,7 +990,12 @@
       "saved": "تم حفظ التخصصات"
     },
     "notify": "إبلاغ الطالبين",
-    "notified": "تم إبلاغ {{count}} من الطالبين",
+    "notified_zero": "لم يُبلَّغ أحد من الطالبين",
+    "notified_one": "تم إبلاغ طالب واحد",
+    "notified_two": "تم إبلاغ طالبَين",
+    "notified_few": "تم إبلاغ {{count}} طالبين",
+    "notified_many": "تم إبلاغ {{count}} طالبًا",
+    "notified_other": "تم إبلاغ {{count}} طالب",
     "view_on_site": "عرض في الموقع",
     "anchors": {
       "head": "الرأس",
@@ -1034,7 +1047,12 @@
     "all": "الكل",
     "review_only": "يحتاج مراجعة",
     "review": "مراجعة",
-    "total": "{{count}} عميل محتمل",
+    "total_zero": "لا عملاء محتملون",
+    "total_one": "عميل محتمل واحد",
+    "total_two": "عميلان محتملان",
+    "total_few": "{{count}} عملاء محتملين",
+    "total_many": "{{count}} عميلًا محتملًا",
+    "total_other": "{{count}} عميل محتمل",
     "lead": "العميل المحتمل",
     "interest": "الاهتمام",
     "last_activity": "آخر نشاط",
@@ -1280,7 +1298,6 @@
     "share": "النسبة من الخطوة الأولى",
     "drop": "أكبر انخفاض",
     "biggest_drop": "أكبر انخفاض: من {{from}} إلى {{to}} (فُقد {{lost}}).",
-    "note": "خطوات الزوار (زيارات الموقع، بدء الرحلة) تصل مع الموقع العام.",
     "steps": {
       "new": "جديد",
       "contacted": "تم التواصل",

@@ -268,6 +268,8 @@
     "deletion_slug_mismatch": "Type the clinic's address name exactly to confirm.",
     "deletion_needs_copy": "Download an export first, or confirm that the clinic keeps its records elsewhere.",
     "deletion_not_open": "This deletion can no longer be changed.",
+    "deletion_running": "This clinic is being deleted right now; it cannot change status until the run ends.",
+    "organization_being_deleted": "This clinic is being deleted right now; nothing can be changed.",
     "address_invalid": "Use 3–40 lower-case letters, digits or hyphens, not starting or ending with a hyphen.",
     "address_reserved": "This address name is reserved.",
     "address_taken": "This address name is taken.",

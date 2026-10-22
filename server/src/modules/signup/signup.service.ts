@@ -114,8 +114,8 @@ export const slugFor = async (name: string, taken: (slug: string) => Promise<boo
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30);
+    .slice(0, 30)
+    .replace(/^-+|-+$/g, ''); // after the cut too: an address name never ends with a hyphen
   const start = base.length >= 3 ? base : 'clinic';
   if (!(await taken(start))) return start;
   for (let i = 0; i < 5; i += 1) {

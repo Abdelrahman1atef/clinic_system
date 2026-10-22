@@ -24,6 +24,8 @@ const ALLOWED: RegExp[] = [
   /^modules\/auth\/auth\.repository\.ts$/,
   // 035 (research R3/R13): a person's sign-in spans clinics and is read before any clinic is known.
   /^modules\/identity\/identity\.repository\.ts$/,
+  // The development-only quick sign-in looks accounts up before any clinic is known, as the typed sign-in does.
+  /^modules\/dev\/dev\.repository\.ts$/,
   /^modules\/channel\/channel\.repository\.ts$/,
   // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,

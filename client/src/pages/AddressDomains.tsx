@@ -7,9 +7,8 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { dateLocale } from '../utils/date';
-import { NotInPlanNotice } from '../components/plan/NotInPlanNotice';
 import {
-  Alert, Badge, Button, Card, Input, PageHeader, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
+  Alert, Badge, Button, Card, Input, Modal, PageHeader, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../components/ui';
 
@@ -34,6 +33,9 @@ export default function AddressDomains() {
   const [host, setHost] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Both are permanent in effect (a former name is never usable again; a removed host needs a new DNS record): ask first.
+  const [confirmSlug, setConfirmSlug] = useState(false);
+  const [removing, setRemoving] = useState<lifecycleApi.CustomDomain | null>(null);
   const slugErrors = useFieldErrors();
   const hostErrors = useFieldErrors();
 
@@ -55,8 +57,13 @@ export default function AddressDomains() {
 
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(i18n.language)) : '—');
 
-  const saveSlug = async (e: FormEvent) => {
+  const askSlug = (e: FormEvent) => {
     e.preventDefault();
+    if (slug.trim() && address && slug.trim() !== address.slug) setConfirmSlug(true);
+  };
+
+  const saveSlug = async () => {
+    setConfirmSlug(false);
     slugErrors.reset();
     setBusy('slug');
     try {
@@ -101,6 +108,14 @@ export default function AddressDomains() {
     }
   };
 
+  const removeDomain = async () => {
+    const target = removing;
+    setRemoving(null);
+    if (target) await act(`remove-${target.id}`, () => lifecycleApi.removeDomain(target.id), t('address.removed'));
+  };
+
+  const listOf = (names: string[]) => new Intl.ListFormat(dateLocale(i18n.language), { type: 'unit' }).format(names);
+
   const statusLabel = (d: lifecycleApi.CustomDomain) =>
     d.status === 'disabled' && d.disabled_reason ? t(`address.disabled_${d.disabled_reason}`) : t(`address.domain_statuses.${d.status}`);
 
@@ -130,7 +145,7 @@ export default function AddressDomains() {
               )}
             </p>
             {banner(slugErrors.banner)}
-            <form className="flex flex-wrap items-end gap-ds-3" onSubmit={saveSlug} noValidate>
+            <form className="flex flex-wrap items-end gap-ds-3" onSubmit={askSlug} noValidate>
               <div className="min-w-0 flex-1">
                 <Input
                   name="slug"
@@ -155,14 +170,14 @@ export default function AddressDomains() {
             {address.can_change_at && <p className="mt-ds-3 text-sm text-text-secondary">{t('address.next_change', { when: when(address.can_change_at) })}</p>}
             {address.former.length > 0 && (
               <p className="mt-ds-3 text-sm text-text-secondary">
-                {t('address.former', { names: address.former.map((f) => f.slug).join('، ') })}
+                {t('address.former', { names: listOf(address.former.map((f) => f.slug)) })}
               </p>
             )}
           </Card>
 
           <Card title={t('address.domains_title')}>
             {!domainsInPlan ? (
-              <NotInPlanNotice module={CUSTOM_DOMAINS} />
+              <Alert variant="info">{t('address.domains_not_in_plan')}</Alert>
             ) : (
               <div className="flex flex-col gap-ds-4">
                 <p className="text-md text-text-secondary">{t('address.domains_help')}</p>
@@ -237,7 +252,7 @@ export default function AddressDomains() {
                                       {t('address.verify')}
                                     </Button>
                                   )}
-                                  <Button size="sm" variant="ghost" isLoading={busy === `remove-${d.id}`} onClick={() => void act(`remove-${d.id}`, () => lifecycleApi.removeDomain(d.id), t('address.removed'))}>
+                                  <Button size="sm" variant="ghost" isLoading={busy === `remove-${d.id}`} onClick={() => setRemoving(d)}>
                                     <Trash2 aria-hidden className="h-4 w-4" />
                                     {t('address.remove')}
                                   </Button>
@@ -255,6 +270,42 @@ export default function AddressDomains() {
           </Card>
         </div>
       )}
+      <Modal
+        open={confirmSlug}
+        onClose={() => setConfirmSlug(false)}
+        title={t('address.confirm_title')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmSlug(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void saveSlug()}>{t('address.save')}</Button>
+          </>
+        }
+      >
+        <p className="text-md text-text">
+          {t('address.confirm_body', { from: address?.slug ?? '', to: slug.trim() })}
+        </p>
+      </Modal>
+      <Modal
+        open={!!removing}
+        onClose={() => setRemoving(null)}
+        title={t('address.remove_title', { host: removing?.host ?? '' })}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRemoving(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" onClick={() => void removeDomain()}>
+              {t('address.remove')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-md text-text">{t('address.remove_body')}</p>
+      </Modal>
     </div>
   );
 }

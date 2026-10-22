@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type TenantDeletionStatus } from '@prisma/client';
 import prisma from '../../config/db';
 import { delegateOf } from '../../shared/tenant-tables';
 
@@ -17,7 +17,17 @@ export const history = (organization_id: string) =>
 
 export const create = (data: Prisma.TenantDeletionUncheckedCreateInput) => prisma.tenantDeletion.create({ data });
 
+export const findById = (id: string) => prisma.tenantDeletion.findUnique({ where: { id } });
+
 export const update = (id: string, data: Prisma.TenantDeletionUncheckedUpdateInput) => prisma.tenantDeletion.update({ where: { id }, data });
+
+/** Changes the deletion only while it is still in one of `from` (compare-and-set). False when it moved first. */
+export const updateIf = async (id: string, from: readonly TenantDeletionStatus[], data: Prisma.TenantDeletionUncheckedUpdateManyInput): Promise<boolean> =>
+  (await prisma.tenantDeletion.updateMany({ where: { id, status: { in: [...from] } }, data })).count === 1;
+
+/** True while a deletion of the clinic is running (its content is being removed). */
+export const isRunning = async (organization_id: string): Promise<boolean> =>
+  (await prisma.tenantDeletion.count({ where: { organization_id, status: 'running' } })) > 0;
 
 export const organizationFacts = (organization_id: string) =>
   prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, slug: true, status: true, status_changed_at: true } });
@@ -72,11 +82,13 @@ export const anonymiseUser = (id: string) =>
       // Not a bcrypt hash — no password can ever match it.
       password_hash: '!deleted',
       employee_number: null,
+      license_number: null,
+      specialty: null,
       preferences: {},
       totp_secret: Prisma.DbNull,
-      recovery_codes: [],
       totp_last_step: null,
       mfa_enrolled_at: null,
+      recovery_codes: [],
       status: 'inactive',
       default_room_id: null,
     },

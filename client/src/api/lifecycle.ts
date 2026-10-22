@@ -86,6 +86,8 @@ export interface DataRequest {
   id: string;
   patient_id: string | null;
   patient_name: string | null;
+  /** The patient's Arabic name, when recorded (shown on the Arabic page). */
+  patient_name_ar: string | null;
   patient_file_number: string | null;
   requester_name: string | null;
   type: DataRequestType;

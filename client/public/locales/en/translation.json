@@ -4729,6 +4729,9 @@
     "org": {
       "multibranch": {
         "name": "Multiple branches"
+      },
+      "custom_domains": {
+        "name": "Custom domains"
       }
     }
   },
@@ -5043,7 +5046,12 @@
     },
     "disabled_operator": "Turned off by the platform",
     "disabled_verification_lost": "Turned off — record missing",
-    "disabled_removed": "Removed"
+    "disabled_removed": "Removed",
+    "confirm_title": "Change the clinic’s address?",
+    "confirm_body": "{{from}} becomes {{to}}. The old name keeps leading here, but it can never be used again — not even by this clinic — and the next change is possible after 24 hours.",
+    "remove_title": "Remove {{host}}?",
+    "remove_body": "Staff using this domain lose access to it at once. To use it again you add it again and verify a new DNS record.",
+    "domains_not_in_plan": "Your own domains are not included in your clinic plan. A plan with custom domains lets the team reach the clinic on your own domain."
   },
   "data_requests": {
     "subtitle": "Requests from patients about their personal data: to see it, correct it, erase it or object to its use.",
@@ -5103,6 +5111,8 @@
       "status": "Status: {{status}}",
       "extended": "Due date extended",
       "note": "Notes changed"
-    }
+    },
+    "complete_confirm": "Mark this request as completed? A completed request is closed for good — it cannot be reopened, changed or extended.",
+    "complete_yes": "Yes, mark as completed"
   }
 }

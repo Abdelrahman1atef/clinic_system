@@ -1,6 +1,8 @@
 import type { DataRequestChannel, DataRequestStatus, DataRequestType, DataSubjectRequest, DataSubjectRequestEvent } from '@prisma/client';
+import { logger } from '../../config/logger';
 import { AppError, notFound, validationError } from '../../shared/errors';
 import { runAsOrganization } from '../../shared/request-context';
+import { dateInZone } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
@@ -39,7 +41,7 @@ const dayOf = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMont
 const isoDay = (at: Date) => dayOf(at).toISOString().slice(0, 10);
 const addDays = (at: Date, days: number) => new Date(dayOf(at).getTime() + days * DAY_MS);
 
-type Names = Map<string, { patient_number: string; name: string }>;
+type Names = Map<string, { patient_number: string; name: string; name_ar: string | null }>;
 
 export const present = (row: DataSubjectRequest, names: Names, today: Date, events?: DataSubjectRequestEvent[]) => {
   const patient = row.patient_id ? names.get(row.patient_id) : undefined;
@@ -48,6 +50,8 @@ export const present = (row: DataSubjectRequest, names: Names, today: Date, even
     id: row.id,
     patient_id: row.patient_id,
     patient_name: patient?.name ?? null,
+    // The Arabic name when the patient has one (the Arabic page shows it), as everywhere else patients are named.
+    patient_name_ar: patient?.name_ar ?? null,
     patient_file_number: patient?.patient_number ?? row.patient_file_number,
     requester_name: row.requester_name,
     type: row.type,
@@ -72,10 +76,19 @@ export const present = (row: DataSubjectRequest, names: Names, today: Date, even
 const namesFor = async (organization_id: string, rows: DataSubjectRequest[]): Promise<Names> => {
   const ids = [...new Set(rows.map((r) => r.patient_id).filter((id): id is string => !!id))];
   const found = await repo.patientNames(organization_id, ids);
-  return new Map(found.map((p) => [p.id, { patient_number: p.patient_number, name: `${p.first_name} ${p.last_name}`.trim() }]));
+  return new Map(
+    found.map((p) => [
+      p.id,
+      {
+        patient_number: p.patient_number,
+        name: `${p.first_name} ${p.last_name}`.trim(),
+        name_ar: p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : null,
+      },
+    ])
+  );
 };
 
-const audit = (actor: Actor, meta: Meta, entity_id: string, action: 'create' | 'update', description: string) =>
+const audit = (actor: Actor, meta: Meta, entity_id: string, action: 'create' | 'update', description: string, changes: Record<string, { before: unknown; after: unknown }> | null = null) =>
   auditService.record({
     organization_id: actor.organization_id,
     user_id: actor.id,
@@ -83,9 +96,14 @@ const audit = (actor: Actor, meta: Meta, entity_id: string, action: 'create' | '
     entity_type: 'data_subject_request',
     entity_id,
     description,
+    changes,
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
+
+/** The clinic's calendar day (its time zone) as a UTC-midnight date — never the server's: 00:30 in Riyadh is still yesterday in UTC. */
+const clinicToday = async (organization_id: string, now: Date): Promise<Date> =>
+  new Date(`${dateInZone(now, await repo.timezoneOf(organization_id))}T00:00:00.000Z`);
 
 export interface ListQuery {
   status?: DataRequestStatus;
@@ -95,16 +113,17 @@ export interface ListQuery {
 
 export const list = (actor: Actor, query: ListQuery, now = new Date()) =>
   runAsOrganization(actor.organization_id, async () => {
-    const rows = await repo.list(actor.organization_id, { status: query.status, type: query.type, overdueBefore: query.overdue ? dayOf(now) : undefined });
+    const today = await clinicToday(actor.organization_id, now);
+    const rows = await repo.list(actor.organization_id, { status: query.status, type: query.type, overdueBefore: query.overdue ? today : undefined });
     const names = await namesFor(actor.organization_id, rows);
-    return rows.map((r) => present(r, names, now));
+    return rows.map((r) => present(r, names, today));
   });
 
 export const get = (actor: Actor, id: string, now = new Date()) =>
   runAsOrganization(actor.organization_id, async () => {
     const row = await repo.find(actor.organization_id, id);
     if (!row) throw notFound('errors.data_request_not_found');
-    return present(row, await namesFor(actor.organization_id, [row]), now, row.events);
+    return present(row, await namesFor(actor.organization_id, [row]), await clinicToday(actor.organization_id, now), row.events);
   });
 
 export interface CreateInput {
@@ -127,7 +146,7 @@ export const create = (actor: Actor, input: CreateInput, meta: Meta, now = new D
       throw validationError([{ field: 'requester_name', key: 'errors.data_request_requester_required' }]);
     }
     const received = dayOf(new Date(`${input.received_at.slice(0, 10)}T00:00:00.000Z`));
-    if (received > dayOf(now)) throw validationError([{ field: 'received_at', key: 'validation.future_date' }]);
+    if (received > (await clinicToday(actor.organization_id, now))) throw validationError([{ field: 'received_at', key: 'validation.future_date' }]);
     const row = await repo.create(
       {
         organization_id: actor.organization_id,
@@ -179,7 +198,12 @@ export const update = (actor: Actor, id: string, input: UpdateInput, meta: Meta,
     }
     if (events.length) {
       await repo.update(id, actor.organization_id, data, events);
-      void audit(actor, meta, id, 'update', `update data_subject_request ${id}${data.status ? ` status ${row.status} -> ${data.status}` : ''}`);
+      // §25 L20: what changed, before and after (a note overwritten later is still in the log).
+      const changes: Record<string, { before: unknown; after: unknown }> = {};
+      for (const field of ['status', 'decision_reason', 'notes'] as const) {
+        if (data[field] !== undefined && data[field] !== row[field]) changes[field] = { before: row[field], after: data[field] };
+      }
+      void audit(actor, meta, id, 'update', `update data_subject_request ${id}${data.status ? ` status ${row.status} -> ${data.status}` : ''}`, changes);
     }
     return get(actor, id, now);
   });
@@ -194,21 +218,27 @@ export const extend = (actor: Actor, id: string, reason: string, meta: Meta, now
     await repo.update(id, actor.organization_id, { due_at: due, extended_at: now, extension_reason: reason.trim(), updated_by: actor.id }, [
       { action: 'extended', reason: reason.trim(), user_id: actor.id },
     ]);
-    void audit(actor, meta, id, 'update', `update data_subject_request ${id} extended to ${isoDay(due)}`);
+    void audit(actor, meta, id, 'update', `update data_subject_request ${id} extended to ${isoDay(due)}`, { due_at: { before: isoDay(row.due_at), after: isoDay(due) } });
     return get(actor, id, now);
   });
 
-/** The daily step: a reminder 7 days before the due date, and an overdue notice, each once per request. */
+/**
+ * The daily step: a reminder once a request is due within 7 days (so one recorded late, or a missed run, still gets
+ * it), and an overdue notice — each once per request and due date. One clinic's failure never stops the others.
+ */
 export const remind = async (now: Date): Promise<Record<string, number>> => {
-  let due = 0;
-  let overdue = 0;
-  for (const row of await platformRepo.dataRequestsDueOn(addDays(now, REMIND_DAYS_BEFORE))) {
-    if (await notifyClinic(row.organization_id, 'data_request_due', { date: isoDay(row.due_at) }, `${row.id}:due:${isoDay(row.due_at)}`)) due += 1;
-  }
-  for (const row of await platformRepo.dataRequestsOverdue(dayOf(now))) {
-    if (await notifyClinic(row.organization_id, 'data_request_overdue', { date: isoDay(row.due_at) }, `${row.id}:overdue:${isoDay(row.due_at)}`)) overdue += 1;
-  }
-  return { due, overdue };
+  const counts = { due: 0, overdue: 0, errors: 0 };
+  const send = async (what: 'due' | 'overdue', row: { id: string; organization_id: string; due_at: Date }) => {
+    try {
+      if (await notifyClinic(row.organization_id, `data_request_${what}`, { date: isoDay(row.due_at) }, `${row.id}:${what}:${isoDay(row.due_at)}`)) counts[what] += 1;
+    } catch (err) {
+      counts.errors += 1;
+      logger.warn('Data request notice failed', { requestId: row.id, notice: what, error: (err as Error).message });
+    }
+  };
+  for (const row of await platformRepo.dataRequestsDueBetween(dayOf(now), addDays(now, REMIND_DAYS_BEFORE))) await send('due', row);
+  for (const row of await platformRepo.dataRequestsOverdue(dayOf(now))) await send('overdue', row);
+  return counts;
 };
 
 registerLifecycleStep('data-requests', remind);

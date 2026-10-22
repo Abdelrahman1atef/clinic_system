@@ -4,7 +4,9 @@ dotenv.config();
 
 // Imported after dotenv so the shared Prisma client, Redis and env validation see the .env values.
 import prisma from '../config/db';
+import { bypassDb } from '../config/db-bypass';
 import redis from '../config/redis';
+import { closeAudit } from '../modules/audit/audit.queue';
 import { runLifecycle } from '../modules/lifecycle/lifecycle.service';
 import '../modules/lifecycle/lifecycle.steps';
 
@@ -39,6 +41,9 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    // A run writes audit entries (a domain turned off, a deletion's run) through the audit queue: close it too, and
+    // the bypass client of the cross-clinic reads, or the process never exits.
+    await closeAudit();
+    await Promise.allSettled([prisma.$disconnect(), bypassDb.$disconnect()]);
     redis.disconnect();
   });

@@ -97,8 +97,14 @@ export const add = (actor: Actor, rawHost: string, meta: Meta) =>
     return present(row);
   });
 
+const entitled = (organization_id: string) => entitlementService.hasModule(organization_id, CUSTOM_DOMAINS_MODULE);
+
 export const verify = (actor: Actor, id: string, meta: Meta, now = new Date()) =>
   runAsOrganization(actor.organization_id, async () => {
+    // §25 L17: adding and verifying both need the module (a plan that dropped it activates nothing).
+    if (!(await entitled(actor.organization_id))) {
+      throw new AppError(403, 'errors.module_not_entitled', { code: 'module_not_entitled', module: CUSTOM_DOMAINS_MODULE });
+    }
     const row = await repo.find(actor.organization_id, id);
     if (!row || row.status === 'disabled') throw notFound('errors.domain_not_found');
     if (!(await hasToken(row.host, row.verification_token))) {
@@ -144,25 +150,30 @@ const checkOne = (organization_id: string, id: string, now: Date) =>
     const row = await repo.find(organization_id, id);
     if (!row || row.status === 'disabled') return null;
     const found = await hasToken(row.host, row.verification_token);
+    // An audit entry needs a person: the job's changes are recorded on behalf of the Owner who added the host.
+    const system = { ip_address: null, user_agent: null };
     if (row.status === 'pending') {
-      if (!found) {
+      if (!found || !(await entitled(organization_id))) {
         await repo.update(row.id, { last_checked_at: now });
         return 'waiting';
       }
       await repo.update(row.id, { status: 'active', verified_at: now, last_checked_at: now, check_failures: 0 });
+      void audit(organization_id, { user_id: row.created_by }, system, row.id, 'update', `update tenant_domain ${row.id} activated by the daily check`);
       return 'verified';
     }
     if (found) {
       await repo.update(row.id, { last_checked_at: now, check_failures: 0 });
       return 'ok';
     }
-    const failures = row.check_failures + 1;
+    // "Three daily checks in a row": a failure already counted today (a second run the same day) counts nothing more.
+    const countedToday = row.check_failures > 0 && !!row.last_checked_at && row.last_checked_at.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
+    const failures = countedToday ? row.check_failures : row.check_failures + 1;
     if (failures < MAX_CHECK_FAILURES) {
       await repo.update(row.id, { last_checked_at: now, check_failures: failures });
       return 'failed';
     }
     await repo.update(row.id, { last_checked_at: now, check_failures: failures, status: 'disabled', disabled_reason: 'verification_lost' });
-    void audit(organization_id, {}, { ip_address: null, user_agent: null }, row.id, 'update', `update tenant_domain ${row.id} disabled after ${failures} failed checks`);
+    void audit(organization_id, { user_id: row.created_by }, system, row.id, 'update', `update tenant_domain ${row.id} disabled after ${failures} failed daily checks`);
     await notifyClinic(organization_id, 'domain_disabled', { host: row.host }, `${row.id}:lost:${now.toISOString().slice(0, 10)}`);
     return 'disabled';
   });

@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import i18next from 'i18next';
 import type { OrganizationStatus, OrganizationType, PlatformRole, StatusCause } from '@prisma/client';
 import { env } from '../../config/env';
+import { logger } from '../../config/logger';
 import { AppError, forbidden, notFound, validationError } from '../../shared/errors';
 import { platformCan } from '../../config/platform-permissions';
 import { bustStatus, trialDaysLeft } from '../../shared/tenant-status';
@@ -33,6 +34,8 @@ import * as limitService from '../limit/limit.service';
 import { MODULES, SUB_FEATURES } from '../../config/modules';
 import * as platformAuditService from '../platform-audit/platform-audit.service';
 import * as tenantDeletionService from '../tenant-deletion/tenant-deletion.service';
+import { isReservedSlug } from '../tenant-address/tenant-address.service';
+import * as hostsDirectory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
 const CACHE_TTL_SECONDS = 60;
@@ -266,6 +269,8 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
 
   if (!FROM[action].includes(current)) throw new AppError(409, 'errors.status_transition_invalid');
   if (action === 'reactivate' && current === 'cancelled' && !platformCan(actor.role, 'tenants:cancel')) throw forbidden('errors.platform_forbidden');
+  // 034 (§25 L7): a clinic whose content is being removed stays cancelled until the run ends.
+  if (current === 'cancelled' && (await tenantDeletionService.isRunning(id))) throw new AppError(409, 'errors.deletion_running', { code: 'deletion_running' });
 
   if (!(await moveStatus(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
   return detail(id);
@@ -283,6 +288,11 @@ export interface MoveOptions {
  * queued messages, campaigns and non-Owner sessions. `adminId` is null for the system. False when the status moved first.
  */
 export const moveStatus = async (id: string, from: OrganizationStatus, to: OrganizationStatus, reason: string, adminId: string | null, options: MoveOptions = {}): Promise<boolean> => {
+  // 034 (§25 L7): never out of `cancelled` while the clinic's content is being removed (a payment's callback included).
+  if (from === 'cancelled' && to !== 'deleted' && (await tenantDeletionService.isRunning(id))) {
+    logger.warn('Status change refused: the clinic is being deleted', { organization_id: id, from, to });
+    return false;
+  }
   if (!(await repo.applyStatusChange(id, from, to, reason, adminId, { cause: options.cause, at: options.at, trial_ends_at: options.trialEndsAt }))) return false;
   await bustStatus(id);
   await entitlementService.bust(id);
@@ -293,7 +303,7 @@ export const moveStatus = async (id: string, from: OrganizationStatus, to: Organ
     for (const userId of await repo.findNonOwnerUserIds(id)) await authService.revokeUser(userId);
   }
   // 034 (§25 L7): a clinic that comes back keeps its data — an open deletion is cancelled.
-  if (from === 'cancelled' && to !== 'deleted') await tenantDeletionService.cancelOnReactivation(id);
+  if (from === 'cancelled' && to !== 'deleted') await tenantDeletionService.cancelOnReactivation(id, adminId);
   return true;
 };
 
@@ -406,7 +416,9 @@ export interface ProvisionOptions {
 export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole } | null, options: ProvisionOptions = {}) => {
   const signup = options.source === 'signup';
   const email = input.owner.email.trim().toLowerCase();
-  if (await repo.slugTaken(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
+  // 034 (§25 L12): the address-name rules hold from the start — never reserved, never a name any clinic had.
+  if (isReservedSlug(input.organization.slug)) throw validationError([{ field: 'organization.slug', key: 'errors.address_reserved' }]);
+  if (await hostsDirectory.slugInUse(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
   if (await repo.ownerEmailTaken(email)) throw new AppError(409, 'errors.owner_email_taken', [{ field: 'owner.email', key: 'errors.owner_email_taken' }]);
 
   const trial = input.trial === true;
@@ -485,5 +497,5 @@ const sendOwnerLink = async (owner: { id: string; email: string; first_name: str
   await authService.sendSetPasswordLink(owner, t);
 };
 
-/** 031: whether an organisation slug is already used (sign-up picks a free one). */
-export const slugTaken = (slug: string) => repo.slugTaken(slug);
+/** 031: whether an organisation slug cannot be given (sign-up picks a free one) — 034: reserved, used now or before. */
+export const slugTaken = async (slug: string): Promise<boolean> => isReservedSlug(slug) || hostsDirectory.slugInUse(slug);

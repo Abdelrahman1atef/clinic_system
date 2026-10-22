@@ -23,6 +23,8 @@ export const LINK_TTL_SECONDS = 300;
 export const EXPIRES_AFTER_MS = DAY_MS;
 export const KEEP_ARCHIVE_MS = 7 * DAY_MS;
 export const PER_DAY = 3;
+/** An export still queued or preparing after this long lost its job (a restart, a lost queue hand-off): it fails. */
+export const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
 export interface ExportActor {
   organization_id: string;
@@ -84,7 +86,13 @@ export const requestExport = (actor: ExportActor, meta: Meta) =>
       if ((err as { code?: string }).code === 'P2002') throw new AppError(409, 'errors.tenant_export_in_progress', { code: 'tenant_export_in_progress' });
       throw err;
     }
-    await enqueueExport(row.id);
+    try {
+      await enqueueExport(row.id);
+    } catch (err) {
+      // Never leave it queued without a job: the one-active rule would refuse every later request.
+      await repo.update(row.id, { status: 'failed', error: 'The export could not be queued.' });
+      throw err;
+    }
     void audit(actor, meta, row.id, 'export', `export tenant_export ${row.id} requested`);
     return present(row);
   });
@@ -97,6 +105,7 @@ export const runExport = async (exportId: string): Promise<void> => {
     const row = await repo.find(organizationId, exportId);
     if (!row || (row.status !== 'queued' && row.status !== 'preparing')) return;
     await repo.update(exportId, { status: 'preparing', progress: 0, error: null });
+    let ready = false;
     try {
       const result = await buildArchive(exportId, organizationId, async (progress) => {
         await repo.update(exportId, { progress });
@@ -106,11 +115,16 @@ export const runExport = async (exportId: string): Promise<void> => {
         status: 'ready', progress: 100, storage_key: result.storage_key, size_bytes: BigInt(result.size_bytes),
         counts: result.counts, ready_at: now, expires_at: new Date(now.getTime() + EXPIRES_AFTER_MS),
       });
-      await notifyClinic(organizationId, 'export_ready');
+      ready = true;
     } catch (err) {
       logger.error('Tenant export failed', { exportId, organizationId, error: (err as Error).message });
       await repo.update(exportId, { status: 'failed', error: (err as Error).message.slice(0, 280) });
-      await notifyClinic(organizationId, 'export_failed');
+    }
+    // The notice is not part of the export: a bell or mail failure never turns a stored archive into a failed export.
+    try {
+      await notifyClinic(organizationId, ready ? 'export_ready' : 'export_failed');
+    } catch (err) {
+      logger.warn('Tenant export notice failed', { exportId, organizationId, error: (err as Error).message });
     }
   });
 };
@@ -147,20 +161,32 @@ export const download = async (token: string, meta: Meta) => {
   });
 };
 
-/** Daily step: links over 24 hours become *expired*; archives older than 7 days are removed. */
+/**
+ * Daily step: links over 24 hours become *expired*; archives older than 7 days are removed; an export whose job was
+ * lost fails (else the one-active rule refuses every later request). One row's failure never stops the others.
+ */
 export const cleanup = async (now: Date): Promise<Record<string, number>> => {
-  let expired = 0;
-  let removed = 0;
-  for (const row of await platformRepo.exportsToExpire(now)) {
-    await runAsOrganization(row.organization_id, () => repo.update(row.id, { status: 'expired' }));
-    expired += 1;
-  }
-  for (const row of await platformRepo.archivesToRemove(new Date(now.getTime() - KEEP_ARCHIVE_MS))) {
-    await storage().remove(row.storage_key as string);
+  const counts = { expired: 0, removed: 0, stale: 0, errors: 0 };
+  const each = async (what: keyof typeof counts, rows: Array<{ id: string }>, fn: (row: never) => Promise<unknown>) => {
+    for (const row of rows) {
+      try {
+        await fn(row as never);
+        counts[what] += 1;
+      } catch (err) {
+        counts.errors += 1;
+        logger.warn('Tenant export cleanup failed for one export', { exportId: row.id, step: what, error: (err as Error).message });
+      }
+    }
+  };
+  await each('expired', await platformRepo.exportsToExpire(now), (row: { id: string; organization_id: string }) =>
+    runAsOrganization(row.organization_id, () => repo.update(row.id, { status: 'expired' })));
+  await each('removed', await platformRepo.archivesToRemove(new Date(now.getTime() - KEEP_ARCHIVE_MS)), async (row: { id: string; organization_id: string; storage_key: string }) => {
+    await storage().remove(row.storage_key);
     await runAsOrganization(row.organization_id, () => repo.update(row.id, { removed_at: now }));
-    removed += 1;
-  }
-  return { expired, removed };
+  });
+  await each('stale', await platformRepo.staleExports(new Date(now.getTime() - STALE_AFTER_MS)), (row: { id: string; organization_id: string }) =>
+    runAsOrganization(row.organization_id, () => repo.update(row.id, { status: 'failed', error: 'The export did not finish.' })));
+  return counts;
 };
 
 /** Whether the clinic downloaded any export (the deletion confirmation's copy). */

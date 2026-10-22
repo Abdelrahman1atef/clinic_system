@@ -6,13 +6,16 @@ import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, provisionRoles, type SeededContext } from '../setup/auth';
 import { LocalFileStorage, setStorage, storage } from '../../src/shared/storage';
 import { outbox } from '../../src/shared/mailer';
 import { bustStatus } from '../../src/shared/tenant-status';
 import { deletionOrder } from '../../src/shared/tenant-tables';
 import * as deletionService from '../../src/modules/tenant-deletion/tenant-deletion.service';
-import { moveStatus } from '../../src/modules/platform-tenant/platform-tenant.service';
+import * as deletionRepo from '../../src/modules/tenant-deletion/tenant-deletion.repository';
+import { changeStatus, moveStatus } from '../../src/modules/platform-tenant/platform-tenant.service';
+import { startAudit, waitForAudit } from '../setup/audit';
+import { createAdmin } from '../setup/platform';
 
 /**
  * 034 (T012; MVP v1.30 §25 L5–L10): deleting a cancelled clinic — scheduled after the retention period, confirmed by an
@@ -23,7 +26,8 @@ const API = '/api/v1/tenant-deletion';
 const DAY = 24 * 60 * 60 * 1000;
 const store = fs.mkdtempSync(path.join(os.tmpdir(), 'tenant-deletion-store-'));
 const meta = { ip_address: null, user_agent: null };
-const adminId = crypto.randomUUID();
+// A real platform owner: the audit entries name the operator (impersonator_id is a foreign key).
+let adminId: string = crypto.randomUUID();
 let a: SeededContext;
 let ownerToken: string;
 let doctorToken: string;
@@ -41,7 +45,10 @@ const setStatus = async (organization_id: string, status: 'active' | 'cancelled'
 beforeAll(async () => {
   setStorage(new LocalFileStorage(store));
   await resetDb();
+  await startAudit();
+  adminId = (await createAdmin()).id;
   a = await seedOrgBranchAdmin();
+  await prisma.user.update({ where: { id: a.userId }, data: { license_number: 'LIC-1', specialty: 'Endodontics', mfa_enrolled_at: new Date(), totp_last_step: BigInt(1) } });
   ownerToken = await loginAs(app);
   doctorToken = (await createUserWithRoles(app, a, ['doctor'])).token;
   const patient = await prisma.patient.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, first_name: 'Sara', last_name: 'Ali', patient_number: 'P-0001', phone: '+966500000001' } as never });
@@ -115,9 +122,26 @@ describe('reminders', () => {
   it('reminds 30, 7 and 1 days before, once each', async () => {
     const open = await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: a.organizationId, status: 'confirmed' } });
     const sevenBefore = new Date(open.scheduled_for.getTime() - 7 * DAY + 3 * 60 * 60 * 1000);
-    expect(await deletionService.remind(sevenBefore)).toEqual({ reminders: 1 });
-    expect(await deletionService.remind(sevenBefore)).toEqual({ reminders: 0 });
-    expect(await deletionService.remind(new Date(open.scheduled_for.getTime() - 5 * DAY))).toEqual({ reminders: 0 });
+    expect(await deletionService.remind(sevenBefore)).toMatchObject({ reminders: 1 });
+    expect(await deletionService.remind(sevenBefore)).toMatchObject({ reminders: 0 });
+    expect(await deletionService.remind(new Date(open.scheduled_for.getTime() - 5 * DAY))).toMatchObject({ reminders: 0 });
+  });
+
+  it('catches up a missed reminder (a day without a run, or a date less than 30 days away), once', async () => {
+    const org = await prisma.organization.create({ data: { name: 'Soon Clinic', slug: 'soon-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'S', code: 'S1' } });
+    const roles = await provisionRoles(org.id);
+    await prisma.user.create({ data: { organization_id: org.id, branch_id: branch.id, email: 'owner@soon.test', password_hash: '!', first_name: 'Soon', last_name: 'Owner', user_roles: { create: [{ role_id: roles.owner }] } } });
+    const row = await deletionService.schedule(org.id, { scheduled_for: isoDay(new Date(today().getTime() + 10 * DAY)), reason: 'Contract ended' }, adminId, meta);
+    const at = (daysBefore: number) => new Date(new Date(`${row!.scheduled_for}T00:00:00.000Z`).getTime() - daysBefore * DAY + 3 * 60 * 60 * 1000);
+    const mine = () => outbox.filter((m) => m.kind === 'lifecycle_deletion_reminder' && m.text.includes(row!.scheduled_for)).length;
+    await deletionService.remind(at(10)); // the 30-day reminder, late
+    expect(mine()).toBe(1);
+    await deletionService.remind(at(9));
+    expect(mine()).toBe(1);
+    await deletionService.remind(at(6)); // the 7-day one, a day late
+    expect(mine()).toBe(2);
+    await prisma.tenantDeletion.update({ where: { id: row!.id }, data: { status: 'cancelled' } });
   });
 });
 
@@ -129,6 +153,61 @@ describe('reactivation', () => {
     const rows = await prisma.tenantDeletion.findMany({ where: { organization_id: other.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'cancelled', cancelled_reason: 'reactivated' });
+  });
+});
+
+describe('while a deletion runs', () => {
+  const cancelledClinic = async (name: string, slug: string) => {
+    const org = await prisma.organization.create({ data: { name, slug, status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const row = await deletionService.schedule(org.id, { scheduled_for: isoDay(today()), reason: 'Contract ended' }, adminId, meta);
+    return { org, row: row! };
+  };
+
+  it("refuses the Owner's writes, even an export, until it ends", async () => {
+    const open = await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: a.organizationId, status: 'confirmed' } });
+    await prisma.tenantDeletion.update({ where: { id: open.id }, data: { status: 'running' } });
+    try {
+      const res = await request(app).post('/api/v1/tenant-exports').set(bearer(ownerToken));
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatchObject({ code: 'organization_being_deleted' });
+    } finally {
+      await prisma.tenantDeletion.update({ where: { id: open.id }, data: { status: 'confirmed' } });
+    }
+  });
+
+  it('keeps the clinic cancelled: no reactivation until it ends', async () => {
+    const { org, row } = await cancelledClinic('Busy Clinic', 'busy-clinic');
+    await prisma.tenantDeletion.update({ where: { id: row.id }, data: { status: 'running', step: 'files' } });
+    await expect(changeStatus(org.id, 'reactivate', 'Came back', { id: adminId, role: 'platform_owner' })).rejects.toMatchObject({ status: 409, messageKey: 'errors.deletion_running' });
+    expect(await moveStatus(org.id, 'cancelled', 'active', 'Paid', null)).toBe(false);
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).status).toBe('cancelled');
+    await prisma.tenantDeletion.update({ where: { id: row.id }, data: { status: 'cancelled', step: null } });
+  });
+
+  it('never runs on a clinic that is no longer cancelled (it cancels the deletion instead)', async () => {
+    const { org, row } = await cancelledClinic('Revived Clinic', 'revived-clinic');
+    const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'R', code: 'R1' } });
+    await prisma.patient.create({ data: { organization_id: org.id, branch_id: branch.id, first_name: 'Still', last_name: 'Here', patient_number: 'P-0001', phone: '+966500000004' } as never });
+    await prisma.tenantDeletion.update({ where: { id: row.id }, data: { status: 'confirmed', owner_confirmed_at: new Date(), owner_copy: 'kept_elsewhere' } });
+    await setStatus(org.id, 'active');
+    expect(await deletionService.execute(row.id, org.id, new Date())).toBeNull();
+    expect(await prisma.patient.count({ where: { organization_id: org.id } })).toBe(1);
+    expect((await prisma.tenantDeletion.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('cancelled');
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: org.id } })).status).toBe('active');
+  });
+
+  it('refuses a cancel that read the deletion just before the run took it', async () => {
+    const { org, row } = await cancelledClinic('Race Clinic', 'race-clinic');
+    const stale = await prisma.tenantDeletion.findUniqueOrThrow({ where: { id: row.id } });
+    await prisma.tenantDeletion.update({ where: { id: row.id }, data: { status: 'running', step: 'files' } });
+    const spy = jest.spyOn(deletionRepo, 'findOpen').mockResolvedValueOnce({ ...stale, status: 'confirmed' });
+    try {
+      await expect(deletionService.cancel(org.id, 'Changed our mind', adminId, meta)).rejects.toMatchObject({ status: 409, messageKey: 'errors.deletion_not_open' });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await prisma.tenantDeletion.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('running');
+    await prisma.tenantDeletion.update({ where: { id: row.id }, data: { status: 'cancelled', step: null } });
   });
 });
 
@@ -153,8 +232,13 @@ describe('execution', () => {
     expect(org.deleted_at).not.toBeNull();
     const users = await prisma.user.findMany({ where: { organization_id: a.organizationId } });
     expect(users.every((u) => u.email.endsWith('@deleted.invalid') && u.status === 'inactive' && u.password_hash === '!deleted')).toBe(true);
+    expect(users.every((u) => u.license_number === null && u.specialty === null && u.mfa_enrolled_at === null && u.totp_last_step === null)).toBe(true);
     expect(await prisma.organizationStatusChange.count({ where: { organization_id: a.organizationId, to_status: 'deleted' } })).toBe(1);
     expect(await prisma.patient.count({ where: { organization_id: otherOrgId } })).toBe(1);
+    // §25 L20 / FR-033: the run is in the kept audit log, on behalf of the confirming Owner and the scheduling operator.
+    const started = await waitForAudit({ organization_id: a.organizationId, entity_type: 'tenant_deletion', description: { contains: 'started' } });
+    expect(started).toMatchObject({ action: 'delete', user_id: a.userId, impersonator_id: adminId });
+    await waitForAudit({ organization_id: a.organizationId, entity_type: 'tenant_deletion', description: { contains: 'completed' } });
   });
 
   it('lets nobody back in', async () => {
