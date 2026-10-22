@@ -569,7 +569,8 @@
     "delayed": "Delayed",
     "failed": "Failed",
     "retry": "Retry failed",
-    "retried": "{{count}} jobs retried",
+    "retried_one": "{{count}} job retried",
+    "retried_other": "{{count}} jobs retried",
     "queue_names": {
       "audit": "Audit",
       "billing": "Billing",
@@ -955,7 +956,8 @@
       "saved": "Specialties saved"
     },
     "notify": "Notify requesters",
-    "notified": "{{count}} requesters notified",
+    "notified_one": "{{count}} requester notified",
+    "notified_other": "{{count}} requesters notified",
     "view_on_site": "View on site",
     "anchors": {
       "head": "Head",
@@ -1007,7 +1009,8 @@
     "all": "All",
     "review_only": "Needs review",
     "review": "Review",
-    "total": "{{count}} leads",
+    "total_one": "{{count}} lead",
+    "total_other": "{{count}} leads",
     "lead": "Lead",
     "interest": "Interest",
     "last_activity": "Last activity",
@@ -1253,7 +1256,6 @@
     "share": "Share of the first step",
     "drop": "Biggest drop",
     "biggest_drop": "Biggest drop: {{from}} to {{to}} ({{lost}} lost).",
-    "note": "Visitor steps (site visits, journeys started) arrive with the public site.",
     "steps": {
       "new": "New",
       "contacted": "Contacted",
