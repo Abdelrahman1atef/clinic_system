@@ -31,6 +31,27 @@ branch), **decision** (needs the owner and a spec amendment — see *Owner decis
 | N18 | Walk-in recorded as a consultation, but no way to confirm the consultation fee payment | US-REC-04, US-REC-09 | Same cause as N16: no invoice exists until the visit is completed; afterwards the card shows *Open invoice* and *Record payment* appears only once someone issues the draft on the invoice page (`components/appointments/TodayCard.tsx:89-91`) | small change + decision | *Take payment* (issue + pay, 2 clicks) on the finished visit's card; paying at check-in → D4 |
 | N20 | Wants a real-life joint test session with the owner | — | — | owner | Owner to schedule (`docs/todo-later.md`) |
 
+## Status on this branch
+
+| Note | Result | Commit |
+|---|---|---|
+| N1 | Done on `master` (`4108cc7`); walk-in dialog no longer pre-selects a doctor when there are several | `f6a7bba` |
+| N2 | Done on `master` (`4108cc7`) | — |
+| N3 | Done on `master` (`3106726`); the rest → D1 | — |
+| N5 | Compact patient and visit cards on the visit page | `c639180` |
+| N6, N7 | Services: boxes, *Select all*, *Cancel selected*; invoice hand-off line with *Complete visit* / *Open invoice* | `5006dca` |
+| N8 | Plan invoices name the plan's doctor (list and invoice); hand-made invoices → N16 | `f7b8cc4` |
+| N9 | *Take payment* / *Record payment* on the Invoices list rows; discount permission → D2 | `f898c94` |
+| N10, N15, N17 | Compact dashboard: My card, search, figures folded on short screens, tighter gaps | `7105575` |
+| N11, N19 | Waiting-room day picker, other days read-only; carrying a paid consultation → D5 | `53f2879`, `833d75f`, `7b40923` |
+| N12 | → D3 | — |
+| N13, N14 | → D4 | — |
+| N16 | Cause found (hand-made invoice has no visit or doctor; double charge on completion). Billing tab explains it; visit path shortened (*Take payment*); paying first → D4; doctor's list vs income → D6 | `f9ea541`, `f898c94`, `f7b8cc4` |
+| N18 | *Take payment* on the finished visit's card: review, issue and pay in two clicks; paying at check-in → D4 | `f898c94` |
+| N20 | Owner action | — |
+
+Stories updated: US-REC-04 step 6, US-REC-09 (shortcut), US-REC-11 step 4, US-DOC-06 steps 7–8 (EN and AR).
+
 ## Owner decisions
 
 Each needs an MVP spec amendment before code (AGENTS.md B4/B6/B7).
