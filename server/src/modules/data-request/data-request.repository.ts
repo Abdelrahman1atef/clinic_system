@@ -40,7 +40,10 @@ export const patientBrief = (organization_id: string, id: string) =>
 
 export const patientNames = async (organization_id: string, ids: string[]) =>
   ids.length
-    ? prisma.patient.findMany({ where: { organization_id, id: { in: ids } }, select: { id: true, patient_number: true, first_name: true, last_name: true } })
+    ? prisma.patient.findMany({
+        where: { organization_id, id: { in: ids } },
+        select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
+      })
     : [];
 
 interface EventInput {

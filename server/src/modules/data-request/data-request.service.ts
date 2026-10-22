@@ -41,7 +41,7 @@ const dayOf = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMont
 const isoDay = (at: Date) => dayOf(at).toISOString().slice(0, 10);
 const addDays = (at: Date, days: number) => new Date(dayOf(at).getTime() + days * DAY_MS);
 
-type Names = Map<string, { patient_number: string; name: string }>;
+type Names = Map<string, { patient_number: string; name: string; name_ar: string | null }>;
 
 export const present = (row: DataSubjectRequest, names: Names, today: Date, events?: DataSubjectRequestEvent[]) => {
   const patient = row.patient_id ? names.get(row.patient_id) : undefined;
@@ -50,6 +50,8 @@ export const present = (row: DataSubjectRequest, names: Names, today: Date, even
     id: row.id,
     patient_id: row.patient_id,
     patient_name: patient?.name ?? null,
+    // The Arabic name when the patient has one (the Arabic page shows it), as everywhere else patients are named.
+    patient_name_ar: patient?.name_ar ?? null,
     patient_file_number: patient?.patient_number ?? row.patient_file_number,
     requester_name: row.requester_name,
     type: row.type,
@@ -74,7 +76,16 @@ export const present = (row: DataSubjectRequest, names: Names, today: Date, even
 const namesFor = async (organization_id: string, rows: DataSubjectRequest[]): Promise<Names> => {
   const ids = [...new Set(rows.map((r) => r.patient_id).filter((id): id is string => !!id))];
   const found = await repo.patientNames(organization_id, ids);
-  return new Map(found.map((p) => [p.id, { patient_number: p.patient_number, name: `${p.first_name} ${p.last_name}`.trim() }]));
+  return new Map(
+    found.map((p) => [
+      p.id,
+      {
+        patient_number: p.patient_number,
+        name: `${p.first_name} ${p.last_name}`.trim(),
+        name_ar: p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : null,
+      },
+    ])
+  );
 };
 
 const audit = (actor: Actor, meta: Meta, entity_id: string, action: 'create' | 'update', description: string, changes: Record<string, { before: unknown; after: unknown }> | null = null) =>

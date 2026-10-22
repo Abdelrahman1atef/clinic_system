@@ -14,7 +14,7 @@ vi.mock('../../api/lifecycle', async (importOriginal) => {
 });
 
 const row = (over: Partial<lifecycleApi.DataRequest> = {}): lifecycleApi.DataRequest => ({
-  id: 'r1', patient_id: null, patient_name: null, patient_file_number: null, requester_name: 'R. Caller', type: 'access', channel: 'phone',
+  id: 'r1', patient_id: null, patient_name: null, patient_name_ar: null, patient_file_number: null, requester_name: 'R. Caller', type: 'access', channel: 'phone',
   received_at: '2026-10-10', due_at: '2026-11-09', extended_at: null, extension_reason: null, status: 'received', decision_reason: null,
   notes: null, decided_at: null, created_at: '2026-10-10T09:00:00.000Z', overdue: false, days_left: 5, can_extend: true, retention_note: false,
   events: [{ action: 'created', from_status: null, to_status: 'received', reason: null, user_id: 'u1', created_at: '2026-10-10T09:00:00.000Z' }],
@@ -88,5 +88,13 @@ describe('<DataRequests>', () => {
     await switchLanguage('ar');
     render();
     expect(await screen.findByRole('heading', { name: 'طلبات البيانات' })).toBeInTheDocument();
+  });
+
+  it('names the patient in the page language (walk 2026-10-22: the Arabic page showed the English name)', async () => {
+    vi.mocked(lifecycleApi.listDataRequests).mockResolvedValue([row({ patient_id: 'p1', patient_name: 'Sara Ali', patient_name_ar: 'سارة علي', patient_file_number: 'P-0007', requester_name: null })]);
+    await switchLanguage('ar');
+    render();
+    expect(await screen.findByText('سارة علي · P-0007')).toBeInTheDocument();
+    expect(screen.queryByText(/Sara Ali/)).toBeNull();
   });
 });

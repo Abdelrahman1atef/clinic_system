@@ -52,6 +52,11 @@ describe('recording', () => {
     expect(await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).toMatchObject({ first_name: 'Sara', status: 'active' });
     const detail = await request(app).get(`${API}/${res.body.data.id}`).set(bearer(ownerToken));
     expect(detail.body.data.events).toEqual([expect.objectContaining({ action: 'created', to_status: 'received' })]);
+    expect(detail.body.data.patient_name_ar).toBeNull();
+    // Walk 2026-10-22: the Arabic page showed the English name — the Arabic one travels too.
+    await prisma.patient.update({ where: { id: patientId }, data: { first_name_ar: 'سارة', last_name_ar: 'علي' } });
+    const again = await request(app).get(`${API}/${res.body.data.id}`).set(bearer(ownerToken));
+    expect(again.body.data).toMatchObject({ patient_name: 'Sara Ali', patient_name_ar: 'سارة علي' });
   });
 
   it('needs a requester when there is no patient, and refuses a future receipt date', async () => {
