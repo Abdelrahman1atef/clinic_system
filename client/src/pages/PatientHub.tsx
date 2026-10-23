@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus, ClipboardList, FileText, MessageSquare, Stethoscope, Upload, User, UserPen } from 'lucide-react';
@@ -8,6 +8,7 @@ import * as appointmentsApi from '../api/appointments';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { useCondensedHeader } from '../hooks/useCondensedHeader';
 import { useFormatTime } from '../utils/time';
 import { localToday } from '../utils/date';
@@ -40,6 +41,9 @@ import { TimelineTab } from '../components/patients/hub/TimelineTab';
 import { DEFAULT_HUB_TAB, hubTabFromHash, hubTabsFor, resolveHubTab, type HubTab } from '../components/patients/hub/hubTabs';
 import { Alert, EmptyState, Skeleton, TabPanel, Tabs, useToast } from '../components/ui';
 
+/** 038 (MVP v1.34 §27): the skin record is its own chunk — dental clinics never download it. */
+const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
+
 const TABS_ID = 'hub';
 
 /**
@@ -56,6 +60,7 @@ export default function PatientHub() {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { can, isProvider } = usePermissions();
+  const { hasModule } = useEntitlements();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -86,7 +91,10 @@ export default function PatientHub() {
   const messagesRefresh = useMemo(() => ({ version: messagesVersion, bump: bumpMessages }), [messagesVersion, bumpMessages]);
   const [messageOpen, setMessageOpen] = useState(false);
 
-  const allowed = useMemo(() => hubTabsFor(can), [can]);
+  // 038 (SC-004): the Skin tab needs the dermatology module — or, once it was removed, the patient's existing skin
+  // records (kept readable). A clinic that never held the specialty never sees it.
+  const hasSkinRecords = Boolean(summary?.skin);
+  const allowed = useMemo(() => hubTabsFor(can).filter((t) => t !== 'skin' || hasModule('derm.chart') || hasSkinRecords), [can, hasModule, hasSkinRecords]);
   const tab = resolveHubTab(searchParams.get('tab') ?? hubTabFromHash(location.hash), allowed);
   // 021 US19: the coverage dialog — from the file-type chip, or `?coverage=1` (a bell alert links here).
   const coverageOpen = searchParams.get('coverage') === '1';
@@ -302,6 +310,7 @@ export default function PatientHub() {
               }}
               onOpenAppointment={openAppointment}
               onOpenPerio={() => selectTab('perio')}
+              onOpenSkin={() => selectTab('skin')}
               onOpenCoverage={() => setCoverageOpen(true)}
               onOpenBilling={allowed.includes('billing') ? () => selectTab('billing') : undefined}
             />
@@ -329,6 +338,15 @@ export default function PatientHub() {
           {allowed.includes('perio') && (
             <TabPanel tabsId={TABS_ID} id="perio" active={tab === 'perio'}>
               <PerioTab patientId={patient.id} allowNew={active} />
+            </TabPanel>
+          )}
+          {allowed.includes('skin') && (
+            <TabPanel tabsId={TABS_ID} id="skin" active={tab === 'skin'}>
+              {tab === 'skin' && (
+                <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                  <SkinWorkspace patient={patient} initialLesionId={searchParams.get('lesion')} onChanged={() => void loadSummary()} />
+                </Suspense>
+              )}
             </TabPanel>
           )}
           {allowed.includes('plans') && (

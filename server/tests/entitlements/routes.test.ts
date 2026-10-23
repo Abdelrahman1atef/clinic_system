@@ -73,7 +73,9 @@ describe('entitlements on the routes (P33)', () => {
     const login = await request(app).post('/api/v1/auth/login').send({ email: 'a@entitled.test', password: ADMIN_PASSWORD });
     const user = login.body.data.user;
     expect(user.modules).toEqual(expect.arrayContaining(['core.segmentation', 'dental.perio', 'clinical.exchange', 'org.multibranch']));
-    expect(user.read_only_modules).toEqual([]);
+    // 038: a records module of a specialty the clinic does not hold reads as read-only (its records would stay readable);
+    // the clinic app shows its screens only with the module itself or existing records (SC-004).
+    expect(user.read_only_modules).toEqual(['derm.chart']);
     expect(user.features).toContain('dental.perio');
     expect(user.organization.plan).toMatchObject({ code: 'enterprise' });
     expect(user.permissions).toContain('segmentation:read');

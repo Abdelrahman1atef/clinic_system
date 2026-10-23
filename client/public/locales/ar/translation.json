@@ -805,7 +805,8 @@
     "plan": "الخطة والاستخدام",
     "tenant_data": "بيانات العيادة",
     "data_requests": "طلبات البيانات",
-    "domains": "العنوان والنطاقات"
+    "domains": "العنوان والنطاقات",
+    "derm_chart": "مخطط الجلدية"
   },
   "actions": {
     "read": "قراءة",
@@ -826,7 +827,8 @@
     "export_cohort": "تصدير مجموعة",
     "manage": "إدارة",
     "delete_confirm": "تأكيد الحذف",
-    "discount": "الخصم"
+    "discount": "الخصم",
+    "observe": "الملاحظة والتصوير"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -1312,7 +1314,8 @@
       "perio": "شيت اللثة",
       "plan": "خطة العلاج",
       "documents": "المستندات",
-      "summary": "الملخص"
+      "summary": "الملخص",
+      "skin": "الجلد"
     },
     "history": {
       "title": "الزيارات السابقة",
@@ -1982,7 +1985,12 @@
     "treatment_plan": "خطة العلاج {{number}} - {{title}}",
     "document": "تم رفع مستند: {{title}}",
     "encounter_with_diagnoses": "زيارة {{number}} — {{diagnoses}}",
-    "perio_exam": "فحص دواعم السن {{date}} · النزف {{bop_pct}}٪، {{sites_4mm}} مواضع ≥ 4 مم"
+    "perio_exam": "فحص دواعم السن {{date}} · النزف {{bop_pct}}٪، {{sites_4mm}} مواضع ≥ 4 مم",
+    "derm_lesion_added": "تسجيل الآفة رقم {{number}}",
+    "derm_observation": "فحص الآفة رقم {{number}} في {{date}} (الصور: {{photos}})",
+    "derm_biopsy_taken": "أخذ خزعة من الآفة رقم {{number}} في {{date}}",
+    "derm_biopsy_resulted": "نتيجة خزعة الآفة رقم {{number}}: {{diagnosis_ar}}",
+    "derm_biopsy_cancelled": "إلغاء خزعة الآفة رقم {{number}}"
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -2856,7 +2864,8 @@
       "documents": "المستندات",
       "timeline": "السجل الزمني",
       "billing": "الفوترة",
-      "messages": "الرسائل"
+      "messages": "الرسائل",
+      "skin": "الجلد"
     },
     "header": {
       "born": "تاريخ الميلاد {{date}}",
@@ -2868,7 +2877,10 @@
       "stage_grade": "المرحلة {{stage}} · الدرجة {{grade}}",
       "recall_due": "موعد المتابعة الدورية {{date}}",
       "show_details": "عرض التفاصيل",
-      "hide_details": "إخفاء التفاصيل"
+      "hide_details": "إخفاء التفاصيل",
+      "skin": "الجلد · الآفات القائمة: {{count}}",
+      "skin_flagged": "علامات خطر: {{count}}",
+      "skin_biopsies": "خزعات مفتوحة: {{count}}"
     },
     "actions": {
       "label": "إجراءات المريض",
@@ -3546,7 +3558,8 @@
     "coverage_expiring": "تنتهي بطاقة تأمين {{name}} ({{company}}) في {{date}}",
     "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}",
     "announcement": "إعلان",
-    "dismiss_named": "إخفاء: {{title}}"
+    "dismiss_named": "إخفاء: {{title}}",
+    "biopsy_overdue": "لم تصل بعد نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}})"
   },
   "previsit": {
     "title": "قبل الزيارة",
@@ -3783,7 +3796,13 @@
       "date": "تاريخ المتابعة",
       "note": "ملاحظة",
       "booking": "الحجز"
-    }
+    },
+    "biopsy_note": "خزعة الآفة رقم {{number}} ({{method}}) — {{state}}",
+    "biopsy_states": {
+      "awaiting_result": "بانتظار النتيجة",
+      "patient_to_be_told": "وصلت النتيجة، يجب إبلاغ المريض"
+    },
+    "open_skin": "افتح سجل الجلد"
   },
   "billing": {
     "title": "الفوترة",
@@ -4937,6 +4956,11 @@
       "custom_domains": {
         "name": "النطاقات الخاصة"
       }
+    },
+    "derm": {
+      "chart": {
+        "name": "مخطط الجلدية"
+      }
     }
   },
   "mfa": {
@@ -5330,5 +5354,338 @@
     },
     "complete_confirm": "تحديد هذا الطلب كمكتمل؟ يُغلق الطلب المكتمل نهائيًا — لا يمكن إعادة فتحه أو تغييره أو تمديده.",
     "complete_yes": "نعم، تحديد كمكتمل"
+  },
+  "derm": {
+    "none": "لا شيء",
+    "mm": "مم",
+    "sites": {
+      "scalp": "فروة الرأس",
+      "face": "الوجه",
+      "forehead_temples": "الجبهة والصدغان",
+      "eyelid_periocular": "الجفن وما حول العين",
+      "eye": "العين",
+      "nose": "الأنف",
+      "cheek": "الخد",
+      "lips_perioral": "الشفتان وما حول الفم",
+      "mouth": "الفم",
+      "tongue": "اللسان",
+      "teeth_gingivae": "الأسنان واللثة",
+      "beard_area": "منطقة اللحية",
+      "neck": "الرقبة",
+      "ear": "الأذن وما حولها",
+      "toe": "إصبع القدم",
+      "foot_plantar": "باطن القدم",
+      "palmoplantar": "راحتا اليدين وباطنا القدمين",
+      "hand_palmar": "راحة اليد",
+      "finger_thumb": "إصبع اليد أو الإبهام",
+      "forearm_wrist": "الساعد والرسغ",
+      "arm": "العضد",
+      "leg_ankle": "الساق والكاحل",
+      "thigh": "الفخذ",
+      "fingernails": "أظافر اليدين",
+      "nails_paronychial": "الأظافر وطيّاتها",
+      "toenails": "أظافر القدمين",
+      "trunk": "الجذع",
+      "flexures": "ثنيات الجلد",
+      "genital": "المنطقة التناسلية",
+      "penis": "القضيب",
+      "vulva": "الفرج",
+      "scrotum": "كيس الصفن",
+      "perianal_perineal": "حول الشرج والعجان",
+      "breast_nipple": "الثدي والحلمة",
+      "umbilicus": "السرة",
+      "axilla": "الإبط"
+    },
+    "sides": {
+      "left": "يسار",
+      "right": "يمين",
+      "midline": "خط الوسط",
+      "none": "بلا جانب"
+    },
+    "types": {
+      "macule": "لطخة",
+      "patch": "رقعة",
+      "papule": "حطاطة",
+      "plaque": "لويحة",
+      "nodule": "عقيدة",
+      "vesicle": "حويصلة",
+      "bulla": "فقاعة",
+      "pustule": "بثرة",
+      "wheal": "شرية (انتبار)",
+      "cyst": "كيسة",
+      "erosion": "تآكل",
+      "ulcer": "قرحة",
+      "crust": "قشرة (جلبة)",
+      "scale": "حرشفة",
+      "scar": "ندبة",
+      "naevus": "وحمة (شامة)",
+      "other": "أخرى"
+    },
+    "colours": {
+      "skin_coloured": "بلون الجلد",
+      "pink": "وردي",
+      "red": "أحمر",
+      "purple": "أرجواني",
+      "brown": "بني",
+      "dark_brown": "بني داكن",
+      "black": "أسود",
+      "blue_grey": "رمادي مزرق",
+      "white": "أبيض",
+      "yellow": "أصفر",
+      "multicoloured": "متعدد الألوان"
+    },
+    "borders": {
+      "well_defined": "واضح الحدود",
+      "ill_defined": "غير واضح الحدود",
+      "irregular": "غير منتظم"
+    },
+    "distributions": {
+      "single": "مفردة",
+      "grouped": "متجمعة",
+      "linear": "خطية",
+      "annular": "حلقية",
+      "scattered": "متناثرة",
+      "symmetrical": "متناظرة",
+      "generalised": "منتشرة"
+    },
+    "statuses": {
+      "active": "قائمة",
+      "resolved": "زالت",
+      "excised": "استُؤصلت"
+    },
+    "answers": {
+      "yes": "نعم",
+      "no": "لا",
+      "not_assessed": "لم يُفحص"
+    },
+    "abcde": {
+      "asymmetry": "A — عدم التناظر",
+      "border_irregular": "B — حدود غير منتظمة",
+      "colour_varied": "C — تعدد الألوان",
+      "diameter_6mm": "D — ٦ مم أو أكثر",
+      "evolving": "E — تتغير"
+    },
+    "methods": {
+      "shave": "بالحلاقة",
+      "punch": "ثاقبة",
+      "incisional": "جزئية",
+      "excisional": "استئصالية"
+    },
+    "margins": {
+      "clear": "حواف سليمة",
+      "involved": "حواف مصابة",
+      "not_stated": "الحواف غير مذكورة"
+    },
+    "informed": {
+      "in_person": "حضوريًا",
+      "phone": "بالهاتف",
+      "message": "برسالة"
+    },
+    "fields": {
+      "body_site": "موضع الجسم",
+      "side": "الجانب",
+      "lesion_type": "النوع",
+      "size_mm": "الحجم (مم)",
+      "colour": "اللون",
+      "border": "الحدود",
+      "distribution": "التوزع",
+      "note": "ملاحظة",
+      "status": "الحالة",
+      "status_on": "التاريخ",
+      "clinical_concern": "قلق سريري"
+    },
+    "map": {
+      "view_front": "الأمام",
+      "view_back": "الخلف",
+      "site": "موضع الجسم",
+      "view": "المنظر",
+      "place": "ضع الآفة",
+      "place_hint": "انقر على موضع الآفة في الجسم، أو اختر موضع الجسم أدناه ثم اختر «ضع الآفة»."
+    },
+    "lesion": {
+      "new_title": "آفة جديدة",
+      "edit_title": "الآفة رقم {{number}}",
+      "type_required": "اختر نوع الآفة",
+      "choose_type": "اختر النوع",
+      "concern_hint": "علّم الآفة التي تقلقك حتى لو كانت إجابات ABCDE مطمئنة (الآفات الصغيرة أو الباهتة أو البارزة).",
+      "overwritten": "تم الحفظ — انتبه إلى أن شخصًا آخر عدّل هذه الآفة بعد أن فتحتها.",
+      "saved": "تم حفظ الآفة",
+      "saved_number": "تم حفظ الآفة رقم {{number}}"
+    },
+    "observation": {
+      "title": "ملاحظة الآفة رقم {{number}}",
+      "observed_on": "تاريخ الفحص",
+      "abcde": "علامات الخطر (ABCDE)",
+      "warning_hint": "هذه الإجابات تعلّم الآفة بعلامات خطر. فكّر في أخذ خزعة أو متابعة أقرب.",
+      "dermoscopy": "تنظير الجلد",
+      "saved": "تم حفظ الملاحظة"
+    },
+    "photo": {
+      "title": "صورة الآفة رقم {{number}}",
+      "file": "الصورة",
+      "file_hint": "JPEG أو PNG أو TIFF",
+      "file_required": "اختر صورة",
+      "caption": "التعليق",
+      "observation": "مأخوذة مع ملاحظة",
+      "upload": "رفع",
+      "uploading": "جاري الرفع…",
+      "no_consent": "لم تُسجّل موافقة المريض على التصوير بعد.",
+      "verbal_consent": "وافق المريض شفهيًا على التصوير لملفه الطبي (تُسجّل باسمي)",
+      "consent_required": "أكّد موافقة المريض أولًا، أو سجّلها في بطاقة موافقة التصوير.",
+      "consent_withdrawn": "سحب المريض موافقته على التصوير. سجّل موافقة جديدة قبل إضافة الصور.",
+      "alt": "صورة الآفة",
+      "unlink": "إزالة",
+      "unlinked": "أزيلت الصورة من الآفة (تبقى في المستندات المؤرشفة)",
+      "saved": "تمت إضافة الصورة"
+    },
+    "compare": {
+      "title": "مقارنة صور الآفة رقم {{number}}",
+      "before": "قبل",
+      "after": "بعد",
+      "alt": "صورة {{side}} بتاريخ {{date}}",
+      "failed": "تعذّر تحميل الصورة"
+    },
+    "biopsy": {
+      "new_title": "خزعة الآفة رقم {{number}}",
+      "taken_on": "تاريخ الأخذ",
+      "method": "الطريقة",
+      "laboratory": "المختبر",
+      "specimen_label": "ملصق العيّنة",
+      "tracking_hint": "تبقى الخزعة في قائمة المتابعة حتى تُسجّل نتيجتها ويُبلّغ المريض.",
+      "result_title": "نتيجة الخزعة",
+      "resulted_on": "تاريخ النتيجة",
+      "diagnosis": "التشخيص",
+      "diagnosis_search": "ابحث في الدليل…",
+      "use_text": "استخدم «{{text}}» كما هو",
+      "chosen": "المختار",
+      "diagnosis_text": "تشخيص علم الأمراض (كما ورد في التقرير)",
+      "margins": "الحواف",
+      "margins_required": "اختر الحواف",
+      "diagnosis_required": "اختر تشخيصًا أو اكتب تشخيص علم الأمراض",
+      "notify_title": "إبلاغ المريض",
+      "informed_on": "تاريخ الإبلاغ",
+      "informed_how": "الطريقة",
+      "how_required": "اختر طريقة إبلاغ المريض",
+      "cancel_title": "إلغاء الخزعة",
+      "cancel_confirm": "إلغاء الخزعة",
+      "reason": "السبب (مثلًا: فُقدت العيّنة)",
+      "reason_required": "اكتب سببًا من ٣ أحرف على الأقل",
+      "state_cancelled": "أُلغيت — {{reason}}",
+      "state_awaiting": "بانتظار النتيجة منذ {{date}}",
+      "state_resulted": "النتيجة: {{diagnosis}} ({{margins}})",
+      "state_told": "أُبلغ المريض في {{date}} ({{how}})",
+      "state_to_tell": "لم يُبلّغ المريض بعد",
+      "record_result": "سجّل النتيجة",
+      "cancel": "إلغاء",
+      "mark_told": "أُبلغ المريض",
+      "saved": "تم تسجيل الخزعة",
+      "resulted": "تم تسجيل النتيجة",
+      "notified": "تم تسجيل إبلاغ المريض",
+      "cancelled": "أُلغيت الخزعة",
+      "clear_choice": "مسح"
+    },
+    "consent": {
+      "title": "موافقة التصوير",
+      "record_title": "تسجيل موافقة التصوير",
+      "record": "سجّل الموافقة",
+      "record_new": "سجّل موافقة جديدة",
+      "clinical_record": "صور لملفي الطبي",
+      "clinical_record_hint": "تستخدمها العيادة لرعايتي فقط.",
+      "teaching": "صور للتعليم",
+      "teaching_hint": "تُعرض على الأطباء والطلاب، دون اسمي متى أمكن.",
+      "publication": "صور للنشر",
+      "publication_hint": "في المجلات أو الكتب أو على الإنترنت. قد لا يمكن سحب الصورة بعد نشرها.",
+      "consented_on": "تاريخ الموافقة",
+      "allows": "التصوير مسموح",
+      "withdrawn": "سُحبت الموافقة",
+      "none": "لا توجد موافقة مسجّلة",
+      "none_hint": "سجّل موافقة المريض قبل التقاط الصور السريرية.",
+      "yes": "نعم",
+      "no": "لا",
+      "verbal": "شفهية",
+      "withdrawn_on": "تاريخ السحب",
+      "withdraw": "سحب الموافقة",
+      "print_form": "اطبع نموذج الموافقة"
+    },
+    "list": {
+      "label": "الآفات",
+      "empty_title": "لا توجد آفات مسجّلة",
+      "empty": "تظهر هنا الآفات التي تُوضع على خريطة الجسم."
+    },
+    "flags": {
+      "concern": "قلق",
+      "warning": "علامات خطر",
+      "biopsy_open": "خزعة مفتوحة",
+      "photos": "الصور: {{count}}"
+    },
+    "counts": {
+      "active": "الآفات القائمة: {{count}}",
+      "flagged": "بعلامات خطر: {{count}}",
+      "resolved": "زالت أو استُؤصلت: {{count}}"
+    },
+    "panel": {
+      "title": "الآفة رقم {{number}}",
+      "add_observation": "أضف ملاحظة",
+      "add_photo": "أضف صورة",
+      "compare": "قارن الصور",
+      "record_biopsy": "سجّل خزعة",
+      "edit": "عدّل الآفة",
+      "photos": "الصور",
+      "no_photos": "لا توجد صور بعد",
+      "observations": "الملاحظات",
+      "no_observations": "لا توجد ملاحظات بعد",
+      "no_signs": "بلا علامات خطر",
+      "biopsies": "الخزعات",
+      "no_biopsies": "لا توجد خزعات",
+      "treatments": "العلاجات",
+      "close": "أغلق الآفة"
+    },
+    "settings": {
+      "title": "إعدادات الجلدية",
+      "kind": "النوع",
+      "kinds": {
+        "laser": "ليزر أو ضوء",
+        "cryotherapy": "تبريد",
+        "injection": "حقن"
+      },
+      "fields": {
+        "device": "الجهاز",
+        "wavelength_nm": "الطول الموجي (نانومتر)",
+        "fluence_j_cm2": "الطاقة (جول/سم²)",
+        "spot_mm": "حجم البقعة (مم)",
+        "pulses": "النبضات",
+        "area": "المنطقة المعالجة",
+        "cycles": "دورات التبريد",
+        "freeze_seconds": "مدة التبريد (ثانية)",
+        "product": "المنتج",
+        "dose": "الجرعة",
+        "units": "الوحدات",
+        "sites": "مواضع الحقن"
+      },
+      "treated": "الآفات المعالجة",
+      "save": "احفظ الإعدادات",
+      "saved": "تم حفظ الإعدادات",
+      "save_first": "احفظ الإجراء أولًا — ثم افتحه مجددًا لتسجيل إعدادات الجلدية."
+    },
+    "report": {
+      "summary_title": "ملخص الآفات الجلدية",
+      "lesions": "الآفات",
+      "col_number": "الرقم",
+      "col_latest": "آخر ملاحظة",
+      "no_observation": "لا توجد ملاحظة",
+      "biopsies": "الخزعات",
+      "photos": "الصور",
+      "print_summary": "ملخص الآفات",
+      "consent_title": "الموافقة على التصوير السريري",
+      "consent_intro_title": "عن هذا النموذج",
+      "consent_intro": "قد تلتقط العيادة صورًا لجلدك لمتابعة حالتك. اختر لكل استخدام أدناه على حدة، ويمكنك تغيير رأيك في أي وقت.",
+      "consent_choices": "اختياراتك",
+      "consent_withdraw_title": "تغيير رأيك",
+      "consent_withdraw": "يمكنك سحب موافقتك في أي وقت بإبلاغ العيادة. تبقى الصور الموجودة في ملفك الطبي فيه، وقد لا يمكن سحب صورة نُشرت من قبل.",
+      "signatures": "التوقيعات",
+      "patient_signature": "المريض (أو وليّ الأمر)",
+      "clinician_signature": "الطبيب",
+      "date": "التاريخ"
+    }
   }
 }

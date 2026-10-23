@@ -7,13 +7,14 @@ import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SYSTEM_ROLE_SLUGS } from '..
 import type { SystemRoleSlug } from '../../src/config/permissions';
 import { storage, documentKey } from '../../src/shared/storage';
 import { nowInZone, parseDate } from '../../src/shared/time';
+import { giveDermatology, PNG } from '../derm/fixtures';
 
 /**
  * SC-001 / SC-004: every system role is driven against every guarded route and must match the
  * spec §20 matrix cell for cell — ✅ never answers 403, ❌ always answers 403.
  */
 interface GuardedRoute {
-  method: 'get' | 'post' | 'put' | 'delete';
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   path: (ctx: MatrixCtx) => string;
   /** An empty list = self-service or "any signed-in member": every role passes (021 US17). */
   permission: `${string}:${string}` | `${string}:${string}`[];
@@ -61,6 +62,10 @@ type MatrixCtx = SeededContext & {
   campaignId: string;
   /** 026 US5: a previewed patient import (read / apply / discard / undo probes — not 403 is all that is asserted). */
   patientImportId: string;
+  /** 038: a lesion of the fixture patient (with one awaiting biopsy) and a photo consent, in a clinic holding Dermatology. */
+  lesionId: string;
+  dermBiopsyId: string;
+  dermConsentId: string;
 };
 
 /** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
@@ -310,6 +315,54 @@ const ROUTES: GuardedRoute[] = [
     path: (c) => `/api/v1/perio-analytics/change?exam_a=${(c as MatrixCtx).perioExamId}&exam_b=${(c as MatrixCtx).perioExamId}`,
     permission: 'perio_chart:analyze',
   },
+  // 038 (MVP v1.34 §27.5): dermatology — read and observe for Owner/Admin/Doctor/Assistant, write without the Assistant.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/skin`, permission: 'derm_chart:read' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/lesions`,
+    permission: 'derm_chart:write',
+    body: () => ({ body_site: 'arm', side: 'left', view: 'front', pos_x: 0.3, pos_y: 0.4, lesion_type: 'macule' }),
+  },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/photo-consents`, permission: 'derm_chart:read' },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/photo-consents`,
+    permission: 'derm_chart:observe',
+    body: () => ({ clinical_record: true, teaching: false, publication: false, consented_on: '2026-01-02' }),
+  },
+  { method: 'get', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}`, permission: 'derm_chart:read' },
+  { method: 'patch', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}`, permission: 'derm_chart:write', body: () => ({ note: 'probe' }) },
+  { method: 'post', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}/observations`, permission: 'derm_chart:observe', body: () => ({ observed_on: '2026-01-02' }) },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}/photos`,
+    permission: ['derm_chart:observe', 'documents:upload'],
+    attach: () => ({ field: 'file', filename: 'lesion.png', content: PNG }),
+  },
+  { method: 'post', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}/biopsies`, permission: 'derm_chart:write', body: () => ({ taken_on: '2026-01-02', method: 'shave' }) },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/derm-biopsies/${(c as MatrixCtx).dermBiopsyId}/result`,
+    permission: 'derm_chart:write',
+    body: () => ({ resulted_on: '2026-01-05', diagnosis_text: 'Probe', margins: 'clear' }),
+  },
+  {
+    method: 'post',
+    path: (c) => `/api/v1/derm-biopsies/${(c as MatrixCtx).dermBiopsyId}/notified`,
+    permission: 'derm_chart:write',
+    body: () => ({ patient_informed_on: '2026-01-06', patient_informed_how: 'phone' }),
+  },
+  { method: 'post', path: (c) => `/api/v1/derm-biopsies/${(c as MatrixCtx).dermBiopsyId}/cancel`, permission: 'derm_chart:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'post', path: (c) => `/api/v1/derm-photo-consents/${(c as MatrixCtx).dermConsentId}/withdraw`, permission: 'derm_chart:observe', body: () => ({}) },
+  { method: 'get', path: (c) => `/api/v1/procedures/${(c as MatrixCtx).procedureId || randomUUID()}/derm-settings`, permission: 'derm_chart:read' },
+  {
+    method: 'put',
+    path: (c) => `/api/v1/procedures/${(c as MatrixCtx).procedureId || randomUUID()}/derm-settings`,
+    permission: 'derm_chart:write',
+    body: () => ({ kind: 'cryotherapy', settings: { cycles: 1 } }),
+  },
+  { method: 'delete', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}/photos/${randomUUID()}`, permission: 'derm_chart:write' },
+  { method: 'delete', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}`, permission: 'derm_chart:write' },
   // 021 US15 (MVP v1.16 §10 rule P24): microbiology samples — Owner/Admin/Doctor/Assistant read+write.
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`, permission: 'microbiology:read' },
   {
@@ -475,7 +528,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '', lesionId: '', dermBiopsyId: '', dermConsentId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -578,6 +631,23 @@ describe('spec §20 permission matrix', () => {
     ctx.microbiologySampleId = (
       await prisma.microbiologySample.create({
         data: { patient_id: patient.id, branch_id: ctx.branchId, sample_date: new Date('2030-01-01T00:00:00.000Z'), counts: {}, recorded_by: ctx.userId },
+      })
+    ).id;
+
+    // 038 — the clinic holds Dermatology (the module gate would otherwise refuse every write); one lesion with an awaiting
+    // biopsy and a photo consent for the probes.
+    await giveDermatology(ctx.organizationId);
+    ctx.lesionId = (
+      await prisma.dermLesion.create({
+        data: { organization_id: ctx.organizationId, patient_id: patient.id, number: 1, body_site: 'trunk', view: 'back', pos_x: 0.5, pos_y: 0.5, lesion_type: 'naevus', created_by: ctx.userId },
+      })
+    ).id;
+    ctx.dermBiopsyId = (
+      await prisma.dermBiopsy.create({ data: { organization_id: ctx.organizationId, lesion_id: ctx.lesionId, taken_on: new Date('2026-01-01T00:00:00.000Z'), method: 'punch', recorded_by: ctx.userId } })
+    ).id;
+    ctx.dermConsentId = (
+      await prisma.dermPhotoConsent.create({
+        data: { organization_id: ctx.organizationId, patient_id: patient.id, clinical_record: true, teaching: false, publication: false, consented_on: new Date('2026-01-01T00:00:00.000Z'), recorded_by: ctx.userId },
       })
     ).id;
 

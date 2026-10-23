@@ -16,7 +16,9 @@ describe('site data', () => {
   it('publishes pages only for available, partial and beta specialties', () => {
     const pages = published(snap).map((s) => s.status);
     expect(pages.every((status) => ['available', 'partial', 'beta'].includes(status))).toBe(true);
-    expect(published(snap).map((s) => s.slug)).not.toContain('dermatology');
+    // A requested specialty has no page; 038 moved Dermatology to beta, so it has one (early access, not a trial).
+    expect(published(snap).map((s) => s.slug)).not.toContain('ophthalmology');
+    expect(published(snap).find((s) => s.slug === 'dermatology')?.status).toBe('beta');
   });
 
   it('collects a region with every region below it', () => {

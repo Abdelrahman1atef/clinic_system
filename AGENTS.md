@@ -233,6 +233,15 @@ factor of a person who also belongs to another clinic. Do not expose `identity_i
 a clinic about the person's other clinics). *Guards: `tests/identity/*`, `tests/migrations/identity-rollback.test.ts`,
 `bypass-usage.test.ts`, `rls.test.ts`.*
 
+**Specialty modules (038, spec §27)** — a specialty keeps its data in its own tables (`derm_*`): never add a
+specialty column to a core table (patients, encounters, procedures, documents, plans, services, catalogue). Clinical
+photographs go only through `documentService.upload` (category `photo`) and are linked by the module's own table; the
+photo consent rule (DM6) runs before every upload. A specialty's starter content is seeded only through
+`shared/specialty-seeders.ts` (insert-only, idempotent — it runs after the console's assignment, after provisioning and
+at every boot); never seed it in a migration. The module gate (`derm.chart`, records) keeps existing records readable
+when the specialty is removed. *Guards: `tests/derm/*`, `tests/architecture/modules.test.ts`, `tests/rbac/matrix.test.ts`,
+`tests/migrations/derm-grants.test.ts`.*
+
 **Clinic addresses (034, spec §6 rule 27, §25 L12–L18)** — the host never grants access: a session belongs to the
 account's organisation, a sign-in on another clinic's address answers a hand-over (no cookie there), and a refresh from
 a foreign address is refused (`wrong_host`). Allowed origins come from `isAllowedOrigin` (configured + clinic

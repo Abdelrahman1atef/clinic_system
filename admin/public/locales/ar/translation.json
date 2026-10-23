@@ -740,6 +740,11 @@
       "custom_domains": {
         "name": "النطاقات الخاصة"
       }
+    },
+    "derm": {
+      "chart": {
+        "name": "مخطط الجلدية"
+      }
     }
   },
   "limits": {
@@ -1029,7 +1034,10 @@
       "insurance": "التأمين",
       "messaging": "الرسائل",
       "follow_ups": "المتابعة",
-      "reports": "التقارير"
+      "reports": "التقارير",
+      "skin_map": "خريطة الجلد",
+      "lesion_photos": "صور الآفات",
+      "biopsies": "الخزعات"
     }
   },
   "leads": {

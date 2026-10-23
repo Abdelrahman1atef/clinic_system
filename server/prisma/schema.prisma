@@ -448,6 +448,13 @@ enum AuditAction {
 // Module 1: Organization & Branch
 model Organization {
   id                           String             @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_lesions              DermLesion[]
+  derm_lesion_observations  DermLesionObservation[]
+  derm_lesion_photos        DermLesionPhoto[]
+  derm_biopsies             DermBiopsy[]
+  derm_procedure_settings   DermProcedureSettings[]
+  derm_photo_consents       DermPhotoConsent[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -665,6 +672,12 @@ model Identity {
 
 model User {
   id                   String     @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_lesions_created   DermLesion[]            @relation("DermLesionCreatedBy")
+  derm_observations      DermLesionObservation[] @relation("DermObservationRecordedBy")
+  derm_biopsies_recorded DermBiopsy[]            @relation("DermBiopsyRecordedBy")
+  derm_biopsies_resulted DermBiopsy[]            @relation("DermBiopsyResultedBy")
+  derm_consents_recorded DermPhotoConsent[]      @relation("DermConsentRecordedBy")
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -934,6 +947,9 @@ model Service {
 /// tenant_numbering migration (optional here only so writes need not send it; never NULL); the application never writes it.
 model Patient {
   id                         String          @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_lesions        DermLesion[]
+  derm_photo_consents DermPhotoConsent[]
   branch_id                  String          @db.Uuid
   organization_id            String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_number             String
@@ -1157,6 +1173,10 @@ model WaitlistEntry {
 /// database (trigger, tenant_numbering migration).
 model Encounter {
   id                String          @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_lesions_first     DermLesion[]            @relation("DermLesionFirstEncounter")
+  derm_observations      DermLesionObservation[] @relation("DermObservationEncounter")
+  derm_biopsies          DermBiopsy[]            @relation("DermBiopsyEncounter")
   branch_id         String          @db.Uuid
   organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
@@ -1266,6 +1286,8 @@ model Diagnosis {
 /// insert-only; entries are deactivated, never deleted. `search_text` is derived by the service (Arabic-folded).
 model ClinicalCatalogItem {
   id               String              @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_biopsy_diagnoses DermBiopsy[] @relation("DermBiopsyDiagnosis")
   organization_id  String              @db.Uuid
   seed_key         String?             @db.VarChar(64)
   kind             ClinicalFindingKind
@@ -1296,6 +1318,9 @@ model ClinicalCatalogItem {
 /// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
 model Procedure {
   id                   String          @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_biopsies DermBiopsy[]           @relation("DermBiopsyProcedure")
+  derm_settings DermProcedureSettings? @relation("DermProcedureSettings")
   organization_id      String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   encounter_id         String          @db.Uuid
   patient_id           String          @db.Uuid
@@ -1637,6 +1662,10 @@ model PlannedProcedure {
 /// Spec §16 Module 12 (v1.4)
 model Document {
   id              String           @id @default(uuid()) @db.Uuid
+  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  derm_lesion_photo   DermLesionPhoto?   @relation("DermLesionPhotoDocument")
+  derm_biopsy_reports DermBiopsy[]       @relation("DermBiopsyReport")
+  derm_consent_copies DermPhotoConsent[] @relation("DermConsentSignedCopy")
   organization_id String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id       String           @db.Uuid
   patient_id      String           @db.Uuid
@@ -4100,4 +4129,325 @@ model RestoreDrill {
 
   @@index([performed_on(sort: Desc)])
   @@map("restore_drills")
+}
+
+// ---- 038 (MVP v1.34 §27): dermatology module — the second specialty, in beta ----------------------------------------
+
+/// §27.2 — the British Association of Dermatologists' body-site classification (36 codes) as slugs.
+enum DermBodySite {
+  scalp
+  face
+  forehead_temples
+  eyelid_periocular
+  eye
+  nose
+  cheek
+  lips_perioral
+  mouth
+  tongue
+  teeth_gingivae
+  beard_area
+  neck
+  ear
+  toe
+  foot_plantar
+  palmoplantar
+  hand_palmar
+  finger_thumb
+  forearm_wrist
+  arm
+  leg_ankle
+  thigh
+  fingernails
+  nails_paronychial
+  toenails
+  trunk
+  flexures
+  genital
+  penis
+  vulva
+  scrotum
+  perianal_perineal
+  breast_nipple
+  umbilicus
+  axilla
+}
+
+enum DermSide {
+  left
+  right
+  midline
+  none
+}
+
+enum DermView {
+  front
+  back
+}
+
+enum DermLesionType {
+  macule
+  patch
+  papule
+  plaque
+  nodule
+  vesicle
+  bulla
+  pustule
+  wheal
+  cyst
+  erosion
+  ulcer
+  crust
+  scale
+  scar
+  naevus
+  other
+}
+
+enum DermColour {
+  skin_coloured
+  pink
+  red
+  purple
+  brown
+  dark_brown
+  black
+  blue_grey
+  white
+  yellow
+  multicoloured
+}
+
+enum DermBorder {
+  well_defined
+  ill_defined
+  irregular
+}
+
+enum DermDistribution {
+  single
+  grouped
+  linear
+  annular
+  scattered
+  symmetrical
+  generalised
+}
+
+enum DermLesionStatus {
+  active
+  resolved
+  excised
+}
+
+enum DermAnswer {
+  yes
+  no
+  not_assessed
+}
+
+enum DermBiopsyMethod {
+  shave
+  punch
+  incisional
+  excisional
+}
+
+enum DermBiopsyStatus {
+  awaiting_result
+  resulted
+  cancelled
+}
+
+enum DermMargins {
+  clear
+  involved
+  not_stated
+}
+
+enum DermInformedHow {
+  in_person
+  phone
+  message
+}
+
+enum DermSettingsKind {
+  laser
+  cryotherapy
+  injection
+}
+
+/// §27.2 DermLesion — one skin lesion of a patient; `number` is per patient and never reused (DM4).
+model DermLesion {
+  id                 String            @id @default(uuid()) @db.Uuid
+  organization_id    String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id         String            @db.Uuid
+  number             Int
+  body_site          DermBodySite
+  side               DermSide          @default(none)
+  view               DermView
+  /// Marker position on the view, fractions 0-1 (checked by the service).
+  pos_x              Decimal           @db.Decimal(4, 3)
+  pos_y              Decimal           @db.Decimal(4, 3)
+  lesion_type        DermLesionType
+  size_mm            Decimal?          @db.Decimal(4, 1)
+  colour             DermColour?
+  border             DermBorder?
+  distribution       DermDistribution?
+  note               String?           @db.VarChar(1000)
+  status             DermLesionStatus  @default(active)
+  status_on          DateTime?         @db.Date
+  warning_abcde      Boolean           @default(false)
+  clinical_concern   Boolean           @default(false)
+  first_encounter_id String?           @db.Uuid
+  created_by         String            @db.Uuid
+  deleted_at         DateTime?
+  created_at         DateTime          @default(now())
+  updated_at         DateTime          @updatedAt
+
+  organization    Organization             @relation(fields: [organization_id], references: [id])
+  patient         Patient                  @relation(fields: [patient_id], references: [id])
+  first_encounter Encounter?               @relation("DermLesionFirstEncounter", fields: [first_encounter_id], references: [id])
+  creator         User                     @relation("DermLesionCreatedBy", fields: [created_by], references: [id])
+  observations    DermLesionObservation[]
+  photos          DermLesionPhoto[]
+  biopsies        DermBiopsy[]
+
+  @@unique([patient_id, number])
+  @@index([organization_id, patient_id])
+  @@map("derm_lesions")
+}
+
+/// §27.2 DermLesionObservation — a dated look at one lesion; its ABCDE answers drive `warning_abcde` (DM5).
+model DermLesionObservation {
+  id               String     @id @default(uuid()) @db.Uuid
+  organization_id  String     @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  lesion_id        String     @db.Uuid
+  encounter_id     String?    @db.Uuid
+  observed_on      DateTime   @db.Date
+  size_mm          Decimal?   @db.Decimal(4, 1)
+  asymmetry        DermAnswer @default(not_assessed)
+  border_irregular DermAnswer @default(not_assessed)
+  colour_varied    DermAnswer @default(not_assessed)
+  diameter_6mm     DermAnswer @default(not_assessed)
+  evolving         DermAnswer @default(not_assessed)
+  dermoscopy_note  String?    @db.VarChar(1000)
+  note             String?    @db.VarChar(1000)
+  recorded_by      String     @db.Uuid
+  created_at       DateTime   @default(now())
+  updated_at       DateTime   @updatedAt
+
+  organization Organization      @relation(fields: [organization_id], references: [id])
+  lesion       DermLesion        @relation(fields: [lesion_id], references: [id])
+  encounter    Encounter?        @relation("DermObservationEncounter", fields: [encounter_id], references: [id])
+  recorder     User              @relation("DermObservationRecordedBy", fields: [recorded_by], references: [id])
+  photos       DermLesionPhoto[]
+
+  @@index([lesion_id, observed_on(sort: Desc)])
+  @@index([organization_id])
+  @@map("derm_lesion_observations")
+}
+
+/// §27.2 DermLesionPhoto — links a patient document (category `photo`) to a lesion (DM6).
+model DermLesionPhoto {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  lesion_id       String   @db.Uuid
+  document_id     String   @unique @db.Uuid
+  observation_id  String?  @db.Uuid
+  created_at      DateTime @default(now())
+
+  organization Organization           @relation(fields: [organization_id], references: [id])
+  lesion       DermLesion             @relation(fields: [lesion_id], references: [id])
+  document     Document               @relation("DermLesionPhotoDocument", fields: [document_id], references: [id])
+  observation  DermLesionObservation? @relation(fields: [observation_id], references: [id])
+
+  @@index([lesion_id])
+  @@index([organization_id])
+  @@map("derm_lesion_photos")
+}
+
+/// §27.2 DermBiopsy — a specimen from a lesion, tracked until its result is recorded and the patient told (DM7).
+model DermBiopsy {
+  id                   String            @id @default(uuid()) @db.Uuid
+  organization_id      String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  lesion_id            String            @db.Uuid
+  encounter_id         String?           @db.Uuid
+  procedure_id         String?           @db.Uuid
+  taken_on             DateTime          @db.Date
+  method               DermBiopsyMethod
+  laboratory           String?           @db.VarChar(150)
+  specimen_label       String?           @db.VarChar(60)
+  status               DermBiopsyStatus  @default(awaiting_result)
+  cancel_reason        String?           @db.VarChar(300)
+  diagnosis_item_id    String?           @db.Uuid
+  diagnosis_text       String?           @db.VarChar(300)
+  margins              DermMargins?
+  resulted_on          DateTime?         @db.Date
+  report_document_id   String?           @db.Uuid
+  patient_informed_on  DateTime?         @db.Date
+  patient_informed_how DermInformedHow?
+  recorded_by          String            @db.Uuid
+  resulted_by          String?           @db.Uuid
+  created_at           DateTime          @default(now())
+  updated_at           DateTime          @updatedAt
+
+  organization    Organization         @relation(fields: [organization_id], references: [id])
+  lesion          DermLesion           @relation(fields: [lesion_id], references: [id])
+  encounter       Encounter?           @relation("DermBiopsyEncounter", fields: [encounter_id], references: [id])
+  procedure       Procedure?           @relation("DermBiopsyProcedure", fields: [procedure_id], references: [id])
+  diagnosis_item  ClinicalCatalogItem? @relation("DermBiopsyDiagnosis", fields: [diagnosis_item_id], references: [id])
+  report_document Document?            @relation("DermBiopsyReport", fields: [report_document_id], references: [id])
+  recorder        User                 @relation("DermBiopsyRecordedBy", fields: [recorded_by], references: [id])
+  resulter        User?                @relation("DermBiopsyResultedBy", fields: [resulted_by], references: [id])
+
+  @@index([lesion_id])
+  @@index([organization_id, status])
+  @@map("derm_biopsies")
+}
+
+/// §27.2 DermProcedureSettings — optional settings of one visit procedure and the lesions it treated (DM8).
+model DermProcedureSettings {
+  id              String           @id @default(uuid()) @db.Uuid
+  organization_id String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  procedure_id    String           @unique @db.Uuid
+  kind            DermSettingsKind
+  /// Per-kind fields, validated by the service (derm.constants SETTINGS_FIELDS).
+  settings        Json
+  lesion_ids      String[]         @db.Uuid
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  procedure    Procedure    @relation("DermProcedureSettings", fields: [procedure_id], references: [id])
+
+  @@index([organization_id])
+  @@map("derm_procedure_settings")
+}
+
+/// §27.2 DermPhotoConsent — a patient's consent to clinical photographs; the latest one applies (DM6).
+model DermPhotoConsent {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organization_id    String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id         String    @db.Uuid
+  clinical_record    Boolean
+  teaching           Boolean
+  publication        Boolean
+  consented_on       DateTime  @db.Date
+  verbal             Boolean   @default(false)
+  signed_document_id String?   @db.Uuid
+  withdrawn_on       DateTime? @db.Date
+  recorded_by        String    @db.Uuid
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  organization    Organization @relation(fields: [organization_id], references: [id])
+  patient         Patient      @relation(fields: [patient_id], references: [id])
+  signed_document Document?    @relation("DermConsentSignedCopy", fields: [signed_document_id], references: [id])
+  recorder        User         @relation("DermConsentRecordedBy", fields: [recorded_by], references: [id])
+
+  @@index([patient_id, consented_on(sort: Desc)])
+  @@index([organization_id])
+  @@map("derm_photo_consents")
 }

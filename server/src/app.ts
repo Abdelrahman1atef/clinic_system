@@ -49,6 +49,7 @@ import clinicalExchangeRoutes, {
 } from './modules/clinical-exchange/clinical-exchange.routes';
 import { perioExamSurfaceAreaRoutes, researchAnalyticsRoutes } from './modules/research/research.routes';
 import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbiology/microbiology.routes';
+import { dermBiopsyRoutes, dermConsentRoutes, dermLesionRoutes, patientLesionRoutes, patientPhotoConsentRoutes, patientSkinRoutes, procedureDermRoutes } from './modules/derm/derm.routes';
 import messageTemplateRoutes from './modules/message-template/message-template.routes';
 import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
@@ -173,6 +174,10 @@ app.use('/api/v1/patients/:patientId/perio-exams', patientPerioRoutes);
 // 021 US12 (FR-083): before `/patients` and `/perio-exams` is `/:id/perio-history`, not `/perio-exams/:id`.
 app.use('/api/v1/patients/:patientId/perio-history', patientPerioHistoryRoutes);
 app.use('/api/v1/patients/:patientId/microbiology-samples', patientMicrobiologyRoutes);
+// 038 (MVP v1.34 §27.4): the patient's skin record — before `/patients`.
+app.use('/api/v1/patients/:patientId/skin', patientSkinRoutes);
+app.use('/api/v1/patients/:patientId/lesions', patientLesionRoutes);
+app.use('/api/v1/patients/:patientId/photo-consents', patientPhotoConsentRoutes);
 // 023 (MVP v1.18 §13 rules 13 and 20): the patient's communication preferences and message history.
 app.use('/api/v1/patients/:id/consent', patientConsentRoutes);
 app.use('/api/v1/patients/:id/messages', patientMessageRoutes);
@@ -183,7 +188,12 @@ app.use('/api/v1/encounters/:encounterId/invoice', encounterInvoiceRoutes);
 app.use('/api/v1/encounters/:encounterId/no-charge', encounterNoChargeRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
+// 038: a procedure's dermatology settings — before `/procedures`.
+app.use('/api/v1/procedures/:procedureId/derm-settings', procedureDermRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
+app.use('/api/v1/derm-lesions', dermLesionRoutes);
+app.use('/api/v1/derm-biopsies', dermBiopsyRoutes);
+app.use('/api/v1/derm-photo-consents', dermConsentRoutes);
 app.use('/api/v1/services', serviceRoutes);
 app.use('/api/v1/service-categories', serviceCategoryRoutes);
 app.use('/api/v1/billing-settings', billingSettingsRoutes);

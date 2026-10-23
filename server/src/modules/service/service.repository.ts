@@ -45,4 +45,8 @@ export const findNamesOfBranch = async (branch_id: string) =>
 
 export const createMany = (data: Prisma.ServiceCreateManyInput[]) => prisma.service.createMany({ data });
 
+/** 038: the organisation's branches (a specialty's starter services go to each one). */
+export const findBranchIdsOf = async (organization_id: string): Promise<string[]> =>
+  (await prisma.branch.findMany({ where: { organization_id }, select: { id: true } })).map((b) => b.id);
+
 export const categoryInOrganization = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: { id: true } });

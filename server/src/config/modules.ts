@@ -11,7 +11,7 @@
 export type ModuleKind = 'essential' | 'records' | 'tool';
 
 /** `core` modules need only the plan; a specialty module also needs the organisation to hold that specialty. */
-export type ModuleSpecialty = 'core' | 'dentistry';
+export type ModuleSpecialty = 'core' | 'dentistry' | 'dermatology';
 
 export interface ModuleDefinition {
   key: string;
@@ -46,6 +46,8 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('dental.chart', 'records', 'dentistry', ['dental_chart']),
   mod('dental.perio', 'records', 'dentistry', ['perio_chart', 'microbiology']),
   mod('dental.perio.research', 'tool', 'dentistry'),
+  // 038 (MVP v1.34 §27.1 DM1): the dermatology module — the second specialty, in beta.
+  mod('derm.chart', 'records', 'dermatology', ['derm_chart']),
   mod('clinical.exchange', 'tool', 'core', ['clinical_data']),
   mod('org.multibranch', 'tool', 'core'),
   // 034 (MVP v1.30 §25 L17): custom domains — the plans that include it decide (D9; the Enterprise placeholder plan).

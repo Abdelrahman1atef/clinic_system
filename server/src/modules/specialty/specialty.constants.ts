@@ -28,6 +28,10 @@ export const COVERAGE_KEYS: Readonly<Record<string, string>> = {
   messaging: 'core.communication.manual',
   follow_ups: 'core.followups',
   reports: 'core.reports',
+  // 038 (MVP v1.34 §27.1 DM2): the dermatology module's lines.
+  skin_map: 'derm.chart',
+  lesion_photos: 'derm.chart',
+  biopsies: 'derm.chart',
 };
 
 /** 033 (G29): the places the public body explorer can point at; a region's `anchor_key` is one of these or null. */

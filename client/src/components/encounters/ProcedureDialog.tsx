@@ -18,6 +18,8 @@ import { TEETH, isValidToothNumber, surfacesFor, toothLabel } from '../dental/te
 import { conditionName } from '../dental/chartText';
 import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor, normaliseCoveredTeeth, type DentalMaterial } from '../dental/rules';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import DermSettingsSection from '../derm/DermSettingsSection';
 
 /** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
 const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
@@ -47,6 +49,7 @@ export interface ProcedureDialogProps {
 export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote }: ProcedureDialogProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { hasModule } = useEntitlements();
   const [labelMode] = useToothLabelMode();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -440,6 +443,15 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           onChange={(e) => pickService(e.target.value)}
           options={[{ value: '', label: t('encounter.procedure.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
         />
+        {/* 038 (MVP v1.34 §27.3 DM8): a dermatology service records its settings and the lesions it treated. */}
+        {hasModule('derm.chart') && can('derm_chart', 'read') && services.find((s) => s.id === draft.service_id)?.specialty === 'dermatology' && (
+          <DermSettingsSection
+            procedureId={procedure?.id ?? null}
+            patientId={patientId}
+            serviceName={services.find((s) => s.id === draft.service_id)?.name}
+            canWrite={can('derm_chart', 'write')}
+          />
+        )}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step="0.01" label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />

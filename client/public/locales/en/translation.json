@@ -789,7 +789,8 @@
     "plan": "Plan and usage",
     "tenant_data": "Clinic data",
     "data_requests": "Data requests",
-    "domains": "Address and domains"
+    "domains": "Address and domains",
+    "derm_chart": "Dermatology chart"
   },
   "actions": {
     "read": "Read",
@@ -810,7 +811,8 @@
     "export_cohort": "Export cohort",
     "manage": "Manage",
     "delete_confirm": "Confirm deletion",
-    "discount": "Discount"
+    "discount": "Discount",
+    "observe": "Observe and photograph"
   },
   "audit": {
     "title": "Audit log",
@@ -1296,7 +1298,8 @@
       "perio": "Periodontal chart",
       "plan": "Treatment plan",
       "documents": "Documents",
-      "summary": "Summary"
+      "summary": "Summary",
+      "skin": "Skin"
     },
     "history": {
       "title": "Earlier visits",
@@ -1966,7 +1969,12 @@
     "treatment_plan": "Treatment plan {{number}} - {{title}}",
     "document": "Document uploaded: {{title}}",
     "encounter_with_diagnoses": "Visit {{number}} — {{diagnoses}}",
-    "perio_exam": "Periodontal exam {{date}} · BOP {{bop_pct}}%, {{sites_4mm}} sites ≥ 4 mm"
+    "perio_exam": "Periodontal exam {{date}} · BOP {{bop_pct}}%, {{sites_4mm}} sites ≥ 4 mm",
+    "derm_lesion_added": "Lesion #{{number}} recorded",
+    "derm_observation": "Lesion #{{number}} observed on {{date}} (photographs: {{photos}})",
+    "derm_biopsy_taken": "Biopsy of lesion #{{number}} taken on {{date}}",
+    "derm_biopsy_resulted": "Biopsy result for lesion #{{number}}: {{diagnosis}}",
+    "derm_biopsy_cancelled": "Biopsy of lesion #{{number}} cancelled"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -2836,7 +2844,8 @@
       "documents": "Documents",
       "timeline": "Timeline",
       "billing": "Billing",
-      "messages": "Messages"
+      "messages": "Messages",
+      "skin": "Skin"
     },
     "header": {
       "born": "born {{date}}",
@@ -2848,7 +2857,10 @@
       "stage_grade": "Stage {{stage}} · Grade {{grade}}",
       "recall_due": "Recall due {{date}}",
       "show_details": "Show details",
-      "hide_details": "Hide details"
+      "hide_details": "Hide details",
+      "skin": "Skin · active lesions: {{count}}",
+      "skin_flagged": "Warning signs: {{count}}",
+      "skin_biopsies": "Open biopsies: {{count}}"
     },
     "actions": {
       "label": "Patient actions",
@@ -3478,7 +3490,8 @@
     "coverage_expiring": "{{name}}'s insurance card ({{company}}) expires on {{date}}",
     "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
     "announcement": "Announcement",
-    "dismiss_named": "Dismiss: {{title}}"
+    "dismiss_named": "Dismiss: {{title}}",
+    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet"
   },
   "previsit": {
     "title": "Before the visit",
@@ -3711,7 +3724,13 @@
       "date": "Follow-up date",
       "note": "Note",
       "booking": "Booking"
-    }
+    },
+    "biopsy_note": "Biopsy of lesion #{{number}} ({{method}}) — {{state}}",
+    "biopsy_states": {
+      "awaiting_result": "awaiting the result",
+      "patient_to_be_told": "result in, patient to be told"
+    },
+    "open_skin": "Open the skin record"
   },
   "billing": {
     "title": "Billing",
@@ -4797,6 +4816,11 @@
       "custom_domains": {
         "name": "Custom domains"
       }
+    },
+    "derm": {
+      "chart": {
+        "name": "Dermatology chart"
+      }
     }
   },
   "mfa": {
@@ -5178,5 +5202,338 @@
     },
     "complete_confirm": "Mark this request as completed? A completed request is closed for good — it cannot be reopened, changed or extended.",
     "complete_yes": "Yes, mark as completed"
+  },
+  "derm": {
+    "none": "None",
+    "mm": "mm",
+    "sites": {
+      "scalp": "Scalp",
+      "face": "Face",
+      "forehead_temples": "Forehead and temples",
+      "eyelid_periocular": "Eyelid and around the eye",
+      "eye": "Eye",
+      "nose": "Nose",
+      "cheek": "Cheek",
+      "lips_perioral": "Lips and around the mouth",
+      "mouth": "Mouth",
+      "tongue": "Tongue",
+      "teeth_gingivae": "Teeth and gums",
+      "beard_area": "Beard area",
+      "neck": "Neck",
+      "ear": "Ear and around the ear",
+      "toe": "Toe",
+      "foot_plantar": "Sole of the foot",
+      "palmoplantar": "Palms and soles",
+      "hand_palmar": "Palm of the hand",
+      "finger_thumb": "Finger or thumb",
+      "forearm_wrist": "Forearm and wrist",
+      "arm": "Upper arm",
+      "leg_ankle": "Lower leg and ankle",
+      "thigh": "Thigh",
+      "fingernails": "Fingernails",
+      "nails_paronychial": "Nails and nail folds",
+      "toenails": "Toenails",
+      "trunk": "Trunk",
+      "flexures": "Skin folds",
+      "genital": "Genital area",
+      "penis": "Penis",
+      "vulva": "Vulva",
+      "scrotum": "Scrotum",
+      "perianal_perineal": "Perianal area and perineum",
+      "breast_nipple": "Breast and nipple",
+      "umbilicus": "Navel",
+      "axilla": "Armpit"
+    },
+    "sides": {
+      "left": "Left",
+      "right": "Right",
+      "midline": "Midline",
+      "none": "No side"
+    },
+    "types": {
+      "macule": "Macule",
+      "patch": "Patch",
+      "papule": "Papule",
+      "plaque": "Plaque",
+      "nodule": "Nodule",
+      "vesicle": "Vesicle",
+      "bulla": "Bulla",
+      "pustule": "Pustule",
+      "wheal": "Wheal",
+      "cyst": "Cyst",
+      "erosion": "Erosion",
+      "ulcer": "Ulcer",
+      "crust": "Crust",
+      "scale": "Scale",
+      "scar": "Scar",
+      "naevus": "Naevus (mole)",
+      "other": "Other"
+    },
+    "colours": {
+      "skin_coloured": "Skin-coloured",
+      "pink": "Pink",
+      "red": "Red",
+      "purple": "Purple",
+      "brown": "Brown",
+      "dark_brown": "Dark brown",
+      "black": "Black",
+      "blue_grey": "Blue-grey",
+      "white": "White",
+      "yellow": "Yellow",
+      "multicoloured": "Several colours"
+    },
+    "borders": {
+      "well_defined": "Well defined",
+      "ill_defined": "Poorly defined",
+      "irregular": "Irregular"
+    },
+    "distributions": {
+      "single": "Single",
+      "grouped": "Grouped",
+      "linear": "Linear",
+      "annular": "Ring-shaped",
+      "scattered": "Scattered",
+      "symmetrical": "Symmetrical",
+      "generalised": "Widespread"
+    },
+    "statuses": {
+      "active": "Active",
+      "resolved": "Resolved",
+      "excised": "Removed"
+    },
+    "answers": {
+      "yes": "Yes",
+      "no": "No",
+      "not_assessed": "Not checked"
+    },
+    "abcde": {
+      "asymmetry": "A — Asymmetry",
+      "border_irregular": "B — Irregular border",
+      "colour_varied": "C — Several colours",
+      "diameter_6mm": "D — 6 mm or more",
+      "evolving": "E — Changing"
+    },
+    "methods": {
+      "shave": "Shave",
+      "punch": "Punch",
+      "incisional": "Incisional",
+      "excisional": "Excisional"
+    },
+    "margins": {
+      "clear": "Clear margins",
+      "involved": "Involved margins",
+      "not_stated": "Margins not stated"
+    },
+    "informed": {
+      "in_person": "In person",
+      "phone": "By phone",
+      "message": "By message"
+    },
+    "fields": {
+      "body_site": "Body site",
+      "side": "Side",
+      "lesion_type": "Type",
+      "size_mm": "Size (mm)",
+      "colour": "Colour",
+      "border": "Border",
+      "distribution": "Distribution",
+      "note": "Note",
+      "status": "Status",
+      "status_on": "Date",
+      "clinical_concern": "Clinical concern"
+    },
+    "map": {
+      "view_front": "Front",
+      "view_back": "Back",
+      "site": "Body site",
+      "view": "View",
+      "place": "Place lesion",
+      "place_hint": "Click the body where the lesion is, or choose a body site below and select Place lesion."
+    },
+    "lesion": {
+      "new_title": "New lesion",
+      "edit_title": "Lesion #{{number}}",
+      "type_required": "Choose the lesion type",
+      "choose_type": "Choose a type",
+      "concern_hint": "Flag a lesion that worries you even when the ABCDE answers are calm (small, pale or raised lesions).",
+      "overwritten": "Saved — note that someone else had changed this lesion since you opened it.",
+      "saved": "Lesion saved",
+      "saved_number": "Lesion #{{number}} saved"
+    },
+    "observation": {
+      "title": "Observation of lesion #{{number}}",
+      "observed_on": "Date seen",
+      "abcde": "Warning signs (ABCDE)",
+      "warning_hint": "These answers mark the lesion with warning signs. Consider a biopsy or a closer follow-up.",
+      "dermoscopy": "Dermoscopy",
+      "saved": "Observation saved"
+    },
+    "photo": {
+      "title": "Photograph of lesion #{{number}}",
+      "file": "Photograph",
+      "file_hint": "JPEG, PNG or TIFF",
+      "file_required": "Choose a photograph",
+      "caption": "Caption",
+      "observation": "Taken with the observation of",
+      "upload": "Upload",
+      "uploading": "Uploading…",
+      "no_consent": "The patient's photo consent is not recorded yet.",
+      "verbal_consent": "The patient agreed verbally to photographs for their medical record (recorded with my name)",
+      "consent_required": "Confirm the patient's consent first, or record it in the photo consent card.",
+      "consent_withdrawn": "The patient withdrew photo consent. Record a new consent before adding photographs.",
+      "alt": "Lesion photograph",
+      "unlink": "Remove",
+      "unlinked": "Photograph removed from the lesion (it stays in the archived documents)",
+      "saved": "Photograph added"
+    },
+    "compare": {
+      "title": "Compare photographs of lesion #{{number}}",
+      "before": "Before",
+      "after": "After",
+      "alt": "{{side}} photograph from {{date}}",
+      "failed": "The photograph could not be loaded"
+    },
+    "biopsy": {
+      "new_title": "Biopsy of lesion #{{number}}",
+      "taken_on": "Date taken",
+      "method": "Method",
+      "laboratory": "Laboratory",
+      "specimen_label": "Specimen label",
+      "tracking_hint": "The biopsy stays on the follow-up list until its result is recorded and the patient is told.",
+      "result_title": "Biopsy result",
+      "resulted_on": "Result date",
+      "diagnosis": "Diagnosis",
+      "diagnosis_search": "Search the catalogue…",
+      "use_text": "Use “{{text}}” as written",
+      "chosen": "Chosen",
+      "diagnosis_text": "Pathology diagnosis (as written in the report)",
+      "margins": "Margins",
+      "margins_required": "Choose the margins",
+      "diagnosis_required": "Choose a diagnosis or type the pathology diagnosis",
+      "notify_title": "Patient told",
+      "informed_on": "Date told",
+      "informed_how": "How",
+      "how_required": "Choose how the patient was told",
+      "cancel_title": "Cancel the biopsy",
+      "cancel_confirm": "Cancel biopsy",
+      "reason": "Reason (for example, specimen lost)",
+      "reason_required": "Give a reason of at least 3 characters",
+      "state_cancelled": "Cancelled — {{reason}}",
+      "state_awaiting": "Awaiting result since {{date}}",
+      "state_resulted": "Result: {{diagnosis}} ({{margins}})",
+      "state_told": "patient told on {{date}} ({{how}})",
+      "state_to_tell": "patient not told yet",
+      "record_result": "Record result",
+      "cancel": "Cancel",
+      "mark_told": "Patient told",
+      "saved": "Biopsy recorded",
+      "resulted": "Result recorded",
+      "notified": "Recorded that the patient was told",
+      "cancelled": "Biopsy cancelled",
+      "clear_choice": "Clear"
+    },
+    "consent": {
+      "title": "Photo consent",
+      "record_title": "Record photo consent",
+      "record": "Record consent",
+      "record_new": "Record new consent",
+      "clinical_record": "Photographs for my medical record",
+      "clinical_record_hint": "Used by the clinic for my care only.",
+      "teaching": "Photographs for teaching",
+      "teaching_hint": "Shown to doctors and students, without my name where possible.",
+      "publication": "Photographs for publication",
+      "publication_hint": "In journals, books or online. A published photograph may not be withdrawable later.",
+      "consented_on": "Date of consent",
+      "allows": "Photographs allowed",
+      "withdrawn": "Consent withdrawn",
+      "none": "No consent recorded",
+      "none_hint": "Record the patient's consent before taking clinical photographs.",
+      "yes": "Yes",
+      "no": "No",
+      "verbal": "verbal",
+      "withdrawn_on": "Withdrawn on",
+      "withdraw": "Withdraw consent",
+      "print_form": "Print consent form"
+    },
+    "list": {
+      "label": "Lesions",
+      "empty_title": "No lesions recorded",
+      "empty": "Lesions placed on the body map appear here."
+    },
+    "flags": {
+      "concern": "Concern",
+      "warning": "Warning signs",
+      "biopsy_open": "Biopsy open",
+      "photos": "Photographs: {{count}}"
+    },
+    "counts": {
+      "active": "Active lesions: {{count}}",
+      "flagged": "With warning signs: {{count}}",
+      "resolved": "Resolved or removed: {{count}}"
+    },
+    "panel": {
+      "title": "Lesion #{{number}}",
+      "add_observation": "Add observation",
+      "add_photo": "Add photograph",
+      "compare": "Compare photographs",
+      "record_biopsy": "Record biopsy",
+      "edit": "Edit lesion",
+      "photos": "Photographs",
+      "no_photos": "No photographs yet",
+      "observations": "Observations",
+      "no_observations": "No observations yet",
+      "no_signs": "no warning signs",
+      "biopsies": "Biopsies",
+      "no_biopsies": "No biopsies",
+      "treatments": "Treatments",
+      "close": "Close lesion"
+    },
+    "settings": {
+      "title": "Dermatology settings",
+      "kind": "Kind",
+      "kinds": {
+        "laser": "Laser or light",
+        "cryotherapy": "Cryotherapy",
+        "injection": "Injection"
+      },
+      "fields": {
+        "device": "Device",
+        "wavelength_nm": "Wavelength (nm)",
+        "fluence_j_cm2": "Fluence (J/cm²)",
+        "spot_mm": "Spot size (mm)",
+        "pulses": "Pulses",
+        "area": "Treated area",
+        "cycles": "Freeze cycles",
+        "freeze_seconds": "Freeze time (seconds)",
+        "product": "Product",
+        "dose": "Dose",
+        "units": "Units",
+        "sites": "Injection sites"
+      },
+      "treated": "Lesions treated",
+      "save": "Save settings",
+      "saved": "Settings saved",
+      "save_first": "Save the procedure first — then open it again to record its dermatology settings."
+    },
+    "report": {
+      "summary_title": "Skin lesion summary",
+      "lesions": "Lesions",
+      "col_number": "No.",
+      "col_latest": "Latest observation",
+      "no_observation": "No observation",
+      "biopsies": "Biopsies",
+      "photos": "Photographs",
+      "print_summary": "Lesion summary",
+      "consent_title": "Consent to clinical photographs",
+      "consent_intro_title": "About this form",
+      "consent_intro": "The clinic may take photographs of your skin to follow your condition. Please choose separately for each use below; you can change your mind at any time.",
+      "consent_choices": "Your choices",
+      "consent_withdraw_title": "Changing your mind",
+      "consent_withdraw": "You can withdraw your consent at any time by telling the clinic. Photographs already in your medical record stay in it; a photograph that has already been published may not be possible to withdraw.",
+      "signatures": "Signatures",
+      "patient_signature": "Patient (or guardian)",
+      "clinician_signature": "Clinician",
+      "date": "Date"
+    }
   }
 }

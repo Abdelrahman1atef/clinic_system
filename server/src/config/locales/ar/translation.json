@@ -291,7 +291,34 @@
     "factor_shared": "هذا الشخص يعمل في عيادة أخرى أيضًا، لذا لا يعيد ضبط التحقق الثاني له إلا دعم المنصة.",
     "identity_exists": "لدى شخص بهذا البريد حساب بالفعل. ادعه بدلًا من ذلك — ينضم بكلمة المرور الخاصة به.",
     "email_shared": "هذا الشخص يعمل في عيادة أخرى أيضًا. يغيّر بريد الدخول بنفسه من ملفي الشخصي.",
-    "account_shared": "هذا الشخص يعمل في عيادة أخرى أيضًا. يغيّر كلمة مروره بنفسه."
+    "account_shared": "هذا الشخص يعمل في عيادة أخرى أيضًا. يغيّر كلمة مروره بنفسه.",
+    "derm_lesion_not_found": "الآفة غير موجودة",
+    "derm_lesion_not_deletable": "لم يعد حذف هذه الآفة ممكنًا — سجّلها كمُعالَجة بدلًا من ذلك",
+    "derm_encounter_mismatch": "الزيارة لمريض آخر",
+    "encounter_cancelled": "أُلغيت الزيارة",
+    "derm_date_in_future": "لا يمكن أن يكون التاريخ في المستقبل",
+    "derm_view_not_applicable": "هذا الموضع غير مرسوم في هذا المنظر",
+    "derm_side_not_applicable": "هذا الموضع ليس له جانب أيمن أو أيسر",
+    "derm_observation_mismatch": "الملاحظة لآفة أخرى",
+    "photo_consent_required": "سجّل موافقة المريض على التصوير (أو أكّد الموافقة الشفهية) قبل إضافة صورة",
+    "photo_consent_withdrawn": "سحب المريض موافقته على التصوير — سجّل موافقة جديدة أولًا",
+    "derm_photo_not_found": "الصورة غير موجودة",
+    "derm_document_mismatch": "المستند لمريض آخر",
+    "derm_consent_not_found": "موافقة التصوير غير موجودة",
+    "consent_already_withdrawn": "سُحبت هذه الموافقة من قبل",
+    "derm_date_before_consent": "لا يمكن أن يسبق السحب تاريخ الموافقة",
+    "derm_procedure_mismatch": "الإجراء لمريض آخر",
+    "procedure_cancelled": "أُلغي الإجراء",
+    "derm_biopsy_not_found": "الخزعة غير موجودة",
+    "biopsy_not_awaiting": "لم تعد هذه الخزعة بانتظار النتيجة",
+    "biopsy_not_resulted": "سجّل نتيجة الخزعة أولًا",
+    "biopsy_already_notified": "سُجّل إبلاغ المريض من قبل",
+    "derm_result_before_biopsy": "لا يمكن أن تسبق النتيجة تاريخ الخزعة",
+    "derm_diagnosis_required": "اختر تشخيصًا أو اكتب تشخيص علم الأمراض",
+    "derm_informed_before_result": "لا يمكن إبلاغ المريض قبل صدور النتيجة",
+    "derm_settings_invalid": "بعض إعدادات الإجراء غير صحيحة",
+    "derm_lesion_mismatch": "إحدى الآفات المعالجة لمريض آخر",
+    "derm_size_invalid": "أدخل حجمًا من {{min}} إلى {{max}} مم"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -500,7 +527,19 @@
     "restore_drill_recorded": "تم تسجيل تجربة الاستعادة.",
     "handoff_required": "تابع على عنوان عيادتك.",
     "choose_clinic": "اختر العيادة التي تريد فتحها.",
-    "sign_in_email_changed": "تم تغيير بريد تسجيل الدخول."
+    "sign_in_email_changed": "تم تغيير بريد تسجيل الدخول.",
+    "derm_lesion_saved": "تم حفظ الآفة",
+    "derm_lesion_deleted": "تم حذف الآفة",
+    "derm_observation_saved": "تم حفظ الملاحظة",
+    "derm_photo_saved": "تمت إضافة الصورة",
+    "derm_photo_removed": "أزيلت الصورة من الآفة",
+    "derm_biopsy_saved": "تم تسجيل الخزعة",
+    "derm_biopsy_resulted": "تم تسجيل نتيجة الخزعة",
+    "derm_biopsy_notified": "تم تسجيل إبلاغ المريض",
+    "derm_biopsy_cancelled": "أُلغيت الخزعة",
+    "derm_settings_saved": "تم حفظ إعدادات الإجراء",
+    "derm_consent_saved": "تم تسجيل موافقة التصوير",
+    "derm_consent_withdrawn": "سُحبت موافقة التصوير"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
@@ -1544,6 +1583,11 @@
     "org": {
       "multibranch": {
         "name": "تعدد الفروع"
+      }
+    },
+    "derm": {
+      "chart": {
+        "name": "مخطط الجلدية"
       }
     }
   },

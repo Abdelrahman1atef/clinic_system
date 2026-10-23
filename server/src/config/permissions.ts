@@ -84,6 +84,10 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('perio_chart', 'analyze',                   true,  true,  true,       false,     false,     false),
   row('microbiology', 'read',                     true,  true,  true,       true,      false,     false),
   row('microbiology', 'write',                    true,  true,  true,       true,      false,     false),
+  // 038 (MVP v1.34 §27.5): dermatology — the assistant photographs and observes, only doctors (and Owner/Admin) record lesions and biopsies.
+  row('derm_chart', 'read',                       true,  true,  true,       true,      false,     false),
+  row('derm_chart', 'write',                      true,  true,  true,       false,     false,     false),
+  row('derm_chart', 'observe',                    true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'read',                true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
   // 021 (MVP v1.16 §20, §7 rule 13): the companies named on patient coverage — read by every role, maintained by
