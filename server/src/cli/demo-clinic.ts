@@ -322,7 +322,8 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
       balance = Number(credited.invoice.patient_balance);
     }
     const share = index % 6 === 0 ? 0.5 : 1; // every 6th: a partial payment only (an outstanding balance).
-    const due = Math.max(1, Math.round(balance * share));
+    // The balance itself, never a rounded-up figure: a 150 fee with VAT is 172.50 (payment_exceeds_balance otherwise).
+    const due = share === 1 ? Math.round(balance * 100) / 100 : Math.max(1, Math.floor(balance * share));
     const payment = await paymentService.createPayment(invoice.id, { amount: due, payment_method: index % 2 ? 'card' : 'cash' }, ctx.ownerActor);
     paymentId = payment.id;
   }
