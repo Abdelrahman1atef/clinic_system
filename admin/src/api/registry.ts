@@ -27,6 +27,8 @@ export interface CoverageLine {
 /** 033 (G28): the keys a coverage line may carry (server `specialty.constants.ts` COVERAGE_KEYS). */
 export const COVERAGE_KEYS = [
   'appointments', 'patients', 'visits', 'intake', 'dental_chart', 'perio', 'treatment_plans', 'documents', 'billing', 'insurance', 'messaging', 'follow_ups', 'reports',
+  // 038 (MVP v1.34 §27.1 DM2): the dermatology module's lines.
+  'skin_map', 'lesion_photos', 'biopsies',
 ] as const;
 
 /** 033 (G29): where a region sits on the public body explorer (server BODY_ANCHORS). */

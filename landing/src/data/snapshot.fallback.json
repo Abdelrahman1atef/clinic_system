@@ -584,12 +584,42 @@
         "slug": "dermatology",
         "name": "Dermatology",
         "name_ar": "الأمراض الجلدية",
-        "status": "requested",
+        "status": "beta",
         "parent": null,
         "children": [],
-        "summary": "",
-        "summary_ar": "",
-        "coverage": [],
+        "summary": "Lesion mapping, photo follow-up and biopsy tracking for dermatology clinics — early access with design partners.",
+        "summary_ar": "خريطة للآفات الجلدية ومتابعة بالصور وتتبع للخزعات لعيادات الجلدية — وصول مبكر مع عيادات شريكة.",
+        "coverage": [
+          {
+            "key": "skin_map",
+            "text": "Body map of skin lesions on the standard body sites",
+            "text_ar": "خريطة الجسم للآفات الجلدية على مواضع الجسم المعتمدة",
+            "included": true
+          },
+          {
+            "key": "lesion_photos",
+            "text": "Lesion follow-up with dated photographs, compared side by side",
+            "text_ar": "متابعة الآفة بصور مؤرخة ومقارنتها جنبًا إلى جنب",
+            "included": true
+          },
+          {
+            "key": "biopsies",
+            "text": "Biopsies tracked until the result is recorded and the patient told",
+            "text_ar": "تتبع الخزعات حتى تسجيل النتيجة وإبلاغ المريض",
+            "included": true
+          },
+          {
+            "key": "treatment_plans",
+            "text": "Procedures with their settings and multi-session courses",
+            "text_ar": "الإجراءات مع إعداداتها والجلسات المتعددة",
+            "included": true
+          },
+          {
+            "text": "Photo consent and bilingual printouts",
+            "text_ar": "موافقة التصوير ومطبوعات باللغتين",
+            "included": true
+          }
+        ],
         "is_featured": false,
         "sort_order": 100,
         "request_count": null

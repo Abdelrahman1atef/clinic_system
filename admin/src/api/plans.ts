@@ -28,7 +28,7 @@ export interface ModuleInfo {
   name: string;
   name_ar: string;
   kind: 'essential' | 'records' | 'tool';
-  specialty: 'core' | 'dentistry';
+  specialty: 'core' | 'dentistry' | 'dermatology';
   resources: string[];
   sub_features: string[];
 }

@@ -716,6 +716,11 @@
       "custom_domains": {
         "name": "Custom domains"
       }
+    },
+    "derm": {
+      "chart": {
+        "name": "Dermatology chart"
+      }
     }
   },
   "limits": {
@@ -1001,7 +1006,10 @@
       "insurance": "Insurance",
       "messaging": "Messaging",
       "follow_ups": "Follow-ups",
-      "reports": "Reports"
+      "reports": "Reports",
+      "skin_map": "Skin body map",
+      "lesion_photos": "Lesion photographs",
+      "biopsies": "Biopsies"
     }
   },
   "leads": {
