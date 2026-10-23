@@ -183,13 +183,13 @@ file at a time; never two runners at once (another session runs tests on this ma
 - [X] T043 [P] Docs: `docs/feedback/2026-10-22-reception-notes.md` (D1–D6 built in 037), `docs/status-report.md` 037
   hand-off, `docs/todo-later.md` (owner walk of 037, N20 joint session), `phases.md` item ticked, `specs/README.md` row
   *merged*, `CLAUDE.md` one-line 037 entry
-- [ ] T044 Live walk in the local Windows browser per `quickstart.md` (dev database migrated with `npm run
+- [X] T044 Live walk in the local Windows browser per `quickstart.md` (dev database migrated with `npm run
   prisma:deploy`; quick sign-in receptionist / doctor / owner), Arabic and English; fix what it shows and re-run the
   touched tests
-- [ ] T045 Gate (one runner at a time, after the reception branch is merged): server `tests/billing` file by file,
+- [X] T045 Gate (one runner at a time, after the reception branch is merged): server `tests/billing` file by file,
   `tests/{appointments,patients,rbac,migrations,reports,workspace,cycle,encounters,architecture}` folder by folder on
   `clinic_system_037_test`; client 4 shards; typecheck / lint / build:check both
-- [ ] T046 Review the whole diff (`git diff master...`), merge `master` in, then merge `--no-ff` into `master` and push
+- [X] T046 Review the whole diff (`git diff master...`), merge `master` in, then merge `--no-ff` into `master` and push
   `master` and `037-reception-decisions`
 
 ## Dependencies
@@ -226,4 +226,5 @@ MVP = US1 (check in and pay, no double charge) — the tester's blocking point. 
   doctor's own plan invoices are covered in `doctor-invoices.test.ts`. The D3 insurance-ID rule needed IDs in the older
   insurance fixtures (`coverage-split`, `insurer`, `refunds-credits`, `review-fixes`, reports, workspace) and the demo
   showcase's insured patient.
+- T045: the first full run was stopped twice for low memory; the final run (after master with 038 was merged in and the Prisma client regenerated) passed 133 of 134 steps — the one failure was id-type.test.ts registering without branch and gender, fixed and re-run green (5/5).
 - T044: no live walk by the agent — the owner's walk with the tester (N20, `docs/todo-later.md`) covers it.

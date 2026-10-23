@@ -21,7 +21,7 @@ describe('patients: ID type and the insurance coverage (§7 rule 13 v1.33)', () 
   const register = async (extra: Record<string, unknown> = {}) => {
     seq += 1;
     return send('post', ctx.receptionist.token, 'patients', {
-      first_name: 'Identity', last_name: `Case${seq}`, first_name_ar: 'هوية', last_name_ar: `حالة${seq}`, phone: `+9665000086${String(seq).padStart(2, '0')}`, date_of_birth: '1990-01-01', ...extra,
+      branch_id: ctx.branchId, gender: 'female', first_name: 'Identity', last_name: `Case${seq}`, first_name_ar: 'هوية', last_name_ar: `حالة${seq}`, phone: `+9665000086${String(seq).padStart(2, '0')}`, date_of_birth: '1990-01-01', ...extra,
     });
   };
   const insurance = (extra: Record<string, unknown> = {}) => ({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2030-01-01', copay_pct: 20, ...extra });
