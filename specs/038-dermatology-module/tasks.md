@@ -117,14 +117,14 @@ sees nothing.
 
 ## Phase 9: Polish
 
-- [ ] T031 Docs: CLAUDE.md 038 block, `docs/status-report.md` hand-off + feature log, `docs/todo-later.md` *038* owner items
+- [X] T031 Docs: CLAUDE.md 038 block, `docs/status-report.md` hand-off + feature log, `docs/todo-later.md` *038* owner items
   (specialty choice, catalogue clinical review, coverage wording, plan packaging, beta → available walk, turnaround
   setting), user stories EN/AR (dermatology doctor and assistant stories), `docs/coworker-setup-guide.md` step, §20 note
-- [ ] T032 Gate: server (chunked), client / console / kit / landing suites, lint, typecheck, builds (bundle budget), migration
+- [X] T032 Gate: server (chunked), client / console / kit / landing suites, lint, typecheck, builds (bundle budget), migration
   safety and drift, `rls-check`
-- [ ] T033 Headless walk (dermatology clinic + dental clinic, quickstart scenarios 1–8, Arabic pass) recorded in quickstart.md,
+- [X] T033 Headless walk (dermatology clinic + dental clinic, quickstart scenarios 1–8, Arabic pass) recorded in quickstart.md,
   with the click counts and timings of SC-001, SC-002 and SC-007
-- [ ] T034 Commit, `git merge --no-ff` into `master`, push both branches; memory notes
+- [X] T034 Commit, `git merge --no-ff` into `master`, push both branches; memory notes
 
 ## Dependencies
 
