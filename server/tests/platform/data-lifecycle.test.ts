@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import { createAdmin, platformSignIn, platformBearer, stepUp, PLATFORM_API, type PlatformSessionInfo } from '../setup/platform';
+import { waitForPlatformAudit } from '../setup/audit';
 
 /**
  * 034 (T011/T020; MVP v1.30 §25 L2, L5–L7, L19): the console's *Data* tab — a whole-clinic export for the Owners,
@@ -40,7 +41,7 @@ describe('the Data tab', () => {
     const res = await request(app).post(path).set(platformBearer(owner.token)).send({ reason: 'Owner asked by phone' });
     expect(res.status).toBe(202);
     expect(res.body.data).toMatchObject({ status: 'queued', requested_by: 'platform' });
-    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.export_request', organization_id: ctx.organizationId, outcome: 'success' } });
+    const entry = await waitForPlatformAudit({ action: 'lifecycle.export_request', organization_id: ctx.organizationId, outcome: 'success' });
     expect(entry?.reason).toBe('Owner asked by phone');
     await prisma.tenantExport.updateMany({ where: { organization_id: ctx.organizationId }, data: { status: 'failed' } });
   });
@@ -80,7 +81,7 @@ describe('scheduling a deletion', () => {
     expect(res.body.data.status).toBe('scheduled');
     const tab = await request(app).get(`${PLATFORM_API}/tenants/${ctx.organizationId}/data`).set(platformBearer(owner.token));
     expect(tab.body.data).toMatchObject({ can_schedule_deletion: false, deletion: { status: 'scheduled' } });
-    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'lifecycle.deletion_schedule', organization_id: ctx.organizationId } });
+    const entry = await waitForPlatformAudit({ action: 'lifecycle.deletion_schedule', organization_id: ctx.organizationId });
     expect(entry?.reason ?? JSON.stringify(entry?.changes)).toContain('Contract ended');
     const cancelled = await request(app).delete(path).set(platformBearer(owner.token)).send({ reason: 'Owner asked to wait' });
     expect(cancelled.status).toBe(200);
