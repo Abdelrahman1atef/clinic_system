@@ -1,0 +1,48 @@
+import { useTranslation } from 'react-i18next';
+import type { SkinLesion } from '../../api/derm';
+import { Badge, Button, EmptyState, cn } from '../ui';
+import { isFlagged } from './flags';
+
+export interface LesionListProps {
+  lesions: readonly SkinLesion[];
+  selectedId?: string | null;
+  onSelect: (id: string) => void;
+}
+
+/** 038 (FR-008): the lesions as a list beside the map — the keyboard and screen-reader path to each one. */
+export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
+  const { t } = useTranslation();
+  if (lesions.length === 0) return <EmptyState title={t('derm.list.empty_title')} description={t('derm.list.empty')} />;
+  return (
+    <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('derm.list.label')}>
+      {lesions.map((l) => (
+        <li key={l.id}>
+          <Button
+            variant="ghost"
+            onClick={() => onSelect(l.id)}
+            aria-current={l.id === selectedId ? 'true' : undefined}
+            className={cn('h-auto w-full flex-wrap justify-start gap-ds-2 rounded-none p-ds-3 text-start font-normal', l.id === selectedId && 'bg-primary-soft')}
+          >
+            <span className="font-semibold text-text">#{l.number}</span>
+            <span className="text-text">
+              {t(`derm.sites.${l.body_site}`)}
+              {l.side !== 'none' && ` · ${t(`derm.sides.${l.side}`)}`}
+            </span>
+            <span className="text-text-secondary">
+              {t(`derm.types.${l.lesion_type}`)}
+              {l.size_mm != null && ` · ${l.size_mm} ${t('derm.mm')}`}
+            </span>
+            <span className="ms-auto flex flex-wrap gap-ds-1">
+              {l.status !== 'active' && <Badge variant="neutral">{t(`derm.statuses.${l.status}`)}</Badge>}
+              {isFlagged(l) && <Badge variant="danger">{l.clinical_concern ? t('derm.flags.concern') : t('derm.flags.warning')}</Badge>}
+              {l.open_biopsy && <Badge variant="warning">{t('derm.flags.biopsy_open')}</Badge>}
+              {l.photo_count > 0 && <Badge variant="info">{t('derm.flags.photos', { count: l.photo_count })}</Badge>}
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default LesionList;

@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.32 (up to feature 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
+> **Version Alignment:** MVP Specification v1.34 (up to feature 038 — the dermatology module, in beta; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 
@@ -29,6 +29,7 @@
    - [US-AST-03: Chairside Scribing — Symptoms & Signs Documentation](#us-ast-03-chairside-scribing--symptoms--signs-documentation)
    - [US-AST-04: Chairside Periodontal Chart Recording](#us-ast-04-chairside-periodontal-chart-recording)
    - [US-AST-05: Clinical Document & Radiograph Uploading](#us-ast-05-clinical-document--radiograph-uploading)
+   - [US-AST-06: Photographing Skin Lesions and Recording Observations](#us-ast-06-photographing-skin-lesions-and-recording-observations)
 5. [Persona 3: Doctor / Dentist / Clinical Provider](#5-persona-3-doctor--dentist--clinical-provider)
    - [US-DOC-01: Reviewing the Patient Hub & Clinical Timeline](#us-doc-01-reviewing-the-patient-hub--clinical-timeline)
    - [US-DOC-02: Starting an Encounter (Scheduled vs. Walk-In)](#us-doc-02-starting-an-encounter-scheduled-vs-walk-in)
@@ -42,6 +43,10 @@
    - [US-DOC-10: Follow-Up Planning & Encounter Finalization](#us-doc-10-follow-up-planning--encounter-finalization)
    - [US-DOC-11: Clinical Exchange & Research Data Export](#us-doc-11-clinical-exchange--research-data-export)
    - [US-DOC-12: Provider Earnings & Personal Productivity Review](#us-doc-12-provider-earnings--personal-productivity-review)
+   - [US-DOC-13: Mapping a Patient's Skin Lesions](#us-doc-13-mapping-a-patients-skin-lesions)
+   - [US-DOC-14: Following a Lesion With Photographs](#us-doc-14-following-a-lesion-with-photographs)
+   - [US-DOC-15: Biopsies Until the Patient Is Told](#us-doc-15-biopsies-until-the-patient-is-told)
+   - [US-DOC-16: Dermatology Procedures, Settings and Courses](#us-doc-16-dermatology-procedures-settings-and-courses)
 6. [Persona 4: Accountant / Billing Specialist](#6-persona-4-accountant--billing-specialist)
    - [US-ACC-01: Unbilled Visits Inspection & Invoice Generation](#us-acc-01-unbilled-visits-inspection--invoice-generation)
    - [US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits](#us-acc-02-invoice-adjustments-discounts--insurance-splits)
@@ -136,6 +141,7 @@
     - [US-OPS-25: Recording a Restore Drill](#us-ops-25-recording-a-restore-drill)
     - [US-OPS-26: Seeing a Person's Clinics in Staff Search](#us-ops-26-seeing-a-persons-clinics-in-staff-search)
     - [US-OPS-27: Resetting a Shared Second Factor](#us-ops-27-resetting-a-shared-second-factor)
+    - [US-OPS-28: Giving a Design-Partner Clinic the Dermatology Module](#us-ops-28-giving-a-design-partner-clinic-the-dermatology-module)
 13. [Persona 11: System Automated Background Services](#13-persona-11-system-automated-background-services)
     - [US-SYS-01: Automated Message Delivery Queue (BullMQ)](#us-sys-01-automated-message-delivery-queue-bullmq)
     - [US-SYS-02: Appointment Status & Slot Invalidation Engine](#us-sys-02-appointment-status--slot-invalidation-engine)
@@ -588,6 +594,21 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - Thumbnail generated and attached to the patient timeline and tooth history card.
   - The visit's **Documents** button shows the new count.
 
+### US-AST-06: Photographing Skin Lesions and Recording Observations
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As an assistant in a dermatology clinic, I want to photograph a lesion and record what the doctor sees, so that the lesion can be compared over time.*
+- **Permissions Required:** `derm_chart:observe` (+ `documents:upload` for photographs)
+- **UI Route:** `/patients/:id?tab=skin` or the visit's **Skin** button
+- **How to Do the Job (Step-by-Step):**
+  1. Open the **Skin** tab and select the lesion on the body map or in the list.
+  2. Click **Add observation**: the date, the size in mm and the five ABCDE answers (asymmetry, irregular border, several colours, 6 mm or more, changing — *Yes / No / Not checked*), dermoscopy and a note.
+  3. Click **Add photograph** and choose the picture (JPEG, PNG or TIFF). If the patient's photo consent is not recorded, tick *The patient agreed verbally…* (recorded with your name) or record the consent in the **Photo consent** card.
+- **Expected Outcome & System Side Effects:**
+  - Any one ABCDE *Yes*, or a size of 6 mm or more, marks the lesion with **Warning signs** on the map, in the list and in the hub header.
+  - The photograph is stored as a patient document (*Photo*) linked to the lesion and the visit; it is not visible to reception or accounting.
+  - An assistant cannot create, edit or resolve lesions, or record biopsies (the doctor does).
+
 ---
 
 ## 5. Persona 3: Doctor / Dentist / Clinical Provider
@@ -831,6 +852,62 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Gross production revenue generated.
      - Contracted commission rate and net earnings calculated.
   4. Export personal statement as PDF.
+
+### US-DOC-13: Mapping a Patient's Skin Lesions
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As a dermatologist, I want to mark each lesion on a body map with its type, size and colour, so that every examination is documented in the same place.*
+- **Permissions Required:** `derm_chart:write`
+- **UI Route:** `/patients/:id?tab=skin` or `/encounters/:id?panel=skin` (the visit's **Skin** button)
+- **How to Do the Job (Step-by-Step):**
+  1. Click the body where the lesion is, on the front or back view (or choose the body site, view and side below the map and click **Place lesion**).
+  2. Fill the type (macule, papule, plaque, naevus…), size in mm, colour, border, distribution and a note → **Save Changes**.
+  3. Later: select the lesion → **Edit lesion** to move it to another site, flag **Clinical concern**, or mark it *Resolved* or *Removed* with a date.
+- **Expected Outcome & System Side Effects:**
+  - The lesion takes the patient's next number (never reused) and appears as a numbered marker; the map is never mirrored in Arabic.
+  - A lesion can be deleted only on the day it was created and only before anything was recorded on it; otherwise it is resolved.
+  - If someone else saved the lesion after you opened it, your save still wins and you are told.
+
+### US-DOC-14: Following a Lesion With Photographs
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As a dermatologist, I want to compare a lesion's photographs side by side, so that I can see whether it changed.*
+- **Permissions Required:** `derm_chart:read` (to compare), `derm_chart:observe` (to add)
+- **UI Route:** `/patients/:id?tab=skin` → the lesion → **Compare photographs**
+- **How to Do the Job (Step-by-Step):**
+  1. Add observations and photographs at each visit (US-AST-06).
+  2. Click **Compare photographs**, choose *Before* and *After* — the dates and recorded sizes show under each picture.
+- **Expected Outcome & System Side Effects:**
+  - Opening a photograph is recorded in the audit log as a sensitive read.
+  - **Lesion summary** prints the body map, every lesion with its latest observation, the latest photograph of each active lesion and the biopsy results (Arabic right to left).
+
+### US-DOC-15: Biopsies Until the Patient Is Told
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As a dermatologist, I want every biopsy to stay on my list until its result is recorded and the patient is told, so that no pathology result is lost.*
+- **Permissions Required:** `derm_chart:write`
+- **UI Route:** the lesion → **Record biopsy**; **Follow-ups** (`/follow-ups`)
+- **How to Do the Job (Step-by-Step):**
+  1. **Record biopsy**: date, method (shave, punch, incisional, excisional), laboratory and specimen label.
+  2. When the report arrives: **Record result** — the diagnosis (catalogue search, or typed as in the report) and the margins.
+  3. After telling the patient: **Patient told** — the date and how (in person, by phone, by message). A lost specimen: **Cancel** with a reason.
+- **Expected Outcome & System Side Effects:**
+  - The biopsy shows on **Follow-ups** (*awaiting the result*, then *result in, patient to be told*) until the patient is told; after 14 days without a result it is in your bell (and the Owners').
+  - A result clears the lesion's ABCDE warning; an excisional biopsy with clear margins marks the lesion *Removed*.
+  - The patient timeline shows the lesion, observations and biopsies.
+
+### US-DOC-16: Dermatology Procedures, Settings and Courses
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As a dermatologist, I want to record a laser, cryotherapy or injection session with its settings and plan repeated sessions, so that each session is reproducible and billed.*
+- **Permissions Required:** `encounters:update`, `derm_chart:write`, `treatment_plans:*` for courses
+- **UI Route:** the visit's **Procedures**; `/treatment-plans`
+- **How to Do the Job (Step-by-Step):**
+  1. In the visit, add the procedure with a dermatology service (the clinic received 16 starter services, price 0 until set).
+  2. Save it, open it again: **Dermatology settings** — the kind and its fields (laser: device, wavelength, fluence, spot size, pulses, area; cryotherapy: cycles, freeze time; injection: product, dose, units, sites) and the lesions treated → **Save settings**.
+  3. For a course, plan the sessions on a treatment plan; each session done is completed from the plan as usual.
+- **Expected Outcome & System Side Effects:**
+  - The treated lesions list the procedure under **Treatments**; billing follows the usual invoice rules.
 
 ---
 
@@ -2364,6 +2441,19 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   - *The second factor was reset. Each clinic's audit log records it.* The reset is written to the platform audit log and to the audit log of every clinic of the person.
   - Every session of the person ends, in every clinic. The person is e-mailed and sets up a new authenticator at the next sign-in where one is required.
   - Neither the clinic's **Staff** tab (US-OPS-07) nor the clinic's Owners and Admins (US-ADM-14) can reset a factor shared by several clinics; it is done here (or by the person with a recovery code).
+
+### US-OPS-28: Giving a Design-Partner Clinic the Dermatology Module
+- *(v1.34 — dermatology clinics, beta)*
+- **User Story:**
+  > *As a platform owner, I want to give the dermatology specialty to a design-partner clinic, so that they can try the second specialty before it is offered to everyone.*
+- **Permissions Required:** `tenants:specialties`
+- **UI Route:** `/tenants/:id` → **Specialties** card
+- **How to Do the Job (Step-by-Step):**
+  1. Open the clinic → **Specialties** → **Edit specialties** → tick **Dermatology** (beta) → save.
+- **Expected Outcome & System Side Effects:**
+  - The clinic receives the dermatology catalogue and starter services once (a second save adds nothing, the clinic's edits are kept); its staff see the **Skin** tab after signing in again.
+  - Removing the specialty hides the module and keeps every dermatology record readable; writes are refused as *not in your plan*.
+  - The public site shows Dermatology as *Early access*; sign-up does not offer it until it is moved to *available* (console → **Specialties**).
 
 ---
 

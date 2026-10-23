@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.32 (1.32 — 2026-10-22, feature 036 (landing body figure): §26 *The Doctor's Journey —
+> **Document Version:** 1.34 (1.34 — 2026-10-23, feature 038 (dermatology module, the second specialty, in beta): new
+> §27 *Specialty Modules — Dermatology* — module `derm.chart` and resource `derm_chart` (read / write / observe),
+> registry `dermatology` requested → beta, the specialty's catalogue and starter services inserted once per clinic,
+> lesions on a body map (BAD body sites), observations with ABCDE warning signs and a manual concern flag, photographs as
+> documents with a three-choice photo consent, biopsies tracked until the patient is told, procedure settings, courses
+> on treatment plans, the lesion summary and consent prints; 1.33 is feature 037 (reception decisions))
+> (1.32 — 2026-10-22, feature 036 (landing body figure): §26 *The Doctor's Journey —
 > Experience* rules G33–G34 — the explorer's figure becomes layered original vector anatomy (skin, skeleton, organs; the
 > organs are the selectable regions, anchors unchanged) with a *Skin / Skeleton / Organs* view switch at body depth, a
 > gentle heartbeat and breathing only without reduced motion, inside the 033 budgets)
@@ -4158,6 +4164,10 @@ migrations/
   second factor (`/users/me/factor`) is self-service like preferences; resetting another user's factor needs Users
   Write. Existing organisations' system roles receive the defaults once, on upgrade; custom roles receive neither.
   During a support session the acted-as user's grants are further narrowed by §25 rule P49.
+- *v1.34*: **Dermatology** (§27.5, module `derm.chart`, clinics holding the dermatology specialty only) — Read: Owner,
+  Admin, Doctor, Assistant; Write (lesions, biopsies, procedure settings): Owner, Admin, Doctor; Observe (observations,
+  photographs, photo consent): Owner, Admin, Doctor, Assistant. Receptionist and Accountant: none. Adding a photograph
+  also needs Documents Upload.
 
 ---
 
@@ -5731,6 +5741,96 @@ its code, models or data is used):
   button (WCAG 2.2.2), only when the visitor has not asked for reduced motion; reduced motion shows a still figure. The figure stays inside
   G29's budgets (home page JavaScript ≤ 90 KB gzip, every on-demand chunk ≤ 35 KB, build-checked) with a target of
   ≤ 15 KB gzip for the explorer chunk; its new colours are stage tokens with at least 3:1 contrast against the stage.
+
+---
+
+## 27. Specialty Modules — Dermatology (beta)
+
+*v1.34, feature 038 — the second specialty.* The core stays specialty-agnostic (PRODUCT_VISION §7.1); a specialty module
+adds its own records, screens, catalogue and prints through the existing seams. **Provisional choice** (owner review
+pending): dermatology, ranked first by fit with the core because no pilot demand exists yet (PRODUCT_VISION §7.3). The
+module ships as **beta**: the platform owner gives the specialty to design-partner clinics; it becomes *available* (and
+selectable at self-service sign-up) only after their acceptance walk.
+
+### 27.1 Module, specialty and catalogue
+
+- **DM1** — Module `derm.chart` (kind *records*, specialty `dermatology`) owns the permission resource `derm_chart`. A
+  clinic is entitled under §25 P32: it holds the dermatology specialty and its plan (or an override) includes the key.
+  Not entitled: the clinic app shows no dermatology screen; reads of existing records still answer, every write answers
+  403 `errors.module_not_entitled`.
+- **DM2** — The registry entry `dermatology` (region `skin`) moves from `requested` to `beta` with `module_keys`
+  `['derm.chart']` and included coverage lines (body map; lesion follow-up and photographs; biopsies and results;
+  procedures, settings and courses; consent and printouts). A deploy changes only an entry that is still `requested`
+  with empty coverage — an operator's edits are kept. §26 G24: sign-up offers only `available` / `partial`.
+- **DM3** — When an organisation gains the dermatology specialty (console, provisioning), its dermatology catalogue
+  entries (common ICD-10-CM L00–L99 diagnoses, D22/D23/C43/C44 skin neoplasms, frequent symptoms and signs) and
+  starter services (bilingual, price 0) are inserted once — never duplicated, never overwriting the clinic's edits.
+  Clinics without the specialty receive none.
+
+### 27.2 Entities (own tables; every row carries `organization_id` under forced row-level security)
+
+| Entity | Key fields |
+|---|---|
+| `DermLesion` | patient, per-patient `number` (unique per patient, never reused), `body_site` (British Association of Dermatologists' body-site code), `side` (left / right / midline / none), `view` (front / back), marker position on the view, `lesion_type`, `size_mm` (0.1–999.9), `colour`, `border`, `distribution`, `note`, `status` (active / resolved / excised) + `status_on`, `warning_abcde`, `clinical_concern`, first visit, recorder, soft delete |
+| `DermLesionObservation` | lesion, visit (optional), `observed_on`, `size_mm`, `asymmetry` / `border_irregular` / `colour_varied` / `diameter_6mm` / `evolving` (yes / no / not_assessed), `dermoscopy_note`, `note`, recorder |
+| `DermLesionPhoto` | lesion, patient document (category `photo`, unique), observation (optional) |
+| `DermBiopsy` | lesion, visit, visit procedure (optional), `taken_on`, `method` (shave / punch / incisional / excisional), `laboratory`, `specimen_label`, `status` (awaiting_result / resulted / cancelled), `cancel_reason`, diagnosis (catalogue item or text), `margins` (clear / involved / not_stated), `resulted_on`, report document, `patient_informed_on` + `patient_informed_how` (in_person / phone / message) |
+| `DermProcedureSettings` | visit procedure (unique), `kind` (laser / cryotherapy / injection), validated settings, treated lesions |
+| `DermPhotoConsent` | patient, `clinical_record` / `teaching` / `publication` (yes / no each), `consented_on`, `verbal`, signed copy (document), `withdrawn_on`, recorder |
+
+No core table gains a dermatology column: a specialty keeps its data in its own tables (PRODUCT_VISION §7.1).
+
+### 27.3 Rules
+
+- **DM4** — Numbering: a lesion takes the patient's next number (max + 1 under a row lock); resolved, excised and deleted
+  lesions keep theirs. A lesion may be deleted only on the day it was created and only while it has no observation,
+  photograph, biopsy or treated procedure; otherwise it is resolved.
+- **DM5** — Warning signs: `warning_abcde` is true when the latest observation answers yes to asymmetry, irregular border,
+  colour variation or evolving, or `diameter_6mm` yes, or `size_mm` ≥ 6; it is recomputed on every observation and
+  cleared by a biopsy result. `clinical_concern` is set and cleared only by a doctor. Either flag marks the lesion on the
+  map, in the list and in the hub summary.
+- **DM6** — Photographs are uploaded through the documents module (§16 size, type and privacy rules; category `photo`; the
+  visit when taken in one) and linked to the lesion; reading one is a sensitive read (§17). Adding a photograph needs a
+  current consent with `clinical_record` yes, or the uploader confirms verbal consent, which records a consent
+  (`verbal`, clinical record only) by that user. A withdrawn consent blocks new photographs; existing ones stay in the
+  record.
+- **DM7** — Biopsy loop: a biopsy `awaiting_result`, or `resulted` with no `patient_informed_on`, is a follow-up row
+  (source `biopsy`). One awaiting its result more than 14 days after `taken_on` is an alert (`biopsy_overdue`, warning)
+  for its recorder and for Owners / Admins. A result clears the lesion's `warning_abcde`; `excisional` with `clear`
+  margins marks the lesion `excised`. Cancelling needs a reason.
+- **DM8** — Procedures and courses: dermatology services are ordinary services (§12); a visit procedure may carry
+  `DermProcedureSettings` (laser / light: device, wavelength nm, fluence J/cm², spot mm, pulses, area; cryotherapy:
+  cycles, freeze seconds; injection: product, dose or units, sites) and treated lesions. Courses are treatment plans
+  (§11) with one planned procedure per session; nothing in plan or billing rules changes.
+- **DM9** — Hub, timeline and visit: the patient summary gains `skin` (active / flagged counts) for `derm_chart:read`;
+  the timeline lists lesion creation, observations with photographs, biopsies and results; the visit page gains a
+  *Skin* step (body map) for entitled clinics; the patient hub a *Skin* tab.
+- **DM10** — Prints (§16 report documents, both languages, right-to-left in Arabic): the lesion summary (letterhead,
+  patient, body map with markers, lesion details, latest observation, chosen photographs, biopsy results) and the photo
+  consent form (three choices, the note that a published image may not be withdrawable, signature lines).
+- **DM11** — Lifecycle: the new tables are exported with the clinic (§25 L1–L4) and deleted with it (L5–L10); the
+  clinical FHIR export (§10 X-rules) does not include them in this version.
+
+### 27.4 Endpoints (all under `authenticate`, validated, audited; writes refused for support sessions)
+
+| Method & path | Permission |
+|---|---|
+| `GET /patients/:patientId/skin` — lesions with latest observation, flags, consent state | `derm_chart:read` |
+| `POST /patients/:patientId/lesions` · `PATCH /derm-lesions/:id` · `DELETE /derm-lesions/:id` | `derm_chart:write` |
+| `GET /derm-lesions/:id` — observations, photographs, biopsies, procedures | `derm_chart:read` |
+| `POST /derm-lesions/:id/observations` | `derm_chart:observe` |
+| `POST /derm-lesions/:id/photos` (multipart) · `DELETE /derm-lesions/:id/photos/:photoId` (unlink) | `derm_chart:observe` (+ `documents:upload`) |
+| `POST /derm-lesions/:id/biopsies` · `POST /derm-biopsies/:id/result` · `/notified` · `/cancel` | `derm_chart:write` |
+| `GET` / `PUT /procedures/:procedureId/derm-settings` | `derm_chart:read` / `derm_chart:write` |
+| `GET /patients/:patientId/photo-consents` · `POST` same · `POST /derm-photo-consents/:id/withdraw` | `derm_chart:read` / `derm_chart:observe` |
+
+### 27.5 Permissions (§20 rows)
+
+| Resource : action | Owner | Admin | Doctor | Assistant | Receptionist | Accountant |
+|---|---|---|---|---|---|---|
+| `derm_chart:read` | ✓ | ✓ | ✓ | ✓ | — | — |
+| `derm_chart:write` (lesions, biopsies, settings, clinical concern) | ✓ | ✓ | ✓ | — | — | — |
+| `derm_chart:observe` (observations, photographs, consent) | ✓ | ✓ | ✓ | ✓ | — | — |
 
 ---
 

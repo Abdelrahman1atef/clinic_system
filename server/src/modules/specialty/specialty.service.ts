@@ -2,6 +2,7 @@ import type { BodyRegion, OrganizationType, Specialty, SpecialtyStatus } from '@
 import { MODULE_KEYS, moduleByKey } from '../../config/modules';
 import { AppError, notFound } from '../../shared/errors';
 import { invalidatePublicCatalog } from '../../shared/cache';
+import { runSpecialtySeeders } from '../../shared/specialty-seeders';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { ASSIGNABLE_STATUSES, COVERAGE_KEYS, MODULE_BACKED_STATUSES } from './specialty.constants';
 import * as repo from './specialty.repository';
@@ -190,6 +191,8 @@ export const setForOrganization = async (organizationId: string, items: Assignme
   await repo.replaceOrganizationSpecialties(organizationId, items);
   await entitlementService.bust(organizationId);
   const after = presentAssignment(await repo.organizationSpecialties(organizationId));
+  // 038 (§27.1 DM3): a specialty just gained brings its starter content (insert-only — a second save adds nothing).
+  await runSpecialtySeeders(organizationId, after.map((a) => a.slug));
   return { specialties: after, changes: { before: before.map((b) => ({ slug: b.slug, is_primary: b.is_primary })), after: after.map((a) => ({ slug: a.slug, is_primary: a.is_primary })) } };
 };
 
@@ -209,6 +212,12 @@ export const assignInitial = async (organizationId: string, items: AssignmentInp
   if (items.length === 0) return;
   await repo.replaceOrganizationSpecialties(organizationId, items);
   await entitlementService.bust(organizationId);
+};
+
+/** 038 (§27.1 DM3): runs the starter-content seeders of every specialty the organisation holds (insert-only). */
+export const seedHeldSpecialties = async (organizationId: string): Promise<void> => {
+  const held = await repo.organizationSpecialties(organizationId);
+  await runSpecialtySeeders(organizationId, held.map((h) => h.specialty.slug));
 };
 
 /** `GET /specialties/mine`: the signed-in clinic's own specialties, primary first. */

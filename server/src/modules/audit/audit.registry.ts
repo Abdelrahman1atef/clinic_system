@@ -13,7 +13,7 @@ export interface AuditedResource {
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
-    | 'messageTemplate' | 'savedSegment' | 'campaign';
+    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -75,7 +75,10 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     selfAudited: ['coverage', 'clinical-export', 'clinical-imports', 'consent'],
     // Audit 2026-10-19 (A3-3, spec §17): the hub reads the patient through `/summary` (the record plus its clinical
     // parts), so opening a patient's file is recorded like `GET /patients/:id`.
-    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary'],
+    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary', 'skin'],
+    // 038 (MVP v1.34 §27.4): POST /:id/lesions and /:id/photo-consents create a dermatology lesion / photo consent;
+    // GET /:id/skin (the skin record) is a read of the patient.
+    nested: { lesions: 'derm-lesions', 'photo-consents': 'derm-photo-consents' },
   },
   { route: 'rooms', entityType: 'room', model: 'room', sensitiveRead: false },
   { route: 'working-hours', entityType: 'working_hours', model: 'workingHours', sensitiveRead: false },
@@ -89,7 +92,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // (the completion response carries the columns as they now stand).
   { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice'] },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
-  { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false },
+  // 038: PUT /:id/derm-settings is recorded by the dermatology service as a `derm_procedure_settings` create / update.
+  { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false, selfAudited: ['derm-settings'] },
   { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
   { route: 'dental-charts', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
   { route: 'teeth', entityType: 'tooth_record', model: 'toothRecord', sensitiveRead: false },
@@ -130,6 +134,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 021 US15 (FR-096): microbiology samples, nested under /patients/:id for create/list, standalone for read/update/
   // delete; DELETE soft-deletes (service sets deleted_at).
   { route: 'microbiology-samples', entityType: 'microbiology_sample', model: 'microbiologySample', sensitiveRead: true, softDelete: true },
+  // 038 (MVP v1.34 §27): a lesion is a sensitive read; POST /:id/biopsies creates a biopsy; observations and photographs
+  // are recorded by the dermatology service (with the document they create); biopsy and consent actions are updates.
+  { route: 'derm-lesions', entityType: 'derm_lesion', model: 'dermLesion', sensitiveRead: true, softDelete: true, nested: { biopsies: 'derm-biopsies' }, selfAudited: ['observations', 'photos'] },
+  { route: 'derm-biopsies', entityType: 'derm_biopsy', model: 'dermBiopsy', sensitiveRead: false },
+  { route: 'derm-photo-consents', entityType: 'derm_photo_consent', model: 'dermPhotoConsent', sensitiveRead: false },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
@@ -201,6 +210,8 @@ export const ENTITY_TYPES = [
     // `patient-import.service.ts` directly; `patient-imports` is never in `AUDITED_RESOURCES` (the preview and
     // discard writes are not audited — nothing clinical exists yet to record).
     'patient_import',
+    // 038 (MVP v1.34 §27): written by the dermatology service (observations, photograph links, procedure settings).
+    'derm_lesion_observation', 'derm_lesion_photo', 'derm_procedure_settings',
     // 028 (MVP v1.23 §17 rule 9, §25 P45-P52): recorded by their own services, never by the middleware — `support_access`
     // (PUT /support-access: the clinic's setting), `support_session` (a platform operator's session: start, request,
     // approve, decline, end, and — with the operator in `impersonator_id` — every request made inside it) and

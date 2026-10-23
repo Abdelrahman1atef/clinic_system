@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MessageSquareText, Paperclip, Plus, Receipt, RotateCcw, Smile, Stethoscope, Syringe,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MessageSquareText, Paperclip, Plus, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
   XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
@@ -16,6 +16,7 @@ import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
@@ -62,18 +63,22 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
 /** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
-type PanelId = StepId | 'perio' | 'documents';
-const PANEL_ORDER: readonly PanelId[] = ['complaint', 'findings', 'procedures', 'chart', 'perio', 'plan', 'documents', 'summary'];
+// 038 (MVP v1.34 §27.3 DM9): a clinic holding Dermatology gets the *Skin* step (the body map) after the chart.
+type PanelId = StepId | 'skin' | 'perio' | 'documents';
+const PANEL_ORDER: readonly PanelId[] = ['complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
 const PANEL_ICONS: Record<PanelId, ReactNode> = {
   complaint: <MessageSquareText className="h-5 w-5" />,
   findings: <ClipboardCheck className="h-5 w-5" />,
   procedures: <Syringe className="h-5 w-5" />,
   chart: <Smile className="h-5 w-5" />,
+  skin: <ScanFace className="h-5 w-5" />,
   perio: <Activity className="h-5 w-5" />,
   plan: <ClipboardList className="h-5 w-5" />,
   documents: <Paperclip className="h-5 w-5" />,
   summary: <CheckCircle2 className="h-5 w-5" />,
 };
+/** 038: the skin record is its own chunk — dental clinics never download it. */
+const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,6 +104,9 @@ export default function Encounter() {
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const { can, canFully, isProvider } = usePermissions();
+  // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
+  const { hasModule } = useEntitlements();
+  const canSkin = can('derm_chart', 'read') && hasModule('derm.chart');
   const toast = useToast();
   const form = useFieldErrors();
 
@@ -592,6 +600,7 @@ export default function Encounter() {
     if (id === 'chart') return canChart;
     if (id === 'plan') return canReadPlans;
     if (id === 'perio') return canReadPerio;
+    if (id === 'skin') return canSkin;
     if (id === 'documents') return can('documents', 'read') || can('documents', 'upload');
     return true;
   }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
@@ -856,6 +865,15 @@ export default function Encounter() {
             </section>
           ) : null}
 
+          {canSkin && (
+            <section {...sectionProps('skin')}>
+              {activePanel === 'skin' && (
+                <Suspense fallback={<Skeleton variant="block" />}>
+                  <SkinWorkspace patient={encounter.patient} encounterId={isOpen ? encounter.id : null} />
+                </Suspense>
+              )}
+            </section>
+          )}
           {perioCard && <section {...sectionProps('perio')}>{perioCard}</section>}
           {documentsCard && <section {...sectionProps('documents')}>{documentsCard}</section>}
 

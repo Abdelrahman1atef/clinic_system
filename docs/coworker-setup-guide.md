@@ -247,6 +247,22 @@ A person now has one sign-in (e-mail, password, second factor) and a membership 
 
 Before and after deploying 035 on a real database: `node dist/cli/identity-check.js` (see `docs/operations/identity.md`).
 
+## 11c. Try the dermatology module (optional, feature 038 — beta)
+
+Dermatology is the second specialty, offered to design-partner clinics only (it is not on the sign-up page yet).
+
+1. Console → **Clinics** → a test clinic → **Specialties** card → **Edit specialties** → tick **Dermatology** → save.
+   The clinic gets the dermatology catalogue and starter services at once (sign in again to see the module).
+2. Clinic app as a doctor → a patient → the **Skin** tab (also the **Skin** step inside a visit). Click the body where
+   the lesion is (or choose a body site below and **Place lesion**), fill the type and size → the numbered marker appears.
+3. Select the lesion → **Add observation** (the ABCDE answers flag warning signs), **Add photograph** (asks for the
+   patient's photo consent first), **Compare photographs**, **Record biopsy** → the biopsy waits on **Follow-ups** until
+   you record the result and that the patient was told.
+4. A laser, cryotherapy or injection service in a visit's procedure dialog shows **Dermatology settings** once the
+   procedure is saved. **Lesion summary** on the Skin tab prints the map, the lesions and the latest photographs.
+
+A dental-only clinic sees none of this.
+
 ## 12. Daily workflow
 
 Terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev`, and `landing` → `npm run dev` when

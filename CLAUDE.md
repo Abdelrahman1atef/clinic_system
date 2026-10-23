@@ -33,7 +33,8 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
-| App. A | Naming conventions | App. B | Environment variables |
+| 27 | Specialty modules — Dermatology (v1.34, 038, beta) | App. A | Naming conventions |
+| App. B | Environment variables | | |
 
 **SaaS track (Phases 7–11, features 027–037)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
@@ -498,6 +499,26 @@ server/src/
                                      #   ≥ 033, bboxOf, ORGAN_DETAILS), SvgAnatomy layers + `layer` prop (AnatomyRenderer AnatomyLayer), BodyExplorer
                                      #   kit SegmentedControl *Skin / Skeleton / Organs*, scene.css bone/organ tokens + heartbeat/breath (no-preference
                                      #   only, 5 s opening window), check-budget BodyExplorer chunk ≤ 15 KB; tests anatomy / explorer / scene.
+  # 038 (dermatology module — the second specialty, in beta, MVP v1.34 §27 DM1–DM11 — see specs/038-dermatology-module/tasks.md):
+                                     #   module `derm.chart` (records, specialty `dermatology`), resource `derm_chart` read / write / observe (assistant:
+                                     #   read + observe); six tables derm_lesions / _observations / _lesion_photos / _biopsies / _procedure_settings /
+                                     #   _photo_consents under forced RLS (migration 20261023120000_dermatology_module + data steps: grants, every plan +=
+                                     #   derm.chart, flag, registry requested → beta guarded); shared/specialty-seeders.ts registerSpecialtySeeder /
+                                     #   runSpecialtySeeders — specialty.service seedHeldSpecialties runs a specialty's insert-only starter content after
+                                     #   the console's assignment, after provisionTenant and at boot (derm.seed.ts: ~80 catalogue entries `derm:*` through
+                                     #   clinicalCatalogService.seedEntries, 16 services with `specialty = dermatology` through
+                                     #   serviceService.seedOrganizationServiceList — no service code, it is unique per organisation); modules/derm
+                                     #   (BODY_SITES = BAD codes with views + side; lesion numbers via nextSequenceTx `derm_lesion:<patient>`; DM5 flag =
+                                     #   any ABCDE yes or ≥ 6 mm on the newest observation + manual clinical_concern; photographs only through
+                                     #   documentService.upload (category `photo`) behind the photo consent / verbal consent, self-audited; biopsy state
+                                     #   machine with compare-and-set, follow-up kind `biopsy` until the patient is told (rows only for derm readers),
+                                     #   alert `biopsy_overdue` after 14 days for the recorder + Owners/Admins; summary key `skin`; timeline type `derm`;
+                                     #   report kinds skin_summary / photo_consent). Client: components/derm/ (bodySites.ts mirror, BodyMap, LesionDialog,
+                                     #   LesionList, LesionPanel, ObservationDialog, PhotoUploadDialog, CompareDialog, BiopsyDialogs, PhotoConsent,
+                                     #   DermSettingsSection in ProcedureDialog, SkinWorkspace lazy in the hub *Skin* tab and the visit *Skin* step),
+                                     #   reports/{SkinSummaryReport,PhotoConsentReport}, FollowUps biopsy rows, hub header skin chip. Console: coverage keys
+                                     #   skin_map / lesion_photos / biopsies. Landing: fallback row in beta. Owner items: the specialty choice itself,
+                                     #   catalogue clinical review, plan packaging, beta → available walk — docs/todo-later.md *038*.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

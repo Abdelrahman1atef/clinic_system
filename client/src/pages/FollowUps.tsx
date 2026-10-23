@@ -74,6 +74,11 @@ export default function FollowUps() {
   }, [allProviders]);
 
   const dateFmt = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC', dateStyle: 'medium' });
+  // 038 (MVP v1.34 §27.3 DM7): a biopsy row's line arrives as `#<lesion> · <method> · <state>`, worded here.
+  const biopsyNote = (note: string | null) => {
+    const [number = '', method = '', state = ''] = (note ?? '').split(' · ');
+    return t('follow_ups.biopsy_note', { number: number.replace('#', ''), method: t(`derm.methods.${method}`), state: t(`follow_ups.biopsy_states.${state}`) });
+  };
   const patientName = (row: FollowUpRow) =>
     i18n.language === 'ar' && row.patient.first_name_ar ? `${row.patient.first_name_ar} ${row.patient.last_name_ar ?? ''}`.trim() : `${row.patient.first_name} ${row.patient.last_name}`;
 
@@ -187,10 +192,16 @@ export default function FollowUps() {
                       </div>
                     </TableCell>
                     <TableCell className="max-w-[280px]">
-                      {row.follow_up_notes && <p className="line-clamp-2 break-words" title={row.follow_up_notes}>{row.follow_up_notes}</p>}
+                      {row.kind === 'biopsy' ? (
+                        <p className="line-clamp-2 break-words">{biopsyNote(row.follow_up_notes)}</p>
+                      ) : (
+                        row.follow_up_notes && <p className="line-clamp-2 break-words" title={row.follow_up_notes}>{row.follow_up_notes}</p>
+                      )}
                     </TableCell>
                     <TableCell>
-                      {row.booking ? (
+                      {row.kind === 'biopsy' ? (
+                        <Link to={`/patients/${row.patient.id}?tab=skin`} className="text-primary underline-offset-2 hover:underline">{t('follow_ups.open_skin')}</Link>
+                      ) : row.booking ? (
                         <div className="flex flex-wrap items-center gap-ds-2">
                           <Badge variant="success">{t('follow_ups.booked')}</Badge>
                           <span className="text-[12px] text-text-secondary">{t('follow_ups.booked_on', { date: dateFmt(row.booking.date) })}</span>
@@ -200,7 +211,7 @@ export default function FollowUps() {
                       )}
                     </TableCell>
                     <TableCell align="end">
-                      {(canBook || canMessage) && !row.booking && (
+                      {(canBook || canMessage) && !row.booking && row.kind !== 'biopsy' && (
                         <TableActions>
                           {canBook && (
                             <Button size="sm" variant="secondary" aria-label={`${t('follow_ups.book')}: ${name}`} onClick={() => book(row)}>

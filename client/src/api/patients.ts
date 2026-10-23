@@ -272,6 +272,8 @@ export interface PatientSummary {
   /** 021 US2: the teeth behind each count, in chart order — each opens its tooth history. */
   condition_teeth?: Partial<Record<ToothConditionType, number[]>> | null;
   perio?: SummaryPerio | null;
+  /** 038 (MVP v1.34 §27.3 DM9): the skin record's counts — absent without Dermatology Read or without lesions. */
+  skin?: { active: number; flagged: number; open_biopsies: number } | null;
   active_plans?: SummaryPlan[] | null;
   recent_documents?: SummaryDocument[] | null;
   intake?: Intake | null;
