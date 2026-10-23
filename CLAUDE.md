@@ -531,6 +531,15 @@ server/src/
                                      #   reports/{SkinSummaryReport,PhotoConsentReport}, FollowUps biopsy rows, hub header skin chip. Console: coverage keys
                                      #   skin_map / lesion_photos / biopsies. Landing: fallback row in beta. Owner items: the specialty choice itself,
                                      #   catalogue clinical review, plan packaging, beta → available walk — docs/todo-later.md *038*.
+  # 039 (payment before the waiting room, MVP v1.35 §8 rule 22, §12 rule 33 — see specs/039-payment-before-waiting-room/tasks.md):
+                                     #   AppointmentStatus `awaiting_payment` (own migration 20261023130000) + organizations.checkin_payment_required (default
+                                     #   true) / checkin_payment_rule (full_share | any_amount) + appointments.unpaid_admission_reason (20261023140000);
+                                     #   shared/checkin-payment.ts = the check-in gate seam (billing registers invoiceService.checkInPaymentDue in
+                                     #   invoice.hooks.ts; a CLI without billing hooks checks in as before); billing-math checkInPaymentSatisfied (client
+                                     #   mirror + fixture); invoiceService.admitIfPaid after createPayment / issueInvoice → appointmentService.admitAfterPayment
+                                     #   (audited `appointment.admitted_paid:INV-…`); POST /appointments/:id/admit-unpaid (Appointments Update, reason 3–300).
+                                     #   Client: todayGroups *awaiting_payment* group (shown only when not empty), TodayCard / AppointmentDialog *Take payment*
+                                     #   + AdmitUnpaidDialog, offersCheckIn, checkIn.ts toast key, WalkInCheckInDialog locked box, AdminBillingSettings toggle + rule.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
