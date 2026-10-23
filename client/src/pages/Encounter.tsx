@@ -16,6 +16,7 @@ import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
@@ -103,6 +104,9 @@ export default function Encounter() {
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const { can, canFully, isProvider } = usePermissions();
+  // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
+  const { hasModule } = useEntitlements();
+  const canSkin = can('derm_chart', 'read') && hasModule('derm.chart');
   const toast = useToast();
   const form = useFieldErrors();
 
@@ -596,7 +600,7 @@ export default function Encounter() {
     if (id === 'chart') return canChart;
     if (id === 'plan') return canReadPlans;
     if (id === 'perio') return canReadPerio;
-    if (id === 'skin') return can('derm_chart', 'read');
+    if (id === 'skin') return canSkin;
     if (id === 'documents') return can('documents', 'read') || can('documents', 'upload');
     return true;
   }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
@@ -861,7 +865,7 @@ export default function Encounter() {
             </section>
           ) : null}
 
-          {can('derm_chart', 'read') && (
+          {canSkin && (
             <section {...sectionProps('skin')}>
               {activePanel === 'skin' && (
                 <Suspense fallback={<Skeleton variant="block" />}>

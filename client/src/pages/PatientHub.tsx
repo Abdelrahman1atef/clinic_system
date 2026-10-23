@@ -8,6 +8,7 @@ import * as appointmentsApi from '../api/appointments';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { useCondensedHeader } from '../hooks/useCondensedHeader';
 import { useFormatTime } from '../utils/time';
 import { localToday } from '../utils/date';
@@ -58,6 +59,7 @@ export default function PatientHub() {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { can, isProvider } = usePermissions();
+  const { hasModule } = useEntitlements();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -87,7 +89,10 @@ export default function PatientHub() {
   const messagesRefresh = useMemo(() => ({ version: messagesVersion, bump: bumpMessages }), [messagesVersion, bumpMessages]);
   const [messageOpen, setMessageOpen] = useState(false);
 
-  const allowed = useMemo(() => hubTabsFor(can), [can]);
+  // 038 (SC-004): the Skin tab needs the dermatology module — or, once it was removed, the patient's existing skin
+  // records (kept readable). A clinic that never held the specialty never sees it.
+  const hasSkinRecords = Boolean(summary?.skin);
+  const allowed = useMemo(() => hubTabsFor(can).filter((t) => t !== 'skin' || hasModule('derm.chart') || hasSkinRecords), [can, hasModule, hasSkinRecords]);
   const tab = resolveHubTab(searchParams.get('tab') ?? hubTabFromHash(location.hash), allowed);
   // 021 US19: the coverage dialog — from the file-type chip, or `?coverage=1` (a bell alert links here).
   const coverageOpen = searchParams.get('coverage') === '1';
