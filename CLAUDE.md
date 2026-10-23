@@ -376,7 +376,7 @@ server/src/
                                      #   WCAG pairs both themes). Clinic: `theme` preference (server user.constants + client store, setPreferenceSaving
                                      #   off in support sessions, setPreferenceLocally for other tabs), layout/ThemeSync.tsx (App root), UserMenu theme
                                      #   control, islands on ToothChart / PerioGraph / PerioHeatmap / Perio3DView / MicrobiologyCard radar /
-                                     #   PerioResearch plots / QrExportModal / kit BarChart (client/src/test/light-islands.test.tsx), gallery Preview.
+                                     #   PerioResearch plots / QrExportModal (client/src/test/light-islands.test.tsx; the kit BarChart follows the theme since 2026-10-23), gallery Preview.
                                      #   Console: platform_admins.theme (enum UiTheme, migration 20261019100000_platform_admin_theme),
                                      #   PUT /platform/auth/me/theme (audit `auth.theme`), admin.theme on every admin payload, layout/ThemeMenu.tsx in
                                      #   the header, My account theme card. deploy/Caddyfile: /theme-init.js Cache-Control no-cache on both sites.
