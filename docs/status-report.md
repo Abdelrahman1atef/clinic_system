@@ -4,60 +4,26 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-20 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-23 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
-## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
+## 0. Backlog
 
-> **Renumbered 2026-09-27**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md` — 50 bugs, 84 traced
-> tasks across 001–012) is implemented as 013–015 first, so billing and everything after moved up by three.
-> **013 audit-bug-fixes merged 2026-09-27** (all 50 bugs + K1–K4, MVP v1.5). **014 workflow-shortcuts merged 2026-09-27**
-> (43 step items, patterns P1–P6, MVP v1.6 per-user preferences). **015 workflow-power-tools implemented 2026-09-29** on branch
-> `015-workflow-power-tools` (18 step items, MVP v1.7) — awaiting the owner's quickstart walk (M24) and merge.
-
-| # | Feature | Spec §§ | Phase items |
-|---|---|---|---|
-| 016 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
-| 017 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
-| 018 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
-| 019 | reporting-dashboard | §15 | Phase 5: dashboard metrics, revenue/appointment/patient reports, caching |
-| 020 | pilot-readiness | §22, §24 Phase 6 | E2E critical path, security audit, demo seed, deployment config, docs |
-
-Every feature follows the same cycle used so far: branch via `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1`,
-spec/plan/tasks in `specs/NNN-*/`, hand-written data-preserving migration (verify with `prisma migrate diff` against
-`clinic_system_shadow` on port 5433), five-layer module(s), server tests (Jest, needs Postgres + Redis), client page(s) + tests,
-docs polish, `--no-ff` merge into `master`, push.
+The backlog 001–038 is finished — every feature is merged into `master` (MVP spec v1.34, constitution 1.4.4). Open owner
+items live in `docs/todo-later.md` and `docs/owner-actions.md`.
 
 ---
 
 ## 1. How to run it
 
-```powershell
-docker compose up -d                      # postgres:15 on host port 5433 (other local projects own 5432), redis:7 on 6379
-cd server; npm install; npm run prisma:deploy; npm run seed; npm run dev   # http://localhost:5000
-cd client; npm install; npm run dev                                          # http://localhost:5173
-```
+See `docs/coworker-setup-guide.md` (PostgreSQL and Redis, database roles and seed, the API, the clinic app, the operator
+console, the public site, checks before a commit).
 
-- Login: `admin@clinic.com` / `password123` (seeded super admin).
-- Component gallery (dev only): `http://localhost:5173/dev/gallery`.
-- Tests: `cd server; npm test` (needs Postgres; uses `clinic_system_test`) · `cd client; npm test`.
+## 2. Roadmap status
 
-## 2. Roadmap status (mirrors `phases.md`)
+See `phases.md` — the phase checklist is kept there only.
 
-| Phase | Status | Done | Remaining |
-|---|---|---|---|
-| **0 Product & Domain Design** | 🟡 8/10 | Spec, domain model, permissions, workflows, rules, acceptance criteria; DB migrations for 13 tables (snake_case plural, typed enums) | DB schema for the remaining entities (arrives with each module); OpenAPI contract |
-| **1 Foundation** | 🟢 22/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, **rooms / working hours / holidays + branch rules (006)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | — |
-| **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
-| **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
-| **4 Finance** | 🟢 12/12 | **Services, invoices, payments, insurance, receivables, cash summary (022, MVP v1.17)** | — |
-| **5 Communication & Reports** | 🟢 13/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)**; **marketing consent management and the patient segmentation engine — segments, export, campaigns, consent method, WhatsApp STOP replies (024, MVP v1.19)**; **daily dashboard, revenue / appointment / patient reports, outstanding balances, role-shaped scopes, CSV and print (025, MVP v1.20)** | — |
-| **6 Polish & Pilot** | 🟡 1/11 | **Front-desk intake: visit intake on the appointment and in the visit, follow-up list (020, MVP v1.15 — owner walk pending)** | E2E, caching, security audit, deployment, pilot |
-
-Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
-The backlog with ready-to-paste prompts is `specs/README.md`.
-
-## 3. Verified by the agent (automated, all green on 2026-09-27; 015 row 2026-09-29)
+## 3. Verified by the agent (automated; the latest gate numbers per feature are in the feature log, §6)
 
 | Area | How | Result |
 |---|---|---|

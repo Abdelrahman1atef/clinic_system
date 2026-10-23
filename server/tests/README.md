@@ -1,44 +1,40 @@
 # Server tests
 
-Jest + ts-jest + Supertest against a **dedicated PostgreSQL database** (`clinic_system_test`).
+Jest + ts-jest + Supertest against a **dedicated PostgreSQL test database** (name ending in `_test`) and Redis.
 
 ## Running
 
+Run **one folder or one file at a time**, on **your own** test database and Redis index — never the whole suite in
+one process on a small machine (one Jest process holding many folders grows until hooks time out or the heap runs
+out). The shared-machine rules are in `AGENTS.md` (§3 *Shared machine*).
+
 ```powershell
-docker compose up -d          # from the repo root: postgres + redis
+docker compose up -d                                   # from the repo root: postgres (5433) + redis
 cd server
-npm test                      # all suites, serially (--runInBand)
-npm run test:watch
-npx jest tests/modules/patient.test.ts          # one suite
-npx jest -t "refuses anonymous"                 # by test name
+$env:DATABASE_URL = '<the .env.test URL, database renamed to clinic_system_<you>_test>'
+$env:REDIS_DB = '<an index nobody else uses>'
+$env:TEST_UPLOAD_DIR = '<a throw-away folder of your own>'   # optional; default: <os tmp>/clinic-system-test-uploads
+npx jest tests/patients --maxWorkers=1 --forceExit      # one folder
+npx jest tests/patients/phone.test.ts --forceExit       # one file
+npx jest tests/patients/phone.test.ts -t "<test name>"  # one test by name
 ```
 
 ## How the database is handled
 
-- `tests/setup/env.ts` loads `server/.env.test` and **refuses to run** unless `DATABASE_URL` points at a
-  database whose name ends in `_test` — the development database is never touched (FR-024).
-- `tests/setup/global-setup.ts` runs once per `npm test`: creates `clinic_system_test` if missing,
-  applies the recorded migration history (`prisma migrate deploy`) and truncates every table.
-- Suites call `resetDb()` (`tests/setup/db.ts`) in `beforeAll`, then `seedOrgBranchAdmin()` and
-  `loginAs(app)` (`tests/setup/auth.ts`) to obtain a bearer token.
-- Suites run serially, so state never leaks between files.
+- `tests/setup/env.ts` loads `server/.env.test`, keeps a `DATABASE_URL` / `REDIS_DB` already set in the environment,
+  and **refuses to run** unless the database name ends in `_test` — the development database is never touched.
+- `tests/setup/global-setup.ts` runs once per Jest process: empties `TEST_UPLOAD_DIR`, creates the database if missing,
+  creates the `clinic_app` / `clinic_bypass` roles, applies the recorded migrations (`prisma migrate deploy`) and
+  truncates every table.
+- Suites call `resetDb()` (`tests/setup/db.ts`), then the seed/login helpers of `tests/setup/auth.ts`.
+- Message assertions use `tests/setup/i18n.ts` (`msg('errors.unauthorized', 'ar')`) — real catalogue strings, never
+  hard-coded text.
 
 ## Layout
 
-| Folder | Purpose |
-|---|---|
-| `architecture/` | Rules enforced by scanning `src/`: envelope-only responses, layering, migration history, auth matrix over every registered route, no English literals in validators |
-| `middleware/` | Error handler behaviour per `NODE_ENV`, JSON parse errors, 404 fallback |
-| `modules/` | One suite per module (`auth`, `organization`, `branch`, `user`, `role`, `patient`) + `enums` (DB-level typed values) |
-| `locales/` | `en` ⇄ `ar` key parity for the server catalogues |
-| `config/` | Environment validation (`JWT_SECRET` mandatory) |
-| `setup/` | Harness: env guard, global setup, DB reset, seed/login helpers, static catalogue lookup (`i18n.ts`) |
-
-Message assertions use `tests/setup/i18n.ts` (`msg('errors.unauthorized', 'ar')`) so tests compare
-against the real catalogue strings instead of hard-coding them.
-
-## Redis
-
-`tests/audit/*` (and the shared `resetDb`/`disconnectDb` helpers) use the BullMQ audit queue on the Redis from
-`docker compose` (`REDIS_HOST`/`REDIS_PORT` in `.env.test`). The queue is named `audit-test`, drained on every
-`resetDb()` and closed in `disconnectDb()`, so suites never leak connections or jobs into development.
+About 75 folders under `server/tests/`, in five groups: **rules** (`architecture`, `security`, `rls`, `isolation`,
+`tenancy`, `rbac`, `migrations`, `locales`, `config`, `middleware`, `observability`), **clinic modules** (`patients`,
+`appointments`, `encounters`, `dental`, `perio`, `billing`, `communication`, `segmentation`, `reports`, `derm`, `auth`,
+`identity`, …), **platform** (`platform`, `plans`, `entitlements`, `subscriptions`, `support-sessions`, `lifecycle`,
+`tenant-export`, `tenant-deletion`, `domains`, …), **public site** (`public`, `signup`, `leads`) and **harness**
+(`setup`, `fixtures` — JSON reference data shared with the client mirrors).

@@ -1,7 +1,8 @@
 # Backup and restore
 
 The schedule, keys and drill procedure for `deploy/backup/{Dockerfile,backup.sh,restore.sh,crontab}` (Phase 6,
-US4, decision D10). The server itself never holds the key that can decrypt a backup.
+US4, decision D10). The server itself never holds the key that can decrypt a backup — **except documents on local
+storage**, which are mirrored unencrypted today (see the note under *Schedule and retention*).
 
 ## Schedule and retention
 
@@ -17,6 +18,13 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
   (decision D9/D10) — `backup.sh` does not touch it.
+
+  > **Open item AUD-10** (`docs/audits/2026-10-19-project-audit.md`, owner decision): this mirror is **not
+  > encrypted** — patient documents sit in `$BACKUP_REMOTE/files/` as plain files, unlike the `age`-encrypted dumps.
+  > Until the owner chooses per-file `age` encryption or a mandatory rclone `crypt` remote, either use the S3 driver
+  > with server-side encryption (`S3_SERVER_SIDE_ENCRYPTION`) and its own versioning, or keep documents out of the
+  > backup remote (remove the `backup` service's read-only `uploads:/uploads` mount in `deploy/compose.yaml` — the
+  > run then skips the mirror — and back the documents up some other, encrypted way).
 - Retention (the `rclone delete --min-age` calls) only runs **after** that run's own upload succeeded, and only
   removes backups past the window — a failed upload never triggers a deletion. `daily/` not existing yet (true
   every hour except just after the first 02:00 UTC run) is logged as a warning, not a failure.

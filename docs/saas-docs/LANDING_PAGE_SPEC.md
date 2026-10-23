@@ -1,7 +1,8 @@
 # LANDING_PAGE_SPEC — Public site, specialty journey, sign-up and onboarding
 
-> **As of**: 2026-10-08 · **Status**: everything **Proposed** (feature 028, two increments).
-> Merges `Project_overview.txt` §8 (content plan, copy, SEO, guardrails, sign-up) with the interactive "Hi, Doc"
+> **As of**: 2026-10-23 · **Status**: **built** — the public site and self-service sign-up (031), the landing experience
+> (033) and the layered body figure (036) are merged; MVP spec §26 (G1–G34) governs where this file differs. Written
+> 2026-10-08 as a proposal (then "feature 028, two increments" in the old numbering). Merges `Project_overview.txt` §8 (content plan, copy, SEO, guardrails, sign-up) with the interactive "Hi, Doc"
 > specialty journey. The brand name is a placeholder until **D12**.
 
 ---

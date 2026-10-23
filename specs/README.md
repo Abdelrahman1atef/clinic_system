@@ -283,6 +283,10 @@ and phone checks, apply, undo) — User Story 5 of `specs/026-pilot-readiness/sp
 
 ## SaaS platform prompts (027–033)
 
+> **Historical (2026-10-23)**: these are the prompts as written, with the old numbering (from *029 —
+> public-site-onboarding* on, the headings are not the merged feature numbers) — all features through 038 are merged
+> (see the table above). `SUPER_ADMIN_SPEC` and `AI_BUILD_RULES` were retired on 2026-10-23.
+
 Source documents for every prompt below: `docs/saas-docs/` (SUPER_ADMIN_SPEC, SAAS_ARCHITECTURE, LANDING_PAGE_SPEC,
 SECURITY_AND_COMPLIANCE, AI_BUILD_RULES, ROADMAP_AND_IMPLEMENTATION). Read the numbering note of 2026-10-12 above:
 those documents say 028–032 for what is 029–033 here.

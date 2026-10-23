@@ -1,6 +1,6 @@
 # Clinic Management System — Project Rules & Standards
 
-> **Single source of truth** for all agent behavior, coding standards, and workflow rules.
+> **Coding standards** for the project. The agent workflow lives in `AGENTS.md` (Codex) and `CLAUDE.md` (Claude).
 
 ---
 
@@ -90,7 +90,7 @@
 ## 6. Frontend Architecture (React)
 
 1. **Component Structure:** Keep components small and focused.
-2. **State Management:** Use Context API or Zustand for global state. Use local state for component-specific data.
+2. **State Management:** Use the Context API for global state (small `useSyncExternalStore` stores such as `preferences/store.ts` where a context would re-render too much; Zustand is not a dependency). Use local state for component-specific data.
 3. **Hooks:** Extract reusable logic into custom hooks.
 4. **Styling:** Use Tailwind CSS. Keep styles consistent.
 
@@ -205,7 +205,7 @@ page), is **not done**.
 3. **Branching:**
    - Spec-driven features: `NNN-short-name` (e.g. `005-appointments`) — created automatically by `/speckit-specify` via the Spec Kit `git` extension and matching the `specs/NNN-short-name/` folder.
    - Hotfixes: `bugfix/<slug>`.
-4. **Pull Requests** target `master`; a PR that ticks a `phases.md` item must contain the tests that prove it.
+4. **No pull requests** (owner decision 2026-09-21): a finished feature branch is merged into `master` with `git merge --no-ff`, then both `master` and the feature branch are pushed. A merge that ticks a `phases.md` item must contain the tests that prove it.
 
 ---
 
@@ -214,7 +214,7 @@ page), is **not done**.
 1. `docs/mvp-specification-v1.md` is the **authoritative product spec**. Every feature spec MUST cite the section(s) it implements and MUST NOT contradict them; deviations require amending the MVP spec first (bump its Document Version).
 2. `.specify/memory/constitution.md` holds the non-negotiable principles and the **Constitution Check** gates. It supersedes this file where they conflict.
 3. Workflow for every feature (Claude Code skills, hyphenated):
-   `/speckit-specify` → `/speckit-clarify` (optional) → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` → tick `phases.md` → commit → push → PR.
+   `/speckit-specify` → `/speckit-clarify` (optional) → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` → tick `phases.md` → commit → `git merge --no-ff` into `master` → push both branches (no pull requests).
 4. The `/speckit-specify` prompt MUST name the spec section(s) and the `phases.md` items covered. Ready-to-paste prompts live in `specs/README.md`.
 5. `/speckit-analyze` MUST pass before `/speckit-implement`. Constitution violations MUST be justified in the plan's Complexity Tracking table.
 6. Feature artifacts live in `specs/NNN-short-name/` (`spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `tasks.md`, `checklists/`) and are committed with the code.

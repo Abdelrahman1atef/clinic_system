@@ -1,5 +1,8 @@
 # ROADMAP_AND_IMPLEMENTATION — Sequence, prerequisites, prompts, decisions
 
+> **2026-10-23**: §1–§5 and §8 are **historical** — the feature numbers here are the old ones (shifted from 028 on, see
+> `specs/README.md`), and everything through 038 is merged (see `phases.md`). The §6 decision register is **live**.
+
 > **As of**: 2026-10-08 · **Status**: 024–026 **Planned**; everything from 027 on **Proposed**.
 > This file holds the **single decision register** (§6) used by all documents.
 
@@ -149,7 +152,7 @@ Status: **Open** unless noted. D1–D16 come from `Project_overview.txt` Appendi
 | ID | Decision | Options | Recommendation | Needed by |
 |---|---|---|---|---|
 | D1 | Tenancy model | Shared schema + app filters; + RLS; schema/DB per tenant | Shared schema; fix G1/G2; RLS later; dedicated DB only for an Enterprise contract | 027 |
-| D2 | Where the console lives | Separate app on `admin.`; second Vite entry; routes in the clinic app | Separate origin; second entry of the client build (shares the kit) | 027 P1 |
+| D2 | Where the console lives | Separate app on `admin.`; second Vite entry; routes in the clinic app | Separate origin; second entry of the client build (shares the kit) | **Decided 2026-10-12**: separate app `admin/` on `admin.<domain>`, kit shared through `packages/ui` (built in 027) |
 | D3 | Hosting region/provider for health data | In-Kingdom region or local provider; nearby regions | Legal advice on PDPL transfers and health rules **before any real clinic** | 026 |
 | D4 | Pricing and metering | Clinic tiers vs seats; message quotas vs pass-through; caps | Tiers with included messages/storage, hard caps + upgrade prompt | 027 P2 |
 | D5 | Trial | 14/30 days; card or not; features | 14 days, no card, Clinic-tier features | 028-B |
@@ -158,13 +161,13 @@ Status: **Open** unless noted. D1–D16 come from `Project_overview.txt` Appendi
 | D8 | Impersonation policy | None; read-only with reason; full with approval | Read-only with reason + banner; full only with Owner's in-app approval | 027 P5 |
 | D9 | Domains | Single `app.`; subdomains; custom domains | Central sign-in at `app.`; subdomains/custom domains as routing in 030 | 030 |
 | D10 | Retention vs deletion | Delete after N days; anonymise; hand over and delete | Export to clinic, deletion after contractual period — legal review | 030 |
-| D11 | One e-mail in several clinics (v1) | Global uniqueness; per-org with chooser | Global for v1; memberships in 031 (see D17) | — (Decided by D17) |
+| D11 | One e-mail in several clinics (v1) | Global uniqueness; per-org with chooser | Global for v1; memberships in 031 (see D17) | — (Decided by D17) — **Done**: memberships per clinic, merged in 035 (2026-10-23) |
 | D12 | Brand name and domain | — | Required before 028-A | 028-A |
 | D13 | Analytics and cookies | None; privacy-friendly tool; first-party events; marketing stack | Privacy-friendly or first-party, no PII, cookie-light | 028-A |
 | D14 | Where P0 hardening goes | 026 or 027 | Security items (F1/F2 now; R6, R8, R9, R12, R16, backups) in 026; tenancy items in 027 | 026 |
 | D15 | ZATCA scope | Operator's invoices only; also clinics' patient invoices | Operator invoices in 029; patient e-invoicing as its own feature after tax advice | 029 |
 | D16 | Suspension semantics | Locked out; read-only; read-only + export | Read-only + export | 027 P0 |
-| D17 | When to introduce identity + memberships | v1; 031; never | 031, after 030; no new code that makes it harder | 027 (guideline) |
+| D17 | When to introduce identity + memberships | v1; 031; never | 031, after 030; no new code that makes it harder | **Done** in 035 (identity + memberships, merged 2026-10-23) |
 | D18 | Specialty taxonomy and curation | Owner curates; clinical advisor; import a standard list | Owner curates with a clinical advisor; dental sub-specialty coverage reviewed by a dentist before publishing | 028-A |
 | D19 | Demo format | Screenshot tour; video; live sandbox | Guided screenshot tour in 028-A; sandbox tenant later | 028-A |
 | D20 | Anatomy rendering | Layered SVG; three.js 3D; video | SVG v1; optional 3D on capable devices later; licence-checked artwork | 028-A |
@@ -172,7 +175,7 @@ Status: **Open** unless noted. D1–D16 come from `Project_overview.txt` Appendi
 | D22 | Lead management | CRM-lite in console; external CRM | CRM-lite in console first (data stays in our region); export/integrate later if sales grows | 027 P3 |
 | D23 | Landing visual direction | Dark premium stage + light page; fully dark; app's light style | Dark journey stage, light classic page, shared tokens and Cairo | 028-A |
 | D24 | Market order | KSA → GCC; add Egypt/Jordan early | KSA first; GCC next; Egypt/Jordan after a market and tax review | 028-A copy, 029 tax |
-| D25 | Refresh-token transport | Body/localStorage; `HttpOnly` cookie | `HttpOnly; Secure; SameSite` cookie on the API host + CSRF check on refresh; access token in memory | 026 |
+| D25 | Refresh-token transport | Body/localStorage; `HttpOnly` cookie | `HttpOnly; Secure; SameSite` cookie on the API host + CSRF check on refresh; access token in memory | **Done** in 026 (merged 2026-10-11) |
 | D26 | Ship the public site before self-sign-up | Wait for 028-B; ship 028-A after 027 P2–P3 | Ship 028-A early to start collecting demand and demo requests | 027 planning |
 
 ## 7. Risk register

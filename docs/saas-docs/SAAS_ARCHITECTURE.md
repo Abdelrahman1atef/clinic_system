@@ -1,5 +1,9 @@
 # SAAS_ARCHITECTURE — Target architecture
 
+> **2026-10-23**: most of this is built (features 027–038); the operator console is the separate `admin/` app, and MVP
+> spec §25–§27 govern where this file differs. Parts marked *later* that were not built (e.g. departments, tenant
+> database tiers, integrations) remain proposals; row-level security and clinic addresses are built (028, 034).
+
 > **As of**: 2026-10-08 · **Status**: Proposed unless marked Shipped. Builds on the existing monorepo — **no rewrite,
 > no stack change.** Current state: `phases.md` and `docs/status-report.md`. Decisions: [ROADMAP §6](ROADMAP_AND_IMPLEMENTATION.md#6-decision-register).
 

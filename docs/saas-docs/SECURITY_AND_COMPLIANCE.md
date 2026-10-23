@@ -84,6 +84,28 @@ owner require a second platform owner (dual control).
 - Signed WhatsApp webhook; consent checked at send time; send window; dedup.
 - Errors without stack traces in production.
 
+**Shipped 026–038** (the tables in §3 and §5 predate some of these; the code and `docs/operations/` runbooks govern):
+
+- Row-level security **forced** on every table carrying clinic data (`clinic_app` role, `app.organization_id` per
+  query; audited `clinic_bypass` client allow-listed by an architecture test); `node dist/cli/rls-check.js` verifies (028).
+- Cookie-only refresh session (`HttpOnly`/`Secure`/`SameSite=Strict`, `/api/v1/auth`), access token in memory,
+  rotation with reuse detection, origin + `X-Requested-With` check on refresh/logout (026).
+- Second factor (TOTP + recovery codes) for clinic Owners and Admins, enforced in production
+  (`MFA_ENFORCE_PRIVILEGED`) (028).
+- Operator realm: own secret/audience/cookie, mandatory TOTP, passkeys (optionally required), step-up for risky actions,
+  allowed-address list (`PLATFORM_ALLOWED_IPS`, required in production) (027–028).
+- Support sessions read-only by default; full access only after the clinic Owner approves; banner; both audit logs (028).
+- Sealed secrets (envelope encryption with AAD, `shared/secret-box.ts`) for channel credentials and TOTP secrets;
+  `rewrap-secrets` for key rotation (027).
+- Log redaction of sensitive keys and value patterns (e-mail, phone, national ID, card numbers via Luhn, JWTs, URL
+  tokens) (026, 029).
+- Proof-of-work challenge (HMAC-signed, single use) plus address and contact limits on public writes — sign-up,
+  specialty and demo requests (031).
+- Per-clinic WhatsApp channels: each clinic's number posts to its own endpoint token, HMAC-SHA256 checked against that
+  clinic's app secret (027).
+- The platform-level `identities` table (e-mails, passwords, second factors) is revoked from `clinic_app`; only the
+  allow-listed bypass repository reads it (035).
+
 ## 5. Required controls by domain
 
 ### 5.1 Authentication and sessions

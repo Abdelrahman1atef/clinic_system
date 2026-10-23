@@ -1,7 +1,8 @@
 # To do later (owner)
 
-Open items after feature 028 (merged 2026-10-18). Tick a line when done; delete the file's finished sections when empty.
-Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-commerce-growth/quickstart.md`.
+Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-23). Tick a line when done; delete the
+file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
+feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
 ## Project audit 2026-10-19 — your decisions and checks (`docs/audits/2026-10-19-project-audit.md`)
 
@@ -32,11 +33,6 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   Docker and memory); the parts of the live walk listed as not walked in the audit's section F (campaigns, support
   sessions, some console pages, the tour and demo booking).
 
-## Before the next feature (decision)
-
-- [ ] **Production observability — Loki choice.** Managed free tier or self-hosted Loki? (Needed before `/speckit-plan`; the
-  `/speckit-specify` prompt is ready under "Next after 028 — production-observability" in `specs/README.md`.)
-
 ## Dev environment (your machine)
 
 - [ ] Point `server/.env` `DATABASE_URL` at `clinic_app` (`postgresql://clinic_app:${DB_APP_PASSWORD}@…`), keep `DATABASE_BYPASS_URL`
@@ -61,16 +57,9 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   `support-session.spec.ts` and `entitlements.spec.ts` have never been run).
 - [ ] Console in Arabic **and** English walk (plans, features, leads, announcements).
 
-## Queued features (in order)
+## Queued features
 
-1. [x] Dark mode across the system (Phase 8c) — feature 030, merged 2026-10-19.
-2. [x] 031 public site and self-service onboarding — merged 2026-10-19.
-3. [x] 032 subscription billing — merged 2026-10-19.
-4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
-5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
-6. [x] 035 identity memberships — merged 2026-10-23 (after the 034 review).
-7. [x] 038 second specialty — **dermatology, in beta** (renumbered 2026-10-22: 036 is the public site's body figure,
-   MVP v1.32, and 037 the reception decisions, MVP v1.33 — both built by another session). The last queued feature.
+All queued features are merged — see `phases.md`.
 
 ## 038 dermatology module follow-ups (owner decisions)
 

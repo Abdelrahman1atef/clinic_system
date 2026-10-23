@@ -111,6 +111,43 @@ after a push as an immediate fix-or-revert, not something to leave open.
 - [ ] The Owner and Admins of each clinic set up their authenticator and saved the recovery codes.
 - [ ] `TRIAL_DAYS`, `TRIAL_GRACE_DAYS` and `LEAD_RETENTION_MONTHS` reviewed; the daily job runs (`trials-tick`).
 
+## I. Public site and self-service sign-up (feature 031)
+
+Runbook: `docs/operations/public-site.md`.
+
+- [ ] `PUBLIC_SITE_ADDRESS` (Caddy's third site) and `PUBLIC_SITE_URL` set; the site's DNS record points at the server.
+- [ ] `PUBLIC_CHALLENGE_SECRET` set (≥ 32 random characters — the API refuses to start without it in production).
+- [ ] `SIGNUP_ENABLED` (API) and `PUBLIC_SIGNUP_ENABLED` (web image build) decided together — `false` until you want
+  self-service trials.
+
+## J. Subscription billing (feature 032)
+
+Runbook: `docs/operations/billing.md`.
+
+- [ ] Payment gateway (decision D7): `PAYMENT_GATEWAY=none` until a real driver exists (card subscribing answers
+  *online payment is not available*; bank transfer from the console still works).
+- [ ] ZATCA onboarding done and the real `EINVOICE_PROVIDER` switched on — or platform invoicing deliberately stays on
+  the sandbox for the pilot.
+- [ ] `SELLER_NAME` / `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` hold the
+  operator's real legal details (placeholders until D12).
+
+## K. Clinic data lifecycle and addresses (feature 034)
+
+Runbook: `docs/operations/tenant-lifecycle.md`.
+
+- [ ] `TENANT_RETENTION_DAYS` set deliberately (default 90 — a placeholder until decision D10).
+- [ ] Clinic addresses: `TENANT_SUBDOMAINS=true` only with `APP_BASE_DOMAIN` and a wildcard DNS record
+  `*.<APP_BASE_DOMAIN>`; certificates come on demand per host (a wildcard DNS-01 certificate through a Caddy DNS plugin
+  is the alternative if Let's Encrypt rate limits ever matter).
+- [ ] `TLS_ASK_TOKEN` set (≥ 32 random characters) whenever clinic addresses or custom domains are on.
+
+## L. Identity and memberships (feature 035)
+
+Runbook: `docs/operations/identity.md`.
+
+- [ ] `node dist/cli/identity-check.js` run **before** the 035 deploy (no e-mails that differ only by case) and again
+  **after** it (one person per staff row, no orphan, no e-mail drift).
+
 ## Owner sign-off
 
 Once every box above is ticked:
