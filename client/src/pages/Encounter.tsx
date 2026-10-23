@@ -638,7 +638,11 @@ export default function Encounter() {
     documents: documents.length,
   };
   const stepDone = new Map(steps.map((step) => [step.id as PanelId, step.done]));
+  // Final walk 2026-10-23: an assistant reads only her own visits, so the list was always empty for her — shown to
+  // full readers and providers only.
+  const showHistory = canFully('encounters', 'read') || isProvider;
   const panels: VisitPanel[] = PANEL_ORDER.filter((id) => {
+    if (id === 'history') return showHistory;
     if (id === 'chart') return canChart;
     if (id === 'plan') return canReadPlans;
     if (id === 'perio') return canReadPerio;
@@ -838,9 +842,11 @@ export default function Encounter() {
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
       <div className="space-y-ds-5">
-          <section {...sectionProps('history')}>
-            <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} onCount={setHistoryCount} />
-          </section>
+          {showHistory && (
+            <section {...sectionProps('history')}>
+              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} onCount={setHistoryCount} />
+            </section>
+          )}
 
           <section {...sectionProps('complaint')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
