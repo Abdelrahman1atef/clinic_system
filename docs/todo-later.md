@@ -9,6 +9,12 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
 - [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
       content, or narrow the spec.
 - [ ] **F-005 (spec gap)** — microbiology samples cannot be edited or deleted in the UI (§10 P23; the API can).
+- [ ] **Client bundle at 266.9 / 267 KB (decide)** — after 039 + 040 the first download is 0.1 KB under the budget
+      (`client/scripts/check-bundle-size.mjs`). Either raise the budget (e.g. 275 KB) or have the next client feature move
+      something out of the main chunk first (the dashboard / Today card code is the largest recent growth).
+- [ ] **Multi-tooth entries (owner request 2026-10-23, 61856e1)** — confirm the rules: one procedure / planned item per tooth,
+      the same price each, surfaces applied per tooth (occlusal ↔ incisal by tooth), a planned-item link only on the first tooth,
+      editing stays one tooth.
 - [ ] **F-007** — your local `server/.env` connects the API as the database superuser, so row-level security is off in
       development: point `DATABASE_URL` at `clinic_app` (see `server/.env.example`) and run `npm run db:roles`.
 - [ ] **Assistants' dashboard** — an assistant sees only appointments where she is the provider (§20 note a), so her

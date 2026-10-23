@@ -9,9 +9,12 @@
 
 ## 0. Backlog
 
-The backlog 001–038 is finished — every feature is merged into `master` (MVP spec v1.34, constitution 1.4.4). Open owner
-items live in `docs/todo-later.md` and `docs/owner-actions.md`. **039** (payment before the waiting room, MVP v1.35 — the
-owner's missing story of 2026-10-23) is implemented on `039-payment-before-waiting-room`, merge after review.
+The backlog 001–040 is finished (MVP spec v1.36, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+(text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `chore/final-walk`
+with the walk's fixes, together with several teeth per new procedure (61856e1); `chore/final-walk` goes into `master` once
+the full gate is green. The walk itself is recorded in `docs/walks/final-walk.md` (136 stories, 36 findings). Open owner
+items live in `docs/todo-later.md` and `docs/owner-actions.md`. Client bundle: 266.9 / 267 KB — the next client change
+must make room first (lazy-load something) or raise the budget with the owner.
 
 ---
 
