@@ -3,6 +3,7 @@ import { AppError, badRequest, conflict, forbidden, notFound, validationError } 
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
+import { checkInPaymentDue } from '../../shared/checkin-payment';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -13,7 +14,7 @@ import * as onboardingService from '../onboarding/onboarding.service';
 import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
 import { branchInScope } from '../branch/branch.service';
 import {
-  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
+  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_ADMITTED_PAID, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE,
   type AppointmentStatus, type AppointmentType,
 } from './appointment.constants';
@@ -639,7 +640,9 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       start_time: fromMinutes(start),
       end_time: fromMinutes(candidate.end),
       duration,
-      ...(rebooking ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null } : {}),
+      ...(rebooking
+        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null }
+        : {}),
     });
   }
 
@@ -674,8 +677,16 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
   }
-  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: to };
-  if (to === 'checked_in') data.check_in_time = new Date();
+  // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
+  // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
+  let target = to;
+  if (to === 'checked_in' && (await checkInPaymentDue({ appointment_id: existing.id, organization_id: actor.organization_id, actor }))) {
+    if (existing.status === 'awaiting_payment') throw conflict('appointment.payment_required');
+    target = 'awaiting_payment';
+  }
+  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target };
+  // Rule 4: the check-in time is the arrival — set on the way to the desk or the waiting room, kept when the desk admits.
+  if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') data.check_in_time = new Date();
   if (to === 'completed') data.check_out_time = new Date();
   if (to === 'cancelled') {
     if (!extra.cancellation_reason?.trim()) throw validationError([{ field: 'cancellation_reason', key: 'validation.required' }]);
@@ -686,6 +697,53 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
+  return serialize(updated);
+};
+
+// ---- payment before the waiting room (039, MVP v1.35 §8 rule 22) ---------------------------------------------------
+
+/**
+ * `POST /appointments/:id/admit-unpaid` — *Let in without payment* (owner decision 3): an Awaiting-payment appointment moves to
+ * Checked-in with the desk's reason, `check_in_time` kept (the wait counts from the arrival). Any other status is refused as a
+ * transition the table does not allow from it. The audit middleware records the update (status and reason).
+ */
+export const admitUnpaid = async (id: string, reason: string, actor: Actor, scope: Scope) => {
+  const existing = await getAppointment(id, actor, scope);
+  if (existing.status !== 'awaiting_payment') throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'checked_in' });
+  const updated = await repo.updateFromStatus(id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null);
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  return serialize(updated);
+};
+
+/**
+ * §12 rule 33: billing's move once the check-in invoice satisfies the clinic's rule — an Awaiting-payment appointment goes to
+ * Checked-in (`check_in_time` kept), recorded as an appointment update naming the invoice (`appointment.admitted_paid:INV-…`).
+ * Not a public endpoint. Anything else (already admitted or let in, cancelled, no-show) is left alone, and a move that loses a
+ * race with a let-in changes nothing (§21 Appointment 10): the payment that led here never fails because of it.
+ */
+export const admitAfterPayment = async (appointment_id: string, invoiceNumber: string | null, actor: Actor, meta: RequestMeta = NO_META) => {
+  const existing = await repo.findById(appointment_id, actor.organization_id);
+  if (!existing || existing.status !== 'awaiting_payment') return null;
+  let updated: AppointmentRow;
+  try {
+    updated = await repo.updateFromStatus(appointment_id, 'awaiting_payment', { status: 'checked_in' }, null);
+  } catch (err) {
+    if (err instanceof AppError && err.status === 409) return null;
+    throw err;
+  }
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: existing.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'appointment',
+    entity_id: existing.id,
+    description: `${AUDIT_ADMITTED_PAID}:${invoiceNumber ?? ''}`,
+    changes: { status: { before: 'awaiting_payment', after: 'checked_in' } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
   return serialize(updated);
 };
 

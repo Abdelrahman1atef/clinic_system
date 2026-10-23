@@ -48,6 +48,8 @@ const appointmentFigures = async (input: DashboardInput) => {
     // Every status but reschedule moves: what still stands (`booked`) and the cancellations that were not moves.
     total: stats.booked + extra.cancelled,
     upcoming_next_hour: isToday ? extra.upcoming : null,
+    // 039 (MVP v1.35 §15 rule 1, §8 rule 22): at the desk, awaiting payment.
+    awaiting_payment: stats.awaiting_payment,
     waiting: stats.waiting,
     in_chair: stats.in_chair,
     completed: stats.done,

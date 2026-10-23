@@ -368,6 +368,8 @@
     "appointment_updated": "Appointment updated",
     "appointment_cancelled": "Appointment cancelled",
     "appointment_checked_in": "Patient checked in",
+    "appointment_awaiting_payment": "Patient arrived — awaiting payment before the waiting room",
+    "appointment_admitted_unpaid": "Patient let in without payment",
     "appointment_started": "Appointment started",
     "appointment_completed": "Appointment completed",
     "appointment_no_show": "Marked as no-show",
@@ -788,7 +790,9 @@
     "rows": "Rows",
     "include_rows": "Rows to import anyway",
     "previous_file_number": "Previous file number",
-    "registration_date": "Registration date"
+    "registration_date": "Registration date",
+    "checkin_payment_required": "Payment before the waiting room",
+    "checkin_payment_rule": "Amount due at check-in"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -873,7 +877,9 @@
     "rebook_invalid": "Only a no-show or cancelled appointment of the same patient and branch can be rebooked",
     "walk_in_overlap": "The walk-in appointment overlaps another appointment of the provider",
     "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
-    "walk_in": "Walk-in appointment created with its visit"
+    "walk_in": "Walk-in appointment created with its visit",
+    "payment_required": "The consultation must be paid before the waiting room — take the payment, or let the patient in without payment",
+    "admitted_paid": "Moved to the waiting room: the check-in invoice is paid"
   },
   "coverage": {
     "discount_required": "Enter the discount percentage",
@@ -1403,6 +1409,7 @@
     "statuses": {
       "scheduled": "Scheduled",
       "confirmed": "Confirmed",
+      "awaiting_payment": "Awaiting payment",
       "checked_in": "Checked in",
       "in_progress": "In progress",
       "completed": "Completed",

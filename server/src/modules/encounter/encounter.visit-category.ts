@@ -58,7 +58,13 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
     category: answer.category,
     settings: { default_new_consultation_fee: cents(fees.organization?.default_new_consultation_fee) ?? 0, default_follow_up_fee: cents(fees.organization?.default_follow_up_fee) ?? 0 },
   });
-  return { ...answer, window_days: settings.follow_up_window_days, consultation_fee: fromCents(fee) };
+  return {
+    ...answer,
+    window_days: settings.follow_up_window_days,
+    consultation_fee: fromCents(fee),
+    // 039 (MVP v1.35 §8 rule 22): with a fee above 0 the walk-in's payment is then not optional (the check-in waits at the desk).
+    checkin_payment_required: fees.organization?.checkin_payment_required ?? false,
+  };
 };
 
 // ---- Today board card fields ----------------------------------------------------------------------------------

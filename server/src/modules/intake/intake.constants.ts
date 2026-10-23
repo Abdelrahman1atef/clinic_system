@@ -7,8 +7,11 @@ export const INTAKE_ENTITY_TYPE = 'visit_intake';
 /** The body of `PUT …/intake` — the whole intake (contracts/endpoints.md *Saving*). */
 export const INTAKE_BODY_FIELDS = [...INTAKE_FIELD_NAMES, 'glucose_timing', 'notes'] as const;
 
-/** Appointment statuses that take an intake at the desk, on the appointment's own day only (MVP §9 rule 18). */
-export const DESK_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'checked_in'];
+/**
+ * Appointment statuses that take an intake at the desk, on the appointment's own day only (MVP §9 rule 18); 039 (MVP v1.35 §8
+ * rule 22): a patient paying at the desk too.
+ */
+export const DESK_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in'];
 
 /**
  * MVP §9 rule 18: a scheduled, confirmed or checked-in appointment dated today (the branch's day), or an

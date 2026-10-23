@@ -14,8 +14,8 @@ export type CoverageRow = Prisma.PatientCoverageGetPayload<{ include: typeof COV
 /** The stored fields of a coverage (rule 13); `is_current`, the dates and the recorder are this repository's to set. */
 export type CoverageData = Omit<Prisma.PatientCoverageUncheckedCreateInput, 'id' | 'patient_id' | 'is_current' | 'valid_from' | 'valid_to' | 'created_at' | 'updated_at'>;
 
-/** Appointment statuses that count as *booked* for the bell (MVP v1.16 §6 rule 12). */
-const BOOKED: $Enums.AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+/** Appointment statuses that count as *booked* for the bell (MVP v1.16 §6 rule 12); 039: a patient paying at the desk too. */
+const BOOKED: $Enums.AppointmentStatus[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress'];
 
 export const findCurrent = (patient_id: string) => prisma.patientCoverage.findFirst({ where: { patient_id, is_current: true }, include: COVERAGE_INCLUDE });
 

@@ -86,6 +86,13 @@ export const findLiveByEncounter = (encounter_id: string, tx?: Tx) =>
 export const findLiveByAppointment = (appointment_id: string, tx?: Tx) =>
   (tx ?? prisma).invoice.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });
 
+/** 039 (MVP v1.35 §12 rule 33): what decides whether an invoice admits its appointment's patient to the waiting room. */
+export const findCheckInState = (id: string, organization_id: string) =>
+  prisma.invoice.findFirst({
+    where: { id, organization_id },
+    select: { appointment_id: true, invoice_number: true, status: true, patient_balance: true, patient_paid: true },
+  });
+
 /** 037: the live check-in invoice of each of these appointments (the Today board, the visit's billing state). */
 export const findLiveByAppointments = (appointment_ids: string[]) =>
   appointment_ids.length === 0
@@ -267,7 +274,11 @@ export const findPatient = (id: string, organization_id: string) =>
 export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = prisma) =>
   db.organization.findUnique({
     where: { id },
-    select: { vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true, max_discount_pct: true },
+    select: {
+      vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true, max_discount_pct: true,
+      // 039 (MVP v1.35 §12 rule 33): payment before the waiting room.
+      checkin_payment_required: true, checkin_payment_rule: true,
+    },
   });
 
 export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
