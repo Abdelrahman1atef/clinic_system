@@ -145,6 +145,8 @@ enum AppointmentType {
 enum AppointmentStatus {
   scheduled
   confirmed
+  /// 039 (MVP v1.35 §8 rule 22): arrived, waiting at the desk to pay the consultation before the waiting room.
+  awaiting_payment
   checked_in
   in_progress
   completed
@@ -501,6 +503,10 @@ model Organization {
   payment_terms_days           Int                @default(0) @db.SmallInt
   /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
   max_discount_pct             Decimal?           @db.Decimal(5, 2)
+  /// 039 (MVP v1.35 §12 rule 33, §8 rule 22): the consultation is paid before the waiting room (on by default) and how much
+  /// of it — the full patient share or any payment.
+  checkin_payment_required     Boolean            @default(true)
+  checkin_payment_rule         CheckinPaymentRule @default(full_share)
   /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start         String             @default("08:00") @db.VarChar(5)
@@ -1074,6 +1080,8 @@ model Appointment {
   cancellation_reason String?             @db.Text
   cancelled_by        String?             @db.Uuid
   no_show_marked_by   String?             @db.Uuid
+  /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
+  unpaid_admission_reason String?         @db.Text
   source              AppointmentSource   @default(walk_in)
   /// Spec §8 rule 8: the appointment this one replaced.
   rescheduled_from    String?             @db.Uuid
@@ -2203,6 +2211,12 @@ enum InsurerPaymentMethod {
   bank_transfer
   cheque
   other
+}
+
+/// 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room.
+enum CheckinPaymentRule {
+  full_share
+  any_amount
 }
 
 /// 037 (MVP v1.33 §7 rule 13): the identity document a patient's `national_id` comes from.

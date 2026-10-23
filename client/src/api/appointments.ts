@@ -2,21 +2,24 @@ import api from './client';
 import type { CoverageBrief } from './coverage';
 import type { Invoice, VisitBillingState } from './invoices';
 
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'awaiting_payment' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
 export type AppointmentPriority = 'normal' | 'urgent';
 export type AppointmentSource = 'walk_in' | 'phone' | 'online' | 'referral';
 
-export const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
+export const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
 export const APPOINTMENT_TYPES: AppointmentType[] = ['new', 'follow_up', 'emergency', 'consultation'];
 
 /**
  * MVP v1.5 §8 valid transitions — client mirror of `appointment.constants.ts` TRANSITIONS (013 B007-2).
  * Display only: the dialog offers an action only when the server would accept it.
+ * 039 (MVP v1.35 §8 rule 22): a check-in may land in Awaiting payment; Awaiting payment → Checked-in is the payment's (or the
+ * let-in's) move, never a second *Check in* (`offersCheckIn`).
  */
 export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
-  scheduled: ['confirmed', 'checked_in', 'cancelled', 'no_show'],
-  confirmed: ['checked_in', 'cancelled', 'no_show'],
+  scheduled: ['confirmed', 'checked_in', 'awaiting_payment', 'cancelled', 'no_show'],
+  confirmed: ['checked_in', 'awaiting_payment', 'cancelled', 'no_show'],
+  awaiting_payment: ['checked_in', 'cancelled', 'no_show'],
   checked_in: ['in_progress', 'no_show'],
   in_progress: ['completed'],
   completed: [],
@@ -25,6 +28,9 @@ export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly Appoint
 };
 
 export const canTransition = (from: AppointmentStatus, to: AppointmentStatus): boolean => APPOINTMENT_TRANSITIONS[from].includes(to);
+
+/** 039 (MVP v1.35 §8 rule 22): *Check in* is offered on an arrival only — an Awaiting-payment patient is admitted by paying or by *Let in without payment*. */
+export const offersCheckIn = (status: AppointmentStatus): boolean => status !== 'awaiting_payment' && canTransition(status, 'checked_in');
 
 /** MVP v1.16 §8 rule 14: an appointment's visit — the encounter that is not cancelled. */
 export interface AppointmentVisit {
@@ -189,6 +195,10 @@ export const start = action('start');
 export const complete = action('complete');
 export const noShow = action('no-show');
 
+/** 039 (MVP v1.35 §8 rule 22): *Let in without payment* — Awaiting payment → Checked-in with the reason the desk gave. */
+export const admitUnpaid = async (id: string, reason: string): Promise<Appointment> =>
+  (await api.post<Appointment>(`/appointments/${id}/admit-unpaid`, { reason })).data;
+
 /** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice — prepared as a draft, or the live one. */
 export const checkInInvoice = async (id: string): Promise<{ invoice: Invoice; created: boolean }> =>
   (await api.post<{ invoice: Invoice; created: boolean }>(`/appointments/${id}/invoice`, {})).data;
@@ -269,6 +279,8 @@ export const today = async (q: { date?: string; branch_id?: string; provider_id?
 export interface TodayStats {
   /** Every appointment of the day that still stands (all but the cancelled ones). */
   booked: number;
+  /** 039 (MVP v1.35 §8 rule 22): at the desk, awaiting payment. */
+  awaiting_payment: number;
   waiting: number;
   in_chair: number;
   done: number;
@@ -300,6 +312,8 @@ export interface VisitCategoryInfo {
   window_days: number;
   /** 037 (MVP v1.33 §8 rule 21): the provider's fee for this category (`"0.00"` = nothing to collect). */
   consultation_fee?: string;
+  /** 039 (MVP v1.35 §8 rule 22): the clinic collects the consultation before the waiting room (with a fee above 0, it is due). */
+  checkin_payment_required?: boolean;
 }
 
 /** What the rule says for a patient, a provider and a day (the organisation's today when no date is given). */

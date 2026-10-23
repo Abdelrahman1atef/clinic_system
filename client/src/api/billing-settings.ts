@@ -11,6 +11,10 @@ export interface ProviderFees {
   follow_up_fee: string | null;
 }
 
+/** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
+export type CheckinPaymentRule = 'full_share' | 'any_amount';
+export const CHECKIN_PAYMENT_RULES: readonly CheckinPaymentRule[] = ['full_share', 'any_amount'];
+
 /** 022 (MVP v1.17 §12 rule 12): money and the VAT rate arrive as 2-decimal strings. */
 export interface BillingSettings {
   vat_rate: string;
@@ -20,6 +24,10 @@ export interface BillingSettings {
   payment_terms_days: number;
   /** 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount in percent (`null` = no cap). */
   max_discount_pct: string | null;
+  /** 039 (MVP v1.35 §12 rule 33): the consultation is paid before the waiting room (on by default)… */
+  checkin_payment_required: boolean;
+  /** …in full (the patient share) or by any payment. */
+  checkin_payment_rule: CheckinPaymentRule;
   currency: string;
   tax_id: string | null;
   /** The caller's branch country (the citizen exemption compares with it). */
@@ -35,6 +43,8 @@ export interface BillingSettingsInput {
   default_follow_up_fee?: number | string;
   payment_terms_days?: number;
   max_discount_pct?: number | string | null;
+  checkin_payment_required?: boolean;
+  checkin_payment_rule?: CheckinPaymentRule;
 }
 
 export interface ProviderFeesInput {

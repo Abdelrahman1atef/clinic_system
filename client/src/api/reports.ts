@@ -12,7 +12,7 @@ export type ReportScope = 'all' | 'summary' | 'financial';
 export type GroupBy = 'day' | 'week' | 'month';
 export type ServiceGroup = 'service' | 'category';
 export type AgeBucket = 'not_due' | 'd1_30' | 'd31_60' | 'd61_90' | 'over_90';
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'awaiting_payment' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type VisitCategory = 'new_consultation' | 'follow_up';
 
 export interface Range {
@@ -77,6 +77,8 @@ export interface DashboardAnswer {
     total: number;
     /** `null` for a day other than today. */
     upcoming_next_hour: number | null;
+    /** 039 (MVP v1.35 §8 rule 22): at the desk, awaiting payment (absent on answers from before 039). */
+    awaiting_payment?: number;
     waiting: number;
     in_chair: number;
     completed: number;
