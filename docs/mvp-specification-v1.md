@@ -4164,6 +4164,10 @@ migrations/
   second factor (`/users/me/factor`) is self-service like preferences; resetting another user's factor needs Users
   Write. Existing organisations' system roles receive the defaults once, on upgrade; custom roles receive neither.
   During a support session the acted-as user's grants are further narrowed by §25 rule P49.
+- *v1.34*: **Dermatology** (§27.5, module `derm.chart`, clinics holding the dermatology specialty only) — Read: Owner,
+  Admin, Doctor, Assistant; Write (lesions, biopsies, procedure settings): Owner, Admin, Doctor; Observe (observations,
+  photographs, photo consent): Owner, Admin, Doctor, Assistant. Receptionist and Accountant: none. Adding a photograph
+  also needs Documents Upload.
 
 ---
 

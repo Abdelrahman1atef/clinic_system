@@ -69,9 +69,36 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
 4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
 5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
 6. [x] 035 identity memberships — merged 2026-10-23 (after the 034 review).
-7. [ ] 038 second specialty (renumbered 2026-10-22: 036 is the public site's body figure, MVP v1.32, and 037 the
-   reception decisions, MVP v1.33 — both built by another session; build and merge, open decisions as flagged
-   placeholders).
+7. [x] 038 second specialty — **dermatology, in beta** (renumbered 2026-10-22: 036 is the public site's body figure,
+   MVP v1.32, and 037 the reception decisions, MVP v1.33 — both built by another session). The last queued feature.
+
+## 038 dermatology module follow-ups (owner decisions)
+
+Built (MVP v1.34 §27): the second specialty as a *beta* module — a body map of skin lesions (BAD body sites), dated
+observations with ABCDE warning signs and a manual concern flag, photographs (patient documents) with side-by-side
+compare behind a three-choice photo consent, biopsies tracked until the patient is told (follow-up list + overdue alert),
+procedure settings for laser / cryotherapy / injections, courses on treatment plans, a bilingual lesion summary and
+consent form. Clarifications were auto-answered (spec *Clarifications*) — please review:
+
+- [ ] **The specialty choice itself** — dermatology was picked by fit with the core (PRODUCT_VISION §7.3) because no
+  pilot demand exists yet. After the pilot, score the requested specialties in the console's *Demand* view; another
+  specialty can follow the same pattern (module + seeder + tables).
+- [ ] **Clinical review of the starter catalogue** — ~80 entries (ICD-10-CM L00–L99, skin infections incl. cutaneous
+  leishmaniasis, skin neoplasms for biopsy results, symptoms and signs) and 16 starter services (`derm.seed.ts`). Not
+  clinically signed (like D18 for dental).
+- [ ] **Coverage wording and the public page** — the five coverage lines and the summary on the dermatology entry
+  (console → *Specialties*); the site shows *Early access*.
+- [ ] **Plans and prices** — every plan carries the dermatology module as a placeholder; the specialty is what turns
+  it on. Decide whether it is a paid add-on (D4).
+- [ ] **Design partners and the move to *available*** — give the specialty to one or two partner clinics (console →
+  clinic → *Specialties*), walk quickstart scenarios 1–8 with them, then move the entry to *available* so sign-up offers it.
+- [ ] **Body-map drawing** — the front/back figure is drawn in code (original, simple); an illustrator's version can
+  replace `components/derm/BodyMap.tsx` `Silhouette` and `bodySites.ts` shapes without changing data.
+- [ ] **Biopsy turnaround** — 14 days for every clinic (DM7); make it a clinic setting if partners ask.
+- [ ] **HEIC photographs** — phones' HEIC files are refused (JPEG / PNG / TIFF only); convert on upload later if needed.
+- [ ] Walk in a browser, both languages: give a test clinic Dermatology → patient → *Skin* tab → place a lesion, add an
+  observation and two photographs (consent prompt), compare, record a biopsy → follow-up list → result → patient told;
+  laser course on a plan and settings in the procedure dialog; print the lesion summary and the consent form.
 
 ## 035 identity and memberships follow-ups (owner decisions)
 
