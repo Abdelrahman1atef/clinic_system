@@ -428,7 +428,7 @@ That stack adds Caddy with TLS. The other rows run on the dev servers.
 | F-007 | setup | the local `server/.env` connects the API as the database superuser — row-level security off in development | — | major (local env) | owner — docs/owner-actions.md |
 | F-009 | REC-02 | the duplicate warning appears at the top of the form, out of view while typing the phone | EN | minor | open |
 | F-010 | REC-04 | demo clinic fees 0 — *Check in and pay* never shows in a demo | — | major (demo) | fixed 73cafc1 (+ live fee set) |
-| F-011 | REC-01 | *Owes SAR 0.00* chip shown when nothing is owed | EN | cosmetic | open |
+| F-011 | REC-01 | *Owes SAR 0.00* chip shown when nothing is owed | EN | cosmetic | fixed 90894ce |
 | F-012 | REC-03 | booking dialog: patient search needs *Search*/Enter (not search-as-you-type like the header) | EN | minor | open |
 | F-013 | REC-04 | Today card shows the chip *New consultation* and the label *Follow-up* together | EN | minor | open — owner |
 | F-014 | REC-07 | appointment dialog shows the date as 2026-10-23 (elsewhere 23/10/2026) | EN | cosmetic | open |
@@ -440,7 +440,7 @@ That stack adds Caddy with TLS. The other rows run on the dev servers.
 | F-020 | DOC-03 | the sticky visit header takes ~240 px of a 646 px window | EN | minor (owner UX) | open — owner |
 | F-021 | OPS-28 | console specialty checkboxes are not linked to their labels | AR | minor (a11y) | open |
 | F-022 | OPS-28 | English system note in the Arabic status history | AR | cosmetic | open |
-| F-023 | DOC-10 | visit summary total without currency | EN | cosmetic | open |
+| F-023 | DOC-10 | visit summary total without currency | EN | cosmetic | fixed 90894ce |
 | F-024 | DOC-10 | the *Follow-up saved* toast covers *Complete visit* for a few seconds | EN | minor | open |
 | F-025 | DOC-17 | a long bacteria name pushed its field down; fields unlabelled | EN | minor | fixed 28d094f |
 | F-026 | ADM-09 | audit log descriptions are technical strings with ids | EN | minor (owner UX) | open — owner |

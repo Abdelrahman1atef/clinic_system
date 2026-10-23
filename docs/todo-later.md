@@ -18,10 +18,10 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
 - [ ] **F-020** — the sticky visit header takes about 240 px at laptop heights: collapse the intake / appointment rows
       when scrolling?
 - [ ] **F-026** — audit log descriptions are technical strings with ids: write readable descriptions?
-- [ ] Small UI items left open: F-009 (duplicate warning out of view), F-011 (*Owes SAR 0.00* chip), F-012 (booking
+- [ ] Small UI items left open: F-009 (duplicate warning out of view), F-012 (booking
       patient search not as-you-type), F-014 (ISO date in the appointment dialog), F-016 (demo has no follow-ups),
       F-019 (perio exam type default), F-021 (console specialty checkboxes not labelled), F-022 (English note in the
-      Arabic console), F-023 (visit total without currency), F-024 (toast over *Complete visit*), F-035 (invoice list
+      Arabic console), F-024 (toast over *Complete visit*), F-035 (invoice list
       ignores `?status=`). Each is Lane 1 for Codex (`AGENTS.md` §0).
 - [ ] Browser checks the agent left to you: the security rows of `docs/walks/final-walk.md` §5 marked ⏭ (support
       session, suspended clinic, other tabs, sign out of all devices, lockout, Owner second factor, console step-up,
