@@ -5,7 +5,7 @@ import AdminBranchSettings from '../../pages/AdminBranchSettings';
 import * as branchesApi from '../../api/branches';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError } from '../mocks/api';
+import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { chooseTime } from '../timeField';
 
@@ -87,6 +87,20 @@ describe('<AdminBranchSettings>', () => {
     const pill = (await screen.findByText(timeText('9:00 AM–1:00 PM'))).closest('span.rounded-pill') as HTMLElement;
     expect(pill).not.toHaveAttribute('dir');
     expect(Array.from(pill.querySelectorAll('bdi')).map((b) => b.textContent).slice(0, 2)).toEqual(['9:00 AM', '1:00 PM']);
+  });
+
+  // Codex 62206e3 (master): the Arabic check, editable and read-only — rewritten for the shared TimeRange (each time isolated,
+  // the range follows the page direction so the start sits on the right in Arabic).
+  it.each([true, false])('isolates Arabic working-hours endpoints when editable=%s', async (editable) => {
+    await switchLanguage('ar');
+    renderSettings({ ...(editable ? adminUser : doctorUser), preferences: {} });
+    const start = await screen.findByText('9:00 ص');
+    const end = screen.getByText('1:00 م');
+    expect(start.tagName).toBe('BDI');
+    expect(end.tagName).toBe('BDI');
+    expect(start.parentElement).toBe(end.parentElement);
+    expect(start.closest('[dir="ltr"]')).toBeNull();
+    expect(start.parentElement).toHaveTextContent('9:00 ص–1:00 م');
   });
 
   it('creates a room from the modal', async () => {
