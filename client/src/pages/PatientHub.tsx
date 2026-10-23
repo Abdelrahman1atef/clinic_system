@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus, ClipboardList, FileText, MessageSquare, Stethoscope, Upload, User, UserPen } from 'lucide-react';
@@ -38,6 +38,9 @@ import { DocumentsTab } from '../components/patients/hub/DocumentsTab';
 import { TimelineTab } from '../components/patients/hub/TimelineTab';
 import { DEFAULT_HUB_TAB, hubTabFromHash, hubTabsFor, resolveHubTab, type HubTab } from '../components/patients/hub/hubTabs';
 import { Alert, EmptyState, Skeleton, TabPanel, Tabs, useToast } from '../components/ui';
+
+/** 038 (MVP v1.34 §27): the skin record is its own chunk — dental clinics never download it. */
+const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
 
 const TABS_ID = 'hub';
 
@@ -284,6 +287,7 @@ export default function PatientHub() {
               }}
               onOpenAppointment={openAppointment}
               onOpenPerio={() => selectTab('perio')}
+              onOpenSkin={() => selectTab('skin')}
               onOpenCoverage={() => setCoverageOpen(true)}
               onOpenBilling={allowed.includes('billing') ? () => selectTab('billing') : undefined}
             />
@@ -311,6 +315,15 @@ export default function PatientHub() {
           {allowed.includes('perio') && (
             <TabPanel tabsId={TABS_ID} id="perio" active={tab === 'perio'}>
               <PerioTab patientId={patient.id} allowNew={active} />
+            </TabPanel>
+          )}
+          {allowed.includes('skin') && (
+            <TabPanel tabsId={TABS_ID} id="skin" active={tab === 'skin'}>
+              {tab === 'skin' && (
+                <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                  <SkinWorkspace patient={patient} initialLesionId={searchParams.get('lesion')} />
+                </Suspense>
+              )}
             </TabPanel>
           )}
           {allowed.includes('plans') && (

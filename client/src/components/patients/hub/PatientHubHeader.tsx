@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ScanFace, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday, dateLocale } from '../../../utils/date';
@@ -44,6 +44,8 @@ export interface PatientHubHeaderProps {
   onDismissError?: () => void;
   onOpenAppointment: (appointmentId: string) => void;
   onOpenPerio: () => void;
+  /** 038: opens the *Skin* tab from the header's skin chip. */
+  onOpenSkin?: () => void;
   /** 021 US19: the file-type chip opens the coverage dialog. */
   onOpenCoverage?: () => void;
   /** 022 US5: the balance chip opens the *Billing* tab. */
@@ -145,7 +147,7 @@ function ActionList({ actions, layout, onDone }: { actions: HubAction[]; layout:
  * scrolled), it is one line with *Show details* for the rest.
  */
 export function PatientHubHeader({
-  summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenCoverage, onOpenBilling, condensed = false,
+  summary, actions, todays, error, onDismissError, onOpenAppointment, onOpenPerio, onOpenSkin, onOpenCoverage, onOpenBilling, condensed = false,
 }: PatientHubHeaderProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -352,6 +354,14 @@ export function PatientHubHeader({
                 {assessment?.next_recall_date && (
                   <Badge variant={recallPast ? 'warning' : 'neutral'}>{t('hub.header.recall_due', { date: dayFmt(assessment.next_recall_date) })}</Badge>
                 )}
+              </Chip>
+            )}
+            {summary.skin && (
+              <Chip onClick={onOpenSkin}>
+                <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('hub.header.skin', { count: summary.skin.active })}
+                {summary.skin.flagged > 0 && <Badge variant="danger">{t('hub.header.skin_flagged', { count: summary.skin.flagged })}</Badge>}
+                {summary.skin.open_biopsies > 0 && <Badge variant="warning">{t('hub.header.skin_biopsies', { count: summary.skin.open_biopsies })}</Badge>}
               </Chip>
             )}
           </div>
