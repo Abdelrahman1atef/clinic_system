@@ -555,7 +555,35 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-21 | bugfix/project-audit (whole-system audit after 032 + live walk; MVP v1.29 §6 rule 26, §7 rule 8, §20 (a), App. B webhook limits; migration `20261020130000_platform_invoice_period_key`; 52 register findings — 9 P1 / 35 P2 / 6 P3 fixed — and 22 walk findings — 17 fixed; Codex follow-ups merged; report `docs/audits/2026-10-19-project-audit.md`) | yes (2026-10-21, `git merge --no-ff`) | server 87 folders/files green (large folders re-run file by file after Jest ran out of memory on this machine), client 269 files / 2 686 tests, console 29 / 241, kit 30 / 210, landing 12; lint, typecheck, builds within budget, migration safety and drift clean; `npm audit` 0 high. Not run: Playwright e2e and the CI backup drill (Docker memory) |
 | 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
 | 2026-10-23 | 035 identity-memberships (MVP v1.31 §6 Identity entity, rules 28–33; migration `20261022100000_identity_memberships` with a tested rollback `prisma/rollback/20261022100000_identity_memberships.sql`; one sign-in per person with a membership per clinic, the clinic chooser after sign-in, *Switch clinic*, one password / lock-out / second factor per person, invitations of an existing account, the person's own sign-in e-mail, the console's people list and shared-factor reset, `identity-check` CLI; merged on top of the 034 review) | yes (2026-10-23, `git merge --no-ff`) | server 435 files / 7 304 tests (10 conditional skips), clinic 275 files / 2 720 (1 existing skip), console 30 / 250, kit 30 / 210, site 12 / 65 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 259.6 / 267 KB); migration safety + drift clean; `rls-check` clean as `clinic_app`; headless walk 17/17 as `clinic_app` (found and fixed a staff e-mail look-up that relied on row-level security alone) |
+| 2026-10-23 | bugfix/reception-notes + 037 reception-decisions (the tester's reception and doctor notes of 2026-10-19 to 10-22, `docs/feedback/2026-10-22-reception-notes.md`; branch fixes: walk-in check-in no longer picks a doctor silently, the waiting room for another day (look-up only), compact cards (1366×768 without scrolling), *Take payment* on a finished visit's draft, plan invoices name the plan's doctor, several visit services cancelled at once, workspace tabs wrap; 037 = the owner's D1–D6, MVP v1.33 §12 rules 28–32, §7 rule 13, §8 rule 21, §9 rule 16, §15, §20; migration `20261023100000_front_desk` — `invoices.appointment_id` with a partial unique index, `patients.national_id_type`, `organizations.max_discount_pct`, the `invoices:discount` data step) | yes (2026-10-23, `git merge --no-ff`, after 035) | GATE_NUMBERS |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
+
+### Reception notes + 037 reception-decisions — hand-off (2026-10-23, MVP v1.33)
+
+**What is built**: the tester's reception and doctor notes (`docs/feedback/2026-10-22-reception-notes.md`, each note with
+its status and commit) in two steps. **`bugfix/reception-notes`**: walk-in check-in waits for a doctor when there are
+several; the waiting room can show another day for looking up only (no *Start visit* from it); compact cards so the
+waiting room fits a 1366×768 screen; *Take payment* on a finished visit's draft (review, issue and pay in two clicks);
+a plan invoice names the plan's doctor, a hand-made invoice names nobody; several visit services cancelled at once; the
+workspace tabs wrap instead of scrolling sideways. **037** (the owner's D1–D6): the consultation is paid at check-in on
+a **check-in invoice** of the appointment (*Check in and pay* on the Today card, *Walk-in* in the waiting-room header
+with *Take the consultation fee now*, *Register and check in* beside *Register and book*, a payment chip *Paid / Part
+paid / To pay / Draft* on the card for every Invoices Read holder) and the visit's completion leaves the consultation
+out; the `invoices:discount` grant (Owner, Admin, Accountant; a clinic may give it to Reception under *Roles*) with an
+optional maximum discount in the billing settings that binds everyone except those who set it; an ID type (national ID,
+iqama, passport, border number), required with the ID number before an insurance coverage is recorded (the coverage
+dialog asks for both); doctors see their own visits', plans' and check-in invoices (summary scope); income and reports
+attribute an invoice to the visit's, else the plan's, else the appointment's doctor; the visit page shows two earlier
+visits with *Show more*. A patient coming back the next day is booked as a follow-up through the day picker (stories).
+
+**Verified by the agent**: see the row in the feature log (§6). Tests were written first (client red run 19 failing as
+expected; the server red run was skipped — the files were run green one by one after the build). Master (035) was
+merged into the branch before the gate; the test database was recreated so the migrations apply in timestamp order
+(035's `20261022100000` before 037's `20261023100000`). No live browser walk of 037 (T044) — the owner's walk with the
+tester replaces it.
+
+**Owner must still** (`docs/todo-later.md` → *037 front desk follow-ups*): walk the front desk with the tester (N20),
+decide which roles get *Invoices — Discount* and whether to set a maximum, and confirm the D1 buttons on a real screen.
 
 ### 035 identity-memberships — hand-off (2026-10-23)
 
