@@ -389,7 +389,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   `master`) and out of scope for this feature; `deploy/compose.yaml`'s bundled MinIO now runs `bitnamilegacy/minio`
   (the upstream `minio/minio` image lost anonymous pulls mid-session, unrelated to 026) — a production deployment
   should point `S3_ENDPOINT` at a real managed or self-hosted S3-compatible service regardless.
-- **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
+- **bugfix/tenant-isolation (2026-10-08, hotfix — findings 1, 4 and 6 of the 2026-10-08 product overview, Appendix B; that overview was retired on 2026-10-23)**:
   - **Client-supplied branch ids are scoped to the caller's organisation.** `GET /patients`, `GET /patients/search` and
     `POST /patients/search` took `branch_id` from the query/body unchecked — a user who knew another tenant's branch id
     could list and search its patients. The same gap was in `GET /appointments` (whose per-branch day cache could serve

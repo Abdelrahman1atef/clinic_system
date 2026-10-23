@@ -1,7 +1,7 @@
 # SAAS_ARCHITECTURE — Target architecture
 
 > **As of**: 2026-10-08 · **Status**: Proposed unless marked Shipped. Builds on the existing monorepo — **no rewrite,
-> no stack change.** Current state: [CURRENT_STATE.md](CURRENT_STATE.md). Decisions: [ROADMAP §6](ROADMAP_AND_IMPLEMENTATION.md#6-decision-register).
+> no stack change.** Current state: `phases.md` and `docs/status-report.md`. Decisions: [ROADMAP §6](ROADMAP_AND_IMPLEMENTATION.md#6-decision-register).
 
 ---
 
@@ -201,7 +201,7 @@ A static registry in `server/src/config/modules.ts` (mirrored in the client) nam
 | `body_regions` | `id`, `slug`, `name`, `name_ar`, `parent_id`, `svg_anchor` / `mesh_key`, `sort_order` |
 | `organization_specialties` | `organization_id`, `specialty_id`, `is_primary` |
 
-Platform-owned (global rows), edited only in the console (SUPER_ADMIN §3.13), cached and served read-only at
+Platform-owned (global rows), edited only in the console (MVP §26), cached and served read-only at
 `GET /api/public/specialties`.
 
 ### 6.3 Entitlement resolution
@@ -318,8 +318,7 @@ The constitution's list of public routes must be amended (MINOR) before these ex
 | Enterprise | Optional dedicated database per tenant; regional deployments if residency requires |
 
 A single VPS (e.g. Docker Compose on one host) is acceptable **for the pilot only** if backups, monitoring and a
-restore drill exist; the hosting research files (`hosting_guide.md`, `complete-saas-deployment-hosting-guide.md`)
-compare options. Health-data residency (D3) decides the provider before any real clinic.
+restore drill exist; the sizing reference is in `docs/operations/deployment.md` §1. Health-data residency (D3) decides the provider before any real clinic.
 
 CI (026): lint, type-check, both test suites against Postgres + Redis services, build both workspaces, migration
 dry-run, dependency audit, container image build.
@@ -328,9 +327,9 @@ dry-run, dependency audit, container image build.
 
 | Area | Tables | Owner spec |
 |---|---|---|
-| Platform | `platform_admins`, `platform_audit_logs`, `impersonation_sessions`, `feature_flags`, `announcements`, `announcement_dismissals` | SUPER_ADMIN §4 |
-| Commerce | `plans`, `subscriptions`, `platform_invoices`, `platform_payments`, `tenant_limit_overrides`, `tenant_feature_overrides`, `tenant_usage_daily` | SUPER_ADMIN §4 |
-| Growth | `specialties`, `body_regions`, `specialty_requests`, `leads`, `lead_events`, `demo_requests`, `signup_attempts` | LANDING §9, SUPER_ADMIN §4 |
+| Platform | `platform_admins`, `platform_audit_logs`, `impersonation_sessions`, `feature_flags`, `announcements`, `announcement_dismissals` | MVP §25 |
+| Commerce | `plans`, `subscriptions`, `platform_invoices`, `platform_payments`, `tenant_limit_overrides`, `tenant_feature_overrides`, `tenant_usage_daily` | MVP §25 |
+| Growth | `specialties`, `body_regions`, `specialty_requests`, `leads`, `lead_events`, `demo_requests`, `signup_attempts` | LANDING §9, MVP §26 |
 | Tenant config | `organization_specialties`, `tenant_channel_settings`, `tenant_domains`, `tenant_integrations` (later) | here |
 | Changes | `organizations` (+`type`, `slug`, `country`, `onboarding_completed_at`, `deleted_at`; status/plan leave the allow-list) · `organization_id` added to `patients`, `encounters`, `treatment_plans`, `appointments` (+ others in §5.2) · `audit_logs.impersonator_id` | R2, R3, R7 |
 | Identity (031) | `identities`, `memberships`, `membership_roles` | §4.2 |

@@ -5616,7 +5616,7 @@ GET    /api/v1/platform/restore-drills ; POST …                        # step-
 > *v1.23 — feature 028, part 1*: the specialty registry, organisation specialties, leads and demand, used by the
 > operator console. *v1.26 — feature 031, part 2*: public endpoints `/api/public/*`, the public site, sign-up,
 > onboarding checklist (staff invitations are §6 rule 25) — they call the services defined here. See
-> `docs/saas-docs/LANDING_PAGE_SPEC.md` and `SUPER_ADMIN_SPEC.md`.
+> `docs/saas-docs/LANDING_PAGE_SPEC.md` (the console's design input, SUPER_ADMIN_SPEC, was retired on 2026-10-23 — §25 is its contract).
 
 ### Entities
 

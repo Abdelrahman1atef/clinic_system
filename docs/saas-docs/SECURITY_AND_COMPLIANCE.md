@@ -197,7 +197,7 @@ SDAIA: **Uncertain, verify**) → recover → post-mortem. Named on-call owner f
   analytics) with change notification.
 - Patient requests (access, correction, erasure) are handled **by the clinic** in the product (export per patient is
   Shipped; correction via edit; erasure constrained by medical-record retention — D10); the operator assists.
-- Lead requests (access, erasure) handled by the operator in the console (SUPER_ADMIN §3.12 *erase*).
+- Lead requests (access, erasure) handled by the operator in the console (console *Leads* → *Erase*, MVP §26).
 
 ## 8. Security testing programme
 
@@ -224,9 +224,11 @@ SDAIA: **Uncertain, verify**) → recover → post-mortem. Named on-call owner f
 - [ ] Rate limits for any public or expensive endpoint.
 - [ ] Migration reviewed for data exposure (new columns default-safe; backfills scoped by organisation).
 - [ ] Bilingual error messages that reveal nothing about other tenants.
-- [ ] Docs updated (CURRENT_STATE, this file if a control changes).
+- [ ] Docs updated (`docs/status-report.md`, this file if a control changes).
 
 ## 10. Known vulnerability register
 
-The live list is CURRENT_STATE §4 (F1–F14). Critical items **F1 and F2 must be fixed before a second organisation
-exists in any shared environment**, including staging and demo tenants.
+The live list is `docs/audits/2026-10-19-project-audit.md` (AUD-n) and the open items in `docs/todo-later.md`. The
+former CURRENT_STATE register (F1–F14, retired 2026-10-23) is closed: F1/F2 (branch ids across organisations) by
+`bugfix/tenant-isolation` (`tests/isolation/tenant-routes.test.ts`), F4/F5 (numbering) by per-organisation unique
+numbers, the rest by 026–028.

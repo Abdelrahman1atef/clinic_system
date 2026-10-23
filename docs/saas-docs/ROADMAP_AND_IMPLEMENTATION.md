@@ -58,7 +58,7 @@ Why this order:
 The constitution requires every `/speckit-specify` prompt to cite the MVP spec and `phases.md`. Before 027:
 
 1. **MVP spec v1.19**
-   - New **§25 Platform (SaaS) Administration** — entities of SUPER_ADMIN §4 (platform, commerce), tenant status
+   - New **§25 Platform (SaaS) Administration** — the operator console's entities (platform, commerce), tenant status
      machine (SAAS_ARCHITECTURE §5.5), plans/limits/entitlements and module registry (§6), platform endpoints, rules.
    - New **§26 Public site, specialty registry and growth** — specialties, body regions, organisation specialties,
      specialty requests, leads, demo requests, public endpoints (SAAS_ARCHITECTURE §11), sign-up and invitations.
@@ -198,5 +198,5 @@ Status: **Open** unless noted. D1–D16 come from `Project_overview.txt` Appendi
 - Security checklist (SECURITY_AND_COMPLIANCE §9) ticked.
 - Migrations reviewed (no destructive change without a recorded reason and rollback).
 - Bilingual copy reviewed by an Arabic-first writer.
-- CURRENT_STATE.md, `phases.md`, `docs/status-report.md` and `CLAUDE.md` counts updated.
+- `phases.md`, `docs/status-report.md` and `CLAUDE.md` counts updated.
 - Owner walk done (or listed as pending with an M-number).

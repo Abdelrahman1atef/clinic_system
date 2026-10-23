@@ -7,7 +7,7 @@ import { msg } from '../setup/i18n';
 import { seedTenant, type Tenant } from './fixtures';
 
 /**
- * Hotfix bugfix/tenant-isolation (docs/saas-product-overview.md Appendix B, finding 1): every route that takes a branch
+ * Hotfix bugfix/tenant-isolation (the 2026-10-08 product overview, Appendix B, finding 1): every route that takes a branch
  * id from the client — as a query filter, in a body, or in the path — answers another organisation's branch as if it did
  * not exist, and still serves a branch of the caller's own organisation.
  */

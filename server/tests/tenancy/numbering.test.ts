@@ -7,7 +7,7 @@ import { bearer } from '../setup/auth';
 import { seedTenant, type Tenant } from './fixtures';
 
 /**
- * Hotfix bugfix/tenant-isolation (docs/saas-product-overview.md Appendix B, finding 4): the patient, appointment, visit and
+ * Hotfix bugfix/tenant-isolation (the 2026-10-08 product overview, Appendix B, finding 4): the patient, appointment, visit and
  * plan numbers come from per-organisation counters, so they are unique per organisation — every organisation starts at
  * 00001 — while one organisation still never holds the same number twice. `organization_id` on the four tables is kept
  * by the database from the row's branch (tenant_numbering migration).
