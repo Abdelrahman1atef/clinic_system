@@ -59,6 +59,8 @@ export const CANCELLED_FOR_RESCHEDULE = 'rescheduled';
 /** 021 research R7/R8: audit descriptions of the encounter-driven appointment changes (they name the visit). */
 export const AUDIT_ENCOUNTER_CANCELLED = 'appointment.encounter_cancelled';
 export const AUDIT_WALK_IN = 'appointment.walk_in';
+/** Owner 2026-10-23 (MVP v1.37 §8 rule 23): the desk's walk-in check-in — arrival now, no booking rules. */
+export const AUDIT_WALK_IN_CHECKIN = 'appointment.walk_in_checkin';
 /** 039 (MVP v1.35 §8 rule 22): the paid check-in invoice admitted the patient — the description names the invoice. */
 export const AUDIT_ADMITTED_PAID = 'appointment.admitted_paid';
 

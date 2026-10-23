@@ -18,16 +18,17 @@ export interface WalkInCheckInDialogProps {
   /** The patient; without it (037: the waiting room's *Walk-in*) the dialog starts with the patient search. */
   patientId?: string;
   onClose: () => void;
-  /** The walk-in was booked into the next free slot today and checked in. */
+  /** The walk-in was booked at the clinic's current time and checked in. */
   onDone: (appointment: appointmentsApi.Appointment) => void;
   /** 037: the consultation is to be collected now — the caller opens the payment dialog on this check-in invoice. */
   onPay?: (invoice: invoicesApi.Invoice) => void;
 }
 
 /**
- * A walk-in for staff who may book appointments but not open visits (the receptionist): the patient is booked into
- * the chosen provider's next free slot today (source *walk-in*) and checked in at once, so the provider starts the
- * visit from that appointment. No new endpoint and no permission change — it is a booking plus the check-in.
+ * A walk-in for staff who may book appointments but not open visits (the receptionist): the patient is booked at the clinic's
+ * current time with the chosen provider (source *walk-in*) and checked in at once, so the provider starts the visit from that
+ * appointment. Owner 2026-10-23 (MVP v1.37 §8 rule 23): `POST /appointments/walk-in` — never refused by the clock, the clinic's
+ * hours, a holiday or the doctor's schedule; a booking already in that time is only a warning.
  * 037 (MVP v1.33 §8 rule 21, owner decision D4): it shows the consultation fee of the visit category and, for who may invoice and
  * take payments, offers *Take the consultation fee now* (ticked) — the check-in invoice is then prepared and handed to the payment.
  * 039 (MVP v1.35 §8 rule 22): while the clinic collects before the waiting room the box is ticked and locked, and a check-in that
@@ -102,27 +103,16 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
     setBusy(true);
     setError(null);
     try {
-      const today = localToday();
-      const slot = await appointmentsApi.nextAvailable({ provider_id: providerId, from: today });
-      if (!slot || slot.date.slice(0, 10) !== today) {
-        setError(t('patient_profile.walk_in_checkin.no_slot'));
-        return;
-      }
-      const booked = await appointmentsApi.book({
+      const checkedIn = await appointmentsApi.walkIn({
         patient_id: patient,
         provider_id: providerId,
-        date: today,
-        start_time: slot.start_time,
-        duration: slot.duration,
         type: 'new',
-        source: 'walk_in',
         ...(complaint.trim() ? { chief_complaint: complaint.trim() } : {}),
       });
-      const checkedIn = await appointmentsApi.checkIn(booked.id);
       // 039 (MVP v1.35 §8 rule 22): a check-in that waits at the desk always goes on to the payment (for who may take it); without
       // the grants the patient waits there for a colleague, or to be let in.
       const atDesk = checkedIn.status === 'awaiting_payment';
-      const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(booked.id)).invoice : null;
+      const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(checkedIn.id)).invoice : null;
       onDone(checkedIn);
       if (invoice) onPay?.(invoice);
     } catch (err) {

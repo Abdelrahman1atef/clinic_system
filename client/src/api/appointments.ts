@@ -191,6 +191,10 @@ export const cancel = async (id: string, cancellation_reason: string): Promise<A
 
 const action = (name: string) => async (id: string): Promise<Appointment> => (await api.post<Appointment>(`/appointments/${id}/${name}`, {})).data;
 export const checkIn = action('check-in');
+
+/** Owner 2026-10-23 (MVP v1.37 §8 rule 23): book the clinic's current minute and check in — never refused by hours or slots. */
+export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string }): Promise<Appointment & { warnings: string[] }> =>
+  (await api.post<Appointment & { warnings: string[] }>('/appointments/walk-in', input)).data;
 export const start = action('start');
 export const complete = action('complete');
 export const noShow = action('no-show');

@@ -35,6 +35,15 @@ export const validateCreateAppointment = [
   optionalBoolean('override_conflicts'),
 ];
 
+/** Owner 2026-10-23 (MVP v1.37 §8 rule 23): no date, time or duration — the walk-in is booked at the clinic's current minute. */
+export const validateWalkInCheckIn = [
+  uuidBody('branch_id', true),
+  uuidBody('patient_id'),
+  uuidBody('provider_id'),
+  enumIn('type', APPOINTMENT_TYPES),
+  optionalString('chief_complaint', 2000),
+];
+
 export const validateUpdateAppointment = [
   uuidParam('id'),
   uuidBody('provider_id', true),

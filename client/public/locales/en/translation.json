@@ -335,9 +335,8 @@
     "walk_in_checkin": {
       "button": "Walk-in check-in",
       "title": "Walk-in check-in",
-      "hint": "Books the patient into the provider's next free slot today and checks them in. The provider then starts the visit.",
+      "hint": "Checks the patient in now with the chosen provider — at any hour, even after the clinic's or the doctor's working time. The provider then starts the visit.",
       "confirm": "Check in",
-      "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit.",
       "done_awaiting": "Checked in for {{time}} — awaiting payment at the desk before the waiting room.",
       "choose_provider": "Choose the doctor",

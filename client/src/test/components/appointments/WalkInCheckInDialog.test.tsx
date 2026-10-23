@@ -8,15 +8,13 @@ import * as patientsApi from '../../../api/patients';
 import { adminUser } from '../../mocks/api';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
-import { localToday } from '../../../utils/date';
 
 vi.mock('../../../api/providers', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/providers')>()), list: vi.fn() }));
 vi.mock('../../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/patients')>()), search: vi.fn() }));
 vi.mock('../../../api/appointments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../api/appointments')>()),
   nextAvailable: vi.fn(),
-  book: vi.fn(),
-  checkIn: vi.fn(),
+  walkIn: vi.fn(),
   checkInInvoice: vi.fn(),
   visitCategory: vi.fn(),
 }));
@@ -43,9 +41,8 @@ describe('<WalkInCheckInDialog> — 037', () => {
     await switchLanguage('en');
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([provider('d1', 'Dina'), provider('d2', 'Omar')]);
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '200.00' });
-    vi.mocked(appointmentsApi.nextAvailable).mockReset().mockResolvedValue({ date: localToday(), start_time: '10:00', duration: 30 } as never);
-    vi.mocked(appointmentsApi.book).mockReset().mockResolvedValue({ id: 'a9' } as never);
-    vi.mocked(appointmentsApi.checkIn).mockReset().mockResolvedValue({ id: 'a9', status: 'checked_in' } as never);
+    vi.mocked(appointmentsApi.nextAvailable).mockReset().mockResolvedValue(null);
+    vi.mocked(appointmentsApi.walkIn).mockReset().mockResolvedValue({ id: 'a9', status: 'checked_in', warnings: [] } as never);
     vi.mocked(appointmentsApi.checkInInvoice).mockReset().mockResolvedValue({ invoice: invoice as never, created: true });
     vi.mocked(patientsApi.search).mockReset().mockResolvedValue([{ id: 'p7', first_name: 'Walk', last_name: 'In', patient_number: 'P-7' } as never]);
   });
@@ -60,7 +57,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
     expect(appointmentsApi.visitCategory).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'd1' }));
   });
 
-  it('books, checks in, prepares the check-in invoice and hands it to the payment', async () => {
+  it('books, checks in, prepares the check-in invoice and hands it to the payment — never looking for a free slot (owner 2026-10-23)', async () => {
     const user = userEvent.setup();
     const onPay = vi.fn();
     const onDone = vi.fn();
@@ -69,7 +66,9 @@ describe('<WalkInCheckInDialog> — 037', () => {
     await screen.findByRole('checkbox', { name: 'Take the consultation fee now' });
     await user.click(screen.getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(appointmentsApi.checkInInvoice).toHaveBeenCalledWith('a9'));
-    expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'd1', source: 'walk_in' }));
+    expect(appointmentsApi.walkIn).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'd1' }));
+    // MVP v1.37 §8 rule 23: no slot search — a doctor with no free time today (here: none at all) still takes the walk-in.
+    expect(appointmentsApi.nextAvailable).not.toHaveBeenCalled();
     expect(onPay).toHaveBeenCalledWith(invoice);
     expect(onDone).toHaveBeenCalled();
   });
@@ -80,7 +79,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
     await chooseDoctor(user, 'Dina Doctor');
     await user.click(await screen.findByRole('checkbox', { name: 'Take the consultation fee now' }));
     await user.click(screen.getByRole('button', { name: 'Check in' }));
-    await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalled());
+    await waitFor(() => expect(appointmentsApi.walkIn).toHaveBeenCalled());
     expect(appointmentsApi.checkInInvoice).not.toHaveBeenCalled();
     unmount();
 
@@ -102,7 +101,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
     vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
       category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '200.00', checkin_payment_required: true,
     });
-    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    vi.mocked(appointmentsApi.walkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment', warnings: [] } as never);
     const onPay = vi.fn();
     renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={onPay} />, { user: desk as typeof adminUser });
     await chooseDoctor(user, 'Dina Doctor');
@@ -116,7 +115,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
 
   it('takes the payment whenever the check-in answers Awaiting payment, even with the box cleared', async () => {
     const user = userEvent.setup();
-    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    vi.mocked(appointmentsApi.walkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment', warnings: [] } as never);
     const onPay = vi.fn();
     renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={onPay} />, { user: desk as typeof adminUser });
     await chooseDoctor(user, 'Dina Doctor');
@@ -128,7 +127,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
 
   it('leaves the patient at the desk for a colleague when the user cannot take payments', async () => {
     const user = userEvent.setup();
-    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    vi.mocked(appointmentsApi.walkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment', warnings: [] } as never);
     const onDone = vi.fn();
     renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={onDone} onPay={vi.fn()} />, { user: grants([]) as typeof adminUser });
     await chooseDoctor(user, 'Dina Doctor');

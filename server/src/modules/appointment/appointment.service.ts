@@ -14,7 +14,7 @@ import * as onboardingService from '../onboarding/onboarding.service';
 import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
 import { branchInScope } from '../branch/branch.service';
 import {
-  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_ADMITTED_PAID, AUDIT_WALK_IN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
+  APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_ADMITTED_PAID, AUDIT_WALK_IN, AUDIT_WALK_IN_CHECKIN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE,
   type AppointmentStatus, type AppointmentType,
 } from './appointment.constants';
@@ -863,6 +863,69 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     created_by: actor.id,
   });
   return { appointment, warnings: availability.clashes(bookings, candidate) ? ['appointment.walk_in_overlap'] : [] };
+};
+
+/**
+ * Owner 2026-10-23 (MVP v1.37 §8 rule 23): the desk's walk-in check-in. The patient is here, so nothing about the clock,
+ * the clinic's hours, holidays or the doctor's schedule may refuse them: the appointment starts at the clinic's current
+ * minute for the doctor's slot length (else 30), source walk-in, and is checked in at once — the payment gate of rule 22
+ * decides Checked-in or Awaiting payment. A booking already in that time is only the warning `appointment.walk_in_overlap`.
+ * `scope` is the caller's Appointments Update scope: a doctor with *own* checks in only their own walk-ins (another
+ * provider → 400 on `provider_id`).
+ */
+export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
+  const provider_id = body.provider_id as string;
+  // Own scope is never a 403 (the permission is held): another provider reads as not one of yours.
+  if (scope === 'own' && provider_id !== actor.id) throw validationError([{ field: 'provider_id', key: 'errors.provider_not_found' }]);
+  const ctx = await loadContext({ branch_id: (body.branch_id as string | undefined) ?? actor.branch_id, patient_id: body.patient_id as string, provider_id }, actor.organization_id);
+  const now = nowInZone(ctx.branch.timezone);
+  const schedule = await repo.findProviderSchedule(ctx.provider.id, ctx.branch.id, weekdayOf(now.date));
+  const start = Math.min(now.minutes, LAST_MINUTE_OF_DAY - 1);
+  const end = Math.min(start + availability.slotStep(schedule, DEFAULT_DURATION), LAST_MINUTE_OF_DAY);
+  const bookings = await repo.findProviderBookings(ctx.provider.id, parseDate(now.date));
+  const overlap = availability.clashes(bookings, { start, end });
+
+  const created = await repo.createLocked(
+    {
+      branch_id: ctx.branch.id,
+      patient_id: ctx.patient.id,
+      provider_id: ctx.provider.id,
+      room_id: null,
+      service_id: null,
+      appointment_number: await repo.nextAppointmentNumber(actor.organization_id),
+      date: parseDate(now.date),
+      start_time: fromMinutes(start),
+      end_time: fromMinutes(end),
+      duration: end - start,
+      type: (body.type as Prisma.AppointmentUncheckedCreateInput['type']) ?? 'new',
+      priority: 'normal',
+      source: 'walk_in',
+      chief_complaint: typeof body.chief_complaint === 'string' && body.chief_complaint.trim() ? body.chief_complaint.trim() : null,
+      created_by: actor.id,
+    },
+    async () => null
+  );
+  announce('created', created, actor);
+  await onboardingService.markFirstAppointment(actor.organization_id);
+  const checkedIn = await transition(created.id, 'checked_in', actor, 'all');
+  for (const [action, changes] of [
+    ['create', null],
+    ['update', { status: { before: 'scheduled', after: checkedIn.status } }],
+  ] as const) {
+    await auditService.record({
+      organization_id: actor.organization_id,
+      branch_id: ctx.branch.id,
+      user_id: actor.id,
+      action,
+      entity_type: 'appointment',
+      entity_id: created.id,
+      description: `${AUDIT_WALK_IN_CHECKIN}:${created.appointment_number}`,
+      changes,
+      ip_address: meta.ip_address,
+      user_agent: meta.user_agent,
+    });
+  }
+  return { appointment: checkedIn, warnings: overlap ? ['appointment.walk_in_overlap'] : [] };
 };
 
 /** After the visit's transaction committed: the walk-in appointment's create is audited and the day's caches cleared. */

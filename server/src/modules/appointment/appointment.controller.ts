@@ -69,6 +69,13 @@ export const checkIn = async (req: Request, res: Response) => {
   return successResponse(res, (await presenterOf(req))(appointment), messageKey);
 };
 
+// Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — booked at the clinic's current minute and checked in at once.
+export const walkInCheckIn = async (req: Request, res: Response) => {
+  const { appointment, warnings } = await appointmentService.walkInCheckIn(matchedData(req, { locations: ['body'] }), actorOf(req), scopeOf(req), requestMeta(req));
+  const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
+  return createdResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
+};
+
 export const admitUnpaid = async (req: Request, res: Response) => {
   const appointment = await appointmentService.admitUnpaid(req.params.id as string, req.body.reason as string, actorOf(req), scopeOf(req));
   return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_admitted_unpaid');

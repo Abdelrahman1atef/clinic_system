@@ -1,6 +1,9 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.36 (1.36 — 2026-10-23, feature 040 (text suggestions for long text fields, owner request
+> **Document Version:** 1.37 (1.37 — 2026-10-23, owner decision during the final walk: §8 rule 23 — the walk-in check-in
+> books the clinic's current minute and checks in at once, never refused by working hours, holidays, days off or a free
+> slot; `POST /appointments/walk-in`)
+> (1.36 — 2026-10-23, feature 040 (text suggestions for long text fields, owner request
 > 2026-10-23): §3 *Text Suggestions Amendment* rules S1–S10 — a *Suggestions* button on every long free-text field of
 > the clinic app opens ready sentences for that kind of field (fourteen fixed contexts), clinic-wide (Owner and Admin
 > maintain them on *Administration → Text suggestions*) and personal (each user's own, private), in both languages;
@@ -1580,6 +1583,15 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       offers the same two actions. *Check in and pay* and the walk-in check-in end in the payment dialog; while payment is
       due the walk-in's *Take the consultation fee now* is ticked and cannot be cleared (the visit-category answer carries
       `checkin_payment_required`). A doctor sees the card and its chip, without *Start visit*.
+23. *v1.37 (owner decision 2026-10-23)* — **Walk-in check-in is never refused by the clock**: the patient is at the desk,
+    so `POST /appointments/walk-in` (`patient_id`, `provider_id`, optional `chief_complaint` and `type`, default *new*;
+    Appointments Update with its scope and Appointments Create) books the clinic's current minute (organisation time zone)
+    for the provider's slot length at the branch (else 30), source *walk-in*, and checks the patient in at once — rule 22
+    still decides Checked-in or Awaiting payment. None of rule 1's booking checks apply: no working hours, holiday, day off
+    or free slot is needed, also after the clinic's or the doctor's working time; a booking already in that time answers
+    only the warning `appointment.walk_in_overlap`. A doctor with *own* scope checks in walk-ins for themselves only (another
+    provider → 400 on `provider_id`). Audited as an appointment create and update `appointment.walk_in_checkin:<number>`.
+    The walk-in dialogs (patient file, waiting room, *Register and check in*) use it; the old free-slot search is gone.
 
 ### Calendar Views
 

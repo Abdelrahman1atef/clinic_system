@@ -122,6 +122,9 @@ const ROUTES: GuardedRoute[] = [
   // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — the probe appointment is checked in, so an allowed role
   // gets 409 (a doctor 404: another provider's appointment), never 403
   { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/admit-unpaid`, permission: 'appointments:update', body: () => ({ reason: 'matrix probe' }) },
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — Appointments Update and Create (a role without the provider
+  // flag gets 400 for its own id as the provider, never 403)
+  { method: 'post', path: () => '/api/v1/appointments/walk-in', permission: ['appointments:update', 'appointments:create'], body: (c) => ({ patient_id: (c as MatrixCtx).patientId, provider_id: c.userId }) },
   { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
   { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },
   { method: 'put', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:write', body: () => ({ phone: '+966500000011' }) },
