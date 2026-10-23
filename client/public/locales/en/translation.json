@@ -1287,7 +1287,7 @@
     },
     "visit_card": "This visit",
     "file_number": "File number",
-    "file_type": "File type",
+    "file_type": "Visit type",
     "age": "Age",
     "panels": {
       "label": "Visit sections",
@@ -1299,7 +1299,8 @@
       "plan": "Treatment plan",
       "documents": "Documents",
       "summary": "Summary",
-      "skin": "Skin"
+      "skin": "Skin",
+      "history": "Earlier visits"
     },
     "history": {
       "title": "Earlier visits",

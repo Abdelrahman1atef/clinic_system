@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
   XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
@@ -64,9 +64,11 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
 /** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
 // 038 (MVP v1.34 §27.3 DM9): a clinic holding Dermatology gets the *Skin* step (the body map) after the chart.
-type PanelId = StepId | 'skin' | 'perio' | 'documents';
-const PANEL_ORDER: readonly PanelId[] = ['complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
+// Owner 2026-10-23: *Earlier visits* is a section of the bar too (first — the patient's history before this visit's work).
+type PanelId = StepId | 'history' | 'skin' | 'perio' | 'documents';
+const PANEL_ORDER: readonly PanelId[] = ['history', 'complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
 const PANEL_ICONS: Record<PanelId, ReactNode> = {
+  history: <History className="h-5 w-5" />,
   complaint: <MessageSquareText className="h-5 w-5" />,
   findings: <ClipboardCheck className="h-5 w-5" />,
   procedures: <Syringe className="h-5 w-5" />,
@@ -136,6 +138,7 @@ export default function Encounter() {
   const [documents, setDocuments] = useState<DocumentDto[]>([]);
   // *Mark chart reviewed* (§9 rule 16): page session only, reset with the visit.
   const [chartReviewed, setChartReviewed] = useState(false);
+  const [historyCount, setHistoryCount] = useState(0);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
   // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary (and, 021, in the strip).
@@ -628,6 +631,7 @@ export default function Encounter() {
   });
 
   const panelCounts: Partial<Record<PanelId, number>> = {
+    history: historyCount,
     findings: encounter.diagnoses.length,
     procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
     perio: linkedExams.length,
@@ -750,7 +754,7 @@ export default function Encounter() {
         />
       )}
 
-      {/* Reception walk 2026-10-19: the patient and the visit side by side, the earlier visits under them, then one button per section. */}
+      {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
           visit's actions in a row — so the section buttons come up without scrolling. */}
       <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
@@ -831,11 +835,13 @@ export default function Encounter() {
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
 
-      <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} />
-
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
       <div className="space-y-ds-5">
+          <section {...sectionProps('history')}>
+            <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} onCount={setHistoryCount} />
+          </section>
+
           <section {...sectionProps('complaint')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
             <EncounterIntakeCard
