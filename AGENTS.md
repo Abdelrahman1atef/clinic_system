@@ -10,6 +10,7 @@ change, however small. When in doubt the documents win, in this order:
 Where things live: **`docs/agents/codebase-map.md`**. Step-by-step checklists (a table, a permission, a route, a job,
 an environment variable, a kit component): **`docs/agents/recipes.md`**. Per-feature detail: the `# NNN` blocks of
 `CLAUDE.md` and `specs/NNN-*/plan.md`. What only the owner does: `docs/owner-actions.md`, `docs/todo-later.md`.
+What you could not finish: **`docs/agents/claude-queue.md`** (§0a — Claude takes it over).
 Most rules below name the **test that fails** when they are broken. Run it; never weaken or skip it.
 
 ---
@@ -61,6 +62,26 @@ Next step: the owner answers "go" (with any decision), then I build it as a Lane
   with `Found while working: [what]`. Never split a Lane 3 task into Lane 1 pieces yourself.
 - **Unclear work** — the task is vague, needs a product decision, or the spec and the code disagree: ask, or send the
   notice. Never guess behaviour.
+
+## 0a. Blocked? Hand the task to Claude — never leave it half done (owner, 2026-10-23)
+
+When you cannot finish a task — a Lane 3 rule or the owner's "go" is needed, the task outgrew its lane, a tool /
+permission / sandbox / network limit stopped you, the gate fails for a cause outside the task, or you run out of time
+or context — **stop and write it down for Claude**:
+
+1. Leave no half-done work on `master`: commit what you have to your own branch (`codex/<slug>`, pushed) or leave it
+   uncommitted and say so. Never merge a partial task.
+2. Add an entry under *Open* in **`docs/agents/claude-queue.md`** (its template): the owner's request **verbatim**,
+   the lane and the exact reason, what you did, where you stopped (branch, last commit, the failing command and its
+   first error line), the next steps, and every command you could not run.
+3. A command only the owner may run (production, real accounts, secrets, money, legal) also goes in
+   `docs/owner-actions.md`, as before.
+4. Commit the queue entry on its own (`docs(agents): queue <task> for Claude`) and push it to `master` — a docs-only
+   commit needs no gate — and tell the owner in one line: *"Blocked: <reason>. Queued for Claude in
+   docs/agents/claude-queue.md."*
+
+Claude reads the queue at the start of every session, finishes the open entries in order, and ticks each with the
+commit that closed it.
 
 ## 1. Scope
 

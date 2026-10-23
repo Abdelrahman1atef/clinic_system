@@ -8,6 +8,8 @@ to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `serv
 
 ## Read first, in this order
 
+0. **`docs/agents/claude-queue.md`** — tasks Codex (or another agent) was blocked on and handed over (AGENTS.md §0a).
+   Take the *Open* entries in order at the start of every session; tick each with the commit that finished it.
 1. `docs/mvp-specification-v1.md` — **the authoritative product spec.** Everything you build must
    match it (entities, endpoints, state machines, business rules, permissions). Use the index below.
 2. `.specify/memory/constitution.md` — the nine non-negotiable principles + the Constitution Check
