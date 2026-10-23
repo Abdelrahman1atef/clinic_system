@@ -13,6 +13,7 @@ interface Card {
 
 interface Stats {
   booked: number;
+  awaiting_payment: number;
   waiting: number;
   in_chair: number;
   done: number;
@@ -31,6 +32,7 @@ const countsOf = (cards: Card[]): Stats => {
   const status = (s: string) => cards.filter((c) => c.appointment.status === s).length;
   return {
     booked: booked.length,
+    awaiting_payment: status('awaiting_payment'),
     waiting: status('checked_in'),
     in_chair: status('in_progress'),
     done: status('completed'),
@@ -67,7 +69,7 @@ describe('GET /appointments/today/stats', () => {
   beforeAll(async () => {
     await resetDb();
     ctx = await seedCycleContext(app);
-    const [p3, p4, p5, p6] = [await newPatient('Huda'), await newPatient('Khalid'), await newPatient('Lina'), await newPatient('Majed')];
+    const [p3, p4, p5, p6, p7] = [await newPatient('Huda'), await newPatient('Khalid'), await newPatient('Lina'), await newPatient('Majed'), await newPatient('Nour')];
 
     // Sara saw the doctor five days ago (a completed new consultation): today's visit with the doctor is a follow-up.
     const fiveDaysAgo = dayFromToday(-5);
@@ -89,6 +91,8 @@ describe('GET /appointments/today/stats', () => {
     ids.done = (await createAppointment(ctx, { status: 'completed', startTime: '10:00', patientId: p5 })).id;
     ids.noShow = (await createAppointment(ctx, { status: 'no_show', startTime: '10:30', patientId: p6 })).id;
     ids.cancelled = (await createAppointment(ctx, { status: 'cancelled', startTime: '11:00', patientId: p3 })).id;
+    // 039 (MVP v1.35 §8 rule 22): arrived and paying at the desk — counted apart from the waiting room.
+    ids.awaiting = (await createAppointment(ctx, { status: 'awaiting_payment', startTime: '11:30', patientId: p7, checkInTime: new Date() })).id;
 
     // The other doctor: Sara is a new consultation for them; Omar is waiting.
     ids.otherScheduled = (await createAppointment(ctx, { status: 'scheduled', startTime: '08:00', providerId: ctx.otherDoctor.id })).id;
@@ -102,17 +106,17 @@ describe('GET /appointments/today/stats', () => {
   });
   afterAll(disconnectDb);
 
-  it('counts the branch for the owner: the seven figures, matching the board', async () => {
+  it('counts the branch for the owner: the eight figures, matching the board', async () => {
     const res = await stats(ctx.ownerToken);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ booked: 8, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 7, follow_ups: 1 });
+    expect(res.body.data).toEqual({ booked: 9, awaiting_payment: 1, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 8, follow_ups: 1 });
     expect(res.body.data).toEqual(await boardCounts(ctx.ownerToken));
   });
 
   it('counts only the doctor\'s own patients (own scope), whatever provider they ask for', async () => {
     const res = await stats(ctx.doctor.token);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ booked: 6, waiting: 1, in_chair: 1, done: 1, no_show: 1, new_consultations: 5, follow_ups: 1 });
+    expect(res.body.data).toEqual({ booked: 7, awaiting_payment: 1, waiting: 1, in_chair: 1, done: 1, no_show: 1, new_consultations: 6, follow_ups: 1 });
     expect(res.body.data).toEqual(await boardCounts(ctx.doctor.token));
     expect((await stats(ctx.doctor.token, `?provider_id=${ctx.otherDoctor.id}`)).body.data).toEqual(res.body.data);
   });
@@ -121,10 +125,10 @@ describe('GET /appointments/today/stats', () => {
     const res = await stats(ctx.receptionist.token);
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual(await boardCounts(ctx.receptionist.token));
-    expect(res.body.data.booked).toBe(8);
+    expect(res.body.data.booked).toBe(9);
 
     const one = await stats(ctx.ownerToken, `?provider_id=${ctx.otherDoctor.id}`);
-    expect(one.body.data).toEqual({ booked: 2, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 2, follow_ups: 0 });
+    expect(one.body.data).toEqual({ booked: 2, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 2, follow_ups: 0 });
     expect(one.body.data).toEqual(await boardCounts(ctx.ownerToken, `?provider_id=${ctx.otherDoctor.id}`));
   });
 
@@ -132,7 +136,7 @@ describe('GET /appointments/today/stats', () => {
     const checkIn = await request(app).post(`/api/v1/appointments/${ids.otherScheduled}/check-in`).set(bearer(ctx.ownerToken)).send({});
     expect(checkIn.status).toBe(200);
     const res = await stats(ctx.ownerToken);
-    expect(res.body.data).toMatchObject({ booked: 8, waiting: 3 });
+    expect(res.body.data).toMatchObject({ booked: 9, awaiting_payment: 1, waiting: 3 });
     expect(res.body.data).toEqual(await boardCounts(ctx.ownerToken));
   });
 
@@ -143,7 +147,7 @@ describe('GET /appointments/today/stats', () => {
     expect(tomorrow.body.data).toEqual(await boardCounts(ctx.ownerToken, `?date=${dayFromToday(1)}`));
 
     const north = await stats(ctx.ownerToken, `?branch_id=${ids.northBranch}`);
-    expect(north.body.data).toEqual({ booked: 1, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 1, follow_ups: 0 });
+    expect(north.body.data).toEqual({ booked: 1, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 1, follow_ups: 0 });
 
     expect((await stats(ctx.ownerToken, '?branch_id=00000000-0000-4000-8000-000000000000')).status).toBe(404);
     expect((await stats(ctx.ownerToken, '?date=tomorrow')).status).toBe(400);
@@ -152,7 +156,7 @@ describe('GET /appointments/today/stats', () => {
 
   it('answers zeros for a day without appointments', async () => {
     const res = await stats(ctx.ownerToken, `?date=${dayFromToday(30)}`);
-    expect(res.body.data).toEqual({ booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
+    expect(res.body.data).toEqual({ booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
   });
 
   it('refuses a caller without appointments:read (403)', async () => {

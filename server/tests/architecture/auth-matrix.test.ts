@@ -141,6 +141,8 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/appointments/:id' },
   { method: 'delete', path: '/api/v1/appointments/:id' },
   { method: 'post', path: '/api/v1/appointments/:id/check-in' },
+  // 039 (MVP v1.35 §8 rule 22): let an Awaiting-payment patient in without payment.
+  { method: 'post', path: '/api/v1/appointments/:id/admit-unpaid' },
   { method: 'post', path: '/api/v1/appointments/:id/start' },
   { method: 'post', path: '/api/v1/appointments/:id/complete' },
   { method: 'post', path: '/api/v1/appointments/:id/no-show' },

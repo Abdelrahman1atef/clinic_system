@@ -174,6 +174,25 @@ describe('billing: price list, categories, settings, fees', () => {
     it('refuses writes from other roles', async () => {
       for (const token of [ctx.receptionist.token, ctx.doctor.token, ctx.accountant.token]) expect((await put(token, { vat_rate: 1 })).status).toBe(403);
     });
+
+    // 039 (MVP v1.35 §12 rule 33, owner decisions 1–2): payment before the waiting room — on by default, the full patient share.
+    it('reads and saves the payment before the waiting room (on, full patient share by default), audited', async () => {
+      expect((await get(ctx.receptionist.token)).body.data).toMatchObject({ checkin_payment_required: true, checkin_payment_rule: 'full_share' });
+      const res = await put(ctx.ownerToken, { checkin_payment_required: false, checkin_payment_rule: 'any_amount' });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ checkin_payment_required: false, checkin_payment_rule: 'any_amount' });
+      const row = await waitForAudit({ action: 'update', entity_type: 'billing_settings', entity_id: ctx.organizationId, changes: { path: ['checkin_payment_rule', 'after'], equals: 'any_amount' } });
+      expect(row.changes).toMatchObject({ checkin_payment_required: { before: true, after: false }, checkin_payment_rule: { before: 'full_share', after: 'any_amount' } });
+      // A partial update keeps them; they switch back on.
+      expect((await put(ctx.ownerToken, { payment_terms_days: 3 })).body.data).toMatchObject({ checkin_payment_required: false, checkin_payment_rule: 'any_amount' });
+      expect((await put(ctx.ownerToken, { checkin_payment_required: true, checkin_payment_rule: 'full_share' })).body.data).toMatchObject({ checkin_payment_required: true, checkin_payment_rule: 'full_share' });
+    });
+
+    it('refuses an unknown rule and a switch that is not true or false (422)', async () => {
+      expect((await put(ctx.ownerToken, { checkin_payment_rule: 'half' })).status).toBe(422);
+      expect((await put(ctx.ownerToken, { checkin_payment_required: 'sometimes' })).status).toBe(422);
+      expect((await get(ctx.ownerToken)).body.data).toMatchObject({ checkin_payment_required: true, checkin_payment_rule: 'full_share' });
+    });
   });
 
   describe('provider fees', () => {

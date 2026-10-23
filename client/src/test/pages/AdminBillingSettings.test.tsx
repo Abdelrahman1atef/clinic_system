@@ -12,6 +12,7 @@ vi.mock('../../api/billing-settings');
 
 const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.BillingSettings => ({
   vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0, max_discount_pct: null,
+  checkin_payment_required: true, checkin_payment_rule: 'full_share',
   currency: 'SAR', tax_id: '300123456700003', country: 'SA',
   providers: [
     { id: 'p1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', new_consultation_fee: '300.00', follow_up_fee: null },
@@ -68,7 +69,7 @@ describe('<AdminBillingSettings>', () => {
     await waitFor(() =>
       expect(settingsApi.update).toHaveBeenCalledWith({
         vat_rate: '5', vat_exempt_citizens: false, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 30,
-        max_discount_pct: null,
+        max_discount_pct: null, checkin_payment_required: true, checkin_payment_rule: 'full_share',
       })
     );
     expect(await screen.findByText('Billing settings saved')).toBeInTheDocument();
@@ -83,6 +84,25 @@ describe('<AdminBillingSettings>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ max_discount_pct: '12.5' })));
     expect(await screen.findByLabelText(/^Maximum discount per invoice/)).toHaveValue(12.5);
+  });
+
+  // 039 (MVP v1.35 §12 rule 33, owner decisions 1–2): payment before the waiting room.
+  it('039: payment before the waiting room — on with the full patient share; the amount hides when it is off', async () => {
+    vi.mocked(settingsApi.update).mockImplementation(async (input) => ({ ...settings(), ...input }) as settingsApi.BillingSettings);
+    renderAdmin();
+    const toggle = await screen.findByRole('checkbox', { name: 'Payment before the waiting room' });
+    expect(toggle).toBeChecked();
+    const rule = screen.getByRole('combobox', { name: 'Amount due at check-in' });
+    expect(rule).toHaveValue('full_share');
+    expect(within(rule).getByRole('option', { name: 'Any payment' })).toBeInTheDocument();
+    await userEvent.selectOptions(rule, 'any_amount');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ checkin_payment_required: true, checkin_payment_rule: 'any_amount' })));
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Payment before the waiting room' }));
+    expect(screen.queryByRole('combobox', { name: 'Amount due at check-in' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(settingsApi.update).toHaveBeenLastCalledWith(expect.objectContaining({ checkin_payment_required: false, checkin_payment_rule: 'any_amount' })));
   });
 
   it('shows a rejected range on its field', async () => {
@@ -112,6 +132,8 @@ describe('<AdminBillingSettings>', () => {
     renderAdmin();
     expect(await screen.findByRole('heading', { name: 'إعدادات الفوترة' })).toBeInTheDocument();
     expect(screen.getByText('دينا الطبيبة')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'الدفع قبل غرفة الانتظار' })).toBeChecked();
+    expect(screen.getByRole('option', { name: 'حصة المريض كاملة' })).toBeInTheDocument();
   });
 
   // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
