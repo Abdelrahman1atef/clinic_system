@@ -64,6 +64,17 @@ describe('dermatology starter content and procedure settings', () => {
     });
   });
 
+  describe('prints (DM10)', () => {
+    it('records the lesion summary and the consent form as report events for dermatology readers only', async () => {
+      for (const kind of ['skin_summary', 'photo_consent']) {
+        const ok = await request(app).post('/api/v1/report-events').set(bearer(ctx.doctorToken)).send({ kind, patient_id: ctx.patientId, format: 'pdf' });
+        expect(ok.status).toBeLessThan(300);
+        const refused = await request(app).post('/api/v1/report-events').set(bearer(ctx.receptionistToken)).send({ kind, patient_id: ctx.patientId, format: 'pdf' });
+        expect(refused.status).toBe(403);
+      }
+    });
+  });
+
   describe('procedure settings (DM8)', () => {
     const put = (token: string, procedureId: string, body: Record<string, unknown>) =>
       request(app).put(`/api/v1/procedures/${procedureId}/derm-settings`).set(bearer(token)).send(body);
