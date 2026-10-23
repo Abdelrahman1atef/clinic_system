@@ -1151,7 +1151,7 @@ describe('<Encounter>', () => {
       const summary = within(document.getElementById('step-summary') as HTMLElement);
       expect(summary.getByText('Pulpitis')).toBeInTheDocument();
       expect(summary.getByText(/Scaling/)).toBeInTheDocument();
-      expect(summary.getByText('150.00')).toBeInTheDocument();
+      expect(summary.getByText('SAR 150.00')).toBeInTheDocument();
       expect(summary.queryByText('No diagnosis recorded')).toBeNull();
     });
 

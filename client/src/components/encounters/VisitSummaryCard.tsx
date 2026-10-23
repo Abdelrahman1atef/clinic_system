@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { CalendarPlus, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Appointment } from '../../api/patients';
@@ -13,6 +13,8 @@ import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel } from '../dental/teeth';
 import { conditionName } from '../dental/chartText';
 import { Alert, Button, Card } from '../ui';
+import { AuthContext } from '../../context/AuthContext';
+import { formatMoney } from '../../utils/money';
 import { summaryWarnings } from './summaryWarnings';
 import type { StepId } from './visitSteps';
 import { dateLocale } from '../../utils/date';
@@ -58,7 +60,9 @@ export function VisitSummaryCard({
   const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;
 
   const active = encounter.procedures.filter((p) => p.status !== 'cancelled');
-  const total = active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
+  // Final walk 2026-10-23: the total with the clinic's currency, like every other amount (it read a bare 180.00).
+  const currency = useContext(AuthContext)?.user?.organization?.currency ?? 'SAR';
+  const total = formatMoney(active.reduce((sum, p) => sum + (Number(p.total_price) || 0), 0), currency, i18n.language);
 
   const added = teeth.flatMap((tooth) =>
     tooth.conditions.filter((c) => c.encounter_id === encounter.id).map((c) => ({ id: c.id, text: `${toothLabel(tooth, labelMode)} · ${conditionName(c, t)}` }))

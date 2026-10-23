@@ -3755,6 +3755,7 @@
       "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed."
     },
     "chip": "Owes {{amount}}",
+    "chip_clear": "Nothing owed",
     "insurer_pending_info": "Insurer share still pending",
     "insurer_pending_detail": "The insurers still owe {{amount}} on this patient's invoices.",
     "create_invoice": "Create invoice",

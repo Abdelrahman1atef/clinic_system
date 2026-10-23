@@ -3827,6 +3827,7 @@
       "credit_note_suggested": "هذا الإجراء ضمن فاتورة صادرة؛ يلزم إشعار دائن."
     },
     "chip": "عليه {{amount}}",
+    "chip_clear": "لا مستحقات",
     "insurer_pending_info": "حصة شركة التأمين المعلقة",
     "insurer_pending_detail": "لا تزال شركات التأمين مدينة بمبلغ {{amount}} على فواتير هذا المريض.",
     "create_invoice": "إنشاء فاتورة",
