@@ -134,6 +134,19 @@ describe('<TodayCard> — 039 Awaiting payment', () => {
     expect(await screen.findByText('Patient a1 is checked in — awaiting payment')).toBeInTheDocument();
   });
 
+  it('Check in and pay keeps the payment dialog while the card would move to the desk; the board reloads when it closes', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.today)
+      .mockResolvedValueOnce(board([card('a1', { status: 'scheduled', consultation_fee: '200.00', checkin_invoice: null })]))
+      .mockResolvedValue(board([card('a1', { consultation_fee: '200.00', checkin_invoice: { id: 'ci1', status: 'draft', patient_balance: '230.00' } })]));
+    renderPage(<Today />, { route: '/today', path: '/today', user: desk as typeof adminUser });
+    await user.click((await cardOf('Patient a1')).getByRole('button', { name: 'Check in and pay' }));
+    const dialog = await screen.findByRole('dialog', { name: /payment/i });
+    expect(vi.mocked(appointmentsApi.today)).toHaveBeenCalledTimes(1);
+    await user.click(within(dialog).getAllByRole('button', { name: /close|cancel/i })[0]);
+    expect(await screen.findByRole('group', { name: 'At the desk — awaiting payment' })).toBeInTheDocument();
+  });
+
   it('shows the doctor the card at the desk without payment or visit actions', async () => {
     const doctor = withGrants(doctorUser as typeof adminUser, ['invoices:read']);
     vi.mocked(appointmentsApi.today).mockResolvedValue(board([card('a1', { checkin_invoice: { id: 'ci1', status: 'issued' } })]));

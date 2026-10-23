@@ -172,10 +172,16 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
   const checkInAndPay = () =>
     act('check_in_pay', async () => {
       await appointmentsApi.checkIn(appointment.id);
-      onChanged();
       // The patient is checked in whatever happens next: a closed dialog leaves a draft the card offers to *Take payment* for.
-      const { invoice } = await appointmentsApi.checkInInvoice(appointment.id);
-      setPayingId(invoice.id);
+      // 039: the board reloads when the dialog closes — reloading now would move the card to another group (a new card) and lose
+      // the dialog that is about to open.
+      try {
+        const { invoice } = await appointmentsApi.checkInInvoice(appointment.id);
+        setPayingId(invoice.id);
+      } catch (err) {
+        onChanged();
+        throw err;
+      }
     });
 
   const noShow = () =>

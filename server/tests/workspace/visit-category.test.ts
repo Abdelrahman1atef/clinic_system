@@ -197,6 +197,8 @@ describe('visit category API', () => {
         last_follow_up_date: dayFromToday(4),
         window_days: 14,
         consultation_fee: expect.any(String),
+        // 039 (MVP v1.35 §8 rule 22): the clinic collects before the waiting room (on by default).
+        checkin_payment_required: true,
       });
     });
 
@@ -226,7 +228,9 @@ describe('visit category API', () => {
       expect((await q()).body.data.category).toBe('follow_up');
       expect((await q(dayFromToday(14))).body.data.category).toBe('follow_up');
       const after = await q(dayFromToday(15));
-      expect(after.body.data).toEqual({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: expect.any(String) });
+      expect(after.body.data).toEqual({
+        category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: expect.any(String), checkin_payment_required: true,
+      });
     });
 
     it('validates the query: patient and provider required, a date', async () => {
