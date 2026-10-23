@@ -57,6 +57,20 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
   `support-session.spec.ts` and `entitlements.spec.ts` have never been run).
 - [ ] Console in Arabic **and** English walk (plans, features, leads, announcements).
 
+## 040 text suggestions follow-ups (owner decisions)
+
+Built (MVP v1.36 §3): a *Suggestions* button on every long text field, clinic-wide and personal suggestions in both
+languages, *Administration → Text suggestions*, a bilingual starter set per clinic. Please review:
+
+- [ ] **Starter wording** — the 99 sentence pairs in `server/src/modules/text-suggestion/text-suggestion.seed.ts` are
+  general dental phrases written by the agent; read them in Arabic and English (or ask the tester) and change any on the
+  admin page — an edited or deleted starter sentence is never written back.
+- [ ] **Fields left without the button** — the template editor, campaign copy, service and segment descriptions, the
+  data-request register and the periodontal grid's per-tooth note popover (plan.md *Skipped*); say if any should have it.
+- [ ] **Kinds of field** — fourteen fixed kinds (no `patient_notes`: the patient record has no free-text field today;
+  `billing_notes` added for invoice/payment notes and billing reasons). A new kind is a small code change.
+- [ ] **Walk** — `specs/040-text-suggestions/quickstart.md` scenarios 1–6 in Arabic and English.
+
 ## Queued features
 
 All queued features are merged — see `phases.md`.

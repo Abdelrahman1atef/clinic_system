@@ -531,6 +531,14 @@ server/src/
                                      #   reports/{SkinSummaryReport,PhotoConsentReport}, FollowUps biopsy rows, hub header skin chip. Console: coverage keys
                                      #   skin_map / lesion_photos / biopsies. Landing: fallback row in beta. Owner items: the specialty choice itself,
                                      #   catalogue clinical review, plan packaging, beta → available walk — docs/todo-later.md *038*.
+  # 040 (text suggestions, MVP v1.36 §3 *Text Suggestions Amendment* S1–S10 — see specs/040-text-suggestions/plan.md for the
+                                     #   field → context map): table text_suggestions (forced RLS; migration 20261023140000_text_suggestions + grants data
+                                     #   step), resource `text_suggestions` read (all roles, own personal rows) / write (Owner, Admin; clinic-wide rows) in
+                                     #   the essential core.encounters; modules/text-suggestion (list + folded `q`, /manage, create / update / soft delete,
+                                     #   text-suggestion.seed.ts bilingual starter set seeded insert-only by seed_key in createOrganization / provisionTenant
+                                     #   / provisionAllOrganizations / scripts/seed.ts). Client: components/text-suggestions/ — SuggestedTextarea (kit
+                                     #   Textarea + `labelAction`, a new optional kit FormField `action` slot) on every long text field, SuggestionsDialog in
+                                     #   a portal, insertText.ts (S5); pages/AdminTextSuggestions (/admin/text-suggestions, Administration nav, help topic).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
