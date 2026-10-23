@@ -268,3 +268,5 @@ export function SuggestionsDialog({ context, fieldLabel, value, onInsert, onClos
     </div>
   );
 }
+
+export default SuggestionsDialog;

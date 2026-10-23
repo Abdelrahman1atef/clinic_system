@@ -1,11 +1,13 @@
-import { useContext, useState } from 'react';
+import { Suspense, lazy, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { TextQuote } from 'lucide-react';
 import { Button } from '../ui';
 import { AuthContext } from '../../context/AuthContext';
 import type { TextSuggestionContext } from '../../api/text-suggestions';
-import { SuggestionsDialog } from './SuggestionsDialog';
+
+/** Loaded on the first click (its own chunk): the button sits on dozens of screens, the dialog is opened on few. */
+const SuggestionsDialog = lazy(() => import('./SuggestionsDialog'));
 
 export interface SuggestionsButtonProps {
   context: TextSuggestionContext;
@@ -35,7 +37,9 @@ export function SuggestionsButton({ context, value, fieldLabel, onInsert }: Sugg
       </Button>
       {open &&
         createPortal(
-          <SuggestionsDialog context={context} fieldLabel={fieldLabel} value={value} onInsert={onInsert} onClose={() => setOpen(false)} />,
+          <Suspense fallback={null}>
+            <SuggestionsDialog context={context} fieldLabel={fieldLabel} value={value} onInsert={onInsert} onClose={() => setOpen(false)} />
+          </Suspense>,
           document.body,
         )}
     </>
