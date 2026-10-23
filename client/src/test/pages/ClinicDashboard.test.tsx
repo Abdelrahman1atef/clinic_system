@@ -63,8 +63,8 @@ const BOARD = (cards: Card[] = CARDS): appointmentsApi.TodayData => ({
   date: localToday(), branch_id: 'br1', holiday: null, providers: [{ id: 'u2', name: 'Dina Doctor', name_ar: 'دينا الطبيبة' }], cards,
 });
 
-const OWN_STATS: appointmentsApi.TodayStats = { booked: 6, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 5, follow_ups: 1 };
-const BRANCH_STATS: appointmentsApi.TodayStats = { booked: 14, waiting: 3, in_chair: 2, done: 5, no_show: 1, new_consultations: 9, follow_ups: 5 };
+const OWN_STATS: appointmentsApi.TodayStats = { booked: 6, awaiting_payment: 0, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 5, follow_ups: 1 };
+const BRANCH_STATS: appointmentsApi.TodayStats = { booked: 14, awaiting_payment: 0, waiting: 3, in_chair: 2, done: 5, no_show: 1, new_consultations: 9, follow_ups: 5 };
 
 const SARA: patientsApi.Patient = {
   id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', first_name_ar: 'سارة', last_name_ar: 'علي', phone: '+966500000001',

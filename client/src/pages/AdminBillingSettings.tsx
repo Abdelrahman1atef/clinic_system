@@ -7,8 +7,8 @@ import * as settingsApi from '../api/billing-settings';
 import { isApiError } from '../api/client';
 import { formatMoney } from '../utils/money';
 import {
-  Alert, Button, Card, DetailCard, DetailRow, Input, PageHeader, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
-  Toggle, useToast,
+  Alert, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
+  TableRow, Toggle, useToast,
 } from '../components/ui';
 
 interface SettingsForm {
@@ -19,6 +19,9 @@ interface SettingsForm {
   payment_terms_days: string;
   /** 037 (MVP v1.33 §12 rule 30): '' = no cap. */
   max_discount_pct: string;
+  /** 039 (MVP v1.35 §12 rule 33): payment before the waiting room and how much of it. */
+  checkin_payment_required: boolean;
+  checkin_payment_rule: settingsApi.CheckinPaymentRule;
 }
 
 const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
@@ -28,7 +31,13 @@ const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
   default_follow_up_fee: s.default_follow_up_fee,
   payment_terms_days: String(s.payment_terms_days),
   max_discount_pct: s.max_discount_pct ?? '',
+  // An answer from before 039 has neither: the defaults (on, the full patient share).
+  checkin_payment_required: s.checkin_payment_required ?? true,
+  checkin_payment_rule: s.checkin_payment_rule ?? 'full_share',
 });
+
+/** 039 (MVP v1.35 §12 rule 33): the amount that admits the patient — the full patient share (default) or any payment. */
+const CHECKIN_PAYMENT_RULES: readonly settingsApi.CheckinPaymentRule[] = ['full_share', 'any_amount'];
 
 /** An empty fee box sends `null` (use the default); anything else is the amount typed. */
 const feeInput = (value: string) => (value.trim() === '' ? null : value.trim());
@@ -89,6 +98,8 @@ export default function AdminBillingSettings() {
         default_follow_up_fee: form.default_follow_up_fee.trim(),
         payment_terms_days: Number(form.payment_terms_days),
         max_discount_pct: form.max_discount_pct.trim() === '' ? null : form.max_discount_pct.trim(),
+        checkin_payment_required: form.checkin_payment_required,
+        checkin_payment_rule: form.checkin_payment_rule,
       });
       setSettings((prev) => (prev ? { ...prev, ...saved } : prev));
       setForm(formOf({ ...(settings as settingsApi.BillingSettings), ...saved }));
@@ -142,6 +153,30 @@ export default function AdminBillingSettings() {
               <div>
                 <Toggle name="vat_exempt_citizens" label={t('billingSettings.vat_exempt_citizens')} checked={form.vat_exempt_citizens} onChange={(v) => set('vat_exempt_citizens', v)} />
                 <p className="mt-ds-1 text-sm text-text-secondary">{t('billingSettings.vat_exempt_citizens_hint', { country: settings.country ?? '—' })}</p>
+              </div>
+              {/* 039 (MVP v1.35 §12 rule 33, §8 rule 22): the consultation is paid before the waiting room — and how much of it. */}
+              <div className="flex flex-col gap-ds-3">
+                <div>
+                  <Toggle
+                    name="checkin_payment_required"
+                    label={t('billingSettings.checkin_payment_required')}
+                    checked={form.checkin_payment_required}
+                    onChange={(v) => set('checkin_payment_required', v)}
+                  />
+                  <p className="mt-ds-1 text-sm text-text-secondary">{t('billingSettings.checkin_payment_hint')}</p>
+                </div>
+                {form.checkin_payment_required && (
+                  <div className="sm:max-w-sm">
+                    <Select
+                      name="checkin_payment_rule"
+                      label={t('billingSettings.checkin_payment_rule')}
+                      value={form.checkin_payment_rule}
+                      error={fieldErrors.checkin_payment_rule}
+                      onChange={(e) => set('checkin_payment_rule', e.target.value as settingsApi.CheckinPaymentRule)}
+                      options={CHECKIN_PAYMENT_RULES.map((rule) => ({ value: rule, label: t(`billingSettings.checkin_payment_rules.${rule}`) }))}
+                    />
+                  </div>
+                )}
               </div>
               <DetailCard title={t('billingSettings.currency')}>
                 <DetailRow label={t('billingSettings.currency')} value={settings.currency} />

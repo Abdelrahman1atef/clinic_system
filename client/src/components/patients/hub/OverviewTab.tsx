@@ -24,7 +24,7 @@ export interface OverviewTabProps {
 }
 
 const VISIT_VARIANT: Record<string, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
-const APPOINTMENT_VARIANT: Record<string, BadgeVariant> = { scheduled: 'neutral', confirmed: 'info', checked_in: 'warning', in_progress: 'info' };
+const APPOINTMENT_VARIANT: Record<string, BadgeVariant> = { scheduled: 'neutral', confirmed: 'info', awaiting_payment: 'danger', checked_in: 'warning', in_progress: 'info' };
 
 const rowLink = 'flex w-full flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-sm px-ds-2 py-ds-2 text-start text-md text-text hover:bg-table-header focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 

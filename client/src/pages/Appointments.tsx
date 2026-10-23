@@ -18,6 +18,7 @@ import type { MoveTarget } from '../components/appointments/CalendarGrid';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
+import { checkedInMessageKey } from '../components/appointments/checkIn';
 import { addDays, localToday as today, dateLocale } from '../utils/date';
 
 /** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*, *Rebook*, Today). */
@@ -175,7 +176,7 @@ export default function Appointments() {
   const checkingInNow = useRef(new Set<string>()); // synchronous guard: a double click sends one request
   const canCheckIn = (a: appointmentsApi.Appointment) =>
     a.date.slice(0, 10) === today() &&
-    appointmentsApi.canTransition(a.status, 'checked_in') &&
+    appointmentsApi.offersCheckIn(a.status) &&
     can('appointments', 'update') &&
     (canFully('appointments', 'update') || a.provider?.id === user?.id);
   const checkIn = async (a: appointmentsApi.Appointment) => {
@@ -183,8 +184,9 @@ export default function Appointments() {
     checkingInNow.current.add(a.id);
     setCheckingIn((ids) => [...ids, a.id]);
     try {
-      await appointmentsApi.checkIn(a.id);
-      toast.show({ variant: 'success', message: t('appointments.checked_in_patient', { name: `${a.patient.first_name} ${a.patient.last_name}` }) });
+      const updated = await appointmentsApi.checkIn(a.id);
+      // 039 (MVP v1.35 §8 rule 22): the answer says whether the patient waits at the desk to pay; its block opens the payment.
+      toast.show({ variant: 'success', message: t(checkedInMessageKey(updated.status), { name: `${a.patient.first_name} ${a.patient.last_name}` }) });
       setListVersion((v) => v + 1);
       await load();
     } catch (err) {

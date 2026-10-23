@@ -24,12 +24,14 @@ export interface TodayAtAGlanceProps {
 }
 
 /** Where an appointment stands in the day: the progress bar's segments and the matching dots on the tiles. */
-type Stage = 'completed' | 'in_chair' | 'waiting' | 'to_come' | 'no_show' | 'cancelled';
+type Stage = 'completed' | 'in_chair' | 'waiting' | 'awaiting_payment' | 'to_come' | 'no_show' | 'cancelled';
 
 const STAGE_TONE: Record<Stage, string> = {
   completed: 'bg-success',
   in_chair: 'bg-primary',
   waiting: 'bg-warning',
+  // 039 (MVP v1.35 §8 rule 22): at the desk, paying — a tone of its own between arriving and waiting.
+  awaiting_payment: 'bg-chart-2',
   to_come: 'bg-info',
   no_show: 'bg-danger',
   cancelled: 'bg-text-faint',
@@ -54,6 +56,9 @@ interface Figure {
 
 const TODAY = '/today';
 const reportOf = (tab: string, today = true) => `/reports?tab=${tab}${today ? '&period=today' : ''}`;
+
+/** 039: patients paying at the desk (0 on an answer from before 039). */
+const awaitingOf = (a: NonNullable<reportsApi.DashboardAnswer['appointments']>) => a.awaiting_payment ?? 0;
 
 const linkClass = 'transition-colors hover:border-primary hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -174,6 +179,10 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
       zero: !a.upcoming_next_hour,
       to: TODAY,
     },
+    // 039 (MVP v1.35 §8 rule 22): patients paying at the desk — a tile only while there are some, as the board's group.
+    ...(awaitingOf(a) > 0
+      ? [{ key: 'awaiting_payment', label: t('dashboard.glance.awaiting_payment'), value: count(awaitingOf(a)), to: TODAY, stage: 'awaiting_payment' as const }]
+      : []),
     { key: 'waiting', label: t('dashboard.glance.waiting'), value: count(a.waiting), zero: a.waiting === 0, to: TODAY, stage: 'waiting' },
     { key: 'in_chair', label: t('dashboard.glance.in_chair'), value: count(a.in_chair), zero: a.in_chair === 0, to: TODAY, stage: 'in_chair' },
     { key: 'completed', label: t('dashboard.glance.completed'), value: count(a.completed), zero: a.completed === 0, to: TODAY, stage: 'completed' },
@@ -229,12 +238,14 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
   };
 
   const appointmentsBlock = (a: NonNullable<reportsApi.DashboardAnswer['appointments']>) => {
-    // Booked and not arrived yet: what stands once the cancelled, the arrived and the closed ones are taken out.
-    const toCome = Math.max(0, a.total - a.cancelled - a.waiting - a.in_chair - a.completed - a.no_show);
+    // Booked and not arrived yet: what stands once the cancelled, the arrived (039: those paying at the desk too) and the closed
+    // ones are taken out.
+    const toCome = Math.max(0, a.total - a.cancelled - awaitingOf(a) - a.waiting - a.in_chair - a.completed - a.no_show);
     const parts: { stage: Stage; value: number }[] = [
       { stage: 'completed', value: a.completed },
       { stage: 'in_chair', value: a.in_chair },
       { stage: 'waiting', value: a.waiting },
+      { stage: 'awaiting_payment', value: awaitingOf(a) },
       { stage: 'to_come', value: toCome },
       { stage: 'no_show', value: a.no_show },
       { stage: 'cancelled', value: a.cancelled },

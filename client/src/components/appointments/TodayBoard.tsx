@@ -24,6 +24,12 @@ export interface TodayBoardProps {
 /** The groups shown open; `closed` (no-show / cancelled) is folded behind a button. */
 const OPEN_GROUPS = TODAY_GROUPS.filter((g) => g !== 'closed');
 
+/**
+ * 039 (MVP v1.35 §8 rule 22): *At the desk — awaiting payment* is a short stop, listed only while someone is in it — a clinic that
+ * does not collect before the waiting room never sees an empty group.
+ */
+const shownWhenEmpty = (group: TodayGroup) => group !== 'awaiting_payment';
+
 /** How often the timers move (they count whole minutes). */
 const TICK_MS = 30_000;
 
@@ -56,6 +62,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
     <div className="space-y-ds-4">
       {OPEN_GROUPS.map((group) => {
         const list = byGroup(group);
+        if (list.length === 0 && !shownWhenEmpty(group)) return null;
         return (
           <div key={group} role="group" aria-label={t(`today.groups.${group}`)} className="space-y-ds-2">
             <h3 className="flex items-center justify-between text-sm font-semibold text-text-secondary">
@@ -85,7 +92,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
 
 /**
  * 021 ui §4 (FR-017–FR-019, MVP v1.16 §8 rule 18): the Today board — a column per provider holding the groups *Not
- * arrived*, *Waiting*, *In chair*, *Done* and the folded *No-show / cancelled*; on a narrow screen (or `compact`) one list
+ * arrived*, *At the desk — awaiting payment* (039), *Waiting*, *In chair*, *Done* and the folded *No-show / cancelled*; on a narrow screen (or `compact`) one list
  * with the provider named on each card. The timers move every 30 s; a card that changed group is announced politely.
  * Presentational: the owner loads and refreshes the data (`useTodayBoard`).
  */

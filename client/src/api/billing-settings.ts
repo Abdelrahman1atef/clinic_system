@@ -13,7 +13,6 @@ export interface ProviderFees {
 
 /** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
 export type CheckinPaymentRule = 'full_share' | 'any_amount';
-export const CHECKIN_PAYMENT_RULES: readonly CheckinPaymentRule[] = ['full_share', 'any_amount'];
 
 /** 022 (MVP v1.17 §12 rule 12): money and the VAT rate arrive as 2-decimal strings. */
 export interface BillingSettings {

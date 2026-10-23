@@ -22,7 +22,7 @@ vi.mock('../../api/reports', async (importOriginal) => {
 
 beforeEach(() => {
   vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({ date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [] });
-  vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue({ booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
+  vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue({ booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
   vi.mocked(reportsApi.dashboard).mockReset().mockResolvedValue(dashboardAnswer());
 });
 

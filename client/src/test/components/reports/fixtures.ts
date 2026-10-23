@@ -133,7 +133,7 @@ export const outstandingAnswer = (over: Partial<reportsApi.OutstandingAnswer> = 
 /** US4: October 1–3 — 95 appointments, 80 settled (8 no-shows, 12 cancelled), 5 moves, 2 not closed; two doctors. */
 export const appointmentsAnswer = (over: Partial<reportsApi.AppointmentsAnswer> = {}): reportsApi.AppointmentsAnswer => ({
   ...meta(),
-  by_status: { scheduled: 11, confirmed: 4, checked_in: 1, in_progress: 1, completed: 58, cancelled: 12, no_show: 8 },
+  by_status: { scheduled: 11, confirmed: 4, awaiting_payment: 0, checked_in: 1, in_progress: 1, completed: 58, cancelled: 12, no_show: 8 },
   total: 95,
   rescheduled: 5,
   settled: 80,

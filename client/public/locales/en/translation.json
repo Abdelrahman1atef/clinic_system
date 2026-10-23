@@ -109,6 +109,7 @@
       "title_own": "My patients today",
       "title_branch": "The branch today",
       "booked": "Booked",
+      "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "done": "Done",
@@ -151,6 +152,7 @@
       "empty_day": "No appointments booked for today yet.",
       "book": "Book an appointment",
       "next_hour": "Next hour",
+      "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "completed": "Completed",
@@ -332,10 +334,12 @@
       "confirm": "Check in",
       "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit.",
+      "done_awaiting": "Checked in for {{time}} — awaiting payment at the desk before the waiting room.",
       "choose_provider": "Choose the doctor",
       "patient": "Patient",
       "fee": "Consultation fee: {{amount}}",
-      "collect": "Take the consultation fee now"
+      "collect": "Take the consultation fee now",
+      "collect_required": "The consultation is paid before the waiting room (Billing settings)."
     }
   },
   "appointments": {
@@ -399,6 +403,7 @@
     "statuses": {
       "scheduled": "Scheduled",
       "confirmed": "Confirmed",
+      "awaiting_payment": "Awaiting payment",
       "checked_in": "Checked in",
       "in_progress": "In progress",
       "completed": "Completed",
@@ -448,6 +453,15 @@
     "add_to_waitlist": "Add to waitlist",
     "open_profile": "Open profile",
     "checked_in_patient": "{{name}} is checked in",
+    "awaiting_payment_patient": "{{name}} is checked in — awaiting payment",
+    "admit_unpaid": {
+      "action": "Let in without payment",
+      "title": "Let in without payment",
+      "hint": "{{name}} goes to the waiting room without paying the consultation now. The reason is kept on the appointment and in the audit log.",
+      "reason": "Reason",
+      "reason_hint": "Required, {{min}}–{{max}} characters — for example, the card machine is down or the patient pays at the next visit.",
+      "confirm": "Let in"
+    },
     "next_available": "Next available",
     "next_available_none": "No free slot in the next 60 days",
     "holiday_column": "Holiday: {{name}}",
@@ -2952,6 +2966,7 @@
     "calendar": "Calendar",
     "groups": {
       "not_arrived": "Not arrived",
+      "awaiting_payment": "At the desk — awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "done": "Done",
@@ -2964,10 +2979,13 @@
     "waiting_for_other": "Waiting {{count}} min",
     "in_chair_for_one": "In chair {{count}} min",
     "in_chair_for_other": "In chair {{count}} min",
+    "awaiting_payment_for_one": "At the desk {{count}} min",
+    "awaiting_payment_for_other": "At the desk {{count}} min",
     "closed": "Closed — {{name}}",
     "moved": "{{name}} moved to {{group}}",
     "intake_recorded": "Intake recorded",
     "no_show_done": "{{name}} is marked as a no-show",
+    "admitted_unpaid": "{{name}} is let in without payment",
     "alerts": {
       "allergies": "Allergies",
       "chronic": "Chronic conditions",
@@ -4090,7 +4108,14 @@
     "save_fees": "Save fees",
     "fee_for": "{{fee}} for {{name}}",
     "max_discount_pct": "Maximum discount per invoice (%)",
-    "max_discount_hint": "Leave it empty for no cap. The owner and admins can give more."
+    "max_discount_hint": "Leave it empty for no cap. The owner and admins can give more.",
+    "checkin_payment_required": "Payment before the waiting room",
+    "checkin_payment_hint": "A patient checked in while the consultation fee is due waits at the desk (Awaiting payment) until it is paid, or until someone at the desk lets them in with a reason.",
+    "checkin_payment_rule": "Amount due at check-in",
+    "checkin_payment_rules": {
+      "full_share": "Full patient share",
+      "any_amount": "Any payment"
+    }
   },
   "refund": {
     "title": "Refund payment",
