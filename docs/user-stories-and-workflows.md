@@ -754,7 +754,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **How to Do the Job (Step-by-Step):**
   1. Click the **Services** button on the visit page. In the **Procedures Performed** section, click **+ Add Procedure**.
   2. Select the service from the catalog (e.g., *Class II Composite Restoration (MOD)*).
-  3. Specify the treated **Tooth** (e.g., Tooth 36) and treated surfaces (`M`, `O`, `D`).
+  3. Specify the treated **Tooth numbers** (e.g., Tooth 36) and treated surfaces (`M`, `O`, `D`). Several teeth can be typed with commas (`36, 37`) or picked together with **Pick on chart** → **Use selection**; saving records one procedure per tooth, with the chosen surfaces as each tooth has them (occlusal on a back tooth, incisal on a front one), and the total shows all of them (owner, 2026-10-23). Editing a recorded procedure keeps its one tooth.
   4. Check the **Resolves Condition** box:
      - Pick the active condition on that tooth (e.g., *Caries - MOD*).
   5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
@@ -801,7 +801,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - **Phase 2: Restorative & Surgical** (e.g., *Implant Placement Tooth 46*, *Crowns 11, 21*).
      - **Phase 3: Maintenance & Recall**.
   4. Add planned procedures to each phase:
-     - Select service, tooth number, quantity, and estimated cost.
+     - Select service, tooth number, quantity, and estimated cost. A new item may name several teeth (`11, 21` or **Pick on chart**): one planned procedure is added per tooth (owner, 2026-10-23).
   5. Click **Save Draft Plan**.
 - **Expected Outcome & System Side Effects:**
   - Treatment plan status: `Draft`.

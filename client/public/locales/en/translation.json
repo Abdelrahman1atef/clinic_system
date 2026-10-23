@@ -1173,7 +1173,11 @@
       "cancel_confirm": "Cancel this procedure? It no longer counts toward the visit, and any plan item or chart work it completed is reverted.",
       "keep": "Keep procedure",
       "cancelled_toast": "Procedure cancelled",
-      "visit_total": "Visit total"
+      "visit_total": "Visit total",
+      "tooth_numbers": "Tooth numbers",
+      "surfaces_each": "With several teeth these surfaces apply to each one (the biting surface is occlusal or incisal by tooth).",
+      "total_teeth": "{{total}} ({{count}} × {{each}})",
+      "saved_some": "Saved for {{teeth}}. The teeth still in the field were not saved — fix the error and save again."
     },
     "dental_chart": "Dental chart",
     "plans": {
@@ -1630,7 +1634,9 @@
       "hint_universal": "1–32, or A–T for primary teeth",
       "hint_fdi": "11–48, or 51–85 for primary teeth",
       "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
-      "invalid": "Not a tooth in {{notation}} numbering"
+      "invalid": "Not a tooth in {{notation}} numbering",
+      "several": "Teeth: {{count}} — one entry per tooth",
+      "hint_list": "{{hint}}; separate several teeth with commas"
     },
     "chart_style": {
       "title": "Chart style",
@@ -2091,7 +2097,9 @@
       "cancel_reason": "Reason",
       "complete_title": "Complete item",
       "scheduled_date": "Scheduled date",
-      "completed_date": "Completed date"
+      "completed_date": "Completed date",
+      "tooth_numbers": "Tooth numbers",
+      "saved_some": "Added for {{teeth}}. The teeth still in the field were not added — fix the error and save again."
     },
     "hints": {
       "approval_needed": "Owner/Admin approval needed",

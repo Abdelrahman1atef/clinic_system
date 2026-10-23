@@ -210,7 +210,7 @@ console → public site and sign-up → system and background. URLs: clinic app 
 | US-DOC-03 | Visit page cards and buttons | `/encounters/:id` (section buttons, `?panel=`) | ✅ | ✅ | owner changes 62c8058 (Earlier visits section, equal buttons, Visit type); AR phone |
 | US-DOC-04 | Odontogram | Visit → *Dental chart* (`?panel=chart`); hub → *Chart* tab |  |  | ⏭ tests: dental/*, dental-depth/* |
 | US-DOC-05 | Diagnosis from the catalogue | Visit → *Diagnosis* (`?panel=findings`) | ✅ |  | catalogue search in the visit |
-| US-DOC-06 | Procedures, resolve, cancel | Visit → *Services* (`?panel=procedures`) |  |  | ⏭ tests: encounters/procedures, dental |
+| US-DOC-06 | Procedures, resolve, cancel | Visit → *Services* (`?panel=procedures`) | ✅ | ✅ | owner change 2026-10-23: several teeth per new procedure — AR: *Pick on chart* 14 + 15 → *Use selection* → one procedure each, surface O on both, total 400.00 (2 × 200.00); rest ⏭ tests: encounters/procedures, dental |
 | US-DOC-07 | Perio exam and compare | Hub → *Periodontal* tab; `/patients/:patientId/perio/:examId`; `/patients/:patientId/perio/compare` |  |  | ⏭ tests: perio/*, perio-depth/* |
 | US-DOC-08 | Treatment plan | Hub → *Plans* tab; `/treatment-plans` |  |  | ⏭ tests: treatment-plans/* |
 | US-DOC-09 | Present and accept a plan | `/treatment-plans/:id` → *Present*, *Accept…*, *Signed form* |  |  | ⏭ tests: treatment-plans/lifecycle |

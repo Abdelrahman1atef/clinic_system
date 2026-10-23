@@ -13,9 +13,10 @@ import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { warningKey } from '../billing/status';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
+import ToothNumbersInput from '../dental/ToothNumbersInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
-import { TEETH, isValidToothNumber, surfacesFor, toothLabel } from '../dental/teeth';
+import { TEETH, isValidToothNumber, surfacesFor, surfacesOnTooth, toothLabel } from '../dental/teeth';
 import { conditionName } from '../dental/chartText';
 import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor, normaliseCoveredTeeth, type DentalMaterial } from '../dental/rules';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
@@ -36,8 +37,9 @@ export interface ProcedureDialogProps {
   patientDateOfBirth?: string | null;
   procedure: encountersApi.Procedure | null;
   onClose: () => void;
-  /** `again` (014 S009-4): the user chose *Save and add another* — the dialog stays open with a fresh form. */
-  onSaved: (procedure: encountersApi.Procedure, options?: { again?: boolean }) => void;
+  /** `again` (014 S009-4): the user chose *Save and add another* — the dialog stays open with a fresh form.
+   * `partial` (owner 2026-10-23): one of several teeth was saved and the dialog stays open for the rest. */
+  onSaved: (procedure: encountersApi.Procedure, options?: { again?: boolean; partial?: boolean }) => void;
   /** 014 P5 (S011-3): a new procedure started from a planned item — pre-filled and linked to it. */
   initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
   /** 015 R13 (S010-3): a new procedure started with *Treat* on a condition — tooth, surfaces, kind and resolved conditions filled in. */
@@ -72,7 +74,11 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     kind: 'other' as dentalApi.DentalProcedureKind, material: '', shade: '', resolves_condition_ids: [] as string[],
     // 021 US6 (MVP v1.16 §10 rule 15): the listed material, the pin of a filling, the teeth spanning work covers.
     material_code: '' as DentalMaterial | '', parapulpal_pin: false, covered_teeth: [] as number[],
+    // Owner 2026-10-23: a new procedure may name several teeth — `tooth_number` is the first, these the rest.
+    more_teeth: [] as number[],
   });
+  // Owner 2026-10-23: the teeth a failed multi-tooth save had already recorded (they leave the field).
+  const [savedSome, setSavedSome] = useState<number[]>([]);
   // FR-038: free-text material recorded before 021 on another kind — shown as recorded and kept.
   const legacyMaterial = procedure?.dental && procedure.dental.kind !== 'other' ? (procedure.dental.material ?? '') : '';
 
@@ -116,6 +122,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     setToothInvalid(false);
     setConfirmingCancel(false);
     setSavedWithWarnings(null);
+    setSavedSome([]);
     setDraft(
       procedure
         ? {
@@ -124,7 +131,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             quantity: procedure.quantity, unit_price: procedure.unit_price, discount: procedure.discount, notes: procedure.notes ?? '',
             kind: procedure.dental?.kind ?? 'other', material: procedure.dental?.material ?? '', shade: procedure.dental?.shade ?? '', resolves_condition_ids: [],
             material_code: procedure.dental?.material_code ?? '', parapulpal_pin: procedure.dental?.parapulpal_pin ?? false,
-            covered_teeth: procedure.dental?.covered_teeth ?? [],
+            covered_teeth: procedure.dental?.covered_teeth ?? [], more_teeth: [],
           }
         : {
             service_id: initialPlannedItem?.service_id ?? '', name: initialPlannedItem?.name ?? '', description: '',
@@ -133,7 +140,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             discount: initialPlannedItem?.discount ?? '0', notes: '',
             kind: initialPlannedItem?.dental_kind ?? initialTooth?.kind ?? 'other', material: '', shade: '',
             resolves_condition_ids: initialTooth?.resolves_condition_ids ?? [],
-            material_code: '', parapulpal_pin: false, covered_teeth: [],
+            material_code: '', parapulpal_pin: false, covered_teeth: [], more_teeth: [],
           }
     );
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
@@ -164,7 +171,9 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     material_code: d.material_code && (materialsFor(kind) as readonly string[]).includes(d.material_code) ? d.material_code : '',
     parapulpal_pin: takesPin(kind) ? d.parapulpal_pin : false,
     material: kind === 'other' ? d.material : legacyMaterial,
-    covered_teeth: isSpanning(kind) ? d.covered_teeth : [],
+    // Several teeth chosen for spanning work become the teeth it covers (one procedure).
+    covered_teeth: isSpanning(kind) ? (d.more_teeth.length > 0 ? [...d.more_teeth] : d.covered_teeth) : [],
+    more_teeth: isSpanning(kind) ? [] : d.more_teeth,
   });
 
   const pickPlannedItem = (id: string) => {
@@ -183,6 +192,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           quantity: 1,
           tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
           tooth_surface: item.tooth_surfaces,
+          more_teeth: [],
         },
         item.dental_kind ?? 'other',
       ),
@@ -206,13 +216,22 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canReadChart, patientId]);
 
-  const selectedTooth = teeth.find((tooth) => String(tooth.tooth_number) === draft.tooth_number);
-  const resolvableConditions = selectedTooth?.conditions.filter((c) => c.status !== 'treated') ?? [];
-  const toothState = selectedTooth
-    ? { status: selectedTooth.status, open_conditions: selectedTooth.conditions.filter((c) => c.status !== 'treated').map((c) => c.condition) }
-    : null;
-  // MVP v1.16 §10 rule 15: only the kinds the tooth takes now (the current kind stays, so an older entry edits as before).
-  const kindOptions = DENTAL_PROCEDURE_KINDS.filter((kind) => kind === draft.kind || !toothState || kindOfferedOn(kind, toothState));
+  const toothNumber = Number(draft.tooth_number);
+  const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
+  // Owner 2026-10-23: every tooth this entry is for — several only on a new procedure, saved one procedure each.
+  const chosenTeeth = validTooth ? [toothNumber, ...draft.more_teeth] : [];
+  const several = chosenTeeth.length > 1;
+  const chartTooth = (n: number) => teeth.find((tooth) => tooth.tooth_number === n);
+  const selectedTooth = validTooth ? chartTooth(toothNumber) : undefined;
+  const resolvableConditions = chosenTeeth.flatMap((n) => (chartTooth(n)?.conditions ?? []).filter((c) => c.status !== 'treated').map((c) => ({ ...c, on_tooth: n })));
+  const stateOf = (n: number) => {
+    const tooth = chartTooth(n);
+    return tooth ? { status: tooth.status, open_conditions: tooth.conditions.filter((c) => c.status !== 'treated').map((c) => c.condition) } : null;
+  };
+  // MVP v1.16 §10 rule 15: only the kinds every chosen tooth takes now (the current kind stays, so an older entry edits as before).
+  const kindOptions = DENTAL_PROCEDURE_KINDS.filter(
+    (kind) => kind === draft.kind || chosenTeeth.every((n) => { const state = stateOf(n); return !state || kindOfferedOn(kind, state); }),
+  );
   const materials = materialsFor(draft.kind);
 
   const toggleResolveCondition = (id: string) =>
@@ -223,6 +242,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     const discount = Number(draft.discount) || 0;
     return Math.max(subtotal - discount, 0).toFixed(2);
   }, [draft.unit_price, draft.quantity, draft.discount]);
+  const grandTotal = (Number(total) * Math.max(chosenTeeth.length, 1)).toFixed(2);
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
@@ -231,10 +251,10 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     );
   };
 
-  const toothNumber = Number(draft.tooth_number);
-  const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
   // 021 US6 (rule 15): spanning work covers the procedure's tooth and the teeth picked for it, in one arch.
   const spanning = isSpanning(draft.kind);
+  // A new entry may take several teeth; spanning work lists the teeth it covers instead.
+  const multiTooth = !procedure && !spanning;
   const coveredTeeth = spanning && validTooth ? normaliseCoveredTeeth([toothNumber, ...draft.covered_teeth]) : [];
   const labelOf = (n: number) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n));
 
@@ -255,6 +275,12 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     });
   };
 
+  /** Owner 2026-10-23: the first tooth drives the form (surfaces, kinds, conditions); the rest are saved alongside. */
+  const changeTeeth = (list: number[]) => {
+    changeTooth(list.length > 0 ? String(list[0]) : '');
+    setDraft((d) => ({ ...d, more_teeth: list.slice(1) }));
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void save(false);
@@ -267,20 +293,24 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
       return;
     }
     setSaving(true);
-    try {
-      // Always sent with a tooth: the server keeps stored dental fields when `dental` is absent (research R27).
-      const hasDental = draft.tooth_number !== '';
-      const input: encountersApi.ProcedureInput = {
+    setSavedSome([]);
+    // Always sent with a tooth: the server keeps stored dental fields when `dental` is absent (research R27).
+    const hasDental = draft.tooth_number !== '';
+    const inputFor = (tooth: number | null, first: boolean): encountersApi.ProcedureInput => {
+      // Owner 2026-10-23: with several teeth each procedure takes the surfaces as that tooth has them, and only its own conditions.
+      const resolves = several ? resolvableConditions.filter((c) => c.on_tooth === tooth && draft.resolves_condition_ids.includes(c.id)).map((c) => c.id) : draft.resolves_condition_ids;
+      return {
         service_id: draft.service_id || undefined,
         name: draft.name || undefined,
         description: draft.description || undefined,
-        tooth_number: draft.tooth_number ? Number(draft.tooth_number) : null,
-        tooth_surface: validTooth ? draft.tooth_surface : [],
+        tooth_number: tooth,
+        tooth_surface: validTooth && tooth != null ? (several ? surfacesOnTooth(tooth, draft.tooth_surface) : draft.tooth_surface) : [],
         quantity: Number(draft.quantity) || 1,
         unit_price: draft.unit_price,
         discount: draft.discount,
         notes: draft.notes || undefined,
-        ...(canLinkPlan && plannedProcedureId !== initialPlannedProcedureId
+        // A planned item is one tooth's work: it links to the first procedure only.
+        ...(first && canLinkPlan && plannedProcedureId !== initialPlannedProcedureId
           ? { planned_procedure_id: plannedProcedureId || null }
           : {}),
         ...(hasDental
@@ -293,23 +323,45 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
                 ...(takesPin(draft.kind) ? { parapulpal_pin: draft.parapulpal_pin } : {}),
                 ...(spanning ? { covered_teeth: coveredTeeth } : {}),
                 shade: draft.shade || undefined,
-                resolves_condition_ids: draft.resolves_condition_ids.length ? draft.resolves_condition_ids : undefined,
+                resolves_condition_ids: resolves.length ? resolves : undefined,
               },
             }
           : {}),
       };
-      const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
-      if (saved.warnings && saved.warnings.length > 0) {
-        setSavedWithWarnings({ saved, again });
-        return;
+    };
+    const targets: (number | null)[] = several ? chosenTeeth : [draft.tooth_number ? Number(draft.tooth_number) : null];
+    const warnings: string[] = [];
+    let done = 0;
+    let last: encountersApi.Procedure | null = null;
+    try {
+      for (const tooth of targets) {
+        const input = inputFor(tooth, done === 0);
+        const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
+        for (const key of saved.warnings ?? []) if (!warnings.includes(key)) warnings.push(key);
+        done += 1;
+        last = saved;
+        // The page shows each saved tooth at once; the dialog stays open until the last one.
+        if (done < targets.length) onSaved(saved, { partial: true });
       }
-      onSaved(saved, { again });
-      if (again) setResetKey((k) => k + 1);
     } catch (err) {
+      if (done > 0) {
+        // A retry saves only the teeth still in the field; the plan link went with the first one.
+        setSavedSome(chosenTeeth.slice(0, done));
+        changeTeeth(chosenTeeth.slice(done));
+        setPlannedProcedureId(initialPlannedProcedureId);
+      }
       form.setFromError(err);
-    } finally {
       setSaving(false);
+      return;
     }
+    setSaving(false);
+    if (!last) return;
+    if (warnings.length > 0) {
+      setSavedWithWarnings({ saved: { ...last, warnings }, again });
+      return;
+    }
+    onSaved(last, { again });
+    if (again) setResetKey((k) => k + 1);
   };
 
   /** Hands a save that came back with warnings to the caller once they have been read. */
@@ -394,14 +446,15 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     >
       {picking === 'tooth' && (
         <ToothPickerPanel
-          mode="single"
-          value={validTooth ? [toothNumber] : []}
+          mode={multiTooth ? 'multiple' : 'single'}
+          value={chosenTeeth}
           teeth={teeth.length > 0 ? teeth : undefined}
           patientId={patientId}
           patientDateOfBirth={patientDateOfBirth}
-          onConfirm={([n]) => {
+          onConfirm={(picked) => {
             setToothInvalid(false);
-            changeTooth(String(n));
+            if (multiTooth) changeTeeth(picked);
+            else changeTooth(String(picked[0]));
             setPicking(false);
           }}
           onCancel={() => setPicking(false)}
@@ -426,6 +479,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           </div>
         )}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {savedSome.length > 0 && <Alert variant="info">{t('encounter.procedure.saved_some', { teeth: savedSome.map(labelOf).join(', ') })}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
         {canLinkPlan && (
           <Select
@@ -460,28 +514,43 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           <Input type="number" name="discount" dir="ltr" min={0} step="0.01" label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
           <div className="flex items-end gap-ds-2">
             <div className="min-w-0 flex-1">
-              <ToothNumberInput
-                label={t('encounter.procedure.tooth_number')}
-                value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
-                error={form.fieldErrors.tooth_number}
-                onChange={(n, invalid) => {
-                  setToothInvalid(invalid);
-                  changeTooth(n == null ? '' : String(n));
-                }}
-              />
+              {multiTooth ? (
+                <ToothNumbersInput
+                  label={t('encounter.procedure.tooth_numbers')}
+                  value={chosenTeeth}
+                  error={form.fieldErrors.tooth_number}
+                  onChange={(list, invalid) => {
+                    setToothInvalid(invalid);
+                    changeTeeth(list);
+                  }}
+                />
+              ) : (
+                <ToothNumberInput
+                  label={t('encounter.procedure.tooth_number')}
+                  value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+                  error={form.fieldErrors.tooth_number}
+                  onChange={(n, invalid) => {
+                    setToothInvalid(invalid);
+                    changeTooth(n == null ? '' : String(n));
+                  }}
+                />
+              )}
             </div>
             <PickOnChartButton onClick={() => setPicking('tooth')} />
           </div>
         </div>
         {validTooth && (
-          <SurfacePicker
-            toothNumber={toothNumber}
-            value={draft.tooth_surface}
-            onChange={(tooth_surface) => setDraft((d) => ({ ...d, tooth_surface }))}
-            conditions={selectedTooth?.conditions}
-            label={t('encounter.procedure.tooth_surface')}
-            error={form.fieldErrors.tooth_surface}
-          />
+          <div>
+            <SurfacePicker
+              toothNumber={toothNumber}
+              value={draft.tooth_surface}
+              onChange={(tooth_surface) => setDraft((d) => ({ ...d, tooth_surface }))}
+              conditions={several ? undefined : selectedTooth?.conditions}
+              label={t('encounter.procedure.tooth_surface')}
+              error={form.fieldErrors.tooth_surface}
+            />
+            {several && <p className="mt-ds-1 text-sm text-text-secondary">{t('encounter.procedure.surfaces_each')}</p>}
+          </div>
         )}
         {validTooth && (
           <div>
@@ -560,7 +629,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
               {resolvableConditions.map((c) => (
                 <Checkbox
                   key={c.id}
-                  label={`${conditionName(c, t)} (${t(`dental.condition_status.${c.status}`)})`}
+                  label={`${several ? `${labelOf(c.on_tooth)} · ` : ''}${conditionName(c, t)} (${t(`dental.condition_status.${c.status}`)})`}
                   checked={draft.resolves_condition_ids.includes(c.id)}
                   onChange={() => toggleResolveCondition(c.id)}
                 />
@@ -571,7 +640,7 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
         <SuggestedTextarea suggestions="procedure_notes" name="description" label={t('encounter.procedure.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
         <SuggestedTextarea suggestions="procedure_notes" name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
         <p className="text-md font-semibold text-text" data-testid="procedure-total">
-          {t('encounter.procedure.total')}: <span dir="ltr">{total}</span>
+          {t('encounter.procedure.total')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandTotal, count: chosenTeeth.length, each: total }) : total}</span>
         </p>
       </form>
     </Modal>

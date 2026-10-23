@@ -1052,9 +1052,12 @@ export default function Encounter() {
           setTreatTooth(null);
         }}
         onSaved={(saved, options) => {
-          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from).
-          setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
-          setTreatTooth(null);
+          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from); a
+          // tooth saved on the way through several (owner 2026-10-23) leaves it as it is.
+          if (!options?.partial) {
+            setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
+            setTreatTooth(null);
+          }
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
           setChartVersion((v) => v + 1);

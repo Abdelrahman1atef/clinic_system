@@ -204,6 +204,36 @@ export const parseToothLabel = (raw: string, mode: LabelMode): number | null => 
   return bracket ? fromPalmer(bracket[0] as number, bracket[1] as string) : null;
 };
 
+/**
+ * Owner 2026-10-23: several teeth typed in one field ("14, 15, 16" or "3 4 5"), in the chart's notation. Commas
+ * (also `،` and `;`) always separate; spaces separate only when every part is a tooth on its own, so a Palmer
+ * "UL D" stays one tooth. Each tooth once, in the order typed; `invalid` when any part is not a tooth.
+ */
+export const parseToothList = (raw: string, mode: LabelMode): { teeth: number[]; invalid: boolean } => {
+  const teeth: number[] = [];
+  let invalid = false;
+  for (const piece of raw.split(/[,،;]+/)) {
+    if (piece.trim() === '') continue;
+    const words = piece.trim().split(/\s+/).map((word) => parseToothLabel(word, mode));
+    const found = words.length > 1 && words.every((n) => n != null) ? (words as number[]) : [parseToothLabel(piece, mode)];
+    for (const n of found) {
+      if (n == null) invalid = true;
+      else if (!teeth.includes(n)) teeth.push(n);
+    }
+  }
+  return { teeth, invalid };
+};
+
+/**
+ * Surfaces chosen once for several teeth, as they apply to tooth `n`: the biting surface is occlusal on a back
+ * tooth and incisal on a front one; anything the tooth does not have is left out (the API refuses it).
+ */
+export const surfacesOnTooth = (n: number, chosen: readonly string[]): string[] => {
+  const allowed: readonly string[] = surfacesFor(n);
+  const biting = allowed.includes('O') ? 'O' : 'I';
+  return [...new Set(chosen.map((s) => (s === 'O' || s === 'I' ? biting : s)))].filter((s) => allowed.includes(s));
+};
+
 export type ToothQuadrant = 'ur' | 'ul' | 'll' | 'lr';
 const PERMANENT_KINDS = ['central_incisor', 'lateral_incisor', 'canine', 'first_premolar', 'second_premolar', 'first_molar', 'second_molar', 'third_molar'] as const;
 const PRIMARY_KINDS = ['central_incisor', 'lateral_incisor', 'canine', 'first_molar', 'second_molar'] as const;

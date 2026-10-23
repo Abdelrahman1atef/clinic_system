@@ -564,7 +564,7 @@ export default function TreatmentPlan() {
           contentLocked={itemDialog.item ? !actions.canEditContent : false}
           onClose={() => setItemDialog(null)}
           onSaved={(options) => {
-            if (!options?.again) setItemDialog(null);
+            if (!options?.again && !options?.partial) setItemDialog(null);
             load();
           }}
         />

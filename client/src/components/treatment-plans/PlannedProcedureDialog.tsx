@@ -11,9 +11,10 @@ import { Alert, Button, Input, Modal, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
+import ToothNumbersInput from '../dental/ToothNumbersInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
-import { isValidToothNumber, surfacesFor } from '../dental/teeth';
+import { TEETH, isValidToothNumber, surfacesFor, surfacesOnTooth, toothLabel } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
 
 export interface PlannedProcedureDialogProps {
@@ -28,8 +29,9 @@ export interface PlannedProcedureDialogProps {
   /** 013 B011-5: the plan's change control refuses content edits for this user — lock those fields. */
   contentLocked?: boolean;
   onClose: () => void;
-  /** `again` (014 S011-1): *Save and add another* — the dialog stays open with a fresh form. */
-  onSaved: (options?: { again?: boolean }) => void;
+  /** `again` (014 S011-1): *Save and add another* — the dialog stays open with a fresh form. `partial` (owner
+   * 2026-10-23): some of several teeth were saved before an error — the dialog stays open for the rest. */
+  onSaved: (options?: { again?: boolean; partial?: boolean }) => void;
 }
 
 /**
@@ -68,7 +70,11 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
     service_id: '', name: '', tooth_number: '', tooth_surfaces: [] as string[],
     dental_kind: '' as treatmentPlansApi.PlannedProcedureView['dental_kind'] | '',
     estimated_price: '', discount: '0', provider_id: '', notes: '',
+    // Owner 2026-10-23: a new item may name several teeth — `tooth_number` is the first, these the rest.
+    more_teeth: [] as number[],
   });
+  // Owner 2026-10-23: the teeth a failed multi-tooth save had already added (they leave the field).
+  const [savedSome, setSavedSome] = useState<number[]>([]);
 
   useEffect(() => {
     servicesApi.list().then((r) => setServices(r.items)).catch(() => setServices([]));
@@ -82,14 +88,15 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
   useEffect(() => {
     form.reset();
     setToothInvalid(false);
+    setSavedSome([]);
     setDraft(
       item
         ? {
             service_id: item.service_id ?? '', name: item.name, tooth_number: item.tooth_number != null ? String(item.tooth_number) : '',
             tooth_surfaces: item.tooth_surfaces, dental_kind: item.dental_kind ?? '', estimated_price: item.estimated_price, discount: item.discount,
-            provider_id: item.provider_id ?? '', notes: item.notes ?? '',
+            provider_id: item.provider_id ?? '', notes: item.notes ?? '', more_teeth: [],
           }
-        : { service_id: '', name: '', tooth_number: '', tooth_surfaces: [], dental_kind: '', estimated_price: '', discount: '0', provider_id: '', notes: '' }
+        : { service_id: '', name: '', tooth_number: '', tooth_surfaces: [], dental_kind: '', estimated_price: '', discount: '0', provider_id: '', notes: '', more_teeth: [] }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, open, resetKey]);
@@ -107,6 +114,11 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
 
   const toothNumber = Number(draft.tooth_number);
   const validTooth = draft.tooth_number !== '' && isValidToothNumber(toothNumber);
+  // Owner 2026-10-23: a new item may name several teeth, added one planned procedure each.
+  const multiTooth = !item;
+  const chosenTeeth = validTooth ? [toothNumber, ...draft.more_teeth] : [];
+  const several = chosenTeeth.length > 1;
+  const labelOf = (n: number) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n));
 
   const changeTooth = (value: string) => {
     const next = Number(value);
@@ -116,11 +128,18 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
     });
   };
 
+  /** The first tooth drives the form (surfaces); the rest are added alongside. */
+  const changeTeeth = (list: number[]) => {
+    changeTooth(list.length > 0 ? String(list[0]) : '');
+    setDraft((d) => ({ ...d, more_teeth: list.slice(1) }));
+  };
+
   const finalPrice = useMemo(() => {
     const estimated = Number(draft.estimated_price) || 0;
     const discount = Number(draft.discount) || 0;
     return Math.max(estimated - discount, 0).toFixed(2);
   }, [draft.estimated_price, draft.discount]);
+  const grandPrice = (Number(finalPrice) * Math.max(chosenTeeth.length, 1)).toFixed(2);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -134,27 +153,41 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
       return;
     }
     setSaving(true);
+    setSavedSome([]);
+    const inputFor = (tooth: number | null): treatmentPlansApi.ItemInput => ({
+      service_id: draft.service_id || undefined,
+      name: draft.name || undefined,
+      tooth_number: tooth,
+      // Owner 2026-10-23: with several teeth each item takes the surfaces as that tooth has them.
+      tooth_surfaces: validTooth && tooth != null ? (several ? surfacesOnTooth(tooth, draft.tooth_surfaces) : draft.tooth_surfaces) : [],
+      dental_kind: validTooth && draft.dental_kind ? draft.dental_kind : null,
+      estimated_price: draft.estimated_price !== '' ? Number(draft.estimated_price) : undefined,
+      discount: draft.discount !== '' ? Number(draft.discount) : undefined,
+      provider_id: draft.provider_id || null,
+      notes: draft.notes || undefined,
+    });
+    const targets: (number | null)[] = several ? chosenTeeth : [draft.tooth_number ? Number(draft.tooth_number) : null];
+    let done = 0;
     try {
-      const input: treatmentPlansApi.ItemInput = {
-        service_id: draft.service_id || undefined,
-        name: draft.name || undefined,
-        tooth_number: draft.tooth_number ? Number(draft.tooth_number) : null,
-        tooth_surfaces: validTooth ? draft.tooth_surfaces : [],
-        dental_kind: validTooth && draft.dental_kind ? draft.dental_kind : null,
-        estimated_price: draft.estimated_price !== '' ? Number(draft.estimated_price) : undefined,
-        discount: draft.discount !== '' ? Number(draft.discount) : undefined,
-        provider_id: draft.provider_id || null,
-        notes: draft.notes || undefined,
-      };
-      if (item) await treatmentPlansApi.updateItem(item.id, changedItemFields(item, input));
-      else await treatmentPlansApi.addItem(phaseId, input);
-      onSaved({ again });
-      if (again) setResetKey((k) => k + 1);
+      for (const tooth of targets) {
+        if (item) await treatmentPlansApi.updateItem(item.id, changedItemFields(item, inputFor(tooth)));
+        else await treatmentPlansApi.addItem(phaseId, inputFor(tooth));
+        done += 1;
+      }
     } catch (err) {
+      if (done > 0) {
+        // A retry adds only the teeth still in the field; the plan shows the ones already added.
+        setSavedSome(chosenTeeth.slice(0, done));
+        changeTeeth(chosenTeeth.slice(done));
+        onSaved({ partial: true });
+      }
       form.setFromError(err);
-    } finally {
       setSaving(false);
+      return;
     }
+    setSaving(false);
+    onSaved({ again });
+    if (again) setResetKey((k) => k + 1);
   };
 
   return (
@@ -175,13 +208,14 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
     >
       {picking && patientId && (
         <ToothPickerPanel
-          mode="single"
-          value={validTooth ? [toothNumber] : []}
+          mode={multiTooth ? 'multiple' : 'single'}
+          value={chosenTeeth}
           patientId={patientId}
           patientDateOfBirth={patientDateOfBirth}
-          onConfirm={([n]) => {
+          onConfirm={(picked) => {
             setToothInvalid(false);
-            changeTooth(String(n));
+            if (multiTooth) changeTeeth(picked);
+            else changeTooth(String(picked[0]));
             setPicking(false);
           }}
           onCancel={() => setPicking(false)}
@@ -189,6 +223,7 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
       )}
       <form hidden={picking} id="planned-procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {savedSome.length > 0 && <Alert variant="info">{t('treatment_plan.dialog.saved_some', { teeth: savedSome.map(labelOf).join(', ') })}</Alert>}
         {pricesLocked && <Alert variant="info">{t('treatment_plan.hints.prices_locked')}</Alert>}
         <Select
           name="service_id"
@@ -202,16 +237,28 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
           <Input name="name" required disabled={contentLocked} label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <div className="flex items-end gap-ds-2">
             <div className="min-w-0 flex-1">
-              <ToothNumberInput
-                disabled={contentLocked}
-                label={t('treatment_plan.dialog.tooth_number')}
-                value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
-                error={form.fieldErrors.tooth_number}
-                onChange={(n, invalid) => {
-                  setToothInvalid(invalid);
-                  changeTooth(n == null ? '' : String(n));
-                }}
-              />
+              {multiTooth ? (
+                <ToothNumbersInput
+                  label={t('treatment_plan.dialog.tooth_numbers')}
+                  value={chosenTeeth}
+                  error={form.fieldErrors.tooth_number}
+                  onChange={(list, invalid) => {
+                    setToothInvalid(invalid);
+                    changeTeeth(list);
+                  }}
+                />
+              ) : (
+                <ToothNumberInput
+                  disabled={contentLocked}
+                  label={t('treatment_plan.dialog.tooth_number')}
+                  value={draft.tooth_number === '' ? null : Number(draft.tooth_number)}
+                  error={form.fieldErrors.tooth_number}
+                  onChange={(n, invalid) => {
+                    setToothInvalid(invalid);
+                    changeTooth(n == null ? '' : String(n));
+                  }}
+                />
+              )}
             </div>
             {patientId && <PickOnChartButton disabled={contentLocked} onClick={() => setPicking(true)} />}
           </div>
@@ -232,13 +279,16 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
           </p>
         )}
         {validTooth && !contentLocked && (
-          <SurfacePicker
-            toothNumber={toothNumber}
-            value={draft.tooth_surfaces}
-            onChange={(tooth_surfaces) => setDraft((d) => ({ ...d, tooth_surfaces }))}
-            label={t('encounter.procedure.tooth_surface')}
-            error={form.fieldErrors.tooth_surfaces}
-          />
+          <div>
+            <SurfacePicker
+              toothNumber={toothNumber}
+              value={draft.tooth_surfaces}
+              onChange={(tooth_surfaces) => setDraft((d) => ({ ...d, tooth_surfaces }))}
+              label={t('encounter.procedure.tooth_surface')}
+              error={form.fieldErrors.tooth_surfaces}
+            />
+            {several && <p className="mt-ds-1 text-sm text-text-secondary">{t('encounter.procedure.surfaces_each')}</p>}
+          </div>
         )}
         {validTooth && (
           <Select
@@ -260,7 +310,7 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
         />
         <SuggestedTextarea suggestions="plan_notes" name="notes" label={t('treatment_plan.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
         <p className="text-md font-semibold text-text" data-testid="item-final-price">
-          {t('treatment_plan.dialog.final_price')}: <span dir="ltr">{finalPrice}</span>
+          {t('treatment_plan.dialog.final_price')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandPrice, count: chosenTeeth.length, each: finalPrice }) : finalPrice}</span>
         </p>
       </form>
     </Modal>
