@@ -37,25 +37,30 @@ export const saveRefreshToken = async (token: string, session: RefreshSession) =
     .exec();
 };
 
-/** Atomically reads and deletes the session for this token (rotation): a second caller gets null. */
+/**
+ * Reads and deletes the session for this token and, in the same atomic step, marks the token as rotated (grace) and
+ * spent (reuse detection): a second caller gets null and already finds the grace record. Final walk 2026-10-23: the
+ * marks used to be written only after the new session was opened, so a refresh arriving in those few milliseconds
+ * (two tabs restoring at once) found neither and was refused.
+ */
+const CONSUME_AND_MARK = `
+local raw = redis.call('GETDEL', KEYS[1])
+if not raw then return false end
+local userId = cjson.decode(raw).user_id
+redis.call('SET', KEYS[2], cjson.encode({ user_id = userId }), 'EX', tonumber(ARGV[1]))
+redis.call('SET', KEYS[3], userId, 'EX', tonumber(ARGV[2]))
+return raw`;
+
 export const consumeRefreshToken = async (token: string): Promise<RefreshSession | null> => {
   const hash = hashToken(token);
-  const raw = await redis.getdel(REFRESH_KEY(hash));
+  const raw = (await redis.eval(
+    CONSUME_AND_MARK, 3, REFRESH_KEY(hash), REFRESH_GRACE_KEY(hash), REFRESH_USED_KEY(hash),
+    String(REFRESH_GRACE_SECONDS), String(REFRESH_TOKEN_TTL_SECONDS),
+  )) as string | null;
   if (!raw) return null;
   const session = JSON.parse(raw) as RefreshSession;
   await redis.srem(REFRESH_USER_KEY(session.user_id), hash);
   return session;
-};
-
-/** After a successful rotation: marks the just-consumed token's hash as rotated (grace) and spent (reuse detection). */
-export const markRotated = async (oldToken: string, userId: string): Promise<void> => {
-  const hash = hashToken(oldToken);
-  const grace: GraceRecord = { user_id: userId };
-  await redis
-    .multi()
-    .set(REFRESH_GRACE_KEY(hash), JSON.stringify(grace), 'EX', REFRESH_GRACE_SECONDS)
-    .set(REFRESH_USED_KEY(hash), userId, 'EX', REFRESH_TOKEN_TTL_SECONDS)
-    .exec();
 };
 
 /** The grace record for a token presented again within the rotation window, or `null`. */

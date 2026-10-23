@@ -1,4 +1,4 @@
-import api, { applySession, clearSession, enterSupportMode } from './client';
+import api, { applySession, clearSession, enterSupportMode, withLock } from './client';
 import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
@@ -153,9 +153,11 @@ export const confirmFactorSetup = async (challengeToken: string, code: string): 
 export const redeemHandoff = async (code: string): Promise<LoginResult> =>
   openSession((await api.post<SessionPayload>('/auth/handoff/redeem', { code }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
 
-/** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer. */
+/** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer.
+ * Under the refresh lock (final walk 2026-10-23), like every other refresh: concurrent restores rotate one at a time. */
 export const refresh = async (): Promise<LoginResult> =>
-  openSession((await api.post<SessionPayload>('/auth/refresh', undefined, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
+  withLock(async () =>
+    openSession((await api.post<SessionPayload>('/auth/refresh', undefined, { headers: { 'X-Requested-With': 'clinic-web' } })).data));
 
 export const logout = async (all = false): Promise<void> => {
   try {

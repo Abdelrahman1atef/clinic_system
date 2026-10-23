@@ -433,8 +433,8 @@ export interface RefreshResult {
 
 /**
  * Rotation with a grace window and reuse detection (026 R3, R4, FR-004):
- *  1. the presented token is found and consumed → rotate: issue a fresh pair, mark the old one as rotated (grace
- *     + spent) and return the new session with `rotated: true` (the controller sets the new cookie).
+ *  1. the presented token is found and consumed — and in the same atomic step marked as rotated (grace + spent) —
+ *     → rotate: issue a fresh pair and return the new session with `rotated: true` (the controller sets the new cookie).
  *  2. not found, but still within the grace window of its own rotation → another tab already won the race; answer
  *     with a fresh access token under the *same* session, `rotated: false` (no new Set-Cookie — the browser
  *     already holds the winning tab's cookie).
@@ -455,7 +455,6 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor) });
-    await authRepository.markRotated(refreshToken, consumed.user_id);
     return { session, rotated: true };
   }
 
