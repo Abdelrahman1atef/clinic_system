@@ -1,6 +1,13 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.34 (1.34 — 2026-10-23, feature 038 (dermatology module, the second specialty, in beta): new
+> **Document Version:** 1.36 (1.36 — 2026-10-23, feature 040 (text suggestions for long text fields, owner request
+> 2026-10-23): §3 *Text Suggestions Amendment* rules S1–S10 — a *Suggestions* button on every long free-text field of
+> the clinic app opens ready sentences for that kind of field (fourteen fixed contexts), clinic-wide (Owner and Admin
+> maintain them on *Administration → Text suggestions*) and personal (each user's own, private), in both languages;
+> one click inserts at the cursor or on a new line; *Save current text as my suggestion*; a bilingual starter set per
+> clinic, insert-only; entity `TextSuggestion`, endpoints `/text-suggestions`; §20 *Text Suggestions* Read / Write rows;
+> 1.35 is feature 039 on its own branch)
+> (1.34 — 2026-10-23, feature 038 (dermatology module, the second specialty, in beta): new
 > §27 *Specialty Modules — Dermatology* — module `derm.chart` and resource `derm_chart` (read / write / observe),
 > registry `dermatology` requested → beta, the specialty's catalogue and starter services inserted once per clinic,
 > lesions on a body map (BAD body sites), observations with ABCDE warning signs and a manual concern flag, photographs as
@@ -377,6 +384,67 @@ depends on a specific provider.
 - **T6 — First paint.** Each browser keeps the last applied choice (the word only, no personal data) and applies it
   before the first frame of any page, signed in or not, through a same-origin script (the content-security policy
   allows no inline script); after sign-in or session restore the account's choice replaces it.
+
+### Text Suggestions Amendment (*v1.36*, feature 040)
+
+Ready, complete sentences for the long free-text fields of the clinic app, so a user picks instead of typing (owner
+request 2026-10-23).
+
+**Entity — `TextSuggestion`** (`text_suggestions`, one organisation, forced row-level security):
+
+| Field | Rule |
+|---|---|
+| `id` | UUID |
+| `organization_id` | the clinic |
+| `user_id` | empty = **clinic-wide**; set = **personal** (that user's own) |
+| `context` | the kind of field (S1) |
+| `language` | `ar` / `en` |
+| `title` | 1–80 characters, shown in the list |
+| `body` | 1–2,000 characters, the text that is inserted |
+| `sort_order` | integer, smaller first |
+| `is_active` | inactive rows are not offered |
+| `seed_key` | set on starter rows only, unique per clinic (S8) |
+| `created_at`, `updated_at`, `deleted_at` | soft delete |
+
+- **S1 — Kinds of field.** A fixed list in code, mirrored on the client: `chief_complaint`, `clinical_notes`,
+  `examination_notes`, `follow_up_notes`, `procedure_notes`, `plan_notes`, `intake_note`, `appointment_notes`,
+  `cancellation_reason`, `perio_notes`, `derm_notes`, `document_notes`, `message_text`, `billing_notes`. Every long
+  free-text field of the clinic app belongs to one (the mapping is kept in `specs/040-text-suggestions/plan.md`).
+  Single-line inputs, names, numbers, codes, template editors and configuration texts have none.
+- **S2 — The button.** On the field's label row, *Suggestions* / *اقتراحات*, for users holding Text Suggestions Read,
+  when the field can be edited (never on a disabled or read-only field).
+- **S3 — The dialog.** A search box and the active suggestions of that context in two groups, *Clinic* then *Mine*, the
+  reader's language first and then the other; inactive and deleted rows are never listed. It opens over any dialog the
+  field is in and never submits that dialog's form. Keyboard reachable; right to left in Arabic.
+- **S4 — Search.** A suggestion matches when every word of the search occurs in its title or text, compared folded as
+  the clinical catalogue's search (§9 v1.10: letter forms, diacritics, digits, case).
+- **S5 — Inserting.** One click inserts: into an empty field the text itself; when the user had placed the cursor
+  inside the text, at the cursor (replacing a selection); otherwise on a new line after the existing text. Several may
+  be inserted one after another; the dialog stays open until *Done*. Nothing is inserted when the result would exceed
+  the field's maximum length (the dialog says so). Inserting changes only the field — the form is saved as usual.
+- **S6 — Mine.** *Save current text as my suggestion* stores the field's text as the user's personal suggestion for that
+  context: title = the first line (at most 80 characters, editable), language guessed from the text (Arabic letters →
+  `ar`, editable). The user edits and deletes their own suggestions from the dialog. A personal suggestion is private:
+  nobody else lists, edits or deletes it (it reads as not found, for Owners and Admins too). At most 200 per user.
+- **S7 — Clinic-wide.** Created, edited, reordered, deactivated and deleted with Text Suggestions Write on
+  *Administration → Text suggestions* (`/admin/text-suggestions`): a context and a language at a time, *Move up* /
+  *Move down*, an active switch.
+- **S8 — Starter set.** Every clinic receives a bilingual starter set (6–8 short sentences per context and language),
+  inserted once per clinic by `seed_key` on every creation path (console, sign-up, bootstrap, demo) and at each start for
+  existing clinics — never by a migration. A starter row the clinic edited, deactivated or deleted is never written
+  again.
+- **S9 — Records.** Every create, update and delete is audited (§17); deletion is soft; the whole-clinic export includes
+  the rows and deleting a clinic removes them (§25 L1).
+- **S10 — Who.** Text Suggestions Read — every system role (list and personal suggestions); Write — Owner and Admin
+  (clinic-wide rows); an essential module (`core.encounters`), never switched off by a plan (§25 P32).
+
+| Endpoint | Grant |
+|---|---|
+| `GET /text-suggestions?context=&q=` — the active clinic-wide suggestions of the context plus the caller's own, each with `scope` `clinic` / `mine` | Text Suggestions Read |
+| `POST /text-suggestions` — `{ context, language, title, body, scope: 'clinic' \| 'mine' }` | Read for `mine`; Write for `clinic` |
+| `PUT /text-suggestions/:id` — title, body, language, context, sort order, active | the owner (personal) / Write (clinic-wide) |
+| `DELETE /text-suggestions/:id` — soft delete | the owner (personal) / Write (clinic-wide) |
+| `GET /text-suggestions/manage?context=` — clinic-wide rows, inactive included | Text Suggestions Write |
 
 ---
 
@@ -4067,6 +4135,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | specialty_requests | (lead_id, specialty_id)                      | Unique (*v1.23*) |
 | specialty_requests | (specialty_id, created_at)                   | B-Tree (*v1.23*) |
 | *every table carrying clinic data* | (organization_id, …) leading     | *v1.23* — row-level rules (§25 rules P57–P60); child tables gain `organization_id` (NOT NULL, filled by the migration) |
+| text_suggestions | (organization_id, context, is_active), (user_id) | B-Tree (*v1.36*) |
+| text_suggestions | (organization_id, seed_key)                    | Unique (*v1.36*) |
 
 ### Migrations
 
@@ -4125,6 +4195,8 @@ migrations/
 | Follow-ups        | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ✅            | ❌          |
 | Clinical Catalog  | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Clinical Catalog  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
+| Text Suggestions  | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
+| Text Suggestions  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Perio Chart       | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Perio Chart       | Write  | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Perio Chart       | Reopen | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
@@ -4266,6 +4338,11 @@ migrations/
   Admin, Doctor, Assistant; Write (lesions, biopsies, procedure settings): Owner, Admin, Doctor; Observe (observations,
   photographs, photo consent): Owner, Admin, Doctor, Assistant. Receptionist and Accountant: none. Adding a photograph
   also needs Documents Upload.
+- *v1.36*: **Text Suggestions** (§3 *Text Suggestions Amendment* S6–S10, essential module `core.encounters`) — Read
+  (every system role) lists suggestions and lets the holder create, edit and delete **their own** personal ones; Write
+  (Owner, Admin) creates, edits, reorders, deactivates and deletes the clinic-wide ones and opens the management list.
+  Another user's personal suggestion reads as not found. Existing organisations' system roles receive the defaults
+  once, on upgrade; custom roles receive neither.
 
 ---
 
