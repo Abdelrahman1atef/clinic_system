@@ -20,6 +20,7 @@ import * as mfaService from '../mfa/mfa.service';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
+import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as channelRepository from '../channel/channel.repository';
 import * as branchService from '../branch/branch.service';
 import * as serviceService from '../service/service.service';
@@ -452,6 +453,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
       await permissionService.provisionDefaultRoles(organization.id);
       await clinicalCatalogService.seedOrganization(organization.id);
       await communicationService.seedOrganization(organization.id);
+      // 040 (MVP v1.36 §3 S8): the bilingual starter suggestions (insert-only).
+      await textSuggestionService.seedOrganization(organization.id);
       await channelRepository.ensureSettings(organization.id, actor?.id ?? null);
       const branch = await branchService.createBranch({ ...input.branch, country: input.branch.country.toUpperCase() }, organization.id);
       await serviceService.seedBranchServices(branch.id, organization.id);

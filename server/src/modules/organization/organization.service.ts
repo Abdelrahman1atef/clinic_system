@@ -10,6 +10,7 @@ import { ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
+import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as specialtyService from '../specialty/specialty.service';
 
 /**
@@ -44,6 +45,8 @@ export const createOrganization = async (body: Record<string, unknown>) => {
     await permissionService.provisionDefaultRoles(organization.id);
     await clinicalCatalogService.seedOrganization(organization.id);
     await communicationService.seedOrganization(organization.id);
+    // 040 (MVP v1.36 §3 S8): the bilingual starter suggestions (insert-only).
+    await textSuggestionService.seedOrganization(organization.id);
     return serialize(organization);
   });
 };

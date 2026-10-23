@@ -90,6 +90,11 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('derm_chart', 'observe',                    true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'read',                true,  true,  true,       true,      false,     false),
   row('clinical_catalog', 'write',                true,  true,  false,      false,     false,     false),
+  // 040 (MVP v1.36 §3 S10): text suggestions — every role reads the list and keeps its own (personal rows are checked
+  // by owner in the service); Owner and Admin maintain the clinic-wide ones. Existing organisations get these grants
+  // from the text_suggestions migration's data step.
+  row('text_suggestions', 'read',                 true,  true,  true,       true,      true,      true),
+  row('text_suggestions', 'write',                true,  true,  false,      false,     false,     false),
   // 021 (MVP v1.16 §20, §7 rule 13): the companies named on patient coverage — read by every role, maintained by
   // Owner, Admin and Accountant; existing organisations get these grants from the hub_cycle migration's data step
   row('insurance_companies', 'read',              true,  true,  true,       true,      true,      true),

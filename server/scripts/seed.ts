@@ -15,6 +15,7 @@ import { runAsOrganization } from '../src/shared/request-context';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
 import { seedOrganization as seedCommunication } from '../src/modules/communication/communication.service';
+import { seedOrganization as seedTextSuggestions } from '../src/modules/text-suggestion/text-suggestion.service';
 import { seedBranchServices } from '../src/modules/service/service.service';
 import { seedRegistry } from '../src/modules/specialty/specialty.seed';
 import redis from '../src/config/redis';
@@ -70,6 +71,8 @@ async function main() {
     await syncCatalogue();
     await provisionDefaultRoles(org.id);
     await seedOrganization(org.id);
+    // 040 (MVP v1.36 §3 S8): the bilingual starter suggestions — insert-only.
+    await seedTextSuggestions(org.id);
     // 023 research R9: default message templates (Arabic and English) and the six automation rows — insert-only.
     return seedCommunication(org.id);
   });
