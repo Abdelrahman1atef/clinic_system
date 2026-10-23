@@ -28,6 +28,8 @@ export interface BillingSettings {
   /** …in full (the patient share) or by any payment. */
   checkin_payment_rule: CheckinPaymentRule;
   currency: string;
+  /** MVP v1.37 §12 rule 34: true once the clinic has an issued invoice or a payment — the currency can no longer change. */
+  currency_locked?: boolean;
   tax_id: string | null;
   /** The caller's branch country (the citizen exemption compares with it). */
   country: string | null;
@@ -44,6 +46,8 @@ export interface BillingSettingsInput {
   max_discount_pct?: number | string | null;
   checkin_payment_required?: boolean;
   checkin_payment_rule?: CheckinPaymentRule;
+  /** MVP v1.37 §12 rule 34: an ISO 4217 code, while the clinic has no money records. */
+  currency?: string;
 }
 
 export interface ProviderFeesInput {

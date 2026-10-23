@@ -14,6 +14,16 @@ export const findSettings = (organization_id: string) => prisma.organization.fin
 export const updateSettings = (organization_id: string, data: Prisma.OrganizationUpdateInput) =>
   prisma.organization.update({ where: { id: organization_id }, data, select: SETTINGS_SELECT });
 
+/**
+ * Owner 2026-10-23 (MVP v1.37 §12 rule 34): whether the clinic already has money records in its currency — an issued
+ * invoice (any status but draft or cancelled) or a payment. Invoices carry no currency of their own, so these lock it.
+ */
+export const hasMoneyRecords = async (organization_id: string) => {
+  const issued = await prisma.invoice.findFirst({ where: { organization_id, status: { notIn: ['draft', 'cancelled'] } }, select: { id: true } });
+  if (issued) return true;
+  return !!(await prisma.payment.findFirst({ where: { organization_id }, select: { id: true } }));
+};
+
 /** The citizen exemption compares with the branch country (the organisation has none). */
 export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
 

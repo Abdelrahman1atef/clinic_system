@@ -4204,7 +4204,11 @@
     "checkin_payment_rules": {
       "full_share": "Full patient share",
       "any_amount": "Any payment"
-    }
+    },
+    "currency_hint": "Shown on invoices, receipts, reports and messages. It can be changed until the first invoice is issued or a payment is recorded.",
+    "currency_locked_hint": "Locked: this clinic already has issued invoices or payments in this currency.",
+    "currency_common": "Common",
+    "currency_all": "All currencies"
   },
   "refund": {
     "title": "Refund payment",

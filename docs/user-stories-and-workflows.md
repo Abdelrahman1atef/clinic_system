@@ -1212,6 +1212,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   4. Click **Save Service**.
   5. *(v1.33, owner decision D2)* In **Billing settings** (`/admin/billing`), set *Maximum discount per invoice (%)* to cap the invoice discount staff may give (a number from 0 to 100; leave it empty for no cap) and save. The Owner and Admins may give more; anyone else is refused with a message naming the maximum. Who may give a discount at all is the *Invoices — Discount* grant in **Roles** (US-OWN-02).
   6. *(v1.35, owner decisions 2026-10-23)* In the same **Billing settings**, **Payment before the waiting room** (on by default for every clinic) makes a checked-in patient wait at the desk — *Awaiting payment* — until the consultation is paid (US-REC-04). **Amount due at check-in** (shown while the switch is on) chooses how much admits the patient: **Full patient share** (default — the whole patient share of the check-in invoice, the copay for an insured patient) or **Any payment**. Switch it off and a check-in goes straight to *Waiting* as before. Each save is recorded in the audit log.
+  7. *(v1.37, owner 2026-10-23)* **Currency**: choose the clinic's currency from the list — the common ones (SAR, EGP, USD, AED, KWD, QAR, BHD, OMR, JOD, EUR, GBP) first, then every other currency by name — and **Save Changes**. It is used on invoices, receipts, reports and messages. Once the clinic has issued an invoice or recorded a payment the list is locked, with the reason under it, because the amounts already recorded are in the current currency.
 
 ---
 

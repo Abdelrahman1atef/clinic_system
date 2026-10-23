@@ -1615,5 +1615,8 @@
     "choose": "Choose a test card",
     "cancel": "Cancel and go back",
     "expired": "This payment link has expired or was already used."
+  },
+  "billing_settings": {
+    "currency_locked": "The currency cannot be changed after the first issued invoice or payment — the amounts already recorded are in the current currency."
   }
 }

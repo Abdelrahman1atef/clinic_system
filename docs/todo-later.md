@@ -12,6 +12,11 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
 - [ ] **Client bundle at 266.9 / 267 KB (decide)** — after 039 + 040 the first download is 0.1 KB under the budget
       (`client/scripts/check-bundle-size.mjs`). Either raise the budget (e.g. 275 KB) or have the next client feature move
       something out of the main chunk first (the dashboard / Today card code is the largest recent growth).
+- [ ] **Clinic currency after invoicing (decide)** — the currency is now chosen in Billing settings (MVP v1.37 §12 rule 34) but
+      locks at the first issued invoice or payment, because invoices carry no currency of their own. If a clinic must switch
+      later (e.g. a mistake found after go-live), add a per-invoice currency snapshot first (H4 — owner first).
+- [ ] **Walk-in check-in at any hour (owner 2026-10-23, eaa6bbf)** — confirm: a walk-in is booked at the clinic's current
+      minute even after hours / on holidays, and an overlap with a booking is only a warning.
 - [ ] **Multi-tooth entries (owner request 2026-10-23, 61856e1)** — confirm the rules: one procedure / planned item per tooth,
       the same price each, surfaces applied per tooth (occlusal ↔ incisal by tooth), a planned-item link only on the first tooth,
       editing stays one tooth.

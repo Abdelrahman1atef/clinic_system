@@ -12,6 +12,7 @@ import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.se
 import * as communicationService from '../communication/communication.service';
 import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as specialtyService from '../specialty/specialty.service';
+import { assertCurrencyChangeable } from '../billing-settings/billing-settings.service';
 
 /**
  * 021 (MVP v1.16 §5): `logo` stays the stored key (the audit diff of a replacement shows it); `logo_url` is where any
@@ -62,8 +63,10 @@ const findOwn = async (id: string, callerOrganizationId?: string) => {
 export const getOrganization = async (id: string, callerOrganizationId?: string) => serialize(await findOwn(id, callerOrganizationId));
 
 export const updateOrganization = async (id: string, body: Record<string, unknown>, callerOrganizationId?: string) => {
-  await findOwn(id, callerOrganizationId);
+  const current = await findOwn(id, callerOrganizationId);
   refuseFreeTextLogo(body);
+  // MVP v1.37 §12 rule 34: the same currency lock as Billing settings.
+  await assertCurrencyChangeable(current.id, current.currency, body.currency);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
   return serialize(await organizationRepository.update(id, data));
 };

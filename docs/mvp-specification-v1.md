@@ -2,7 +2,8 @@
 
 > **Document Version:** 1.37 (1.37 — 2026-10-23, owner decision during the final walk: §8 rule 23 — the walk-in check-in
 > books the clinic's current minute and checks in at once, never refused by working hours, holidays, days off or a free
-> slot; `POST /appointments/walk-in`)
+> slot; `POST /appointments/walk-in`; §12 rule 34 — the clinic chooses its currency from every ISO 4217 code in Billing settings
+> until its first issued invoice or payment locks it)
 > (1.36 — 2026-10-23, feature 040 (text suggestions for long text fields, owner request
 > 2026-10-23): §3 *Text Suggestions Amendment* rules S1–S10 — a *Suggestions* button on every long free-text field of
 > the clinic app opens ready sentences for that kind of field (fourteen fixed contexts), clinic-wide (Owner and Admin
@@ -3115,6 +3116,14 @@ desk before waiting for the doctor (§8 rule 22).
     stays `partially_paid` while the insurer owes, and the patient is still admitted. A satisfied check-in invoice
     admits its Awaiting-payment appointment (§8 rule 22) after the payment (rule 18) or after the issue of a zero
     patient share (rule 17). A later refund or credit note does not move an admitted patient back.
+34. **The clinic currency** (*v1.37*, owner decision 2026-10-23): Owner and Admin (Services Write) choose
+    `Organization.currency` in *Billing settings* (`PUT /billing-settings` `currency`, also `PUT /organizations/:id`) from
+    every ISO 4217 code (the runtime's `Intl` list; sent in any case, stored upper case; an unknown code → 422). Invoices,
+    receipts, statements, reports and message placeholders carry no currency of their own, so the currency is **locked**
+    once the clinic has an issued invoice (any status but draft or cancelled) or a payment: a change is then refused with
+    409 `billing_settings.currency_locked` (the same currency is not a change), and `GET /billing-settings` answers
+    `currency_locked: true` so the screen shows the selector disabled with the reason. Each change is in the audit log.
+    A per-invoice currency (to change it after money was recorded) is not in v1.37.
 
 ---
 

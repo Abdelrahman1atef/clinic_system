@@ -6,6 +6,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as settingsApi from '../api/billing-settings';
 import { isApiError } from '../api/client';
 import { formatMoney } from '../utils/money';
+import { currencyOptions } from '../utils/currencies';
 import {
   Alert, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Toggle, useToast,
@@ -22,6 +23,8 @@ interface SettingsForm {
   /** 039 (MVP v1.35 §12 rule 33): payment before the waiting room and how much of it. */
   checkin_payment_required: boolean;
   checkin_payment_rule: settingsApi.CheckinPaymentRule;
+  /** MVP v1.37 §12 rule 34: the clinic's currency (ISO 4217). */
+  currency: string;
 }
 
 const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
@@ -34,6 +37,7 @@ const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
   // An answer from before 039 has neither: the defaults (on, the full patient share).
   checkin_payment_required: s.checkin_payment_required ?? true,
   checkin_payment_rule: s.checkin_payment_rule ?? 'full_share',
+  currency: s.currency,
 });
 
 /** 039 (MVP v1.35 §12 rule 33): the amount that admits the patient — the full patient share (default) or any payment. */
@@ -44,12 +48,13 @@ const feeInput = (value: string) => (value.trim() === '' ? null : value.trim());
 
 /**
  * 022 US1 (MVP v1.17 §12 rule 12, contracts/ui.md *AdminBillingSettings*): VAT rate, the citizen exemption, the default
- * consultation fees and payment terms, and each provider's own fees. Services Write (Owner, Admin) changes them; the
- * currency and tax number are read from the organisation.
+ * consultation fees and payment terms, and each provider's own fees. Services Write (Owner, Admin) changes them; the tax
+ * number is read from the organisation. Owner 2026-10-23 (MVP v1.37 §12 rule 34): the currency is chosen here, from every
+ * ISO 4217 code, until the clinic's first issued invoice or payment locks it.
  */
 export default function AdminBillingSettings() {
   const { t, i18n } = useTranslation();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const toast = useToast();
   const [settings, setSettings] = useState<settingsApi.BillingSettings | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
@@ -100,7 +105,10 @@ export default function AdminBillingSettings() {
         max_discount_pct: form.max_discount_pct.trim() === '' ? null : form.max_discount_pct.trim(),
         checkin_payment_required: form.checkin_payment_required,
         checkin_payment_rule: form.checkin_payment_rule,
+        ...(settings?.currency_locked || form.currency === settings?.currency ? {} : { currency: form.currency }),
       });
+      // Every money figure of the session reads the clinic currency from the signed-in user.
+      if (user?.organization && saved.currency && saved.currency !== user.organization.currency) updateUser({ organization: { ...user.organization, currency: saved.currency } });
       setSettings((prev) => (prev ? { ...prev, ...saved } : prev));
       setForm(formOf({ ...(settings as settingsApi.BillingSettings), ...saved }));
       toast.show({ variant: 'success', message: t('billingSettings.saved') });
@@ -178,10 +186,21 @@ export default function AdminBillingSettings() {
                   </div>
                 )}
               </div>
-              <DetailCard title={t('billingSettings.currency')}>
-                <DetailRow label={t('billingSettings.currency')} value={settings.currency} />
-                <DetailRow label={t('billingSettings.tax_id')} value={settings.tax_id ?? '—'} />
-              </DetailCard>
+              <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
+                <Select
+                  name="currency"
+                  label={t('billingSettings.currency')}
+                  value={form.currency}
+                  disabled={settings.currency_locked}
+                  hint={t(settings.currency_locked ? 'billingSettings.currency_locked_hint' : 'billingSettings.currency_hint')}
+                  error={fieldErrors.currency}
+                  onChange={(e) => set('currency', e.target.value)}
+                  options={currencyOptions(i18n.language, { common: t('billingSettings.currency_common'), all: t('billingSettings.currency_all') }, settings.currency)}
+                />
+                <DetailCard title={t('billingSettings.tax_id')}>
+                  <DetailRow label={t('billingSettings.tax_id')} value={settings.tax_id ?? '—'} />
+                </DetailCard>
+              </div>
               <div>
                 <Button type="submit" isLoading={saving}>{t('common.save')}</Button>
               </div>

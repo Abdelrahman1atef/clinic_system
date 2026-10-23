@@ -46,6 +46,35 @@ describe('<AdminBillingSettings>', () => {
     expect(screen.getByText('300123456700003')).toBeInTheDocument();
   });
 
+  // Owner 2026-10-23 (MVP v1.37 §12 rule 34): the clinic chooses its currency until the first issued invoice or payment.
+  it('chooses the currency from every ISO code (common ones first) and sends only a change', async () => {
+    const user = userEvent.setup();
+    vi.mocked(settingsApi.update).mockResolvedValue({ ...settings({ currency: 'EGP' }), providers: undefined } as never);
+    renderAdmin();
+    const select = await screen.findByRole('combobox', { name: /^Currency/ });
+    expect(select).toHaveValue('SAR');
+    expect(select).toBeEnabled();
+    expect(within(select).getByRole('option', { name: /Egyptian Pound \(EGP\)/ })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: /US Dollar \(USD\)/ })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: /Japanese Yen \(JPY\)/ })).toBeInTheDocument();
+    await user.selectOptions(select, 'EGP');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EGP' })));
+  });
+
+  it('locks the currency once the clinic has issued invoices or payments, and never sends it then', async () => {
+    const user = userEvent.setup();
+    vi.mocked(settingsApi.get).mockResolvedValue(settings({ currency_locked: true }));
+    vi.mocked(settingsApi.update).mockResolvedValue({ ...settings({ currency_locked: true }), providers: undefined } as never);
+    renderAdmin();
+    const select = await screen.findByRole('combobox', { name: /^Currency/ });
+    expect(select).toBeDisabled();
+    expect(screen.getByText(/Locked: this clinic already has issued invoices or payments/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalled());
+    expect(vi.mocked(settingsApi.update).mock.calls[0][0]).not.toHaveProperty('currency');
+  });
+
   it('copes with an answer that has no providers (the API sends them to Services Write only): empty fee table, no crash', async () => {
     const { providers: _providers, ...withoutProviders } = settings();
     vi.mocked(settingsApi.get).mockResolvedValue(withoutProviders as settingsApi.BillingSettings);
