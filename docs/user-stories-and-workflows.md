@@ -47,6 +47,7 @@
    - [US-DOC-14: Following a Lesion With Photographs](#us-doc-14-following-a-lesion-with-photographs)
    - [US-DOC-15: Biopsies Until the Patient Is Told](#us-doc-15-biopsies-until-the-patient-is-told)
    - [US-DOC-16: Dermatology Procedures, Settings and Courses](#us-doc-16-dermatology-procedures-settings-and-courses)
+   - [US-DOC-17: Recording Periodontal Microbiology Samples](#us-doc-17-recording-periodontal-microbiology-samples)
 6. [Persona 4: Accountant / Billing Specialist](#6-persona-4-accountant--billing-specialist)
    - [US-ACC-01: Unbilled Visits Inspection & Invoice Generation](#us-acc-01-unbilled-visits-inspection--invoice-generation)
    - [US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits](#us-acc-02-invoice-adjustments-discounts--insurance-splits)
@@ -526,14 +527,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-AST-01: Operatory Preparation & Daily Queue Inspection
 - **User Story:**
   > *As a Dental Assistant, I want to view my doctor's upcoming queue and operatory room schedule so that instruments, trays, and patient files are pre-loaded prior to seating.*
-- **Permissions Required:** `appointments:read`, `patients:read`
-- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/appointments`
+- **Permissions Required:** `encounters:read` (own; with `encounters:record_findings` it also lists the visits in progress at your branch), `patients:read`
+- **UI Route:** `/encounters` (Dashboard → **Visits** tab), `/patients/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Dashboard** → **Appointments** tab and switch to the **Today** board (`/today`).
-  2. Filter by the assigned Doctor or Operatory Room.
-  3. Review the next scheduled patient's medical alerts:
-     - Check for red alert badges (e.g., *Latex Allergy*, *Cardiac Pacemaker*, *Anticoagulant Therapy*).
-  4. Prepare specific clinical cassettes according to the procedure booked (e.g., *Composite Restoration*, *Crown Prep*, *Endodontics*).
+  1. Open **Dashboard** → **Visits** tab and press the **Today** and **In progress** chips: the visits under way at your branch, every doctor's.
+  2. Click a row to open the visit. The patient strip shows **Clinical alerts** (*Allergies*, *Chronic conditions*, *Current medications*) and the **Intake**.
+  3. Open the visit's **Services** and **Treatment plan** sections to see what the doctor is doing, and prepare the tray.
+  4. To prepare for a patient not yet seated: find them with the header search box. The patient file's header shows the same alert chips, and its **Appointments** tab lists their booked appointments.
+- **Expected Outcome & System Side Effects:**
+  - The **Appointments** tab and the **Today** board list only appointments booked with you as the provider (§20 note (a)). An assistant who is not a provider sees them empty, so the doctor's upcoming list is not shown there.
+  - The visits list filters by status and dates only — it has no doctor or room filter.
 
 ---
 
@@ -637,14 +640,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `patients:read`, `encounters:read`, `dental_chart:read`
 - **UI Route:** `/patients/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. Open the **Patient Hub** via patient search (`Ctrl + K` or header search bar) or by clicking the patient on the schedule.
-  2. Inspect the **Medical Alert Banner** at the top of the hub:
-     - Check red badges (Allergies, Chronic Diseases, Anticoagulant warnings).
-  3. Review the **Overview Tab**:
-     - Recent encounter history, active treatment plans, and outstanding balance.
-  4. Review the **Odontogram Tab**:
-     - Visual snapshot of missing teeth, existing restorations (fills, crowns, implants, endodontic treatments).
-  5. Click any individual tooth (e.g., Tooth 36) to open the **Tooth History Drawer**, showing all historical findings, procedures, and linked radiographs for that specific tooth.
+  1. Click the search box in the top bar (*Find a patient by name, number or phone*), type at least two characters of the name, file number or phone, and pick the patient (arrow keys and Enter also work). You can also open the patient from **Patients** or from an appointment.
+  2. Check the header chips: **Allergies**, **Chronic conditions**, **Current medications** (and *Repeated no-shows*), the balance, the next appointment and, after a perio exam, its date, bleeding and stage.
+  3. On the **Overview** tab, read the cards: *Clinical alerts*, *Open findings*, *Conditions by type*, *Latest intake*, *Active plans*, *Periodontal*, *Recent visits*, *Upcoming appointments*, *Recent documents* and *Billing*.
+  4. Open the **Chart** tab: the odontogram shows missing teeth, conditions and existing work.
+  5. Click a tooth (e.g. 36). The *Tooth 36* panel under the chart lists its **Conditions**, **Planned work**, **Procedure history** and **X-rays & photos**.
+  6. Open the **Timeline** tab to see the patient's visits, plans, documents and exams in date order.
+- **Expected Outcome & System Side Effects:**
+  - There is no keyboard shortcut for the search — click the box.
+  - Tabs and cards your role cannot read are hidden (e.g. *Billing* without `invoices:read`).
 
 ---
 
@@ -858,20 +862,19 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-DOC-12: Provider Earnings & Personal Productivity Review
 - **User Story:**
   > *As a Doctor, I want to view my individual performance report showing completed visits, production revenue, and commission share so that I have transparent visibility into my income.*
-- **Permissions Required:** `reports:read` (scope: `summary` / own)
+- **Permissions Required:** `invoices:read` (a doctor reads only their own figures)
 - **UI Route:** `/billing/income`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Provider Income** (`/billing/income`) from the sidebar.
-  2. Select date filter (e.g., *This Month*, *Previous Month*).
-  3. View breakdown:
-     - Total procedures performed.
-     - Gross production revenue generated.
-     - Contracted commission rate and net earnings calculated.
-  4. Export personal statement as PDF.
+  1. Open **Billing → Provider income** from the sidebar, or click **My income** on your card on the Dashboard.
+  2. Pick the period: **This month**, **Last month** or **Custom** (then the *From date* and *To date* fields).
+  3. Read the two totals: **Billed** (issued invoices, by issue date) and **Collected** (payments less refunds, by payment date).
+  4. Check the two tables: by **Day** (*Billed*, *Collected*) and by **Service** (*Quantity*, *Amount*).
   5. *(v1.33, owner decision D6)* Open **Invoices** to see the invoices behind *My income*: the invoices of your visits, of your own treatment plans and the check-in invoices of your appointments — as a summary (totals, status and your name in the doctor column, without payment rows). Another doctor's invoices are not listed and cannot be opened.
 - **Expected Outcome & System Side Effects:**
   - Every amount *My income* counts is on an invoice in your **Invoices** list. An invoice belongs to its visit's doctor, else its treatment plan's doctor, else its appointment's doctor (a consultation paid at check-in).
   - In the *Waiting room*, a card whose consultation was taken at reception shows you its chip — *Paid*, *Part paid*, *To pay* or *Draft* — state only, with no payment action.
+  - The page has no print, PDF or CSV, and no commission or net earnings. For a printable copy use **Reports** → **Revenue** → *By doctor* (**Print** or **Download CSV**); it shows the same billed and collected figures.
+  - The Owner, Admin and Accountant see a *Choose a provider* list; a doctor sees only their own figures.
 
 ### US-DOC-13: Mapping a Patient's Skin Lesions
 - *(v1.34 — dermatology clinics, beta)*
@@ -920,14 +923,40 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - *(v1.34 — dermatology clinics, beta)*
 - **User Story:**
   > *As a dermatologist, I want to record a laser, cryotherapy or injection session with its settings and plan repeated sessions, so that each session is reproducible and billed.*
-- **Permissions Required:** `encounters:update`, `derm_chart:write`, `treatment_plans:*` for courses
-- **UI Route:** the visit's **Procedures**; `/treatment-plans`
+- **Permissions Required:** `encounters:update`, `derm_chart:write`, `treatment_plans:write` for courses
+- **UI Route:** `/encounters/:id?panel=procedures` (the visit's **Services** button); `/treatment-plans`
 - **How to Do the Job (Step-by-Step):**
-  1. In the visit, add the procedure with a dermatology service (the clinic received 16 starter services, price 0 until set).
-  2. Save it, open it again: **Dermatology settings** — the kind and its fields (laser: device, wavelength, fluence, spot size, pulses, area; cryotherapy: cycles, freeze time; injection: product, dose, units, sites) and the lesions treated → **Save settings**.
-  3. For a course, plan the sessions on a treatment plan; each session done is completed from the plan as usual.
+  1. In the visit, click **Services** → **Add procedure**, pick a dermatology **Service** and click **Save Changes**. The clinic received 16 starter services, priced 0 until you set a price in **Services**.
+  2. Click **Edit** on the procedure's row. The **Dermatology settings** section appears.
+  3. Choose the **Kind** — *Laser or light*, *Cryotherapy* or *Injection* (pre-chosen from the service).
+  4. Fill its fields: laser — *Device*, *Wavelength (nm)*, *Fluence (J/cm²)*, *Spot size (mm)*, *Pulses*, *Treated area*; cryotherapy — *Freeze cycles*, *Freeze time (seconds)*; injection — *Product*, *Dose*, *Units*, *Injection sites*.
+  5. Tick the **Lesions treated** and click **Save settings**.
+  6. For a course: add the sessions as planned procedures on a treatment plan (US-DOC-08). At each session, pick the item in **From treatment plan** in the procedure dialog; saving completes that session on the plan.
 - **Expected Outcome & System Side Effects:**
   - The treated lesions list the procedure under **Treatments**; billing follows the usual invoice rules.
+  - On a new, unsaved procedure the section says *Save the procedure first — then open it again to record its dermatology settings.*
+  - The section shows only in a clinic with the dermatology module, and only for a dermatology service.
+  - **From treatment plan** lists items of accepted or in-progress plans only.
+
+### US-DOC-17: Recording Periodontal Microbiology Samples
+- **User Story:**
+  > *As a Doctor, I want to record a patient's periodontal bacteria test results and compare two samples, so that I can see whether treatment changed the bacteria.*
+- **Permissions Required:** `microbiology:read` (to see), `microbiology:write` (to add) — Owner, Admin, Doctor and Assistant by default
+- **UI Route:** `/patients/:id?tab=perio` (the patient file's **Periodontal** tab → **Microbiology** card)
+- **How to Do the Job (Step-by-Step):**
+  1. Open the patient file → **Periodontal** tab. The **Microbiology** card is under the exams.
+  2. Click **Add sample**.
+  3. Enter the **Sample date** (today by default), **Sites sampled** (e.g. `16 MB, 46 DL`) and the **Laboratory**.
+  4. Type each panel value from the lab report: 0, or the power of ten from 1 to 9 (5 means 10⁵). The panel has 11 species (*A. actinomycetemcomitans*, *P. gingivalis*, *T. forsythia* …) and **Total bacterial load**.
+  5. Add **Notes** if needed and click **Save Changes**.
+  6. Choose a sample date in **Sample**. The radar chart and the list under it show its 12 values; values above 0 are highlighted.
+  7. To compare, choose another date in **Compare with**: its shape is drawn over the first. **No comparison** removes it.
+- **Expected Outcome & System Side Effects:**
+  - The samples are listed newest first. A value field takes 0–9 only (a larger number becomes 9).
+  - Without `microbiology:read` the card is hidden (reception, accounting). **Add sample** shows only with `microbiology:write`.
+  - The radar chart stays light in dark mode, like the other clinical drawings.
+
+> Gap (final walk 2026-10-23): §10 rule P23 lists editing and (soft) deleting a sample (`PUT` / `DELETE /microbiology-samples/:id`), but the card offers neither — a wrong sample cannot be corrected or removed on screen.
 
 ---
 
@@ -941,19 +970,17 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-ACC-01: Unbilled Visits Inspection & Invoice Generation
 - **User Story:**
   > *As an Accountant, I want to review all unbilled completed encounters and generate official invoices so that no clinical revenue is lost.*
-- **Permissions Required:** `invoices:read`, `invoices:create`
-- **UI Route:** `/billing/invoices` -> Filter: *Visits to Invoice*
+- **Permissions Required:** `invoices:read`, `invoices:create` (*Mark no charge*: `invoices:update`)
+- **UI Route:** `/billing/invoices?view=visits` (Invoices → *Visits to invoice*)
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Billing -> Invoices** (`/billing/invoices`).
-  2. Click the **Unbilled Visits** tab.
-  3. Locate the completed encounter for the patient. Click **Generate Invoice**.
-  4. The invoice drafting screen loads:
-     - Automatically pulls all performed procedures and standard catalog prices.
-     - Assigns sequential Invoice Number (e.g., `INV-2026-00412`).
-  5. Click **Issue Invoice** (Transitions `Draft` -> `Issued`).
+  1. Open **Billing → Invoices** and switch the view at the top to **Visits to invoice**.
+  2. The list opens on **Not invoiced** (completed visits with no invoice). The other lists are **No charge** and **Drafts not issued** (drafts older than two days). You can filter by provider.
+  3. On the visit's row, click **Create invoice**. The visit's draft opens with its consultation and procedure lines at their prices. (A draft not issued: **Open**.)
+  4. Check the lines and click **Issue**. The invoice takes its number (e.g. `INV-2026-00412`) and its lines are frozen.
+  5. A visit that should not be charged: click **Mark no charge** on its row and write a note.
 - **Expected Outcome & System Side Effects:**
-  - Invoice moves to active receivables.
-  - Patient balance reflects the new outstanding amount.
+  - Status `Draft` → `Issued`; the patient's balance shows the new amount owed.
+  - Completing a visit already prepares its draft when there is something to bill; this list catches the visits left without one.
 
 ---
 
@@ -981,39 +1008,38 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **User Story:**
   > *As an Accountant, I want to record split payments across multiple payment channels (Cash, Card, Bank Transfer) and issue an official receipt.*
 - **Permissions Required:** `payments:create`
-- **UI Route:** `/billing/invoices/:id` or `/billing/payments`
+- **UI Route:** `/billing/invoices/:id` (or **Record payment** on the invoice's row in **Invoices**)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the issued invoice with outstanding balance. Click **+ Record Payment**.
-  2. For a split payment:
-     - Entry 1: Amount `500.00`, Method: `Cash`.
-     - Entry 2: Amount `1,500.00`, Method: `Credit Card (Visa)`, Card Auth Reference: `TXN-98412`.
-  3. Check payment date and time.
-  4. Click **Submit Payments**.
-  5. Click **Print Official Receipt** or export PDF receipt.
+  1. Open the issued invoice and click **Record payment**.
+  2. The **Amount** is filled with the balance due and the **Method** is *Cash*. Change them if needed: *Cash*, *Card*, *Bank transfer* or *Other*.
+  3. Add a **Reference number** (e.g. the card terminal's `TXN-98412`) and **Notes** if needed.
+  4. Click **Save payment**.
+  5. On the confirmation (*Payment PAY-… recorded*), open **Receipt** → **Print**, **Save PDF** or **Save to documents**.
+  6. Part cash, part card: save the cash amount first (e.g. `500.00`, *Cash*), then click **Record payment** again for the rest (`1,500.00`, *Card*). Each payment has its own receipt.
 - **Expected Outcome & System Side Effects:**
-  - If total matches invoice: Status transitions to `Paid`.
-  - If total < invoice: Status transitions to `Partially Paid` with remaining balance tracked.
-  - Payment records entered in general ledger and linked to cashier shift.
+  - The dialog takes one amount and one method; there is no split form, and the payment is dated today (no date field).
+  - Fully paid → *Paid*; part paid → *Partially paid*, and the dialog shows the *Balance left on the invoice*. An amount above the balance is refused.
+  - Each payment appears in the invoice's **Payments** table (with its own **Receipt**), in **Billing → Payments** and in the **Cash summary** by method and receiver. There is no cashier shift.
 
 ---
 
 ### US-ACC-04: Refund Processing & Credit Note Issuance
 - **User Story:**
   > *As an Accountant, I want to process approved refunds or issue credit notes against cancelled treatments with an audit trail.*
-- **Permissions Required:** `payments:refund`
-- **UI Route:** `/billing/payments`
+- **Permissions Required:** `payments:refund` (credit note: `invoices:update`)
+- **UI Route:** `/billing/payments` or `/billing/invoices/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. Locate the original payment transaction. Click **Issue Refund / Credit Note**.
-  2. Select refund destination:
-     - **Cash / Original Card Reversal**.
-     - **Patient Credit Balance** (held on file for future treatments).
-  3. Enter refund amount (full or partial).
-  4. Enter mandatory **Reason for Refund** (e.g., *Procedure Cancelled*, *Overpayment*, *Patient Unsatisfied*).
-  5. Click **Confirm Refund**.
+  1. Find the payment in **Billing → Payments** (filter by dates or method), or in the invoice's **Payments** table.
+  2. Click **Refund** on the payment's row. The *Refund payment* dialog shows how much can still be refunded.
+  3. The **Amount** is filled with all of it — lower it for a part refund. Enter the **Reason** (required).
+  4. Click **Refund**.
+  5. To lower what is owed without paying money back (e.g. a cancelled procedure on an issued invoice): open the invoice → **Credit note**.
+  6. Choose *A procedure* (pick its line) or *An amount* (*Patient share* / *Insurer share*), enter the **Reason** and click **Save credit note**.
 - **Expected Outcome & System Side Effects:**
-  - Invoice status recalculated: `Paid` -> `Partially Paid` or `Refunded`.
-  - Credit Note generated (e.g., `CN-2026-00042`).
-  - Immutable audit entry recorded; cash drawer balance decremented.
+  - The refund goes back by the original payment's method. There is no choice of destination and no credit kept on file for later treatment.
+  - A refund never exceeds the payment less its earlier refunds. The invoice status is recalculated (e.g. *Paid* → *Partially paid*; *Refunded* when every payment was refunded and the balance cleared by credit notes).
+  - A credit note is numbered `CN-YYYY-00001` and listed under the invoice's **Credit notes**, printable from its **Credit note** button. Crediting an amount already paid leaves a *Credit due*, returned with **Refund**.
+  - Refunds show as negative amounts in the Cash summary (US-ACC-06); refunds and credit notes are in the audit log.
 
 ---
 
@@ -1060,14 +1086,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `reports:read` (scope: `financial`)
 - **UI Route:** `/reports`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Reports** from the main navigation.
-  2. Select report type:
-     - **Revenue Report**: Billed vs. Collected by Day/Week/Month, Collection Ratio.
-     - **Aged Receivables**: 30 / 60 / 90+ days overdue balances.
-     - **Provider Production**: Gross revenue per doctor and department.
-     - **Service Profitability**: Top revenue-generating dental procedures.
-  3. Apply filters: Date Range, Branch, Doctor, Payment Method.
-  4. Export reports as formatted CSV or PDF.
+  1. Open **Reports** from the sidebar. An accountant sees two tabs: **Revenue** and **Outstanding**.
+  2. Set the filters: **Period** (*Today*, *This week*, *This month*, *Last month*, *This year*, or *Custom* with *From* / *To*), **Group by** (*Day*, *Week*, *Month*), **Branch** (with several branches) and **Provider**.
+  3. **Revenue**: read the totals *Net billed*, *Collected*, *Collection ratio* and *VAT*, each against the previous period.
+  4. Then the tables: **Billed and collected** (per day, week or month), **By doctor**, **By service** (*Categories* or *Services*) and **By payment method**.
+  5. **Outstanding**: the chart of amounts by days past the due date (*Not yet due*, *1–30 days* … *Over 90 days*), the **Patients who owe** list (filter **Minimum owed**) and *Insurers owe*.
+  6. Click **Download CSV** on a table, or **Print** for the whole tab as a PDF.
+- **Expected Outcome & System Side Effects:**
+  - Each CSV download and print is recorded in the audit log.
+  - Payment methods are a table, not a filter. There is no per-department figure. The Outstanding tab has no period.
+  - A day row of **Billed and collected** opens that day's Cash summary (US-ACC-06).
 
 ---
 
@@ -1108,19 +1136,18 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-ADM-02: Provider Shifts & Slot Allocation Configuration
 - **User Story:**
   > *As a Clinic Administrator, I want to configure doctors' working hours, days of the week, and appointment slot durations.*
-- **Permissions Required:** `users:write`, `branches:read`
-- **UI Route:** `/admin/users/:id` -> Schedule Tab
+- **Permissions Required:** `users:write` (any doctor); a provider may edit their own schedule with `appointments:read`
+- **UI Route:** `/admin/users` → the doctor's row → **Schedule** (a dialog); a provider's own: Dashboard → **Appointments** tab → **My schedule**
 - **How to Do the Job (Step-by-Step):**
-  1. Open the Doctor's user profile and select the **Schedule** tab.
-  2. For each day of the week (Sunday through Saturday):
-     - Toggle day: Active / Inactive.
-     - Set **Shift Start Time** and **Shift End Time** (e.g., `09:00` to `17:00`).
-     - Set **Slot Duration** (e.g., `30 minutes`, `45 minutes`).
-     - Configure break times (e.g., Lunch Break: `13:00` to `14:00`).
-  3. Verify that the schedule falls strictly within the branch's overall operating hours.
-  4. Click **Save Provider Schedule**.
+  1. Open **Administration → Users** and click **Schedule** on the doctor's row. (The button shows only for staff marked *Is Provider*.)
+  2. The *Schedule — {name}* dialog lists Sunday to Saturday. A day with no hours says *Not available*; a day the branch is closed says *Branch closed*.
+  3. On a working day, click **Add hours**. A range appears, filled with the branch's hours that day up to its break.
+  4. Set **Opens**, **Closes** and **Slot (min)** (e.g. `09:00`–`13:00`, `30`). For a break, add a second range on the same day (e.g. `14:00`–`17:00`). The **×** removes a range.
+  5. To repeat a day on other days, click **Copy to other open days**, tick the days and click **Apply**.
+  6. Click **Save Changes** — *Schedule saved*.
 - **Expected Outcome & System Side Effects:**
-  - Appointment booking calendar dynamically renders available slots according to configured shifts.
+  - The booking grid offers slots of the chosen minutes inside these ranges.
+  - A range outside the branch's working hours (US-ADM-03), or overlapping another range of the same day, is refused on save.
 
 ---
 
@@ -1130,18 +1157,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `branches:write`
 - **UI Route:** `/admin/branch`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Administration -> Branch Settings** (`/admin/branch`).
-  2. In the **Working Hours** tab:
-     - Set opening and closing hours per day, plus regular weekend closures.
-  3. In the **Rooms** tab:
-     - Add operatory rooms (e.g., *Dental Chair 1 (Surgery)*, *Dental Chair 2 (Pedo)*).
-  4. In the **Holidays** tab:
-     - Click **+ Add Holiday**.
-     - Enter Holiday Name (e.g., *National Day Closure*, *Eid Holiday*).
-     - Select Start Date and End Date (supports single-day and multi-day spans).
-  5. Click **Save Settings**.
+  1. Open **Administration → Branch settings**. The **Branches** table is at the top; click a branch to manage it (badge *Managing*). **Add branch** and **Edit** change the branch's own details.
+  2. Under it, one page with three sections (no tabs) for the chosen branch: **Rooms**, **Working hours** and **Holidays**.
+  3. **Rooms — {branch}**: click **Add room**, enter *Room name*, *Code*, *Type* (*Exam*, *Procedure*, *General*), *Capacity*, *Status*, *Notes* → **Save Changes** (or **Save and add another**).
+  4. **Working hours — {branch}**: on a day, click **Add hours**, enter *Opens*, *Closes* and, if needed, *Break start* / *Break end* → **Save Changes**. A day without hours shows *Closed*.
+  5. To change a range, click it (*Edit hours*; tick *Apply to every day with this range* to change all alike). **Copy to…** copies a day's hours to other days.
+  6. **Holidays — {branch}**: click **Add holiday**, enter *Holiday name* and *Date*, *To (optional)* for several days, and tick *Repeats yearly* if it does → **Save Changes**. With several branches, **Copy holidays from…** copies another branch's holidays.
 - **Expected Outcome & System Side Effects:**
-  - Calendar slots for holiday dates are blocked; booking attempts on holidays trigger validation rejection.
+  - Each dialog saves on its own; there is no page-wide save.
+  - Booking on a holiday or outside the hours is refused; the Today board shows *Closed — {holiday name}*.
+  - A doctor's schedule must stay inside these hours (US-ADM-02).
 
 ---
 
@@ -1170,13 +1195,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `clinical_catalog:write`
 - **UI Route:** `/admin/clinical-catalog`
 - **How to Do the Job (Step-by-Step):**
-  1. Navigate to **Administration -> Clinical Catalog** (`/admin/clinical-catalog`).
-  2. Search existing entries across 289+ seeded items.
-  3. Click **+ Add Catalog Item** to create clinic-specific diagnostic entries:
-     - Select Type: `Diagnosis (ICD-10)`, `Symptom`, `Clinical Sign`, `Chronic Condition`.
-     - Code (e.g., `K05.21`), English Description, Arabic Description.
-     - Frequently used shortcut toggle (pins to top of doctor's combobox).
-  4. Click **Save Catalog Item**.
+  1. Click **Clinical catalogue** in the sidebar (main section). The subtitle shows how many entries there are.
+  2. Search with **Search the catalogue**; filter by **Kind** (*Diagnosis*, *Symptom*, *Sign*, *Chronic condition*) and by *Active* / *Inactive* / *All*.
+  3. Click **Add entry**. Choose the **Kind**, enter the **Code** (e.g. `K05.21`), **Name (English)** and **Name (Arabic)**.
+  4. Optionally add **Synonyms** (type, then **Add synonym**) and a **Chart mapping** (the tooth condition or status the finding puts on the dental chart).
+  5. Click **Save Changes**.
+  6. To change an entry: **Edit** on its row. **Deactivate** hides it from the doctors' search; **Reactivate** brings it back.
+- **Expected Outcome & System Side Effects:**
+  - Rows are marked *Seeded* or *Clinic*. A seeded entry keeps its code, English name and kind; only its Arabic name, synonyms and mapping change.
+  - Nothing is deleted. There is no "pin" setting: the doctors' search offers the clinic's most used entries first by itself.
 
 ---
 
@@ -1186,15 +1213,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `message_templates:write`
 - **UI Route:** `/admin/communication`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Administration -> Communication Settings** (`/admin/communication`).
-  2. In the **Templates** tab:
-     - Create/edit templates for: *Booking Confirmation*, *24h Reminder*, *2h Reminder*, *Invoice Issued*, *Follow-up Due*.
-     - Insert dynamic parameters: `{{patient_name}}`, `{{clinic_name}}`, `{{appointment_date}}`, `{{doctor_name}}`, `{{invoice_amount}}`.
-  3. In the **Automations** tab:
-     - Enable/disable 24-hour reminder job (dispatches 24 hours prior to appointment).
-     - Enable/disable 2-hour reminder job.
-     - Set sending window (e.g., between `09:00` and `21:00` to respect patient privacy).
-  4. Click **Save Settings**.
+  1. Open **Administration → Communication** (*Message templates and automatic messages*). One page, no tabs; the **Channels** card at the top shows each channel's state (WhatsApp set-up: US-ADM-11).
+  2. **Templates**: click **New template**, or **Edit** on a row. Enter **Name**, **Type** (e.g. *Appointment reminder*, *Appointment confirmation*, *Follow-up*, *Payment reminder*, *General*, *Marketing — used by campaigns*), **Language** (*Arabic* / *English*) and **Channel** (*WhatsApp*, *SMS*, *E-mail*).
+  3. Write the **Text**. Click a chip under **Placeholders** (e.g. *Patient name*, *Appointment date*, *Doctor name*, *Clinic name*) to insert `{{patient_name}}` and the like at the cursor. Check the **Sample preview**.
+  4. Switch on **Default for automatic messages** if the automations should use it, then click **Save Changes**. The switch on each row turns a template on or off.
+  5. **Automatic messages**: set the **Send window** (*From* / *To*, branch time) and the **Marketing window**.
+  6. Each card — *Appointment confirmation*, *Reminder 24 hours before*, *Reminder 2 hours before*, *Invoice issued*, *Overdue payment*, *Follow-up date reached* — has an **On**/**Off** switch and **Channels, in order** (click a channel to add or remove it; arrows reorder). *Invoice issued* also has *Send after (minutes)*; *Overdue payment* has *Days after the due date*.
+  7. Click **Save**.
+- **Expected Outcome & System Side Effects:**
+  - A card warns when a chosen channel is not set up or has no default template in a language.
+  - Automatic messages go out only inside the send window; an automation outside the plan is shown but cannot be switched on.
 
 ---
 
@@ -1224,17 +1252,18 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **User Story:**
   > *As a Clinic Administrator, I want to import legacy patient spreadsheets with automatic column mapping, duplicate detection, and a 30-day undo safeguard.*
 - **Permissions Required:** `patients:import`
-- **UI Route:** `/admin/users` or `/patients` (Import Action)
+- **UI Route:** `/patients/import` (**Patients** → **Import**)
 - **How to Do the Job (Step-by-Step):**
-  1. Click **Import Patients (CSV / Excel)**.
-  2. Upload the legacy spreadsheet.
-  3. Map columns to system fields: *First Name*, *Last Name*, *Phone*, *National ID*, *Date of Birth*, *Gender*, *Medical History*.
-  4. Click **Preview Import**:
-     - Review validation summary: Valid Rows, Rows with Warnings, Duplicate Clashes.
-  5. Click **Execute Import**.
+  1. Open **Patients** from the sidebar and click **Import** at the top (Owner and Admin). The *Import patients* page opens.
+  2. If you need one, download the **Excel template** or **CSV template**. *First Name*, *Last Name* and *Phone* are required.
+  3. With several branches, choose the **Branch**.
+  4. Choose the file in **Patient file** (`.csv` or `.xlsx`, up to 5 MB and 10,000 rows). Columns are matched by their English or Arabic headings — there is no mapping step.
+  5. In **Preview**, read the counts *Ready*, *Incomplete*, *Possible duplicates*, *Refused* and the row groups. Tick **Import anyway** for a duplicate you want; **Download refused rows** to fix them.
+  6. Click **Import {n} patients** (or **Discard**). A progress bar runs, then the result: created, skipped, refused, with **Open patients** and **Import another file**.
 - **Expected Outcome & System Side Effects:**
-  - Batch job imports patients into database with unique sequence-safe MRNs.
-  - Import session stays stored with an **Undo Import** option available for 30 days.
+  - **Import history** lists every import. **Undo** (within 30 days, once) removes the imported patients nobody has touched since; patients with activity are kept, with the reason.
+  - A preview not imported within 24 hours is discarded. Columns not recognised are listed and ignored.
+  - Imported patients get new file numbers (an old number in the *Previous File Number* column is kept on the file) and are counted apart from new registrations in the reports.
 
 ---
 
@@ -1429,10 +1458,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `clinical_data:export_cohort`
 - **UI Route:** `/admin/clinical-export`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Administration -> Clinical Cohort Export** (`/admin/clinical-export`).
-  2. Select cohort parameters: Date span, age groups, diagnosis classifications.
-  3. Choose data format: Standard HL7 FHIR archive or multi-table research bundle.
-  4. Click **Initiate Secure Export**.
+  1. Open **Administration → Clinical data export** (page *Export clinical data*).
+  2. Choose the **Data set**: *Chart* or *Perio*.
+  3. Set the dates **From** and **To**.
+  4. Choose the **Format**: *JSON*, *CSV* or *Excel (.xlsx)*.
+  5. Click **Export**; the file downloads.
+- **Expected Outcome & System Side Effects:**
+  - The export is always anonymised: one row per patient whose file was created between the two dates, with an anonymous token, the birth year and the gender.
+  - There is no age-group or diagnosis filter, and no FHIR for a cohort (FHIR is per patient — US-DOC-11). Each export is recorded in the audit log.
+
+> Gap (final walk 2026-10-23): §10 X2 asks for a cohort export filtered by date range and exam type; the *Data set* choice (*Chart* / *Perio*) changes nothing and the file holds no chart or perio data — only the token, birth year and gender of patients whose file was created in the dates.
 
 ---
 
@@ -1688,12 +1723,13 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-PAT-03: Digital Treatment Plan Proposal Review
 - **User Story:**
   > *As a Patient, I want to review my dental treatment plan, tooth diagram, and estimated costs with my doctor so that I can make an informed decision before giving my consent.*
-- **Channel:** Chairside screen — the treatment plan presented by the doctor
+- **Channel:** In the clinic, on the doctor's screen — nothing is sent to the patient
 - **Patient Experience Flow:**
-  1. The doctor presents the proposed treatment on the chairside screen.
-  2. The patient sees the visual odontogram highlighting teeth that require treatment.
-  3. Patient reviews phase-by-phase costs and available payment options.
+  1. The doctor opens the plan (`/treatment-plans/:id`) and clicks **Present**.
+  2. The patient sees each **Phase** with its procedures — **Tooth number**, **Unit price**, **Discount**, **Final price** — and the plan's **Estimated total**, **Plan discount** and **Final total**.
+  3. To see the teeth, the doctor opens the patient file's **Chart** tab and sets **Work view** to *Planned* or *Both*: the presented plan's teeth show as planned work.
   4. The patient agrees verbally, or signs a paper acceptance form; staff record this in the *Accept plan* dialog (*Verbal* / *Signed*) and, for a signed form, upload its scan as the **Signed form file**, which is filed in the patient's documents as *Signed acceptance form {plan number}* (US-DOC-09). There is no tablet or on-screen signature.
+  5. The plan page shows no payment options and has no print or PDF; the patient takes nothing home from it.
 
 ---
 
