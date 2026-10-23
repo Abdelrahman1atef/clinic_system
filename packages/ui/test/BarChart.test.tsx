@@ -96,10 +96,20 @@ describe('<BarChart> (025 research R15)', () => {
     expect(groups[0].parentElement?.className ?? '').not.toMatch(/reverse/);
   });
 
-  it('truncates long category labels and keeps the full text as a title', () => {
+  it('shows each category label whole, with the full text as a title', () => {
     render(<BarChart data={[{ key: 'a', label: 'A very long category label', values: [5] }]} series={[twoSeries[0]]} format={format} ariaLabel="x" />);
     const label = screen.getByTitle('A very long category label');
-    expect(label).toHaveClass('truncate');
+    expect(label).not.toHaveClass('truncate');
+    expect(label).toHaveTextContent('A very long category label');
+  });
+
+  it('owner 2026-10-23: a month by day shows at most eight labels, the others blank (every bar keeps its title)', () => {
+    const month = Array.from({ length: 23 }, (_, i) => ({ key: `d${i + 1}`, label: `${i + 1} Oct`, values: [i + 1] }));
+    render(<BarChart data={month} series={[twoSeries[0]]} format={format} ariaLabel="x" />);
+    const shown = month.filter((d) => screen.getByTitle(d.label).textContent === d.label).map((d) => d.label);
+    expect(shown.length).toBeLessThanOrEqual(8);
+    expect(shown[0]).toBe('1 Oct');
+    expect(screen.getAllByTestId('bar-chart-group')).toHaveLength(23);
   });
 
   it('says there is no data for an empty period (or only zeros)', () => {

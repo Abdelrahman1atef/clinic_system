@@ -1,7 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from './cn';
-import { LIGHT_ISLAND, lightIslandClassName } from './lightIsland';
 import { niceMax } from './chartScale';
 
 export type BarChartToken = 'chart-1' | 'chart-2' | 'chart-3';
@@ -36,6 +35,9 @@ export interface BarChartProps {
 /** Static class names per token, so the styles are generated (Tailwind reads whole class names). */
 const FILL: Record<BarChartToken, string> = { 'chart-1': 'bg-chart-1', 'chart-2': 'bg-chart-2', 'chart-3': 'bg-chart-3' };
 
+/** Category labels shown under vertical bars at most — the others stay blank so the shown ones are read whole. */
+const MAX_LABELS = 8;
+
 const percent = (value: number, max: number) => `${Math.round((Math.max(value, 0) / max) * 10_000) / 100}%`;
 
 /**
@@ -45,6 +47,7 @@ const percent = (value: number, max: number) => `${Math.round((Math.max(value, 0
  * code. Two or more series get a legend (a single series is named by its title); hovering or focusing a group shows
  * every series value (`role="tooltip"`). The chart is an image with a summary for assistive technology — the table of
  * the same figures sits next to it and is the accessible form. Values below zero draw no bar (the table shows them).
+ * Owner 2026-10-23: the chart follows the page's theme (it was a light island); the chart colours read on both.
  */
 export const BarChart = ({ data, series, format, orientation = 'vertical', ariaLabel, emptyLabel, className }: BarChartProps) => {
   const { t } = useTranslation();
@@ -62,6 +65,7 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
 
   const max = niceMax(largest);
   const ticks = [0, max / 2, max];
+  const labelStep = Math.max(1, Math.ceil(data.length / MAX_LABELS));
 
   const legend = series.length >= 2 && (
     <ul className="flex flex-wrap gap-ds-4" data-testid="bar-chart-legend">
@@ -117,7 +121,7 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
 
   if (orientation === 'horizontal') {
     return (
-      <figure {...LIGHT_ISLAND} className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', lightIslandClassName, className)}>
+      <figure className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', className)}>
         {legend}
         <div role="img" aria-label={ariaLabel} className="flex flex-col gap-ds-2">
           {data.map((datum, index) => (
@@ -158,7 +162,7 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
   }
 
   return (
-    <figure {...LIGHT_ISLAND} className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', lightIslandClassName, className)}>
+    <figure className={cn('m-0 flex flex-col gap-ds-3 p-ds-2', className)}>
       {legend}
       <div className="flex gap-ds-2">
         <div className="relative h-48 shrink-0 text-sm text-text-faint tabular-nums" aria-hidden="true" data-testid="bar-chart-axis">
@@ -204,10 +208,12 @@ export const BarChart = ({ data, series, format, orientation = 'vertical', ariaL
               ))}
             </div>
           </div>
+          {/* Owner 2026-10-23: with many categories (a month by day) every label was cut to a sliver — at most eight are
+              shown, whole, centred under their bar and free to run over their empty neighbours; the tooltip names every bar. */}
           <div className="flex gap-ds-1" aria-hidden="true">
-            {data.map((datum) => (
-              <span key={datum.key} className="min-w-0 flex-1 truncate text-center text-sm text-text-faint" title={datum.label}>
-                {datum.label}
+            {data.map((datum, index) => (
+              <span key={datum.key} className="flex min-w-0 flex-1 justify-center text-sm text-text-faint" title={datum.label}>
+                {index % labelStep === 0 && <span className="whitespace-nowrap">{datum.label}</span>}
               </span>
             ))}
           </div>

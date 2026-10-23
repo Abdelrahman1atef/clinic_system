@@ -38,8 +38,9 @@ describe('light islands (030)', () => {
     expect(source).toMatch(/lightIslandClassName/);
   });
 
-  it('the kit BarChart is an island in every state that draws bars', () => {
-    expect(read(path.join(kitDir, 'BarChart.tsx')).match(/\{\.\.\.LIGHT_ISLAND\}/g)).toHaveLength(2);
+  // Owner 2026-10-23: report charts follow the page's theme — no longer a light island.
+  it('the kit BarChart is not an island', () => {
+    expect(read(path.join(kitDir, 'BarChart.tsx'))).not.toMatch(/LIGHT_ISLAND|lightIslandClassName/);
   });
 
   it('the tooth chart renders inside a light island even on a dark page', () => {
@@ -53,14 +54,15 @@ describe('light islands (030)', () => {
     expect(island).toHaveClass('light-island');
   });
 
-  it('a report bar chart renders inside a light island', () => {
+  it('a report bar chart follows a dark page', () => {
     const { container } = render(
       <div data-theme="dark">
         <BarChart ariaLabel="Revenue" format={String} data={[{ key: 'jan', label: 'Jan', values: [10] }]} series={[{ name: 'Billed', token: 'chart-1' }]} />
       </div>
     );
     const figure = container.querySelector('figure');
-    expect(figure).toHaveAttribute('data-theme', 'light');
+    expect(figure).not.toHaveAttribute('data-theme');
+    expect(figure).not.toHaveClass('light-island');
   });
 
   it('never filters or inverts images, video or canvas (FR-020a)', () => {
