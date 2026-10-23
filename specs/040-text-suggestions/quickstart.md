@@ -39,4 +39,5 @@
 
 | Check | Result |
 |---|---|
-| Automated suites | (filled at the gate) |
+| Automated suites (2026-10-23) | server 84 suites / 2 669 tests on `clinic_system_040_test` (Redis 11), one jest process at a time: `tests/text-suggestions` 4 / 22, migration grant replays (040 + derm, communication, discount, subscription, commerce) 6 / 15, architecture 23 files one by one / 481 (auth-matrix 340), rbac 5 / 1 620 (matrix 1 579), isolation 2 / 32, rls 1 / 10, tenancy 3 / 61, config 7 / 70, locales 1 / 5, audit 5 / 51, organizations 3 / 9, modules 11 / 115, entitlements 3 / 26, support-sessions 3 / 77, tenant-export 1 / 13, tenant-deletion 1 / 17, clinical-catalog + communication seed 2 / 12, platform provision 1 / 14, signup 2 / 19 — all green. Server typecheck and lint clean (two old warnings elsewhere), `check-migration-safety` OK, `prisma migrate diff` no difference. Clinic 288 files / 2 811 tests (1 existing skip) in two single-worker runs; kit 31 / 214; clinic typecheck clean, lint warnings only (the codebase's usual `set-state-in-effect`), `build:check` 265.5 / 267 KB (264.2 before 040; the dialog is a lazy chunk of 2.2 KB). Red runs: server and client failed at compile before the build |
+| Browser walk | not run by the agent (the main tree's live walk was in use); scenarios 1–6 above are for the owner / main session |

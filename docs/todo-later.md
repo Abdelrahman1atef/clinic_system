@@ -62,7 +62,7 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
 Built (MVP v1.36 §3): a *Suggestions* button on every long text field, clinic-wide and personal suggestions in both
 languages, *Administration → Text suggestions*, a bilingual starter set per clinic. Please review:
 
-- [ ] **Starter wording** — the 99 sentence pairs in `server/src/modules/text-suggestion/text-suggestion.seed.ts` are
+- [ ] **Starter wording** — the 100 sentence pairs (200 rows) in `server/src/modules/text-suggestion/text-suggestion.seed.ts` are
   general dental phrases written by the agent; read them in Arabic and English (or ask the tester) and change any on the
   admin page — an edited or deleted starter sentence is never written back.
 - [ ] **Fields left without the button** — the template editor, campaign copy, service and segment descriptions, the
