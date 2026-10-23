@@ -36,6 +36,7 @@ import * as organizationService from '../modules/organization/organization.servi
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
 import * as branchService from '../modules/branch/branch.service';
+import * as billingSettingsService from '../modules/billing-settings/billing-settings.service';
 import * as roomService from '../modules/room/room.service';
 import * as workingHoursService from '../modules/working-hours/working-hours.service';
 import * as roleRepository from '../modules/role/role.repository';
@@ -397,6 +398,11 @@ const ensureOrganizationAndStaff = async (password: string): Promise<{ organizat
 const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize): Promise<Populated> => {
   const ownerActor = { id: staff.owner.id, organization_id: organizationId, branch_id: branchId };
   const doctorIds = [staff.doctor1.id, staff.doctor2.id] as const;
+
+  // Final walk 2026-10-23: a consultation fee and a branch phone, so the demo shows *Check in and pay* (037 — with every
+  // fee 0 there was nothing to collect) and a message template can be sent (an empty {{branch_phone}} blocked sending).
+  await branchService.updateBranch(branchId, { phone: '+966112345678' }, organizationId);
+  await billingSettingsService.updateSettings({ default_new_consultation_fee: 150, default_follow_up_fee: 0 }, ownerActor, { ip_address: null, user_agent: null });
 
   const room = await roomService.createRoom(branchId, { name: 'Room 1', type: 'general' }, organizationId);
   for (let day = 0; day <= 6; day += 1) {
