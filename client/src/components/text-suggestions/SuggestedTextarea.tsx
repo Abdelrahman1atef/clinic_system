@@ -1,6 +1,6 @@
-import { useRef, type Ref } from 'react';
+import { useContext, useRef, type Ref } from 'react';
 import { Textarea, type TextareaProps } from '../ui';
-import { usePermissions } from '../../hooks/usePermissions';
+import { AuthContext } from '../../context/AuthContext';
 import type { TextSuggestionContext } from '../../api/text-suggestions';
 import { insertText, type TextSelection } from './insertText';
 import { SuggestionsButton } from './SuggestionsButton';
@@ -21,9 +21,11 @@ export interface SuggestedTextareaProps extends Omit<TextareaProps, 'value' | 'o
  * field's maximum length. A disabled or read-only field, or a user without Text Suggestions Read, has no button.
  */
 export function SuggestedTextarea({ suggestions, value, onValueChange, onSelect, ...props }: SuggestedTextareaProps) {
-  const { can } = usePermissions();
+  // `useContext` (not `useAuth`, as DictationControl): outside an AuthProvider the field degrades to a plain textarea
+  // instead of throwing (dialogs holding these fields are rendered in isolation in tests).
+  const canRead = !!useContext(AuthContext)?.user?.permissions?.includes('text_suggestions:read');
   const selection = useRef<TextSelection | null>(null);
-  const offered = !props.disabled && !props.readOnly && can('text_suggestions', 'read');
+  const offered = !props.disabled && !props.readOnly && canRead;
 
   const insert = (text: string) => {
     const result = insertText(value, text, selection.current, props.maxLength);

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { TextQuote } from 'lucide-react';
 import { Button } from '../ui';
-import { usePermissions } from '../../hooks/usePermissions';
+import { AuthContext } from '../../context/AuthContext';
 import type { TextSuggestionContext } from '../../api/text-suggestions';
 import { SuggestionsDialog } from './SuggestionsDialog';
 
@@ -23,9 +23,9 @@ export interface SuggestionsButtonProps {
  */
 export function SuggestionsButton({ context, value, fieldLabel, onInsert }: SuggestionsButtonProps) {
   const { t } = useTranslation();
-  const { can } = usePermissions();
+  const canRead = !!useContext(AuthContext)?.user?.permissions?.includes('text_suggestions:read');
   const [open, setOpen] = useState(false);
-  if (!can('text_suggestions', 'read')) return null;
+  if (!canRead) return null;
 
   return (
     <>
