@@ -16,7 +16,7 @@
  *   the waiting room (a check-in then waits at the desk as Awaiting payment).
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
-import { registerCheckInPaymentGate } from '../../shared/checkin-payment';
+import { registerCheckInPaymentGate, registerWalkInVisitGate } from '../../shared/checkin-payment';
 import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
@@ -106,3 +106,5 @@ registerSummarySource({
 
 // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while the consultation is due.
 registerCheckInPaymentGate(invoiceService.checkInPaymentDue);
+// Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit passes the desk while the consultation is due.
+registerWalkInVisitGate(invoiceService.walkInVisitPaymentDue);

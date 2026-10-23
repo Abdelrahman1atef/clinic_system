@@ -14,6 +14,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
 import { runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
@@ -208,6 +209,11 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   const patient = await repo.findPatient(patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   if (patient.status !== 'active') throw conflict('errors.patient_inactive');
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 22): while the clinic collects the consultation first, a walk-in goes through the desk
+  // (`POST /appointments/walk-in`) — the doctor starts the visit from its appointment once it is paid or let in.
+  if (!appointment_id && (await walkInVisitPaymentDue({ patient_id, provider_id, actor }))) {
+    throw new AppError(409, 'encounter.walk_in_payment_required', [{ field: 'patient_id', key: 'encounter.walk_in_payment_required' }]);
+  }
 
   const encounter_number = await repo.nextEncounterNumber(actor.organization_id);
   const encounterData = {

@@ -25,3 +25,24 @@ export const registerCheckInPaymentGate = (next: CheckInPaymentGate) => {
 };
 
 export const checkInPaymentDue = (query: CheckInPaymentQuery): Promise<boolean> => (gate ? gate(query) : Promise.resolve(false));
+
+/**
+ * Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit (no appointment) skips the desk, so while the clinic
+ * collects first and today's consultation of this patient with this provider costs something, it must go through the
+ * walk-in check-in instead. Billing registers the answer (`invoice.hooks.ts`); with nothing registered nothing is due.
+ */
+export interface WalkInVisitQuery {
+  patient_id: string;
+  provider_id: string;
+  actor: { id: string; organization_id: string; branch_id: string };
+}
+
+export type WalkInVisitGate = (query: WalkInVisitQuery) => Promise<boolean>;
+
+let walkInGate: WalkInVisitGate | null = null;
+
+export const registerWalkInVisitGate = (next: WalkInVisitGate) => {
+  walkInGate = next;
+};
+
+export const walkInVisitPaymentDue = (query: WalkInVisitQuery): Promise<boolean> => (walkInGate ? walkInGate(query) : Promise.resolve(false));

@@ -685,6 +685,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   1. On the **Today** board (`/today`), locate the patient in the **Checked-In** column.
   2. Click **Start Visit** (or from the Patient Hub, click **Start Encounter** / **Walk-in Visit**).
   3. The system creates the encounter and opens the **visit page** (`/encounters/:id`) on its **Complaint and notes** section (see US-DOC-03).
+  - *(v1.37, owner 2026-10-23)* While the clinic collects the consultation before the waiting room and this visit costs something (a new consultation), a walk-in goes through the desk: the patient file shows **Walk-in check-in** (with you as the doctor) instead of **Walk-in visit** — the patient pays (or is let in with a reason), then you start the visit from the waiting room. A free follow-up, or a clinic with the setting off, keeps **Walk-in visit**.
 - **Expected Outcome & System Side Effects:**
   - Encounter state: `In-Progress`.
   - Linked appointment state: `Checked-In` -> `In-Progress`.

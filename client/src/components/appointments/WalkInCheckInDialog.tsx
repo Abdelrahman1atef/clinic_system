@@ -17,6 +17,8 @@ export interface WalkInCheckInDialogProps {
   open: boolean;
   /** The patient; without it (037: the waiting room's *Walk-in*) the dialog starts with the patient search. */
   patientId?: string;
+  /** Owner 2026-10-23: a doctor's own walk-in starts with that doctor chosen. */
+  providerId?: string;
   onClose: () => void;
   /** The walk-in was booked at the clinic's current time and checked in. */
   onDone: (appointment: appointmentsApi.Appointment) => void;
@@ -34,7 +36,7 @@ export interface WalkInCheckInDialogProps {
  * 039 (MVP v1.35 §8 rule 22): while the clinic collects before the waiting room the box is ticked and locked, and a check-in that
  * waits at the desk always goes on to the payment.
  */
-export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }: WalkInCheckInDialogProps) {
+export function WalkInCheckInDialog({ open, patientId, providerId: presetProvider, onClose, onDone, onPay }: WalkInCheckInDialogProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -71,7 +73,7 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
         setProviders(rows);
         // Reception notes N1 (2026-10-19): with several doctors the first one was picked silently and a patient went to the
         // wrong doctor unless someone noticed — now reception chooses; a clinic with one doctor still gets them at once.
-        setProviderId((current) => current || (rows.length === 1 ? rows[0].id : ''));
+        setProviderId((current) => current || (presetProvider && rows.some((r) => r.id === presetProvider) ? presetProvider : rows.length === 1 ? rows[0].id : ''));
         setProvidersLoaded(true);
       })
       .catch((err) => {
@@ -79,7 +81,7 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
         setProviders([]);
         setError(isApiError(err) ? err.message : t('errors.unexpected'));
       });
-  }, [open, t]);
+  }, [open, t, presetProvider]);
 
   // 037: the fee of the visit category for this patient and doctor today (§12 rule 14) — `null` until both are known.
   useEffect(() => {

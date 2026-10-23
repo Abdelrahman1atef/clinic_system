@@ -5,7 +5,7 @@ import { logger } from '../../config/logger';
 import {
   checkInPaymentSatisfied, consultationFee, fromCents, statusOf, toCents, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
 } from '../../shared/billing-math';
-import type { CheckInPaymentQuery } from '../../shared/checkin-payment';
+import type { CheckInPaymentQuery, WalkInVisitQuery } from '../../shared/checkin-payment';
 import { errorFields } from '../../shared/log/error-fields';
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -448,6 +448,30 @@ export const checkInPaymentDue = async ({ appointment_id, actor }: CheckInPaymen
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   try {
     return (await checkInFee(apt, settings, day, actor)).fee > 0;
+  } catch (error) {
+    if (error instanceof AppError && error.status === 404) return false;
+    throw error;
+  }
+};
+
+/**
+ * Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit must pass the desk while the clinic collects first and
+ * today's consultation of this patient with this provider (the visit category's fee — rule 14) is above 0.
+ */
+export const walkInVisitPaymentDue = async ({ patient_id, provider_id, actor }: WalkInVisitQuery): Promise<boolean> => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (!settings.checkin_payment_required) return false;
+  const [provider] = await repo.findProviderFees([provider_id], actor.organization_id);
+  if (!provider) return false;
+  try {
+    const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
+    const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+    const fee = consultationFee({
+      provider: { new_consultation_fee: cents(provider.new_consultation_fee), follow_up_fee: cents(provider.follow_up_fee) },
+      category,
+      settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+    });
+    return fee > 0;
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return false;
     throw error;

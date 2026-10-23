@@ -83,6 +83,23 @@ describe('appointments: walk-in check-in (§8 rule 23)', () => {
     expect((await walkIn(ctx.accountant.token, { patient_id: ctx.otherPatientId, provider_id: ctx.doctor.id })).status).toBe(403);
   });
 
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 22): the doctor's walk-in visit skips the desk, so it is refused while payment is due.
+  it('refuses a doctor\'s walk-in visit while the consultation is due; allows it when nothing is due or the clinic does not collect first', async () => {
+    const visit = (patient_id: string) => request(app).post('/api/v1/encounters').set(bearer(ctx.doctor.token)).send({ patient_id });
+    await setFee(150);
+    const refused = await visit(ctx.patientId);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toBe(msg('encounter.walk_in_payment_required'));
+    expect(await prisma.encounter.count({ where: { patient_id: ctx.patientId } })).toBe(0);
+
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { checkin_payment_required: false } });
+    expect((await visit(ctx.patientId)).status).toBe(201);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { checkin_payment_required: true } });
+
+    await setFee(0);
+    expect((await visit(ctx.otherPatientId)).status).toBe(201);
+  });
+
   it('keeps working next to an ordinary booking of the same patient', async () => {
     await createAppointment(ctx, { status: 'scheduled' });
     expect((await walkIn(ctx.receptionist.token, { patient_id: ctx.patientId, provider_id: ctx.otherDoctor.id })).status).toBe(201);

@@ -1593,6 +1593,10 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     only the warning `appointment.walk_in_overlap`. A doctor with *own* scope checks in walk-ins for themselves only (another
     provider → 400 on `provider_id`). Audited as an appointment create and update `appointment.walk_in_checkin:<number>`.
     The walk-in dialogs (patient file, waiting room, *Register and check in*) use it; the old free-slot search is gone.
+    A doctor's **walk-in visit** (`POST /encounters` without an appointment, §9 rule 1) skips the desk, so while rule 22 makes
+    the consultation due first (the setting on and today's fee of this patient with this provider above 0) it is refused
+    with 409 `encounter.walk_in_payment_required`; the patient file then offers the doctor *Walk-in check-in* (themselves
+    chosen) instead of *Walk-in visit*, and the doctor starts the visit from the board once it is paid or let in.
 
 ### Calendar Views
 

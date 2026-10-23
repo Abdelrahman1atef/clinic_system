@@ -929,7 +929,8 @@
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
     "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
-    "suggestion_dismissed": "Suggestion dismissed for this visit"
+    "suggestion_dismissed": "Suggestion dismissed for this visit",
+    "walk_in_payment_required": "This clinic collects the consultation before the visit: use Walk-in check-in so the patient pays at the desk, then start the visit from the waiting room."
   },
   "exchange": {
     "invalid_fhir": "This file is not a valid FHIR bundle",
