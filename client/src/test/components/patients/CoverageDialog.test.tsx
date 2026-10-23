@@ -99,7 +99,8 @@ describe('<CoverageDialog>', () => {
   it('records an insurance coverage with its fields and reports back', async () => {
     const saved = insured({ id: 'cv7' });
     vi.mocked(coverageApi.save).mockResolvedValue(saved);
-    const props = renderDialog();
+    // 037: a patient with an ID number and type is asked for nothing more.
+    const props = renderDialog({ patient: { id: 'p1', name: 'Sara Ali', national_id: '2100000001', national_id_type: 'iqama' } });
     const dialog = await findDialog();
     await userEvent.click(await within(dialog).findByRole('radio', { name: 'Insurance' }));
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Insurance company/), 'ic2');
@@ -123,6 +124,31 @@ describe('<CoverageDialog>', () => {
     expect(await screen.findByText('Coverage saved')).toBeInTheDocument();
   });
 
+  it('037: asks for the ID number and type when an insured patient has none, and sends them with the coverage', async () => {
+    vi.mocked(coverageApi.save).mockResolvedValue(insured({ id: 'cv8' }));
+    renderDialog();
+    const dialog = await findDialog();
+    expect(within(dialog).queryByLabelText(/^ID number/)).toBeNull();
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Insurance' }));
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Insurance company/), 'ic1');
+    await userEvent.type(within(dialog).getByLabelText(/^Card expiry/), '2027-01-31');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(coverageApi.save).not.toHaveBeenCalled();
+    expect((await within(dialog).findAllByText(/required/i)).length).toBeGreaterThan(0);
+    await userEvent.type(within(dialog).getByLabelText(/^ID number/), '1000000003');
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: /^ID type/ }), 'national_id');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(coverageApi.save).toHaveBeenCalledWith('p1', expect.objectContaining({ file_type: 'insurance', national_id: '1000000003', national_id_type: 'national_id' })));
+  });
+
+  it('037: asks no ID for a discount file', async () => {
+    vi.mocked(coverageApi.save).mockResolvedValue(coverage({ file_type: 'discount', discount_pct: 10 }));
+    renderDialog();
+    const dialog = await findDialog();
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Discount' }));
+    expect(within(dialog).queryByLabelText(/^ID number/)).toBeNull();
+  });
+
   it('sends only the percentage of a discount', async () => {
     vi.mocked(coverageApi.save).mockResolvedValue(coverage({ file_type: 'discount', discount_pct: 15 }));
     renderDialog();
@@ -136,7 +162,7 @@ describe('<CoverageDialog>', () => {
   it("shows the server's refusal on its field (a co-pay of 120 %)", async () => {
     vi.mocked(coverageApi.save).mockRejectedValue(makeApiError(422, 'Percentages are between 0 and 100', { copay_pct: 'Percentages are between 0 and 100' }));
     vi.mocked(coverageApi.history).mockResolvedValue([insured()]);
-    const props = renderDialog();
+    const props = renderDialog({ patient: { id: 'p1', name: 'Sara Ali', national_id: '2100000001', national_id_type: 'iqama' } });
     const dialog = await findDialog();
     const copay = await within(dialog).findByLabelText(/^Co-pay \(%\)/);
     await userEvent.clear(copay);

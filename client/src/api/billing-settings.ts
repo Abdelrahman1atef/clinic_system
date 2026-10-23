@@ -18,6 +18,8 @@ export interface BillingSettings {
   default_new_consultation_fee: string;
   default_follow_up_fee: string;
   payment_terms_days: number;
+  /** 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount in percent (`null` = no cap). */
+  max_discount_pct: string | null;
   currency: string;
   tax_id: string | null;
   /** The caller's branch country (the citizen exemption compares with it). */
@@ -32,6 +34,7 @@ export interface BillingSettingsInput {
   default_new_consultation_fee?: number | string;
   default_follow_up_fee?: number | string;
   payment_terms_days?: number;
+  max_discount_pct?: number | string | null;
 }
 
 export interface ProviderFeesInput {

@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
+import { attributedTo } from '../../shared/attribution';
 
 /** 022 (MVP v1.17 §12): invoices, their lines, and the reads billing needs of visits, patients and the organisation. */
 
@@ -14,6 +15,9 @@ const DETAIL_INCLUDE = {
   organization: { select: { currency: true, vat_exempt_citizens: true } },
   patient: { select: PATIENT_SELECT },
   encounter: { select: { id: true, encounter_number: true, encounter_date: true, visit_category: true, status: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  treatment_plan: { select: { provider_id: true, provider: { select: PERSON_SELECT } } },
+  // 037 (MVP v1.33 §12 rule 28): a check-in invoice belongs to its appointment's provider.
+  appointment: { select: { id: true, start_time: true, provider_id: true, provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
   items: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
   // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have.
@@ -24,6 +28,10 @@ const DETAIL_INCLUDE = {
 const LIST_INCLUDE = {
   patient: { select: PATIENT_SELECT },
   encounter: { select: { id: true, encounter_number: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  // A plan invoice (no visit) belongs to its plan's provider (§15 attribution) — the list names that doctor too.
+  treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
+  // 037: and a check-in invoice (no visit, no plan) to its appointment's provider.
+  appointment: { select: { id: true, start_time: true, provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
 } satisfies Prisma.InvoiceInclude;
 
@@ -50,7 +58,7 @@ export interface ListFilters {
   insurance_company_id?: string;
   encounter_id?: string;
   treatment_plan_id?: string;
-  /** A doctor's summary scope: only the invoices of their own visits. */
+  /** A doctor's summary scope (037, MVP v1.33 rule 31): only the invoices attributed to them — their visits', plans' and check-ins'. */
   own_provider_id?: string;
 }
 
@@ -62,7 +70,7 @@ const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
   ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
   ...(f.encounter_id ? { encounter_id: f.encounter_id } : {}),
   ...(f.treatment_plan_id ? { treatment_plan_id: f.treatment_plan_id } : {}),
-  ...(f.own_provider_id ? { encounter: { provider_id: f.own_provider_id } } : f.provider_id ? { encounter: { provider_id: f.provider_id } } : {}),
+  ...(f.own_provider_id || f.provider_id ? { AND: [attributedTo((f.own_provider_id ?? f.provider_id) as string)] } : {}),
 });
 
 export const findMany = (f: ListFilters, skip: number, take: number) =>
@@ -73,6 +81,20 @@ export const count = (f: ListFilters) => prisma.invoice.count({ where: whereOf(f
 /** The invoice that stands for a visit: the one that is not cancelled (partial unique index). */
 export const findLiveByEncounter = (encounter_id: string, tx?: Tx) =>
   (tx ?? prisma).invoice.findFirst({ where: { encounter_id, status: { not: 'cancelled' } } });
+
+/** 037 (MVP v1.33 §12 rule 28): the live check-in invoice of an appointment (partial unique index). */
+export const findLiveByAppointment = (appointment_id: string, tx?: Tx) =>
+  (tx ?? prisma).invoice.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });
+
+/** 037: the live check-in invoice of each of these appointments (the Today board, the visit's billing state). */
+export const findLiveByAppointments = (appointment_ids: string[]) =>
+  appointment_ids.length === 0
+    ? Promise.resolve([])
+    : prisma.invoice.findMany({ where: { appointment_id: { in: appointment_ids }, status: { not: 'cancelled' } }, select: { id: true, appointment_id: true, status: true, patient_balance: true } });
+
+/** 037 (rule 28): whether a visit's live invoice already holds a consultation line. */
+export const visitHasConsultation = async (encounter_id: string) =>
+  (await prisma.invoiceItem.count({ where: { line_kind: 'consultation', invoice: { encounter_id, status: { not: 'cancelled' } } } })) > 0;
 
 /** Today board: the live invoice of each of these visits. */
 export const findLiveByEncounters = (encounter_ids: string[]) =>
@@ -143,6 +165,8 @@ export const findItem = (id: string, organization_id: string) =>
 const ENCOUNTER_SELECT = {
   id: true,
   patient_id: true,
+  // 037 (MVP v1.33 §12 rule 29): the visit's appointment — its live check-in invoice already bills the consultation.
+  appointment_id: true,
   branch_id: true,
   status: true,
   encounter_date: true,
@@ -165,6 +189,26 @@ const ENCOUNTER_SELECT = {
 } satisfies Prisma.EncounterSelect;
 
 export type BillingEncounter = Prisma.EncounterGetPayload<{ select: typeof ENCOUNTER_SELECT }>;
+
+/**
+ * 037 (MVP v1.33 §12 rule 28): an appointment as its check-in invoice needs it — status, day, patient, provider with their fees,
+ * and its visit (the one not cancelled) when it started; `null` when it is not the organisation's.
+ */
+export const findAppointment = (id: string, organization_id: string) =>
+  prisma.appointment.findFirst({
+    where: { id, branch: { organization_id } },
+    select: {
+      id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
+      provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true } },
+      encounters: { where: { status: { not: 'cancelled' } }, select: { id: true, visit_category: true, status: true }, take: 1 },
+    },
+  });
+
+export type BillingAppointment = NonNullable<Awaited<ReturnType<typeof findAppointment>>>;
+
+/** 037 (MVP v1.33 §8 rule 21): the fees of these providers — the Today board's `consultation_fee`. */
+export const findProviderFees = (ids: string[], organization_id: string) =>
+  prisma.user.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, new_consultation_fee: true, follow_up_fee: true } });
 
 /** The visit as billing reads it; `null` when it is not one of the organisation's. */
 export const findEncounter = (id: string, organization_id: string) =>
@@ -211,7 +255,7 @@ export const findBillingStates = (encounter_ids: string[]) =>
   prisma.encounter.findMany({
     where: { id: { in: encounter_ids } },
     select: {
-      id: true, status: true, no_charge_reason: true,
+      id: true, status: true, no_charge_reason: true, appointment_id: true,
       procedures: { where: { status: 'completed' }, select: { id: true, planned_procedure_id: true } },
     },
   });
@@ -223,7 +267,7 @@ export const findPatient = (id: string, organization_id: string) =>
 export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = prisma) =>
   db.organization.findUnique({
     where: { id },
-    select: { vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true },
+    select: { vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true, max_discount_pct: true },
   });
 
 export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
@@ -317,7 +361,7 @@ export const findOutstanding = (patient_id: string, organization_id: string, own
       patient_id,
       status: { in: [...OPEN_STATUSES] },
       patient_balance: { gt: 0 },
-      ...(own_provider_id ? { encounter: { provider_id: own_provider_id } } : {}),
+      ...(own_provider_id ? attributedTo(own_provider_id) : {}),
     },
     include: LIST_INCLUDE,
     orderBy: [{ invoice_date: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],

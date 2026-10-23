@@ -32,9 +32,20 @@ export const findHistory = (patient_id: string) =>
  * advisory lock serialises two saves of the same patient, so the partial unique index on the current row is never
  * hit; the replaced row is returned as it was, for the audit trail.
  */
-export const replaceCurrent = (patient_id: string, data: CoverageData, day: Date) =>
+/** 037 (MVP v1.33 §7 rule 13): the patient's ID number and its type — an insurance coverage needs both. */
+export const findIdentity = (patient_id: string) =>
+  prisma.patient.findUnique({ where: { id: patient_id }, select: { national_id: true, national_id_type: true } });
+
+export interface IdentityUpdate {
+  national_id: string;
+  national_id_type: $Enums.NationalIdType;
+}
+
+export const replaceCurrent = (patient_id: string, data: CoverageData, day: Date, identity?: IdentityUpdate) =>
   prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`patient_coverage:${patient_id}`}))`;
+    // 037: the ID the coverage request carried is written on the patient in the same transaction.
+    if (identity) await tx.patient.update({ where: { id: patient_id }, data: identity });
     const previous = await tx.patientCoverage.findFirst({ where: { patient_id, is_current: true } });
     if (previous) await tx.patientCoverage.update({ where: { id: previous.id }, data: { is_current: false, valid_to: day } });
     const created = await tx.patientCoverage.create({ data: { ...data, patient_id, is_current: true, valid_from: day }, include: COVERAGE_INCLUDE });

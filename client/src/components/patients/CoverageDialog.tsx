@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as coverageApi from '../../api/coverage';
 import * as insuranceCompaniesApi from '../../api/insurance-companies';
+import type { NationalIdType } from '../../api/patients';
+import { NATIONAL_ID_TYPES } from './identity';
 import { isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -15,7 +17,8 @@ import { FILE_TYPES, STATUS_TEXT, companyName, formatDay } from './coverage';
 export interface CoverageDialogProps {
   open: boolean;
   onClose: () => void;
-  patient: { id: string; name: string };
+  /** 037 (MVP v1.33 §7 rule 13): with the patient's ID — an insurance file asks for the ID here when the patient has none. */
+  patient: { id: string; name: string; national_id?: string | null; national_id_type?: NationalIdType | null };
   /** The new current coverage, after a save. */
   onSaved?: (coverage: coverageApi.Coverage) => void;
 }
@@ -97,6 +100,10 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // 037 (D3): the ID an insurance file needs, asked here when the patient has none (saved on the patient with the coverage).
+  const [identity, setIdentity] = useState<{ national_id: string; national_id_type: NationalIdType | '' }>({ national_id: '', national_id_type: '' });
+  const [identityErrors, setIdentityErrors] = useState<{ national_id?: string; national_id_type?: string }>({});
+  const needsId = typed.file_type === 'insurance' && (!patient.national_id || !patient.national_id_type);
   const { reset } = form;
 
   // Each opening reads the record afresh and starts the form from the current coverage.
@@ -106,6 +113,8 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
     setLoading(true);
     setLoadError(null);
     setLocalErrors({});
+    setIdentity({ national_id: patient.national_id ?? '', national_id_type: patient.national_id_type ?? '' });
+    setIdentityErrors({});
     reset();
     Promise.all([coverageApi.history(patient.id), canEdit ? insuranceCompaniesApi.list() : Promise.resolve([])])
       .then(([rows, list]) => {
@@ -123,6 +132,7 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, patient.id, canEdit, reset, t]);
 
   const current = history.find((row) => row.is_current) ?? null;
@@ -146,11 +156,22 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
       else numbers[field] = value;
     }
     setLocalErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    const missingId = needsId
+      ? {
+          ...(identity.national_id.trim() ? {} : { national_id: t('coverage.errors.id_required') }),
+          ...(identity.national_id_type ? {} : { national_id_type: t('coverage.errors.id_required') }),
+        }
+      : {};
+    setIdentityErrors(missingId);
+    if (Object.keys(errors).length > 0 || Object.keys(missingId).length > 0) return;
 
     setSaving(true);
     try {
-      const saved = await coverageApi.save(patient.id, inputOf(typed, numbers));
+      const input = inputOf(typed, numbers);
+      const saved = await coverageApi.save(
+        patient.id,
+        needsId ? { ...input, national_id: identity.national_id.trim(), national_id_type: identity.national_id_type || null } : input
+      );
       toast.show({ variant: 'success', message: t('coverage.saved') });
       onSaved?.(saved);
       onClose();
@@ -286,6 +307,37 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
                     <div aria-hidden="true" className="hidden sm:block" />
                     {percentInput('copay_pct')}
                     {percentInput('medication_copay_pct')}
+                    {needsId && (
+                      <>
+                        <Input
+                          name="national_id"
+                          dir="ltr"
+                          required
+                          maxLength={50}
+                          label={t('patients.identity.national_id')}
+                          hint={t('coverage.id_hint')}
+                          value={identity.national_id}
+                          error={identityErrors.national_id ?? form.fieldErrors.national_id}
+                          onChange={(e) => {
+                            setIdentity((prev) => ({ ...prev, national_id: e.target.value }));
+                            setIdentityErrors((prev) => ({ ...prev, national_id: undefined }));
+                          }}
+                        />
+                        <Select
+                          name="national_id_type"
+                          required
+                          label={t('patients.identity.national_id_type')}
+                          placeholder={t('patients.identity.choose_type')}
+                          value={identity.national_id_type}
+                          error={identityErrors.national_id_type ?? form.fieldErrors.national_id_type}
+                          options={NATIONAL_ID_TYPES.map((value) => ({ value, label: t(`patients.identity.types.${value}`) }))}
+                          onChange={(e) => {
+                            setIdentity((prev) => ({ ...prev, national_id_type: e.target.value as NationalIdType | '' }));
+                            setIdentityErrors((prev) => ({ ...prev, national_id_type: undefined }));
+                          }}
+                        />
+                      </>
+                    )}
                   </div>
                 )}
               </form>

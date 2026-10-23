@@ -6,6 +6,14 @@
 > lesions on a body map (BAD body sites), observations with ABCDE warning signs and a manual concern flag, photographs as
 > documents with a three-choice photo consent, biopsies tracked until the patient is told, procedure settings, courses
 > on treatment plans, the lesion summary and consent prints; 1.33 is feature 037 (reception decisions))
+> (1.33 — 2026-10-22, feature 037 (reception decisions, the owner's answers D1–D6 to the
+> tester's reception notes): §12 *Front-Desk Amendment* rules 28–32 — the consultation paid at check-in on a check-in
+> invoice of the appointment (the completion invoice then leaves the consultation out), the `invoices:discount` grant
+> and an optional maximum discount, doctors reading their own plans' invoices, attribution through the appointment;
+> §7 rule 13 — an ID type, required with the ID number when an insurance coverage is recorded, names kept as entered;
+> §8 rule 21 — *Check in and pay*, *Walk-in* on the dashboard, *Register and check in*, the payment chip on the Today
+> card, a returning patient the next day as a follow-up; §9 rule 16 — earlier visits folded to two rows; §15
+> attribution; §20 Invoices Discount row)
 > (1.32 — 2026-10-22, feature 036 (landing body figure): §26 *The Doctor's Journey —
 > Experience* rules G33–G34 — the explorer's figure becomes layered original vector anatomy (skin, skeleton, organs; the
 > organs are the selectable regions, anchors unchanged) with a *Skin / Skeleton / Organs* view switch at body depth, a
@@ -1132,6 +1140,13 @@ Patient Hub
     the organisation) and `card_expiry`; percentages are 0–100. A coverage whose `card_expiry` is past is *expired*
     (shown red everywhere it appears) and one expiring within 30 days is *expiring*. Coverage is read with Patients
     Read. Insurance companies are maintained with Insurance Companies Write and deactivated, never deleted.
+    *v1.33 (feature 037, owner decision D3)*: identity data is kept **exactly as entered** — the Arabic name as on the
+    national ID, the English name as on the passport; names are never translated or transliterated, and each screen
+    shows the reader's language when filled, the other otherwise. A patient has an optional `national_id_type`
+    (`national_id` / `iqama` / `passport` / `border_number`) beside `national_id`; both stay optional at registration,
+    and the registration and edit forms carry them with the Arabic names. Recording an `insurance` coverage requires
+    the patient's `national_id` and `national_id_type` (422 `coverage.id_required`); the coverage request may carry
+    them, and they are saved on the patient in the same transaction (audited as a patient update).
 14. *v1.16* — **Search**: the header search (`GET /patients/search`) and the full search (`POST /patients/search`)
     both match `q` against first, middle and last names in English and Arabic, `patient_number`, `national_id`,
     `email`, and every phone (`phone`, `phone_secondary`, `whatsapp_number`, compared in the canonical form of
@@ -1429,6 +1444,23 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     without starting anything.
 20. *v1.16* — **Booking type**: the booking form pre-fills `type` from §9 rule 23 for the chosen patient, provider
     and date (follow_up or new) unless the user chose a type.
+21. *v1.33 (feature 037, owner decisions D4–D5)* — **Front desk**: the consultation can be paid at reception before the
+    doctor sees the patient (§12 rule 28).
+    - **Check in and pay**: a Scheduled or Confirmed card of today offers *Check in* and, to holders of Invoices Create
+      and Payments Create when the visit's consultation fee (§12 rule 14) is above 0, *Check in and pay* — the
+      check-in, the check-in invoice and the payment dialog (review, issue, pay) in one flow; closing the dialog
+      leaves the patient checked in with a draft check-in invoice that the card offers to *Take payment* for.
+    - **Walk-in**: the walk-in check-in (next free slot of the chosen provider today, booked and checked in) shows
+      the fee for the visit category and offers *Take the consultation fee now* (on by default for the same holders).
+      It is reachable from the patient page, from a *Walk-in* button in the waiting-room header of the clinic
+      dashboard (patient search, then the dialog), and from registration (*Register and check in* beside *Register
+      and book*).
+    - **Payment chip**: a card whose appointment has a live check-in invoice shows its state — *Paid*, *Part paid*,
+      *To pay* (issued, nothing paid) or *Draft* — to every Invoices Read holder, doctors included (status only,
+      §20 (b)).
+    - **Returning the next day** (D5): a patient who paid yesterday and comes back is found with the waiting room's
+      day picker and booked today as a `follow_up` visit; its fee is the follow-up fee (rule 14 — 0 by default), so
+      nothing is charged twice. No appointment is moved between days.
 
 ### Calendar Views
 
@@ -1684,6 +1716,8 @@ Appointment → Completed
     (procedures), *Dental chart*, *Periodontal chart*, *Treatment plan*, *Documents*, *Summary* — each showing its
     completion mark or count. One section is shown at a time (kept in the address as `?panel=`; an open visit starts on
     *Complaint*, a finished one on *Summary*); switching keeps unsaved drafts. The marks below are unchanged.
+    *v1.33 (feature 037, owner decision D1)*: the earlier visits show the two most recent rows with *Show more* (up to
+    five, as before); the eight section buttons stay.
     - **Completion marks**:
 
       | Step | Marked when |
@@ -2876,6 +2910,64 @@ POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no c
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
 ```
 
+### Front-Desk Amendment (*v1.33*, feature 037)
+
+The owner's answers (2026-10-22, D1–D6) to the tester's reception notes (`docs/feedback/2026-10-22-reception-notes.md`):
+the clinic collects the consultation at reception before the doctor, as Egyptian and many Gulf clinics do.
+
+**Field changes**
+
+| Entity | Change |
+|---|---|
+| Invoice | + `appointment_id` (FK → Appointment, optional) — set only on a **check-in invoice** (rule 28); at most one non-cancelled invoice per `appointment_id` |
+| Patient | + `national_id_type` (enum `national_id` / `iqama` / `passport` / `border_number`, optional) — §7 rule 13 |
+| Organization | + `max_discount_pct` (Decimal 0–100, optional; none = no cap) — a billing setting (rule 12, rule 30) |
+
+**Rules (v1.33)**
+
+28. **Check-in invoice** (D4): `POST /appointments/:id/invoice` (Invoices Create) prepares the consultation invoice of
+    an appointment that is Scheduled, Confirmed, Checked-in or In-progress and dated today (organisation calendar), or
+    returns its live one. It has `appointment_id`, no `encounter_id`, the coverage snapshot of the appointment's day
+    (rule 16) and one `consultation` line at the fee of rule 14 for the visit category of §9 rule 23 (the encounter's
+    fixed category when one exists, else the rule's answer for the appointment's provider and day). It is refused with
+    409 `invoice.appointment_not_billable` for an appointment of another day or in another status, with
+    422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect), and with 409
+    `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
+    consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
+    and credited (rule 20) as any other; an Invoices Read holder sees it on the patient's *Billing* tab and the
+    Invoices list. At check-in the patient pays their share (the copay for an insured patient; the insurer's share is
+    collected as for any invoice) — in full or in part (rule 18). Cancelling or marking the appointment *No-show* leaves
+    a paid check-in invoice as it is — money goes back only by a refund (Payments Refund) and a credit note (Invoices
+    Update).
+29. **Completion after a check-in invoice** (D4): when an encounter's appointment has a live check-in invoice, the
+    encounter's own lines (rule 14) leave out the consultation line — on the completion draft, on a refresh and on
+    `POST /encounters/:id/invoice`; procedures are billed on the completion draft as before, so a visit may have two
+    invoices (its check-in invoice and its completion invoice). For rule 27 the check-in invoice counts as the visit's
+    live invoice: a visit with nothing else billable gets no draft and no reason, its billing state is *invoiced* with
+    the check-in invoice's status, and *Visits to invoice* never lists it as `not_invoiced`; the Today card's
+    `invoice` is the completion invoice when one exists, else the check-in invoice.
+30. **Discount grant** (D2): setting or changing an invoice-level discount, or a line's discount, on a draft needs
+    **Invoices Discount** (`invoices:discount` — Owner, Admin and Accountant by default; the Receptionist and other
+    roles only when a role is granted it in *Roles*); a request that changes a discount (a new invoice discount, or
+    a line discount other than the stored one) without the grant is refused (403); the same request may carry the
+    unchanged values. Lines copied from the visit's procedures keep the discount the provider recorded. When `max_discount_pct`
+    is set, an invoice-level discount above that percentage of the patient share before discount (a percentage
+    discount above the value, or a fixed one above the amount it represents) is refused with 422
+    `invoice.discount_over_max`, except for holders of Services Write (who change the billing settings — Owner and
+    Admin by default). The payment dialog shows a discount field on a draft only to grant holders.
+31. **Doctors' plan invoices** (D6): a doctor's (b) invoice list, invoice detail and patient outstanding cover the
+    invoices of their own encounters, of their own treatment plans and of their own appointments' check-in invoices —
+    summary only (no payment or credit-note rows), so the list explains *My income* (rule 25).
+32. **Attribution** (§15): an invoice belongs to its encounter's provider, else its treatment plan's provider, else its
+    appointment's provider (a check-in invoice); *My income*, the revenue reports and the invoice lists' provider
+    column follow it.
+
+**Endpoints (v1.33)**
+
+```
+POST   /api/v1/appointments/:id/invoice                 # rule 28 — the appointment's check-in invoice (Invoices Create)
+```
+
 ---
 
 ## 13. Module 9 — Communication Center
@@ -3473,7 +3565,7 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 | Collected from insurers | Σ `amount` of insurer payments, placed on their `payment_date` (allocated or not). |
 | Collected | Collected from patients + Collected from insurers. *Today's revenue* is today's Collected. |
 | Collection ratio | Collected ÷ Net billed for the same period; *—* when Net billed ≤ 0. |
-| Attribution | An invoice belongs to the provider of its encounter; else (a plan invoice) to the provider of its treatment plan; else to nobody (*Not linked to a provider*). A payment, refund or credit note follows its invoice. Insurer payments belong to nobody. |
+| Attribution | An invoice belongs to the provider of its encounter; else (a plan invoice) to the provider of its treatment plan; else (*v1.33*, a check-in invoice, §12 rule 28) to the provider of its appointment; else to nobody (*Not linked to a provider*). A payment, refund or credit note follows its invoice. Insurer payments belong to nobody. |
 | Patient outstanding | Per invoice in `issued`, `partially_paid` or `overdue`: `patient_balance` when > 0. A patient's outstanding is the sum over their invoices. *Credit due* (a billed invoice's `patient_balance` < 0, §12 rule 20, as a positive amount) is summed apart, never netted. |
 | Insurers owe | Σ `insurer_balance` > 0 over billed invoices (as §12 rule 22); an insurer credit due is left out. |
 | Overdue | The part of patient outstanding whose invoice's `due_date` is before today. |
@@ -4054,6 +4146,7 @@ migrations/
 | Invoices          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ✅          |
 | Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
+| Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
 | Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
@@ -4105,6 +4198,11 @@ migrations/
   is likewise set on completion without an Invoices grant; *Mark no charge* needs Invoices Update (Owner, Admin,
   Accountant — never the Receptionist or the Doctor); *Visits to invoice* needs Invoices Read (doctors (b) their own
   encounters); the Today board's billing state is filled only for Invoices Read holders.
+- *v1.33* (feature 037, §12 rules 28–31): the check-in invoice (`POST /appointments/:id/invoice`) needs Invoices
+  Create; *Check in and pay* needs Invoices Create and Payments Create as well as Appointments Update. **(d) Invoices
+  Discount** (setting a discount on a draft, rule 30) is off for the Receptionist by default and switchable per role in
+  *Roles* (a custom role, or the system role's grant). Doctors (b) read the summary of their own encounters', treatment
+  plans' and appointments' invoices (list, detail, outstanding) and see the payment chip of their Today cards.
 - *v1.20* (reporting, §15 *Reporting Amendment* rule 3): Reports Read covers the dashboard figures and every
   `/reports` route. (b) for Reports = the doctor's **own practice** — their appointments, their encounters' patients
   and the money attributed to them, as totals and breakdowns; no other provider's figures, no patient list with money

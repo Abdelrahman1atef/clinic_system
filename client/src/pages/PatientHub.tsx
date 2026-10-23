@@ -15,6 +15,7 @@ import { localToday } from '../utils/date';
 import { personNames } from '../utils/names';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
 import { WalkInCheckInDialog } from '../components/appointments/WalkInCheckInDialog';
+import { PaymentDialog } from '../components/billing/PaymentDialog';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { DocumentUploadDialog } from '../components/documents/DocumentUploadDialog';
@@ -73,7 +74,8 @@ export default function PatientHub() {
   // 014 P5 (S012-1): *Upload document* opens the file picker straight away.
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
-  const [walkInOpen, setWalkInOpen] = useState(false);
+  // 037 (MVP v1.33 §8 rule 21): the check-in invoice paid right after a walk-in (*Take the consultation fee now*).
+  const [payingId, setPayingId] = useState<string | null>(null);
   const perioExam = useStartPerioExam(id);
   // Smoke walk 1 (FR-001): the pinned header condenses to one line once the page scrolls past it.
   const pinnedRef = useRef<HTMLDivElement>(null);
@@ -103,6 +105,22 @@ export default function PatientHub() {
           const params = new URLSearchParams(prev);
           if (next) params.set('coverage', '1');
           else params.delete('coverage');
+          return params;
+        },
+        { replace: true }
+      ),
+    [setSearchParams]
+  );
+
+  // The walk-in check-in — from the header, or `?walk_in=1` (037: *Register and check in* lands here with it open).
+  const walkInOpen = searchParams.get('walk_in') === '1';
+  const setWalkInOpen = useCallback(
+    (next: boolean) =>
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next) params.set('walk_in', '1');
+          else params.delete('walk_in');
           return params;
         },
         { replace: true }
@@ -387,13 +405,24 @@ export default function PatientHub() {
               void loadSummary();
               toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(booked.start_time) }) });
             }}
+            onPay={(invoice) => setPayingId(invoice.id)}
           />
+          {payingId && (
+            <PaymentDialog
+              open
+              invoiceId={payingId}
+              onClose={() => {
+                setPayingId(null);
+                void loadSummary();
+              }}
+            />
+          )}
 
           <PlanFormDialog open={planDialogOpen} patientId={patient.id} onClose={() => setPlanDialogOpen(false)} onSaved={() => setPlanDialogOpen(false)} />
 
           <CoverageDialog
             open={coverageOpen}
-            patient={{ id: patient.id, name: personNames(patient, i18n.language).primary }}
+            patient={{ id: patient.id, name: personNames(patient, i18n.language).primary, national_id: patient.national_id, national_id_type: patient.national_id_type }}
             onClose={() => setCoverageOpen(false)}
             onSaved={() => void loadSummary()}
           />

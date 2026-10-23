@@ -36,6 +36,9 @@ export interface InvoiceSummary {
   patient: InvoicePatient;
   encounter_id: string | null;
   treatment_plan_id: string | null;
+  /** 037 (MVP v1.33 §12 rule 28): set on a check-in invoice — the appointment it was paid for at reception. */
+  appointment_id?: string | null;
+  appointment?: { id: string; start_time: string } | null;
   provider: InvoicePerson | null;
   insurance_company: InvoiceCompany | null;
   file_type: FileTypeValue;

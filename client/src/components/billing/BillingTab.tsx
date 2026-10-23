@@ -150,6 +150,9 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
           )}
         </div>
       </div>
+      {/* Reception notes N16 (2026-10-22): a hand-made invoice belongs to no visit and no doctor — the consultation taken this way
+          never reached the doctor's income and was charged again by the visit's own draft. Say so where the button is. */}
+      {mayCreate && <p className="-mt-ds-3 text-sm text-text-secondary">{t('billing.manual_invoice_hint')}</p>}
 
       {balance && (
         <StatsGrid className="mb-0">

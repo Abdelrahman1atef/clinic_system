@@ -72,7 +72,10 @@ describe('patient coverage API', () => {
 
   const insurance = (over: Record<string, unknown> = {}) => ({
     file_type: 'insurance', insurance_company_id: companies.gulf, insurance_class: 'Gold', policy_number: 'POL-778', policy_name: 'Aramco staff',
-    member_number: 'M-55012', card_expiry: dayFromToday(200), copay_pct: 20, medication_copay_pct: 10, ...over,
+    member_number: 'M-55012', card_expiry: dayFromToday(200), copay_pct: 20, medication_copay_pct: 10,
+    // 037 (MVP v1.33 §7 rule 13): an insurance file carries the patient's ID number and type.
+    national_id: '1000000099', national_id_type: 'national_id',
+    ...over,
   });
 
   let patientSeq = 0;
@@ -277,6 +280,8 @@ describe('patient coverage API', () => {
 
   it('audits a change: create of the new coverage, update of the one it replaced — never an update of the patient', async () => {
     const patientId = await newPatient('Audit');
+    // 037: the ID is already on file, so the request's copy changes nothing on the patient (saving a new one is id-type.test.ts).
+    await prisma.patient.update({ where: { id: patientId }, data: { national_id: '1000000099', national_id_type: 'national_id' } });
     const first = await save(ctx.receptionist.token, insurance({ card_expiry: '2027-06-30' }), patientId);
     const created = await waitForAudit({ action: 'create', entity_type: 'patient_coverage', entity_id: first.body.data.id });
     expect(created.user_id).toBe(ctx.receptionist.id);

@@ -35,7 +35,9 @@ export const ClinicDashboard = () => {
   const { can } = usePermissions();
   // The clinic's day when the page opened: a dashboard left open across midnight keeps its day until reloaded.
   const [date] = useState(localToday);
-  const board = useTodayBoard({ date });
+  // Reception notes N11/N19: the waiting room may show another day (read-only); the figures stay on today, as they say.
+  const [day, setDay] = useState(date);
+  const board = useTodayBoard({ date: day });
   // A row hands its card over; a search result takes the patient's card from the list shown, else (`undefined`) the
   // panel reads the day itself — smoke walk 1 D1 (FR-113).
   const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
@@ -52,6 +54,7 @@ export const ClinicDashboard = () => {
   return (
     <div data-testid="clinic-dashboard">
       <PageHeader
+        className="mb-ds-4"
         title={t('dashboard.greeting', { name })}
         icon={<LayoutDashboard />}
         subtitle={subtitle}
@@ -70,21 +73,23 @@ export const ClinicDashboard = () => {
       <OnboardingChecklist />
 
       {/* Live walk 2026-10-21 (owner's request): the two short cards share a row and the day's figures take the full
-          width below them — side by side, the figures made a tall column beside a large empty space. */}
-      <div className={cn('mb-ds-5 grid gap-ds-5', searchable && 'md:grid-cols-2')}>
+          width below them — side by side, the figures made a tall column beside a large empty space.
+          Reception notes N10/N17 (2026-10-21/22): tighter gaps, compact cards and folded figures on a short screen, so the
+          waiting room shows without scrolling on a 1366×768 laptop. */}
+      <div className={cn('mb-ds-4 grid gap-ds-4', searchable && 'md:grid-cols-2')}>
         <MyCard />
         {searchable && (
           <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
         )}
       </div>
-      <div className="mb-ds-6">
+      <div className="mb-ds-4">
         {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
         {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
       </div>
 
-      <WaitingList board={board} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
+      <WaitingList board={board} date={day} onDateChange={setDay} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />
 
-      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={date} onClose={() => setPreview(null)} />}
+      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={day} onClose={() => setPreview(null)} />}
     </div>
   );
 };

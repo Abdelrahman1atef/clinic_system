@@ -1,6 +1,6 @@
 import api from './client';
 import type { CoverageBrief } from './coverage';
-import type { VisitBillingState } from './invoices';
+import type { Invoice, VisitBillingState } from './invoices';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -189,6 +189,10 @@ export const start = action('start');
 export const complete = action('complete');
 export const noShow = action('no-show');
 
+/** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice — prepared as a draft, or the live one. */
+export const checkInInvoice = async (id: string): Promise<{ invoice: Invoice; created: boolean }> =>
+  (await api.post<{ invoice: Invoice; created: boolean }>(`/appointments/${id}/invoice`, {})).data;
+
 // ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
 
 export interface TodayCard {
@@ -240,6 +244,13 @@ export interface TodayCard {
    * invoiced (`null` = not completed or no Invoices Read; absent on answers from before the change).
    */
   billing_state?: VisitBillingState | null;
+  /**
+   * 037 (MVP v1.33 §8 rule 21): the appointment's live check-in invoice — the consultation paid at reception (`null` = none or
+   * no Invoices Read; a doctor's summary view has no `patient_balance`).
+   */
+  checkin_invoice?: { id: string; status: string; patient_balance?: string } | null;
+  /** 037: the consultation fee of the card's visit category (Invoices Create holders; `null` otherwise). */
+  consultation_fee?: string | null;
 }
 
 export interface TodayData {
@@ -287,6 +298,8 @@ export interface VisitCategoryInfo {
   /** The follow-up date the provider set on their last visit, if any. */
   last_follow_up_date: string | null;
   window_days: number;
+  /** 037 (MVP v1.33 §8 rule 21): the provider's fee for this category (`"0.00"` = nothing to collect). */
+  consultation_fee?: string;
 }
 
 /** What the rule says for a patient, a provider and a day (the organisation's today when no date is given). */

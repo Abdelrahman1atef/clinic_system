@@ -85,7 +85,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'holidays', entityType: 'holiday', model: 'holiday', sensitiveRead: false },
   // 020: PUT /:id/intake is recorded by the intake service as a `visit_intake` create / update (and its
   // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
-  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake'] },
+  // 037 (MVP v1.33 §12 rule 28): POST /:id/invoice — the check-in invoice — is recorded by the invoice service.
+  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake', 'invoice'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): POST /:id/no-charge (a waiver) is the generic update of the visit — the no-charge
   // columns before and after, note included; a reason billing sets or clears on completion is in the completion's own update entry

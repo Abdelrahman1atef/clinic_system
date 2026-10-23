@@ -30,7 +30,9 @@ const invoice = (over: Partial<invoicesApi.Invoice> = {}): invoicesApi.Invoice =
 });
 
 /** Owner/Admin side: reads and updates invoices (and may open the patient and the visit). */
-const accountant = { ...adminUser, permissions: [...adminUser.permissions, 'invoices:read', 'invoices:create', 'invoices:update'], scopes: { ...adminUser.scopes, 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all' } };
+const accountant = { ...adminUser, permissions: [...adminUser.permissions, 'invoices:read', 'invoices:create', 'invoices:update', 'invoices:discount'], scopes: { ...adminUser.scopes, 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all', 'invoices:discount': 'all' } };
+/** 037 (MVP v1.33 §12 rule 30): the front desk prepares and issues drafts but gives no discount without Invoices Discount. */
+const frontDesk = { ...adminUser, permissions: [...adminUser.permissions, 'invoices:read', 'invoices:create'], scopes: { ...adminUser.scopes, 'invoices:read': 'all', 'invoices:create': 'all' } };
 const reader = { ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read'], scopes: { ...receptionistUser.scopes, 'invoices:read': 'all' } };
 
 const renderInvoice = (user: typeof adminUser = accountant) => renderPage(<Invoice />, { route: '/billing/invoices/inv1', path: '/billing/invoices/:id', user });
@@ -203,6 +205,19 @@ describe('<Invoice>', () => {
     await waitFor(() =>
       expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { due_date: null, notes: 'Friend of the clinic', discount_type: 'percentage', discount_amount: '10' })
     );
+  });
+
+  it('037: without Invoices Discount the details and the line dialog offer no discount', async () => {
+    const user = userEvent.setup();
+    renderInvoice(frontDesk as typeof adminUser);
+    await screen.findByRole('heading', { name: 'Invoice Draft' });
+    await user.click(screen.getByRole('button', { name: 'Edit details' }));
+    const details = within(screen.getByRole('dialog', { name: 'Edit details' }));
+    expect(details.queryByLabelText('Discount')).toBeNull();
+    expect(details.getByLabelText('Notes')).toBeInTheDocument();
+    await user.click(details.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(within(screen.getByRole('dialog', { name: 'Edit line' })).queryByLabelText(/Discount/)).toBeNull();
   });
 
   it('without Invoices Create the page is read-only: no Issue, Add line, Refresh, Cancel or line actions', async () => {

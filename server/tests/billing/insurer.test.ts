@@ -38,7 +38,7 @@ describe('billing: insurer receivables', () => {
   const insuredPatient = async (company = companyId) => {
     seq += 1;
     const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-INS-${seq}`, first_name: 'Ins', last_name: `Patient${seq}`, phone: `+9665000092${String(seq).padStart(2, '0')}` } });
-    const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: company, card_expiry: '2099-01-01', copay_pct: 20 });
+    const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: company, card_expiry: '2099-01-01', copay_pct: 20, national_id: '1000000099', national_id_type: 'national_id' });
     expect(set.status).toBe(200);
     return patient.id;
   };

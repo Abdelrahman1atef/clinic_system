@@ -9,6 +9,8 @@ const optionalDateBody = (field: string) => body(field).optional({ values: 'null
 export const validateInvoiceId = [uuidParam('id')];
 export const validatePatientBilling = [uuidParam('id')];
 export const validateEncounterInvoice = [uuidParam('encounterId')];
+/** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice. */
+export const validateAppointmentInvoice = [uuidParam('appointmentId')];
 
 /** `POST /encounters/:id/no-charge` (MVP v1.17 §12 rule 27): the waiver's note is required, 3-500 characters. */
 export const validateWaiveVisit = [uuidParam('encounterId'), reasonText('note')];

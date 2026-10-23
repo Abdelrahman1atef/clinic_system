@@ -18,8 +18,9 @@ export function WorkspaceTabs() {
   if (tabs.length < 2) return null;
 
   return (
-    <nav aria-label={t('workspace.tabs_label')} className="-mt-ds-2 mb-ds-5 overflow-x-auto border-b border-border">
-      <ul className="flex min-w-max gap-ds-1">
+    // Never scrolls sideways (owner, 2026-10-22): the tabs wrap onto a second line on a narrow screen instead.
+    <nav aria-label={t('workspace.tabs_label')} className="-mt-ds-2 mb-ds-5 border-b border-border">
+      <ul className="flex flex-wrap gap-x-ds-1">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const current = tab.end ? pathname === tab.to : [tab.to, ...(tab.also ?? [])].some((base) => isUnder(pathname, base));
@@ -29,7 +30,7 @@ export function WorkspaceTabs() {
                 to={tab.to}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
-                  '-mb-px flex items-center gap-ds-2 border-b-2 px-ds-4 py-ds-3 text-md font-medium transition-colors duration-base ease-ds',
+                  '-mb-px flex items-center gap-ds-2 border-b-2 px-ds-3 py-ds-3 text-md font-medium transition-colors duration-base ease-ds md:px-ds-4',
                   current ? 'border-primary font-bold text-primary' : 'border-transparent text-text-secondary hover:text-text'
                 )}
               >

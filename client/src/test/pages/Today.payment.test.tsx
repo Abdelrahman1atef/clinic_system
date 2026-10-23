@@ -80,6 +80,29 @@ describe('<TodayCard> — 022 Record payment', () => {
     expect((await cardOf('Patient a3')).getByRole('button', { name: 'Record payment' })).toBeInTheDocument();
   });
 
+  it("reception notes N18: a finished visit's draft offers Take payment to who may issue and collect — review, issue and pay in two clicks", async () => {
+    const user = userEvent.setup();
+    const frontDesk = { ...desk, permissions: [...desk.permissions, 'invoices:create'], scopes: { ...desk.scopes, 'invoices:create': 'all' } };
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([done('a2', { id: 'inv2', status: 'draft', patient_balance: '50.00' })]));
+    vi.mocked(invoicesApi.get).mockResolvedValue({ ...invoice, id: 'inv2', invoice_number: null, status: 'draft', patient_balance: '50.00', total: '50.00', items: [], warnings: [] } as unknown as invoicesApi.Invoice);
+    vi.mocked(invoicesApi.issue).mockReset().mockResolvedValue({ ...invoice, id: 'inv2', status: 'issued', invoice_number: 'INV-2026-00002', patient_balance: '50.00' } as invoicesApi.Invoice);
+    renderPage(<Today />, { route: '/today', path: '/today', user: frontDesk as typeof adminUser });
+    const card = await cardOf('Patient a2');
+    expect(card.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    await user.click(card.getByRole('button', { name: 'Take payment' }));
+    await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv2', expect.objectContaining({ amount: '50.00' })));
+    expect(invoicesApi.issue).toHaveBeenCalledWith('inv2');
+  });
+
+  it('without Invoices Create a draft offers no payment (it cannot be issued)', async () => {
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([done('a2', { id: 'inv2', status: 'draft', patient_balance: '50.00' })]));
+    renderPage(<Today />, { route: '/today', path: '/today', user: desk as typeof adminUser });
+    const card = await cardOf('Patient a2');
+    expect(card.queryByRole('button', { name: 'Take payment' })).toBeNull();
+    expect(card.queryByRole('button', { name: 'Record payment' })).toBeNull();
+  });
+
   it('a reader without Payments Create never sees it', async () => {
     vi.mocked(appointmentsApi.today).mockResolvedValue(board([done('a3', { id: 'inv3', status: 'issued', patient_balance: '20.00' })]));
     renderPage(<Today />, { route: '/today', path: '/today', user: readerOnly as typeof adminUser });

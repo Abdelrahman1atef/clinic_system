@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.34 (up to feature 038 — the dermatology module, in beta; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
+> **Version Alignment:** MVP Specification v1.34 (up to feature 038 — the dermatology module, in beta; 037 — the front desk from the tester's notes; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 
@@ -286,16 +286,17 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-REC-01: Quick & Comprehensive Patient Registration
 - **User Story:**
   > *As a Receptionist, I want to register a new patient with their contact, demographic, emergency, and medical alert data so that they have an active clinic medical record ready for booking and care.*
-- **Permissions Required:** `patients:create`
+- **Permissions Required:** `patients:create` (**Register and check in** also needs `appointments:create`; recording the file type needs `patients:update`)
 - **UI Route:** `/patients/new` or quick-action modal in `/appointments`
 - **How to Do the Job (Step-by-Step):**
   1. Click **Patients** in the left sidebar, then click the **+ Register Patient** button (or click **+ Quick Patient** in the booking modal).
-  2. Enter primary identification details:
-     - **First Name** and **Last Name** (English and optional Arabic).
+  2. Enter primary identification details exactly as written on the patient's documents — names are never translated or transliterated *(v1.33)*:
+     - **First Name**, *Second name* and **Last Name** in English, as on the passport.
+     - *First name (Arabic)*, *Middle name (Arabic)* and *Last name (Arabic)*, as on the national ID (optional). Each screen shows the name in the reader's language when it is filled, the other one otherwise.
      - **Phone Number** (automatically normalized to E.164 based on clinic country code, e.g., `+20 10...` or `+966 5...`).
      - **Date of Birth** or **Age** (calculates age in real-time).
      - **Gender** (`male`, `female`).
-     - **National ID / Iqama Number** (optional for identity verification).
+     - *ID number* and *ID type* — *National ID*, *Iqama*, *Passport* or *Border number* (both optional at registration; an insurance file needs them, see step 6).
   3. Enter medical risk flags:
      - **Allergies** (e.g., *Penicillin*, *Latex*, *NSAIDs*).
      - **Chronic Conditions** (e.g., *Hypertension*, *Type 2 Diabetes*).
@@ -303,11 +304,13 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   4. Select **Marketing & Communication Consent**:
      - Service notices (Appointment reminders via WhatsApp/SMS): Enabled by default.
      - Marketing opt-in: Explicit checkbox with recorded source (`in_person`, `phone`, `written_form`).
-  5. Click **Save Patient**.
+  5. Click **Save Patient** — or, when the patient is to be seen now, **Register and check in** (beside **Register and book**, for users who may book appointments): the patient is saved and their page opens the walk-in check-in for them (US-REC-04).
+  6. For an insured patient, open *File type and insurance* (the *File type* chip on the patient file, or the button on *Edit patient*) and choose *Insurance*. An insurance file needs the patient's *ID number* and *ID type*: when the patient has none, the dialog asks for both and saving stores them on the patient together with the coverage. A *Cash* or *Discount* file needs no ID.
 - **Expected Outcome & System Side Effects:**
   - Patient record created with a sequential Medical Record Number (e.g., `PAT-001042`).
   - Search indexes updated; instant availability for booking.
-  - Audit log records `patients:create`.
+  - Audit log records `patients:create`; an ID saved from the coverage dialog is recorded in the patient's history as a patient update.
+  - An insurance coverage without the patient's ID number and type is refused with a message asking for the ID.
 
 ---
 
@@ -352,19 +355,25 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-REC-04: Patient Arrival, Check-In & Queue Management
 - **User Story:**
   > *As a Receptionist, I want to mark arriving patients as checked-in so that clinical staff are immediately notified in the operatory that the patient is waiting.*
-- **Permissions Required:** `appointments:update`
-- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/appointments`
+- **Permissions Required:** `appointments:update` (**Check in and pay** and **Take payment** also need `invoices:create` and `payments:create`; **Walk-in** needs `appointments:create`)
+- **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view), the dashboard's *Waiting room*, or `/appointments`
 - **How to Do the Job (Step-by-Step):**
   1. Open **Dashboard** → **Appointments** tab and switch to the **Today** board (`/today`), or use the calendar.
   2. Locate the patient in the **Scheduled** column.
   3. Verify patient arrival at the front desk.
   4. Click the **Check-In** button on the appointment card.
   5. The card immediately moves to the **Checked-In** column with an arrival timestamp badge.
-  6. For a walk-in patient with no appointment: open the patient page and click **Walk-in check-in**, pick the provider, and click **Check in** — the patient is booked into that provider's next free slot today and checked in (the doctor list shows only *Is Provider* staff; an empty list explains why).
+  6. **Collecting the consultation at check-in** *(v1.33, owner decision D4)*: when the visit's consultation fee (new consultation or follow-up, at the doctor's fee) is above 0, a booked patient's card offers **Check in and pay** beside **Check in**. Click it: the patient is checked in, the consultation invoice is prepared and the payment dialog opens — review the invoice, then **Issue and save payment** issues it and records the payment. The amount proposed is the patient's whole share and can be lowered — the patient may pay part now and the rest later. An insured patient pays their copay; the insurer's share stays on the invoice for the insurer.
+     - Closing the dialog without paying leaves the patient checked in: the card shows a *Draft* chip and **Take payment**.
+     - A free follow-up (fee 0) shows only **Check in** — there is nothing to collect.
+  7. For a walk-in patient with no appointment: click **Walk-in** in the *Waiting room* header on the dashboard (today only) and find the patient — or open the patient page and click **Walk-in check-in**; a new patient is registered with **Register and check in** (US-REC-01), which opens the same dialog. Pick the provider (with several doctors none is pre-selected, so the patient never goes to the wrong one by default); the dialog shows *Consultation fee: {amount}* for that doctor. Keep *Take the consultation fee now* ticked and click **Check in** — the patient is booked into that provider's next free slot today, checked in, and the payment dialog opens (the doctor list shows only *Is Provider* staff; an empty list explains why).
+  8. **A patient who returns the next day** (owner decision D5): in the *Waiting room*, use **Previous day** (or the date field) to find yesterday's visit, then book the patient today with the same doctor. The visit counts as a **follow-up** (a completed consultation with that doctor within the clinic's follow-up window), whose fee is 0 by default — so **Check in and pay** is not offered and nothing is charged twice.
 - **Expected Outcome & System Side Effects:**
   - Appointment transitions: `Scheduled` -> `Checked-In` (or `Confirmed` -> `Checked-In`).
   - System logs `checked_in_at` timestamp.
   - The patient appears in the dashboard's **Waiting room** (patients in the clinic today) and in the Doctor's and Assistant's queue.
+  - A check-in invoice belongs to the appointment and its doctor (it counts in that doctor's income); an appointment has at most one, and asking again returns the same one. Cancelling the appointment or marking it *No-show* leaves a paid check-in invoice as it is — money goes back only through a refund and a credit note (US-ACC-04).
+  - A user who may check in but not invoice or take payments sees only **Check in**, and the walk-in check-in works without payment. Another day of the *Waiting room* offers neither **Check in and pay** nor **Walk-in**.
 
 ---
 
@@ -448,7 +457,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-REC-09: Front-Desk Invoice Creation & Payment Collection
 - **User Story:**
   > *As a Receptionist, I want to generate an invoice for completed procedures and collect payment immediately so that the patient leaves with a zero balance and an official receipt.*
-- **Permissions Required:** `invoices:create`, `payments:create`
+- **Permissions Required:** `invoices:create`, `payments:create` (a discount also needs `invoices:discount`)
 - **UI Route:** `/billing/invoices` or `/today` -> **Checkout**
 - **How to Do the Job (Step-by-Step):**
   1. On the **Today's Board** or Patient Profile, click **Checkout / Bill Patient** for a patient whose visit is `Completed`.
@@ -462,6 +471,9 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Enter reference/transaction number if paying via POS terminal.
   5. Click **Submit Payment**.
   6. Click **Print Receipt** or **Send via WhatsApp** to deliver the digital receipt.
+  - **Shortcut (2026-10-22, tester's notes N9/N18)**: when the doctor completes a visit, its card in the dashboard's *Waiting room* (and the Today board) shows **Take payment** on the visit's draft. The dialog lists the invoice's lines, total, doctor and warnings; **Issue and save payment** issues the invoice and records the payment (cash, full amount pre-filled) — two clicks. A zero total is issued as paid with nothing due. The **Invoices** list offers the same per row: **Take payment** on a draft, **Record payment** on an open invoice with a balance.
+  - **Paying at check-in** *(v1.33, owner decision D4)*: the consultation is usually collected when the patient arrives, with **Check in and pay** on the card (US-REC-04). The card then shows the check-in invoice's state as a chip — *Paid*, *Part paid*, *To pay* (issued, nothing paid yet) or *Draft* — and offers **Take payment** while it is a draft or the patient still owes part of it. When the doctor completes the visit the consultation is not billed again: only the procedures go on the visit's own invoice, and nothing is prepared when there is nothing else to bill. The check-in invoice counts in the appointment's doctor's income. The patient file's *Billing* tab → **Create invoice** still makes an invoice of no visit and no doctor — only for charges outside a visit.
+  - **Discount** *(v1.33, owner decision D2)*: in the payment dialog of a draft, the *Discount* field (amount or percent, then **Apply discount**) appears only to users whose role holds *Invoices — Discount* — the Owner, Admin and Accountant by default; a Receptionist only when the clinic grants it in **Roles** (US-OWN-02). The discount must stay within the clinic's *Maximum discount per invoice (%)* (US-ADM-04) unless you are the Owner or an Admin; a larger one is refused with a message naming the maximum. Discounts the doctor recorded on the visit's procedures are kept on the invoice either way.
 - **Expected Outcome & System Side Effects:**
   - Invoice transitions: `Issued` -> `Paid` (or `Partially Paid`).
   - Patient outstanding balance decrements accordingly.
@@ -494,9 +506,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **UI Route:** `/dashboard`, `/appointments` (and `/today`), `/waitlist`, `/follow-ups`, `/encounters`
 - **How to Do the Job (Step-by-Step):**
   1. Click **Dashboard** in the sidebar. Tabs run across the top: **Dashboard · Appointments · Waitlist · Follow-ups · Visits**. Each tab keeps its own address and shows only when your role has its grant (a receptionist has no *Visits* tab).
-  2. On the Dashboard, the **Waiting room** card lists the patients who are in the clinic today. Select its title to refresh the list.
+  2. On the Dashboard, the **Waiting room** card lists the patients who are in the clinic today. Select its title to refresh the list. Its header also offers **Walk-in** on today (US-REC-04), and each card with a check-in invoice shows its payment chip (US-REC-09).
   3. Under it, the **Appointment waitlist (n)** link shows how many patients are waiting for a slot and opens the **Waitlist** tab (US-REC-06).
-  4. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
+  4. To look at another day (e.g. a patient who came yesterday and returns today), use **Previous day** / the date field / **Next day** in the *Waiting room* header; **Today** brings today back. Another day is for looking up only — its cards open the pre-visit panel, the visit, the invoice or the patient file, but offer no check-in, intake, visit start or payment. The day's figures above stay on today (2026-10-22, tester's notes N11/N19).
+  5. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
 - **Expected Outcome & System Side Effects:**
   - *Waiting room* (Arabic «غرفة الانتظار») always means patients in the building; *Appointment waitlist* («قائمة انتظار الحجز») always means patients waiting for an appointment.
   - The sidebar shows a single *Dashboard* entry, which stays highlighted on every workspace tab.
@@ -660,7 +673,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   1. Open the visit (**Start Visit**, or the **Visits** tab). At the top, side by side:
      - the **patient card** — name, file number, phone, age;
      - the **This visit** card — date, file type (the visit category), provider, appointment, and the visit's actions (cancel, reopen, *Treatment finished*).
-  2. Under them, **Earlier visits** lists the patient's last five visits with a short summary; each opens that visit, and **All visits** opens the patient file.
+  2. Under them, **Earlier visits** shows the patient's two most recent visits with a short summary; **Show more (N)** lists the rest, up to five (it is hidden when there are two or fewer — v1.33, owner decision D1). Each row opens that visit, and **All visits** opens the patient file.
   3. Below is a row of large buttons: **Complaint and notes · Diagnosis · Services · Dental chart · Periodontal chart · Treatment plan · Documents · Summary**. Each shows a tick when its part is done, or a count (diagnoses, services, linked periodontal exams, documents).
   4. Click a button to show that section alone. The address keeps it (`?panel=`), so a refresh or a shared link opens the same section.
   5. Switch between sections freely — unsaved notes and drafts in the other sections are kept.
@@ -728,12 +741,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Pick the active condition on that tooth (e.g., *Caries - MOD*).
   5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
   6. Click **Save Procedure**.
+  7. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm. Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7).
+  8. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
 - **Expected Outcome & System Side Effects:**
   - Procedure row is logged with provider ID, timestamp, and standard fee.
   - Linked tooth condition status transitions to `Resolved`.
   - Odontogram updates the visual rendering from Red (Pathology) to Blue (Completed Restoration).
   - Billable items become immediately available for invoice generation.
   - The **Services** button shows the new count and its tick.
+  - Cancelled services revert the plan items and chart work they completed and stay listed as *Cancelled*.
 
 ---
 
@@ -852,6 +868,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Gross production revenue generated.
      - Contracted commission rate and net earnings calculated.
   4. Export personal statement as PDF.
+  5. *(v1.33, owner decision D6)* Open **Invoices** to see the invoices behind *My income*: the invoices of your visits, of your own treatment plans and the check-in invoices of your appointments — as a summary (totals, status and your name in the doctor column, without payment rows). Another doctor's invoices are not listed and cannot be opened.
+- **Expected Outcome & System Side Effects:**
+  - Every amount *My income* counts is on an invoice in your **Invoices** list. An invoice belongs to its visit's doctor, else its treatment plan's doctor, else its appointment's doctor (a consultation paid at check-in).
+  - In the *Waiting room*, a card whose consultation was taken at reception shows you its chip — *Paid*, *Part paid*, *To pay* or *Draft* — state only, with no payment action.
 
 ### US-DOC-13: Mapping a Patient's Skin Lesions
 - *(v1.34 — dermatology clinics, beta)*
@@ -940,15 +960,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits
 - **User Story:**
   > *As an Accountant, I want to apply promotional discounts, tax configurations, and insurance company copay splits to an invoice.*
-- **Permissions Required:** `invoices:update`
+- **Permissions Required:** `invoices:update` (setting or changing a discount: `invoices:discount`)
 - **UI Route:** `/billing/invoices/:id`
 - **How to Do the Job (Step-by-Step):**
   1. Open the target draft or issued invoice.
   2. To apply a discount:
      - Click **Add Discount**. Select percentage (`%`) or fixed monetary amount (`EGP` / `SAR` / `USD`).
      - Enter authorization reason (e.g., *Family Discount*, *Seasonal Promotion*).
+     - *(v1.33)* The discount controls show only to holders of *Invoices — Discount* (US-OWN-02), and the discount must stay within the clinic's *Maximum discount per invoice (%)* unless you are the Owner or an Admin (US-ADM-04).
   3. To configure insurance claim split:
-     - Select patient's registered Insurance Policy.
+     - Select patient's registered Insurance Policy (recorded in *File type and insurance* on the patient file; an insurance file needs the patient's ID number and type — US-REC-01).
      - Specify patient copay percentage (e.g., `20%`) and insurer coverage (e.g., `80%`).
   4. Review recalculated:
      - Subtotal -> Discount -> Net Taxable -> VAT (if applicable) -> **Patient Share** -> **Insurer Share**.
@@ -1139,6 +1160,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Estimated Clinical Duration (minutes).
      - Tooth association requirement (`none`, `single_tooth`, `multi_tooth`, `surface_specific`).
   4. Click **Save Service**.
+  5. *(v1.33, owner decision D2)* In **Billing settings** (`/admin/billing`), set *Maximum discount per invoice (%)* to cap the invoice discount staff may give (a number from 0 to 100; leave it empty for no cap) and save. The Owner and Admins may give more; anyone else is refused with a message naming the maximum. Who may give a discount at all is the *Invoices — Discount* grant in **Roles** (US-OWN-02).
 
 ---
 
@@ -1365,6 +1387,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Expected Outcome & System Side Effects:**
   - Changes synchronised to database; active user sessions immediately enforce updated authorization rules on their next API request.
   - *(v1.23)* A grant works only when the clinic's plan includes the module of that resource: a module that is off hides its menus, tabs and buttons, while records of a record module stay readable (US-OWN-08).
+  - *(v1.33, owner decision D2)* **Invoices — Discount** is its own grant (row *Invoices*, action *Discount*), held by the Owner, Admin and Accountant by default and switchable per role: tick it for the Receptionist role to let reception give a discount at payment (US-REC-09). Without it the discount fields are hidden and a changed discount is refused; discounts the doctor recorded on the visit's procedures are kept. The size of a discount is capped by *Maximum discount per invoice (%)* in **Billing settings** (US-ADM-04).
 
 ---
 

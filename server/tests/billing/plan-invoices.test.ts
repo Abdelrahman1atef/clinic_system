@@ -243,6 +243,27 @@ describe('billing: plan invoices', () => {
     });
   });
 
+  describe('the doctor named on a plan invoice (reception notes N8, §15 attribution)', () => {
+    it("a plan invoice names its plan's provider in the list and on the invoice; a hand-made invoice names nobody", async () => {
+      const plan = await buildPlan([[100]]);
+      await prisma.treatmentPlan.update({ where: { id: plan.planId }, data: { provider_id: ctx.doctor.id } });
+      const invoice = await invoicePlan(ctx.accountant.token, plan.planId, { scope: 'plan' });
+      expect(invoice.status).toBe(201);
+      const manual = await post(ctx.receptionist.token, 'invoices', { patient_id: plan.patientId });
+      expect(manual.status).toBe(201);
+
+      const list = await get(ctx.receptionist.token, `invoices?patient_id=${plan.patientId}`);
+      expect(list.status).toBe(200);
+      const rows = list.body.data.items as { id: string; provider: { id: string } | null }[];
+      expect(rows.find((r) => r.id === invoice.body.data.id)?.provider).toMatchObject({ id: ctx.doctor.id, name: 'doctor User' });
+      expect(rows.find((r) => r.id === manual.body.data.id)?.provider).toBeNull();
+
+      const detail = await get(ctx.receptionist.token, `invoices/${invoice.body.data.id}`);
+      expect(detail.body.data.provider).toMatchObject({ id: ctx.doctor.id });
+      expect(manual.body.data.provider).toBeNull();
+    });
+  });
+
   describe('a plan amended after part of it was invoiced', () => {
     it('keeps the invoiced items on their invoices; the amendment is invoiceable for what was not billed', async () => {
       const plan = await buildPlan([[100, 200]]);

@@ -48,6 +48,9 @@ export interface CoverageInput {
   card_expiry?: string | null;
   copay_pct?: number | null;
   medication_copay_pct?: number | null;
+  /** 037 (MVP v1.33 §7 rule 13): an insurance coverage needs the patient's ID; sent here, it is saved on the patient too. */
+  national_id?: string | null;
+  national_id_type?: 'national_id' | 'iqama' | 'passport' | 'border_number' | null;
 }
 
 /** The current coverage, or `null` (cash) — Patients Read. */

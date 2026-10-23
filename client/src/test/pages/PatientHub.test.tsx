@@ -576,6 +576,24 @@ describe('<PatientHub>', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       });
 
+      it('reception notes N1: with several doctors none is picked for reception — Check in waits for a choice', async () => {
+        const user = userEvent.setup();
+        const today = localToday();
+        const second = { ...provider, id: 'u3', first_name: 'Omar', last_name: 'Dentist' } as providersApi.Provider;
+        vi.mocked(providersApi.list).mockResolvedValue([provider, second]);
+        vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: today, start_time: '10:30', end_time: '11:00', duration: 30 });
+        renderHub({ user: front });
+        await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
+        const dialog = await screen.findByRole('dialog');
+        await within(dialog).findByRole('option', { name: 'Omar Dentist' });
+        expect(within(dialog).getByLabelText('Provider')).toHaveValue('');
+        expect(within(dialog).getByRole('button', { name: 'Check in' })).toBeDisabled();
+
+        await user.selectOptions(within(dialog).getByLabelText('Provider'), 'u3');
+        await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
+        await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u3', source: 'walk_in' })));
+      });
+
       it('says so when the provider has no free slot today, and books nothing', async () => {
         const user = userEvent.setup();
         vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: '2099-01-01', start_time: '09:00', end_time: '09:30', duration: 30 });
@@ -592,6 +610,13 @@ describe('<PatientHub>', () => {
         renderHub({ user: { ...receptionistUser, permissions: ['patients:read', 'appointments:read'] } });
         await (await findHeader()).findByText('Sara Ali');
         expect(screen.queryByRole('button', { name: 'Walk-in check-in' })).toBeNull();
+      });
+
+      it('037: opens by itself for ?walk_in=1 (*Register and check in* lands here)', async () => {
+        renderHub({ user: front, route: '/patients/p1?walk_in=1' });
+        const dialog = await screen.findByRole('dialog');
+        await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
+        expect(within(dialog).getByRole('button', { name: 'Check in' })).toBeInTheDocument();
       });
     });
   });

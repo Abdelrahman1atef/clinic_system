@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, ChipListInput, Input, SegmentedControl } from '../ui';
+import { Alert, Button, ChipListInput, Input, SegmentedControl, Select } from '../ui';
+import { NATIONAL_ID_TYPES } from './identity';
 import { splitList, type PatientFormValues } from './form-values';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
 import { CountryField } from './CountryField';
@@ -25,8 +26,11 @@ export interface PatientFormProps {
   onValuesChange?: (values: PatientFormValues, changedField: string) => void;
   /** Rendered under the error banner (e.g. the duplicate warning). */
   notice?: ReactNode;
-  /** 014 S008-1: a second way to submit (e.g. *Register and book*), with the same validation and error handling. */
-  secondarySubmit?: { label: string; onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void> };
+  /**
+   * 014 S008-1: a second way to submit (e.g. *Register and book*), with the same validation and error handling. 037: several
+   * (*Register and book*, *Register and check in*).
+   */
+  secondarySubmit?: SecondarySubmit | SecondarySubmit[];
   /** 021 US18 (FR-115): offer the photo — the stored one's address when editing (`null` without one). */
   photo?: { currentUrl: string | null };
   /** 024 US6 (FR-027): offer the communication choices — registration only; read-only without Patients Update. */
@@ -42,6 +46,8 @@ export interface PatientFormProps {
   focusField?: 'date_of_birth' | 'gender' | null;
 }
 
+type SecondarySubmit = { label: string; onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void> };
+
 const GENDERS = ['male', 'female'] as const;
 
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
@@ -51,7 +57,9 @@ export default function PatientForm({
   const { t } = useTranslation();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
-  const [loading, setLoading] = useState<'primary' | 'secondary' | null>(null);
+  // 'primary', or the label of the secondary action that runs.
+  const [loading, setLoading] = useState<string | null>(null);
+  const secondaries = secondarySubmit ? (Array.isArray(secondarySubmit) ? secondarySubmit : [secondarySubmit]) : [];
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [consentChoices, setConsentChoices] = useState<ConsentChoicesValue>(DEFAULT_CONSENT_CHOICES);
   const dobRef = useRef<HTMLInputElement>(null);
@@ -74,7 +82,7 @@ export default function PatientForm({
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setField(e.target.name, e.target.value);
 
-  const run = async (which: 'primary' | 'secondary', submit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>) => {
+  const run = async (which: string, submit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>) => {
     reset();
     setLoading(which);
     try {
@@ -100,6 +108,29 @@ export default function PatientForm({
         <Input required label={t('add_patient.first_name')} name="first_name" value={values.first_name} error={fieldErrors.first_name} onChange={handleChange} />
         <Input label={t('add_patient.middle_name')} name="middle_name" value={values.middle_name} error={fieldErrors.middle_name} onChange={handleChange} />
         <Input required label={t('add_patient.last_name')} name="last_name" value={values.last_name} error={fieldErrors.last_name} onChange={handleChange} />
+      </div>
+
+      {/* 037 (MVP v1.33 §7 rule 13; owner decision D3): identity as on the documents — the Arabic names as on the national ID,
+          the ID number and its document; names are never translated. */}
+      <div className="space-y-ds-3">
+        <p className="text-sm text-text-secondary">{t('patients.identity.hint')}</p>
+        <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-3">
+          <Input dir="rtl" label={t('patients.identity.first_name_ar')} name="first_name_ar" value={values.first_name_ar} error={fieldErrors.first_name_ar} onChange={handleChange} />
+          <Input dir="rtl" label={t('patients.identity.middle_name_ar')} name="middle_name_ar" value={values.middle_name_ar} error={fieldErrors.middle_name_ar} onChange={handleChange} />
+          <Input dir="rtl" label={t('patients.identity.last_name_ar')} name="last_name_ar" value={values.last_name_ar} error={fieldErrors.last_name_ar} onChange={handleChange} />
+        </div>
+        <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
+          <Input dir="ltr" maxLength={50} label={t('patients.identity.national_id')} name="national_id" value={values.national_id} error={fieldErrors.national_id} onChange={handleChange} />
+          <Select
+            label={t('patients.identity.national_id_type')}
+            name="national_id_type"
+            placeholder={t('patients.identity.choose_type')}
+            value={values.national_id_type}
+            error={fieldErrors.national_id_type}
+            options={NATIONAL_ID_TYPES.map((value) => ({ value, label: t(`patients.identity.types.${value}`) }))}
+            onChange={handleChange}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
@@ -205,11 +236,11 @@ export default function PatientForm({
       {consent && <ConsentChoices value={consentChoices} onChange={setConsentChoices} readOnly={consent.readOnly} />}
 
       <div className="flex flex-wrap justify-end gap-ds-3 border-t border-border pt-ds-5">
-        {secondarySubmit && (
-          <Button variant="secondary" isLoading={loading === 'secondary'} disabled={loading !== null} onClick={() => void run('secondary', secondarySubmit.onSubmit)}>
-            {secondarySubmit.label}
+        {secondaries.map((secondary) => (
+          <Button key={secondary.label} variant="secondary" isLoading={loading === secondary.label} disabled={loading !== null} onClick={() => void run(secondary.label, secondary.onSubmit)}>
+            {secondary.label}
           </Button>
-        )}
+        ))}
         <Button type="submit" isLoading={loading === 'primary'} disabled={loading !== null}>
           {submitLabel}
         </Button>

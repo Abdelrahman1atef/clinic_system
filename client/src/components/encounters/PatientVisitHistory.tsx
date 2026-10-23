@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { History } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
 import { hubPath } from '../patients/hub/hubTabs';
-import { Badge, Card, EmptyState, Skeleton, type BadgeVariant } from '../ui';
+import { Badge, Button, Card, EmptyState, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const SHOWN = 5;
+/** 037 (MVP v1.33 §9 rule 16, owner decision D1): the list starts folded to the two most recent visits. */
+const FOLDED = 2;
 
 /**
  * Reception walk 2026-10-19: the patient's earlier visits right under the patient and visit cards — date, provider,
@@ -19,6 +21,7 @@ export function PatientVisitHistory({ patientId, currentId }: { patientId: strin
   const { t, i18n } = useTranslation();
   const [items, setItems] = useState<encountersApi.EncounterListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
 
   useEffect(() => {
@@ -53,8 +56,9 @@ export function PatientVisitHistory({ patientId, currentId }: { patientId: strin
       ) : items!.length === 0 ? (
         <EmptyState icon={<History />} title={t('encounter.history.none')} className="py-ds-3" />
       ) : (
+        <>
         <ul className="divide-y divide-border">
-          {items!.map((item) => (
+          {(expanded ? items! : items!.slice(0, FOLDED)).map((item) => (
             <li key={item.id}>
               <Link to={`/encounters/${item.id}`} className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
                 <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
@@ -66,6 +70,12 @@ export function PatientVisitHistory({ patientId, currentId }: { patientId: strin
             </li>
           ))}
         </ul>
+        {!expanded && items!.length > FOLDED && (
+          <Button variant="ghost" size="sm" className="mt-ds-2" onClick={() => setExpanded(true)}>
+            {t('encounter.history.show_more', { count: items!.length - FOLDED })}
+          </Button>
+        )}
+        </>
       )}
     </Card>
   );

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useState } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -172,5 +172,51 @@ describe('<TodayAtAGlance>', () => {
     expect(await screen.findByRole('region', { name: 'اليوم في لمحة' })).toBeInTheDocument();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('١١'));
     expect(tile('appointments')).toHaveTextContent('موعد واحد أُعيدت جدولته');
+  });
+
+  describe('reception notes N10/N15/N17: a short screen folds the figures to one line', () => {
+    const screenHeight = (tall: boolean) => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('min-height') ? tall : true,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })) as unknown as typeof window.matchMedia;
+    };
+    const original = window.matchMedia;
+    afterEach(() => {
+      window.matchMedia = original;
+    });
+
+    it('on a 768-pixel-high screen: one line of the key figures, Show details opens the full card and Hide details folds it', async () => {
+      const user = userEvent.setup();
+      screenHeight(false);
+      render();
+      const glance = within(await card());
+      const line = await glance.findByTestId('glance-summary');
+      expect(line).toHaveTextContent(/Appointments\s*11/);
+      expect(line).toHaveTextContent(t('dashboard.glance.revenue_today'));
+      expect(screen.queryByTestId('glance-appointments')).toBeNull();
+
+      await user.click(glance.getByRole('button', { name: 'Show details' }));
+      expect(await screen.findByTestId('glance-appointments')).toBeInTheDocument();
+      expect(screen.queryByTestId('glance-summary')).toBeNull();
+      await user.click(glance.getByRole('button', { name: 'Hide details' }));
+      expect(await screen.findByTestId('glance-summary')).toBeInTheDocument();
+    });
+
+    it('on a tall screen the full card shows at once, and can be folded', async () => {
+      const user = userEvent.setup();
+      screenHeight(true);
+      render();
+      const glance = within(await card());
+      expect(await screen.findByTestId('glance-appointments')).toBeInTheDocument();
+      await user.click(glance.getByRole('button', { name: 'Hide details' }));
+      expect(await screen.findByTestId('glance-summary')).toBeInTheDocument();
+    });
   });
 });

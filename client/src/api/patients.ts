@@ -18,6 +18,9 @@ export type Gender = 'male' | 'female' | 'other';
 export type ReferralSource = 'walk_in' | 'social_media' | 'referral' | 'insurance' | 'advertising' | 'other';
 export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 
+/** 037 (MVP v1.33 §7 rule 13): national ID, Iqama, passport or border number. */
+export type NationalIdType = 'national_id' | 'iqama' | 'passport' | 'border_number';
+
 export interface Patient {
   id: string;
   patient_number: string;
@@ -37,6 +40,8 @@ export interface Patient {
   date_of_birth?: string | null;
   gender?: Gender | null;
   national_id?: string | null;
+  /** 037 (MVP v1.33 §7 rule 13): the document the ID number is from. */
+  national_id_type?: NationalIdType | null;
   /** 021 US18 (MVP v1.16 §7): ISO 3166-1 alpha-2 code — named through `utils/countries`. */
   nationality?: string | null;
   /** 021 US18 (§7 rule 12): where the photo is read (Patients Read), or `null` without one. */
@@ -96,6 +101,7 @@ export interface CreatePatientInput {
   date_of_birth?: string;
   gender?: Gender;
   national_id?: string;
+  national_id_type?: NationalIdType | null;
   /** 021 US18: a code of the country list (422 otherwise). */
   nationality?: string;
   blood_type?: BloodType;

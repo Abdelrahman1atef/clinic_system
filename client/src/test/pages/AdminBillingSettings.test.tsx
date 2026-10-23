@@ -11,7 +11,7 @@ import { NAV_SECTIONS } from '../../layout/navigation';
 vi.mock('../../api/billing-settings');
 
 const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.BillingSettings => ({
-  vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0,
+  vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0, max_discount_pct: null,
   currency: 'SAR', tax_id: '300123456700003', country: 'SA',
   providers: [
     { id: 'p1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', new_consultation_fee: '300.00', follow_up_fee: null },
@@ -68,10 +68,21 @@ describe('<AdminBillingSettings>', () => {
     await waitFor(() =>
       expect(settingsApi.update).toHaveBeenCalledWith({
         vat_rate: '5', vat_exempt_citizens: false, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 30,
+        max_discount_pct: null,
       })
     );
     expect(await screen.findByText('Billing settings saved')).toBeInTheDocument();
     expect(screen.getByLabelText(/^VAT rate/)).toHaveValue(5);
+  });
+
+  it('037: saves the maximum discount per invoice, and an empty box as no cap', async () => {
+    vi.mocked(settingsApi.update).mockResolvedValue({ ...settings(), max_discount_pct: '12.50' });
+    renderAdmin();
+    const max = await screen.findByLabelText(/^Maximum discount per invoice/);
+    await userEvent.type(max, '12.5');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ max_discount_pct: '12.5' })));
+    expect(await screen.findByLabelText(/^Maximum discount per invoice/)).toHaveValue(12.5);
   });
 
   it('shows a rejected range on its field', async () => {

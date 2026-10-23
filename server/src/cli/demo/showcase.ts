@@ -223,6 +223,9 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
       card_expiry: addDays(today, 300),
       copay_pct: 20,
       medication_copay_pct: 10,
+      // 037 (MVP v1.33 §7 rule 13): an insurance file needs the patient's ID — a fictional one, saved on the patient.
+      national_id: '1000000001',
+      national_id_type: 'national_id',
     },
     owner,
     NO_META

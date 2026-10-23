@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PatientVisitHistory } from '../../../components/encounters/PatientVisitHistory';
 import * as encountersApi from '../../../api/encounters';
 import { renderPage } from '../../render';
@@ -40,6 +41,23 @@ describe('<PatientVisitHistory>', () => {
     expect(screen.getByText('No complaint recorded')).toBeInTheDocument();
     expect(screen.getAllByText('2 findings · 1 services')).toHaveLength(2);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
+  });
+
+  it('037 (owner decision D1): shows two rows and Show more for the rest, up to five', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur'), visit('v1'), visit('v2'), visit('v3'), visit('v4')], total: 5 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    expect(await screen.findAllByText('Dina Doctor')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Show more (2)' }));
+    expect(screen.getAllByText('Dina Doctor')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
+  });
+
+  it('037: two earlier visits need no Show more', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur'), visit('v1'), visit('v2')], total: 3 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    expect(await screen.findAllByText('Dina Doctor')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
   });
 
   it('says when there is no earlier visit', async () => {

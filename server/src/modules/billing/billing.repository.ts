@@ -114,7 +114,16 @@ const visitWhere = (f: VisitListFilters): Prisma.EncounterWhereInput => {
     ...(f.provider_id ? { provider_id: f.provider_id } : {}),
     ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
   };
-  if (f.state === 'not_invoiced') return { ...base, end_time: { gte: f.completed_since }, no_charge_reason: null, invoices: { none: LIVE_INVOICE } };
+  // 037 (MVP v1.33 §12 rule 29): a visit paid at check-in is billed by its appointment's check-in invoice — never *Not invoiced*.
+  if (f.state === 'not_invoiced') {
+    return {
+      ...base,
+      end_time: { gte: f.completed_since },
+      no_charge_reason: null,
+      invoices: { none: LIVE_INVOICE },
+      OR: [{ appointment_id: null }, { appointment: { invoices: { none: LIVE_INVOICE } } }],
+    };
+  }
   if (f.state === 'no_charge') return { ...base, no_charge_reason: f.reason ?? { not: null }, invoices: { none: LIVE_INVOICE } };
   return { ...base, invoices: { some: { status: 'draft', created_at: { lt: f.draft_before } } } };
 };

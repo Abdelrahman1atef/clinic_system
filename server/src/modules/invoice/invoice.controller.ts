@@ -33,6 +33,12 @@ export const invoiceForEncounter = async (req: Request, res: Response) => {
   return created ? createdResponse(res, invoice, 'messages.invoice_created') : successResponse(res, invoice);
 };
 
+/** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice — `{ invoice, created }`, 201 for a new draft, 200 for the live one. */
+export const invoiceForAppointment = async (req: Request, res: Response) => {
+  const result = await invoiceService.invoiceForAppointment(req.params.appointmentId as string, actorOf(req), requestMeta(req));
+  return result.created ? createdResponse(res, result, 'messages.invoice_created') : successResponse(res, result);
+};
+
 /** MVP v1.17 §12 rule 27: a person waives a completed visit with no live invoice (Invoices Update). */
 export const waiveVisit = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.waiveVisit(req.params.encounterId as string, req.body.note as string, actorOf(req)), 'messages.visit_no_charge');

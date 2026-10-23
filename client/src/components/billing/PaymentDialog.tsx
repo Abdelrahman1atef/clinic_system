@@ -3,13 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
+import { isApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Skeleton, Textarea } from '../ui';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
-import { invoiceLabel, personName } from './status';
+import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 
 export interface PaymentDialogProps {
   open: boolean;
@@ -25,11 +27,18 @@ export interface PaymentDialogProps {
  * 022 US3 (contracts/ui.md *PaymentDialog*; MVP v1.17 §12 rule 19): take a payment on an issued invoice. The amount is
  * pre-filled with the patient balance and the method is *Cash*, so a full cash payment is one click on *Save*; the
  * receipt can be printed from the same dialog afterwards.
+ *
+ * Reception notes N9/N18 (2026-10-22): a **draft** — a finished visit's invoice nobody has issued yet — is shown for review
+ * (its lines, total and warnings) and *Issue and save payment* issues it (§12 rule 17, Invoices Create) and then records the
+ * payment: two clicks from the waiting room instead of opening the invoice, issuing it and coming back. A zero total is issued
+ * as paid and needs no payment; a payment refused after the issue leaves the issued invoice in the dialog to try again.
+ * Callers offer a draft only to users who may both issue invoices and take payments.
  */
 export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSaved }: PaymentDialogProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<invoicesApi.Invoice | null>(null);
+  const [issued, setIssued] = useState<invoicesApi.Invoice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<paymentsApi.PaymentMethod>('cash');
@@ -38,14 +47,30 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+  // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
+  const { can } = usePermissions();
+  const [discounted, setDiscounted] = useState<invoicesApi.Invoice | null>(null);
+  const [discountType, setDiscountType] = useState<invoicesApi.DiscountType>('fixed');
+  const [discount, setDiscount] = useState('');
+  const [discountError, setDiscountError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
 
-  const invoice = given ?? loaded;
+  const invoice = issued ?? discounted ?? given ?? loaded;
+  const canDiscount = can('invoices', 'discount');
+  const isDraft = invoice?.status === 'draft';
+  // Issued with nothing left to pay (a zero total is issued as paid, rule 17): the dialog only confirms the issue.
+  const issuedOnly = !!issued && !saved && Number(issued.patient_balance) <= 0;
 
   // Opening starts a fresh payment: reads the invoice when it was not handed over, then pre-fills the balance.
   useEffect(() => {
     if (!open) return;
     reset();
+    setIssued(null);
     setSaved(null);
+    setDiscounted(null);
+    setDiscountType('fixed');
+    setDiscount('');
+    setDiscountError(null);
     setMethod('cash');
     setReference('');
     setNotes('');
@@ -79,8 +104,17 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     setSaving(true);
     reset();
     try {
+      let payAmount = amount;
+      if (invoice.status === 'draft') {
+        const now = await invoicesApi.issue(invoice.id);
+        setIssued(now);
+        if (Number(now.patient_balance) <= 0) return;
+        // The amount left as pre-filled follows what the issued invoice says is due.
+        if (amount === invoice.patient_balance) payAmount = now.patient_balance;
+        setAmount(payAmount);
+      }
       const recorded = await paymentsApi.create(invoiceId, {
-        amount,
+        amount: payAmount,
         payment_method: method,
         reference_number: reference.trim() || null,
         notes: notes.trim() || null,
@@ -91,6 +125,27 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       setFromError(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** 037: saves the discount on the draft; the amount to take follows the new balance. A refusal (e.g. over the maximum) shows under the field. */
+  const applyDiscount = async () => {
+    if (!invoice || applying) return;
+    const value = Number(discount);
+    if (!discount.trim() || Number.isNaN(value) || value < 0) {
+      setDiscountError(t('payment.discount_invalid'));
+      return;
+    }
+    setApplying(true);
+    setDiscountError(null);
+    try {
+      const updated = await invoicesApi.update(invoice.id, { discount_type: discountType, discount_amount: value });
+      setDiscounted(updated);
+      setAmount(updated.patient_balance);
+    } catch (err) {
+      setDiscountError(isApiError(err) ? (err.fieldErrors.discount_amount ?? err.message) : t('errors.unexpected'));
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -113,19 +168,27 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
 
   const methods = paymentsApi.PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payment.method.${m}`) }));
 
-  const footer = saved ? (
+  const footer = saved || issuedOnly ? (
     <Button onClick={onClose}>{t('common.close')}</Button>
   ) : (
     <>
       <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-      <Button type="submit" form="payment-form" isLoading={saving} disabled={!invoice}>{t('payment.save')}</Button>
+      <Button type="submit" form="payment-form" isLoading={saving} disabled={!invoice}>{isDraft ? t('payment.issue_and_save') : t('payment.save')}</Button>
     </>
   );
 
   return (
-    <Modal open={open} onClose={onClose} title={t('payment.record_title')} footer={footer}>
+    <Modal open={open} onClose={onClose} title={isDraft ? t('payment.take_title') : t('payment.record_title')} footer={footer}>
       {loadError && <Alert variant="error">{loadError}</Alert>}
       {!invoice && !loadError && <Skeleton className="h-24 w-full" />}
+      {invoice && issuedOnly && (
+        <Alert variant="success">
+          <span className="flex items-center gap-ds-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t('payment.issued_nothing_due', { number: invoiceLabel(invoice, t('invoice.draft')) })}
+          </span>
+        </Alert>
+      )}
       {invoice && saved && (
         <div className="flex flex-col gap-ds-4" data-testid="payment-saved">
           <Alert variant="success">
@@ -149,14 +212,72 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
           </div>
         </div>
       )}
-      {invoice && !saved && (
+      {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
           <p className="text-sm text-text-secondary">
             {t('payment.for_invoice', { number: invoiceLabel(invoice, t('invoice.draft')), patient: personName(invoice.patient, i18n.language) })}
+            {invoice.provider && ` · ${t('payment.provider', { name: personName(invoice.provider, i18n.language) })}`}
             {' · '}
             {t('payment.balance_due', { balance: money(invoice.patient_balance) })}
           </p>
+          {isDraft && (
+            <section aria-label={t('payment.review')} className="space-y-ds-2 rounded-md border border-border bg-surface-subtle p-ds-3" data-testid="payment-review">
+              {invoice.warnings.map((w) => (
+                <Alert key={w} variant="warning">{t(warningKey(w))}</Alert>
+              ))}
+              <ul className="space-y-ds-1 text-md text-text">
+                {invoice.items.map((item) => (
+                  <li key={item.id} className="flex items-baseline justify-between gap-ds-3">
+                    <span className="min-w-0 truncate">
+                      {lineDescription(item, invoice.encounter?.visit_category, t)}
+                      {item.quantity > 1 && <span className="text-text-secondary">{` × ${item.quantity}`}</span>}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{money(item.total)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="flex items-baseline justify-between gap-ds-3 border-t border-border pt-ds-2 text-md font-semibold text-text">
+                <span>{t('invoice.total')}</span>
+                <span className="tabular-nums">{money(invoice.total)}</span>
+              </p>
+              {canDiscount && (
+                <div className="flex flex-wrap items-end gap-ds-2 border-t border-border pt-ds-2">
+                  <SegmentedControl
+                    name="payment-discount-type"
+                    aria-label={t('invoice.invoice_discount')}
+                    value={discountType}
+                    onChange={(v) => v && setDiscountType(v)}
+                    options={[
+                      { value: 'fixed', label: t('invoice.discount_fixed') },
+                      { value: 'percentage', label: t('invoice.discount_percentage') },
+                    ]}
+                  />
+                  <div className="min-w-[8rem] flex-1">
+                    <Input
+                      name="discount"
+                      label={t('invoice.discount_amount')}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      dir="ltr"
+                      value={discount}
+                      error={discountError ?? undefined}
+                      onChange={(e) => {
+                        setDiscount(e.target.value);
+                        setDiscountError(null);
+                      }}
+                    />
+                  </div>
+                  <Button variant="secondary" size="sm" isLoading={applying} onClick={() => void applyDiscount()}>
+                    {t('payment.apply_discount')}
+                  </Button>
+                </div>
+              )}
+              <p className="text-sm text-text-secondary">{t('payment.issue_hint')}</p>
+            </section>
+          )}
           <Input
             name="amount"
             label={t('invoice.amount')}

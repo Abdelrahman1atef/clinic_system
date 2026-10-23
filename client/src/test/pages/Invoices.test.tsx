@@ -120,6 +120,33 @@ describe('<Invoices>', () => {
     await screen.findByText('INV-2026-00001');
     expect(screen.queryByRole('combobox', { name: 'Doctor' })).toBeNull();
     expect(billingApi.providerIncome).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^(Record|Take) payment/ })).toBeNull();
+  });
+
+  it('reception notes N9: the front desk takes payment from the row — Record payment on an open invoice, Take payment on a draft', async () => {
+    const user = userEvent.setup();
+    const desk = {
+      ...accountant,
+      permissions: [...accountant.permissions, 'invoices:create', 'payments:create'],
+      scopes: { ...accountant.scopes, 'invoices:create': 'all', 'payments:create': 'all' },
+    };
+    vi.mocked(invoicesApi.list).mockResolvedValue({ items: [row(), draft, row({ id: 'inv3', invoice_number: 'INV-2026-00003', status: 'paid', patient_balance: '0.00' })], total: 3, skip: 0, take: 20 });
+    vi.mocked(invoicesApi.get).mockReset().mockResolvedValue({ ...draft, currency: 'SAR', encounter: null, items: [], warnings: [], payments: [], credit_notes: [] } as never);
+    renderList(desk as typeof adminUser);
+    await screen.findByText('INV-2026-00001');
+    expect(screen.getByRole('button', { name: 'Record payment on invoice INV-2026-00001' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record payment on invoice INV-2026-00003' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Take payment on invoice Draft' }));
+    expect(await screen.findByRole('button', { name: 'Issue and save payment' })).toBeInTheDocument();
+    expect(invoicesApi.get).toHaveBeenCalledWith('inv2');
+  });
+
+  it('without Invoices Create a draft row offers no payment', async () => {
+    const collector = { ...accountant, permissions: [...accountant.permissions, 'payments:create'], scopes: { ...accountant.scopes, 'payments:create': 'all' } };
+    renderList(collector as typeof adminUser);
+    await screen.findByText('INV-2026-00001');
+    expect(screen.getByRole('button', { name: 'Record payment on invoice INV-2026-00001' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Take payment/ })).toBeNull();
   });
 
   it('an accountant (Invoices Read, no Appointments Read) still filters by doctor', async () => {

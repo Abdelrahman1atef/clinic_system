@@ -35,6 +35,8 @@ export default function Invoice() {
   const navigate = useNavigate();
   const toast = useToast();
   const { can } = usePermissions();
+  // 037 (MVP v1.33 §12 rule 30): only Invoices Discount holders set a discount (the invoice's or a line's).
+  const canDiscount = can('invoices', 'discount');
   const { user } = useAuth();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refunding, setRefunding] = useState<{ id: string; payment_number: string; refundable: string } | null>(null);
@@ -320,6 +322,10 @@ export default function Invoice() {
               }
             />
           )}
+          {/* 037 (MVP v1.33 §12 rule 28): the consultation paid at reception — the invoice names its appointment. */}
+          {invoice.appointment && (
+            <DetailRow label={t('invoice.checkin')} value={t('invoice.checkin_of', { time: invoice.appointment.start_time })} />
+          )}
           {invoice.treatment_plan_id && (
             <DetailRow
               label={t('invoice.plan')}
@@ -570,6 +576,7 @@ export default function Invoice() {
               clearField('due_date');
             }}
           />
+          {canDiscount && (
           <div>
             <span className="mb-ds-1 block text-sm font-medium text-text">{t('invoice.invoice_discount')}</span>
             <SegmentedControl
@@ -584,7 +591,8 @@ export default function Invoice() {
               ]}
             />
           </div>
-          {details.discount_type && (
+          )}
+          {canDiscount && details.discount_type && (
             <Input
               name="discount_amount"
               label={t('invoice.discount_amount')}

@@ -17,6 +17,8 @@ export interface TodayBoardProps {
   onOpen?: (card: TodayCardData) => void;
   /** One list without provider columns — the dashboard's waiting list (US16). */
   compact?: boolean;
+  /** Reception notes N11/N19: another day picked on the dashboard — the cards are shown without actions that change anything. */
+  readOnly?: boolean;
 }
 
 /** The groups shown open; `closed` (no-show / cancelled) is folded behind a button. */
@@ -32,10 +34,11 @@ interface GroupListProps {
   showProvider: boolean;
   onChanged: () => void;
   onOpen?: (card: TodayCardData) => void;
+  readOnly?: boolean;
 }
 
 /** The open groups and the folded no-show / cancelled one, for one provider or for the whole board. */
-function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen }: GroupListProps) {
+function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, readOnly }: GroupListProps) {
   const { t } = useTranslation();
   const [unfolded, setUnfolded] = useState(false);
   const foldId = useId();
@@ -44,7 +47,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen }: G
   const renderCards = (list: TodayCardData[]) => (
     <div className="space-y-ds-2">
       {list.map((card) => (
-        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} />
+        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
       ))}
     </div>
   );
@@ -86,7 +89,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen }: G
  * with the provider named on each card. The timers move every 30 s; a card that changed group is announced politely.
  * Presentational: the owner loads and refreshes the data (`useTodayBoard`).
  */
-export function TodayBoard({ data, onChanged, onOpen, compact = false }: TodayBoardProps) {
+export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly = false }: TodayBoardProps) {
   const { t, i18n } = useTranslation();
   const wide = useMediaQuery('(min-width: 768px)');
   const stacked = compact || !wide;
@@ -133,11 +136,11 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false }: TodayBo
       {data.cards.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title={t('today.empty')} className="py-ds-6" />
       ) : stacked ? (
-        <GroupList cards={data.cards} boardDate={data.date} now={now} showProvider onChanged={onChanged} onOpen={onOpen} />
+        <GroupList cards={data.cards} boardDate={data.date} now={now} showProvider onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
       ) : (
         <div className="grid grid-cols-2 gap-ds-4 xl:grid-cols-3">
           {columns.map((provider) => (
-            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} now={now} onChanged={onChanged} onOpen={onOpen} />
+            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} now={now} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
           ))}
         </div>
       )}

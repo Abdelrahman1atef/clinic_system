@@ -194,6 +194,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:read' },
   { method: 'post', path: () => '/api/v1/invoices', permission: 'invoices:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId, items: [{ description: 'Probe line', unit_price: 10 }] }) },
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/invoice`, permission: 'invoices:create' },
+  // 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice — an allowed role is refused by state or fee (409/422), never 403
+  { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/invoice`, permission: 'invoices:create' },
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): *Mark no charge* — the probe visit is in progress, so an allowed role gets 409, never 403
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/no-charge`, permission: 'invoices:update', body: () => ({ note: 'matrix probe' }) },
   { method: 'get', path: () => '/api/v1/billing/visits-to-invoice', permission: 'invoices:read' },
@@ -758,6 +760,10 @@ describe('spec §20 permission matrix', () => {
     expect(grants('admin').has('tenant_data:export')).toBe(false);
     expect(grants('doctor').has('patients:create')).toBe(false);
     expect(grants('doctor').has('encounters:create')).toBe(true);
+    // 037 (§20 (d)): the discount on a draft — Owner, Admin, Accountant; never the Receptionist by default.
+    expect(grants('accountant').has('invoices:discount')).toBe(true);
+    expect(grants('receptionist').has('invoices:discount')).toBe(false);
+    expect(grants('doctor').has('invoices:discount')).toBe(false);
     expect(grants('assistant').has('dental_chart:write')).toBe(false);
     expect(grants('receptionist').has('patients:delete')).toBe(false);
     expect(grants('receptionist').has('appointments:delete')).toBe(true);

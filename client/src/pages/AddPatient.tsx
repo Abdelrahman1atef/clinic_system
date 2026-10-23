@@ -91,6 +91,12 @@ export default function AddPatient() {
     book(await register(values, extras));
   };
 
+  // 037 (MVP v1.33 §8 rule 21; reception note N13): register and open the walk-in check-in on the new patient's page.
+  const submitAndCheckIn = async (values: PatientFormValues, extras: PatientFormExtras) => {
+    const patient = await register(values, extras);
+    navigate(`/patients/${patient.id}?walk_in=1`);
+  };
+
   const duplicateWarning =
     duplicates.length > 0 ? (
       <Alert variant="warning">
@@ -139,7 +145,14 @@ export default function AddPatient() {
           onSubmit={submit}
           photo={{ currentUrl: null }}
           consent={{ readOnly: !can('patients', 'update') }}
-          secondarySubmit={canBook ? { label: t('add_patient.register_and_book'), onSubmit: submitAndBook } : undefined}
+          secondarySubmit={
+            canBook
+              ? [
+                  { label: t('add_patient.register_and_book'), onSubmit: submitAndBook },
+                  { label: t('add_patient.register_and_check_in'), onSubmit: submitAndCheckIn },
+                ]
+              : undefined
+          }
           onValuesChange={onValuesChange}
           notice={duplicateWarning}
         />

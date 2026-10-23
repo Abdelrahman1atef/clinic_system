@@ -101,6 +101,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('invoices', 'read',                         true,  true,  'summary',  false,     true,      true),
   row('invoices', 'create',                       true,  true,  false,      false,     true,      true),
   row('invoices', 'update',                       true,  true,  false,      false,     false,     true),
+  // 037 (MVP v1.33 §12 rule 30, §20 (d)): setting a discount on a draft; switchable per role (Receptionist off by default).
+  row('invoices', 'discount',                     true,  true,  false,      false,     false,     true),
   row('payments', 'read',                         true,  true,  false,      false,     true,      true),
   row('payments', 'create',                       true,  true,  false,      false,     true,      true),
   row('payments', 'refund',                       true,  true,  false,      false,     false,     true),
