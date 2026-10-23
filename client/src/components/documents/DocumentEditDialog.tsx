@@ -9,7 +9,8 @@ import { canSeePrivate, TOOTH_CATEGORIES } from './documents';
 import { TeethPicker } from './TeethPicker';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import type { LabelMode } from '../dental/teeth';
-import { Checkbox, Modal, SegmentedControl, Select, Textarea, Input, Button } from '../ui';
+import { Checkbox, Modal, SegmentedControl, Select, Input, Button } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface DocumentEditDialogProps {
   open: boolean;
@@ -131,11 +132,12 @@ export function DocumentEditDialog({ open, onClose, document: doc, onSaved, labe
           onChange={(e) => setTitle(e.target.value)}
           error={form.fieldErrors.title}
         />
-        <Textarea
+        <SuggestedTextarea
+          suggestions="document_notes"
           name="edit-description"
           label={t('documents.upload_dialog.description')}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onValueChange={setDescription}
           error={form.fieldErrors.description}
         />
         {showTeeth && <TeethPicker name="edit-teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} onPickOnChart={() => setPicking(true)} />}

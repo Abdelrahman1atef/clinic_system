@@ -6,7 +6,8 @@ import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
 import type * as branchesApi from '../../api/branches';
 import { isApiError } from '../../api/client';
-import { Alert, Button, Modal, Textarea } from '../ui';
+import { Alert, Button, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface RescheduleTarget {
   date: string;
@@ -114,7 +115,7 @@ export function RescheduleConfirmDialog({ appointment, target, providers, rooms,
               </div>
             ))}
           </dl>
-          <Textarea name="reschedule_reason" label={t('appointments.reason')} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+          <SuggestedTextarea suggestions="cancellation_reason" name="reschedule_reason" label={t('appointments.reason')} value={reason} onValueChange={setReason} rows={2} />
         </div>
       )}
     </Modal>

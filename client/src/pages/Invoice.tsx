@@ -19,8 +19,9 @@ import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
 import {
   Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, PageHeader, SegmentedControl, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
-  TableHeaderCell, TableRow, Textarea, useToast,
+  TableHeaderCell, TableRow, useToast,
 } from '../components/ui';
+import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -608,7 +609,7 @@ export default function Invoice() {
               }}
             />
           )}
-          <Textarea name="notes" label={t('invoice.notes')} maxLength={2000} value={details.notes} error={fieldErrors.notes} onChange={(e) => setDetails((prev) => ({ ...prev, notes: e.target.value }))} />
+          <SuggestedTextarea suggestions="billing_notes" name="notes" label={t('invoice.notes')} maxLength={2000} value={details.notes} error={fieldErrors.notes} onValueChange={(notes) => setDetails((prev) => ({ ...prev, notes }))} />
         </form>
       </Modal>
 
@@ -625,15 +626,16 @@ export default function Invoice() {
       >
         <form id="invoice-cancel-form" onSubmit={submitCancel} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
-          <Textarea
+          <SuggestedTextarea
+            suggestions="billing_notes"
             name="reason"
             label={t('invoice.cancel_reason')}
             required
             maxLength={500}
             value={reason}
             error={fieldErrors.reason}
-            onChange={(e) => {
-              setReason(e.target.value);
+            onValueChange={(text) => {
+              setReason(text);
               clearField('reason');
             }}
           />

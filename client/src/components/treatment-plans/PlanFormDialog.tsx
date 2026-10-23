@@ -5,7 +5,8 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Select, Textarea, useToast } from '../ui';
+import { Alert, Button, Input, Modal, Select, useToast } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface PlanFormDialogProps {
   open: boolean;
@@ -128,8 +129,8 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
             onChange={(e) => setDraft({ ...draft, total_discount: e.target.value })}
           />
         )}
-        <Textarea name="description" label={t('treatment_plan.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
-        <Textarea name="notes" label={t('treatment_plan.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
+        <SuggestedTextarea suggestions="plan_notes" name="description" label={t('treatment_plan.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
+        <SuggestedTextarea suggestions="plan_notes" name="notes" label={t('treatment_plan.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
       </form>
     </Modal>
   );

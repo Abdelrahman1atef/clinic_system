@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { microbiologyApi, PANEL_CODES, type MicrobiologySampleInput, type PanelCode } from '../../api/microbiology';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Input, Modal, Textarea } from '../ui';
+import { Alert, Button, Input, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface MicrobiologyDialogProps {
   patientId: string;
@@ -77,7 +78,7 @@ export function MicrobiologyDialog({ patientId, onClose, onSaved }: Microbiology
             />
           ))}
         </div>
-        <Textarea label={t('perio.micro.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <SuggestedTextarea suggestions="perio_notes" name="micro-notes" label={t('perio.micro.notes')} value={notes} onValueChange={setNotes} />
       </div>
     </Modal>
   );

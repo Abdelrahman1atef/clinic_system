@@ -51,8 +51,9 @@ import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
+import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import {
-  Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Textarea, Toggle, cn, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -861,9 +862,10 @@ export default function Encounter() {
 
             <Card title={t('encounter.chief_complaint')}>
               <div className="space-y-ds-4 md:col-span-2">
-                <Textarea name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
-                <Textarea name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, clinical_notes: e.target.value })} rows={3} />
-                <Textarea name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, examination_notes: e.target.value })} rows={3} />
+                {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
+                <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
+                <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={3} />
+                <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={3} />
                 {isOpen && canUpdate && (
                   <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
                 )}
@@ -1079,7 +1081,7 @@ export default function Encounter() {
           </>
         }
       >
-        <Textarea name="reason" required label={t('encounter.cancel_reason')} value={cancelReason} error={form.fieldErrors.reason} onChange={(e) => setCancelReason(e.target.value)} rows={2} />
+        <SuggestedTextarea suggestions="cancellation_reason" name="reason" required label={t('encounter.cancel_reason')} value={cancelReason} error={form.fieldErrors.reason} onValueChange={setCancelReason} rows={2} />
       </Modal>
 
       <Modal

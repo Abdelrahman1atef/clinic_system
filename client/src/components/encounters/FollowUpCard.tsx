@@ -1,7 +1,8 @@
 import { CalendarPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { addDays, addMonths, localToday } from '../../utils/date';
-import { Button, Checkbox, Chip, DetailCard, Input, Textarea } from '../ui';
+import { Button, Checkbox, Chip, DetailCard, Input } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface FollowUpValue {
   follow_up_needed: boolean;
@@ -58,7 +59,7 @@ export function FollowUpCard({ value, onChange, disabled, onSave, onBook, canBoo
                 ))}
               </div>
             )}
-            <Textarea name="follow_up_notes" label={t('encounter.follow_up_notes')} value={value.follow_up_notes} disabled={disabled} onChange={(e) => onChange({ ...value, follow_up_notes: e.target.value })} rows={2} />
+            <SuggestedTextarea suggestions="follow_up_notes" name="follow_up_notes" label={t('encounter.follow_up_notes')} value={value.follow_up_notes} disabled={disabled} onValueChange={(follow_up_notes) => onChange({ ...value, follow_up_notes })} rows={2} />
           </>
         )}
         {(!disabled || bookable) && (

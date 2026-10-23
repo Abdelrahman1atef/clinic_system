@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as invoicesApi from '../../api/invoices';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Modal, Textarea } from '../ui';
+import { Alert, Button, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface NoChargeDialogProps {
   open: boolean;
@@ -58,7 +59,8 @@ export function NoChargeDialog({ open, visit, onClose, onSaved }: NoChargeDialog
       <form id="no-charge-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
         {visit && <p className="text-sm text-text-secondary">{t('billing.no_charge.dialog_intro', { visit: visit.encounter_number, patient: visit.patient })}</p>}
-        <Textarea
+        <SuggestedTextarea
+          suggestions="billing_notes"
           name="note"
           label={t('billing.no_charge.note')}
           hint={t('billing.no_charge.note_hint')}
@@ -67,8 +69,8 @@ export function NoChargeDialog({ open, visit, onClose, onSaved }: NoChargeDialog
           rows={3}
           value={note}
           error={fieldErrors.note}
-          onChange={(e) => {
-            setNote(e.target.value);
+          onValueChange={(text) => {
+            setNote(text);
             clearField('note');
           }}
         />

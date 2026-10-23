@@ -5,7 +5,8 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { TeethPicker } from '../documents/TeethPicker';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
-import { Alert, Button, Input, Modal, SegmentedControl, Select, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface FindingDialogProps {
   open: boolean;
@@ -217,8 +218,8 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
           onChange={(value) => setDraft({ ...draft, laterality: value as encountersApi.FindingLaterality | null })}
           options={encountersApi.FINDING_LATERALITIES.map((v) => ({ value: v, label: t(`encounter.findings.side.${v}`) }))}
         />
-        <Textarea name="description" label={t('encounter.diagnosis.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
-        <Textarea name="notes" label={t('encounter.diagnosis.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
+        <SuggestedTextarea suggestions="examination_notes" name="description" label={t('encounter.diagnosis.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
+        <SuggestedTextarea suggestions="clinical_notes" name="notes" label={t('encounter.diagnosis.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
       </form>
     </Modal>
   );

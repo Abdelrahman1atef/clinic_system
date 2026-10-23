@@ -8,7 +8,8 @@ import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
-import { Alert, Badge, Button, Checkbox, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Badge, Button, Checkbox, Input, Modal, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { warningKey } from '../billing/status';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
@@ -567,8 +568,8 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             </div>
           </div>
         )}
-        <Textarea name="description" label={t('encounter.procedure.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
-        <Textarea name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
+        <SuggestedTextarea suggestions="procedure_notes" name="description" label={t('encounter.procedure.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
+        <SuggestedTextarea suggestions="procedure_notes" name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
         <p className="text-md font-semibold text-text" data-testid="procedure-total">
           {t('encounter.procedure.total')}: <span dir="ltr">{total}</span>
         </p>

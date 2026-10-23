@@ -95,7 +95,8 @@ describe('<SuggestedTextarea>', () => {
     expect(field().value).toBe('Pain on chewing on the lower left for one week.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Insert: Bleeding gums' }));
     expect(field().value).toBe('Pain on chewing on the lower left for one week.\nBleeding gums when brushing.');
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Inserted: Bleeding gums');
+    // The dialog's own live line (the toast region also sits in the top dialog as a status).
+    expect(within(dialog).getByText('Inserted: Bleeding gums')).toHaveAttribute('aria-live', 'polite');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(field().value).toBe('Pain on chewing on the lower left for one week.\nBleeding gums when brushing.');
@@ -139,7 +140,7 @@ describe('<SuggestedTextarea>', () => {
     const dialog = await openDialog();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Insert: Pain on chewing' }));
     expect(field().value).toBe('Toothache.');
-    expect(within(dialog).getByRole('status')).toHaveTextContent('too long');
+    expect(within(dialog).getByText(/too long for this field/)).toHaveAttribute('aria-live', 'polite');
   });
 
   it('saves the current text as my suggestion: title from the first line, language from the text', async () => {

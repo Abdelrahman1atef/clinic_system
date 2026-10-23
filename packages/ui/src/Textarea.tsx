@@ -1,4 +1,4 @@
-import React, { type TextareaHTMLAttributes } from 'react';
+import React, { type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
 import { FormField, describedBy } from './FormField';
 import { controlClasses } from './Input';
@@ -7,13 +7,15 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
   label?: string;
   hint?: string;
   error?: string;
+  /** 040: a small control at the end of the label row (see `FormField.action`). */
+  labelAction?: ReactNode;
 }
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ label, hint, error, className = '', required, id, name, rows = 4, ...props }, ref) => {
+  ({ label, hint, error, labelAction, className = '', required, id, name, rows = 4, ...props }, ref) => {
     const fieldId = id ?? name;
     return (
-      <FormField htmlFor={fieldId} label={label} hint={hint} error={error} required={required}>
+      <FormField htmlFor={fieldId} label={label} hint={hint} error={error} required={required} action={labelAction}>
         <textarea
           ref={ref}
           id={fieldId}

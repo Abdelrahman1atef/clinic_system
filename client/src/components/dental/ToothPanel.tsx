@@ -10,9 +10,10 @@ import { MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS } from
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { namePair } from '../../utils/names';
 import {
-  Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea,
+  Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
   useToast,
 } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { dateLocale } from '../../utils/date';
 
 export interface ToothPanelProps {
@@ -336,12 +337,13 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
             </Popover>
           </div>
         )}
-        <Textarea
+        <SuggestedTextarea
+          suggestions="examination_notes"
           name="tooth_notes"
           label={t('dental.tooth_panel.notes')}
           value={notes}
           disabled={!canWrite}
-          onChange={(e) => setNotes(e.target.value)}
+          onValueChange={setNotes}
           rows={2}
         />
         {canWrite && (

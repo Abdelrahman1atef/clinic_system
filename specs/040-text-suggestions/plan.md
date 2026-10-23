@@ -68,7 +68,6 @@ and the admin page `/admin/text-suggestions`. MVP spec amendment **v1.36** §3 *
 | `components/appointments/AppointmentDialog.tsx` | Cancellation reason | `cancellation_reason` |
 | `components/appointments/RescheduleConfirmDialog.tsx` | Reason | `cancellation_reason` |
 | `pages/PerioExam.tsx` | Exam notes | `perio_notes` |
-| `components/perio/PerioEntryGrid.tsx` | Tooth note | `perio_notes` |
 | `components/perio/PerioAssessmentCard.tsx` | Override reason | `perio_notes` |
 | `components/perio/MicrobiologyDialog.tsx` | Notes | `perio_notes` |
 | `components/derm/LesionDialog.tsx` | Note | `derm_notes` |
@@ -85,7 +84,9 @@ and the admin page `/admin/text-suggestions`. MVP spec amendment **v1.36** §3 *
 **Skipped** (not repeated free text): `MessageTemplateDialog` body (the template *is* the reusable text, with
 placeholders), `CampaignDialog` body / offer (marketing copy written once per campaign and language), `AdminServices`
 description (catalogue data), `SegmentBuilder` description (a segment's label), `DataRequests` notes / reasons (rare
-compliance register), the admin page's own text field, `pages/dev/Gallery.tsx`.
+compliance register), the periodontal grid's per-tooth note (`PerioEntryGrid`: a quick popover that closes on any press
+outside it, so a dialog over it would close it — the exam's own *Notes* carry suggestions), the admin page's own text
+field, `pages/dev/Gallery.tsx`.
 
 ## Constitution Check
 

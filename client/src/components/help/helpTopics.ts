@@ -49,6 +49,8 @@ export const HELP_TOPICS: HelpTopic[] = [
 
   { id: 'change_password', roles: [], screens: [] },
   { id: 'import_patients', roles: ['owner', 'admin'], screens: ['patients/import'] },
+  // 040 (MVP v1.36 §3): every role inserts suggestions; Owners and Admins keep the clinic's list on its own page.
+  { id: 'use_text_suggestions', roles: [], screens: ['admin/text-suggestions'] },
   { id: 'report_a_problem', roles: [], screens: [] },
 ];
 

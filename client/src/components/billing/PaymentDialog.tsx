@@ -8,7 +8,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
-import { Alert, Button, Input, Modal, SegmentedControl, Skeleton, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
@@ -311,7 +312,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
             error={fieldErrors.reference_number}
             onChange={(e) => setReference(e.target.value)}
           />
-          <Textarea name="notes" label={t('invoice.notes')} maxLength={2000} value={notes} error={fieldErrors.notes} onChange={(e) => setNotes(e.target.value)} />
+          <SuggestedTextarea suggestions="billing_notes" name="notes" label={t('invoice.notes')} maxLength={2000} value={notes} error={fieldErrors.notes} onValueChange={setNotes} />
         </form>
       )}
     </Modal>

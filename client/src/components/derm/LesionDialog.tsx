@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { BORDERS, COLOURS, DISTRIBUTIONS, LESION_TYPES, dermApi, type DermSide, type Lesion, type LesionStatus } from '../../api/derm';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Input, Modal, SegmentedControl, Select, Textarea, Toggle } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Select, Toggle } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { BODY_SITES, siteOf } from './bodySites';
 import type { PlacedLesion } from './BodyMap';
 
@@ -125,7 +126,7 @@ export function LesionDialog({ patientId, placed, lesion, encounterId, onClose, 
           <Select name="derm-border" label={t('derm.fields.border')} options={options(BORDERS, 'derm.borders')} value={border} onChange={(e) => setBorder(e.target.value)} />
           <Select name="derm-distribution" label={t('derm.fields.distribution')} options={options(DISTRIBUTIONS, 'derm.distributions')} value={distribution} onChange={(e) => setDistribution(e.target.value)} />
         </div>
-        <Textarea name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+        <SuggestedTextarea suggestions="derm_notes" name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onValueChange={setNote} />
         {lesion && (
           <>
             <div className="grid gap-ds-3 sm:grid-cols-2 sm:items-end">
