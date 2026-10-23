@@ -143,10 +143,8 @@ describe('GET/PUT /perio-exams/:id/assessment (FR-071-078)', () => {
     const id = await seedPeriodontitisExam();
     await complete(id);
     await putAssessment(id, { confirm: true });
-    await waitForAudit({ entity_type: 'perio_exam', entity_id: id, action: 'update' });
-    const entry = await prisma.auditLog.findFirst({
-      where: { entity_type: 'perio_exam', entity_id: id, action: 'update', description: { contains: 'perio_assessment' } },
-    });
+    // Wait for the assessment's own entry: the completion's update can land first, and a busy queue may need a moment more.
+    const entry = await waitForAudit({ entity_type: 'perio_exam', entity_id: id, action: 'update', description: { contains: 'perio_assessment' } }, 15000);
     expect(entry).not.toBeNull();
   });
 });
