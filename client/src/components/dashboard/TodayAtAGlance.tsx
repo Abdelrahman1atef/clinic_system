@@ -355,7 +355,7 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
           ))}
         </ul>
       ) : data ? (
-        <div id={bodyId} className="grid gap-ds-5 xl:grid-cols-3">
+        <div id={bodyId} className="grid grid-cols-1 gap-ds-5 xl:grid-cols-3">
           {data.appointments && (
             <Section
               id="glance-appointments-heading"

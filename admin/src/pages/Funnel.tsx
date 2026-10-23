@@ -63,7 +63,7 @@ export default function Funnel() {
   return (
     <>
       <PageHeader title={t('funnel.title')} subtitle={t('funnel.subtitle')} />
-      <form onSubmit={apply} className="mb-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-3" noValidate>
+      <form onSubmit={apply} className="mb-ds-5 grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-3" noValidate>
         <Input name="from" type="date" label={t('funnel.from')} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
         <Input name="to" type="date" label={t('funnel.to')} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
         <Input name="country" label={t('demand.country')} hint={t('demand.country_hint')} maxLength={2} value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} />

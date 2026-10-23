@@ -118,7 +118,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
   const intakeText = intake ? summaryLine(intake, t) || t('hub.overview.intake_note_only') : '';
 
   return (
-    <div className="grid gap-ds-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
       <Card title={t('hub.overview.alerts')}>
         {alerts.length === 0 ? (
           <Empty icon={<AlertTriangle />} title={t('hub.overview.empty_alerts')} />
@@ -364,7 +364,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
       {/* 022 US5 (FR-010): what the patient owes — the card exists only where the summary carries the balance (Invoices Read). */}
       {summary.balance && (
         <Card title={t('hub.overview.billing')}>
-          <dl className="grid gap-ds-3 sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
             {([
               ['outstanding', summary.balance.outstanding],
               ['billed', summary.balance.billed],

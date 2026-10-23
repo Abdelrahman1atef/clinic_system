@@ -118,7 +118,7 @@ export default function MyAccount() {
   return (
     <>
       <PageHeader title={t('account.title')} />
-      <div className="grid gap-ds-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
         <DetailCard title={t('account.profile')}>
           <DetailRow label={t('account.name')} value={admin.name} />
           <DetailRow label={t('account.email')} value={<span dir="ltr">{admin.email}</span>} />

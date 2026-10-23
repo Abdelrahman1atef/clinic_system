@@ -325,7 +325,7 @@ export default function TreatmentPlan() {
         }}
       />
 
-      <div className="grid gap-ds-6 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-ds-6 md:grid-cols-3">
         <div className="space-y-ds-5 md:col-span-1">
           <DetailCard
             title={t('treatment_plan.patient')}

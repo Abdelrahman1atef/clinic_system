@@ -48,7 +48,7 @@ export function VisitFileBox({ visit, coverage, onInsuranceDetails }: VisitFileB
         )
       }
     >
-      <dl className="grid gap-ds-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         {visit && (
           <>
             <DetailRow label={t('previsit.visit_type')} value={t(`appointments.types.${visit.type}`)} />

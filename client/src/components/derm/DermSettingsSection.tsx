@@ -110,7 +110,7 @@ export function DermSettingsSection({ procedureId, patientId, serviceName, canWr
         onChange={(v) => v && setKind(v)}
         options={SETTINGS_KINDS.map((k) => ({ value: k, label: t(`derm.settings.kinds.${k}`) }))}
       />
-      <div className="grid gap-ds-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         {FIELDS[kind].map((f) => (
           <Input name={`derm-fields-${f.key}`}
             key={f.key}

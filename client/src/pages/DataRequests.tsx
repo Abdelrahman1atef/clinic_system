@@ -233,7 +233,7 @@ function NewRequestDialog({ onClose, onSaved }: { onClose: () => void; onSaved: 
             }}
           />
         )}
-        <div className="grid gap-ds-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
           <Select name="type" label={t('data_requests.type')} value={type} options={lifecycleApi.DATA_REQUEST_TYPES.map((s) => ({ value: s, label: t(`data_requests.types.${s}`) }))} onChange={(e) => setType(e.target.value as lifecycleApi.DataRequestType)} />
           <Select name="channel" label={t('data_requests.channel')} value={channel} options={lifecycleApi.DATA_REQUEST_CHANNELS.map((s) => ({ value: s, label: t(`data_requests.channels.${s}`) }))} onChange={(e) => setChannel(e.target.value as lifecycleApi.DataRequestChannel)} />
         </div>

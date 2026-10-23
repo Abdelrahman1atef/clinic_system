@@ -23,7 +23,7 @@ export function DoctorCard({ provider, room }: DoctorCardProps) {
         <ImageAvatar size="lg" name={name} src={provider.photo_url} />
         <p className="min-w-0 truncate text-lg font-semibold text-text">{name}</p>
       </div>
-      <dl className="grid gap-ds-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         <DetailRow label={t('previsit.specialty')} value={provider.specialty || none} />
         <DetailRow label={t('previsit.room')} value={where ? where.name : none} />
       </dl>

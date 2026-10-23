@@ -87,7 +87,7 @@ export default function DataTab({ tenantId }: { tenantId: string }) {
         }
       >
         {open ? (
-          <dl className="grid gap-ds-4 md:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <DetailRow label={t('data_tab.status')} value={<Badge variant={DELETION_BADGE[open.status]}>{t(`data_tab.deletion_statuses.${open.status}`)}</Badge>} />
             <DetailRow label={t('data_tab.scheduled_for')} value={date(open.scheduled_for)} />
             <DetailRow

@@ -309,7 +309,7 @@ export default function SegmentBuilder() {
         </div>
       ) : (
         <Card className="mb-ds-6">
-          <div className="grid gap-ds-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <Input
               name="name"
               label={t('segments.name')}

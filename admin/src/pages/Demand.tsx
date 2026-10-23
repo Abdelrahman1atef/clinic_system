@@ -60,7 +60,7 @@ export default function Demand() {
   return (
     <>
       <PageHeader title={t('demand.title')} subtitle={t('demand.subtitle')} />
-      <form onSubmit={apply} className="mb-ds-5 grid gap-ds-4 sm:grid-cols-3" noValidate>
+      <form onSubmit={apply} className="mb-ds-5 grid grid-cols-1 gap-ds-4 sm:grid-cols-3" noValidate>
         <Input name="from" type="date" label={t('demand.from')} hint={t('demand.from_hint')} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
         <Input name="country" label={t('demand.country')} hint={t('demand.country_hint')} maxLength={2} value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} />
         <div className="flex items-end gap-ds-2">

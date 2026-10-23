@@ -149,7 +149,7 @@ export default function Lead() {
         </Alert>
       )}
 
-      <div className="grid gap-ds-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
         <Card title={t('leads.status')}>
           <div className="flex flex-wrap items-center gap-ds-2">
             <LeadStatusBadge status={lead.status} />
@@ -254,7 +254,7 @@ export default function Lead() {
         </Card>
       </div>
 
-      <div className="mt-ds-5 grid gap-ds-5 lg:grid-cols-2">
+      <div className="mt-ds-5 grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
         <LeadRequestsCard leadId={lead.id} requests={lead.requests} editable={canWrite} onChanged={() => void load()} />
         <LeadDemosCard leadId={lead.id} demos={lead.demos} editable={canWrite} onChanged={() => void load()} />
       </div>

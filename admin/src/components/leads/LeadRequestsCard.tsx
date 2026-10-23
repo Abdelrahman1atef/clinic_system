@@ -62,7 +62,7 @@ export default function LeadRequestsCard({ leadId, requests, editable, onChanged
       {editable && (
         <form onSubmit={submit} className="mt-ds-4 space-y-ds-3" noValidate>
           {error && <Alert variant="error">{error}</Alert>}
-          <div className="grid gap-ds-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
             <Select
               name="request_specialty"
               label={t('leads.create.specialty')}

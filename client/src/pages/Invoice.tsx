@@ -302,7 +302,7 @@ export default function Invoice() {
         </Alert>
       </div>
 
-      <div className="mb-ds-5 grid gap-ds-5 md:grid-cols-2">
+      <div className="mb-ds-5 grid grid-cols-1 gap-ds-5 md:grid-cols-2">
         <DetailCard title={t('invoice.details')}>
           <DetailRow label={t('invoice.patient')} value={can('patients', 'read') ? <Link className="text-primary underline-offset-2 hover:underline" to={`/patients/${invoice.patient.id}`}>{patientName}</Link> : patientName} />
           <DetailRow label={t('invoice.date')} value={<span dir="ltr">{invoice.invoice_date}</span>} />

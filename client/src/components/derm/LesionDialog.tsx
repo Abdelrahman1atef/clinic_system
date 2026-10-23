@@ -105,7 +105,7 @@ export function LesionDialog({ patientId, placed, lesion, encounterId, onClose, 
     >
       <div className="space-y-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
-        <div className="grid gap-ds-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
           <Select name="derm-body_site" label={t('derm.fields.body_site')} options={siteOptions} value={site} onChange={(e) => setSite(e.target.value)} />
           {def?.sided && (
             <SegmentedControl
@@ -118,7 +118,7 @@ export function LesionDialog({ patientId, placed, lesion, encounterId, onClose, 
             />
           )}
         </div>
-        <div className="grid gap-ds-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
           <Select name="derm-lesion_type" label={t('derm.fields.lesion_type')} required placeholder={t('derm.lesion.choose_type')} options={LESION_TYPES.map((v) => ({ value: v, label: t(`derm.types.${v}`) }))} value={type} onChange={(e) => setType(e.target.value)} />
           <Input name="derm-size_mm" type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} label={t('derm.fields.size_mm')} value={size} onChange={(e) => setSize(e.target.value)} />
           <Select name="derm-colour" label={t('derm.fields.colour')} options={options(COLOURS, 'derm.colours')} value={colour} onChange={(e) => setColour(e.target.value)} />
@@ -128,7 +128,7 @@ export function LesionDialog({ patientId, placed, lesion, encounterId, onClose, 
         <Textarea name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
         {lesion && (
           <>
-            <div className="grid gap-ds-3 sm:grid-cols-2 sm:items-end">
+            <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2 sm:items-end">
               <SegmentedControl
                 name="lesion-status"
                 label={t('derm.fields.status')}

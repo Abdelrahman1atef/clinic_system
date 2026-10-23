@@ -64,7 +64,7 @@ export function ObservationDialog({ lesion, encounterId, onClose, onSaved }: Obs
     >
       <div className="space-y-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
-        <div className="grid gap-ds-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
           <Input name="derm-observed_on" type="date" label={t('derm.observation.observed_on')} value={observedOn} max={localToday()} onChange={(e) => setObservedOn(e.target.value)} />
           <Input name="derm-size_mm" type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} label={t('derm.fields.size_mm')} value={size} onChange={(e) => setSize(e.target.value)} />
         </div>

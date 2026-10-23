@@ -70,7 +70,7 @@ function AlertChip({ label, items, icon, detail }: { label: string; items: strin
         ref={anchor}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="max-w-[280px] border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text"
+        className="max-w-[min(280px,100%)] border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text"
         onClick={() => setOpen((v) => !v)}
       >
         <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
@@ -321,7 +321,7 @@ export function PatientHubHeader({
               <Chip
                 aria-label={[t('coverage.chip.label', { value: fileType }), cardNote].filter(Boolean).join(' — ')}
                 data-status={coverage?.status ?? 'valid'}
-                className={cn('max-w-[320px]', coverage && STATUS_CHIP[coverage.status])}
+                className={cn('max-w-[min(320px,100%)]', coverage && STATUS_CHIP[coverage.status])}
                 onClick={onOpenCoverage}
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

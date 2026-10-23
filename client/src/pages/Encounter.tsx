@@ -761,7 +761,7 @@ export default function Encounter() {
       {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
           visit's actions in a row — so the section buttons come up without scrolling. */}
-      <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
+      <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
         <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
           <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
           <p className="truncate text-md font-semibold text-text">{patientName}</p>

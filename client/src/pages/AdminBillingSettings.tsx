@@ -132,7 +132,7 @@ export default function AdminBillingSettings() {
           <Card>
             <form id="billing-settings-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
               {banner && <Alert variant="error">{banner}</Alert>}
-              <div className="grid gap-ds-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
                 <Input name="vat_rate" label={t('billingSettings.vat_rate')} type="number" min="0" max="100" step="0.01" inputMode="decimal" value={form.vat_rate} error={fieldErrors.vat_rate} onChange={(e) => set('vat_rate', e.target.value)} />
                 <Input name="payment_terms_days" label={t('billingSettings.payment_terms_days')} type="number" min="0" max="365" step="1" hint={t('billingSettings.payment_terms_hint')} value={form.payment_terms_days} error={fieldErrors.payment_terms_days} onChange={(e) => set('payment_terms_days', e.target.value)} />
                 <Input name="max_discount_pct" label={t('billingSettings.max_discount_pct')} type="number" min="0" max="100" step="0.01" dir="ltr" hint={t('billingSettings.max_discount_hint')} value={form.max_discount_pct} error={fieldErrors.max_discount_pct} onChange={(e) => set('max_discount_pct', e.target.value)} />

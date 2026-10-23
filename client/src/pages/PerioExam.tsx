@@ -307,7 +307,7 @@ export default function PerioExam() {
 
       {isDraft && canWrite ? (
         <Card>
-          <form id="perio-header-form" onSubmit={saveHeader} noValidate className="grid gap-ds-4 md:grid-cols-2">
+          <form id="perio-header-form" onSubmit={saveHeader} noValidate className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             {form.banner && <Alert variant="error" className="md:col-span-2">{form.banner}</Alert>}
             <Input
               type="date"

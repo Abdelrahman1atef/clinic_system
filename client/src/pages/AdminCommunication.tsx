@@ -290,7 +290,7 @@ export default function AdminCommunication() {
             <form id="communication-settings-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
               {banner && <Alert variant="error">{banner}</Alert>}
               <Card title={t('communication.send_window')} aria-label={t('communication.send_window')}>
-                <div className="grid gap-ds-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
                   <TimeField name="window_start" label={t('communication.window_start')} value={draft.window_start} error={fieldErrors.window_start} onChange={(v) => setWindow('window_start', v)} />
                   <TimeField name="window_end" label={t('communication.window_end')} value={draft.window_end} error={fieldErrors.window_end} onChange={(v) => setWindow('window_end', v)} />
                 </div>
@@ -299,7 +299,7 @@ export default function AdminCommunication() {
 
               {/* 024 (MVP v1.19 §14 rule 21): when campaign messages are released — Saudi promotional hours, Ramadan. */}
               <Card title={t('communication.marketing_window')} aria-label={t('communication.marketing_window')}>
-                <div className="grid gap-ds-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
                   <TimeField
                     name="marketing_window_start"
                     label={t('communication.marketing_window_start')}
@@ -318,7 +318,7 @@ export default function AdminCommunication() {
                 <p className="mt-ds-2 text-sm text-text-secondary">{t('communication.marketing_window_hint')}</p>
               </Card>
 
-              <div className="grid gap-ds-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
                 {draft.automations.map((a, index) => {
                   const status = settings.automations.find((s) => s.trigger === a.trigger)?.template_status;
                   const title = t(`communication.triggers.${a.trigger}`);

@@ -176,7 +176,7 @@ export default function Gallery() {
         <Row caption="control">
           <ThemeChoiceControl value={themeChoice} onChange={setThemeChoice} showLabel />
         </Row>
-        <div className="grid gap-ds-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <ThemeSample theme="light" title={t('gallery.theme_light')} />
           <ThemeSample theme="dark" title={t('gallery.theme_dark')} />
         </div>

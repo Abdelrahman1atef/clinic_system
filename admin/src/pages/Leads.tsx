@@ -141,7 +141,7 @@ export default function Leads() {
           </div>
         </Alert>
       )}
-      <form onSubmit={apply} className="mb-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
+      <form onSubmit={apply} className="mb-ds-5 grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
         <Input name="q" label={t('leads.search')} hint={t('leads.search_hint')} value={draft.q ?? ''} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
         <Select
           name="status"

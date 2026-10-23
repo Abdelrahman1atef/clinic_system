@@ -133,7 +133,7 @@ export default function CashSummary() {
               <StatCard label={t('cashSummary.net')} value={money(data.net)} />
             </StatsGrid>
 
-            <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
+            <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
               <Card title={t('cashSummary.by_method')}>
                 <FiguresTable
                   empty={t('cashSummary.empty')}

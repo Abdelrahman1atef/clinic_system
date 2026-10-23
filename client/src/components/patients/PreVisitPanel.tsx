@@ -187,7 +187,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
       <Modal open={open && !coverageOpen} onClose={onClose} variant="sheet" side="end" size="lg" title={t('previsit.title')} className="sm:max-w-[1120px]">
         <div className="space-y-ds-4">
           {error && <Alert variant="error">{error}</Alert>}
-          <div className="grid items-start gap-ds-4 xl:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-ds-4 xl:grid-cols-3">
             {patient ? (
               <PatientCard patient={patient} actions={actions} balance={balance} />
             ) : (
