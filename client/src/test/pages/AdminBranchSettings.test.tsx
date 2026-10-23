@@ -5,7 +5,7 @@ import AdminBranchSettings from '../../pages/AdminBranchSettings';
 import * as branchesApi from '../../api/branches';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { doctorUser, makeApiError } from '../mocks/api';
+import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { chooseTime } from '../timeField';
 
@@ -56,7 +56,7 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.getByText('Main')).toBeInTheDocument();
     expect(await screen.findByText('Chair 1')).toBeInTheDocument();
     expect(screen.getByText('Maintenance')).toBeInTheDocument();
-    expect(screen.getByText('09:00–13:00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit hours: Sunday 09:00–13:00' })).toBeInTheDocument();
     expect(screen.getByText(/break 11:00–11:30/)).toBeInTheDocument();
     expect(screen.getAllByText('Closed')).toHaveLength(6);
     expect(screen.getByText('National Day')).toBeInTheDocument();
@@ -65,11 +65,25 @@ describe('<AdminBranchSettings>', () => {
 
   it('shows working-hours pills in 12-hour time by default and 24-hour when set', async () => {
     const twelve = renderSettings({ ...doctorUser, preferences: {} });
-    expect(await screen.findByText('9:00 AM–1:00 PM')).toBeInTheDocument();
-    expect(screen.getByText('4:00 PM–8:00 PM')).toBeInTheDocument();
+    expect((await screen.findByText('9:00 AM')).parentElement).toHaveTextContent('9:00 AM–1:00 PM');
+    expect(screen.getByText('4:00 PM').parentElement).toHaveTextContent('4:00 PM–8:00 PM');
     twelve.unmount();
     renderSettings({ ...doctorUser, preferences: { time_format: '24h' } });
-    expect(await screen.findByText('09:00–13:00')).toBeInTheDocument();
+    expect((await screen.findByText('09:00')).parentElement).toHaveTextContent('09:00–13:00');
+  });
+
+  it.each([true, false])('isolates Arabic working-hours endpoints when editable=%s', async (editable) => {
+    await switchLanguage('ar');
+    renderSettings({ ...(editable ? adminUser : doctorUser), preferences: {} });
+    const start = await screen.findByText('9:00 ص');
+    const end = screen.getByText('1:00 م');
+    expect(start.tagName).toBe('BDI');
+    expect(start).toHaveAttribute('dir', 'ltr');
+    expect(end.tagName).toBe('BDI');
+    expect(end).toHaveAttribute('dir', 'ltr');
+    expect(start.parentElement).toBe(end.parentElement);
+    expect(start.parentElement).toHaveAttribute('dir', 'ltr');
+    expect(start.parentElement).toHaveTextContent('9:00 ص–1:00 م');
   });
 
   it('creates a room from the modal', async () => {

@@ -545,12 +545,16 @@ export default function AdminBranchSettings() {
                                   onClick={() => openEdit(range)}
                                 >
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {fmt(range.start_time)}–{fmt(range.end_time)}
+                                  <span dir="ltr">
+                                    <bdi dir="ltr">{fmt(range.start_time)}</bdi>–<bdi dir="ltr">{fmt(range.end_time)}</bdi>
+                                  </span>
                                 </Button>
                               ) : (
                                 <>
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {fmt(range.start_time)}–{fmt(range.end_time)}
+                                  <span dir="ltr">
+                                    <bdi dir="ltr">{fmt(range.start_time)}</bdi>–<bdi dir="ltr">{fmt(range.end_time)}</bdi>
+                                  </span>
                                 </>
                               )}
                               {range.break_start && range.break_end && (
