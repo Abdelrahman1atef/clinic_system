@@ -196,7 +196,27 @@ describe('visit category API', () => {
         follow_ups_since: 2,
         last_follow_up_date: dayFromToday(4),
         window_days: 14,
+        consultation_fee: expect.any(String),
       });
+    });
+
+    it('037: carries the consultation fee of the answered category (the doctor\'s own fee, else the clinic default)', async () => {
+      await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: 0 } });
+      try {
+        const fresh = await newPatient('FeeNew');
+        expect((await categoryOf(ctx.receptionist.token, { patient_id: fresh, provider_id: ctx.doctor.id })).body.data).toMatchObject({
+          category: 'new_consultation',
+          consultation_fee: '200.00',
+        });
+        const returning = await newPatient('FeeFollow');
+        await pastVisit({ patientId: returning, daysAgo: 3 });
+        expect((await categoryOf(ctx.receptionist.token, { patient_id: returning, provider_id: ctx.doctor.id })).body.data).toMatchObject({
+          category: 'follow_up',
+          consultation_fee: '0.00',
+        });
+      } finally {
+        await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: null, follow_up_fee: null } });
+      }
     });
 
     it('the window is inclusive: day N is a follow-up, day N + 1 a new consultation; the date defaults to today', async () => {
@@ -206,7 +226,7 @@ describe('visit category API', () => {
       expect((await q()).body.data.category).toBe('follow_up');
       expect((await q(dayFromToday(14))).body.data.category).toBe('follow_up');
       const after = await q(dayFromToday(15));
-      expect(after.body.data).toEqual({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 });
+      expect(after.body.data).toEqual({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: expect.any(String) });
     });
 
     it('validates the query: patient and provider required, a date', async () => {

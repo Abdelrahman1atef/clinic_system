@@ -611,6 +611,13 @@ describe('<PatientHub>', () => {
         await (await findHeader()).findByText('Sara Ali');
         expect(screen.queryByRole('button', { name: 'Walk-in check-in' })).toBeNull();
       });
+
+      it('037: opens by itself for ?walk_in=1 (*Register and check in* lands here)', async () => {
+        renderHub({ user: front, route: '/patients/p1?walk_in=1' });
+        const dialog = await screen.findByRole('dialog');
+        await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
+        expect(within(dialog).getByRole('button', { name: 'Check in' })).toBeInTheDocument();
+      });
     });
   });
 

@@ -280,6 +280,8 @@ describe('patient coverage API', () => {
 
   it('audits a change: create of the new coverage, update of the one it replaced — never an update of the patient', async () => {
     const patientId = await newPatient('Audit');
+    // 037: the ID is already on file, so the request's copy changes nothing on the patient (saving a new one is id-type.test.ts).
+    await prisma.patient.update({ where: { id: patientId }, data: { national_id: '1000000099', national_id_type: 'national_id' } });
     const first = await save(ctx.receptionist.token, insurance({ card_expiry: '2027-06-30' }), patientId);
     const created = await waitForAudit({ action: 'create', entity_type: 'patient_coverage', entity_id: first.body.data.id });
     expect(created.user_id).toBe(ctx.receptionist.id);
