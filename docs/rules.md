@@ -31,6 +31,10 @@
 1. **ALL** form inputs MUST use `<Input>` from `components/ui/Input`.
 2. **ALL** buttons MUST use `<Button>` from `components/ui/Button`.
 3. New reusable UI components (Modal, Select, Card, Badge, etc.) should be added to `components/ui/` as needed.
+   *(Owner 2026-10-23)* Every dialog is the kit `Modal`: a click outside never closes it, and once something was typed
+   or changed in it, Escape and the close button warn first (*Keep editing* / *Discard changes*); a submitted form counts
+   as saved. A search box (`type="search"`, `role="combobox"`, or inside `data-discard-safe`) never counts as a change.
+   Never build a dialog that closes on a backdrop click.
 4. **No raw HTML `<input>` or `<button>` tags** in page components.
 5. *(030, MVP v1.25 §3 Theming Amendment)* **Two themes, one token set.** Every colour comes from the kit tokens
    (`packages/ui/styles/tokens.css` = light, `themes.css` = dark + the light set again for islands). A new colour token

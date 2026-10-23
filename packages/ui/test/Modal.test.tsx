@@ -22,27 +22,21 @@ describe('<Modal>', () => {
     expect(screen.getByRole('button', { name: 'ok' })).toBeInTheDocument();
   });
 
-  it('closes on Escape (cancel event) and on backdrop click, but not on inner clicks', () => {
+  it('closes on Escape (cancel event) and on the close button while nothing was changed', () => {
     const onClose = vi.fn();
     render(
       <Modal open onClose={onClose} title="T">
         <p>inner</p>
       </Modal>
     );
-    const dialog = screen.getByRole('dialog');
-    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.mouseDown(screen.getByText('inner'));
-    fireEvent.click(screen.getByText('inner'));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.mouseDown(dialog);
-    fireEvent.click(dialog);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  // Audit 2026-10-19 (AUD-09): selecting text in a field and releasing the mouse past the content sends the click to the
-  // <dialog> (the common ancestor) — that must not close the form and lose what was typed.
-  it('does not close when a press started inside the content and was released on the backdrop', () => {
+  // Owner 2026-10-23 (supersedes AUD-09): a click outside never closes a dialog — nothing typed is lost by a stray click.
+  it('never closes on a click outside (the backdrop), nor on inner clicks', () => {
     const onClose = vi.fn();
     render(
       <Modal open onClose={onClose} title="T">
@@ -50,36 +44,70 @@ describe('<Modal>', () => {
       </Modal>
     );
     const dialog = screen.getByRole('dialog');
-    const field = screen.getByLabelText('Name');
-    fireEvent.pointerDown(field);
-    fireEvent.mouseDown(field);
-    fireEvent.click(dialog);
-    expect(onClose).not.toHaveBeenCalled();
-    // The press is forgotten after its click: a later click with no press of its own does not close either.
-    fireEvent.click(dialog);
-    expect(onClose).not.toHaveBeenCalled();
-    // A press and a release both on the backdrop close it, once.
     fireEvent.pointerDown(dialog);
     fireEvent.mouseDown(dialog);
     fireEvent.click(dialog);
+    fireEvent.mouseDown(screen.getByLabelText('Name'));
+    fireEvent.click(screen.getByLabelText('Name'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('owner 2026-10-23: after a change, Escape and the close button warn first — Keep editing stays, Discard closes', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="T">
+        <input aria-label="Name" />
+      </Modal>
+    );
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'typed' } });
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    const warning = screen.getByRole('alertdialog', { name: 'Your changes will be lost if you close this.' });
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(warning).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('a backdrop press inside a dialog opened in another closes only the inner one', () => {
+  it('a submitted form counts as saved; a search box never counts as a change', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal open onClose={onClose} title="T">
+        <form onSubmit={(e) => e.preventDefault()}>
+          <input aria-label="Find" type="search" />
+          <input aria-label="Name" />
+          <button type="submit">Save</button>
+        </form>
+      </Modal>
+    );
+    fireEvent.input(screen.getByLabelText('Find'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a change inside a dialog opened in another belongs to the inner one', () => {
     const onOuterClose = vi.fn();
     const onInnerClose = vi.fn();
     render(
       <Modal open onClose={onOuterClose} title="Outer">
         <Modal open onClose={onInnerClose} title="Inner">
-          <p>inner body</p>
+          <input aria-label="Inner field" />
         </Modal>
       </Modal>
     );
-    const inner = screen.getByRole('dialog', { name: 'Inner' });
-    fireEvent.mouseDown(inner);
-    fireEvent.click(inner);
-    expect(onInnerClose).toHaveBeenCalledTimes(1);
-    expect(onOuterClose).not.toHaveBeenCalled();
+    fireEvent.input(screen.getByLabelText('Inner field'), { target: { value: 'x' } });
+    const outerClose = screen.getAllByRole('button', { name: 'Close' })[0];
+    fireEvent.click(outerClose);
+    expect(onOuterClose).toHaveBeenCalledTimes(1);
   });
 
   it('Escape in a dialog opened inside another closes only the inner one', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn';
@@ -25,10 +25,19 @@ const sizes = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[760px]' };
 
 const sheetSides = { start: 'start-0 end-auto border-e', end: 'end-0 start-auto border-s' };
 
+/** Owner 2026-10-23: typing in these never counts as an unsaved change (a search box, a search-as-you-type picker). */
+const isSearchField = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  ((target instanceof HTMLInputElement && target.type === 'search') || target.getAttribute('role') === 'combobox' || !!target.closest('[data-discard-safe]'));
+
 /**
- * Dialog built on the native <dialog> element: focus containment and Escape come from the platform; backdrop
- * click and scroll lock are handled here/in base.css. Focus goes back to the element that opened it. Only one
- * Modal should be open at a time — stacking is not supported (see spec edge cases).
+ * Dialog built on the native <dialog> element: focus containment and Escape come from the platform; scroll lock is in
+ * base.css. Focus goes back to the element that opened it. Only one Modal should be open at a time — stacking is not
+ * supported (see spec edge cases).
+ *
+ * Owner 2026-10-23: a click outside never closes a dialog, and once something was typed or changed in it, Escape and the
+ * close button ask first ("your changes will be lost" — *Keep editing* / *Discard*). A submitted form counts as saved.
+ * The dialog's own buttons (*Cancel*, *Save*) close it as before.
  */
 export const Modal = ({
   open, onClose, title, footer, size = 'md', variant = 'dialog', side = 'end', initialFocusRef, className = '', children,
@@ -36,8 +45,37 @@ export const Modal = ({
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const sheet = variant === 'sheet';
+  const [edited, setEdited] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  // Every opening starts clean.
+  useEffect(() => {
+    if (!open) return;
+    setEdited(false);
+    setConfirming(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (confirming) keepRef.current?.focus();
+  }, [confirming]);
+
+  /** Escape and the close button: straight away when nothing was changed, else after the warning. */
+  const requestClose = () => {
+    if (edited) setConfirming(true);
+    else onClose();
+  };
+
+  // Changes inside a dialog opened in this one (the intake inside the appointment) belong to that dialog.
+  const ownEvent = (e: SyntheticEvent) => (e.target as Element | null)?.closest?.('dialog') === ref.current;
+  const markEdited = (e: SyntheticEvent) => {
+    if (ownEvent(e) && !isSearchField(e.target)) setEdited(true);
+  };
+  const markSaved = (e: SyntheticEvent) => {
+    if (ownEvent(e)) setEdited(false);
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -74,21 +112,9 @@ export const Modal = ({
   const handleCancel = (e: SyntheticEvent<HTMLDialogElement>) => {
     if (e.target !== e.currentTarget) return;
     e.preventDefault();
-    onClose();
-  };
-
-  // Audit 2026-10-19 (AUD-09): where the press began. A text selection started in a field and released past the content
-  // sends the click to the <dialog> itself (the common ancestor) — only a press that also began there is a backdrop click.
-  const pressTarget = useRef<EventTarget | null>(null);
-  const handlePress = (e: PointerEvent<HTMLDialogElement> | MouseEvent<HTMLDialogElement>) => {
-    pressTarget.current = e.target;
-  };
-
-  // A click whose press and release both landed on the dialog element itself was on the backdrop.
-  const handleClick = (e: MouseEvent<HTMLDialogElement>) => {
-    const pressedBackdrop = pressTarget.current === ref.current;
-    pressTarget.current = null;
-    if (pressedBackdrop && e.target === ref.current) onClose();
+    // A second Escape while the warning shows keeps editing.
+    if (confirming) setConfirming(false);
+    else requestClose();
   };
 
   if (!open) return null;
@@ -100,9 +126,9 @@ export const Modal = ({
       data-variant={variant}
       data-side={sheet ? side : undefined}
       onCancel={handleCancel}
-      onPointerDown={handlePress}
-      onMouseDown={handlePress}
-      onClick={handleClick}
+      onInput={markEdited}
+      onChange={markEdited}
+      onSubmit={markSaved}
       className={cn(
         'fixed border-border bg-surface p-0 text-text open:flex open:flex-col',
         sheet
@@ -116,10 +142,21 @@ export const Modal = ({
         <h2 id={titleId} className="m-0 text-lg font-semibold text-text">
           {title}
         </h2>
-        <Button variant="ghost" size="sm" iconOnly aria-label={t('common.close')} onClick={onClose}>
+        <Button variant="ghost" size="sm" iconOnly aria-label={t('common.close')} onClick={requestClose}>
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
+      {confirming && (
+        <div role="alertdialog" aria-label={t('ui.modal.discard_message')} className="flex flex-wrap items-center gap-ds-3 border-b border-border bg-warning-bg px-ds-6 py-ds-3" data-testid="modal-discard">
+          <p className="m-0 flex-1 text-sm font-medium text-warning-text">{t('ui.modal.discard_message')}</p>
+          <Button ref={keepRef} variant="secondary" size="sm" onClick={() => setConfirming(false)}>
+            {t('ui.modal.keep_editing')}
+          </Button>
+          <Button variant="danger" size="sm" onClick={onClose}>
+            {t('ui.modal.discard')}
+          </Button>
+        </div>
+      )}
       <div className={cn('p-ds-6', sheet && 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
       {footer && <div className="flex justify-end gap-ds-2 border-t border-border px-ds-6 py-ds-4">{footer}</div>}
     </dialog>

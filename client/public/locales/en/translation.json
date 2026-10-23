@@ -2149,6 +2149,11 @@
     },
     "bar_chart": {
       "empty": "No data for this period"
+    },
+    "modal": {
+      "discard_message": "Your changes will be lost if you close this.",
+      "keep_editing": "Keep editing",
+      "discard": "Discard changes"
     }
   },
   "documents": {

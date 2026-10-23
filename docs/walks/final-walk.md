@@ -161,7 +161,7 @@ code in the finding.
 | E2 | **English**: no Arabic and no raw `i18n.keys` leaking |
 | E3 | **Dark and light**: text readable, focus ring visible, no white flash on reload. Clinical drawings stay light: tooth chart, perio graph, heat map and 3-D view, research plots, report charts, QR codes. Printouts and PDFs are always light |
 | E4 | **Phone width ~390 px** (DevTools device toolbar 390×844): no sideways scroll of the page, 16 px side gutters, dialogs fit, tables scroll inside their own box |
-| E5 | **Keyboard**: Tab reaches every action in order, focus always visible, Escape closes dialogs and returns focus, Enter submits |
+| E5 | **Keyboard**: Tab reaches every action in order, focus always visible, Escape closes dialogs and returns focus (after a *Keep editing / Discard changes* warning once something was changed; a click outside never closes a dialog — owner 2026-10-23), Enter submits |
 | E6 | **Console and network**: no errors or React warnings in DevTools Console. No failed requests (4xx/5xx) other than the ones the story expects |
 | E7 | **States**: loading shows a skeleton, not a blank page. Empty shows a next step. Errors show a polite message, with a reference number on a 5xx, and typed values are kept |
 | E8 | **Permissions**: actions the role lacks are hidden (not just disabled), and their URLs redirect to the dashboard |
@@ -453,6 +453,7 @@ That stack adds Caddy with TLS. The other rows run on the dev servers.
 | F-033 | VIS-01 (phone) | public site header: *Sign in* shown and buttons wrapped to 3 lines | AR | minor | fixed 77950cc |
 | F-034 | perio research | exam pickers had raw labels "exam-a" / "exam-b" | EN/AR | minor | fixed 28c589d |
 | F-035 | ACC-02 | invoice list ignores `?status=` in the address | EN | cosmetic | open |
+| F-037 | all dialogs | a click outside a dialog closed it and lost what was typed; Escape (also from an open dropdown) did the same | EN/AR | major (owner request) | fixed: kit Modal never closes on a click outside, warns on Escape / close after a change |
 | F-036 | setup | stopping the background dev API stopped its shell but left the node process on port 5000 serving the pre-merge code (039 looked broken) | — | major (local env) | process: stop node by command line after a stop — AGENTS.md lessons |
 
 Owner requests made during the walk (2026-10-23): equal-height visit section buttons and *Earlier visits* as a section listing every visit (done, 62c8058); **039** payment before the waiting room (Awaiting payment state, clinic setting, let in without payment with a reason); **040** text suggestions for long text fields (walked: two suggestions into *Chief complaint* in three clicks; merged 82a8b8a); report bar charts follow the dark theme with at most eight whole labels (449c640); several teeth per new procedure or planned procedure (61856e1, walked in AR: 14 + 15 picked on the chart → two procedures). 039 merged bb3f7de and walked (US-REC-04). Open findings are copied to `docs/todo-later.md` (*Final walk 2026-10-23*).

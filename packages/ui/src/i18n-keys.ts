@@ -29,6 +29,9 @@ export const KIT_I18N_KEYS = [
   'ui.bar_chart.empty',
   'ui.file_picker.choose',
   'ui.file_picker.drop_here',
+  'ui.modal.discard_message',
+  'ui.modal.keep_editing',
+  'ui.modal.discard',
 ] as const;
 
 export type KitI18nKey = (typeof KIT_I18N_KEYS)[number];
