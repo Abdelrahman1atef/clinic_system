@@ -95,9 +95,10 @@ control, test, lint rule or architecture check to make something pass.
 **Your own test database, Redis index and upload folder** before any server Jest run:
 `DATABASE_URL` = the `server/.env.test` URL with the database renamed `clinic_system_codex_test` (it must end in
 `_test`), `REDIS_DB=7`, `TEST_UPLOAD_DIR` = a folder of your own (e.g. `%TEMP%\clinic-codex-uploads`) — the global setup
-empties it. The global setup also creates/migrates your database and runs `db:roles`, which **resets the passwords of
-the cluster-wide roles `clinic_app` / `clinic_bypass`**: before (re)starting a development API afterwards, run
-`npm run db:roles` in `server/` with the development `.env`.
+empties it. The global setup also creates/migrates your database and gives the **cluster-wide** roles `clinic_app` /
+`clinic_bypass` the password `TEST_DB_ROLE_PASSWORD` (default `clinic_test`): when a development API runs on the same
+database server, run the tests with `TEST_DB_ROLE_PASSWORD` = the development role password (`DB_APP_PASSWORD` of
+`server/.env`, `clinic_app` in the example), or that API's new connections fail.
 
 **One test process on the machine at a time** (check: `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq
 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`). Never wrap Jest in `timeout`; a killed run can leave
@@ -274,7 +275,7 @@ daily duties are `registerLifecycleStep` steps, independent and idempotent.
 - Asking for a value and dropping it; offering what the API refuses; raw keys on screen; labels missing in Arabic.
 - Fixtures that hide production behaviour; a demo clinic whose data hides a feature (fees 0, no branch phone).
 - `toISOString()` for a clinic day, floats for money, the browser locale for dates.
-- A stale Prisma client after a merge; tests resetting the shared role passwords under a running development API;
+- A stale Prisma client after a merge; tests giving the shared roles another password under a running development API;
   walking the app as the database owner (row-level security off).
 - Two runners on one database or Redis index; a reaped background run still running — find it before re-running.
 - Grids without a base column, bare selects in a filter row, a chip wider than the screen, `hidden` beaten by a
