@@ -65,6 +65,11 @@
     "done": "Done",
     "not_recorded": "Not recorded"
   },
+  "not_found": {
+    "title": "Page not found",
+    "body": "The address may be old or mistyped.",
+    "home": "Go to the dashboard"
+  },
   "errors": {
     "something_went_wrong": "Something went wrong",
     "unexpected": "An unexpected error occurred.",

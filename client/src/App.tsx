@@ -84,6 +84,7 @@ const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
 // 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
 const Help = lazy(() => import('./pages/Help'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 // 031 US4: opened once per clinic — kept off the main chunk (the bot-check solver comes with it).
 const Signup = lazy(() => import('./pages/Signup'));
 const SignupVerify = lazy(() => import('./pages/SignupVerify'));
@@ -204,6 +205,8 @@ export function AppRoutes() {
         <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
         {/* Developer-only component gallery (not linked from navigation). */}
         <Route path="dev/gallery" element={<Gallery />} />
+        {/* Final walk 2026-10-23: an unknown address shows a not-found page inside the shell (it rendered nothing). */}
+        <Route path="*" element={<LazyPage><NotFound /></LazyPage>} />
       </Route>
     </Routes>
   );
