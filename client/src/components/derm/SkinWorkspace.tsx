@@ -24,6 +24,8 @@ export interface SkinWorkspaceProps {
   encounterId?: string | null;
   /** A lesion to open first (e.g. from an alert's link). */
   initialLesionId?: string | null;
+  /** The patient's skin changed — e.g. the hub refreshes its header chip. */
+  onChanged?: () => void;
 }
 
 const toDataUrl = (blob: Blob) =>
@@ -38,7 +40,7 @@ const toDataUrl = (blob: Blob) =>
  * 038 (MVP v1.34 §27, US1–US5): the patient's skin record — the body map, the lesion list, the chosen lesion's panel,
  * the photo consent and the prints. Used by the hub's *Skin* tab and the visit's *Skin* step.
  */
-export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWorkspaceProps) {
+export function SkinWorkspace({ patient, encounterId, initialLesionId, onChanged }: SkinWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -65,6 +67,12 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWor
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** After a change: the record again, and whoever shows a summary of it. */
+  const reload = () => {
+    void load();
+    onChanged?.();
+  };
 
   const mapImages = async (): Promise<string[]> => {
     const svgs = Array.from(mapRef.current?.querySelectorAll<SVGSVGElement>('svg[role="img"]') ?? []);
@@ -123,14 +131,14 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWor
               canWrite={canWrite}
               canObserve={canObserve}
               canUpload={canUpload}
-              onChanged={() => void load()}
+              onChanged={reload}
             />
           )}
           <PhotoConsentCard
             patientId={patient.id}
             consent={skin.consent}
             canRecord={canObserve}
-            onChanged={() => void load()}
+            onChanged={reload}
             onPrintForm={() => void printPdf(buildConsentForm)}
           />
           {selected && (
@@ -150,7 +158,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWor
             setPlaced(null);
             setSelected(lesion.id);
             toast.show({ variant: 'success', message: t('derm.lesion.saved_number', { number: lesion.number }) });
-            void load();
+            reload();
           }}
         />
       )}

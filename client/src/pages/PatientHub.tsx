@@ -326,7 +326,7 @@ export default function PatientHub() {
             <TabPanel tabsId={TABS_ID} id="skin" active={tab === 'skin'}>
               {tab === 'skin' && (
                 <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-                  <SkinWorkspace patient={patient} initialLesionId={searchParams.get('lesion')} />
+                  <SkinWorkspace patient={patient} initialLesionId={searchParams.get('lesion')} onChanged={() => void loadSummary()} />
                 </Suspense>
               )}
             </TabPanel>
