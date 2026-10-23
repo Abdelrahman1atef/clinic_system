@@ -94,8 +94,8 @@ export default function PerioResearch() {
 
       <Card>
         <div className="flex flex-wrap gap-ds-3">
-          <Select aria-label="exam-a" value={examA} onChange={(e) => setExamA(e.target.value)} options={examOptions} />
-          <Select aria-label="exam-b" value={examB} onChange={(e) => setExamB(e.target.value)} options={examOptions} />
+          <Select name="exam_a" aria-label={t('perio.research.exam_a')} value={examA} onChange={(e) => setExamA(e.target.value)} options={examOptions} />
+          <Select name="exam_b" aria-label={t('perio.research.exam_b')} value={examB} onChange={(e) => setExamB(e.target.value)} options={examOptions} />
         </div>
       </Card>
 

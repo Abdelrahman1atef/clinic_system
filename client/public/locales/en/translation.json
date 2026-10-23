@@ -2797,6 +2797,8 @@
       "webgl_unavailable": "3D view is unavailable in this browser",
       "calibration": "Calibration",
       "choose_exams": "Choose two completed exams of the same patient",
+      "exam_a": "First exam",
+      "exam_b": "Second exam",
       "warning_far_apart": "These exams are more than 7 days apart",
       "measure": {
         "probing_depth": "Probing depth",
