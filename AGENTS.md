@@ -96,9 +96,9 @@ control, test, lint rule or architecture check to make something pass.
 `DATABASE_URL` = the `server/.env.test` URL with the database renamed `clinic_system_codex_test` (it must end in
 `_test`), `REDIS_DB=7`, `TEST_UPLOAD_DIR` = a folder of your own (e.g. `%TEMP%\clinic-codex-uploads`) — the global setup
 empties it. The global setup also creates/migrates your database and gives the **cluster-wide** roles `clinic_app` /
-`clinic_bypass` the password `TEST_DB_ROLE_PASSWORD` (default `clinic_test`): when a development API runs on the same
-database server, run the tests with `TEST_DB_ROLE_PASSWORD` = the development role password (`DB_APP_PASSWORD` of
-`server/.env`, `clinic_app` in the example), or that API's new connections fail.
+`clinic_bypass` **one** password, `TEST_DB_ROLE_PASSWORD` (default `clinic_test`): when a development API runs on the
+same database server, give both development roles that same password (`DB_APP_PASSWORD` = `DB_BYPASS_PASSWORD` in
+`server/.env`) and run the tests with `TEST_DB_ROLE_PASSWORD` set to it — otherwise that API's new connections fail.
 
 **One test process on the machine at a time** (check: `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq
 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`). Never wrap Jest in `timeout`; a killed run can leave
