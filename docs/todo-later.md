@@ -4,6 +4,30 @@ Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-
 file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
+## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
+
+- [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
+      content, or narrow the spec.
+- [ ] **F-005 (spec gap)** — microbiology samples cannot be edited or deleted in the UI (§10 P23; the API can).
+- [ ] **F-007** — your local `server/.env` connects the API as the database superuser, so row-level security is off in
+      development: point `DATABASE_URL` at `clinic_app` (see `server/.env.example`) and run `npm run db:roles`.
+- [ ] **Assistants' dashboard** — an assistant sees only appointments where she is the provider (§20 note a), so her
+      dashboard and waiting room are empty: keep, or give assistants the branch's appointments?
+- [ ] **F-013** — the Today card shows the visit category (*New consultation*) and the booked type (*Follow-up*)
+      together: show one, or label the type *Booked as*?
+- [ ] **F-020** — the sticky visit header takes about 240 px at laptop heights: collapse the intake / appointment rows
+      when scrolling?
+- [ ] **F-026** — audit log descriptions are technical strings with ids: write readable descriptions?
+- [ ] Small UI items left open: F-009 (duplicate warning out of view), F-011 (*Owes SAR 0.00* chip), F-012 (booking
+      patient search not as-you-type), F-014 (ISO date in the appointment dialog), F-016 (demo has no follow-ups),
+      F-019 (perio exam type default), F-021 (console specialty checkboxes not labelled), F-022 (English note in the
+      Arabic console), F-023 (visit total without currency), F-024 (toast over *Complete visit*), F-035 (invoice list
+      ignores `?status=`). Each is Lane 1 for Codex (`AGENTS.md` §0).
+- [ ] Browser checks the agent left to you: the security rows of `docs/walks/final-walk.md` §5 marked ⏭ (support
+      session, suspended clinic, other tabs, sign out of all devices, lockout, Owner second factor, console step-up,
+      renamed upload, realms, CSP/HSTS on the production-like stack, proof of work, rate limits), and the stories marked
+      ⏭ in §4 when you want to see them yourself.
+
 ## Project audit 2026-10-19 — your decisions and checks (`docs/audits/2026-10-19-project-audit.md`)
 
 - [ ] **Documents in backups (AUD-10)**: they are mirrored to the backup remote unencrypted, while the runbook promises
