@@ -17,6 +17,7 @@ import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catal
 import { seedOrganization as seedCommunication } from '../src/modules/communication/communication.service';
 import { seedBranchServices } from '../src/modules/service/service.service';
 import { seedRegistry } from '../src/modules/specialty/specialty.seed';
+import redis from '../src/config/redis';
 
 /**
  * Bootstrap seed — safe to run repeatedly (every step is an upsert).
@@ -27,6 +28,18 @@ const ORG_NAME = 'Main Clinic HQ';
 const BRANCH_CODE = 'RUH-01';
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@clinic.com';
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'password123';
+
+type UserCreate = Parameters<typeof prisma.user.create>[0]['data'];
+
+/**
+ * 035: a staff row is created through the `users_identity_fill` trigger, which inserts the person (unique lower(email))
+ * BEFORE the row's own conflict check — so Prisma's native `INSERT … ON CONFLICT` upsert fails on a second run. Look the
+ * membership up first, then update or create.
+ */
+const upsertStaff = async (organization_id: string, email: string, update: Record<string, unknown>, create: UserCreate) => {
+  const existing = await prisma.user.findUnique({ where: { organization_id_email: { organization_id, email } } });
+  return existing ? prisma.user.update({ where: { id: existing.id }, data: update }) : prisma.user.create({ data: create });
+};
 
 async function main() {
   const existingOrg = await prisma.organization.findFirst({ where: { name: ORG_NAME } });
@@ -74,17 +87,13 @@ async function main() {
   const ownerRole = await prisma.role.findUniqueOrThrow({
     where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } },
   });
-  const ownerUser = await prisma.user.upsert({
-    where: { organization_id_email: { organization_id: org.id, email: ADMIN_EMAIL } },
-    update: { status: 'active' },
-    create: {
-      organization_id: org.id,
-      branch_id: branch.id,
-      first_name: 'Admin',
-      last_name: 'Owner',
-      email: ADMIN_EMAIL,
-      password_hash: defaultPasswordHash,
-    },
+  const ownerUser = await upsertStaff(org.id, ADMIN_EMAIL, { status: 'active' }, {
+    organization_id: org.id,
+    branch_id: branch.id,
+    first_name: 'Admin',
+    last_name: 'Owner',
+    email: ADMIN_EMAIL,
+    password_hash: defaultPasswordHash,
   });
   await prisma.userRole.upsert({
     where: { user_id_role_id: { user_id: ownerUser.id, role_id: ownerRole.id } },
@@ -107,18 +116,14 @@ async function main() {
       // Reception walk (US-REC-03/04): seeded doctors are bookable — without the provider flag the booking and walk-in
       // doctor lists were empty. An existing seeded doctor is repaired on the next run.
       const isProvider = item.slug === 'doctor';
-      const seededUser = await prisma.user.upsert({
-        where: { organization_id_email: { organization_id: org.id, email } },
-        update: { status: 'active', ...(isProvider ? { is_provider: true } : {}) },
-        create: {
-          organization_id: org.id,
-          branch_id: branch.id,
-          first_name: firstName,
-          last_name: lastName,
-          email,
-          password_hash: defaultPasswordHash,
-          is_provider: isProvider,
-        },
+      const seededUser = await upsertStaff(org.id, email, { status: 'active', ...(isProvider ? { is_provider: true } : {}) }, {
+        organization_id: org.id,
+        branch_id: branch.id,
+        first_name: firstName,
+        last_name: lastName,
+        email,
+        password_hash: defaultPasswordHash,
+        is_provider: isProvider,
       });
 
       await prisma.userRole.upsert({
@@ -150,4 +155,7 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    redis.disconnect();
+    // The imported services open queue connections, so the process would never end on its own.
+    setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref();
   });
