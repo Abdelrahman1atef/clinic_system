@@ -9,7 +9,7 @@ import * as providersApi from '../api/providers';
 import * as branchesApi from '../api/branches';
 import type * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
-import { Alert, Badge, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, FilterBarItem, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
 import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
 import WaitlistEntryDialog, { type WaitlistPrefill } from '../components/appointments/WaitlistEntryDialog';
@@ -261,33 +261,41 @@ export default function Appointments() {
             <Button variant="ghost" onClick={() => setDate(today())}>{t('appointments.today')}</Button>
           </div>
           )}
-          <Select
-            name="view"
-            label={t('appointments.view')}
-            value={view}
-            onChange={(e) => {
-              // 021 (FR-017): the Today board is the Appointments page's *Today* view, on its own route.
-              if (e.target.value === 'today') navigate(`/today?date=${date}`);
-              else setView(e.target.value as 'day' | 'week' | 'list');
-            }}
-            options={[
-              { value: 'day', label: t('appointments.views.day') },
-              { value: 'week', label: t('appointments.views.week') },
-              { value: 'list', label: t('appointments.views.list') },
-              { value: 'today', label: t('appointments.views.today') },
-            ]}
-          />
-          {!isProviderOnly && view !== 'list' && (
+          {/* Final walk 2026-10-23: each select in a FilterBarItem, like the patient list — bare, each took the whole row
+              and pushed the calendar below the fold. */}
+          <FilterBarItem>
             <Select
-              name="provider_filter"
-              label={t('appointments.provider')}
-              value={providerId}
-              onChange={(e) => setProviderId(e.target.value)}
-              options={[...(view === 'day' ? [{ value: '', label: t('appointments.all_providers') }] : []), ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]}
+              name="view"
+              label={t('appointments.view')}
+              value={view}
+              onChange={(e) => {
+                // 021 (FR-017): the Today board is the Appointments page's *Today* view, on its own route.
+                if (e.target.value === 'today') navigate(`/today?date=${date}`);
+                else setView(e.target.value as 'day' | 'week' | 'list');
+              }}
+              options={[
+                { value: 'day', label: t('appointments.views.day') },
+                { value: 'week', label: t('appointments.views.week') },
+                { value: 'list', label: t('appointments.views.list') },
+                { value: 'today', label: t('appointments.views.today') },
+              ]}
             />
+          </FilterBarItem>
+          {!isProviderOnly && view !== 'list' && (
+            <FilterBarItem>
+              <Select
+                name="provider_filter"
+                label={t('appointments.provider')}
+                value={providerId}
+                onChange={(e) => setProviderId(e.target.value)}
+                options={[...(view === 'day' ? [{ value: '', label: t('appointments.all_providers') }] : []), ...providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))]}
+              />
+            </FilterBarItem>
           )}
           {view === 'day' && (
-            <Select name="group_by" label={t('appointments.group_by')} value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'provider' | 'room')} options={[{ value: 'provider', label: t('appointments.by_provider') }, { value: 'room', label: t('appointments.by_room') }]} />
+            <FilterBarItem>
+              <Select name="group_by" label={t('appointments.group_by')} value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'provider' | 'room')} options={[{ value: 'provider', label: t('appointments.by_provider') }, { value: 'room', label: t('appointments.by_room') }]} />
+            </FilterBarItem>
           )}
           <div className="ms-auto flex flex-wrap items-center gap-ds-1">
             {view !== 'list' && counts.map((c) => (

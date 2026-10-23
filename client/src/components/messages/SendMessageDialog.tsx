@@ -262,7 +262,8 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
                     label={t('messages.custom_text')}
                     hint={t('messages.custom_text_hint', { placeholder: '{{custom_message}}' })}
                     rows={3}
-                    dir={textDir(template.language)}
+                    // Final walk 2026-10-23: the writer's own direction — English typed into an Arabic template read ".Your results are ready".
+                    dir="auto"
                     value={customMessage}
                     onChange={(e) => {
                       setCustomMessage(e.target.value);
