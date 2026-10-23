@@ -61,13 +61,16 @@ export function MicrobiologyDialog({ patientId, onClose, onSaved }: Microbiology
     >
       <div className="space-y-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
-        <Input type="date" label={t('perio.micro.sample_date')} value={sampleDate} max={localToday()} onChange={(e) => setSampleDate(e.target.value)} />
-        <Input label={t('perio.micro.sites')} value={sites} onChange={(e) => setSites(e.target.value)} />
-        <Input label={t('perio.micro.laboratory')} value={laboratory} onChange={(e) => setLaboratory(e.target.value)} />
-        <div className="grid grid-cols-3 gap-ds-2 sm:grid-cols-4">
+        <Input type="date" name="sample_date" label={t('perio.micro.sample_date')} value={sampleDate} max={localToday()} onChange={(e) => setSampleDate(e.target.value)} />
+        <Input name="sites" label={t('perio.micro.sites')} value={sites} onChange={(e) => setSites(e.target.value)} />
+        <Input name="laboratory" label={t('perio.micro.laboratory')} value={laboratory} onChange={(e) => setLaboratory(e.target.value)} />
+        {/* Final walk 2026-10-23: inputs aligned at the bottom of each row — a long name (A. actinomycetemcomitans) wraps
+            and used to push its own field below the others; each field named so its label is linked. */}
+        <div className="grid grid-cols-3 items-end gap-ds-2 sm:grid-cols-4 [&_label]:break-words [&>*]:min-w-0">
           {PANEL_CODES.map((code) => (
             <Input
               key={code}
+              name={`micro_${code}`}
               type="number"
               min={0}
               max={9}
@@ -77,7 +80,7 @@ export function MicrobiologyDialog({ patientId, onClose, onSaved }: Microbiology
             />
           ))}
         </div>
-        <Textarea label={t('perio.micro.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <Textarea name="notes" label={t('perio.micro.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
     </Modal>
   );
