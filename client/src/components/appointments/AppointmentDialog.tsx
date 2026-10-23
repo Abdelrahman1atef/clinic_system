@@ -19,6 +19,7 @@ import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
 import { IncompleteBadge } from '../patients/IncompleteBadge';
 import { PaymentDialog } from '../billing/PaymentDialog';
+import { TimeRange } from '../TimeRange';
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
@@ -328,7 +329,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
 
         <DetailCard>
           <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
-          <DetailRow label={t('appointments.time')} value={<span dir="ltr">{fmt(a.start_time)}–{fmt(a.end_time)} ({a.duration} {t('appointments.minutes')})</span>} />
+          <DetailRow label={t('appointments.time')} value={<span><TimeRange from={a.start_time} to={a.end_time} /> ({a.duration} {t('appointments.minutes')})</span>} />
           <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
           <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
           <DetailRow

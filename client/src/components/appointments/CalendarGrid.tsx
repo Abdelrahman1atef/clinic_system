@@ -4,6 +4,7 @@ import { useFormatTime } from '../../utils/time';
 import { Button, cn, type BadgeVariant } from '../ui';
 import type { Appointment, AppointmentStatus, CalendarData, Interval } from '../../api/appointments';
 import { providerName } from '../../api/providers';
+import { TimeRange } from '../TimeRange';
 
 export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
   scheduled: 'info',
@@ -226,8 +227,8 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                   title={cellLabel(a)}
                 >
                   <span className="flex flex-col gap-[2px]">
-                    <span className="tabular-nums" dir="ltr">
-                      {fmt(a.start_time)}–{fmt(a.end_time)}
+                    <span className="tabular-nums">
+                      <TimeRange from={a.start_time} to={a.end_time} />
                     </span>
                     <span className="truncate">
                       {i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`}

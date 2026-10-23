@@ -967,7 +967,7 @@
     "section_for": "{{section}} — {{branch}}",
     "edit_range": "Edit hours",
     "apply_to_matching": "Apply to every day with this range",
-    "copy_to": "Copy to…",
+    "copy_to": "Copy to other days",
     "copy_to_hint": "Choose the days that should get {{day}}'s hours. Their current hours are replaced.",
     "copy_action": "Copy",
     "hours_copied": "Hours copied",

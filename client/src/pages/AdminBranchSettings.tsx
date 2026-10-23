@@ -9,6 +9,7 @@ import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
 import { localToday, dateLocale } from '../utils/date';
 import { nextInSeries } from '../utils/series';
+import { TimeRange } from '../components/TimeRange';
 import {
   Alert,
   Badge,
@@ -262,7 +263,14 @@ export default function AdminBranchSettings() {
   // 015 US5 (S006-1): copy one day's ranges onto other days.
   const rangesText = (day: number) => {
     const ranges = hours.filter((h) => h.day_of_week === day);
-    return ranges.length === 0 ? t('hours.closed') : ranges.map((r) => `${fmt(r.start_time)}–${fmt(r.end_time)}`).join(', ');
+    return ranges.length === 0
+      ? t('hours.closed')
+      : ranges.map((r, i) => (
+          <span key={r.id}>
+            {i > 0 && ', '}
+            <TimeRange from={r.start_time} to={r.end_time} />
+          </span>
+        ));
   };
   const openCopy = (day: number) => {
     form.reset();
@@ -535,7 +543,7 @@ export default function AdminBranchSettings() {
                         <div className="flex flex-1 flex-wrap items-center gap-ds-2">
                           {ranges.length === 0 && <span className="text-sm text-text-faint">{t('hours.closed')}</span>}
                           {ranges.map((range) => (
-                            <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums" dir="ltr">
+                            <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums">
                               {canWrite ? (
                                 <Button
                                   variant="ghost"
@@ -545,17 +553,17 @@ export default function AdminBranchSettings() {
                                   onClick={() => openEdit(range)}
                                 >
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {fmt(range.start_time)}–{fmt(range.end_time)}
+                                  <TimeRange from={range.start_time} to={range.end_time} />
                                 </Button>
                               ) : (
                                 <>
                                   <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  {fmt(range.start_time)}–{fmt(range.end_time)}
+                                  <TimeRange from={range.start_time} to={range.end_time} />
                                 </>
                               )}
                               {range.break_start && range.break_end && (
                                 <span className="text-text-faint">
-                                  ({t('hours.break')} {range.break_start}–{range.break_end})
+                                  ({t('hours.break')} <bdi>{range.break_start}</bdi>–<bdi>{range.break_end}</bdi>)
                                 </span>
                               )}
                               {canWrite && (
@@ -788,7 +796,7 @@ export default function AdminBranchSettings() {
             {DAYS.filter((d) => d !== copyDay).map((d) => (
               <Chip key={d} size="md" pressed={copyTargets.includes(d)} onClick={() => toggleTarget(d)}>
                 <span>{dayName(d)}</span>
-                <span className="text-sm text-text-faint tabular-nums" dir="ltr">{rangesText(d)}</span>
+                <span className="text-sm text-text-faint tabular-nums">{rangesText(d)}</span>
               </Chip>
             ))}
           </div>
