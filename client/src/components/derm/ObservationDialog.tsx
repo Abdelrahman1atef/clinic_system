@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ABCDE, dermApi, type AbcdeAnswers, type DermAnswer, type Lesion } from '../../api/derm';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Input, Modal, SegmentedControl, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { hasWarningSigns } from './flags';
 
 export interface ObservationDialogProps {
@@ -87,8 +88,8 @@ export function ObservationDialog({ lesion, encounterId, onClose, onSaved }: Obs
             {t('derm.observation.warning_hint')}
           </Alert>
         )}
-        <Textarea name="derm-dermoscopy" label={t('derm.observation.dermoscopy')} value={dermoscopy} maxLength={1000} onChange={(e) => setDermoscopy(e.target.value)} />
-        <Textarea name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+        <SuggestedTextarea suggestions="derm_notes" name="derm-dermoscopy" label={t('derm.observation.dermoscopy')} value={dermoscopy} maxLength={1000} onValueChange={setDermoscopy} />
+        <SuggestedTextarea suggestions="derm_notes" name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onValueChange={setNote} />
       </div>
     </Modal>
   );

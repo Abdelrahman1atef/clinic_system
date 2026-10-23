@@ -71,6 +71,7 @@
    - [US-ADM-12: Recording Patients' Data Requests (PDPL)](#us-adm-12-recording-patients-data-requests-pdpl)
    - [US-ADM-13: Inviting Someone Who Already Has an Account](#us-adm-13-inviting-someone-who-already-has-an-account)
    - [US-ADM-14: Staff Who Also Work in Another Clinic](#us-adm-14-staff-who-also-work-in-another-clinic)
+   - [US-ADM-15: Managing the Clinic's Text Suggestions](#us-adm-15-managing-the-clinics-text-suggestions)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
@@ -106,6 +107,7 @@
     - [US-ALL-08: Joining Another Clinic With Your Existing Account](#us-all-08-joining-another-clinic-with-your-existing-account)
     - [US-ALL-09: Changing Your Sign-In E-mail](#us-all-09-changing-your-sign-in-e-mail)
     - [US-ALL-10: One Password and One Authenticator for All Your Clinics](#us-all-10-one-password-and-one-authenticator-for-all-your-clinics)
+    - [US-ALL-11: Inserting Suggested Text Instead of Typing](#us-all-11-inserting-suggested-text-instead-of-typing)
 11. [Persona 9: Prospective Clinic / Website Visitor](#11-persona-9-prospective-clinic--website-visitor)
     - [US-VIS-01: Exploring My Specialty on the Public Site](#us-vis-01-exploring-my-specialty-on-the-public-site)
     - [US-VIS-02: Requesting a Specialty That Is Not Ready](#us-vis-02-requesting-a-specialty-that-is-not-ready)
@@ -562,7 +564,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   3. Record current readings:
      - Blood pressure (systolic / diastolic), pulse, respiratory rate, temperature, oxygen saturation (SpO2).
      - Blood sugar (*Fasting* or *Random*), weight and height — the body-mass index is calculated as you type.
-     - A short note if needed.
+     - A short note if needed — **Suggestions** next to the note offers ready sentences (*fasting*, *measured after rest*…, US-ALL-11).
   4. Click **Save Changes**.
 - **Expected Outcome & System Side Effects:**
   - Intake values update the active encounter record (one intake per visit, shared with its appointment).
@@ -580,7 +582,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   2. In the **Symptoms** combobox, type the keywords called out by the doctor (e.g., *Spontaneous toothache*, *Sensitivity to cold*, *Masticatory pain*).
   3. In the **Clinical Signs** field, add findings (e.g., *Deep occlusal caries*, *Tenderness to percussion (TTP)*, *Gingival swelling*, *Tooth mobility*).
   4. Tag the specific tooth number (e.g., `16` FDI / `#3` Universal) if dictated by the doctor.
-  5. Click **Add Finding**.
+  5. Click **Add Finding**. *(v1.36)* A finding's description and notes have **Suggestions** for the usual wording (US-ALL-11).
 
 ---
 
@@ -697,6 +699,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - An open visit starts on **Complaint and notes**; a finished visit opens on **Summary**.
   - Ticks follow the saved data (complaint or notes saved, a finding, a chart change or *Mark chart reviewed*, a service, a plan linked to the visit, visit completed) and never block **Complete visit**.
   - The sticky header keeps the visit actions and the patient strip (alerts, intake). The old sticky step bar and the header's *Dental chart* shortcut are gone (MVP §9 rule 16, revised 2026-10-19).
+  - *(v1.36)* The complaint, clinical notes and examination notes each have a **Suggestions** button: ready sentences in one click instead of typing (US-ALL-11).
 
 ---
 
@@ -1384,6 +1387,22 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 ---
 
+### US-ADM-15: Managing the Clinic's Text Suggestions
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to keep the ready sentences everyone in the clinic can insert into long text fields, so that notes, reasons and messages are written the clinic's way in one click.*
+- **Permissions Required:** `text_suggestions:write` (Owner, Admin)
+- **UI Route:** `/admin/text-suggestions` (**Administration → Text suggestions**)
+- **How to Do the Job (Step-by-Step):**
+  1. Choose the **Kind of field** (chief complaint, clinical notes, examination notes, follow-up notes, procedure notes, treatment plan notes, intake note, appointment notes, cancellation reasons, periodontal notes, skin notes, document descriptions, message text, billing notes and reasons) and the **Language** (Arabic or English).
+  2. The table lists that list in the order users see it. **Add suggestion** opens a short form: kind of field, language, **Title** (at most 80 characters, shown in the list) and **Text** (at most 2,000 characters, what is inserted).
+  3. **Edit** changes the wording; **Move up** / **Move down** change the order; the **Offered** switch takes a sentence out of the list without deleting it; **Delete** removes it after a confirmation.
+- **Expected Outcome & System Side Effects:**
+  - A new clinic starts with a bilingual starter set (6–8 sentences per kind of field and language); a sentence you edit, switch off or delete is never brought back by an update.
+  - Everyone's personal suggestions (US-ALL-11) stay private and are not listed here.
+  - Every add, edit, reorder, switch and delete is in the audit log (*Text suggestion*).
+
+---
+
 ## 8. Persona 6: Clinic Owner / Medical Director
 
 **Role Slug:** `owner`  
@@ -1940,6 +1959,23 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - Changing your password keeps you signed in on this screen and ends every other session — in all your clinics, on every device. A password reset ends them all.
   - Five wrong passwords lock you out of all your clinics for 15 minutes, not just one: the lock is on you, not on a clinic.
   - While you also work in another clinic, a clinic's Owner or Admin cannot change your password or e-mail or reset your authenticator (US-ADM-14). If you lose your authenticator, use a recovery code or ask platform support (US-OPS-27).
+
+---
+
+### US-ALL-11: Inserting Suggested Text Instead of Typing
+- **User Story:**
+  > *As any member of the clinic team, I want to put ready, complete sentences into long text fields with one click, so that I write less and the clinic's notes read the same way.*
+- **Permissions Required:** `text_suggestions:read` (every role)
+- **UI Route:** every long text field — the visit's complaint, clinical and examination notes, follow-up notes, procedure and finding notes, chart and tooth notes, treatment-plan notes, intake note, booking and waitlist notes, cancellation and reschedule reasons, periodontal and skin notes, document descriptions, message text, billing notes and reasons
+- **How to Do the Job (Step-by-Step):**
+  1. Press **Suggestions** on the field's label row. The dialog lists the clinic's sentences for that kind of field, then **Mine**, in your language first and then the other, with a search box (Arabic letter forms and digits are matched loosely).
+  2. Click a sentence: an empty field takes it as it is; if you had placed the cursor inside the text it goes in there; otherwise it is added on a new line. Click more to add them one after another, then press **Done** (or Escape).
+  3. To keep a text you write often, type it in the field, open **Suggestions** and choose **Save current text as my suggestion**: the title is the first line and the language is guessed from the text — change either, then **Save**.
+  4. Your own suggestions have **Edit** and **Delete** next to them.
+- **Expected Outcome & System Side Effects:**
+  - Inserting only fills the field — save the form as usual. A sentence that would make the text longer than the field allows is not inserted (the dialog says so).
+  - Your suggestions are private (nobody else, not even the Owner, sees them), kept per kind of field, at most 200.
+  - The button is not shown on a read-only field (a finished visit) or without the grant. In a read-only support session or a suspended clinic, sentences still insert but saving your own is refused.
 
 ---
 

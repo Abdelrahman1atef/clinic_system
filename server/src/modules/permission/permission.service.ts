@@ -2,6 +2,7 @@ import { runAsOrganization } from '../../shared/request-context';
 import { forbidden } from '../../shared/errors';
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
+import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as channelService from '../channel/channel.service';
 import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, isOwnerOnlyResource, permissionKey } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
@@ -148,6 +149,8 @@ export const provisionAllOrganizations = async () => {
       await provisionDefaultRoles(id);
       await seedOrganization(id);
       await communicationService.seedOrganization(id);
+      // 040 (MVP v1.36 §3 S8): the starter suggestions, for clinics created before 040 too (insert-only).
+      await textSuggestionService.seedOrganization(id);
       await channelService.promoteEnvChannels(id);
       // 038 (§27.1 DM3): specialty modules' starter content for the specialties the clinic holds (insert-only).
       await specialtyService.seedHeldSpecialties(id);

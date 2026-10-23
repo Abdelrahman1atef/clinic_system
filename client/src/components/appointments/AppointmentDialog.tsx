@@ -10,7 +10,8 @@ import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
-import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, Textarea } from '../ui';
+import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { STATUS_VARIANT } from './CalendarGrid';
 import { rebookingRequest } from './rebook';
 import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
@@ -344,7 +345,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
 
         {mode === 'cancel' && (
           <form id="cancel-form" onSubmit={submitCancel} className="space-y-ds-3" noValidate>
-            <Textarea required name="cancellation_reason" label={t('appointments.cancellation_reason')} value={reason} error={form.fieldErrors.cancellation_reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+            <SuggestedTextarea suggestions="cancellation_reason" required name="cancellation_reason" label={t('appointments.cancellation_reason')} value={reason} error={form.fieldErrors.cancellation_reason} onValueChange={setReason} rows={2} />
           </form>
         )}
 

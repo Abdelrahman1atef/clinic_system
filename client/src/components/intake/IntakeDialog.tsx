@@ -5,7 +5,8 @@ import { ExternalLink } from 'lucide-react';
 import { intakeApi, type GlucoseTiming, type Intake, type IntakeInput } from '../../api/intake';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Button, Input, Modal, SegmentedControl, Textarea, useToast } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, useToast } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import {
   GLUCOSE_TIMINGS, INTAKE_FIELDS, INTAKE_FIELD_NAMES, MAX_INTAKE_NOTES, bmi, formatIntakeNumber, isEmptyIntake, isValidIntakeValue, parseNumber,
   rangeHint, type IntakeFieldName,
@@ -219,15 +220,16 @@ export function IntakeDialog({ open, onClose, target, patient, initial, onSaved 
           </span>
         </p>
 
-        <Textarea
+        <SuggestedTextarea
+          suggestions="intake_note"
           id="intake-notes"
           name="notes"
           label={t('intake.fields.notes')}
           value={notes}
           maxLength={MAX_INTAKE_NOTES}
           error={form.fieldErrors.notes}
-          onChange={(e) => {
-            setNotes(e.target.value);
+          onValueChange={(next) => {
+            setNotes(next);
             setEmptyError(false);
           }}
           rows={2}

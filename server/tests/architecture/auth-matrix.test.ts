@@ -286,6 +286,12 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/clinical-catalog/:id' },
   { method: 'post', path: '/api/v1/clinical-catalog/:id/deactivate' },
   { method: 'post', path: '/api/v1/clinical-catalog/:id/activate' },
+  // 040 (MVP v1.36 §3 S10): text suggestions — the list and personal ones (Read), the clinic-wide list (Write).
+  { method: 'get', path: '/api/v1/text-suggestions' },
+  { method: 'get', path: '/api/v1/text-suggestions/manage' },
+  { method: 'post', path: '/api/v1/text-suggestions' },
+  { method: 'put', path: '/api/v1/text-suggestions/:id' },
+  { method: 'delete', path: '/api/v1/text-suggestions/:id' },
   { method: 'post', path: '/api/v1/documents/upload' },
   { method: 'get', path: '/api/v1/patients/:patientId/documents' },
   { method: 'get', path: '/api/v1/patients/:patientId/documents/tooth-counts' },

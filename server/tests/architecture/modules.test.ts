@@ -63,6 +63,9 @@ describe('module registry (P31)', () => {
     expect(moduleOf('clinical_data', 'export_cohort')).toBe('dental.perio.research');
     expect(moduleOf('encounters', 'record_intake')).toBe('core.intake');
     expect(moduleOf('perio_chart', 'read')).toBe('dental.perio');
+    // 040 (MVP v1.36 §3 S10): text suggestions belong to an essential module — never switched off by a plan.
+    expect(moduleOf('text_suggestions', 'read')).toBe('core.encounters');
+    expect(ESSENTIAL_MODULE_KEYS).toContain(moduleOf('text_suggestions', 'write'));
   });
 
   it('knows every key used by the plan, flag and specialty seeds (and Enterprise holds every module)', () => {

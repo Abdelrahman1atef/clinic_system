@@ -7,7 +7,8 @@ import { providerName } from '../../api/providers';
 import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
-import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import SurfacePicker from '../dental/SurfacePicker';
 import ToothNumberInput from '../dental/ToothNumberInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
@@ -257,7 +258,7 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
           onChange={(e) => setDraft({ ...draft, provider_id: e.target.value })}
           options={[{ value: '', label: '—' }, ...providers.map((p) => ({ value: p.id, label: providerName(p, i18n.language) }))]}
         />
-        <Textarea name="notes" label={t('treatment_plan.notes')} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={2} />
+        <SuggestedTextarea suggestions="plan_notes" name="notes" label={t('treatment_plan.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
         <p className="text-md font-semibold text-text" data-testid="item-final-price">
           {t('treatment_plan.dialog.final_price')}: <span dir="ltr">{finalPrice}</span>
         </p>

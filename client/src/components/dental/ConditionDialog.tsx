@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Checkbox, Modal, SegmentedControl, Select, Textarea } from '../ui';
+import { Alert, Button, Checkbox, Modal, SegmentedControl, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import SurfacePicker from './SurfacePicker';
 import { CONDITION_TYPE_ORDER, TOOTH_SURFACES } from './teeth';
 import {
@@ -318,11 +319,12 @@ export function ConditionDialog({ open, tooth, condition, bulk, encounterId, ini
             {flagError && <p className="text-sm text-danger">{flagError}</p>}
           </div>
         )}
-        <Textarea
+        <SuggestedTextarea
+          suggestions="examination_notes"
           name="description"
           label={t('dental.condition_dialog.description')}
           value={draft.description}
-          onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+          onValueChange={(description) => setDraft({ ...draft, description })}
           rows={2}
         />
       </form>

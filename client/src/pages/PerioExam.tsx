@@ -28,8 +28,9 @@ import type { StripPatient } from '../components/patients/stripPatient';
 import { downloadBlob } from '../utils/svgImage';
 import { recordReportEvent } from '../api/report-events';
 import {
-  Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Textarea, Toggle, useToast,
+  Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Toggle, useToast,
 } from '../components/ui';
+import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import { dateLocale } from '../utils/date';
 
 const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six'];
@@ -346,13 +347,14 @@ export default function PerioExam() {
                 onChange={(e) => setHeader({ ...header, exam_type_label: e.target.value })}
               />
             )}
-            <Textarea
+            <SuggestedTextarea
+              suggestions="perio_notes"
               name="notes"
               label={t('perio.exam.notes')}
               className="md:col-span-2"
               value={header.notes}
               error={form.fieldErrors.notes}
-              onChange={(e) => setHeader({ ...header, notes: e.target.value })}
+              onValueChange={(notes) => setHeader({ ...header, notes })}
             />
             <div className="md:col-span-2">
               <Button type="submit" variant="secondary" isLoading={savingHeader}>{t('perio.exam.save_details')}</Button>

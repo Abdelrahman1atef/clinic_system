@@ -13,7 +13,7 @@ export interface AuditedResource {
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
-    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent';
+    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -142,6 +142,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'derm-photo-consents', entityType: 'derm_photo_consent', model: 'dermPhotoConsent', sensitiveRead: false },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  // 040 (MVP v1.36 §3 S9): add = create, edit / reorder / (de)activate = update with a before-snapshot, DELETE = soft
+  // delete (`deleted_at` in the diff); `GET /manage` is a list and never recorded.
+  { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
   // 022 US8: GET /:id/receivables (what the company owes, per invoice) is a financial read of the company.
   { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false, readSubs: ['receivables'] },

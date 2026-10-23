@@ -5,7 +5,8 @@ import * as documentsApi from '../../api/documents';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ACCEPT, precheck } from '../documents/documents';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, FilePicker, Modal, SegmentedControl, Textarea } from '../ui';
+import { Alert, Button, FilePicker, Modal, SegmentedControl } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface AcceptPlanDialogProps {
   open: boolean;
@@ -117,12 +118,13 @@ export function AcceptPlanDialog({ open, planId, patientId, planNumber, onClose,
             {file && <p className="text-sm text-text-secondary" dir="ltr">{file.name}</p>}
           </div>
         )}
-        <Textarea
+        <SuggestedTextarea
+          suggestions="plan_notes"
           name="acknowledgment_note"
           label={t('treatment_plan.dialog.acknowledgment_note')}
           value={note}
           error={form.fieldErrors.acknowledgment_note}
-          onChange={(e) => setNote(e.target.value)}
+          onValueChange={setNote}
           rows={3}
         />
       </form>

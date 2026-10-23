@@ -9,7 +9,8 @@ import { canSeePrivate, precheck, ACCEPT, MAX_FILES, TOOTH_CATEGORIES } from './
 import { TeethPicker } from './TeethPicker';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import type { LabelMode } from '../dental/teeth';
-import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, Textarea, useToast } from '../ui';
+import { Alert, Button, Checkbox, FilePicker, Input, Modal, SegmentedControl, Select, useToast } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { localToday } from '../../utils/date';
 
 export interface DocumentUploadDialogProps {
@@ -266,11 +267,12 @@ export function DocumentUploadDialog({
           onChange={(value) => value && setCategory(value as documentsApi.DocumentCategory)}
           options={documentsApi.DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))}
         />
-        <Textarea
+        <SuggestedTextarea
+          suggestions="document_notes"
           name="description"
           label={t('documents.upload_dialog.description')}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onValueChange={setDescription}
         />
         {showTeeth && <TeethPicker name="teeth" value={teeth} onChange={setTeeth} labelMode={labelMode} onPickOnChart={() => setPicking(true)} />}
         {showVisitPicker && (

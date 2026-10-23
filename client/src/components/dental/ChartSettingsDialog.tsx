@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../api/dental';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { CHART_LAYERS, setPreference, usePreference, type ChartLayer } from '../../preferences/store';
-import { Alert, Button, Checkbox, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Checkbox, Modal, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface ChartSettingsDialogProps {
   open: boolean;
@@ -82,11 +83,12 @@ export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onS
               onChange={(e) => setDraft({ ...draft, chart_type: e.target.value as dentalApi.DentalChartType })}
               options={CHART_TYPES.map((c) => ({ value: c, label: t(`dental.chart_type.${c}`) }))}
             />
-            <Textarea
+            <SuggestedTextarea
+              suggestions="clinical_notes"
               name="notes"
               label={t('dental.settings_dialog.notes')}
               value={draft.notes}
-              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+              onValueChange={(notes) => setDraft({ ...draft, notes })}
               rows={3}
             />
           </form>

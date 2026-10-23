@@ -305,6 +305,17 @@
       ],
       "related": ["register_patient"]
     },
+    "use_text_suggestions": {
+      "title": "Insert suggested text instead of typing",
+      "summary": "Every long text field (complaint, examination, notes, reasons) has a Suggestions button that opens ready sentences for that kind of field — the clinic's and your own.",
+      "steps": [
+        "Press Suggestions next to the field's name; the clinic's sentences and then yours are listed, in your language first, with a search box.",
+        "Click a sentence to insert it: it goes in at the cursor if you placed one inside the text, otherwise on a new line after the text. Insert as many as you need, then press Done.",
+        "To keep a text you write often, type it in the field and choose Save current text as my suggestion; nobody else sees it, and you can edit or delete it from the same dialog.",
+        "Owners and Admins keep the clinic's sentences under Administration → Text suggestions: add, edit, reorder, switch off and delete, per kind of field and language."
+      ],
+      "related": ["record_complaint_notes", "record_procedures"]
+    },
     "report_a_problem": {
       "title": "Report a problem",
       "summary": "When something goes wrong, a short reference number helps support find exactly what happened.",

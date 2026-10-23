@@ -5,7 +5,8 @@ import { isApiError } from '../../api/client';
 import * as catalogApi from '../../api/clinical-catalog';
 import type { CatalogItem } from '../../api/clinical-catalog';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Combobox, Input, Modal, SegmentedControl, Textarea } from '../ui';
+import { Alert, Button, Combobox, Input, Modal, SegmentedControl } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 /** 038 (MVP v1.34 §27.3 DM7): a biopsy is recorded, then its result, then that the patient was told — or it is cancelled. */
 
@@ -137,7 +138,7 @@ export function BiopsyResultDialog({ biopsy, onClose, onSaved }: { biopsy: Biops
           <Button variant="ghost" size="sm" onClick={() => setItem(null)}>{t('derm.biopsy.clear_choice')}</Button>
         </p>
       )}
-      <Textarea name="derm-diagnosis_text" label={t('derm.biopsy.diagnosis_text')} value={text} maxLength={300} onChange={(e) => setText(e.target.value)} />
+      <SuggestedTextarea suggestions="derm_notes" name="derm-diagnosis_text" label={t('derm.biopsy.diagnosis_text')} value={text} maxLength={300} onValueChange={setText} />
       <SegmentedControl name="biopsy-margins" label={t('derm.biopsy.margins')} value={margins} onChange={setMargins} options={MARGINS.map((m) => ({ value: m, label: t(`derm.margins.${m}`) }))} />
     </DialogShell>
   );
@@ -187,7 +188,7 @@ export function BiopsyCancelDialog({ biopsy, onClose, onSaved }: { biopsy: Biops
         void run(async () => onSaved(await dermApi.cancelBiopsy(biopsy.id, reason.trim())));
       }}
     >
-      <Textarea name="derm-reason" label={t('derm.biopsy.reason')} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+      <SuggestedTextarea suggestions="cancellation_reason" name="derm-reason" label={t('derm.biopsy.reason')} value={reason} maxLength={300} onValueChange={setReason} />
     </DialogShell>
   );
 }
