@@ -5,7 +5,7 @@ import { isApiError } from '../../api/client';
 import { fetchFile } from '../../api/documents';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { loadOrganizationHeader } from '../billing/reportHeaders';
+import { loadOrganizationHeader, printPdf } from '../billing/reportHeaders';
 import { ReportMenu } from '../reports/ReportMenu';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 import type { ReportPatientHeader } from '../../reports/builders';
@@ -103,7 +103,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWor
         {skin.counts.flagged > 0 && <Badge variant="danger">{t('derm.counts.flagged', { count: skin.counts.flagged })}</Badge>}
         {skin.counts.resolved > 0 && <Badge variant="neutral">{t('derm.counts.resolved', { count: skin.counts.resolved })}</Badge>}
         <span className="ms-auto flex flex-wrap gap-ds-2">
-          <ReportMenu label={t('derm.report.print_summary')} kind="skin_summary" patientId={patient.id} fileName={`skin-${patient.patient_number}.pdf`} buildPdfBlob={buildSummary} />
+          <ReportMenu label={t('derm.report.print_summary')} kind="skin_summary" patientId={patient.id} fileName={`skin-${patient.patient_number}.pdf`} buildPdfBlob={buildSummary} onPrint={() => void printPdf(buildSummary)} />
         </span>
       </div>
       {canWrite && <p className="text-sm text-text-secondary">{t('derm.map.place_hint')}</p>}
@@ -131,7 +131,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId }: SkinWor
             consent={skin.consent}
             canRecord={canObserve}
             onChanged={() => void load()}
-            onPrintForm={() => void import('../billing/reportHeaders').then(({ printPdf }) => printPdf(buildConsentForm))}
+            onPrintForm={() => void printPdf(buildConsentForm)}
           />
           {selected && (
             <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>
