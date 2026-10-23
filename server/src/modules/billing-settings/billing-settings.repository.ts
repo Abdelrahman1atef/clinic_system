@@ -5,6 +5,8 @@ const SETTINGS_SELECT = {
   vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, currency: true, tax_id: true,
   // 037 (MVP v1.33 §12 rule 30): the clinic's maximum invoice discount.
   max_discount_pct: true,
+  // 039 (MVP v1.35 §12 rule 33): payment before the waiting room.
+  checkin_payment_required: true, checkin_payment_rule: true,
 } as const;
 
 export const findSettings = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });

@@ -198,7 +198,8 @@ const patientsSections = ({ patients }: Extract<BusinessReportInput, { tab: 'pat
 
 // ---- appointments -----------------------------------------------------------------------------------------------
 
-const STATUSES: readonly reportsApi.AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
+// 039 (MVP v1.35 §15): Awaiting payment between Confirmed and Checked-in.
+const STATUSES: readonly reportsApi.AppointmentStatus[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
 
 const appointmentsSections = ({ appointments: a, noShows }: Extract<BusinessReportInput, { tab: 'appointments' }>['data'], ctx: Ctx) => {
   const { t } = ctx;

@@ -3,7 +3,7 @@ import './appointment.summary';
 import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
-  validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
+  validateAdmitUnpaid, validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
   validateToday, validateUpdateAppointment,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -28,6 +28,8 @@ router.get('/:id', requirePermission('appointments', 'read'), validateAppointmen
 router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
 router.post('/:id/check-in', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.checkIn);
+// 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — Appointments Update, like the check-in.
+router.post('/:id/admit-unpaid', requirePermission('appointments', 'update'), validateAdmitUnpaid, validateRequest, c.admitUnpaid);
 router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
 router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);
 router.post('/:id/no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.noShow);

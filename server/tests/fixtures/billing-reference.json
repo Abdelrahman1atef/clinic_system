@@ -195,5 +195,18 @@
     { "value": "12.50", "expected": 1250 },
     { "value": 0.1, "expected": 10 },
     { "value": "1999.99", "expected": 199999 }
+  ],
+  "checkInPaymentSatisfied": [
+    { "name": "a draft never admits", "rule": "full_share", "invoice": { "status": "draft", "patient_balance": 0, "patient_paid": 0 }, "expected": false },
+    { "name": "a cancelled invoice never admits", "rule": "any_amount", "invoice": { "status": "cancelled", "patient_balance": 0, "patient_paid": 23000 }, "expected": false },
+    { "name": "full share: issued, nothing paid", "rule": "full_share", "invoice": { "status": "issued", "patient_balance": 23000, "patient_paid": 0 }, "expected": false },
+    { "name": "full share: part paid", "rule": "full_share", "invoice": { "status": "partially_paid", "patient_balance": 13000, "patient_paid": 10000 }, "expected": false },
+    { "name": "full share: the patient's share paid while the insurer still owes", "rule": "full_share", "invoice": { "status": "partially_paid", "patient_balance": 0, "patient_paid": 4600 }, "expected": true },
+    { "name": "full share: paid", "rule": "full_share", "invoice": { "status": "paid", "patient_balance": 0, "patient_paid": 23000 }, "expected": true },
+    { "name": "full share: a zero patient share issued", "rule": "full_share", "invoice": { "status": "issued", "patient_balance": 0, "patient_paid": 0 }, "expected": true },
+    { "name": "any payment: nothing paid", "rule": "any_amount", "invoice": { "status": "issued", "patient_balance": 23000, "patient_paid": 0 }, "expected": false },
+    { "name": "any payment: part paid", "rule": "any_amount", "invoice": { "status": "partially_paid", "patient_balance": 22000, "patient_paid": 1000 }, "expected": true },
+    { "name": "any payment: overdue with a part paid", "rule": "any_amount", "invoice": { "status": "overdue", "patient_balance": 5000, "patient_paid": 18000 }, "expected": true },
+    { "name": "any payment: a zero patient share issued", "rule": "any_amount", "invoice": { "status": "issued", "patient_balance": 0, "patient_paid": 0 }, "expected": true }
   ]
 }

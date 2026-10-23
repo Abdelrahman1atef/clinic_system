@@ -96,6 +96,47 @@ describe('<WalkInCheckInDialog> — 037', () => {
     expect(screen.queryByRole('checkbox', { name: 'Take the consultation fee now' })).toBeNull();
   });
 
+  // 039 (MVP v1.35 §8 rule 22): while the clinic collects before the waiting room, the fee is not optional.
+  it('locks Take the consultation fee now when payment comes before the waiting room, then hands the invoice to the payment', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
+      category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '200.00', checkin_payment_required: true,
+    });
+    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    const onPay = vi.fn();
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={onPay} />, { user: desk as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    const box = await screen.findByRole('checkbox', { name: 'Take the consultation fee now' });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByText(/paid before the waiting room/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(onPay).toHaveBeenCalledWith(invoice));
+  });
+
+  it('takes the payment whenever the check-in answers Awaiting payment, even with the box cleared', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    const onPay = vi.fn();
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={onPay} />, { user: desk as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    await user.click(await screen.findByRole('checkbox', { name: 'Take the consultation fee now' }));
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(appointmentsApi.checkInInvoice).toHaveBeenCalledWith('a9'));
+    expect(onPay).toHaveBeenCalledWith(invoice);
+  });
+
+  it('leaves the patient at the desk for a colleague when the user cannot take payments', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ id: 'a9', status: 'awaiting_payment' } as never);
+    const onDone = vi.fn();
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={onDone} onPay={vi.fn()} />, { user: grants([]) as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'awaiting_payment' })));
+    expect(appointmentsApi.checkInInvoice).not.toHaveBeenCalled();
+  });
+
   it('starts with the patient search when no patient is given', async () => {
     const user = userEvent.setup();
     renderPage(<WalkInCheckInDialog open onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });

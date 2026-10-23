@@ -372,6 +372,8 @@
     "appointment_updated": "تم تحديث الموعد",
     "appointment_cancelled": "تم إلغاء الموعد",
     "appointment_checked_in": "تم تسجيل حضور المريض",
+    "appointment_awaiting_payment": "وصل المريض — بانتظار الدفع قبل غرفة الانتظار",
+    "appointment_admitted_unpaid": "أُدخل المريض دون دفع",
     "appointment_started": "بدأ الموعد",
     "appointment_completed": "تم إكمال الموعد",
     "appointment_no_show": "تم التسجيل كعدم حضور",
@@ -793,7 +795,9 @@
     "rows": "الصفوف",
     "include_rows": "الصفوف المطلوب استيرادها مع ذلك",
     "previous_file_number": "رقم الملف السابق",
-    "registration_date": "تاريخ التسجيل"
+    "registration_date": "تاريخ التسجيل",
+    "checkin_payment_required": "الدفع قبل غرفة الانتظار",
+    "checkin_payment_rule": "المبلغ المستحق عند الوصول"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -878,7 +882,9 @@
     "rebook_invalid": "لا يمكن إعادة الحجز إلا لموعد لم يحضر أو ملغى للمريض نفسه وفي الفرع نفسه",
     "walk_in_overlap": "موعد الحضور المباشر يتداخل مع موعد آخر لمقدم الخدمة",
     "encounter_cancelled": "أُعيد إلى تم تسجيل الوصول لأن زيارته أُلغيت",
-    "walk_in": "أُنشئ موعد حضور مباشر مع زيارته"
+    "walk_in": "أُنشئ موعد حضور مباشر مع زيارته",
+    "payment_required": "يجب دفع رسوم الكشف قبل غرفة الانتظار — استلم الدفعة، أو أدخل المريض دون دفع",
+    "admitted_paid": "انتقل إلى غرفة الانتظار: فاتورة الوصول مدفوعة"
   },
   "coverage": {
     "discount_required": "أدخل نسبة الخصم",
@@ -1416,6 +1422,7 @@
     "statuses": {
       "scheduled": "مجدول",
       "confirmed": "مؤكد",
+      "awaiting_payment": "بانتظار الدفع",
       "checked_in": "تم تسجيل الحضور",
       "in_progress": "قيد التنفيذ",
       "completed": "مكتمل",

@@ -1,7 +1,8 @@
 /**
  * 021 research R10 (MVP v1.16 §8 rule 18): the Today board — a branch's appointments of one day as cards with the
  * patient (name, number, alert flags), the provider, the room, the check-in time and the visit's status and start.
- * The client groups them (Not arrived, Waiting, In chair, Done, No-show / Cancelled) and keeps the timers.
+ * The client groups them (Not arrived, At the desk — awaiting payment (039), Waiting, In chair, Done, No-show / Cancelled)
+ * and keeps the timers.
  *
  * Card fields owned by other modules (the intake flag of feature 020; the visit category, follow-up count and coverage
  * of Part F) are registered here with one batch lookup per board, so this module imports none of them.
@@ -170,6 +171,8 @@ export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
 export interface TodayStats {
   /** Every appointment of the day that still stands (all but the cancelled ones). */
   booked: number;
+  /** 039 (MVP v1.35 §8 rule 22): the board's *At the desk — awaiting payment*. */
+  awaiting_payment: number;
   /** The board's *Waiting* (checked in). */
   waiting: number;
   /** The board's *In chair* (in progress). */
@@ -192,11 +195,12 @@ export const todayStats = async (q: TodayQuery, actor: Actor, scope: Scope): Pro
   const rows = await repo.findForBoard(branch_id, actor.organization_id, day, provider_id);
   const extraOf = await loadFields(refsOf(rows, date), actor, ['visit_category']);
 
-  const stats: TodayStats = { booked: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 };
+  const stats: TodayStats = { booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 };
   for (const row of rows) {
     if (row.status === 'cancelled') continue;
     stats.booked += 1;
-    if (row.status === 'checked_in') stats.waiting += 1;
+    if (row.status === 'awaiting_payment') stats.awaiting_payment += 1;
+    else if (row.status === 'checked_in') stats.waiting += 1;
     else if (row.status === 'in_progress') stats.in_chair += 1;
     else if (row.status === 'completed') stats.done += 1;
     else if (row.status === 'no_show') stats.no_show += 1;

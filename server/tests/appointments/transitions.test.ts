@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { msg, msgWith } from '../setup/i18n';
+import { BLOCKING_STATUSES, TRANSITIONS } from '../../src/modules/appointment/appointment.constants';
 
 /** Spec §8 state machine + rules 4–8, §21 case 8 (US2). */
 describe('appointments: state machine', () => {
@@ -186,5 +187,29 @@ describe('appointments: state machine', () => {
     const again = await act(twice.id, 'check-in');
     expect(again.status).toBe(409);
     expect(again.body.message).toBe(msgWith('errors.invalid_transition', { from: 'checked_in', to: 'checked_in' }));
+  });
+
+  // 039 (MVP v1.35 §8 rule 22): Awaiting payment sits between the arrival and the waiting room.
+  it('has Awaiting payment in the Valid Transitions table (v1.35)', () => {
+    expect(TRANSITIONS.scheduled).toEqual(expect.arrayContaining(['checked_in', 'awaiting_payment']));
+    expect(TRANSITIONS.confirmed).toEqual(expect.arrayContaining(['checked_in', 'awaiting_payment']));
+    expect([...TRANSITIONS.awaiting_payment].sort()).toEqual(['cancelled', 'checked_in', 'no_show']);
+    expect(TRANSITIONS.checked_in).not.toContain('awaiting_payment');
+    expect(BLOCKING_STATUSES).toContain('awaiting_payment');
+  });
+
+  it('keeps an Awaiting-payment appointment\'s slot taken; a no-show or a cancellation frees it (v1.35)', async () => {
+    day = DAYS[7];
+    const waitingToPay = await book();
+    await prisma.appointment.update({ where: { id: waitingToPay.id }, data: { status: 'awaiting_payment', check_in_time: new Date() } });
+    const clash = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time: waitingToPay.start_time });
+    expect(clash.status).toBe(409);
+    // The PUT check-in shortcut is not a way out of the desk: only confirmed / scheduled are settable there.
+    expect((await request(app).put(`/api/v1/appointments/${waitingToPay.id}`).set(bearer(token)).send({ status: 'confirmed' })).status).toBe(409);
+    const noShow = await act(waitingToPay.id, 'no-show');
+    expect(noShow.status).toBe(200);
+    expect(noShow.body.data.status).toBe('no_show');
+    const reuse = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time: waitingToPay.start_time });
+    expect(reuse.status).toBe(201);
   });
 });

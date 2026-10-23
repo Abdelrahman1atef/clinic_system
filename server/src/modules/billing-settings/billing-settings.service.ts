@@ -27,6 +27,9 @@ const settingsOf = (o: Settings) => ({
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
   max_discount_pct: o.max_discount_pct === null ? null : money(o.max_discount_pct.toString()),
+  // 039 (MVP v1.35 §12 rule 33): payment before the waiting room — on by default, the full patient share or any payment.
+  checkin_payment_required: o.checkin_payment_required,
+  checkin_payment_rule: o.checkin_payment_rule,
   currency: o.currency,
   tax_id: o.tax_id,
 });
@@ -61,7 +64,9 @@ export const getSettings = async (actor: Actor, canWrite: boolean) => {
   };
 };
 
-const SETTING_FIELDS = ['vat_rate', 'vat_exempt_citizens', 'default_new_consultation_fee', 'default_follow_up_fee', 'payment_terms_days'] as const;
+const SETTING_FIELDS = [
+  'vat_rate', 'vat_exempt_citizens', 'default_new_consultation_fee', 'default_follow_up_fee', 'payment_terms_days', 'checkin_payment_required', 'checkin_payment_rule',
+] as const;
 
 /** `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. */
 export const updateSettings = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {

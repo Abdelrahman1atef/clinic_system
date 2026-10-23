@@ -146,6 +146,18 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Manual walk** — two clinics, one doctor: invite with an existing account, accept, last-used clinic, *Switch
   clinic*, the chooser, password change signs out both, the console's *Staff search* people list — in both languages.
 
+## 039 payment before the waiting room (owner decisions of 2026-10-23)
+
+- [ ] **Confirm the default ON** — every clinic, existing ones included, now collects the consultation before the
+  waiting room (*Billing settings → Payment before the waiting room*, amount *Full patient share*). A clinic with a
+  consultation fee above 0 sees its checked-in patients wait at the desk (*Awaiting payment*) until paid or let in. Say if
+  existing clinics should start with it off instead (a one-line data step), or if the default amount should be *Any payment*.
+- [ ] **Walk it** (`specs/039-payment-before-waiting-room/quickstart.md`): *Check in* → *At the desk — awaiting payment*
+  → *Take payment* → *Waiting*; a part payment under *Full patient share*; *Let in without payment* with a reason (then
+  *Admin → Audit log*); the walk-in dialog with the locked box; the doctor's view (no *Start visit* while awaiting).
+- [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
+  refund after admission does not move the patient back.
+
 ## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
 
 - [ ] **Walk the front desk with the tester (N20)** — side by side, reception and doctor: *Check in and pay* on a booked

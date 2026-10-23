@@ -55,8 +55,8 @@ const whereOf = (f: ListFilters): Prisma.AppointmentWhereInput => ({
 export const findMany = (filters: ListFilters, skip: number, take: number, order: 'asc' | 'desc' = 'asc') =>
   prisma.appointment.findMany({ where: whereOf(filters), include: APPOINTMENT_INCLUDE, orderBy: [{ date: order }, { start_time: order }], skip, take });
 
-/** The statuses of an appointment still to come (021 hub summary). */
-const UPCOMING_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+/** The statuses of an appointment still to come (021 hub summary); 039: a patient paying at the desk is still to be seen. */
+const UPCOMING_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress'];
 
 /**
  * 021 hub summary (MVP v1.16 §7 rule 8): the patient's appointments dated `from` (the clinic's today) or later that

@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
-import { BellRing, CalendarClock, CheckCircle2, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
+import { Banknote, BellRing, CalendarClock, CheckCircle2, DoorOpen, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
 import { startVisitFromAppointment } from '../encounters/startVisit';
@@ -18,6 +18,10 @@ import { AppointmentIntakeSection } from '../intake/AppointmentIntakeSection';
 import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
 import { IncompleteBadge } from '../patients/IncompleteBadge';
+import { PaymentDialog } from '../billing/PaymentDialog';
+
+// 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
+const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -68,6 +72,9 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const [slots, setSlots] = useState<appointmentsApi.Slot[]>([]);
   // 023 US1: the appointment whose reminder is being sent (keyed, so another appointment never opens with it).
   const [remindingId, setRemindingId] = useState<string | null>(null);
+  // 039 (MVP v1.35 §8 rule 22): the check-in invoice being paid at the desk, and *Let in without payment*.
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [admitting, setAdmitting] = useState(false);
 
   useEffect(() => {
     setMode('view');
@@ -171,6 +178,21 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const showStartVisit = isProvider && can('encounters', 'create') && (next === 'checked_in' || next === 'in_progress') && !visitInProgress;
   // 023 US1 (contracts/ui.md *Entry points*): a reminder of a coming appointment — *Send reminder* → *Send*.
   const canRemind = can('messages', 'send') && (next === 'scheduled' || next === 'confirmed');
+  // 039 (MVP v1.35 §8 rule 22): a patient paying at the desk — *Take payment* on the check-in invoice (today, Invoices Create and
+  // Payments Create) and *Let in without payment*; never *Check in* again.
+  const atDesk = next === 'awaiting_payment';
+  const canTakeDeskPayment = atDesk && a.date.slice(0, 10) === localToday() && can('invoices', 'create') && can('payments', 'create');
+  const takeDeskPayment = async () => {
+    setBusy(true);
+    form.reset();
+    try {
+      setPayingId((await appointmentsApi.checkInInvoice(a.id)).invoice.id);
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
       {showStartVisit && (
@@ -185,10 +207,22 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           {t('appointments.actions.confirm')}
         </Button>
       )}
-      {canUpdate && allows('checked_in') && (
+      {canUpdate && appointmentsApi.offersCheckIn(next) && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.checkIn(a.id))}>
           <LogIn className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.check_in')}
+        </Button>
+      )}
+      {canTakeDeskPayment && (
+        <Button size="sm" isLoading={busy} onClick={() => void takeDeskPayment()}>
+          <Banknote className="h-4 w-4" aria-hidden="true" />
+          {t('payment.take')}
+        </Button>
+      )}
+      {canUpdate && atDesk && (
+        <Button size="sm" variant="secondary" onClick={() => setAdmitting(true)}>
+          <DoorOpen className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.admit_unpaid.action')}
         </Button>
       )}
       {canUpdate && allows('in_progress') && !showStartVisit && (
@@ -380,6 +414,30 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: a.date.slice(0, 10), time: fmt(a.start_time) })}
           onClose={() => setRemindingId(null)}
         />
+      )}
+      {/* 039: after the payment dialog the appointment is read again — paid per the clinic's rule, it is in the waiting room. */}
+      {payingId && (
+        <PaymentDialog
+          open
+          invoiceId={payingId}
+          onClose={() => {
+            setPayingId(null);
+            void appointmentsApi.get(a.id).then(onChanged, () => undefined);
+          }}
+        />
+      )}
+      {admitting && (
+        <Suspense fallback={null}>
+          <AdmitUnpaidDialog
+            admit={(reason) => appointmentsApi.admitUnpaid(a.id, reason)}
+            patientName={patientLabel.trim()}
+            onClose={() => setAdmitting(false)}
+            onAdmitted={(updated) => {
+              setAdmitting(false);
+              onChanged(updated);
+            }}
+          />
+        </Suspense>
       )}
     </Modal>
   );

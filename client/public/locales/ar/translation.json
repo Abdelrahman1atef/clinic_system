@@ -114,6 +114,7 @@
       "title_own": "مرضاي اليوم",
       "title_branch": "الفرع اليوم",
       "booked": "محجوز",
+      "awaiting_payment": "بانتظار الدفع",
       "waiting": "في الانتظار",
       "in_chair": "على الكرسي",
       "done": "انتهى",
@@ -164,6 +165,7 @@
       "empty_day": "لا توجد مواعيد محجوزة لهذا اليوم بعد.",
       "book": "احجز موعدًا",
       "next_hour": "الساعة القادمة",
+      "awaiting_payment": "بانتظار الدفع",
       "waiting": "في الانتظار",
       "in_chair": "على الكرسي",
       "completed": "مكتملة",
@@ -345,10 +347,12 @@
       "confirm": "تسجيل الحضور",
       "no_slot": "لا يوجد وقت متاح لدى مقدم الخدمة اليوم.",
       "done": "تم تسجيل الحضور للساعة {{time}}. يمكن لمقدم الخدمة بدء الزيارة.",
+      "done_awaiting": "تم تسجيل الحضور للساعة {{time}} — بانتظار الدفع عند الاستقبال قبل غرفة الانتظار.",
       "choose_provider": "اختر الطبيب",
       "patient": "المريض",
       "fee": "رسوم الكشف: {{amount}}",
-      "collect": "تحصيل رسوم الكشف الآن"
+      "collect": "تحصيل رسوم الكشف الآن",
+      "collect_required": "تُدفع رسوم الكشف قبل غرفة الانتظار (إعدادات الفوترة)."
     }
   },
   "appointments": {
@@ -416,6 +420,7 @@
     "statuses": {
       "scheduled": "مجدول",
       "confirmed": "مؤكد",
+      "awaiting_payment": "بانتظار الدفع",
       "checked_in": "تم الحضور",
       "in_progress": "قيد التنفيذ",
       "completed": "مكتمل",
@@ -465,6 +470,15 @@
     "add_to_waitlist": "إضافة إلى قائمة انتظار الحجز",
     "open_profile": "فتح الملف",
     "checked_in_patient": "تم تسجيل حضور {{name}}",
+    "awaiting_payment_patient": "تم تسجيل حضور {{name}} — بانتظار الدفع",
+    "admit_unpaid": {
+      "action": "إدخال دون دفع",
+      "title": "إدخال دون دفع",
+      "hint": "سينتقل {{name}} إلى غرفة الانتظار دون دفع رسوم الكشف الآن. يُحفظ السبب في الموعد وفي سجل التدقيق.",
+      "reason": "السبب",
+      "reason_hint": "مطلوب، من {{min}} إلى {{max}} حرفًا — مثل تعطّل جهاز الدفع أو أن المريض سيدفع في الزيارة القادمة.",
+      "confirm": "إدخال"
+    },
     "next_available": "أقرب موعد متاح",
     "next_available_none": "لا يوجد موعد متاح خلال الـ 60 يومًا القادمة",
     "holiday_column": "عطلة: {{name}}",
@@ -3064,6 +3078,7 @@
     "calendar": "التقويم",
     "groups": {
       "not_arrived": "لم يصل بعد",
+      "awaiting_payment": "عند الاستقبال — بانتظار الدفع",
       "waiting": "في الانتظار",
       "in_chair": "على الكرسي",
       "done": "انتهى",
@@ -3084,10 +3099,17 @@
     "in_chair_for_few": "على الكرسي منذ {{count}} دقائق",
     "in_chair_for_many": "على الكرسي منذ {{count}} دقيقة",
     "in_chair_for_other": "على الكرسي منذ {{count}} دقيقة",
+    "awaiting_payment_for_zero": "عند الاستقبال منذ أقل من دقيقة",
+    "awaiting_payment_for_one": "عند الاستقبال منذ دقيقة",
+    "awaiting_payment_for_two": "عند الاستقبال منذ دقيقتين",
+    "awaiting_payment_for_few": "عند الاستقبال منذ {{count}} دقائق",
+    "awaiting_payment_for_many": "عند الاستقبال منذ {{count}} دقيقة",
+    "awaiting_payment_for_other": "عند الاستقبال منذ {{count}} دقيقة",
     "closed": "مغلق — {{name}}",
     "moved": "انتقل {{name}} إلى {{group}}",
     "intake_recorded": "سُجّلت القياسات الأولية",
     "no_show_done": "سُجّل {{name}} كغائب عن الموعد",
+    "admitted_unpaid": "أُدخل {{name}} دون دفع",
     "alerts": {
       "allergies": "الحساسية",
       "chronic": "الأمراض المزمنة",
@@ -4263,7 +4285,14 @@
     "save_fees": "حفظ الرسوم",
     "fee_for": "{{fee}} للطبيب {{name}}",
     "max_discount_pct": "أقصى خصم للفاتورة (%)",
-    "max_discount_hint": "اتركه فارغًا لعدم وضع حد. يستطيع المالك والمديرون منح خصم أكبر."
+    "max_discount_hint": "اتركه فارغًا لعدم وضع حد. يستطيع المالك والمديرون منح خصم أكبر.",
+    "checkin_payment_required": "الدفع قبل غرفة الانتظار",
+    "checkin_payment_hint": "المريض الذي يُسجَّل حضوره ورسوم الكشف مستحقة ينتظر عند الاستقبال (بانتظار الدفع) حتى يدفع، أو حتى يُدخله أحد موظفي الاستقبال مع ذكر السبب.",
+    "checkin_payment_rule": "المبلغ المستحق عند الوصول",
+    "checkin_payment_rules": {
+      "full_share": "حصة المريض كاملة",
+      "any_amount": "أي دفعة"
+    }
   },
   "refund": {
     "title": "استرداد دفعة",

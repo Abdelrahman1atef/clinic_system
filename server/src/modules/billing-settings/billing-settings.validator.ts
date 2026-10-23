@@ -1,5 +1,9 @@
+import type { $Enums } from '@prisma/client';
 import { body } from 'express-validator';
-import { moneyBody, msg, optionalBoolean, uuidParam } from '../../shared/validation';
+import { enumIn, moneyBody, msg, optionalBoolean, uuidParam } from '../../shared/validation';
+
+/** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient. */
+const CHECKIN_PAYMENT_RULES: readonly $Enums.CheckinPaymentRule[] = ['full_share', 'any_amount'];
 
 export const validateUpdateSettings = [
   body('vat_rate')
@@ -17,6 +21,9 @@ export const validateUpdateSettings = [
     .custom((v) => v === null || (/^\d{1,3}(\.\d{1,2})?$/.test(String(v).trim()) && Number(v) <= 100))
     .withMessage(msg('validation.invalid_value', 'max_discount_pct'))
     .customSanitizer((v) => (v === null ? null : Number(String(v).trim()))),
+  // 039 (MVP v1.35 §12 rule 33): payment before the waiting room — the switch and the amount it waits for.
+  optionalBoolean('checkin_payment_required').toBoolean(true),
+  enumIn('checkin_payment_rule', CHECKIN_PAYMENT_RULES),
 ];
 
 /** A fee is a money amount or `null` (back to the default); `optional` without `null` so null passes through. */

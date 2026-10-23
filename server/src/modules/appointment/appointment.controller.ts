@@ -57,12 +57,22 @@ export const cancelAppointment = async (req: Request, res: Response) => {
   return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_cancelled');
 };
 
-const action = (to: 'checked_in' | 'in_progress' | 'completed' | 'no_show', messageKey: string) => async (req: Request, res: Response) => {
+const action = (to: 'in_progress' | 'completed' | 'no_show', messageKey: string) => async (req: Request, res: Response) => {
   const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req));
   return successResponse(res, (await presenterOf(req))(appointment), messageKey);
 };
 
-export const checkIn = action('checked_in', 'messages.appointment_checked_in');
+// 039 (MVP v1.35 §8 rule 22): the answer says whether the patient went to the waiting room or waits at the desk to pay.
+export const checkIn = async (req: Request, res: Response) => {
+  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req));
+  const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
+  return successResponse(res, (await presenterOf(req))(appointment), messageKey);
+};
+
+export const admitUnpaid = async (req: Request, res: Response) => {
+  const appointment = await appointmentService.admitUnpaid(req.params.id as string, req.body.reason as string, actorOf(req), scopeOf(req));
+  return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_admitted_unpaid');
+};
 export const start = action('in_progress', 'messages.appointment_started');
 export const complete = action('completed', 'messages.appointment_completed');
 export const noShow = action('no_show', 'messages.appointment_no_show');

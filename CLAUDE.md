@@ -531,6 +531,15 @@ server/src/
                                      #   reports/{SkinSummaryReport,PhotoConsentReport}, FollowUps biopsy rows, hub header skin chip. Console: coverage keys
                                      #   skin_map / lesion_photos / biopsies. Landing: fallback row in beta. Owner items: the specialty choice itself,
                                      #   catalogue clinical review, plan packaging, beta → available walk — docs/todo-later.md *038*.
+  # 039 (payment before the waiting room, MVP v1.35 §8 rule 22, §12 rule 33 — see specs/039-payment-before-waiting-room/tasks.md):
+                                     #   AppointmentStatus `awaiting_payment` (own migration 20261023130000) + organizations.checkin_payment_required (default
+                                     #   true) / checkin_payment_rule (full_share | any_amount) + appointments.unpaid_admission_reason (20261023150000);
+                                     #   shared/checkin-payment.ts = the check-in gate seam (billing registers invoiceService.checkInPaymentDue in
+                                     #   invoice.hooks.ts; a CLI without billing hooks checks in as before); billing-math checkInPaymentSatisfied (client
+                                     #   mirror + fixture); invoiceService.admitIfPaid after createPayment / issueInvoice → appointmentService.admitAfterPayment
+                                     #   (audited `appointment.admitted_paid:INV-…`); POST /appointments/:id/admit-unpaid (Appointments Update, reason 3–300).
+                                     #   Client: todayGroups *awaiting_payment* group (shown only when not empty), TodayCard / AppointmentDialog *Take payment*
+                                     #   + AdmitUnpaidDialog, offersCheckIn, checkIn.ts toast key, WalkInCheckInDialog locked box, AdminBillingSettings toggle + rule.
   # 040 (text suggestions, MVP v1.36 §3 *Text Suggestions Amendment* S1–S10 — see specs/040-text-suggestions/plan.md for the
                                      #   field → context map): table text_suggestions (forced RLS; migration 20261023140000_text_suggestions + grants data
                                      #   step), resource `text_suggestions` read (all roles, own personal rows) / write (Owner, Admin; clinic-wide rows) in

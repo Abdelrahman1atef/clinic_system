@@ -8,6 +8,8 @@ import { providerName } from '../../api/providers';
 export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
   scheduled: 'info',
   confirmed: 'primary',
+  // 039 (MVP v1.35 §8 rule 22): money is due at the desk — the danger tone, named by its label (never colour alone).
+  awaiting_payment: 'danger',
   checked_in: 'warning',
   in_progress: 'warning',
   completed: 'success',
@@ -19,6 +21,8 @@ export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
 const BLOCK_CLASS: Record<AppointmentStatus, string> = {
   scheduled: 'border-info bg-info-bg text-info-text',
   confirmed: 'border-primary bg-primary-light text-primary-strong',
+  // 039: in the clinic (the waiting tint) with the danger edge until the consultation is paid.
+  awaiting_payment: 'border-danger bg-warning-bg text-warning-text',
   checked_in: 'border-warning bg-warning-bg text-warning-text',
   in_progress: 'border-warning bg-warning-bg text-warning-text',
   completed: 'border-success bg-success-bg text-success-text',

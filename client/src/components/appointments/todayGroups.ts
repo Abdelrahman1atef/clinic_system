@@ -1,13 +1,17 @@
 import type { AppointmentStatus, TodayCard } from '../../api/appointments';
 
-/** MVP v1.16 §8 rule 18: the board's groups, in order; `closed` (no-show / cancelled) is folded. */
-export type TodayGroup = 'not_arrived' | 'waiting' | 'in_chair' | 'done' | 'closed';
+/**
+ * MVP v1.16 §8 rule 18: the board's groups, in order; `closed` (no-show / cancelled) is folded. 039 (MVP v1.35 §8 rule 22):
+ * *At the desk — awaiting payment* sits between the arrival and the waiting room.
+ */
+export type TodayGroup = 'not_arrived' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done' | 'closed';
 
-export const TODAY_GROUPS: readonly TodayGroup[] = ['not_arrived', 'waiting', 'in_chair', 'done', 'closed'];
+export const TODAY_GROUPS: readonly TodayGroup[] = ['not_arrived', 'awaiting_payment', 'waiting', 'in_chair', 'done', 'closed'];
 
 const GROUP_OF: Record<AppointmentStatus, TodayGroup> = {
   scheduled: 'not_arrived',
   confirmed: 'not_arrived',
+  awaiting_payment: 'awaiting_payment',
   checked_in: 'waiting',
   in_progress: 'in_chair',
   completed: 'done',
@@ -30,12 +34,15 @@ export const minutesSince = (iso: string | null | undefined, now: number): numbe
   return Number.isNaN(started) ? null : Math.max(0, Math.floor((now - started) / 60_000));
 };
 
-/** The running time a card shows: minutes waiting since check-in, or minutes in the chair since the visit started. */
-export const timerOf = (card: TodayCard, now: number): { kind: 'waiting' | 'in_chair'; minutes: number; warning: boolean } | null => {
+/**
+ * The running time a card shows: minutes waiting since check-in, or minutes in the chair since the visit started. 039: a
+ * patient paying at the desk shows the minutes since the arrival (`check_in_time`), with the same warning.
+ */
+export const timerOf = (card: TodayCard, now: number): { kind: 'awaiting_payment' | 'waiting' | 'in_chair'; minutes: number; warning: boolean } | null => {
   const group = groupOf(card.appointment.status);
-  if (group === 'waiting') {
+  if (group === 'waiting' || group === 'awaiting_payment') {
     const minutes = minutesSince(card.appointment.check_in_time, now);
-    return minutes === null ? null : { kind: 'waiting', minutes, warning: minutes > WAITING_WARNING_MINUTES };
+    return minutes === null ? null : { kind: group, minutes, warning: minutes > WAITING_WARNING_MINUTES };
   }
   if (group === 'in_chair' && card.encounter?.status === 'in_progress') {
     const minutes = minutesSince(card.encounter.start_time, now);
@@ -46,10 +53,10 @@ export const timerOf = (card: TodayCard, now: number): { kind: 'waiting' | 'in_c
 
 /**
  * Which of a patient's appointments of the day stands for "their appointment today" (FR-113, a search result opened in
- * the pre-visit panel): the visit under way first, then a wait, then what is still to come, then what is done — the
- * earliest of each. A cancelled or no-show appointment is not one.
+ * the pre-visit panel): the visit under way first, then a wait (039: at the desk too), then what is still to come, then
+ * what is done — the earliest of each. A cancelled or no-show appointment is not one.
  */
-const PRESENCE_RANK: Partial<Record<AppointmentStatus, number>> = { in_progress: 0, checked_in: 1, confirmed: 2, scheduled: 2, completed: 3 };
+const PRESENCE_RANK: Partial<Record<AppointmentStatus, number>> = { in_progress: 0, checked_in: 1, awaiting_payment: 1, confirmed: 2, scheduled: 2, completed: 3 };
 
 export const patientCardOf = (cards: readonly TodayCard[] | null | undefined, patientId: string): TodayCard | null =>
   (cards ?? [])

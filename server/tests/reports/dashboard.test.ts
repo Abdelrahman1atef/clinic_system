@@ -17,6 +17,7 @@ interface Dashboard {
   appointments: {
     total: number;
     upcoming_next_hour: number | null;
+    awaiting_payment: number;
     waiting: number;
     in_chair: number;
     completed: number;
@@ -153,6 +154,7 @@ describe('GET /reports/dashboard', () => {
     const cards = (await api.get(ctx.ownerToken, 'appointments/today')).body.data.cards as Card[];
     const group = (...statuses: string[]) => cards.filter((c) => statuses.includes(c.appointment.status)).length;
     const a = data.appointments!;
+    expect(a.awaiting_payment).toBe(stats.awaiting_payment);
     expect(a.waiting).toBe(stats.waiting);
     expect(a.in_chair).toBe(stats.in_chair);
     expect(a.completed).toBe(stats.done);
@@ -197,7 +199,7 @@ describe('GET /reports/dashboard', () => {
     const tomorrow = await read(ctx.ownerToken, `?date=${dayFromToday(1)}`);
     expect(tomorrow.date).toBe(dayFromToday(1));
     expect(tomorrow.appointments).toEqual({
-      total: 0, upcoming_next_hour: null, waiting: 0, in_chair: 0, completed: 0, cancelled: 0, no_show: 0, rescheduled: 0, new_consultations: 0, follow_ups: 0,
+      total: 0, upcoming_next_hour: null, awaiting_payment: 0, waiting: 0, in_chair: 0, completed: 0, cancelled: 0, no_show: 0, rescheduled: 0, new_consultations: 0, follow_ups: 0,
     });
     expect(tomorrow.patients).toEqual({ new_today: 0 });
     expect(tomorrow.money.revenue_today).toEqual({ total: '0.00', patients: '0.00', insurers: '0.00' });
@@ -273,6 +275,19 @@ describe('GET /reports/dashboard', () => {
     it('a check-in shows at the next read', async () => {
       const { before, after } = await across(() => api.post(ctx.ownerToken, `appointments/${ids.later}/check-in`));
       expect(after.appointments!.waiting).toBe(before.appointments!.waiting + 1);
+    });
+
+    // 039 (MVP v1.35 §8 rule 22, §15 rule 1): a check-in while the consultation is due waits at the desk.
+    it('a check-in that waits at the desk shows at the next read as awaiting payment, not waiting', async () => {
+      await prisma.user.update({ where: { id: ctx.otherDoctor.id }, data: { new_consultation_fee: 100 } });
+      try {
+        const { before, after } = await across(() => api.post(ctx.ownerToken, `appointments/${ids.next2}/check-in`));
+        expect(after.appointments!.awaiting_payment).toBe(before.appointments!.awaiting_payment + 1);
+        expect(after.appointments!.waiting).toBe(before.appointments!.waiting);
+        expect(after.appointments!.total).toBe(before.appointments!.total);
+      } finally {
+        await prisma.user.update({ where: { id: ctx.otherDoctor.id }, data: { new_consultation_fee: null } });
+      }
     });
 
     it('a payment and a refund show at the next read', async () => {

@@ -5,8 +5,14 @@
 > the clinic app opens ready sentences for that kind of field (fourteen fixed contexts), clinic-wide (Owner and Admin
 > maintain them on *Administration → Text suggestions*) and personal (each user's own, private), in both languages;
 > one click inserts at the cursor or on a new line; *Save current text as my suggestion*; a bilingual starter set per
-> clinic, insert-only; entity `TextSuggestion`, endpoints `/text-suggestions`; §20 *Text Suggestions* Read / Write rows;
-> 1.35 is feature 039 on its own branch)
+> clinic, insert-only; entity `TextSuggestion`, endpoints `/text-suggestions`; §20 *Text Suggestions* Read / Write rows)
+> (1.35 — 2026-10-23, feature 039 (payment before the waiting room, the owner's decisions of
+> 2026-10-23): §8 — a new appointment status **Awaiting payment** between Confirmed and Checked-in (state machine, Valid
+> Transitions, rule 4, rule 18's groups, rule 19's statistics, new rule 22 — a check-in waits at the desk while the
+> consultation is due, the check-in invoice paid per the clinic's rule admits the patient, *Let in without payment* with a
+> required reason through `POST /appointments/:id/admit-unpaid`; Appointment `unpaid_admission_reason`); §12 *v1.35* —
+> Organization `checkin_payment_required` (on by default) and `checkin_payment_rule` (full patient share / any payment), rule
+> 33, rule 28's billable statuses; §15 and §18 status lists; §20 note — admit-unpaid is Appointments Update)
 > (1.34 — 2026-10-23, feature 038 (dermatology module, the second specialty, in beta): new
 > §27 *Specialty Modules — Dermatology* — module `derm.chart` and resource `derm_chart` (read / write / observe),
 > registry `dermatology` requested → beta, the specialty's catalogue and starter services inserted once per clinic,
@@ -1388,6 +1394,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | cancellation_reason| Text      | Optional             | If cancelled, why                   |
 | cancelled_by       | UUID      | FK → User (opt.)     | Who cancelled                       |
 | no_show_marked_by  | UUID      | FK → User (opt.)     | Who marked no-show                  |
+| unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
 | created_by         | UUID      | FK → User            |                                     |
@@ -1436,12 +1443,26 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 > Scheduled → Checked-in, with the same side effects and date rules as Confirmed → Checked-in. Walk-ups and
 > unconfirmed bookings are the common case at the front desk.
 
+> *v1.35 (feature 039)*: **Awaiting payment** sits between the arrival and the waiting room (rule 22). A check-in of a
+> Scheduled or Confirmed appointment whose consultation is due goes there instead of Checked-in; the patient moves on to
+> Checked-in when the check-in invoice is paid per the clinic's rule, or when the desk lets them in without payment:
+>
+> ```
+> Scheduled ─┐                         ┌──► Checked-in ──► In-progress ──► Completed
+>            ├──► Awaiting payment ────┤
+> Confirmed ─┘   (paid, or let in      └──► Cancelled / No-show
+>                 with a reason)
+> ```
+>
+> Scheduled / Confirmed → Checked-in stays valid: it is the check-in when nothing is due.
+
 **Valid Transitions:**
 
 | From        | To                                        |
 | ----------- | ----------------------------------------- |
-| Scheduled   | Confirmed, Checked-in (*v1.5*), Cancelled, No-show |
-| Confirmed   | Checked-in, Cancelled, No-show            |
+| Scheduled   | Confirmed, Checked-in (*v1.5*), Awaiting payment (*v1.35*), Cancelled, No-show |
+| Confirmed   | Checked-in, Awaiting payment (*v1.35*), Cancelled, No-show |
+| Awaiting payment (*v1.35*) | Checked-in (paid per rule 22, or let in with a reason), Cancelled, No-show |
 | Checked-in  | In-progress, No-show (rare)               |
 | In-progress | Completed; Checked-in (*v1.16*, only when its encounter is cancelled — rule 15) |
 | Completed   | — (terminal state)                        |
@@ -1458,7 +1479,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
    - When the room is already occupied at that time (if room assigned).
 2. Default appointment duration comes from the Service's `duration` field, or provider's `slot_duration`.
 3. Double-booking the same provider is blocked by default (can be overridden by Admin).
-4. When an appointment is moved to "Checked-in", `check_in_time` is auto-set.
+4. When an appointment is moved to "Checked-in", `check_in_time` is auto-set. *v1.35*: a move to "Awaiting payment" sets
+   it (the arrival); the move on from "Awaiting payment" to "Checked-in" keeps it.
 5. When status becomes "Completed", `check_out_time` is auto-set.
 6. Cancellation requires a `cancellation_reason`.
 7. No-show appointments should trigger a log entry and optionally increment a patient's no-show counter.
@@ -1496,15 +1518,15 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 18. *v1.16* — **Today board**: `GET /appointments/today` returns, for a date (default today) and branch, the
     appointments readable by the caller (own scope applies) with patient (name, number, alert flags), provider,
     room, status, `check_in_time`, the encounter's status and start time, and whether an intake exists (feature 020).
-    The board groups them *Not arrived* (Scheduled, Confirmed), *Waiting* (Checked-in), *In chair* (In-progress),
-    *Done* (Completed) and *No-show / Cancelled*. It is the waiting list of the **clinic dashboard**, the home page
+    The board groups them *Not arrived* (Scheduled, Confirmed), *At the desk — awaiting payment* (*v1.35*, Awaiting
+    payment — rule 22), *Waiting* (Checked-in), *In chair* (In-progress), *Done* (Completed) and *No-show / Cancelled*. It is the waiting list of the **clinic dashboard**, the home page
     of every user with Appointments Read; others keep the dashboard (§15). It refreshes at least once a minute and
     on demand (its title is a refresh button). Each card also carries the visit category (§9 rule 23 — the fixed
     category once the encounter started, else the rule's answer for that day), the follow-ups since the last new
     consultation, and a coverage summary (file type, company, expired / expiring).
 19. *v1.16* — **Clinic dashboard**: the top row shows the user's card (photo, name, role; for providers also
     `employee_number`, default room and specialty), today's statistics (`GET /appointments/today/stats`: booked,
-    waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
+    awaiting payment (*v1.35*), waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
     branch otherwise) and the patient search (§7 rule 14); the waiting list is below. Selecting a card or a search
     result opens a **pre-visit panel** — patient card (photo, name, number, nationality, national ID, gender, age,
     date of birth, phone; the debt once §12 exists), visit-and-file box (appointment type, visit category, coverage
@@ -1529,6 +1551,35 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     - **Returning the next day** (D5): a patient who paid yesterday and comes back is found with the waiting room's
       day picker and booked today as a `follow_up` visit; its fee is the follow-up fee (rule 14 — 0 by default), so
       nothing is charged twice. No appointment is moved between days.
+22. *v1.35 (feature 039, owner decisions 2026-10-23)* — **Payment before the waiting room**: a clinic that requires it
+    (`Organization.checkin_payment_required`, on by default, §12 *v1.35*) collects the consultation before the patient
+    waits for the doctor.
+    - **Check-in**: `POST /appointments/:id/check-in` of a Scheduled or Confirmed appointment moves it to **Awaiting
+      payment** (`check_in_time` = the arrival) when the setting is on, the appointment is dated today (organisation
+      calendar), the consultation fee of its visit category (§12 rule 14 — the provider's fee, else the clinic default;
+      the fee §12 rule 28 charges) is above 0 and its live check-in invoice does not satisfy the clinic's rule (§12 rule
+      33); otherwise to Checked-in as before. The answer is the appointment (its `status` says which). A user without
+      Invoices Create checks patients in the same way; the payment then waits for a colleague, or the let-in below.
+      Checking in an Awaiting-payment appointment again admits it only when no payment is due any more (the setting
+      switched off, or the invoice paid); while one is due it is refused with 409 `appointment.payment_required`.
+    - **Admission after payment**: when a payment is recorded on, or a zero patient share is issued on, the check-in
+      invoice of an Awaiting-payment appointment and the rule is then satisfied, the appointment moves to Checked-in
+      (`check_in_time` kept), recorded as an appointment update whose description names the invoice. The payment never
+      fails because of this move (a concurrent let-in has already moved it). Cancelling the check-in invoice leaves the
+      appointment Awaiting payment.
+    - **Let in without payment**: `POST /appointments/:id/admit-unpaid` `{ reason }` (Appointments Update, own scope for
+      doctors as for every appointment update) moves an Awaiting-payment appointment to Checked-in and stores the reason
+      (3–300 characters, required — 400 otherwise) in `unpaid_admission_reason`; any other status → 409
+      `errors.invalid_transition`. Audited as an appointment update (status and reason).
+    - **Awaiting payment** keeps the slot (rule 1 conflicts), never opens a visit (§9 — only Checked-in and In-progress
+      appointments do), takes the desk's intake (§9 *v1.15*) and its check-in invoice (§12 rule 28), and may be cancelled or
+      marked No-show. Reminders, segments and campaigns keep looking at Scheduled and Confirmed only.
+    - **Front desk**: the Today card of an Awaiting-payment appointment shows the time since arrival, the check-in invoice's
+      chip, *Take payment* (Invoices Create and Payments Create — prepares the check-in invoice when there is none and
+      opens the payment dialog), *Let in without payment* (a reason, then *Let in*) and *No-show*; the appointment dialog
+      offers the same two actions. *Check in and pay* and the walk-in check-in end in the payment dialog; while payment is
+      due the walk-in's *Take the consultation fee now* is ticked and cannot be cleared (the visit-category answer carries
+      `checkin_payment_required`). A doctor sees the card and its chip, without *Start visit*.
 
 ### Calendar Views
 
@@ -1551,7 +1602,8 @@ GET    /api/v1/appointments/:id                     # Get appointment details
 PUT    /api/v1/appointments/:id                     # Update appointment
 DELETE /api/v1/appointments/:id                     # Cancel appointment
 
-POST   /api/v1/appointments/:id/check-in            # Check in patient
+POST   /api/v1/appointments/:id/check-in            # Check in patient (v1.35: → Awaiting payment while the consultation is due — rule 22)
+POST   /api/v1/appointments/:id/admit-unpaid        # v1.35 — let an Awaiting-payment patient in without payment, { reason } (rule 22)
 POST   /api/v1/appointments/:id/start               # Start encounter
 POST   /api/v1/appointments/:id/complete             # Complete appointment
 POST   /api/v1/appointments/:id/no-show              # Mark as no-show
@@ -3036,6 +3088,22 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
 POST   /api/v1/appointments/:id/invoice                 # rule 28 — the appointment's check-in invoice (Invoices Create)
 ```
 
+**Payment before the waiting room (*v1.35*, feature 039)** — the owner's decisions of 2026-10-23: the patient pays at the
+desk before waiting for the doctor (§8 rule 22).
+
+| Entity | Change |
+|---|---|
+| Organization | + `checkin_payment_required` (Boolean, default **true** — every clinic, existing ones too) and `checkin_payment_rule` (enum `full_share` (default) / `any_amount`) — billing settings (rule 12), read and changed with them (Services Write), audited |
+
+- Rule 28 (*v1.35*): a check-in invoice may also be prepared for an appointment in **Awaiting payment**.
+33. **Payment before the waiting room** (*v1.35*): the check-in invoice **satisfies the clinic's rule** when it is issued
+    (not a draft, not cancelled) and — `full_share` — its `patient_balance` is 0 or less (the patient's whole share,
+    the copay for an insured patient, and its tax), or — `any_amount` — a patient payment stands (`patient_paid` above 0)
+    or its `patient_balance` is 0 or less. The invoice status `paid` is never required: an insured patient's invoice
+    stays `partially_paid` while the insurer owes, and the patient is still admitted. A satisfied check-in invoice
+    admits its Awaiting-payment appointment (§8 rule 22) after the payment (rule 18) or after the issue of a zero
+    patient share (rule 17). A later refund or credit note does not move an admitted patient back.
+
 ---
 
 ## 13. Module 9 — Communication Center
@@ -3557,6 +3625,7 @@ POST   /api/v1/campaigns/:id/cancel                     # rule 18 (Segmentation 
 | ------------------------ | ------------------------------ |
 | Today's Appointments     | Appointments (today, all statuses) |
 | Upcoming (next hour)     | Appointments (next 60 min)     |
+| Awaiting payment (*v1.35*) | Appointments (status: awaiting_payment, §8 rule 22) |
 | Checked-in / Waiting     | Appointments (status: checked_in) |
 | Completed Today          | Appointments (status: completed, today) |
 | Cancelled Today          | Appointments (status: cancelled, today) |
@@ -3624,7 +3693,7 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 |---|---|
 | Reschedule move | An appointment in `cancelled` that another appointment names in `rescheduled_from` (§8 rule 11). Counted only as *rescheduled*; left out of every other appointment count and rate. |
 | Settled appointment | Not a reschedule move, and dated before today — or dated today in `completed`, `cancelled` or `no_show`. |
-| Not closed | A settled appointment dated before today still in `scheduled`, `confirmed`, `checked_in` or `in_progress`. |
+| Not closed | A settled appointment dated before today still in `scheduled`, `confirmed`, `awaiting_payment` (*v1.35*), `checked_in` or `in_progress`. |
 | Billed invoice | An invoice in `issued`, `partially_paid`, `paid`, `overdue` or `refunded` (never `draft` or `cancelled`), placed on the day of its `issued_at`. |
 | Billed | Σ `total` of billed invoices (VAT included); *VAT* = Σ `tax_amount` of the same invoices. |
 | Credit notes | Σ (`patient_amount` + `insurer_amount` + `patient_tax` + `insurer_tax`) of credit notes, placed on the day of their `created_at`. |
@@ -3647,7 +3716,8 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 
 1. **Dashboard** (`GET /reports/dashboard`, Reports Read): for a branch (the caller's by default) and a day (today by
    default): `appointments` — `total` (every status, reschedule moves excluded), `upcoming_next_hour` (scheduled or
-   confirmed, `start_time` from now to now + 60 minutes; only for today), `waiting` (checked in), `in_chair` (in
+   confirmed, `start_time` from now to now + 60 minutes; only for today), `awaiting_payment` (*v1.35*, at the desk,
+   §8 rule 22), `waiting` (checked in), `in_chair` (in
    progress), `completed`, `cancelled` (reschedule moves excluded), `no_show`, `rescheduled`, `new_consultations` and
    `follow_ups` (counted exactly as §8 rule 19, from the same appointments); `patients.new_today` (registrations at
    the branch that day); `money` — `revenue_today` (Collected at the branch that day, with its patient and insurer
@@ -3990,6 +4060,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.5*: Scheduled -> Checked-in (unconfirmed arrival)          |
 |                | Any (pre-complete) -> Cancelled / No-show                     |
 |                | *v1.16*: In-progress -> Checked-in (its encounter cancelled, §8 rule 15) |
+|                | *v1.35*: Scheduled / Confirmed -> Awaiting payment -> Checked-in (paid per §12 rule 33, or let in with a reason); Awaiting payment -> Cancelled / No-show (§8 rule 22) |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
 | Periodontal Exam | Draft -> Completed -> (Draft, Owner/Admin reopen) (*v1.12*)  |
 | Periodontal Assessment | Suggested -> Confirmed; Confirmed -> Suggested when its exam is reopened (*v1.16*, §10 rule P19) |
@@ -4338,6 +4409,9 @@ migrations/
   Admin, Doctor, Assistant; Write (lesions, biopsies, procedure settings): Owner, Admin, Doctor; Observe (observations,
   photographs, photo consent): Owner, Admin, Doctor, Assistant. Receptionist and Accountant: none. Adding a photograph
   also needs Documents Upload.
+- *v1.35* (feature 039, §8 rule 22): *Let in without payment* (`POST /appointments/:id/admit-unpaid`) is Appointments
+  Update (own scope for doctors), like the check-in; *Take payment* needs Invoices Create and Payments Create as in v1.33;
+  the two settings of §12 rule 33 are billing settings (Services Write). No new row and no data step.
 - *v1.36*: **Text Suggestions** (§3 *Text Suggestions Amendment* S6–S10, essential module `core.encounters`) — Read
   (every system role) lists suggestions and lets the holder create, edit and delete **their own** personal ones; Write
   (Owner, Admin) creates, edits, reorders, deactivates and deletes the clinic-wide ones and opens the management list.
@@ -4370,6 +4444,8 @@ migrations/
 | 6 | Walk-in patient (no appointment) | Allow creating encounter without appointment |
 | 7 | Appointment in the past | Prevent new bookings in the past |
 | 8 | Concurrent edit conflict | Optimistic locking via `updated_at` versioning |
+| 9 | *v1.35* — Patient arrives and cannot pay the consultation | Awaiting payment (§8 rule 22); the desk lets them in with a reason, or marks them No-show if they leave |
+| 10 | *v1.35* — Payment and let-in at the same moment | The first move wins; the payment is kept either way, the second move changes nothing |
 
 ### Encounter
 

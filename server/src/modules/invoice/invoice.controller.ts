@@ -50,7 +50,7 @@ export const refreshInvoice = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.refreshInvoice(req.params.id as string, actorOf(req), requestMeta(req)), 'messages.invoice_refreshed');
 
 export const issueInvoice = async (req: Request, res: Response) =>
-  successResponse(res, await invoiceService.issueInvoice(req.params.id as string, actorOf(req)), 'messages.invoice_issued');
+  successResponse(res, await invoiceService.issueInvoice(req.params.id as string, actorOf(req), requestMeta(req)), 'messages.invoice_issued');
 
 export const cancelInvoice = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.cancelInvoice(req.params.id as string, req.body.reason as string, actorOf(req)), 'messages.invoice_cancelled');

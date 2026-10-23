@@ -403,7 +403,9 @@ export default function PatientHub() {
             onDone={(booked) => {
               setWalkInOpen(false);
               void loadSummary();
-              toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(booked.start_time) }) });
+              // 039 (MVP v1.35 §8 rule 22): a walk-in whose consultation is due waits at the desk to pay first.
+              const done = booked.status === 'awaiting_payment' ? 'patient_profile.walk_in_checkin.done_awaiting' : 'patient_profile.walk_in_checkin.done';
+              toast.show({ variant: 'success', message: t(done, { time: fmt(booked.start_time) }) });
             }}
             onPay={(invoice) => setPayingId(invoice.id)}
           />

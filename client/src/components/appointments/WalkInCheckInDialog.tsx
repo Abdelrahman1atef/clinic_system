@@ -30,6 +30,8 @@ export interface WalkInCheckInDialogProps {
  * visit from that appointment. No new endpoint and no permission change — it is a booking plus the check-in.
  * 037 (MVP v1.33 §8 rule 21, owner decision D4): it shows the consultation fee of the visit category and, for who may invoice and
  * take payments, offers *Take the consultation fee now* (ticked) — the check-in invoice is then prepared and handed to the payment.
+ * 039 (MVP v1.35 §8 rule 22): while the clinic collects before the waiting room the box is ticked and locked, and a check-in that
+ * waits at the desk always goes on to the payment.
  */
 export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }: WalkInCheckInDialogProps) {
   const { t, i18n } = useTranslation();
@@ -40,8 +42,9 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
   const [providerId, setProviderId] = useState('');
   const [picked, setPicked] = useState<patientsApi.Patient | null>(null);
   const [complaint, setComplaint] = useState('');
-  // The fee answered for one patient and doctor (`key`); another pair shows none until its own answer arrives.
-  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null }>({ key: '', fee: null });
+  // The fee answered for one patient and doctor (`key`); another pair shows none until its own answer arrives. 039: with whether the
+  // clinic collects it before the waiting room.
+  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null; required: boolean }>({ key: '', fee: null, required: false });
   const [collect, setCollect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,8 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
   const fee = feeKey && feeOf.key === feeKey ? feeOf.fee : null;
   const mayCollect = !!onPay && can('invoices', 'create') && can('payments', 'create');
   const offerCollect = mayCollect && fee !== null && Number(fee) > 0;
+  // 039 (MVP v1.35 §8 rule 22): payment before the waiting room — the fee is then not optional (the check-in waits at the desk).
+  const collectRequired = offerCollect && feeOf.key === feeKey && feeOf.required;
 
   useEffect(() => {
     if (!open) return;
@@ -82,10 +87,10 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
     appointmentsApi
       .visitCategory({ patient_id: patient, provider_id: providerId, date: localToday() })
       .then((info) => {
-        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null });
+        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null, required: info.checkin_payment_required === true });
       })
       .catch(() => {
-        if (!cancelled) setFeeOf({ key: feeKey, fee: null });
+        if (!cancelled) setFeeOf({ key: feeKey, fee: null, required: false });
       });
     return () => {
       cancelled = true;
@@ -114,7 +119,10 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
         ...(complaint.trim() ? { chief_complaint: complaint.trim() } : {}),
       });
       const checkedIn = await appointmentsApi.checkIn(booked.id);
-      const invoice = offerCollect && collect ? (await appointmentsApi.checkInInvoice(booked.id)).invoice : null;
+      // 039 (MVP v1.35 §8 rule 22): a check-in that waits at the desk always goes on to the payment (for who may take it); without
+      // the grants the patient waits there for a colleague, or to be let in.
+      const atDesk = checkedIn.status === 'awaiting_payment';
+      const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(booked.id)).invoice : null;
       onDone(checkedIn);
       if (invoice) onPay?.(invoice);
     } catch (err) {
@@ -156,7 +164,16 @@ export function WalkInCheckInDialog({ open, patientId, onClose, onDone, onPay }:
           </p>
         )}
         {offerCollect && (
-          <Checkbox name="walk_in_collect" label={t('patient_profile.walk_in_checkin.collect')} checked={collect} onChange={(e) => setCollect(e.target.checked)} />
+          <div>
+            <Checkbox
+              name="walk_in_collect"
+              label={t('patient_profile.walk_in_checkin.collect')}
+              checked={collect || collectRequired}
+              disabled={collectRequired}
+              onChange={(e) => setCollect(e.target.checked)}
+            />
+            {collectRequired && <p className="mt-ds-1 text-sm text-text-secondary">{t('patient_profile.walk_in_checkin.collect_required')}</p>}
+          </div>
         )}
         <Input name="walk_in_complaint" label={t('encounter.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
       </div>

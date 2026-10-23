@@ -6,7 +6,7 @@ import { COMMUNICATION_MIGRATION } from '../../src/modules/report/report.constan
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 import { fixClock, insertAppointments, newPatient, pinMigration, realClock, type AppointmentRow } from './fixtures';
 
-type Status = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+type Status = 'scheduled' | 'confirmed' | 'awaiting_payment' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 
 interface ProviderRow {
   provider: { id: string; name: string; name_ar: string | null; is_active: boolean };
@@ -139,7 +139,7 @@ describe('GET /reports/appointments', () => {
   it('counts every status apart from the reschedule moves, which count only as rescheduled (scenario 1, §21 Reporting #2)', async () => {
     const data = await read(OCTOBER);
     expect(data).toMatchObject({ scope: 'all', filters: { from: '2026-10-01', to: '2026-10-31', group_by: 'day', branch_id: null, provider_id: null } });
-    expect(data.by_status).toEqual({ scheduled: 11, confirmed: 4, checked_in: 1, in_progress: 1, completed: 58, cancelled: 12, no_show: 8 });
+    expect(data.by_status).toEqual({ scheduled: 11, confirmed: 4, awaiting_payment: 0, checked_in: 1, in_progress: 1, completed: 58, cancelled: 12, no_show: 8 });
     expect(data.total).toBe(95);
     expect(data.rescheduled).toBe(5);
   });
@@ -230,6 +230,18 @@ describe('GET /reports/appointments', () => {
     expect((await get(ctx.accountant.token, OCTOBER)).status).toBe(403);
     expect((await get(ctx.receptionist.token, OCTOBER)).status).toBe(403);
     expect((await request(app).get(`/api/v1/reports/appointments?${OCTOBER}`)).status).toBe(401);
+  });
+
+  // 039 (MVP v1.35 §8 rule 22, §15 *Not closed*): Awaiting payment is a status of its own, open until the patient is admitted.
+  it('counts Awaiting payment in its own column; a past one never admitted is not closed', async () => {
+    const patient = await newPatient({ branchId: ctx.branchId });
+    await insertAppointments(ctx.userId, [
+      { date: '2026-08-12', status: 'awaiting_payment', providerId: ctx.doctor.id, patientId: patient.id, branchId: ctx.branchId },
+      { date: '2026-08-12', status: 'completed', providerId: ctx.doctor.id, patientId: patient.id, branchId: ctx.branchId, startTime: '10:00' },
+    ]);
+    const august = await read('from=2026-08-01&to=2026-08-31');
+    expect(august.by_status).toMatchObject({ awaiting_payment: 1, completed: 1, checked_in: 0 });
+    expect(august).toMatchObject({ total: 2, settled: 2, not_closed: 1 });
   });
 
   it('refuses a malformed period (422)', async () => {
