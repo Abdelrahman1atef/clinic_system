@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as appointmentsApi from '../../api/appointments';
+import type * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
 import { Alert, Button, Modal, Textarea } from '../ui';
 
@@ -9,7 +9,8 @@ const REASON_MIN = 3;
 const REASON_MAX = 300;
 
 export interface AdmitUnpaidDialogProps {
-  appointmentId: string;
+  /** Sends the reason (`appointmentsApi.admitUnpaid` for the appointment) — given by the caller, so this lazy chunk carries no API code. */
+  admit: (reason: string) => Promise<appointmentsApi.Appointment>;
   /** The patient's name in the interface language. */
   patientName: string;
   onClose: () => void;
@@ -20,9 +21,9 @@ export interface AdmitUnpaidDialogProps {
 /**
  * 039 (MVP v1.35 §8 rule 22; owner decision 3): *Let in without payment* — anyone at the desk who may update the appointment
  * moves a patient waiting to pay to the waiting room, with a reason that is kept on the appointment and in the audit log.
- * Mounted while open, so every opening starts with an empty reason.
+ * Mounted while open, so every opening starts with an empty reason; loaded on demand (rarely opened — the clinic bundle's budget).
  */
-export function AdmitUnpaidDialog({ appointmentId, patientName, onClose, onAdmitted }: AdmitUnpaidDialogProps) {
+export function AdmitUnpaidDialog({ admit, patientName, onClose, onAdmitted }: AdmitUnpaidDialogProps) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ export function AdmitUnpaidDialog({ appointmentId, patientName, onClose, onAdmit
     setBusy(true);
     setError(null);
     try {
-      onAdmitted(await appointmentsApi.admitUnpaid(appointmentId, trimmed));
+      onAdmitted(await admit(trimmed));
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {

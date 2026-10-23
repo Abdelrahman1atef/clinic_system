@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
@@ -18,7 +18,9 @@ import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { withFrom } from '../patients/backLink';
 import { IncompleteBadge } from '../patients/IncompleteBadge';
 import { PaymentDialog } from '../billing/PaymentDialog';
-import { AdmitUnpaidDialog } from './AdmitUnpaidDialog';
+
+// 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
+const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -424,15 +426,17 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
         />
       )}
       {admitting && (
-        <AdmitUnpaidDialog
-          appointmentId={a.id}
-          patientName={patientLabel.trim()}
-          onClose={() => setAdmitting(false)}
-          onAdmitted={(updated) => {
-            setAdmitting(false);
-            onChanged(updated);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AdmitUnpaidDialog
+            admit={(reason) => appointmentsApi.admitUnpaid(a.id, reason)}
+            patientName={patientLabel.trim()}
+            onClose={() => setAdmitting(false)}
+            onAdmitted={(updated) => {
+              setAdmitting(false);
+              onChanged(updated);
+            }}
+          />
+        </Suspense>
       )}
     </Modal>
   );

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, HeartPulse, LogIn, Pill, Receipt, ShieldAlert, Stethoscope, User, UserX } from 'lucide-react';
@@ -21,9 +21,11 @@ import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
 import { cardPatientName, cardProviderName, timerOf } from './todayGroups';
-import { AdmitUnpaidDialog } from './AdmitUnpaidDialog';
 import { checkedInMessageKey } from './checkIn';
 import { IncompleteBadge } from '../patients/IncompleteBadge';
+
+// 039: opened rarely — its own chunk keeps the clinic's first download within its budget.
+const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 
 export interface TodayCardProps {
   card: appointmentsApi.TodayCard;
@@ -380,16 +382,18 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
       )}
 
       {admitting && (
-        <AdmitUnpaidDialog
-          appointmentId={appointment.id}
-          patientName={name}
-          onClose={() => setAdmitting(false)}
-          onAdmitted={() => {
-            setAdmitting(false);
-            toast.show({ variant: 'success', message: t('today.admitted_unpaid', { name }) });
-            onChanged();
-          }}
-        />
+        <Suspense fallback={null}>
+          <AdmitUnpaidDialog
+            admit={(reason) => appointmentsApi.admitUnpaid(appointment.id, reason)}
+            patientName={name}
+            onClose={() => setAdmitting(false)}
+            onAdmitted={() => {
+              setAdmitting(false);
+              toast.show({ variant: 'success', message: t('today.admitted_unpaid', { name }) });
+              onChanged();
+            }}
+          />
+        </Suspense>
       )}
 
       {intake.open && (
