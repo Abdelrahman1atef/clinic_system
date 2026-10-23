@@ -290,11 +290,12 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `patients:create` (**Register and check in** also needs `appointments:create`; recording the file type needs `patients:update`)
 - **UI Route:** `/patients/new` or quick-action modal in `/appointments`
 - **How to Do the Job (Step-by-Step):**
-  1. Click **Patients** in the left sidebar, then click the **+ Register Patient** button (or click **+ Quick Patient** in the booking modal).
+  1. Click **Patients** in the left sidebar, then click **Add Patient**. The *Register New Patient* page opens.
+     - From the booking dialog: search for the patient, then click **New patient** — a short form, *Register a new patient* (first name, last name, phone, date of birth, gender), saved with **Register patient**.
   2. Enter primary identification details exactly as written on the patient's documents — names are never translated or transliterated *(v1.33)*:
      - **First Name**, *Second name* and **Last Name** in English, as on the passport.
      - *First name (Arabic)*, *Middle name (Arabic)* and *Last name (Arabic)*, as on the national ID (optional). Each screen shows the name in the reader's language when it is filled, the other one otherwise.
-     - **Phone Number** (automatically normalized to E.164 based on clinic country code, e.g., `+20 10...` or `+966 5...`).
+     - **Phone** (automatically normalized to E.164 based on clinic country code, e.g., `+20 10...` or `+966 5...`).
      - **Date of Birth** or **Age** (calculates age in real-time).
      - **Gender** (`male`, `female`).
      - *ID number* and *ID type* — *National ID*, *Iqama*, *Passport* or *Border number* (both optional at registration; an insurance file needs them, see step 6).
@@ -305,7 +306,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   4. Select **Marketing & Communication Consent**:
      - Service notices (Appointment reminders via WhatsApp/SMS): Enabled by default.
      - Marketing opt-in: Explicit checkbox with recorded source (`in_person`, `phone`, `written_form`).
-  5. Click **Save Patient** — or, when the patient is to be seen now, **Register and check in** (beside **Register and book**, for users who may book appointments): the patient is saved and their page opens the walk-in check-in for them (US-REC-04).
+  5. Click **Register Patient** — or, when the patient is to be seen now, **Register and check in** (beside **Register and book**, for users who may book appointments): the patient is saved and their page opens the walk-in check-in for them (US-REC-04).
   6. For an insured patient, open *File type and insurance* (the *File type* chip on the patient file, or the button on *Edit patient*) and choose *Insurance*. An insurance file needs the patient's *ID number* and *ID type*: when the patient has none, the dialog asks for both and saving stores them on the patient together with the coverage. A *Cash* or *Discount* file needs no ID.
 - **Expected Outcome & System Side Effects:**
   - Patient record created with a sequential Medical Record Number (e.g., `PAT-001042`).
@@ -317,15 +318,17 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 ### US-REC-02: Duplicate Patient Detection & Resolution
 - **User Story:**
-  > *As a Receptionist, I want the system to alert me if a patient with matching phone, email, or National ID already exists so that I avoid creating fragmented medical records.*
-- **Permissions Required:** `patients:read`, `patients:create`
-- **UI Route:** `/patients/new`
+  > *As a Receptionist, I want the system to warn me when a patient with the same phone number and the same name already exists so that I avoid creating fragmented medical records.*
+- **Permissions Required:** `patients:read`, `patients:create` (**Book for this patient** also needs `appointments:create`)
+- **UI Route:** `/patients/new` (and the booking dialog's *Register a new patient*)
 - **How to Do the Job (Step-by-Step):**
-  1. As you type the phone number or National ID into the registration form, the system runs an asynchronous pre-check.
-  2. If a duplicate match is found, an amber alert banner displays: *"Potential duplicate patient found: [Patient Name] (MRN: PAT-000842) - Phone: [Number]"*.
-  3. Click **View Existing Profile** to verify if it is the same person.
-  4. If it is the same patient: Discard the new form and proceed directly to book for the existing profile.
-  5. If it is a shared family phone number (e.g., parent registering a child): Confirm the unique first name and proceed with registration.
+  1. On *Register New Patient*, type the **First Name**, **Last Name** and **Phone**. Half a second after you stop typing, the system looks for a patient of the clinic with the same phone **and** the same first and last name (capital letters do not matter). The national ID and the e-mail are not part of this check.
+  2. Phones are compared in one international form (E.164): a number typed without a country code takes the branch country's code, so `0501234567` and `+966501234567` are the same number in a Saudi branch.
+  3. When there is a match, a warning appears at the top of the form: *Possible duplicate patients found:*, with one line per match — name, file number and phone. An inactive or deceased patient also shows its status.
+  4. Click the name to open that patient's file in a new tab and check whether it is the same person.
+  5. Same person: click **Book for this patient** on that line. The booking dialog opens for the existing patient; nothing new is registered.
+  6. Different person: the warning never blocks — finish the form and click **Register Patient**.
+  7. In the booking dialog's short form (*Register a new patient*), the same warning offers **Use this patient** instead: it picks the existing patient for the booking.
 
 ---
 
@@ -403,38 +406,46 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-REC-06: Waitlist Management & Conversion
 - **User Story:**
   > *As a Receptionist, I want to maintain a patient waitlist and convert waitlisted entries into booked appointments when cancellations occur.*
-- **Permissions Required:** `appointments:create`, `appointments:update`
+- **Permissions Required:** `appointments:create` (add), `appointments:update` (mark; **Book** needs both), `appointments:delete` (remove)
 - **UI Route:** `/waitlist`
 - **How to Do the Job (Step-by-Step):**
   1. Open **Dashboard** → **Waitlist** tab (or the *Appointment waitlist (n)* link on the dashboard's *Waiting room*).
-  2. Click **+ Add to Waitlist** when a patient requests an unavailable slot:
-     - Select Patient, Preferred Doctor, Preferred Day/Time range, and Urgency priority.
-  3. When an existing appointment is cancelled:
-     - Review the top-matching waitlist entries.
-     - Click **Contact** (marks entry as `Contacted` and timestamps the contact).
-     - Once the patient accepts, click **Book Now**.
-     - The booking modal opens with patient and doctor pre-filled; select slot and save.
+  2. Click **Add to waitlist** when a patient asks for a time that is not free. (The booking dialog also offers **Add to waitlist**, with the patient, doctor and date already filled in.)
+  3. Fill in the dialog:
+     - The patient: type a name, phone or ID, click **Search**, then pick the patient.
+     - **Provider**: *Any provider* or one doctor.
+     - **Preferred date** (optional).
+     - **Preferred time**: *Morning*, *Afternoon*, *Evening* or *Any time*.
+     - **Notes** (optional).
+  4. Click **Save Changes**.
+  5. Work the list. The status filter shows *All*, *Waiting*, *Contacted*, *Booked* or *Expired*. Each row has its actions:
+     - **Mark contacted** — after you call the patient.
+     - **Book** (on a *Waiting* or *Contacted* row) — the booking dialog opens with the patient, doctor and preferred date filled in; pick a time and save.
+     - **Mark booked** — when the patient was booked another way.
+     - **Back to waiting** — on a *Contacted* or *Expired* row.
+     - The bin icon — removes the entry after a confirmation.
 - **Expected Outcome & System Side Effects:**
   - Waitlist entry transitions from `Waiting` -> `Contacted` -> `Booked`.
+  - Booking with **Book** marks the entry *Booked* in the same step; the row shows the appointment number, date and time.
+  - An entry whose preferred date has passed becomes *Expired*.
   - Empty clinic chair utilization is maximized.
 
 ---
 
 ### US-REC-07: Appointment Cancellation & No-Show Tracking
 - **User Story:**
-  > *As a Receptionist, I want to record cancellations with specific reasons or mark no-shows so that clinic utilization and patient reliability metrics remain accurate.*
-- **Permissions Required:** `appointments:update`
+  > *As a Receptionist, I want to record cancellations with a reason or mark no-shows so that clinic utilization and patient reliability metrics remain accurate.*
+- **Permissions Required:** `appointments:delete` (cancel), `appointments:update` (**No-show**, **Re-book**; re-booking a past appointment also needs `appointments:create`)
 - **UI Route:** `/appointments` or `/today`
 - **How to Do the Job (Step-by-Step):**
-  1. Locate the appointment. Click **Cancel Appointment**.
-  2. Select the **Cancellation Reason** (e.g., *Patient Illness*, *Doctor Rescheduled*, *Work Emergency*, *Financial*).
-  3. Select **Cancelled By** (`patient` or `clinic`).
-  4. Click **Confirm Cancellation**.
-  5. For patients who failed to arrive after the grace period (e.g., 20 minutes past slot):
-     - Click **Mark No-Show**.
+  1. **Cancel:** open the appointment from the calendar, the list or the Today board. In the appointment dialog, click **Cancel appointment** (offered while it is *Scheduled* or *Confirmed*).
+  2. Type the **Cancellation reason** — free text, required.
+  3. Click **Cancel appointment** again to confirm (**Cancel** goes back without cancelling).
+  4. **No-show:** when the patient did not come, click **No-show** — one click on the patient's card on the Today board, or in the appointment dialog (offered while it is *Scheduled*, *Confirmed* or *Checked in*).
+  5. To book a cancelled or no-show appointment again, open it and click **Re-book**: if its time is still ahead it goes back to *Scheduled*; if its time has passed, the booking dialog opens with the same patient, doctor and service at the doctor's next free time.
 - **Expected Outcome & System Side Effects:**
-  - Status changes to `Cancelled` or `No-Show`.
-  - For No-Shows: The patient's lifetime `no_show_count` increments by 1. If count >= 3, a warning alert badge appears on future bookings.
+  - Status changes to `Cancelled` or `No-Show`. A cancellation saves the reason (shown in the appointment dialog) and the user who cancelled.
+  - Each no-show adds 1 to the patient's no-show count. From 3 no-shows, the patient shows a *Repeated no-shows* warning — in the appointment dialog, on the calendar, in the booking dialog, in the patient search, on the patient file and as an icon on the Today card.
   - The calendar slot is immediately freed and cached availability updates.
 
 ---
