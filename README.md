@@ -8,7 +8,8 @@ built to grow into a multi-tenant healthcare SaaS for multi-specialty clinics. T
 | `server/` | Express 5 + Prisma 5 + PostgreSQL 15 + Redis 7 / BullMQ API (`/api/v1`) |
 | `client/` | React 19 + Vite + Tailwind 4 clinic app (design-system kit, i18next, RTL) |
 | `admin/` | React 19 + Vite operator console (the super admin dashboard, `admin.<domain>`, feature 027) |
-| `packages/ui` | `@clinic/ui` — the shared design-system kit used by `client/` and `admin/` |
+| `landing/` | Astro + React islands public site (Arabic at `/`, English at `/en/`, features 031, 033, 036) |
+| `packages/ui` | `@clinic/ui` — the shared design-system kit used by `client/`, `admin/` and `landing/` |
 | `e2e/` | Playwright critical path (MVP §22) against the built images |
 | `deploy/` | Caddy, Docker Compose, backup job, deploy / rollback scripts |
 | `specs/` | Spec Kit features `NNN-short-name/` (spec, plan, research, data model, contracts, tasks) |
@@ -18,38 +19,35 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 
 ## Read first
 
-1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.22)
-2. [`.specify/memory/constitution.md`](.specify/memory/constitution.md): the non-negotiable principles (1.3.1)
-3. [`docs/rules.md`](docs/rules.md): coding standards (i18n, design system, API envelope, layering, git)
-4. [`phases.md`](phases.md): phase checklist, what is done and what is next
-5. [`docs/status-report.md`](docs/status-report.md): session hand-off, verification and pending owner walks
-6. [`specs/README.md`](specs/README.md): feature backlog with ready-to-paste `/speckit-specify` prompts
-7. [`CLAUDE.md`](CLAUDE.md): agent context (structure, commands, conventions)
-8. [`docs/saas-docs/`](docs/saas-docs/): the SaaS roadmap (platform console, public site, subscriptions)
+1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.34)
+2. [`.specify/memory/constitution.md`](.specify/memory/constitution.md): the non-negotiable principles (1.4.4)
+3. [`AGENTS.md`](AGENTS.md): how an agent (Codex) works here — task lanes, local gate, codebase map, recipes
+4. [`docs/rules.md`](docs/rules.md): coding standards (i18n, design system, API envelope, layering, git)
+5. [`phases.md`](phases.md): phase checklist, what is done and what is next
+6. [`docs/status-report.md`](docs/status-report.md): feature log and hand-offs; [`docs/todo-later.md`](docs/todo-later.md): the owner's open items
+7. [`docs/user-stories-and-workflows.md`](docs/user-stories-and-workflows.md) (+ `.ar.md`): every user story, the walk script
+8. [`specs/README.md`](specs/README.md): the feature backlog (001–038, all merged)
+9. [`CLAUDE.md`](CLAUDE.md): Claude's context (structure, commands, conventions)
 
 ## Quick start
 
+Step-by-step setup of every app (database roles, seed, demo clinic, console, public site):
+[`docs/coworker-setup-guide.md`](docs/coworker-setup-guide.md). In short:
+
 ```powershell
 docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379)
-
-npm ci                               # root workspaces: client, admin, packages/ui
-
-cd server
-npm ci
-npm run prisma:deploy                # apply migrations
-npm run seed                         # org, branch, permissions, roles, owner admin@clinic.com
-npm run dev                          # http://localhost:5000  (health: /health, /health/ready)
-
-cd ../client
-npm run dev                          # Vite dev server, /api proxied to :5000
-
-cd ../admin
-npm run dev                          # operator console, http://localhost:5174 (/api proxied to :5000)
+npm ci                               # root workspaces: client, admin, landing, packages/ui
+cd server; npm ci
+npm run db:roles                     # clinic_app / clinic_bypass roles (row-level security, 028)
+npm run prisma:deploy; npm run db:roles; npm run seed   # owner admin@clinic.com (development only)
+npm run dev                          # API http://localhost:5000 — as clinic_app, never the database owner
+cd ../client;  npm run dev           # clinic app http://localhost:5173
+cd ../admin;   npm run dev           # operator console http://localhost:5174
+cd ../landing; npm run dev           # public site http://localhost:4321
 ```
 
-Tests: `npm test` in `server/` (Jest + Supertest on `clinic_system_test`) and `client/` (Vitest + RTL);
-`npx playwright test` in `e2e/`. Lint `npm run lint`, types `npm run typecheck`. Production deployment:
-[`docs/operations/deployment.md`](docs/operations/deployment.md).
+Tests run per folder on a test database of your own — see `AGENTS.md` (*Local gate*); `npx playwright test` in `e2e/`.
+Production deployment: [`docs/operations/deployment.md`](docs/operations/deployment.md).
 
 ## Features
 
@@ -86,9 +84,20 @@ quickstart (click counts) and tasks.
 | 026 | Pilot readiness: cookie sessions, security baseline, S3, backups, CI + E2E, patient import, help, demo clinic | §2, §3, §6, §7, §15–§22, §24 (v1.22) | Phase 6 | [specs/026](specs/026-pilot-readiness/) |
 | 027 | Platform core: tenancy hardening, tenant lifecycle, per-clinic channels, platform realm, operator console (`admin/`), usage | §25 part 1 (v1.22) | Phase 7 | [specs/027](specs/027-platform-core/) |
 | 028 | Platform commerce and growth: row-level security, plans, limits, entitlements, flags, trials, MFA, passkeys, support sessions, specialty registry, leads, announcements | §25 part 2, §26 part 1, §6 (v1.23) | Phase 8 | [specs/028](specs/028-platform-commerce-growth/) |
+| 029 | Production observability: structured logs, event catalogue, Loki / Grafana stack, alerts, logging drill | §3, §17, §22 (v1.24) | Phase 8b | [specs/029](specs/029-production-observability/) |
+| 030 | Dark mode: themes for the clinic app, console and kit | §3, §6, §25 (v1.25) | Phase 8c | [specs/030](specs/030-dark-mode/) |
+| 031 | Public site and self-service onboarding: Astro site, sign-up → trial clinic, invitations, onboarding checklist | §26, §6 (v1.26) | Phase 9 | [specs/031](specs/031-public-site-onboarding/) |
+| 032 | Subscription billing: plans, gateway port, dunning, operator e-invoices, revenue | §25 part 3 (v1.27) | Phase 9 | [specs/032](specs/032-subscription-billing/) |
+| 033 | Landing experience: body explorer, workspace scenes, real tour screenshots | §26 (v1.28) | Phase 9 | [specs/033](specs/033-landing-experience/) |
+| 034 | Tenant data lifecycle and domains: whole-clinic export and deletion, data requests, addresses, custom domains | §25 part 4, §6 (v1.30) | Phase 10 | [specs/034](specs/034-tenant-lifecycle-domains/) |
+| 035 | Identity and memberships: one sign-in across several clinics | §6 (v1.31) | Phase 10 | [specs/035](specs/035-identity-memberships/) |
+| 036 | Landing body figure: layered anatomy with Skin / Skeleton / Organs | §26 (v1.32) | Phase 9 | [specs/036](specs/036-landing-body-figure/) |
+| 037 | Reception decisions: check-in invoice, discount grant, ID type with insurance, doctors' own invoices | §7–§9, §12, §15, §20 (v1.33) | Phase 6 | [specs/037](specs/037-reception-decisions/) |
+| 038 | Dermatology module — the second specialty, in beta | §27 (v1.34) | Phase 11 | [specs/038](specs/038-dermatology-module/) |
 
 Hotfixes merged on their own branches: `bugfix/tenant-isolation` (organisation-scoped branch overrides, numbering
-unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nested-modal-escape`.
+unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nested-modal-escape`, the 2026-10-19
+project audit, `bugfix/review-034-walk`, `bugfix/reception-notes`.
 
 ## Phases
 
@@ -100,26 +109,13 @@ unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nest
 | 3 — Clinical | complete | 009–012, 016–019, 021 |
 | 4 — Finance | 12/12 | 022 |
 | 5 — Communication & reports | 13/13 | 023–025 |
-| 6 — Polish & pilot | 9/11 | Open: UI/UX polish (owner walks) and the real clinic pilot week |
+| 6 — Polish & pilot | 10/12 | Open: UI/UX polish (owner walks) and the real clinic pilot week |
 | 7 — Multi-tenant core | 11/11 | 027 |
-| 8 — Commercial controls and growth | 11/13 | 028 done; open: the public API and site (029-A) |
-| 9 — Self-service and revenue | 0/8 | 029-B, 030 |
-| 10 — Lifecycle and scale | 0/4 | 031, 032 |
-| 11 — Second specialty | 0/3 | 033 |
+| 8 — Commercial controls and growth | 13/13 | 028 (+ 8b observability 029, 8c dark mode 030) |
+| 9 — Self-service and revenue | 10/10 | 031, 032, 033, 036 |
+| 10 — Lifecycle and scale | 4/4 | 034, 035 |
+| 11 — Second specialty | 2/9 | 038 in beta; open: the design-partner beta and the *Later* items (owner decisions) |
 
-## Planned: SaaS platform
-
-The roadmap ([`docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md`](docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md)) turns the
-product into a multi-tenant SaaS. Front-ends are separate apps sharing one design-system package: `client/` (clinic
-app), `admin/` (platform console, Vite + React) and `landing/` (public site, Astro + React islands), all built on
-`packages/ui`.
-
-| # | Feature | Scope | Status |
-|---|---|---|---|
-| 027 | platform-core | Tenancy hardening, tenant lifecycle enforcement, per-tenant messaging channels, platform realm with MFA, read-only operator console, usage metering, support tools, `packages/ui` + `admin/` | Merged |
-| 028 | platform-commerce-growth | Plans, limits, entitlements, feature flags, specialty registry, leads and demand, impersonation, announcements | Implemented (2026-10-17) |
-| 029 | public-site-onboarding | A: Astro public site with the specialty journey and demand capture; B: self-service sign-up, onboarding, invitations | Proposed |
-| 030 | subscription-billing | Subscriptions, KSA payment gateway, dunning, operator e-invoices | Proposed |
-| 031 | tenant-data-lifecycle-domains | Whole-tenant export and deletion, subdomains, custom domains | Proposed |
-| 032 | identity-memberships | One sign-in across several clinics | Proposed |
-| 033 | second-specialty | First non-dental module, chosen from measured demand | Proposed |
+What is left is the owner's: decisions and walks in [`docs/todo-later.md`](docs/todo-later.md), the production
+go-live in [`docs/operations/go-live-checklist.md`](docs/operations/go-live-checklist.md), and the commands only the
+owner may run in [`docs/owner-actions.md`](docs/owner-actions.md).
