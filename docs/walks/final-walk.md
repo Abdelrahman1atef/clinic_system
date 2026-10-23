@@ -181,7 +181,7 @@ console → public site and sign-up → system and background. URLs: clinic app 
 | US-REC-01 | Register a patient | Patients → *Register patient* (`/patients/new`); booking dialog → quick patient; file → *File type* chip | ✅ |  | doc: button *Add Patient*, submit *Register Patient* |
 | US-REC-02 | Duplicate warning | `/patients/new` (type a demo phone such as `+966500000001`) | ✅ |  | doc: duplicates = phone + first + last name (§7 rule 3); F-009 |
 | US-REC-03 | Book an appointment | Dashboard → *Appointments* tab (`/appointments`) | ✅ |  | F-015 fixed c704cbd; F-012 |
-| US-REC-04 | Check in, pay at check-in, walk-in | `/today`; Dashboard → *Waiting room* → *Walk-in*; patient file → *Walk-in check-in* | ✅ |  | walk-in + Today check-in; pay step re-walk with fee 150 after 039 |
+| US-REC-04 | Check in, pay at check-in, walk-in | `/today`; Dashboard → *Waiting room* → *Walk-in*; patient file → *Walk-in check-in* | ✅ | ✅ | walk-in + Today check-in; 039 walked in AR after the merge (bb3f7de): new consultation → *At the desk — awaiting payment*, part payment 50 of 172.50 keeps *Part paid*, the rest admits (*Paid*, audit `appointment.admitted_paid:INV-2026-00956`), *Let in without payment* disabled until a reason, then admits with the reason audited; a 0-fee follow-up goes straight to *Waiting* |
 | US-REC-05 | Front-desk intake | `/today` or `/appointments` → appointment dialog → *Intake* → *Record intake* | ✅ |  | range error + live BMI |
 | US-REC-06 | Waitlist | Dashboard → *Waitlist* tab (`/waitlist`); *Waiting room* → *Appointment waitlist (n)* | ✅ |  | doc: no urgency field; Priority shows raw 0 |
 | US-REC-07 | Cancel and no-show | `/appointments` or `/today` → appointment dialog | ✅ |  | doc: free-text reason, no *Cancelled by*; Re-book |
@@ -242,7 +242,7 @@ console → public site and sign-up → system and background. URLs: clinic app 
 | US-ADM-01 | Add user, edit roles | `/admin/users` → *Add user*; row → *Edit roles* | ✅ |  | Users: Edit roles, Invite by e-mail |
 | US-ADM-02 | Provider schedule | `/admin/users` → doctor row → *Schedule* (dialog); also from `/appointments` | ✅ |  | *Schedule* on the doctor's row |
 | US-ADM-03 | Branch hours, rooms, holidays | `/admin/branch` (sections per branch) | ✅ |  | branch phone saved; `/admin/branches` blank → not-found page 13cad4e |
-| US-ADM-04 | Services and discount cap | `/admin/services`; `/admin/billing` | ✅ |  | fee 150 saved |
+| US-ADM-04 | Services and discount cap | `/admin/services`; `/admin/billing` | ✅ | ✅ | fee 150 saved; 039 *Payment before the waiting room* on + *Full patient share* by default (AR) |
 | US-ADM-05 | Clinical catalogue | `/admin/clinical-catalog` | ✅ |  | dermatology entries seeded |
 | US-ADM-06 | Templates and automations | `/admin/communication` (*Templates*, *Automatic messages*) | ✅ |  |  |
 | US-ADM-07 | Segments and campaigns | `/marketing/segments` (→ `/new`, `/:id`); `/marketing/campaigns` | ✅ |  |  |
@@ -399,18 +399,18 @@ That stack adds Caddy with TLS. The other rows run on the dev servers.
 
 | Group | Stories | EN ✅ | EN ❌ | EN ⏭ | AR ✅ | AR ❌ | AR ⏭ |
 |---|---|---|---|---|---|---|---|
-| 4.1 Front desk | 11 | 10 | 1 | 0 | 1 | 0 | — |
+| 4.1 Front desk | 11 | 10 | 1 | 0 | 2 | 0 | — |
 | 4.2 Assistant | 6 | 5 | 0 | 1 | 0 | 0 | — |
-| 4.3 Doctor | 17 | 10 | 0 | 7 | 2 | 0 | — |
+| 4.3 Doctor | 17 | 11 | 0 | 6 | 3 | 0 | — |
 | 4.4 Accountant | 7 | 7 | 0 | 0 | 0 | 0 | — |
-| 4.5 Admin | 14 | 11 | 0 | 3 | 0 | 0 | — |
+| 4.5 Admin | 14 | 11 | 0 | 3 | 1 | 0 | — |
 | 4.6 Owner | 17 | 9 | 1 | 7 | 1 | 0 | — |
 | 4.7 All users | 10 | 1 | 0 | 9 | 1 | 0 | — |
 | 4.8 Patient-facing and print | 5 | 0 | 0 | 5 | 0 | 0 | — |
 | 4.9 Operator console | 28 | 0 | 0 | 18 | 10 | 0 | — |
 | 4.10 Public site and sign-up | 7 | 4 | 0 | 3 | 1 | 0 | — |
 | 4.11 System and background | 14 | 0 | 0 | 14 | 0 | 0 | — |
-| **Total** | **136** | 57 | 2 | 67 | 16 | 0 | — |
+| **Total** | **136** | 58 | 2 | 66 | 19 | 0 | — |
 | Security checks (section 5) | 17 | (one result each) | | | | | |
 
 **Walked by:** Claude (Opus 5.5) with the owner watching · **Date:** 2026-10-23 · **Browser:** local Chrome (Windows), desktop 1366–1536 px; phone width through a 390 px frame · **Commit walked:** `chore/final-walk` (fixes committed as found). Stories with no mark were not walked in the browser this time; their *notes* cell names the test folders that cover them (all green in the 037 gate on the merged tree). The AR pass covered the dashboards, patient file, visit page, console and public site (desktop + phone).
@@ -453,8 +453,9 @@ That stack adds Caddy with TLS. The other rows run on the dev servers.
 | F-033 | VIS-01 (phone) | public site header: *Sign in* shown and buttons wrapped to 3 lines | AR | minor | fixed 77950cc |
 | F-034 | perio research | exam pickers had raw labels "exam-a" / "exam-b" | EN/AR | minor | fixed 28c589d |
 | F-035 | ACC-02 | invoice list ignores `?status=` in the address | EN | cosmetic | open |
+| F-036 | setup | stopping the background dev API stopped its shell but left the node process on port 5000 serving the pre-merge code (039 looked broken) | — | major (local env) | process: stop node by command line after a stop — AGENTS.md lessons |
 
-Owner requests made during the walk (2026-10-23): equal-height visit section buttons and *Earlier visits* as a section listing every visit (done, 62c8058); **039** payment before the waiting room (Awaiting payment state, clinic setting, let in without payment with a reason); **040** text suggestions for long text fields. Open findings are copied to `docs/todo-later.md` (*Final walk 2026-10-23*).
+Owner requests made during the walk (2026-10-23): equal-height visit section buttons and *Earlier visits* as a section listing every visit (done, 62c8058); **039** payment before the waiting room (Awaiting payment state, clinic setting, let in without payment with a reason); **040** text suggestions for long text fields (walked: two suggestions into *Chief complaint* in three clicks; merged 82a8b8a); report bar charts follow the dark theme with at most eight whole labels (449c640); several teeth per new procedure or planned procedure (61856e1, walked in AR: 14 + 15 picked on the chart → two procedures). 039 merged bb3f7de and walked (US-REC-04). Open findings are copied to `docs/todo-later.md` (*Final walk 2026-10-23*).
 
 ## 7. Stories that look out of date
 

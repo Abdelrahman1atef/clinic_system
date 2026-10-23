@@ -278,6 +278,10 @@ daily duties are `registerLifecycleStep` steps, independent and idempotent.
 - A stale Prisma client after a merge; tests giving the shared roles another password under a running development API;
   walking the app as the database owner (row-level security off).
 - Two runners on one database or Redis index; a reaped background run still running — find it before re-running.
+- Stopping a background `npx tsx src/server.ts` shell on Windows can leave its `node` child on port 5000 serving the old
+  code (a merged feature looked broken). After a stop, `netstat -ano | grep ":5000 .*LISTEN"` must be empty before the
+  restart; stop leftover `node` processes by command line.
+- Paying `Math.round(balance)`: a VAT balance ends in .50 and the rounded-up amount is refused — pay the balance itself.
 - Grids without a base column, bare selects in a filter row, a chip wider than the screen, `hidden` beaten by a
   component's own `inline-flex`, no catch-all route (a blank page for an unknown address).
 - Starting a big change "just to see" — size it first (§0).
