@@ -693,7 +693,12 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   }
   const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target };
   // Rule 4: the check-in time is the arrival — set on the way to the desk or the waiting room, kept when the desk admits.
-  if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') data.check_in_time = new Date();
+  if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') {
+    data.check_in_time = new Date();
+    // 041 (MVP v1.40 §8 rule 25): who made the arrival — the first one (a re-arrival after a re-book keeps it). The ticket
+    // (rule 24) is given by the database the moment `check_in_time` is first set.
+    if (!existing.checked_in_by) data.checked_in_by = actor.id;
+  }
   if (to === 'completed') data.check_out_time = new Date();
   if (to === 'cancelled') {
     if (!extra.cancellation_reason?.trim()) throw validationError([{ field: 'cancellation_reason', key: 'validation.required' }]);
@@ -704,6 +709,21 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
+  return serialize(updated);
+};
+
+// ---- Call patient (041, MVP v1.40 §8 rule 26) ---------------------------------------------------------------------
+
+/**
+ * `POST /appointments/:id/call` — marks a waiting (Checked-in) patient called: the time, the caller and one more call. It
+ * never moves the patient, starts the visit or touches the payment rule; any other status answers 409
+ * `appointment.not_callable`. The audit middleware records the update (the call fields' before and after).
+ */
+export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
+  const existing = await getAppointment(id, actor, scope);
+  if (existing.status !== 'checked_in') throw conflict('appointment.not_callable');
+  const updated = await repo.updateFromStatus(id, 'checked_in', { called_at: new Date(), called_by: actor.id, call_count: { increment: 1 } }, null);
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   return serialize(updated);
 };
 
@@ -789,6 +809,8 @@ export const applyEncounterTransition = async (appointment_id: string, to: Encou
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'in_progress') {
     data.check_in_time = existing.check_in_time ?? new Date();
+    // 041 (rule 25): straight into the chair from the booking — the doctor made the arrival.
+    if (!existing.check_in_time && !existing.checked_in_by) data.checked_in_by = actor.id;
     data.check_out_time = null;
   }
   if (to === 'completed') data.check_out_time = new Date();
@@ -867,6 +889,8 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     source: 'walk_in',
     status: 'in_progress',
     check_in_time: new Date(),
+    // 041 (rule 25): the doctor who started the walk-in visit made the arrival.
+    checked_in_by: actor.id,
     created_by: actor.id,
   });
   return { appointment, warnings: availability.clashes(bookings, candidate) ? ['appointment.walk_in_overlap'] : [] };

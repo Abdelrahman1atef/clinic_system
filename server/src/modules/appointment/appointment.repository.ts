@@ -212,7 +212,7 @@ export const findRoom = (id: string, branch_id: string) => prisma.room.findFirst
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id }, select: { id: true, duration: true } });
 
 export const findBranchWithOrganization = (id: string, organization_id: string) =>
-  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, organization: { select: { timezone: true } } } });
+  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
 
 export const findWorkingHours = (branch_id: string, day_of_week: number) =>
   prisma.workingHours.findMany({ where: { branch_id, day_of_week, is_open: true } });
@@ -297,6 +297,8 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
     select: {
       id: true, appointment_number: true, status: true, date: true, start_time: true, end_time: true, type: true, check_in_time: true,
       patient_id: true, provider_id: true,
+      // 041 (MVP v1.40 §8 rules 24–26): the ticket, who made the arrival, the last call.
+      ticket_number: true, checked_in_by: true, called_at: true, call_count: true,
       patient: {
         select: {
           ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true,
@@ -320,6 +322,22 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
   });
 
 export type BoardRow = Awaited<ReturnType<typeof findForBoard>>[number];
+
+/**
+ * 041 (MVP v1.40 §8 rule 26): the calls of a branch-day, newest first. **No patient field is selected** — the waiting-hall
+ * screen shows this to everyone in the room.
+ */
+export const findCalls = (branch_id: string, organization_id: string, date: Date, provider_id: string | undefined, take: number) =>
+  prisma.appointment.findMany({
+    where: { branch_id, branch: { organization_id }, date, called_at: { not: null }, ...(provider_id ? { provider_id } : {}) },
+    select: { id: true, ticket_number: true, called_at: true, call_count: true, called_by: true, provider: { select: NAME_SELECT }, room: { select: { id: true, name: true } } },
+    orderBy: [{ called_at: 'desc' }, { id: 'asc' }],
+    take,
+  });
+
+/** 041 (MVP v1.40 §8 rule 25): the staff named on the board — who checked patients in — with their employee number. */
+export const findStaffNames = (ids: string[], organization_id: string) =>
+  ids.length === 0 ? Promise.resolve([]) : prisma.user.findMany({ where: { id: { in: ids }, organization_id }, select: { ...NAME_SELECT, employee_number: true } });
 
 /** The name of the branch's holiday on a date — an exact one, else a recurring one on the same month and day. */
 export const findHolidayName = async (branch_id: string, date: Date): Promise<string | null> => {

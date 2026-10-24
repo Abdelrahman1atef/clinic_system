@@ -1328,6 +1328,21 @@ export const todayConsultationFees = async (cards: { id: string; provider_id: st
 };
 
 /**
+ * 041 (MVP v1.40 §8 rule 25): *Fee taken by* — each appointment's check-in invoice payments and refunds with their recorder,
+ * `[]` for an appointment without one. Only for Payments Read holders (the hook checks the grant).
+ */
+export const todayFeePayments = async (appointmentIds: string[]) => {
+  const out = new Map<string, unknown[]>(appointmentIds.map((id) => [id, []]));
+  for (const p of await repo.findCheckInPayments(appointmentIds)) {
+    out.get(p.invoice.appointment_id as string)?.push({
+      id: p.id, kind: p.kind, amount: moneyOf(p.amount), payment_method: p.payment_method, paid_at: p.created_at,
+      received_by: { ...personRef(p.receiver), employee_number: p.receiver.employee_number },
+    });
+  }
+  return out;
+};
+
+/**
  * 037 (MVP v1.33 §8 rule 21): the live check-in invoice of each appointment on the board — `{ id, status, patient_balance }`, the
  * balance left out for a doctor's summary view (the chip shows the state only).
  */

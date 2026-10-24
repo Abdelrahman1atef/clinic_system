@@ -4,7 +4,7 @@ import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
   validateAdmitUnpaid, validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
-  validateToday, validateUpdateAppointment, validateWalkInCheckIn,
+  validateCalls, validateToday, validateUpdateAppointment, validateWalkInCheckIn,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
@@ -20,6 +20,8 @@ router.get('/slots', requirePermission('appointments', 'read'), validateSlots, v
 router.get('/next-available', requirePermission('appointments', 'read'), validateNextAvailable, validateRequest, c.nextAvailable);
 // 021 research R10 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors.
 router.get('/today', requirePermission('appointments', 'read'), validateToday, validateRequest, c.today);
+// 041 (MVP v1.40 §8 rule 26): the calls feed — no patient field; Appointments Read (own scope narrows).
+router.get('/calls', requirePermission('appointments', 'read'), validateCalls, validateRequest, c.calls);
 // 021 research R37 (MVP v1.16 §8 rule 19): the dashboard's statistics — the same query and scope as the board.
 router.get('/today/stats', requirePermission('appointments', 'read'), validateToday, validateRequest, c.todayStatistics);
 router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
@@ -31,6 +33,8 @@ router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAp
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
 router.post('/:id/check-in', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.checkIn);
 // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — Appointments Update, like the check-in.
+// 041 (MVP v1.40 §8 rule 26): *Call patient* — Appointments Update with its scope (a doctor's own patients).
+router.post('/:id/call', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.callPatient);
 router.post('/:id/admit-unpaid', requirePermission('appointments', 'update'), validateAdmitUnpaid, validateRequest, c.admitUnpaid);
 router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
 router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);

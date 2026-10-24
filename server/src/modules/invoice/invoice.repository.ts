@@ -107,6 +107,23 @@ export const visitHasConsultation = async (encounter_id: string) =>
 export const findConsultationLine = (invoice_id: string) =>
   prisma.invoiceItem.findFirst({ where: { invoice_id, line_kind: 'consultation' }, select: { total: true }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
 
+/**
+ * 041 (MVP v1.40 §8 rule 25): the payments and refunds of each appointment's live check-in invoice, oldest first, with the account
+ * that recorded each one (`received_by`) — the board's *Fee taken by*.
+ */
+export const findCheckInPayments = (appointment_ids: string[]) =>
+  appointment_ids.length === 0
+    ? Promise.resolve([])
+    : prisma.payment.findMany({
+        where: { invoice: { appointment_id: { in: appointment_ids }, status: { not: 'cancelled' } } },
+        select: {
+          id: true, kind: true, amount: true, payment_method: true, created_at: true,
+          invoice: { select: { appointment_id: true } },
+          receiver: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, employee_number: true } },
+        },
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+      });
+
 /** Today board: the live invoice of each of these visits. */
 export const findLiveByEncounters = (encounter_ids: string[]) =>
   prisma.invoice.findMany({ where: { encounter_id: { in: encounter_ids }, status: { not: 'cancelled' } }, select: { id: true, encounter_id: true, status: true, patient_balance: true } });

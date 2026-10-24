@@ -2,7 +2,7 @@ import { body } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalPhone, optionalString, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
-import { BRANCH_STATUSES } from './branch.constants';
+import { BRANCH_STATUSES, CALL_MODES } from './branch.constants';
 
 const country = body('country')
   .optional({ values: 'null' })
@@ -41,4 +41,6 @@ export const validateUpdateBranch = [
   optionalEmail('email'),
   optionalBoolean('is_main'),
   enumIn('status', BRANCH_STATUSES),
+  // 041 (MVP v1.40 §8 rule 26): table | sound | display.
+  enumIn('call_mode', CALL_MODES),
 ];
