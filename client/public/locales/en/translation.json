@@ -1346,6 +1346,17 @@
       "keep": "Keep them",
       "credit_note_hint": "Some of these services are on an issued invoice — create a credit note from the invoice.",
       "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is completed; reception then takes the payment from the waiting room."
+    },
+    "consultation": {
+      "state": {
+        "check_in_invoice": "Check-in invoice — {{status}}",
+        "visit_invoice": "Visit invoice — {{status}}",
+        "not_on_invoice": "Not on the invoice",
+        "no_charge": "No charge",
+        "no_fee": "No fee",
+        "pending": "Added to the invoice when the visit is completed"
+      },
+      "open_draft": "Open draft"
     }
   },
   "dental": {

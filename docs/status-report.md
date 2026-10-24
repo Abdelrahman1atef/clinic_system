@@ -9,7 +9,7 @@
 
 ## 0. Backlog
 
-The backlog 001–040 is finished (MVP spec v1.37, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+The backlog 001–040 is finished (MVP spec v1.38, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
 (text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `master` on 2026-10-24
 (01101ef, `--no-ff` from `chore/final-walk`) with the walk's fixes and the owner's other requests: several teeth per new
 procedure, dialogs that never close on a click outside, walk-in check-in at any hour with payment first (v1.37 §8 rule 23,
@@ -17,6 +17,15 @@ also a doctor's walk-in visit), the clinic currency (v1.37 §12 rule 34), Codex 
 248/248 green. The walk itself is recorded in `docs/walks/final-walk.md` (136 stories, 37 findings). Open owner
 items live in `docs/todo-later.md` and `docs/owner-actions.md`. Client bundle: 266.9 / 267 KB — the next client change
 must make room first (lazy-load something) or raise the budget with the owner.
+
+**Visual check 2026-10-24** (branch `chore/visual-check-2026-10-24`, MVP v1.38): every app opened in the local browser (clinic
+app, operator console, public site) and the final walk's changes looked at on screen in Arabic — time ranges and *Copy to other
+days* chips, dialogs that ignore an outside click and warn before losing changes (the dialog's own *Cancel* closes without a
+warning, by design), the walk-in dialog (no slot, fee and payment-first box), the locked clinic currency, several teeth per
+procedure (count and total). Fixed: the visits list, patients list, visit page and calendar columns named people in English in
+the Arabic interface (now the interface-language name, as elsewhere). Owner requests: the consultation is the first of the
+visit's services (§12 rule 35, `GET /encounters/:id/consultation`), and a waiting-room card puts its details and actions on
+one row where the board is wide enough (two rows otherwise, actions under the details).
 
 ---
 

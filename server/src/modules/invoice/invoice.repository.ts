@@ -103,6 +103,10 @@ export const findLiveByAppointments = (appointment_ids: string[]) =>
 export const visitHasConsultation = async (encounter_id: string) =>
   (await prisma.invoiceItem.count({ where: { line_kind: 'consultation', invoice: { encounter_id, status: { not: 'cancelled' } } } })) > 0;
 
+/** Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation line of an invoice — the visit's services list shows its total. */
+export const findConsultationLine = (invoice_id: string) =>
+  prisma.invoiceItem.findFirst({ where: { invoice_id, line_kind: 'consultation' }, select: { total: true }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+
 /** Today board: the live invoice of each of these visits. */
 export const findLiveByEncounters = (encounter_ids: string[]) =>
   prisma.invoice.findMany({ where: { encounter_id: { in: encounter_ids }, status: { not: 'cancelled' } }, select: { id: true, encounter_id: true, status: true, patient_balance: true } });

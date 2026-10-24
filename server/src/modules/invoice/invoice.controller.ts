@@ -28,6 +28,10 @@ export const getInvoice = async (req: Request, res: Response) => successResponse
 export const createInvoice = async (req: Request, res: Response) => createdResponse(res, await invoiceService.createManual(req.body, actorOf(req)), 'messages.invoice_created');
 
 /** 200 with the existing invoice, 201 with a new draft. */
+/** Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation as one of the visit's services. */
+export const visitConsultation = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.visitConsultation(req.params.encounterId as string, actorOf(req), scopeOf(req)));
+
 export const invoiceForEncounter = async (req: Request, res: Response) => {
   const { invoice, created } = await invoiceService.invoiceForEncounter(req.params.encounterId as string, actorOf(req), requestMeta(req));
   return created ? createdResponse(res, invoice, 'messages.invoice_created') : successResponse(res, invoice);

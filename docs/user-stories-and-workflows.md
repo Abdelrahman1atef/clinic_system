@@ -772,7 +772,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
   6. Click **Save Procedure**.
   7. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm. Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7).
-  8. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
+  8. The list starts with the visit's **consultation** (*New consultation* or *Follow-up consultation*) with the amount it is billed at and where: *Added to the invoice when the visit is completed*, *Check-in invoice — Paid* (paid at reception), *Visit invoice — Draft*, *No fee* or *No charge — …*; the invoice number opens the invoice. It is read-only (the fee comes from the doctor's or the clinic's fees and is changed on the invoice) and counts in the visit total (MVP v1.38 §12 rule 35).
+  9. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
 - **Expected Outcome & System Side Effects:**
   - Procedure row is logged with provider ID, timestamp, and standard fee.
   - Linked tooth condition status transitions to `Resolved`.
