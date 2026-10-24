@@ -54,6 +54,8 @@ describe('billing: invoice from a visit', () => {
     await resetDb();
     await startAudit();
     ctx = await seedCycleContext(app);
+    // Visits here start as doctor walk-ins; payment before the waiting room (039, MVP v1.37 §8 rule 22) is not under test.
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { checkin_payment_required: false } });
     assistant = await createUserWithRoles(app, ctx, ['assistant']);
   });
   afterAll(disconnectDb);

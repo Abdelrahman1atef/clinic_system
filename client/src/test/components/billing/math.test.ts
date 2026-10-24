@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fixture from '../../fixtures/billing-reference.json';
 import {
-  consultationFee, fromCents, invoiceTotals, isPastDue, lineNet, lineShares, statusOf, taxOf, toCents,
-  type ConsultationFeeInput, type CoverageInput, type InvoiceDiscount, type LineShares, type LineSharesInput, type Settled, type StatusInput, type TaxInput,
+  checkInPaymentSatisfied, consultationFee, fromCents, invoiceTotals, isPastDue, lineNet, lineShares, statusOf, taxOf, toCents,
+  type CheckInPaymentInput, type CheckinPaymentRuleValue, type ConsultationFeeInput, type CoverageInput, type InvoiceDiscount, type LineShares, type LineSharesInput, type Settled, type StatusInput, type TaxInput,
 } from '../../../components/billing/math';
 
 /** 022 research R1: cents math against the shared fixture (the client mirror runs the same cases). */
@@ -35,6 +35,11 @@ describe('billing math', () => {
 
   it.each(fixture.toCents)('toCents: $value', (c) => {
     expect(toCents(c.value)).toBe(c.expected);
+  });
+
+  // 039 (MVP v1.35 §12 rule 33): the check-in invoice admits the patient to the waiting room.
+  it.each(fixture.checkInPaymentSatisfied)('checkInPaymentSatisfied: $name', (c) => {
+    expect(checkInPaymentSatisfied(c.rule as CheckinPaymentRuleValue, c.invoice as CheckInPaymentInput)).toBe(c.expected);
   });
 
   it('formats cents and taxes a share', () => {

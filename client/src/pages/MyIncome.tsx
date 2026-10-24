@@ -114,7 +114,7 @@ export default function MyIncome() {
             <StatCard label={t('income.collected')} value={money(data.collected)} />
           </StatsGrid>
 
-          <div className="grid gap-ds-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <TableCard>
               <Table>
                 <TableHead>

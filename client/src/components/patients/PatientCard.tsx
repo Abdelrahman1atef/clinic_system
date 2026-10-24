@@ -48,7 +48,7 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
           <SecondName names={names} className="truncate" />
         </div>
       </div>
-      <dl className="grid gap-ds-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         <DetailRow label={t('previsit.file_number')} value={<span dir="ltr" className="tabular-nums">{patient.patient_number}</span>} />
         <DetailRow label={t('previsit.nationality')} value={patient.nationality ? countryName(patient.nationality, arabic) : none} />
         <DetailRow label={t('previsit.national_id')} value={patient.national_id ? <span dir="ltr" className="tabular-nums">{patient.national_id}</span> : none} />

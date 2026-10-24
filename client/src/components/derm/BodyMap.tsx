@@ -136,7 +136,7 @@ export function BodyMap({ lesions, selectedId, onSelectLesion, onPlace }: BodyMa
       </div>
 
       {onPlace && (
-        <div className="grid gap-ds-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-end">
+        <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-end">
           <Select name="derm-site" label={t('derm.map.site')} options={siteOptions} value={site} onChange={(e) => setSite(e.target.value)} />
           {def && def.views.length > 1 && (
             <SegmentedControl

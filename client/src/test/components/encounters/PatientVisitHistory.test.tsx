@@ -6,7 +6,7 @@ import * as encountersApi from '../../../api/encounters';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 
-/** Reception walk 2026-10-19: the patient's earlier visits under the patient and visit cards. */
+/** Reception walk 2026-10-19: the patient's earlier visits; owner 2026-10-23: a section of the visit's bar listing all of them. */
 vi.mock('../../../api/encounters');
 
 const visit = (id: string, over: Partial<encountersApi.EncounterListItem> = {}): encountersApi.EncounterListItem => ({
@@ -36,24 +36,29 @@ describe('<PatientVisitHistory>', () => {
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur'), visit('v1'), visit('v2', { chief_complaint: null, status: 'cancelled' })], total: 3 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(2);
-    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 6 });
+    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20 });
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/patients/p1?tab=visits', '/encounters/v1', '/encounters/v2']);
     expect(screen.getByText('No complaint recorded')).toBeInTheDocument();
     expect(screen.getAllByText('2 findings · 1 services')).toHaveLength(2);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 
-  it('037 (owner decision D1): shows two rows and Show more for the rest, up to five', async () => {
+  it('owner 2026-10-23: lists every earlier visit and reports their count; Show more fetches the next page', async () => {
     const user = userEvent.setup();
-    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur'), visit('v1'), visit('v2'), visit('v3'), visit('v4')], total: 5 } as never);
-    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
-    expect(await screen.findAllByText('Dina Doctor')).toHaveLength(2);
+    const onCount = vi.fn();
+    vi.mocked(encountersApi.list)
+      .mockResolvedValueOnce({ items: [visit('cur'), visit('v1'), visit('v2'), visit('v3'), visit('v4')], total: 7 } as never)
+      .mockResolvedValueOnce({ items: [visit('v5'), visit('v6')], total: 7 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" onCount={onCount} />);
+    expect(await screen.findAllByText('Dina Doctor')).toHaveLength(4);
+    expect(onCount).toHaveBeenLastCalledWith(6);
     await user.click(screen.getByRole('button', { name: 'Show more (2)' }));
-    expect(screen.getAllByText('Dina Doctor')).toHaveLength(4);
+    expect(await screen.findAllByText('Dina Doctor')).toHaveLength(6);
+    expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20 });
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
   });
 
-  it('037: two earlier visits need no Show more', async () => {
+  it('needs no Show more when every visit is loaded', async () => {
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur'), visit('v1'), visit('v2')], total: 3 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(2);

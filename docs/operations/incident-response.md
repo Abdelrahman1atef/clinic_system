@@ -31,7 +31,7 @@ data (not every incident needs every step):
    application; it does not drop any already-queued write (BullMQ jobs resume on restart).
 2. **Revoke sessions** if a specific account's credentials may be compromised: as an Owner/Admin, deactivate the
    user (**Administration → Users**) or set them a new password — both revoke every one of that user's sessions
-   immediately (`docs/saas-docs` decision D4). For a suspected server-wide token compromise, rotate `JWT_SECRET`
+   immediately (decision D4 of `specs/026-pilot-readiness/spec.md`). For a suspected server-wide token compromise, rotate `JWT_SECRET`
    in `deploy/.env` and redeploy (§3) — this invalidates **every** session at once (everyone signs in again), so
    reserve it for a real secret leak, not routine triage.
 3. **Rotate secrets** that may have leaked (`JWT_SECRET`, `REDIS_PASSWORD`, `DATABASE_URL`'s password, `S3_*`

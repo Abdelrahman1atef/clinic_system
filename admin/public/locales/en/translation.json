@@ -38,6 +38,11 @@
     "file_picker": {
       "choose": "Choose files",
       "drop_here": "or drop files here"
+    },
+    "modal": {
+      "discard_message": "Your changes will be lost if you close this.",
+      "keep_editing": "Keep editing",
+      "discard": "Discard changes"
     }
   },
   "errors": {

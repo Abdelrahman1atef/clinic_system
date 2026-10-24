@@ -195,7 +195,7 @@ export default function Campaign() {
         ))}
       </StatsGrid>
 
-      <div className="mb-ds-6 grid gap-ds-5 lg:grid-cols-2">
+      <div className="mb-ds-6 grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
         <DetailCard title={t('campaigns.page.details')}>
           <DetailRow
             label={t('campaigns.page.segment')}

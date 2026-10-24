@@ -359,13 +359,13 @@ export default function AdminServices() {
       >
         <form id="service-form" onSubmit={submitService} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             <Input name="code" label={t('services.code')} maxLength={30} value={form.code} error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
             <Select name="category_id" label={t('services.category')} value={form.category_id} error={fieldErrors.category_id} options={categoryOptions} onChange={(e) => set('category_id', e.target.value)} />
           </div>
           <Input name="name" label={t('services.name_en')} required maxLength={255} value={form.name} error={fieldErrors.name} onChange={(e) => set('name', e.target.value)} />
           <Input name="name_ar" label={t('services.name_ar')} dir="rtl" maxLength={255} value={form.name_ar} error={fieldErrors.name_ar} onChange={(e) => set('name_ar', e.target.value)} />
-          <div className="grid gap-ds-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-3">
             <Input name="default_price" label={t('services.price')} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_price} error={fieldErrors.default_price} onChange={(e) => set('default_price', e.target.value)} />
             <Input name="duration" label={t('services.duration')} type="number" min="1" step="1" value={form.duration} error={fieldErrors.duration} onChange={(e) => set('duration', e.target.value)} />
             <Select

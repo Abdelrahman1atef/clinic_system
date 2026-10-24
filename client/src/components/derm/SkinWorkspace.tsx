@@ -115,7 +115,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId, onChanged
         </span>
       </div>
       {canWrite && <p className="text-sm text-text-secondary">{t('derm.map.place_hint')}</p>}
-      <div className="grid gap-ds-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-4 xl:grid-cols-2">
         <div ref={mapRef}>
           <BodyMap lesions={skin.lesions} selectedId={selected} onSelectLesion={setSelected} onPlace={canWrite ? setPlaced : undefined} />
         </div>

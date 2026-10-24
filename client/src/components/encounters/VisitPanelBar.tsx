@@ -23,25 +23,30 @@ export function VisitPanelBar({ panels, active, onSelect, className }: { panels:
   const { t } = useTranslation();
   return (
     <nav aria-label={t('encounter.panels.label')} data-testid="step-bar" className={className}>
-      <ul className="grid grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:grid-cols-8">
+      {/* Owner 2026-10-23: every button the same height whatever its text — equal rows (`auto-rows-fr`), each button
+          filling its cell, the label always two lines tall and the count line always reserved (hidden at 0); on wide screens
+          one row whatever the number of sections (Earlier visits, Skin). */}
+      <ul className="grid auto-rows-fr grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
         {panels.map((panel) => {
           const pressed = panel.id === active;
           return (
-            <li key={panel.id}>
+            <li key={panel.id} className="flex">
               <Button
                 variant={pressed ? 'primary' : 'secondary'}
                 aria-pressed={pressed}
                 data-step={panel.id}
                 data-done={panel.done ? 'true' : undefined}
                 onClick={() => onSelect(panel.id)}
-                className={cn('h-auto w-full flex-col gap-ds-1 py-ds-3 text-center', pressed && 'shadow-sm')}
+                className={cn('h-full w-full flex-col justify-center gap-ds-1 py-ds-3 text-center', pressed && 'shadow-sm')}
               >
                 <span className="flex items-center gap-ds-1" aria-hidden="true">
                   {panel.icon}
                   {panel.done && <CheckCircle2 className={cn('h-4 w-4', pressed ? 'text-on-primary' : 'text-success')} />}
                 </span>
-                <span className="text-sm font-semibold leading-tight">{panel.label}</span>
-                {panel.count ? <span className="text-sm tabular-nums opacity-80">{panel.count}</span> : null}
+                <span className="flex min-h-[2lh] items-center text-sm font-semibold leading-tight">{panel.label}</span>
+                <span className={cn('text-sm tabular-nums opacity-80', !panel.count && 'invisible')} aria-hidden={!panel.count || undefined}>
+                  {panel.count || 0}
+                </span>
                 {panel.done && <span className="sr-only">{t('stepbar.completed')}</span>}
               </Button>
             </li>

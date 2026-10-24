@@ -4,8 +4,8 @@ import * as appointmentsApi from '../../api/appointments';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Card, Skeleton, cn } from '../ui';
 
-/** The seven figures in reading order (MVP v1.16 §8 rule 19). */
-const FIGURES: readonly (keyof appointmentsApi.TodayStats)[] = ['booked', 'waiting', 'in_chair', 'done', 'no_show', 'new_consultations', 'follow_ups'];
+/** The figures in reading order (MVP v1.16 §8 rule 19; 039 — v1.35 rule 22: *Awaiting payment* before *Waiting*). */
+const FIGURES: readonly (keyof appointmentsApi.TodayStats)[] = ['booked', 'awaiting_payment', 'waiting', 'in_chair', 'done', 'no_show', 'new_consultations', 'follow_ups'];
 
 export interface TodayStatsProps {
   /** The board's day (`YYYY-MM-DD`). */
@@ -56,11 +56,11 @@ export function TodayStats({ date, reloadKey }: TodayStatsProps) {
         </Alert>
       )}
       {stats ? (
-        <dl className="grid grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:grid-cols-7">
+        <dl className="grid grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:grid-cols-8">
           {FIGURES.map((key) => (
             <div key={key} className={cn('min-w-0 rounded-sm border border-border bg-surface-subtle px-ds-3 py-ds-2', key === 'booked' && 'bg-table-header')}>
               <dt className="truncate text-sm text-text-secondary">{t(`dashboard.stats.${key}`)}</dt>
-              <dd className="text-h3 tabular-nums text-text">{stats[key]}</dd>
+              <dd className="text-h3 tabular-nums text-text">{stats[key] ?? 0}</dd>
             </div>
           ))}
         </dl>

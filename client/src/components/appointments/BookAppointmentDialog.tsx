@@ -12,7 +12,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, cn } from '../ui';
+import { Alert, Button, Checkbox, Input, Modal, Select, cn } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import PatientPicker from '../patients/PatientPicker';
 import QuickPatientDialog from '../patients/QuickPatientDialog';
 import type { WaitlistPrefill } from './WaitlistEntryDialog';
@@ -464,10 +465,10 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           <Select name="type" label={t('appointments.type')} hint={category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
-          <Textarea name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} className="md:col-span-2" rows={2} />
+          <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onValueChange={setComplaint} className="md:col-span-2" rows={2} />
           {/* 021 R9: notes carried over by a rebooking (or a follow-up) stay editable. */}
           {initial?.notes !== undefined && (
-            <Textarea name="notes" label={t('appointments.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} className="md:col-span-3" rows={2} />
+            <SuggestedTextarea suggestions="appointment_notes" name="notes" label={t('appointments.notes')} value={notes} onValueChange={setNotes} className="md:col-span-3" rows={2} />
           )}
         </div>
 

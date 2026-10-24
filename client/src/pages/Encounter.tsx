@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
   XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
@@ -51,8 +51,9 @@ import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
+import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import {
-  Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Textarea, Toggle, cn, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -64,9 +65,11 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
 /** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
 // 038 (MVP v1.34 §27.3 DM9): a clinic holding Dermatology gets the *Skin* step (the body map) after the chart.
-type PanelId = StepId | 'skin' | 'perio' | 'documents';
-const PANEL_ORDER: readonly PanelId[] = ['complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
+// Owner 2026-10-23: *Earlier visits* is a section of the bar too (first — the patient's history before this visit's work).
+type PanelId = StepId | 'history' | 'skin' | 'perio' | 'documents';
+const PANEL_ORDER: readonly PanelId[] = ['history', 'complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
 const PANEL_ICONS: Record<PanelId, ReactNode> = {
+  history: <History className="h-5 w-5" />,
   complaint: <MessageSquareText className="h-5 w-5" />,
   findings: <ClipboardCheck className="h-5 w-5" />,
   procedures: <Syringe className="h-5 w-5" />,
@@ -136,6 +139,7 @@ export default function Encounter() {
   const [documents, setDocuments] = useState<DocumentDto[]>([]);
   // *Mark chart reviewed* (§9 rule 16): page session only, reset with the visit.
   const [chartReviewed, setChartReviewed] = useState(false);
+  const [historyCount, setHistoryCount] = useState(0);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
   // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary (and, 021, in the strip).
@@ -628,13 +632,18 @@ export default function Encounter() {
   });
 
   const panelCounts: Partial<Record<PanelId, number>> = {
+    history: historyCount,
     findings: encounter.diagnoses.length,
     procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
     perio: linkedExams.length,
     documents: documents.length,
   };
   const stepDone = new Map(steps.map((step) => [step.id as PanelId, step.done]));
+  // Final walk 2026-10-23: an assistant reads only her own visits, so the list was always empty for her — shown to
+  // full readers and providers only.
+  const showHistory = canFully('encounters', 'read') || isProvider;
   const panels: VisitPanel[] = PANEL_ORDER.filter((id) => {
+    if (id === 'history') return showHistory;
     if (id === 'chart') return canChart;
     if (id === 'plan') return canReadPlans;
     if (id === 'perio') return canReadPerio;
@@ -750,10 +759,10 @@ export default function Encounter() {
         />
       )}
 
-      {/* Reception walk 2026-10-19: the patient and the visit side by side, the earlier visits under them, then one button per section. */}
+      {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
           visit's actions in a row — so the section buttons come up without scrolling. */}
-      <div className="mb-ds-4 grid gap-ds-4 md:grid-cols-2">
+      <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
         <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
           <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
           <p className="truncate text-md font-semibold text-text">{patientName}</p>
@@ -831,11 +840,15 @@ export default function Encounter() {
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
 
-      <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} />
-
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
       <div className="space-y-ds-5">
+          {showHistory && (
+            <section {...sectionProps('history')}>
+              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} onCount={setHistoryCount} />
+            </section>
+          )}
+
           <section {...sectionProps('complaint')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
             <EncounterIntakeCard
@@ -849,9 +862,10 @@ export default function Encounter() {
 
             <Card title={t('encounter.chief_complaint')}>
               <div className="space-y-ds-4 md:col-span-2">
-                <Textarea name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, chief_complaint: e.target.value })} rows={2} />
-                <Textarea name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, clinical_notes: e.target.value })} rows={3} />
-                <Textarea name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onChange={(e) => setNotes({ ...notes, examination_notes: e.target.value })} rows={3} />
+                {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
+                <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
+                <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={3} />
+                <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={3} />
                 {isOpen && canUpdate && (
                   <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
                 )}
@@ -1038,9 +1052,12 @@ export default function Encounter() {
           setTreatTooth(null);
         }}
         onSaved={(saved, options) => {
-          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from).
-          setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
-          setTreatTooth(null);
+          // 014 S009-4: *Save and add another* keeps the dialog open (without the planned item it started from); a
+          // tooth saved on the way through several (owner 2026-10-23) leaves it as it is.
+          if (!options?.partial) {
+            setProcedureDialog(options?.again ? { open: true, item: null } : { open: false, item: null });
+            setTreatTooth(null);
+          }
           setEncounter((e) => e && { ...e, procedures: upsertById(e.procedures, saved) });
           setPlansVersion((v) => v + 1);
           setChartVersion((v) => v + 1);
@@ -1067,7 +1084,7 @@ export default function Encounter() {
           </>
         }
       >
-        <Textarea name="reason" required label={t('encounter.cancel_reason')} value={cancelReason} error={form.fieldErrors.reason} onChange={(e) => setCancelReason(e.target.value)} rows={2} />
+        <SuggestedTextarea suggestions="cancellation_reason" name="reason" required label={t('encounter.cancel_reason')} value={cancelReason} error={form.fieldErrors.reason} onValueChange={setCancelReason} rows={2} />
       </Modal>
 
       <Modal

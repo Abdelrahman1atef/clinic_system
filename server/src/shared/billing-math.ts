@@ -187,3 +187,25 @@ export const consultationFee = ({ provider, category, settings }: ConsultationFe
   category === 'new_consultation'
     ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
     : (provider.follow_up_fee ?? settings.default_follow_up_fee);
+
+/** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
+export type CheckinPaymentRuleValue = 'full_share' | 'any_amount';
+
+export interface CheckInPaymentInput {
+  status: InvoiceStatusValue;
+  /** Cents. */
+  patient_balance: number;
+  /** Cents: the patient's payments less their refunds. */
+  patient_paid: number;
+}
+
+/**
+ * Rule 33 (v1.35): the check-in invoice admits the patient once it is issued and — `full_share` — the patient's whole share is
+ * settled, or — `any_amount` — a patient payment stands (or nothing is left to pay). The status `paid` is never required: an
+ * insured patient's invoice stays `partially_paid` while the insurer owes.
+ */
+export const checkInPaymentSatisfied = (rule: CheckinPaymentRuleValue, invoice: CheckInPaymentInput): boolean => {
+  if (invoice.status === 'draft' || invoice.status === 'cancelled') return false;
+  if (invoice.patient_balance <= 0) return true;
+  return rule === 'any_amount' && invoice.patient_paid > 0;
+};

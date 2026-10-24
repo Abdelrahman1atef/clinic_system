@@ -1,6 +1,8 @@
 import { body, query } from 'express-validator';
-import { enumIn, msg, optionalBoolean, optionalString, pagination, timeString, uuidBody, uuidParam } from '../../shared/validation';
-import { APPOINTMENT_PRIORITIES, APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, APPOINTMENT_TYPES, PUT_STATUSES } from './appointment.constants';
+import { enumIn, msg, optionalBoolean, optionalString, pagination, reasonText, timeString, uuidBody, uuidParam } from '../../shared/validation';
+import {
+  APPOINTMENT_PRIORITIES, APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, APPOINTMENT_TYPES, PUT_STATUSES, UNPAID_REASON_MAX, UNPAID_REASON_MIN,
+} from './appointment.constants';
 
 const isoDate = (field: string, optional: boolean) => {
   const chain = body(field);
@@ -33,6 +35,15 @@ export const validateCreateAppointment = [
   optionalBoolean('override_conflicts'),
 ];
 
+/** Owner 2026-10-23 (MVP v1.37 §8 rule 23): no date, time or duration — the walk-in is booked at the clinic's current minute. */
+export const validateWalkInCheckIn = [
+  uuidBody('branch_id', true),
+  uuidBody('patient_id'),
+  uuidBody('provider_id'),
+  enumIn('type', APPOINTMENT_TYPES),
+  optionalString('chief_complaint', 2000),
+];
+
 export const validateUpdateAppointment = [
   uuidParam('id'),
   uuidBody('provider_id', true),
@@ -52,6 +63,9 @@ export const validateUpdateAppointment = [
 ];
 
 export const validateCancel = [uuidParam('id'), body('cancellation_reason').trim().notEmpty().withMessage(msg('validation.required', 'cancellation_reason')).isLength({ max: 1000 })];
+
+/** 039 (MVP v1.35 §8 rule 22): *Let in without payment* needs the desk's reason. */
+export const validateAdmitUnpaid = [uuidParam('id'), reasonText('reason', UNPAID_REASON_MIN, UNPAID_REASON_MAX)];
 
 export const validateReschedule = [
   uuidParam('id'),

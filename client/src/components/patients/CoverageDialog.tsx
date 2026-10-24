@@ -274,9 +274,9 @@ export function CoverageDialog({ open, onClose, patient, onSaved }: CoverageDial
                   onChange={(value) => value && set('file_type', value)}
                   error={form.fieldErrors.file_type}
                 />
-                {typed.file_type === 'discount' && <div className="grid gap-ds-4 sm:grid-cols-2">{percentInput('discount_pct', true)}</div>}
+                {typed.file_type === 'discount' && <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">{percentInput('discount_pct', true)}</div>}
                 {typed.file_type === 'insurance' && (
-                  <div className="grid gap-ds-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
                     <div className="sm:col-span-2">
                       <Select
                         name="insurance_company_id"

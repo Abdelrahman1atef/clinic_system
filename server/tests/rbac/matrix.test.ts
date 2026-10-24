@@ -66,6 +66,8 @@ type MatrixCtx = SeededContext & {
   lesionId: string;
   dermBiopsyId: string;
   dermConsentId: string;
+  /** 040: one clinic-wide text suggestion for the edit and delete probes. */
+  textSuggestionId: string;
 };
 
 /** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
@@ -117,6 +119,12 @@ const ROUTES: GuardedRoute[] = [
   // about another provider gets 404, never 403)
   { method: 'get', path: (c) => `/api/v1/appointments/visit-category?patient_id=${(c as MatrixCtx).patientId}&provider_id=${c.userId}`, permission: 'appointments:read' },
   { method: 'get', path: () => '/api/v1/providers', permission: 'appointments:read' },
+  // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — the probe appointment is checked in, so an allowed role
+  // gets 409 (a doctor 404: another provider's appointment), never 403
+  { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/admit-unpaid`, permission: 'appointments:update', body: () => ({ reason: 'matrix probe' }) },
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — Appointments Update and Create (a role without the provider
+  // flag gets 400 for its own id as the provider, never 403)
+  { method: 'post', path: () => '/api/v1/appointments/walk-in', permission: ['appointments:update', 'appointments:create'], body: (c) => ({ patient_id: (c as MatrixCtx).patientId, provider_id: c.userId }) },
   { method: 'get', path: () => '/api/v1/users', permission: 'users:read' },
   { method: 'get', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:read' },
   { method: 'put', path: (c) => `/api/v1/users/${c.userId}`, permission: 'users:write', body: () => ({ phone: '+966500000011' }) },
@@ -155,6 +163,24 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}`, permission: 'clinical_catalog:write', body: () => ({ name_ar: 'بند اختبار معدل' }) },
   { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/deactivate`, permission: 'clinical_catalog:write' },
   { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/activate`, permission: 'clinical_catalog:write' },
+  // 040 (MVP v1.36 §3 S6–S10): every role lists and keeps its own suggestions (Read); clinic-wide rows need Write — the
+  // PUT / DELETE probes hit a clinic-wide row, refused without Write even after the Owner's probe deleted it.
+  { method: 'get', path: () => '/api/v1/text-suggestions?context=chief_complaint', permission: 'text_suggestions:read' },
+  { method: 'get', path: () => '/api/v1/text-suggestions/manage', permission: 'text_suggestions:write' },
+  {
+    method: 'post',
+    path: () => '/api/v1/text-suggestions',
+    permission: 'text_suggestions:read',
+    body: () => ({ context: 'clinical_notes', language: 'en', title: 'Probe', body: 'Probe sentence.', scope: 'mine' }),
+  },
+  {
+    method: 'post',
+    path: () => '/api/v1/text-suggestions',
+    permission: 'text_suggestions:write',
+    body: () => ({ context: 'clinical_notes', language: 'en', title: 'Probe', body: 'Probe sentence.', scope: 'clinic' }),
+  },
+  { method: 'put', path: (c) => `/api/v1/text-suggestions/${(c as MatrixCtx).textSuggestionId}`, permission: 'text_suggestions:write', body: () => ({ title: 'Probe edit' }) },
+  { method: 'delete', path: (c) => `/api/v1/text-suggestions/${(c as MatrixCtx).textSuggestionId}`, permission: 'text_suggestions:write' },
   { method: 'get', path: () => '/api/v1/encounters', permission: 'encounters:read' },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}`, permission: 'encounters:read' },
   { method: 'post', path: () => '/api/v1/encounters', permission: 'encounters:create', body: (c) => ({ patient_id: (c as MatrixCtx).patientId }) },
@@ -528,7 +554,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '', lesionId: '', dermBiopsyId: '', dermConsentId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '', lesionId: '', dermBiopsyId: '', dermConsentId: '', textSuggestionId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -554,6 +580,11 @@ describe('spec §20 permission matrix', () => {
       data: { organization_id: ctx.organizationId, kind: 'diagnosis', code_system: 'local', code: 'PROBE1', name: 'Probe entry', name_ar: 'بند', search_text: 'probe1 probe entry بند' },
     });
     ctx.catalogItemId = catalogItem.id;
+    ctx.textSuggestionId = (
+      await prisma.textSuggestion.create({
+        data: { organization_id: ctx.organizationId, context: 'chief_complaint', language: 'en', title: 'Matrix row', body: 'Matrix sentence.', search_text: 'matrix row matrix sentence.' },
+      })
+    ).id;
     ctx.encounterId = encounter.id;
     ctx.diagnosisId = diagnosis.id;
     ctx.procedureId = procedure.id;
@@ -764,6 +795,9 @@ describe('spec §20 permission matrix', () => {
     expect(grants('accountant').has('invoices:discount')).toBe(true);
     expect(grants('receptionist').has('invoices:discount')).toBe(false);
     expect(grants('doctor').has('invoices:discount')).toBe(false);
+    // 040 (§20 v1.36): text suggestions — every role reads (and keeps its own), Owner and Admin maintain the clinic's.
+    expect(SYSTEM_ROLE_SLUGS.every((slug) => grants(slug).has('text_suggestions:read'))).toBe(true);
+    expect(SYSTEM_ROLE_SLUGS.filter((slug) => grants(slug).has('text_suggestions:write'))).toEqual(['owner', 'admin']);
     expect(grants('assistant').has('dental_chart:write')).toBe(false);
     expect(grants('receptionist').has('patients:delete')).toBe(false);
     expect(grants('receptionist').has('appointments:delete')).toBe(true);

@@ -1,7 +1,43 @@
 # To do later (owner)
 
-Open items after feature 028 (merged 2026-10-18). Tick a line when done; delete the file's finished sections when empty.
-Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-commerce-growth/quickstart.md`.
+Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-23). Tick a line when done; delete the
+file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
+feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
+
+## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
+
+- [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
+      content, or narrow the spec.
+- [ ] **F-005 (spec gap)** — microbiology samples cannot be edited or deleted in the UI (§10 P23; the API can).
+- [ ] **Client bundle at 266.9 / 267 KB (decide)** — after 039 + 040 the first download is 0.1 KB under the budget
+      (`client/scripts/check-bundle-size.mjs`). Either raise the budget (e.g. 275 KB) or have the next client feature move
+      something out of the main chunk first (the dashboard / Today card code is the largest recent growth).
+- [ ] **Clinic currency after invoicing (decide)** — the currency is now chosen in Billing settings (MVP v1.37 §12 rule 34) but
+      locks at the first issued invoice or payment, because invoices carry no currency of their own. If a clinic must switch
+      later (e.g. a mistake found after go-live), add a per-invoice currency snapshot first (H4 — owner first).
+- [ ] **Walk-in check-in at any hour (owner 2026-10-23, eaa6bbf)** — confirm: a walk-in is booked at the clinic's current
+      minute even after hours / on holidays, and an overlap with a booking is only a warning.
+- [ ] **Multi-tooth entries (owner request 2026-10-23, 61856e1)** — confirm the rules: one procedure / planned item per tooth,
+      the same price each, surfaces applied per tooth (occlusal ↔ incisal by tooth), a planned-item link only on the first tooth,
+      editing stays one tooth.
+- [ ] **F-007** — your local `server/.env` connects the API as the database superuser, so row-level security is off in
+      development: point `DATABASE_URL` at `clinic_app` (see `server/.env.example`) and run `npm run db:roles`.
+- [ ] **Assistants' dashboard** — an assistant sees only appointments where she is the provider (§20 note a), so her
+      dashboard and waiting room are empty: keep, or give assistants the branch's appointments?
+- [ ] **F-013** — the Today card shows the visit category (*New consultation*) and the booked type (*Follow-up*)
+      together: show one, or label the type *Booked as*?
+- [ ] **F-020** — the sticky visit header takes about 240 px at laptop heights: collapse the intake / appointment rows
+      when scrolling?
+- [ ] **F-026** — audit log descriptions are technical strings with ids: write readable descriptions?
+- [ ] Small UI items left open: F-009 (duplicate warning out of view), F-012 (booking
+      patient search not as-you-type), F-014 (ISO date in the appointment dialog), F-016 (demo has no follow-ups),
+      F-019 (perio exam type default), F-021 (console specialty checkboxes not labelled), F-022 (English note in the
+      Arabic console), F-024 (toast over *Complete visit*), F-035 (invoice list
+      ignores `?status=`). Each is Lane 1 for Codex (`AGENTS.md` §0).
+- [ ] Browser checks the agent left to you: the security rows of `docs/walks/final-walk.md` §5 marked ⏭ (support
+      session, suspended clinic, other tabs, sign out of all devices, lockout, Owner second factor, console step-up,
+      renamed upload, realms, CSP/HSTS on the production-like stack, proof of work, rate limits), and the stories marked
+      ⏭ in §4 when you want to see them yourself.
 
 ## Project audit 2026-10-19 — your decisions and checks (`docs/audits/2026-10-19-project-audit.md`)
 
@@ -32,11 +68,6 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   Docker and memory); the parts of the live walk listed as not walked in the audit's section F (campaigns, support
   sessions, some console pages, the tour and demo booking).
 
-## Before the next feature (decision)
-
-- [ ] **Production observability — Loki choice.** Managed free tier or self-hosted Loki? (Needed before `/speckit-plan`; the
-  `/speckit-specify` prompt is ready under "Next after 028 — production-observability" in `specs/README.md`.)
-
 ## Dev environment (your machine)
 
 - [ ] Point `server/.env` `DATABASE_URL` at `clinic_app` (`postgresql://clinic_app:${DB_APP_PASSWORD}@…`), keep `DATABASE_BYPASS_URL`
@@ -61,16 +92,23 @@ Source of detail: `docs/status-report.md` (028 section) and `specs/028-platform-
   `support-session.spec.ts` and `entitlements.spec.ts` have never been run).
 - [ ] Console in Arabic **and** English walk (plans, features, leads, announcements).
 
-## Queued features (in order)
+## 040 text suggestions follow-ups (owner decisions)
 
-1. [x] Dark mode across the system (Phase 8c) — feature 030, merged 2026-10-19.
-2. [x] 031 public site and self-service onboarding — merged 2026-10-19.
-3. [x] 032 subscription billing — merged 2026-10-19.
-4. [x] 033 landing experience (your "Hi, Doc" journey) — merged 2026-10-20.
-5. [x] 034 data lifecycle and domains — merged 2026-10-22 (after the project audit).
-6. [x] 035 identity memberships — merged 2026-10-23 (after the 034 review).
-7. [x] 038 second specialty — **dermatology, in beta** (renumbered 2026-10-22: 036 is the public site's body figure,
-   MVP v1.32, and 037 the reception decisions, MVP v1.33 — both built by another session). The last queued feature.
+Built (MVP v1.36 §3): a *Suggestions* button on every long text field, clinic-wide and personal suggestions in both
+languages, *Administration → Text suggestions*, a bilingual starter set per clinic. Please review:
+
+- [ ] **Starter wording** — the 100 sentence pairs (200 rows) in `server/src/modules/text-suggestion/text-suggestion.seed.ts` are
+  general dental phrases written by the agent; read them in Arabic and English (or ask the tester) and change any on the
+  admin page — an edited or deleted starter sentence is never written back.
+- [ ] **Fields left without the button** — the template editor, campaign copy, service and segment descriptions, the
+  data-request register and the periodontal grid's per-tooth note popover (plan.md *Skipped*); say if any should have it.
+- [ ] **Kinds of field** — fourteen fixed kinds (no `patient_notes`: the patient record has no free-text field today;
+  `billing_notes` added for invoice/payment notes and billing reasons). A new kind is a small code change.
+- [ ] **Walk** — `specs/040-text-suggestions/quickstart.md` scenarios 1–6 in Arabic and English.
+
+## Queued features
+
+All queued features are merged — see `phases.md`.
 
 ## 038 dermatology module follow-ups (owner decisions)
 
@@ -118,6 +156,18 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Deploy step** — run `node dist/cli/identity-check.js` before and after the deploy (docs/operations/identity.md).
 - [ ] **Manual walk** — two clinics, one doctor: invite with an existing account, accept, last-used clinic, *Switch
   clinic*, the chooser, password change signs out both, the console's *Staff search* people list — in both languages.
+
+## 039 payment before the waiting room (owner decisions of 2026-10-23)
+
+- [ ] **Confirm the default ON** — every clinic, existing ones included, now collects the consultation before the
+  waiting room (*Billing settings → Payment before the waiting room*, amount *Full patient share*). A clinic with a
+  consultation fee above 0 sees its checked-in patients wait at the desk (*Awaiting payment*) until paid or let in. Say if
+  existing clinics should start with it off instead (a one-line data step), or if the default amount should be *Any payment*.
+- [ ] **Walk it** (`specs/039-payment-before-waiting-room/quickstart.md`): *Check in* → *At the desk — awaiting payment*
+  → *Take payment* → *Waiting*; a part payment under *Full patient share*; *Let in without payment* with a reason (then
+  *Admin → Audit log*); the walk-in dialog with the locked box; the doctor's view (no *Start visit* while awaiting).
+- [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
+  refund after admission does not move the patient back.
 
 ## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
 

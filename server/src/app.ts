@@ -22,6 +22,7 @@ import permissionRoutes from './modules/permission/permission.routes';
 import auditRoutes from './modules/audit/audit.routes';
 import roomRoutes, { branchRoomRoutes } from './modules/room/room.routes';
 import clinicalCatalogRoutes from './modules/clinical-catalog/clinical-catalog.routes';
+import textSuggestionRoutes from './modules/text-suggestion/text-suggestion.routes';
 import workingHoursRoutes, { branchWorkingHoursRoutes } from './modules/working-hours/working-hours.routes';
 import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.routes';
 import appointmentRoutes from './modules/appointment/appointment.routes';
@@ -219,6 +220,8 @@ app.use('/api/v1/microbiology-samples', microbiologyRoutes);
 app.use('/api/v1/clinical-exports/cohort', cohortExportRoutes);
 app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
+// 040 (MVP v1.36 §3 *Text Suggestions Amendment*): ready sentences for the long text fields (Text Suggestions Read / Write).
+app.use('/api/v1/text-suggestions', textSuggestionRoutes);
 app.use('/api/v1/follow-ups', followUpRoutes);
 app.use('/api/v1/insurance-companies/:id/receivables', companyReceivableRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);

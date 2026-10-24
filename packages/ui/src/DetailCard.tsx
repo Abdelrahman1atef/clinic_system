@@ -12,7 +12,7 @@ export interface DetailCardProps {
 // Two-column label/value card (reference: .detail-card, .detail-info-row).
 export const DetailCard = ({ title, actions, className = '', children }: DetailCardProps) => (
   <Card title={title} actions={actions} className={className}>
-    <dl className="grid gap-ds-4 md:grid-cols-2">{children}</dl>
+    <dl className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">{children}</dl>
   </Card>
 );
 

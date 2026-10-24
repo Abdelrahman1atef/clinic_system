@@ -172,12 +172,13 @@ describe('PUT / GET /appointments/:appointmentId/intake', () => {
   });
 
   describe('when a save is allowed (rule 18)', () => {
-    it.each(['scheduled', 'confirmed', 'checked_in'] as const)('accepts a %s appointment of today', async (status) => {
+    // 039 (MVP v1.35 §8 rule 22): the desk takes the intake of a patient who is paying (Awaiting payment) too.
+    it.each(['scheduled', 'confirmed', 'awaiting_payment', 'checked_in'] as const)('accepts a %s appointment of today', async (status) => {
       const appointment = await createAppointment(ctx, { status });
       expect((await putAppointmentIntake(app, ctx.receptionistToken, appointment.id, { pulse: 70 })).status).toBe(201);
     });
 
-    it.each(['scheduled', 'confirmed', 'checked_in'] as const)('refuses a %s appointment of another day (409)', async (status) => {
+    it.each(['scheduled', 'confirmed', 'awaiting_payment', 'checked_in'] as const)('refuses a %s appointment of another day (409)', async (status) => {
       for (const date of [dayFromToday(-1), dayFromToday(1)]) {
         const appointment = await createAppointment(ctx, { status, date });
         const res = await putAppointmentIntake(app, ctx.receptionistToken, appointment.id, { pulse: 70 });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, ListOrdered, RefreshCw, UserPlus } from 'lucide-react';
@@ -6,10 +6,12 @@ import * as waitlistApi from '../../api/waitlist';
 import type { TodayCard } from '../../api/appointments';
 import type { TodayBoardState } from '../appointments/useTodayBoard';
 import { TodayBoard } from '../appointments/TodayBoard';
-import { WalkInCheckInDialog } from '../appointments/WalkInCheckInDialog';
 import { PaymentDialog } from '../billing/PaymentDialog';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useFormatTime } from '../../utils/time';
+
+// Only opened from *Walk-in*: its own chunk keeps the dashboard's first download inside the client budget (2026-10-24).
+const WalkInCheckInDialog = lazy(() => import('../appointments/WalkInCheckInDialog'));
 import { addDays, dateLocale, localToday } from '../../utils/date';
 import { Alert, Button, Input, Skeleton, cn } from '../ui';
 
@@ -174,15 +176,17 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
       ) : null}
 
       {walkIn && (
-        <WalkInCheckInDialog
-          open
-          onClose={() => setWalkIn(false)}
-          onDone={() => {
-            setWalkIn(false);
-            void board.refresh();
-          }}
-          onPay={(invoice) => setPayingId(invoice.id)}
-        />
+        <Suspense fallback={null}>
+          <WalkInCheckInDialog
+            open
+            onClose={() => setWalkIn(false)}
+            onDone={() => {
+              setWalkIn(false);
+              void board.refresh();
+            }}
+            onPay={(invoice) => setPayingId(invoice.id)}
+          />
+        </Suspense>
       )}
       {payingId && (
         <PaymentDialog

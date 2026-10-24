@@ -92,7 +92,7 @@ export default function AuditLog() {
           )
         }
       />
-      <form onSubmit={apply} className="mb-ds-5 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
+      <form onSubmit={apply} className="mb-ds-5 grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-5" noValidate>
         <Input name="action" label={t('audit.action')} hint={t('audit.action_hint')} value={draft.action ?? ''} onChange={(e) => setDraft({ ...draft, action: e.target.value })} dir="ltr" />
         <Select
           name="outcome"

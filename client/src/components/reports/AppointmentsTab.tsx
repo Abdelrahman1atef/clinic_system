@@ -30,7 +30,8 @@ export const NO_SHOWS_ANCHOR = 'no-shows';
 /** §21 Appointment #4: a patient with this many no-shows is flagged. */
 const REPEAT_THRESHOLD = 3;
 
-const STATUSES: readonly reportsApi.AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
+// 039 (MVP v1.35 §15): Awaiting payment between Confirmed and Checked-in.
+const STATUSES: readonly reportsApi.AppointmentStatus[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'];
 
 /** A row set apart (moves, settled, not closed) and the totals row. */
 const RECONCILING = 'italic text-text-secondary';
@@ -434,7 +435,7 @@ export function AppointmentsTab({ filters, scope, onGenerated, onError, onFilter
               {STATUSES.map((status) => (
                 <TableRow key={status}>
                   <TableCell>{t(`appointments.statuses.${status}`)}</TableCell>
-                  <TableCell align="end">{count(data.by_status[status])}</TableCell>
+                  <TableCell align="end">{count(data.by_status[status] ?? 0)}</TableCell>
                 </TableRow>
               ))}
               <TableRow className={TOTAL}>

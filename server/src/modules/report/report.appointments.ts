@@ -12,11 +12,12 @@ import { COMMUNICATION_MIGRATION, COMMUNICATION_MIGRATION_FALLBACK, REPEAT_NO_SH
  * effect; and the no-show list with its rebookings and the repeat patients.
  */
 
-export const APPOINTMENT_STATUSES = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'] as const;
+/** 039 (MVP v1.35 §15): Awaiting payment (§8 rule 22) has its own column, between Confirmed and Checked-in. */
+export const APPOINTMENT_STATUSES = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress', 'completed', 'cancelled', 'no_show'] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
 /** Definition *Not closed*: a past appointment still in one of these. */
-const OPEN_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+const OPEN_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress'];
 
 /** The filters of one appointment or no-show answer. */
 export interface PracticeInput {

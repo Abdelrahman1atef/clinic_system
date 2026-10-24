@@ -1,11 +1,15 @@
 # Clinic Management System — Agent Context
 
 Bilingual (Arabic/English) clinic management platform: single-branch dental clinic first, architected
-to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `server/` (Express + Prisma)
-and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Kit.
+to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `server/` (Express + Prisma), `client/` (React + Vite clinic app), `admin/` (operator console),
+`landing/` (Astro public site) and `packages/ui` (shared kit). Development is **spec-driven** with GitHub Spec Kit (installed with
+`uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`). Features 001–038 are built and merged
+(MVP v1.34); `AGENTS.md` holds the rules for Codex, which maintains the project from here on.
 
 ## Read first, in this order
 
+0. **`docs/agents/claude-queue.md`** — tasks Codex (or another agent) was blocked on and handed over (AGENTS.md §0a).
+   Take the *Open* entries in order at the start of every session; tick each with the commit that finished it.
 1. `docs/mvp-specification-v1.md` — **the authoritative product spec.** Everything you build must
    match it (entities, endpoints, state machines, business rules, permissions). Use the index below.
 2. `.specify/memory/constitution.md` — the nine non-negotiable principles + the Constitution Check
@@ -32,16 +36,16 @@ and `client/` (React + Vite). Development is **spec-driven** with GitHub Spec Ki
 | 10 | Module 6 — Dental (odontogram) | 22 | Acceptance criteria |
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
-| 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028; part 2 reserved: 031) |
+| 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028, part 2 in 031, 033, 036) |
 | 27 | Specialty modules — Dermatology (v1.34, 038, beta) | App. A | Naming conventions |
 | App. B | Environment variables | | |
 
-**SaaS track (Phases 7–11, features 027–037)**: `docs/saas-docs/` holds the roadmap, architecture and decision
+**SaaS track (Phases 7–11, features 027–038, all merged)**: `docs/saas-docs/` holds the roadmap, architecture and decision
 register (below the MVP spec — it authorises nothing until the spec is amended). Owner decisions 2026-10-12: the
 operator console is a separate app `admin/` (Vite + React, `admin.<domain>`), the public site is `landing/` (Astro +
-React islands, 029), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
-constitution 1.3.0 adds the platform realm and isolation-by-construction rules. Feature numbers in `docs/saas-docs`
-are one lower than ours from 028 on (see the 2026-10-12 note in `specs/README.md`).
+React islands, 031), both on a shared `packages/ui` under root npm workspaces (`server/` and `e2e/` stay standalone);
+constitution 1.3.0 adds the platform realm and isolation-by-construction rules. `docs/saas-docs` use older feature
+numbers (see the 2026-10-12 note in `specs/README.md` and `docs/saas-docs/README.md`).
 
 ## Spec Kit workflow (Claude Code skills, invoked with a hyphen)
 
@@ -135,7 +139,7 @@ over plain HTTP; in production both sit behind the same reverse proxy (`deploy/C
 server/src/
   app.ts, server.ts                  # Express app / entry (Prisma connect, Redis ping)
   config/{db,redis,i18n,env,logger}.ts   # Prisma client, ioredis, i18next (sync-loaded locales), validated env (+ UPLOAD_DIR/MAX_FILE_SIZE/
-                                     #   STORAGE_DRIVER since 012 — STORAGE_DRIVER throws at import when it is not 'local'), winston
+                                     #   STORAGE_DRIVER since 012 — 'local' or, since 026, 's3'), winston
   config/permissions.ts              # SPEC §20 IN CODE: catalogue + default grants per system role (synced to DB at boot)
   middleware/{auth,role,audit,error,validate}.middleware.ts   # role: requirePermission(resource, action) DB-resolved per request, requirePermissions(...pairs)
                                      #   for routes needing several grants at once (012, one effectivePermissions lookup); requireAnyPermission(...pairs)
@@ -328,7 +332,7 @@ server/src/
                                      #   cross-organisation client (`clinic_bypass`, `DATABASE_BYPASS_URL`, allow-listed by tests/architecture/bypass-usage.test.ts),
                                      #   migrations run as the owner role (`DATABASE_MIGRATION_URL`); `npm run db:roles` (src/cli/db-roles.ts, prisma/roles.sql) creates
                                      #   the roles, `node dist/cli/rls-check.js` verifies the policies; jobs/workers/CLIs run each unit of work as its organisation.
-                                     #   MODULES: config/modules.ts = 20 modules (essential / core / specialty / tool, `moduleOf(resource)`), modules/entitlement
+                                     #   MODULES: config/modules.ts = 20 modules (22 since 038) (essential / core / specialty / tool, `moduleOf(resource)`), modules/entitlement
                                      #   (entitled = essential, or no live off-override and (live on-override, or plan ∩ specialties ∩ global flag) — P32; a role grant is
                                      #   dropped when its module is off; record modules keep read access, the rest answer 403 `errors.module_not_entitled`; login and
                                      #   `/auth/status` carry `modules`, `read_only_modules`, `features`, plan), modules/plan + plan-usage (catalogue, retire, stale-version
@@ -374,7 +378,7 @@ server/src/
                                      #   WCAG pairs both themes). Clinic: `theme` preference (server user.constants + client store, setPreferenceSaving
                                      #   off in support sessions, setPreferenceLocally for other tabs), layout/ThemeSync.tsx (App root), UserMenu theme
                                      #   control, islands on ToothChart / PerioGraph / PerioHeatmap / Perio3DView / MicrobiologyCard radar /
-                                     #   PerioResearch plots / QrExportModal / kit BarChart (client/src/test/light-islands.test.tsx), gallery Preview.
+                                     #   PerioResearch plots / QrExportModal (client/src/test/light-islands.test.tsx; the kit BarChart follows the theme since 2026-10-23), gallery Preview.
                                      #   Console: platform_admins.theme (enum UiTheme, migration 20261019100000_platform_admin_theme),
                                      #   PUT /platform/auth/me/theme (audit `auth.theme`), admin.theme on every admin payload, layout/ThemeMenu.tsx in
                                      #   the header, My account theme card. deploy/Caddyfile: /theme-init.js Cache-Control no-cache on both sites.
@@ -529,6 +533,23 @@ server/src/
                                      #   reports/{SkinSummaryReport,PhotoConsentReport}, FollowUps biopsy rows, hub header skin chip. Console: coverage keys
                                      #   skin_map / lesion_photos / biopsies. Landing: fallback row in beta. Owner items: the specialty choice itself,
                                      #   catalogue clinical review, plan packaging, beta → available walk — docs/todo-later.md *038*.
+  # 039 (payment before the waiting room, MVP v1.35 §8 rule 22, §12 rule 33 — see specs/039-payment-before-waiting-room/tasks.md):
+                                     #   AppointmentStatus `awaiting_payment` (own migration 20261023130000) + organizations.checkin_payment_required (default
+                                     #   true) / checkin_payment_rule (full_share | any_amount) + appointments.unpaid_admission_reason (20261023150000);
+                                     #   shared/checkin-payment.ts = the check-in gate seam (billing registers invoiceService.checkInPaymentDue in
+                                     #   invoice.hooks.ts; a CLI without billing hooks checks in as before); billing-math checkInPaymentSatisfied (client
+                                     #   mirror + fixture); invoiceService.admitIfPaid after createPayment / issueInvoice → appointmentService.admitAfterPayment
+                                     #   (audited `appointment.admitted_paid:INV-…`); POST /appointments/:id/admit-unpaid (Appointments Update, reason 3–300).
+                                     #   Client: todayGroups *awaiting_payment* group (shown only when not empty), TodayCard / AppointmentDialog *Take payment*
+                                     #   + AdmitUnpaidDialog, offersCheckIn, checkIn.ts toast key, WalkInCheckInDialog locked box, AdminBillingSettings toggle + rule.
+  # 040 (text suggestions, MVP v1.36 §3 *Text Suggestions Amendment* S1–S10 — see specs/040-text-suggestions/plan.md for the
+                                     #   field → context map): table text_suggestions (forced RLS; migration 20261023140000_text_suggestions + grants data
+                                     #   step), resource `text_suggestions` read (all roles, own personal rows) / write (Owner, Admin; clinic-wide rows) in
+                                     #   the essential core.encounters; modules/text-suggestion (list + folded `q`, /manage, create / update / soft delete,
+                                     #   text-suggestion.seed.ts bilingual starter set seeded insert-only by seed_key in createOrganization / provisionTenant
+                                     #   / provisionAllOrganizations / scripts/seed.ts). Client: components/text-suggestions/ — SuggestedTextarea (kit
+                                     #   Textarea + `labelAction`, a new optional kit FormField `action` slot) on every long text field, SuggestionsDialog in
+                                     #   a portal, insertText.ts (S5); pages/AdminTextSuggestions (/admin/text-suggestions, Administration nav, help topic).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -557,7 +578,7 @@ server/src/
                                      # message content, codes, card data, names); config/logger.ts defaultMeta (service/env/version) + 8KB size cap
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012);
                                      # 029: errorResponse logs `access.denied` once per 403 from a known refusal key
-server/prisma/schema.prisma          # 54 models (snake_case plural via @@map) + 81 enums (023 added the communication + message_send_params migrations; 024 the segmentation migration; 025 reporting_indexes); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 105 models (snake_case plural via @@map) + 142 enums as of 038 (54 + 81 at 025) (023 added the communication + message_send_params migrations; 024 the segmentation migration; 025 reporting_indexes); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
@@ -657,7 +678,7 @@ client/src/
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
   hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — the visit's step bar
-  context/AuthContext.tsx            # token/refresh_token/user in localStorage; logout revokes on the API; listens for auth:session-expired;
+  context/AuthContext.tsx            # 026: nothing in browser storage — restored from the HttpOnly cookie by one silent refresh; logout revokes on the API; listens for auth:session-expired;
                                      # hydrates/resets the preferences store (014)
   context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)
   layout/{AppShell,Sidebar,TopHeader,AuthLayout,LanguageToggle,HeaderPatientSearch}.tsx, navigation.ts   # 264px sidebar (+ Sign out of all devices) +
@@ -708,5 +729,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/034-tenant-lifecycle-domains/plan.md
+at specs/038-dermatology-module/plan.md (the last feature; the backlog is finished)
 <!-- SPECKIT END -->

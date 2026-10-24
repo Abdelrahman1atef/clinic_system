@@ -6,7 +6,7 @@ import * as appointmentsApi from '../api/appointments';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
+import { Alert, Button, Card, FilterBarItem, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import { TodayBoard } from '../components/appointments/TodayBoard';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
@@ -89,7 +89,10 @@ export default function Today() {
             <Button variant="ghost" onClick={() => setDate(localToday())}>{t('appointments.today')}</Button>
           </div>
           {branchWide && (
-            <Select name="today_provider" label={t('appointments.provider')} value={providerId} onChange={(e) => setProviderId(e.target.value)} options={providerOptions} />
+            // Final walk 2026-10-23: in a FilterBarItem — bare, the select took the whole row.
+            <FilterBarItem>
+              <Select name="today_provider" label={t('appointments.provider')} value={providerId} onChange={(e) => setProviderId(e.target.value)} options={providerOptions} />
+            </FilterBarItem>
           )}
         </div>
       </Card>

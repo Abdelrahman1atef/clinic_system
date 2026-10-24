@@ -30,7 +30,7 @@ vi.mock('../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), checkIn: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), checkIn: vi.fn(), walkIn: vi.fn(), visitCategory: vi.fn() };
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -136,6 +136,8 @@ describe('<PatientHub>', () => {
     vi.mocked(perioApi.create).mockReset();
     vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(appointmentRow());
+    // Nothing due by default: a doctor's walk-in starts the visit directly (MVP v1.37 §8 rule 22).
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'follow_up', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '0.00', checkin_payment_required: true });
     vi.mocked(encountersApi.create).mockReset();
     vi.mocked(encountersApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(coverageApi.history).mockReset().mockResolvedValue([]);
@@ -506,6 +508,28 @@ describe('<PatientHub>', () => {
       expect(await screen.findByText('target /encounters/e8?from=overview')).toBeInTheDocument();
     });
 
+    // Owner 2026-10-23 (MVP v1.37 §8 rule 22): while the consultation is due first, the doctor's walk-in goes through the desk.
+    // The doctor role checks in its own patients (Appointments Update, own scope) — the shared mock leaves that grant out.
+    const deskDoctor = { ...doctorUser, permissions: [...doctorUser.permissions, 'appointments:update'], scopes: { ...doctorUser.scopes, 'appointments:update': 'own' } };
+    it('offers a doctor Walk-in check-in (themselves chosen) instead of Walk-in visit while the consultation is due first', async () => {
+      const user = userEvent.setup();
+      vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '150.00', checkin_payment_required: true });
+      renderHub({ user: deskDoctor as typeof doctorUser });
+      await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
+      expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('button', { name: 'Check in' })).toBeInTheDocument();
+      expect(encountersApi.create).not.toHaveBeenCalled();
+    });
+
+    it('turns a refused walk-in visit (409, payment first) into the walk-in check-in', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.create).mockRejectedValue(makeApiError(409, 'This clinic collects the consultation before the visit.', { patient_id: 'This clinic collects the consultation before the visit.' }));
+      renderHub({ user: deskDoctor as typeof doctorUser });
+      await user.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
     it('offers no visit actions to a non-provider owner (B009-6)', async () => {
       renderHub({ user: ownerNonProvider });
       await (await findHeader()).findByText('Sara Ali');
@@ -551,8 +575,7 @@ describe('<PatientHub>', () => {
         vi.mocked(patientsApi.summary).mockResolvedValue(receptionistSummary());
         vi.mocked(providersApi.list).mockResolvedValue([provider]);
         vi.mocked(appointmentsApi.nextAvailable).mockReset();
-        vi.mocked(appointmentsApi.book).mockReset().mockResolvedValue({ id: 'a9', start_time: '10:30' } as appointmentsApi.Appointment);
-        vi.mocked(appointmentsApi.checkIn).mockReset().mockResolvedValue({ id: 'a9', start_time: '10:30', status: 'checked_in' } as appointmentsApi.Appointment);
+        vi.mocked(appointmentsApi.walkIn).mockReset().mockResolvedValue({ id: 'a9', start_time: '10:30', status: 'checked_in', warnings: [] } as unknown as Awaited<ReturnType<typeof appointmentsApi.walkIn>>);
       });
 
       it('is offered to a receptionist (no visit start) and not to a provider', async () => {
@@ -562,26 +585,22 @@ describe('<PatientHub>', () => {
         expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
       });
 
-      it('books the next free slot today as a walk-in and checks the patient in', async () => {
+      it('owner 2026-10-23 (MVP v1.37 §8 rule 23): checks the patient in now as a walk-in — no free-slot search', async () => {
         const user = userEvent.setup();
-        const today = localToday();
-        vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: today, start_time: '10:30', end_time: '11:00', duration: 30 });
         renderHub({ user: front });
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
         await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
         await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
-        await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a9'));
-        expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2', date: today, start_time: '10:30', source: 'walk_in' }));
+        await waitFor(() => expect(appointmentsApi.walkIn).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'p1', provider_id: 'u2' })));
+        expect(appointmentsApi.nextAvailable).not.toHaveBeenCalled();
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       });
 
       it('reception notes N1: with several doctors none is picked for reception — Check in waits for a choice', async () => {
         const user = userEvent.setup();
-        const today = localToday();
         const second = { ...provider, id: 'u3', first_name: 'Omar', last_name: 'Dentist' } as providersApi.Provider;
         vi.mocked(providersApi.list).mockResolvedValue([provider, second]);
-        vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: today, start_time: '10:30', end_time: '11:00', duration: 30 });
         renderHub({ user: front });
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
@@ -591,19 +610,18 @@ describe('<PatientHub>', () => {
 
         await user.selectOptions(within(dialog).getByLabelText('Provider'), 'u3');
         await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
-        await waitFor(() => expect(appointmentsApi.book).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u3', source: 'walk_in' })));
+        await waitFor(() => expect(appointmentsApi.walkIn).toHaveBeenCalledWith(expect.objectContaining({ provider_id: 'u3' })));
       });
 
-      it('says so when the provider has no free slot today, and books nothing', async () => {
+      it('shows the server refusal in the dialog and stays open', async () => {
         const user = userEvent.setup();
-        vi.mocked(appointmentsApi.nextAvailable).mockResolvedValue({ date: '2099-01-01', start_time: '09:00', end_time: '09:30', duration: 30 });
+        vi.mocked(appointmentsApi.walkIn).mockRejectedValue(makeApiError(400, 'This doctor is not a provider.'));
         renderHub({ user: front });
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
         await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
         await user.click(within(dialog).getByRole('button', { name: 'Check in' }));
-        expect(await within(dialog).findByText('This provider has no free slot today.')).toBeInTheDocument();
-        expect(appointmentsApi.book).not.toHaveBeenCalled();
+        expect(await within(dialog).findByText('This doctor is not a provider.')).toBeInTheDocument();
       });
 
       it('is not offered without appointment booking rights', async () => {

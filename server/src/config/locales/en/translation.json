@@ -81,6 +81,8 @@
     "catalog_item_not_found": "Catalogue entry not found",
     "catalog_item_inactive": "This catalogue entry is deactivated",
     "catalog_item_kind_mismatch": "The catalogue entry is of a different kind than the finding",
+    "text_suggestion_not_found": "Suggestion not found.",
+    "text_suggestion_limit": "You already keep the most personal suggestions allowed (200). Delete one to add another.",
     "finding_kind_immutable": "The kind and catalogue entry of a finding cannot be changed. Remove it and add another",
     "finding_kind_forbidden": "You are not allowed to record this kind of finding",
     "finding_snapshot_locked": "The name and code of a catalogue finding come from the catalogue and cannot be edited",
@@ -351,6 +353,8 @@
     "room_created": "Room created successfully",
     "catalog_item_added": "Catalogue entry added",
     "catalog_item_updated": "Catalogue entry updated",
+    "text_suggestion_saved": "Suggestion saved",
+    "text_suggestion_deleted": "Suggestion deleted",
     "microbiology_sample_recorded": "Microbiology sample recorded",
     "microbiology_sample_updated": "Microbiology sample updated",
     "microbiology_sample_deleted": "Microbiology sample deleted",
@@ -368,6 +372,8 @@
     "appointment_updated": "Appointment updated",
     "appointment_cancelled": "Appointment cancelled",
     "appointment_checked_in": "Patient checked in",
+    "appointment_awaiting_payment": "Patient arrived — awaiting payment before the waiting room",
+    "appointment_admitted_unpaid": "Patient let in without payment",
     "appointment_started": "Appointment started",
     "appointment_completed": "Appointment completed",
     "appointment_no_show": "Marked as no-show",
@@ -746,6 +752,7 @@
     "body": "Text",
     "channel": "Channel",
     "language": "Language",
+    "context": "Kind of field",
     "whatsapp_template_name": "Approved WhatsApp template name",
     "is_default": "Default",
     "active": "Active",
@@ -788,7 +795,9 @@
     "rows": "Rows",
     "include_rows": "Rows to import anyway",
     "previous_file_number": "Previous file number",
-    "registration_date": "Registration date"
+    "registration_date": "Registration date",
+    "checkin_payment_required": "Payment before the waiting room",
+    "checkin_payment_rule": "Amount due at check-in"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -873,7 +882,9 @@
     "rebook_invalid": "Only a no-show or cancelled appointment of the same patient and branch can be rebooked",
     "walk_in_overlap": "The walk-in appointment overlaps another appointment of the provider",
     "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
-    "walk_in": "Walk-in appointment created with its visit"
+    "walk_in": "Walk-in appointment created with its visit",
+    "payment_required": "The consultation must be paid before the waiting room — take the payment, or let the patient in without payment",
+    "admitted_paid": "Moved to the waiting room: the check-in invoice is paid"
   },
   "coverage": {
     "discount_required": "Enter the discount percentage",
@@ -918,7 +929,8 @@
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
     "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
-    "suggestion_dismissed": "Suggestion dismissed for this visit"
+    "suggestion_dismissed": "Suggestion dismissed for this visit",
+    "walk_in_payment_required": "This clinic collects the consultation before the visit: use Walk-in check-in so the patient pays at the desk, then start the visit from the waiting room."
   },
   "exchange": {
     "invalid_fhir": "This file is not a valid FHIR bundle",
@@ -1403,6 +1415,7 @@
     "statuses": {
       "scheduled": "Scheduled",
       "confirmed": "Confirmed",
+      "awaiting_payment": "Awaiting payment",
       "checked_in": "Checked in",
       "in_progress": "In progress",
       "completed": "Completed",
@@ -1603,5 +1616,8 @@
     "choose": "Choose a test card",
     "cancel": "Cancel and go back",
     "expired": "This payment link has expired or was already used."
+  },
+  "billing_settings": {
+    "currency_locked": "The currency cannot be changed after the first issued invoice or payment — the amounts already recorded are in the current currency."
   }
 }

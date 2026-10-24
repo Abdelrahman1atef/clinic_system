@@ -56,7 +56,7 @@ export default function LeadActivity({ leadId, events, editable, onChanged }: { 
       {editable && (
         <form onSubmit={submit} className="mb-ds-4 space-y-ds-3" noValidate>
           {error && <Alert variant="error">{error}</Alert>}
-          <div className="grid gap-ds-3 sm:grid-cols-[12rem_1fr]">
+          <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-[12rem_1fr]">
             <Select
               name="kind"
               label={t('leads.activity.kind')}

@@ -141,6 +141,10 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/appointments/:id' },
   { method: 'delete', path: '/api/v1/appointments/:id' },
   { method: 'post', path: '/api/v1/appointments/:id/check-in' },
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in.
+  { method: 'post', path: '/api/v1/appointments/walk-in' },
+  // 039 (MVP v1.35 §8 rule 22): let an Awaiting-payment patient in without payment.
+  { method: 'post', path: '/api/v1/appointments/:id/admit-unpaid' },
   { method: 'post', path: '/api/v1/appointments/:id/start' },
   { method: 'post', path: '/api/v1/appointments/:id/complete' },
   { method: 'post', path: '/api/v1/appointments/:id/no-show' },
@@ -286,6 +290,12 @@ const CONTRACT: Route[] = [
   { method: 'put', path: '/api/v1/clinical-catalog/:id' },
   { method: 'post', path: '/api/v1/clinical-catalog/:id/deactivate' },
   { method: 'post', path: '/api/v1/clinical-catalog/:id/activate' },
+  // 040 (MVP v1.36 §3 S10): text suggestions — the list and personal ones (Read), the clinic-wide list (Write).
+  { method: 'get', path: '/api/v1/text-suggestions' },
+  { method: 'get', path: '/api/v1/text-suggestions/manage' },
+  { method: 'post', path: '/api/v1/text-suggestions' },
+  { method: 'put', path: '/api/v1/text-suggestions/:id' },
+  { method: 'delete', path: '/api/v1/text-suggestions/:id' },
   { method: 'post', path: '/api/v1/documents/upload' },
   { method: 'get', path: '/api/v1/patients/:patientId/documents' },
   { method: 'get', path: '/api/v1/patients/:patientId/documents/tooth-counts' },

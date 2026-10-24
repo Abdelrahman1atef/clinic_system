@@ -54,7 +54,8 @@ describe('GET /reports/revenue/by-service', () => {
     ctx = await seedCycleContext(app);
     period = `from=${today()}&to=${today()}`;
     // Visits carry a consultation line: 100 for a new consultation, 50 for a follow-up.
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_new_consultation_fee: 100, default_follow_up_fee: 50 } });
+    // (Visits start as doctor walk-ins; payment before the waiting room — 039, MVP v1.37 §8 rule 22 — is not under test.)
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_new_consultation_fee: 100, default_follow_up_fee: 50, checkin_payment_required: false } });
     restorative = (await prisma.serviceCategory.create({ data: { organization_id: ctx.organizationId, name: 'Restorative', name_ar: 'ترميمي' } })).id;
     filling = (
       await prisma.service.create({

@@ -1,6 +1,6 @@
 # PRODUCT_VISION — From a dental clinic system to a healthcare platform
 
-> **As of**: 2026-10-08 · **Status**: Draft for owner review. Labels as in [PROJECT_CONTEXT.md §3](PROJECT_CONTEXT.md#3-status-labels-used-in-every-document).
+> **As of**: 2026-10-08 · **Status**: design input (2026-10-23: features 027–038 are built; MVP spec §25–§27 govern).
 
 ---
 
@@ -114,7 +114,7 @@ requested ──► planned ──► in_development ──► beta ──► av
 
 ### 7.3 Choosing the next specialty
 
-Score candidates monthly from the console's demand view (SUPER_ADMIN §3.14):
+Score candidates monthly from the console's demand view (console *Demand*, MVP §26):
 
 | Factor | Weight (initial) |
 |---|---|

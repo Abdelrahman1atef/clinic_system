@@ -69,6 +69,28 @@ export default function PatientHub() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [visitError, setVisitError] = useState<string | null>(null);
   const [startingVisit, setStartingVisit] = useState(false);
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 22): whether this doctor's walk-in would have to pay first — then it goes through the desk.
+  const [walkInDue, setWalkInDue] = useState(false);
+  const mayDeskWalkIn = can('appointments', 'create') && can('appointments', 'update');
+  useEffect(() => {
+    if (!id || !user?.id || !isProvider || !can('encounters', 'create') || !mayDeskWalkIn) {
+      setWalkInDue(false);
+      return;
+    }
+    let cancelled = false;
+    appointmentsApi
+      .visitCategory({ patient_id: id, provider_id: user.id, date: localToday() })
+      .then((info) => {
+        if (!cancelled) setWalkInDue(info.checkin_payment_required === true && Number(info.consultation_fee ?? 0) > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setWalkInDue(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user?.id, isProvider, mayDeskWalkIn]);
   const [appointment, setAppointment] = useState<appointmentsApi.Appointment | null>(null);
   const [documentViewerId, setDocumentViewerId] = useState<string | null>(null);
   // 014 P5 (S012-1): *Upload document* opens the file picker straight away.
@@ -250,7 +272,10 @@ export default function PatientHub() {
   if (active && can('appointments', 'create')) {
     actions.push({ id: 'book', label: t('patient_profile.book_appointment'), icon: icon(CalendarPlus), variant: 'primary', onClick: () => navigate('/appointments', { state: { bookPatient: patient } }) });
   }
-  if (active && canStartVisits) {
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 22): while the consultation is due first, the doctor's walk-in goes through the desk too.
+  if (active && canStartVisits && walkInDue && mayDeskWalkIn) {
+    actions.push({ id: 'walk_in_checkin', label: t('patient_profile.walk_in_checkin.button'), icon: icon(FileText), onClick: () => setWalkInOpen(true) });
+  } else if (active && canStartVisits) {
     actions.push({
       id: 'walk_in_visit',
       label: t('patient_profile.walk_in_visit'),
@@ -259,7 +284,18 @@ export default function PatientHub() {
       onClick: () =>
         void startVisit(async () => {
           // 021 R8 (MVP v1.16 §9 rule 1): the walk-in visit brings its appointment; an overlap is a warning, not a refusal.
-          const visit = await encountersApi.create({ patient_id: patient.id });
+          let visit: Awaited<ReturnType<typeof encountersApi.create>>;
+          try {
+            visit = await encountersApi.create({ patient_id: patient.id });
+          } catch (err) {
+            // MVP v1.37 §8 rule 22: the server answers 409 when this walk-in must pay at the desk first — open the walk-in check-in.
+            if (isApiError(err) && err.status === 409 && err.fieldErrors.patient_id && mayDeskWalkIn) {
+              setWalkInDue(true);
+              setWalkInOpen(true);
+              toast.show({ variant: 'info', message: err.message });
+            }
+            throw err;
+          }
           if (visit.warnings?.includes('appointment.walk_in_overlap')) toast.show({ variant: 'warning', message: t('appointments.warnings.walk_in_overlap') });
           return visit.id;
         }),
@@ -399,11 +435,14 @@ export default function PatientHub() {
           <WalkInCheckInDialog
             open={walkInOpen}
             patientId={patient.id}
+            providerId={canStartVisits ? user?.id : undefined}
             onClose={() => setWalkInOpen(false)}
             onDone={(booked) => {
               setWalkInOpen(false);
               void loadSummary();
-              toast.show({ variant: 'success', message: t('patient_profile.walk_in_checkin.done', { time: fmt(booked.start_time) }) });
+              // 039 (MVP v1.35 §8 rule 22): a walk-in whose consultation is due waits at the desk to pay first.
+              const done = booked.status === 'awaiting_payment' ? 'patient_profile.walk_in_checkin.done_awaiting' : 'patient_profile.walk_in_checkin.done';
+              toast.show({ variant: 'success', message: t(done, { time: fmt(booked.start_time) }) });
             }}
             onPay={(invoice) => setPayingId(invoice.id)}
           />

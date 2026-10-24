@@ -305,33 +305,34 @@ npx playwright test
 
 Codex reads `AGENTS.md` by itself when it starts in the repository. Those rules are binding; the short version:
 
-1. **Start each task fresh** — `git fetch origin`, then a new branch `codex/<short-slug>` from `origin/master`, and start
-   Codex in the repository root. One task per branch.
-2. **Small tasks only.** Codex does a task when it fits in one module or screen, about 5 files at most, follows a
-   pattern that already exists and does not change what the spec says — translations, labels, layout fixes, a small
-   flow change on one screen, a clear bug in one module, copying an existing pattern to a sibling (`AGENTS.md` §0).
-3. **Big tasks are blocked.** Database changes, new routes or screens, permissions and security, money, state
-   machines, jobs, new behaviour, dependencies and configuration, or anything larger, make Codex stop without changing
-   a file and answer with `⛔ BLOCKED — big task`. Send that notice to the owner. A big task starts only when the owner
-   says "go", and the owner's Claude Code does it (a stronger model) — do not ask Codex to do it anyway, and do not cut
-   it into pieces yourself. Claude can write small *task cards* (`Size: small (Codex)`) that Codex may then do.
-4. **Hand over for review.** When Codex answers `✅ DONE — codex/<slug>`, check its report, push the branch
-   (`git push -u origin codex/<slug>`) and tell the owner it is ready. Claude reviews it, re-runs the checks and merges
-   it into `master`. Never merge a Codex branch yourself and never push to `master`.
-5. **Fixes after review** go on the same branch as new commits (no force push). When it is merged, pull `master`
-   before the next task.
+Since 2026-10-23 Codex maintains the project (features 001–038 are merged). It sizes every task first into one of three
+lanes (`AGENTS.md` §0):
+
+1. **Lane 1 — direct**: one module or screen, about 5 files, an existing pattern, nothing the spec does not already
+   allow (translations, labels, layout, a small flow shortcut, a clear bug). Branch `codex/<slug>`, test first, the
+   gate of the touched workspaces, then Codex merges it into `master` (`--no-ff`) and pushes.
+2. **Lane 2 — planned**: work the spec already describes or the owner asked for in writing — several modules, a route
+   or screen inside an existing spec section, an additive migration. Codex follows the Spec Kit steps by hand
+   (`specs/NNN-*`: spec → plan → tasks → implement), runs the full local gate (`AGENTS.md` §3 — CI is off), updates the
+   docs, then merges and pushes.
+3. **Lane 3 — owner first**: new behaviour, sign-in and identities, row-level security, money, data loss, security
+   controls, dependencies / CI / deploy / production / secrets, or an item in `docs/todo-later.md`. Codex stops with
+   `⛔ OWNER FIRST` and a proposal; it starts only after the owner's "go" and merges only after the owner's "merge".
+4. **One task per branch**, from the latest `origin/master`; after each merge pull `master`, run `npm ci` if a lock
+   file changed and `npx prisma generate` in `server/` if the schema changed.
+5. **Fixes after review** go on the same branch as new commits (no force push).
 
 ## Project rules you must follow
 
-- Read `AGENTS.md` (rules for every coding agent, including the Codex task-size gate), `CLAUDE.md`, `docs/rules.md`
+- Read `AGENTS.md` (rules for every coding agent, including the three task lanes), `docs/agents/codebase-map.md`, `docs/rules.md`
   and `.specify/memory/constitution.md` before writing code.
 - Every user-visible string goes through `t()` (client) or `req.t()` (server), with both `en` and `ar` keys.
 - Styling uses design tokens only (no hex colours, no default Tailwind palette classes); use logical utilities (`ms-`,
   `pe-`) so Arabic mirrors.
 - Prisma is used only inside `*.repository.ts`; every response goes through `utils/response.ts`.
 - Schema changes: `npm run prisma:migrate -- --name <slug>` — never `db push`.
-- Conventional Commits, small commits. Feature branches are merged into `master` with `git merge --no-ff` (no pull
-  requests) by the owner's Claude Code sessions after review; coworkers and Codex push only their own branches.
+- Conventional Commits, small commits. Branches are merged into `master` with `git merge --no-ff` (no pull requests)
+  after a green local gate — by Codex for Lanes 1–2, after the owner's "merge" for Lane 3.
 - Work is spec-driven: `specs/` holds each feature; `phases.md` and `docs/status-report.md` say what is done and what is
   next.
 

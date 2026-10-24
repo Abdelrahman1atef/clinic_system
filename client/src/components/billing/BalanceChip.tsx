@@ -28,7 +28,8 @@ export function BalanceChip({ balance, currency, language, onOpen }: BalanceChip
   const owes = Number(balance.outstanding) > 0;
   const insurer = Number(balance.insurer_pending) > 0;
   const credit = Number(balance.credit_due) > 0;
-  const label = t('billing.chip', { amount: money(balance.outstanding) });
+  // Final walk 2026-10-23: *Owes SAR 0.00* read as a debt — at zero the chip says so (it still opens the Billing tab).
+  const label = owes ? t('billing.chip', { amount: money(balance.outstanding) }) : t('billing.chip_clear');
   const creditLabel = t('billing.credit_due_chip', { amount: money(balance.credit_due) });
 
   return (

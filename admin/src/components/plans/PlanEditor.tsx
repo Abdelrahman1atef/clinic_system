@@ -135,7 +135,7 @@ export default function PlanEditor({ open, plan, modules, onClose, onSaved }: Pl
       <form id="plan-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {banner && <Alert variant="error">{banner}</Alert>}
 
-        <div className="grid gap-ds-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="code" label={t('plans.code')} hint={editing ? t('plans.editor.code_locked') : t('plans.editor.code_hint')} value={form.code} disabled={editing} dir="ltr" error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
           <Input name="sort_order" type="number" min={0} label={t('plans.editor.sort_order')} value={form.sort_order} error={fieldErrors.sort_order} onChange={(e) => set('sort_order', e.target.value)} />
           <Input name="name" label={t('plans.editor.name_en')} value={form.name} error={fieldErrors.name} onChange={(e) => set('name', e.target.value)} />
@@ -147,7 +147,7 @@ export default function PlanEditor({ open, plan, modules, onClose, onSaved }: Pl
             {t('plans.editor.prices')}
             <Badge variant="warning">{t('plans.placeholder')}</Badge>
           </legend>
-          <div className="grid gap-ds-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <Input name="price_monthly" type="number" min={0} step="0.01" label={t('plans.editor.price_monthly')} value={form.price_monthly} error={fieldErrors.price_monthly} onChange={(e) => set('price_monthly', e.target.value)} />
             <Input name="price_yearly" type="number" min={0} step="0.01" label={t('plans.editor.price_yearly')} value={form.price_yearly} error={fieldErrors.price_yearly} onChange={(e) => set('price_yearly', e.target.value)} />
           </div>

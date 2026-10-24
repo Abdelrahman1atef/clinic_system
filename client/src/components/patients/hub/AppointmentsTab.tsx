@@ -16,7 +16,8 @@ type Segment = 'upcoming' | 'past';
 const TAKE = 20;
 
 const STATUS_VARIANT: Record<appointmentsApi.AppointmentStatus, BadgeVariant> = {
-  scheduled: 'neutral', confirmed: 'info', checked_in: 'warning', in_progress: 'info', completed: 'success', cancelled: 'danger', no_show: 'danger',
+  // 039 (MVP v1.35 §8 rule 22): Awaiting payment — money due at the desk.
+  scheduled: 'neutral', confirmed: 'info', awaiting_payment: 'danger', checked_in: 'warning', in_progress: 'info', completed: 'success', cancelled: 'danger', no_show: 'danger',
 };
 
 export interface AppointmentsTabProps {

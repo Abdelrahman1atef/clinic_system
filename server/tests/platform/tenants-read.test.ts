@@ -9,6 +9,7 @@ import { computeFor, parseDay } from '../../src/modules/usage/usage.service';
 import { invalidateReads } from '../../src/modules/platform-tenant/platform-tenant.service';
 import { settle } from '../../src/modules/platform-audit/platform-audit.service';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, type PlatformSessionInfo } from '../setup/platform';
+import { waitForPlatformAudit } from '../setup/audit';
 
 /**
  * 027 T055 (FR-027–FR-031, FR-035–FR-036, contracts/platform-api.md *Operate*): the operator's read screens — the
@@ -247,7 +248,7 @@ describe('one clinic', () => {
   it('records each read as an audit entry naming the clinic', async () => {
     await get(owner, `/tenants/${noor.id}/staff`);
     await settle();
-    const entry = await prisma.platformAuditLog.findFirstOrThrow({ where: { action: 'tenant.staff', organization_id: noor.id }, orderBy: { created_at: 'desc' } });
+    const entry = await waitForPlatformAudit({ action: 'tenant.staff', organization_id: noor.id });
     expect(entry).toMatchObject({ target_type: 'organization', target_id: noor.id, outcome: 'success' });
   });
 });

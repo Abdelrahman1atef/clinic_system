@@ -12,8 +12,11 @@
  * - 037 (MVP v1.33 §8 rule 21, §12 rules 28–29): the `checkin_invoice` card field (the consultation paid at reception — a
  *   doctor's summary view gets its state only), the `consultation_fee` card field (Invoices Create holders: whether *Check in and
  *   pay* has something to collect), and `invoice` falling back to the check-in invoice for a visit without its own.
+ * - 039 (MVP v1.35 §8 rule 22, §12 rule 33): the appointment module's check-in gate — whether the consultation must be paid before
+ *   the waiting room (a check-in then waits at the desk as Awaiting payment).
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
+import { registerCheckInPaymentGate, registerWalkInVisitGate } from '../../shared/checkin-payment';
 import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
@@ -100,3 +103,8 @@ registerSummarySource({
   permission: 'invoices:read',
   load: (patientId, organizationId) => invoiceService.patientBalance(patientId, organizationId),
 });
+
+// 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while the consultation is due.
+registerCheckInPaymentGate(invoiceService.checkInPaymentDue);
+// Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit passes the desk while the consultation is due.
+registerWalkInVisitGate(invoiceService.walkInVisitPaymentDue);

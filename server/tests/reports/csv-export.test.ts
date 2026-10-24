@@ -179,6 +179,7 @@ describe('report CSV files (format=csv)', () => {
         header(['status', 'count'].map(c)),
         [status('scheduled'), '1'],
         [status('confirmed'), '0'],
+        [status('awaiting_payment'), '0'],
         [status('checked_in'), '0'],
         [status('in_progress'), '0'],
         [status('completed'), '1'],
@@ -192,7 +193,8 @@ describe('report CSV files (format=csv)', () => {
         [msg('reports.rows.cancellation_rate'), '25.00'],
       ]);
       const ar = await ok(`reports/appointments?${period}&format=csv&part=status`, 'ar');
-      expect(ar.rows[5][0]).toBe(msg('reports.statuses.completed', 'ar'));
+      expect(ar.rows[6][0]).toBe(msg('reports.statuses.completed', 'ar'));
+      expect(ar.rows[3][0]).toBe(msg('reports.statuses.awaiting_payment', 'ar'));
     });
 
     it('providers: each provider\'s counts and rates', async () => {

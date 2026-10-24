@@ -44,7 +44,7 @@ export function CompareDialog({ lesionNumber, photos, onClose }: CompareDialogPr
 
   return (
     <Modal open onClose={onClose} size="lg" title={t('derm.compare.title', { number: lesionNumber })} footer={<Button variant="secondary" onClick={onClose}>{t('common.close')}</Button>}>
-      <div className="grid gap-ds-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
         <div className="space-y-ds-3">
           <Select name="derm-before" label={t('derm.compare.before')} options={options} value={beforeId} onChange={(e) => setBeforeId(e.target.value)} />
           <PhotoPane photo={before} side={t('derm.compare.before')} />

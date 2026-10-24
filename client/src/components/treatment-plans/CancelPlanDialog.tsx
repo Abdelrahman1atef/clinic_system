@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Modal, Textarea } from '../ui';
+import { Alert, Button, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface CancelPlanDialogProps {
   open: boolean;
@@ -53,7 +54,8 @@ export function CancelPlanDialog({ open, planId, onClose, onSaved }: CancelPlanD
     >
       <form id="cancel-plan-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
-        <Textarea
+        <SuggestedTextarea
+          suggestions="cancellation_reason"
           name="reason"
           required
           minLength={3}
@@ -61,7 +63,7 @@ export function CancelPlanDialog({ open, planId, onClose, onSaved }: CancelPlanD
           label={t('treatment_plan.dialog.cancel_reason')}
           value={reason}
           error={form.fieldErrors.reason}
-          onChange={(e) => setReason(e.target.value)}
+          onValueChange={setReason}
           rows={3}
         />
       </form>

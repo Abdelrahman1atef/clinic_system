@@ -3,11 +3,11 @@ import './appointment.summary';
 import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
-  validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
-  validateToday, validateUpdateAppointment,
+  validateAdmitUnpaid, validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
+  validateToday, validateUpdateAppointment, validateWalkInCheckIn,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 
 const router = Router({ caseSensitive: true });
@@ -24,10 +24,14 @@ router.get('/today', requirePermission('appointments', 'read'), validateToday, v
 router.get('/today/stats', requirePermission('appointments', 'read'), validateToday, validateRequest, c.todayStatistics);
 router.get('/', requirePermission('appointments', 'read'), validateListAppointments, validateRequest, c.listAppointments);
 router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
+// Owner 2026-10-23 (MVP v1.37 §8 rule 23): walk-in check-in — Appointments Update (its scope) and Create, like booking then checking in.
+router.post('/walk-in', requirePermissions(['appointments', 'update'], ['appointments', 'create']), validateWalkInCheckIn, validateRequest, c.walkInCheckIn);
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);
 router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
 router.post('/:id/check-in', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.checkIn);
+// 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — Appointments Update, like the check-in.
+router.post('/:id/admit-unpaid', requirePermission('appointments', 'update'), validateAdmitUnpaid, validateRequest, c.admitUnpaid);
 router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
 router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);
 router.post('/:id/no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.noShow);

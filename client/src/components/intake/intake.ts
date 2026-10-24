@@ -98,7 +98,8 @@ type Can = (resource: string, action: string) => boolean;
 export const canReadOnAppointment = (can: Can): boolean =>
   can('appointments', 'read') && (can('encounters', 'record_intake') || can('encounters', 'read'));
 
-const DESK_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'checked_in'];
+// 039 (MVP v1.35 §8 rule 22): a patient paying at the desk takes the intake too (mirror of the server's DESK_STATUSES).
+const DESK_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in'];
 
 /** MVP §9 rule 18: today's scheduled, confirmed or checked-in appointment, or one whose visit is in progress. */
 export const canRecordOnAppointment = (can: Can, appointment: { status: string; date: string }, today: string): boolean =>

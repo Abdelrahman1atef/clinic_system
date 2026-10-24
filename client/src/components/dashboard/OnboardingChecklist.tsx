@@ -69,7 +69,7 @@ export const OnboardingChecklist = () => {
       <p className="mb-ds-3 text-sm text-text-secondary">{t('onboarding.intro')}</p>
       <p className="mb-ds-1 text-sm text-text-secondary">{t('onboarding.progress', { done: doneCount, total: state.items.length })}</p>
       <ProgressBar value={doneCount} max={state.items.length} />
-      <ul className="mt-ds-4 grid gap-ds-2 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-ds-4 grid grid-cols-1 gap-ds-2 sm:grid-cols-2 xl:grid-cols-3">
         {state.items.map((item) => (
           <li key={item.key}>
             <Link

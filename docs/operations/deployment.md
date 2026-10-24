@@ -20,6 +20,21 @@ Once the region is decided, you need:
 - A domain name whose DNS points at that server's address.
 - `age` and `rclone` only matter for backups (`docs/operations/backup-restore.md`), not for this deploy.
 
+Sizing reference (the 2026-09 hosting research, carried over when its long guide was retired; it assumes 2–5 staff
+and 20–100 visits a day per clinic — confirm with `scripts/perf-timing.ts` before the first paying clinic):
+
+| | 1 clinic | 5 clinics | 10 clinics | 25 clinics |
+|---|---|---|---|---|
+| CPU / RAM | 1 vCPU / 2 GB | 2 vCPU / 2–4 GB | 2 vCPU / 4 GB | 2–4 vCPU / 4–8 GB |
+| Disk | 20 GB SSD | 40 GB SSD | 40–80 GB NVMe | 80–160 GB NVMe |
+| Database / uploads | < 0.5 GB / < 1 GB | 0.5–1 GB / 1–5 GB | 1–3 GB / 5–15 GB | 3–8 GB / 15–40 GB |
+| Concurrent users | 1–5 | 5–25 | 10–50 | 25–125 |
+| Still one server? | yes | yes | yes (object storage advised) | possible (managed database advised) |
+
+Other deployment topics live in their own runbooks: the public site (`public-site.md`), subscription billing, the
+payment gateway and `SELLER_*` (`billing.md`), clinic addresses, custom domains and retention (`tenant-lifecycle.md`),
+and the identity migration checks (`identity.md`).
+
 ## 2. Get the images
 
 CI's `publish` job (`.github/workflows/ci.yml`) pushes `ghcr.io/<owner>/clinic-api:<sha>` and

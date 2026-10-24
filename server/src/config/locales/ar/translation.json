@@ -46,6 +46,8 @@
     "catalog_item_not_found": "بند الفهرس غير موجود",
     "catalog_item_inactive": "بند الفهرس هذا معطّل",
     "catalog_item_kind_mismatch": "بند الفهرس من نوع مختلف عن نوع الموجودة السريرية",
+    "text_suggestion_not_found": "النص المقترح غير موجود.",
+    "text_suggestion_limit": "لديك الحد الأقصى المسموح من النصوص المقترحة الخاصة (٢٠٠). احذف أحدها لإضافة غيره.",
     "finding_kind_immutable": "لا يمكن تغيير نوع الموجودة السريرية أو بند الفهرس. احذفها وأضف غيرها",
     "finding_kind_forbidden": "غير مسموح لك بتسجيل هذا النوع من الموجودات",
     "finding_snapshot_locked": "اسم ورمز الموجودة المأخوذة من الفهرس يأتيان منه ولا يمكن تعديلهما",
@@ -351,6 +353,8 @@
     "room_created": "تم إنشاء الغرفة بنجاح",
     "catalog_item_added": "تمت إضافة بند إلى الفهرس",
     "catalog_item_updated": "تم تحديث بند الفهرس",
+    "text_suggestion_saved": "تم حفظ النص المقترح",
+    "text_suggestion_deleted": "تم حذف النص المقترح",
     "microbiology_sample_recorded": "تم تسجيل عينة الميكروبيولوجيا",
     "microbiology_sample_updated": "تم تحديث عينة الميكروبيولوجيا",
     "microbiology_sample_deleted": "تم حذف عينة الميكروبيولوجيا",
@@ -368,6 +372,8 @@
     "appointment_updated": "تم تحديث الموعد",
     "appointment_cancelled": "تم إلغاء الموعد",
     "appointment_checked_in": "تم تسجيل حضور المريض",
+    "appointment_awaiting_payment": "وصل المريض — بانتظار الدفع قبل غرفة الانتظار",
+    "appointment_admitted_unpaid": "أُدخل المريض دون دفع",
     "appointment_started": "بدأ الموعد",
     "appointment_completed": "تم إكمال الموعد",
     "appointment_no_show": "تم التسجيل كعدم حضور",
@@ -746,6 +752,7 @@
     "body": "النص",
     "channel": "القناة",
     "language": "اللغة",
+    "context": "نوع الحقل",
     "whatsapp_template_name": "اسم قالب واتساب المعتمد",
     "is_default": "افتراضي",
     "active": "نشط",
@@ -788,7 +795,9 @@
     "rows": "الصفوف",
     "include_rows": "الصفوف المطلوب استيرادها مع ذلك",
     "previous_file_number": "رقم الملف السابق",
-    "registration_date": "تاريخ التسجيل"
+    "registration_date": "تاريخ التسجيل",
+    "checkin_payment_required": "الدفع قبل غرفة الانتظار",
+    "checkin_payment_rule": "المبلغ المستحق عند الوصول"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -873,7 +882,9 @@
     "rebook_invalid": "لا يمكن إعادة الحجز إلا لموعد لم يحضر أو ملغى للمريض نفسه وفي الفرع نفسه",
     "walk_in_overlap": "موعد الحضور المباشر يتداخل مع موعد آخر لمقدم الخدمة",
     "encounter_cancelled": "أُعيد إلى تم تسجيل الوصول لأن زيارته أُلغيت",
-    "walk_in": "أُنشئ موعد حضور مباشر مع زيارته"
+    "walk_in": "أُنشئ موعد حضور مباشر مع زيارته",
+    "payment_required": "يجب دفع رسوم الكشف قبل غرفة الانتظار — استلم الدفعة، أو أدخل المريض دون دفع",
+    "admitted_paid": "انتقل إلى غرفة الانتظار: فاتورة الوصول مدفوعة"
   },
   "coverage": {
     "discount_required": "أدخل نسبة الخصم",
@@ -918,7 +929,8 @@
     "follow_up_updated": "تم حفظ المتابعة",
     "case_closed": "تم تسجيل انتهاء العلاج — ستكون الزيارة التالية مع هذا الطبيب استشارة جديدة",
     "case_reopened": "تم تسجيل أن العلاج مستمر — تُحتسب زيارات المتابعة ضمن المدة مجددًا",
-    "suggestion_dismissed": "تم تجاهل الاقتراح لهذه الزيارة"
+    "suggestion_dismissed": "تم تجاهل الاقتراح لهذه الزيارة",
+    "walk_in_payment_required": "تحصّل هذه العيادة رسوم الكشف قبل الزيارة: استخدم تسجيل الحضور بدون موعد ليدفع المريض عند الاستقبال، ثم ابدأ الزيارة من غرفة الانتظار."
   },
   "exchange": {
     "invalid_fhir": "هذا الملف ليس حزمة FHIR صالحة",
@@ -1411,6 +1423,7 @@
     "statuses": {
       "scheduled": "مجدول",
       "confirmed": "مؤكد",
+      "awaiting_payment": "بانتظار الدفع",
       "checked_in": "تم تسجيل الحضور",
       "in_progress": "قيد التنفيذ",
       "completed": "مكتمل",
@@ -1611,5 +1624,8 @@
     "choose": "اختر بطاقة تجريبية",
     "cancel": "إلغاء والعودة",
     "expired": "انتهت صلاحية رابط الدفع هذا أو استُخدم من قبل."
+  },
+  "billing_settings": {
+    "currency_locked": "لا يمكن تغيير العملة بعد أول فاتورة صادرة أو دفعة — فالمبالغ المسجّلة بالعملة الحالية."
   }
 }

@@ -35,6 +35,14 @@ describe('refresh rotation: grace window and reuse detection (R3, R4)', () => {
     expect(loser.headers['set-cookie']).toBeUndefined();
   });
 
+  it('answers two refreshes of the same cookie sent at the same moment — neither signs the user out (final walk 2026-10-23)', async () => {
+    const { cookie } = await loginWithCookie(app);
+    const answers = await Promise.all([refreshWith(cookie), refreshWith(cookie), refreshWith(cookie)]);
+    expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
+    // Exactly one rotated the cookie; the others answered from the grace record.
+    expect(answers.filter((res) => res.headers['set-cookie']).length).toBe(1);
+  });
+
   it('treats a replay after the grace window as theft: revokes every session and refuses with session_reused', async () => {
     const { cookie } = await loginWithCookie(app);
     await refreshWith(cookie); // rotates; `cookie` is now spent and (briefly) in grace

@@ -27,6 +27,16 @@ const hours: branchesApi.WorkingHours[] = [
 ];
 const holidays: branchesApi.Holiday[] = [{ id: 'd1', branch_id: 'br1', name: 'National Day', date: '2026-09-23T00:00:00.000Z', is_recurring: true, notes: null }];
 
+/** Owner 2026-10-23: each time of a range sits in its own <bdi>; match an element by its text and those of its <bdi> children. */
+const timeText = (expected: string | RegExp) => (_: string, el: Element | null) => {
+  if (!el || !Array.from(el.children).some((c) => c.tagName === 'BDI')) return false;
+  const own = Array.from(el.childNodes)
+    .filter((n) => n.nodeType === Node.TEXT_NODE || (n as Element).tagName === 'BDI')
+    .map((n) => n.textContent)
+    .join('');
+  return typeof expected === 'string' ? own === expected : expected.test(own);
+};
+
 const renderSettings = (user?: typeof doctorUser) =>
   renderPage(<ToastProvider><AdminBranchSettings /></ToastProvider>, { route: '/admin/branch', path: '/admin/branch', ...(user ? { user } : {}) });
 
@@ -56,8 +66,8 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.getByText('Main')).toBeInTheDocument();
     expect(await screen.findByText('Chair 1')).toBeInTheDocument();
     expect(screen.getByText('Maintenance')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit hours: Sunday 09:00–13:00' })).toBeInTheDocument();
-    expect(screen.getByText(/break 11:00–11:30/)).toBeInTheDocument();
+    expect(screen.getByText(timeText('09:00–13:00'))).toBeInTheDocument();
+    expect(screen.getByText(timeText(/break 11:00–11:30/))).toBeInTheDocument();
     expect(screen.getAllByText('Closed')).toHaveLength(6);
     expect(screen.getByText('National Day')).toBeInTheDocument();
     expect(branchesApi.listRooms).toHaveBeenCalledWith('br1', false);
@@ -65,24 +75,31 @@ describe('<AdminBranchSettings>', () => {
 
   it('shows working-hours pills in 12-hour time by default and 24-hour when set', async () => {
     const twelve = renderSettings({ ...doctorUser, preferences: {} });
-    expect((await screen.findByText('9:00 AM')).parentElement).toHaveTextContent('9:00 AM–1:00 PM');
-    expect(screen.getByText('4:00 PM').parentElement).toHaveTextContent('4:00 PM–8:00 PM');
+    expect(await screen.findByText(timeText('9:00 AM–1:00 PM'))).toBeInTheDocument();
+    expect(screen.getByText(timeText('4:00 PM–8:00 PM'))).toBeInTheDocument();
     twelve.unmount();
     renderSettings({ ...doctorUser, preferences: { time_format: '24h' } });
-    expect((await screen.findByText('09:00')).parentElement).toHaveTextContent('09:00–13:00');
+    expect(await screen.findByText(timeText('09:00–13:00'))).toBeInTheDocument();
   });
 
+  it('owner 2026-10-23: a range follows the page direction with each time isolated (Arabic ص / م read in order)', async () => {
+    renderSettings({ ...doctorUser, preferences: {} });
+    const pill = (await screen.findByText(timeText('9:00 AM–1:00 PM'))).closest('span.rounded-pill') as HTMLElement;
+    expect(pill).not.toHaveAttribute('dir');
+    expect(Array.from(pill.querySelectorAll('bdi')).map((b) => b.textContent).slice(0, 2)).toEqual(['9:00 AM', '1:00 PM']);
+  });
+
+  // Codex 62206e3 (master): the Arabic check, editable and read-only — rewritten for the shared TimeRange (each time isolated,
+  // the range follows the page direction so the start sits on the right in Arabic).
   it.each([true, false])('isolates Arabic working-hours endpoints when editable=%s', async (editable) => {
     await switchLanguage('ar');
     renderSettings({ ...(editable ? adminUser : doctorUser), preferences: {} });
     const start = await screen.findByText('9:00 ص');
     const end = screen.getByText('1:00 م');
     expect(start.tagName).toBe('BDI');
-    expect(start).toHaveAttribute('dir', 'ltr');
     expect(end.tagName).toBe('BDI');
-    expect(end).toHaveAttribute('dir', 'ltr');
     expect(start.parentElement).toBe(end.parentElement);
-    expect(start.parentElement).toHaveAttribute('dir', 'ltr');
+    expect(start.closest('[dir="ltr"]')).toBeNull();
     expect(start.parentElement).toHaveTextContent('9:00 ص–1:00 م');
   });
 
@@ -339,12 +356,12 @@ describe('<AdminBranchSettings>', () => {
       renderSettings();
       await screen.findByText('Chair 1');
       // a day without ranges has nothing to copy
-      expect(screen.getAllByRole('button', { name: /^Copy to…:/ })).toHaveLength(2);
-      await userEvent.click(screen.getByRole('button', { name: 'Copy to…: Sunday' }));
+      expect(screen.getAllByRole('button', { name: /^Copy to other days:/ })).toHaveLength(2);
+      await userEvent.click(screen.getByRole('button', { name: 'Copy to other days: Sunday' }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText(/Their current hours are replaced/)).toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: /^Sunday/ })).toBeNull();
-      expect(within(dialog).getByRole('button', { name: /^Monday.*16:00–21:00/ })).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: /^Monday.*16:00\s*–\s*21:00/ })).toBeInTheDocument();
       expect(within(dialog).getByRole('button', { name: /^Tuesday.*Closed/ })).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: /^Monday/ }));
       await userEvent.click(within(dialog).getByRole('button', { name: /^Tuesday/ }));
@@ -358,7 +375,7 @@ describe('<AdminBranchSettings>', () => {
       vi.mocked(branchesApi.copyWorkingHours).mockRejectedValue(makeApiError(422, 'The day you are copying from has no opening hours'));
       renderSettings();
       await screen.findByText('Chair 1');
-      await userEvent.click(screen.getByRole('button', { name: 'Copy to…: Sunday' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Copy to other days: Sunday' }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled();
       await userEvent.click(within(dialog).getByRole('button', { name: /^Monday/ }));
@@ -453,7 +470,7 @@ describe('<AdminBranchSettings>', () => {
       renderSettings(doctorUser);
       await screen.findByText('National Day');
       expect(screen.queryByRole('button', { name: 'Copy holidays from…' })).toBeNull();
-      expect(screen.queryByRole('button', { name: /^Copy to…/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Copy to other days/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /^Edit hours/ })).toBeNull();
     });
   });

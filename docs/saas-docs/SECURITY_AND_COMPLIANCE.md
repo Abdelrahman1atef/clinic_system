@@ -84,6 +84,28 @@ owner require a second platform owner (dual control).
 - Signed WhatsApp webhook; consent checked at send time; send window; dedup.
 - Errors without stack traces in production.
 
+**Shipped 026–038** (the tables in §3 and §5 predate some of these; the code and `docs/operations/` runbooks govern):
+
+- Row-level security **forced** on every table carrying clinic data (`clinic_app` role, `app.organization_id` per
+  query; audited `clinic_bypass` client allow-listed by an architecture test); `node dist/cli/rls-check.js` verifies (028).
+- Cookie-only refresh session (`HttpOnly`/`Secure`/`SameSite=Strict`, `/api/v1/auth`), access token in memory,
+  rotation with reuse detection, origin + `X-Requested-With` check on refresh/logout (026).
+- Second factor (TOTP + recovery codes) for clinic Owners and Admins, enforced in production
+  (`MFA_ENFORCE_PRIVILEGED`) (028).
+- Operator realm: own secret/audience/cookie, mandatory TOTP, passkeys (optionally required), step-up for risky actions,
+  allowed-address list (`PLATFORM_ALLOWED_IPS`, required in production) (027–028).
+- Support sessions read-only by default; full access only after the clinic Owner approves; banner; both audit logs (028).
+- Sealed secrets (envelope encryption with AAD, `shared/secret-box.ts`) for channel credentials and TOTP secrets;
+  `rewrap-secrets` for key rotation (027).
+- Log redaction of sensitive keys and value patterns (e-mail, phone, national ID, card numbers via Luhn, JWTs, URL
+  tokens) (026, 029).
+- Proof-of-work challenge (HMAC-signed, single use) plus address and contact limits on public writes — sign-up,
+  specialty and demo requests (031).
+- Per-clinic WhatsApp channels: each clinic's number posts to its own endpoint token, HMAC-SHA256 checked against that
+  clinic's app secret (027).
+- The platform-level `identities` table (e-mails, passwords, second factors) is revoked from `clinic_app`; only the
+  allow-listed bypass repository reads it (035).
+
 ## 5. Required controls by domain
 
 ### 5.1 Authentication and sessions
@@ -197,7 +219,7 @@ SDAIA: **Uncertain, verify**) → recover → post-mortem. Named on-call owner f
   analytics) with change notification.
 - Patient requests (access, correction, erasure) are handled **by the clinic** in the product (export per patient is
   Shipped; correction via edit; erasure constrained by medical-record retention — D10); the operator assists.
-- Lead requests (access, erasure) handled by the operator in the console (SUPER_ADMIN §3.12 *erase*).
+- Lead requests (access, erasure) handled by the operator in the console (console *Leads* → *Erase*, MVP §26).
 
 ## 8. Security testing programme
 
@@ -224,9 +246,11 @@ SDAIA: **Uncertain, verify**) → recover → post-mortem. Named on-call owner f
 - [ ] Rate limits for any public or expensive endpoint.
 - [ ] Migration reviewed for data exposure (new columns default-safe; backfills scoped by organisation).
 - [ ] Bilingual error messages that reveal nothing about other tenants.
-- [ ] Docs updated (CURRENT_STATE, this file if a control changes).
+- [ ] Docs updated (`docs/status-report.md`, this file if a control changes).
 
 ## 10. Known vulnerability register
 
-The live list is CURRENT_STATE §4 (F1–F14). Critical items **F1 and F2 must be fixed before a second organisation
-exists in any shared environment**, including staging and demo tenants.
+The live list is `docs/audits/2026-10-19-project-audit.md` (AUD-n) and the open items in `docs/todo-later.md`. The
+former CURRENT_STATE register (F1–F14, retired 2026-10-23) is closed: F1/F2 (branch ids across organisations) by
+`bugfix/tenant-isolation` (`tests/isolation/tenant-routes.test.ts`), F4/F5 (numbering) by per-organisation unique
+numbers, the rest by 026–028.

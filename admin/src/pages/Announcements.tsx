@@ -289,7 +289,7 @@ function AnnouncementEditor({ target, onClose, onSaved }: { target: Announcement
     >
       <form id="announcement-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {error && <Alert variant="error">{error}</Alert>}
-        <div className="grid gap-ds-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
           <Input name="title" label={t('announcements.title_en')} maxLength={160} value={form.title} onChange={(e) => text('title', e.target.value)} />
           <Input name="title_ar" label={t('announcements.title_ar')} maxLength={160} dir="rtl" value={form.title_ar} onChange={(e) => text('title_ar', e.target.value)} />
           <Textarea name="body" rows={3} maxLength={2000} label={t('announcements.body_en')} value={form.body} onChange={(e) => text('body', e.target.value)} />
@@ -304,7 +304,7 @@ function AnnouncementEditor({ target, onClose, onSaved }: { target: Announcement
           </Alert>
         </div>
 
-        <div className="grid gap-ds-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
           <Select
             name="severity"
             label={t('announcements.severity')}
@@ -331,7 +331,7 @@ function AnnouncementEditor({ target, onClose, onSaved }: { target: Announcement
             <>
               <div>
                 <div className="mb-ds-1 text-sm font-medium text-text-secondary">{t('announcements.pick_plans')}</div>
-                <div className="grid gap-ds-1 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-ds-1 sm:grid-cols-2">
                   {plans.map((p) => (
                     <Checkbox key={p.id} label={nameOf(p)} checked={form.audience.plan_ids.includes(p.id)} onChange={(e) => toggleId('plan_ids', p.id, e.target.checked)} />
                   ))}
@@ -339,7 +339,7 @@ function AnnouncementEditor({ target, onClose, onSaved }: { target: Announcement
               </div>
               <div>
                 <div className="mb-ds-1 text-sm font-medium text-text-secondary">{t('announcements.pick_specialties')}</div>
-                <div className="grid gap-ds-1 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-ds-1 sm:grid-cols-2">
                   {specialties.map((s) => (
                     <Checkbox key={s.id} label={nameOf(s)} checked={form.audience.specialty_ids.includes(s.id)} onChange={(e) => toggleId('specialty_ids', s.id, e.target.checked)} />
                   ))}

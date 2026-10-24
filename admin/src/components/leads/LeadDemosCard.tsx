@@ -78,7 +78,7 @@ export default function LeadDemosCard({ leadId, demos, editable, onChanged }: { 
       </ul>
       {editable && (
         <form onSubmit={add} className="mt-ds-4 space-y-ds-3" noValidate>
-          <div className="grid gap-ds-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-3">
             <Select name="demo_channel" label={t('leads.demos.channel')} value={channel} options={DEMO_CHANNELS.map((c) => ({ value: c, label: t(`leads.channels.${c}`) }))} onChange={(e) => setChannel(e.target.value as DemoChannel)} />
             <Input name="demo_slot" label={t('leads.demos.preferred_slot')} maxLength={120} value={slot} onChange={(e) => setSlot(e.target.value)} />
             <Input name="demo_scheduled" type="datetime-local" label={t('leads.demos.scheduled_at')} hint={t('leads.demos.scheduled_hint')} value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />

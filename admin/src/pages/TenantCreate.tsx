@@ -99,7 +99,7 @@ export default function TenantCreate() {
         {banner && <Alert variant="error">{banner}</Alert>}
         {lead && <Alert variant="info"><span data-testid="from-lead">{t('tenant_create.from_lead', { name: lead.name || lead.clinic_name || lead.email || '' })}</span></Alert>}
         <Card title={t('tenant_create.clinic')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             {field('name', 'tenant_create.name', { required: true }, 'organization.name')}
             {field('name_ar', 'tenant_create.name_ar', { dir: 'rtl' }, 'organization.name_ar')}
             <Input
@@ -129,7 +129,7 @@ export default function TenantCreate() {
           </div>
         </Card>
         <Card title={t('tenant_create.plan_card')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             <div className="flex flex-col gap-ds-1">
               <Toggle name="trial" label={t('tenant_create.trial')} checked={trial} onChange={setTrial} />
               <p className="text-sm text-text-secondary">{t('tenant_create.trial_hint')}</p>
@@ -144,14 +144,14 @@ export default function TenantCreate() {
           </div>
         </Card>
         <Card title={t('tenant_create.branch')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             {field('branch_name', 'tenant_create.branch_name', { required: true }, 'branch.name')}
             {field('branch_code', 'tenant_create.branch_code', { required: true, dir: 'ltr' }, 'branch.code')}
           </div>
         </Card>
         <Card title={t('tenant_create.owner')}>
           <p className="mb-ds-4 text-md text-text-secondary">{t('tenant_create.owner_explain')}</p>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             {field('first_name', 'tenant_create.first_name', { required: true }, 'owner.first_name')}
             {field('last_name', 'tenant_create.last_name', { required: true }, 'owner.last_name')}
             {field('email', 'tenant_create.email', { required: true, type: 'email', dir: 'ltr' }, 'owner.email')}

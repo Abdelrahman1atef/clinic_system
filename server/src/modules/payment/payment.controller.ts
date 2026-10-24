@@ -3,14 +3,18 @@ import { matchedData } from 'express-validator';
 import * as paymentService from './payment.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
+import { clientIp, userAgent } from '../../shared/request-meta';
 
 const actorOf = (req: Request): paymentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
   return { id, organization_id, branch_id };
 };
 
+/** 039: the admission a payment may cause is audited with the request's address. */
+const requestMeta = (req: Request): paymentService.RequestMeta => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
+
 export const createPayment = async (req: Request, res: Response) =>
-  createdResponse(res, await paymentService.createPayment(req.params.id as string, req.body, actorOf(req)), 'messages.payment_recorded');
+  createdResponse(res, await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req)), 'messages.payment_recorded');
 
 export const listPayments = async (req: Request, res: Response) =>
   successResponse(res, await paymentService.listPayments(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req)));

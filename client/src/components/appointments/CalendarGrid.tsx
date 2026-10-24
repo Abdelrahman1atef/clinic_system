@@ -4,10 +4,13 @@ import { useFormatTime } from '../../utils/time';
 import { Button, cn, type BadgeVariant } from '../ui';
 import type { Appointment, AppointmentStatus, CalendarData, Interval } from '../../api/appointments';
 import { providerName } from '../../api/providers';
+import { TimeRange } from '../TimeRange';
 
 export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
   scheduled: 'info',
   confirmed: 'primary',
+  // 039 (MVP v1.35 §8 rule 22): money is due at the desk — the danger tone, named by its label (never colour alone).
+  awaiting_payment: 'danger',
   checked_in: 'warning',
   in_progress: 'warning',
   completed: 'success',
@@ -19,6 +22,8 @@ export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
 const BLOCK_CLASS: Record<AppointmentStatus, string> = {
   scheduled: 'border-info bg-info-bg text-info-text',
   confirmed: 'border-primary bg-primary-light text-primary-strong',
+  // 039: in the clinic (the waiting tint) with the danger edge until the consultation is paid.
+  awaiting_payment: 'border-danger bg-warning-bg text-warning-text',
   checked_in: 'border-warning bg-warning-bg text-warning-text',
   in_progress: 'border-warning bg-warning-bg text-warning-text',
   completed: 'border-success bg-success-bg text-success-text',
@@ -222,8 +227,8 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                   title={cellLabel(a)}
                 >
                   <span className="flex flex-col gap-[2px]">
-                    <span className="tabular-nums" dir="ltr">
-                      {fmt(a.start_time)}–{fmt(a.end_time)}
+                    <span className="tabular-nums">
+                      <TimeRange from={a.start_time} to={a.end_time} />
                     </span>
                     <span className="truncate">
                       {i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`}

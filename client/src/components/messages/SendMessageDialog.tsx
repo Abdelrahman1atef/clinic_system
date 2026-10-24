@@ -5,7 +5,8 @@ import * as messagesApi from '../../api/messages';
 import * as templatesApi from '../../api/message-templates';
 import { isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Badge, Button, Input, Modal, SegmentedControl, Select, Skeleton, Textarea, useToast } from '../ui';
+import { Alert, Badge, Button, Input, Modal, SegmentedControl, Select, Skeleton, useToast } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { CHANNELS, CHANNEL_ICONS, channelLabelKey } from './channels';
 import { useMessagesRefresh } from './messages-refresh';
 import { CHANNEL_BLOCK_KEYS, channelBlock, firstAllowedChannel, pickTemplate, splitUnfilled, templatesFor, usesCustomMessage } from './send';
@@ -257,15 +258,17 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
                   ]}
                 />
                 {withCustom && (
-                  <Textarea
+                  <SuggestedTextarea
+                    suggestions="message_text"
                     name="custom_message"
                     label={t('messages.custom_text')}
                     hint={t('messages.custom_text_hint', { placeholder: '{{custom_message}}' })}
                     rows={3}
-                    dir={textDir(template.language)}
+                    // Final walk 2026-10-23: the writer's own direction — English typed into an Arabic template read ".Your results are ready".
+                    dir="auto"
                     value={customMessage}
-                    onChange={(e) => {
-                      setCustomMessage(e.target.value);
+                    onValueChange={(text) => {
+                      setCustomMessage(text);
                       clearField('body');
                     }}
                   />
@@ -287,7 +290,8 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
                         }}
                       />
                     )}
-                    <Textarea
+                    <SuggestedTextarea
+                      suggestions="message_text"
                       name="body"
                       label={t('messages.body')}
                       required
@@ -295,8 +299,8 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
                       dir={textDir(language)}
                       value={body}
                       error={fieldErrors.body}
-                      onChange={(e) => {
-                        setBody(e.target.value);
+                      onValueChange={(text) => {
+                        setBody(text);
                         clearField('body');
                       }}
                     />

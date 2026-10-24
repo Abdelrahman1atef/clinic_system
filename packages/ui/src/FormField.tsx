@@ -8,6 +8,8 @@ export interface FormFieldProps {
   hint?: string;
   error?: string;
   required?: boolean;
+  /** 040: a small control at the end of the label row (the clinic app's *Suggestions* button). */
+  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }
@@ -23,28 +25,39 @@ export const describedBy = (id: string | undefined, hint?: string, error?: strin
  * Label + control + hint/error stack shared by Input, Select and Textarea
  * (reference: .form-group / .form-label / .form-hint / .field-error).
  */
-export const FormField = ({ htmlFor, label, hint, error, required, className, children }: FormFieldProps) => (
-  <div className={cn('w-full', className)}>
-    {label && (
-      <label htmlFor={htmlFor} className="mb-[6px] block text-sm font-semibold text-text">
-        {label}
-        {required && (
-          <span className="text-danger ms-1" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
-    )}
-    {children}
-    {hint && (
-      <p id={hintId(htmlFor)} className="mt-1 text-[12px] text-text-secondary">
-        {hint}
-      </p>
-    )}
-    {error && (
-      <p id={errorId(htmlFor)} className="mt-1 text-[12px] font-medium text-danger" role="alert">
-        {error}
-      </p>
-    )}
-  </div>
-);
+export const FormField = ({ htmlFor, label, hint, error, required, action, className, children }: FormFieldProps) => {
+  const labelNode = label && (
+    <label htmlFor={htmlFor} className={cn(!action && 'mb-[6px]', 'block text-sm font-semibold text-text')}>
+      {label}
+      {required && (
+        <span className="text-danger ms-1" aria-hidden="true">
+          *
+        </span>
+      )}
+    </label>
+  );
+  return (
+    <div className={cn('w-full', className)}>
+      {action ? (
+        // The action's own height is pulled back into the row, so the field lines up with its neighbours.
+        <div className="mb-[6px] flex min-h-5 flex-wrap items-center justify-between gap-x-ds-2">
+          {labelNode || <span aria-hidden="true" />}
+          <span className="-my-[6px] inline-flex">{action}</span>
+        </div>
+      ) : (
+        labelNode
+      )}
+      {children}
+      {hint && (
+        <p id={hintId(htmlFor)} className="mt-1 text-[12px] text-text-secondary">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId(htmlFor)} className="mt-1 text-[12px] font-medium text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+};

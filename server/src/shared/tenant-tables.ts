@@ -46,6 +46,8 @@ export const DELETE = [
   'PatientImport', 'TenantChannelSetting', 'TenantLimitOverride', 'TenantFeatureOverride', 'AnnouncementDismissal',
   'OrganizationSpecialty', 'SavedPaymentMethod', 'TenantExport', 'DataSubjectRequest', 'DataSubjectRequestEvent',
   'TenantDomain',
+  // 040 (MVP v1.36 §3 S9): the clinic's and its people's text suggestions — exported, and they leave with the clinic.
+  'TextSuggestion',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

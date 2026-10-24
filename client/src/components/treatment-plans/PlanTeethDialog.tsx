@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as servicesApi from '../../api/services';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Select, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, Select } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import type { Tooth } from '../../api/dental';
 
 export interface PlanTeethDialogProps {
@@ -193,7 +194,7 @@ export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, 
           label={t('dental.planned.dialog.discount')} value={discount} error={form.fieldErrors.discount}
           onChange={(e) => setDiscount(e.target.value)}
         />
-        <Textarea name="notes" label={t('dental.planned.dialog.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+        <SuggestedTextarea suggestions="plan_notes" name="notes" label={t('dental.planned.dialog.notes')} value={notes} onValueChange={setNotes} rows={2} />
       </form>
     </Modal>
   );

@@ -6,6 +6,7 @@ import { seedOrgBranchAdmin, createUserWithRoles, loginAs, loginWithCookie, bear
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { settle } from '../../src/modules/platform-audit/platform-audit.service';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
+import { waitForPlatformAudit } from '../setup/audit';
 
 /**
  * 027 T064 (FR-005–FR-009, MVP v1.22 §25 P10–P14): suspend, reactivate and cancel from the console — a reason and a fresh
@@ -62,7 +63,7 @@ describe('suspend', () => {
     expect(rows[0].platform_admin_id).toBeTruthy();
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).status_changed_at).not.toBeNull();
     await settle();
-    const entry = await prisma.platformAuditLog.findFirstOrThrow({ where: { action: 'tenant.suspend', organization_id: ctx.organizationId }, orderBy: { created_at: 'desc' } });
+    const entry = await waitForPlatformAudit({ action: 'tenant.suspend', organization_id: ctx.organizationId });
     expect(entry).toMatchObject({ outcome: 'success', reason: 'Unpaid invoices', role: 'platform_finance' });
   });
 

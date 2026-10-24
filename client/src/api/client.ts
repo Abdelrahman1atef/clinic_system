@@ -251,7 +251,9 @@ const isServiceRestarting = (error: AxiosError) => {
 };
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
+/** Final walk 2026-10-23: exported so the sign-in restore on load (`authApi.refresh`) takes the same lock — two tabs
+ * restoring at once (or React's development double effect) refresh one after the other, never together. */
+export const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
   if (typeof navigator !== 'undefined' && navigator.locks?.request) {
     return navigator.locks.request('clinic-auth-refresh', fn);
   }

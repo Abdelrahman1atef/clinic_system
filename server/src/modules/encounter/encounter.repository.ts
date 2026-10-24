@@ -171,11 +171,17 @@ export const findPatient = (id: string, organization_id: string) =>
 export const findProvider = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true, branch_id: true } });
 
-/** 037 (MVP v1.33 §8 rule 21): a provider's consultation fees and the organisation's defaults — the walk-in dialog's fee. */
+/**
+ * 037 (MVP v1.33 §8 rule 21): a provider's consultation fees and the organisation's defaults — the walk-in dialog's fee; 039 (MVP
+ * v1.35 §8 rule 22): with whether the clinic collects it before the waiting room.
+ */
 export const findConsultationFees = async (provider_id: string, organization_id: string) => {
   const [provider, organization] = await Promise.all([
     prisma.user.findFirst({ where: { id: provider_id, organization_id }, select: { new_consultation_fee: true, follow_up_fee: true } }),
-    prisma.organization.findUnique({ where: { id: organization_id }, select: { default_new_consultation_fee: true, default_follow_up_fee: true } }),
+    prisma.organization.findUnique({
+      where: { id: organization_id },
+      select: { default_new_consultation_fee: true, default_follow_up_fee: true, checkin_payment_required: true },
+    }),
   ]);
   return { provider, organization };
 };
@@ -318,7 +324,8 @@ export const findBookedPairs = (organization_id: string, patient_ids: string[], 
   prisma.appointment.findMany({
     where: {
       branch: { organization_id },
-      status: { in: ['scheduled', 'confirmed', 'checked_in', 'in_progress'] },
+      // 039 (MVP v1.35 §8 rule 22): a patient paying at the desk is booked too.
+      status: { in: ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress'] },
       date: { gte: from },
       patient_id: { in: patient_ids },
       provider_id: { in: provider_ids },

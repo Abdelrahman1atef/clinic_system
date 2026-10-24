@@ -5,7 +5,8 @@ import * as perioApi from '../../api/perio';
 import type { PerioAssessment, PerioAssessmentReason, RecallInterval } from '../../api/perio';
 import * as encountersApi from '../../api/encounters';
 import * as catalogApi from '../../api/clinical-catalog';
-import { Alert, Button, Card, Input, Popover, SegmentedControl, Select, Textarea, useToast, type SelectOption } from '../ui';
+import { Alert, Button, Card, Input, Popover, SegmentedControl, Select, useToast, type SelectOption } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import {
   CONFIRMABLE_FIELDS, DIAGNOSIS_OPTIONS, EXTENT_OPTIONS, GRADE_OPTIONS, RECALL_LABEL_KEY, STAGE_OPTIONS,
   findingCodeFor, isOverride, requiredFieldsFor, type ConfirmableField,
@@ -291,12 +292,13 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
                 {t('perio.assessment.suggested')}: {suggestedValue ? t(`perio.assessment.${field}_${suggestedValue}`) : t('perio.assessment.no_suggestion')}
               </p>
               {override && (
-                <Textarea
+                <SuggestedTextarea
+                  suggestions="perio_notes"
                   name={`perio-assessment-${field}-reason`}
                   label={t('perio.assessment.override_reason')}
                   placeholder={t('perio.assessment.override_reason_placeholder')}
                   value={overrideReasons[field] ?? ''}
-                  onChange={(e) => setOverrideReasons((prev) => ({ ...prev, [field]: e.target.value }))}
+                  onValueChange={(text) => setOverrideReasons((prev) => ({ ...prev, [field]: text }))}
                 />
               )}
             </div>

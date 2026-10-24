@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ABCDE, dermApi, type AbcdeAnswers, type DermAnswer, type Lesion } from '../../api/derm';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
-import { Alert, Button, Input, Modal, SegmentedControl, Textarea } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { hasWarningSigns } from './flags';
 
 export interface ObservationDialogProps {
@@ -64,7 +65,7 @@ export function ObservationDialog({ lesion, encounterId, onClose, onSaved }: Obs
     >
       <div className="space-y-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
-        <div className="grid gap-ds-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
           <Input name="derm-observed_on" type="date" label={t('derm.observation.observed_on')} value={observedOn} max={localToday()} onChange={(e) => setObservedOn(e.target.value)} />
           <Input name="derm-size_mm" type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} label={t('derm.fields.size_mm')} value={size} onChange={(e) => setSize(e.target.value)} />
         </div>
@@ -87,8 +88,8 @@ export function ObservationDialog({ lesion, encounterId, onClose, onSaved }: Obs
             {t('derm.observation.warning_hint')}
           </Alert>
         )}
-        <Textarea name="derm-dermoscopy" label={t('derm.observation.dermoscopy')} value={dermoscopy} maxLength={1000} onChange={(e) => setDermoscopy(e.target.value)} />
-        <Textarea name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+        <SuggestedTextarea suggestions="derm_notes" name="derm-dermoscopy" label={t('derm.observation.dermoscopy')} value={dermoscopy} maxLength={1000} onValueChange={setDermoscopy} />
+        <SuggestedTextarea suggestions="derm_notes" name="derm-note" label={t('derm.fields.note')} value={note} maxLength={1000} onValueChange={setNote} />
       </div>
     </Modal>
   );

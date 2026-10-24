@@ -160,7 +160,7 @@ export function DocumentViewer({ documentId, onClose, onChanged, labelMode: labe
               <Alert variant="info">{t('documents.not_previewable')}</Alert>
             )}
 
-            <dl className="grid gap-ds-3 md:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-ds-3 md:grid-cols-2">
               <div>
                 <dt className="text-[12px] font-semibold text-text-secondary">{t('documents.viewer.category')}</dt>
                 <dd>{t(`documents.categories.${doc.category}`)}</dd>

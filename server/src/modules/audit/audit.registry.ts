@@ -13,7 +13,7 @@ export interface AuditedResource {
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
-    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent';
+    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -86,7 +86,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 020: PUT /:id/intake is recorded by the intake service as a `visit_intake` create / update (and its
   // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
   // 037 (MVP v1.33 §12 rule 28): POST /:id/invoice — the check-in invoice — is recorded by the invoice service.
-  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake', 'invoice'] },
+  // Owner 2026-10-23 (MVP v1.37 §8 rule 23): POST /walk-in records its own create + check-in entries.
+  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake', 'invoice'], unaudited: ['walk-in'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): POST /:id/no-charge (a waiver) is the generic update of the visit — the no-charge
   // columns before and after, note included; a reason billing sets or clears on completion is in the completion's own update entry
@@ -142,6 +143,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'derm-photo-consents', entityType: 'derm_photo_consent', model: 'dermPhotoConsent', sensitiveRead: false },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  // 040 (MVP v1.36 §3 S9): add = create, edit / reorder / (de)activate = update with a before-snapshot, DELETE = soft
+  // delete (`deleted_at` in the diff); `GET /manage` is a list and never recorded.
+  { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
   // 022 US8: GET /:id/receivables (what the company owes, per invoice) is a financial read of the company.
   { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false, readSubs: ['receivables'] },

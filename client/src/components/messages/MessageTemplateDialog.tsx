@@ -135,7 +135,7 @@ export default function MessageTemplateDialog({ open, template, onClose, onSaved
       <form id="message-template-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
         <Input name="name" label={t('communication.name')} required maxLength={120} value={form.name} error={fieldErrors.name} onChange={(e) => set('name', e.target.value)} />
-        <div className="grid gap-ds-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
           <Select
             name="type"
             label={t('communication.type')}

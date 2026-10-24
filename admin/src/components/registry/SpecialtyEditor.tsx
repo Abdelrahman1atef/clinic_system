@@ -154,7 +154,7 @@ export default function SpecialtyEditor({ open, specialty, regions, all, modules
     >
       <form id="specialty-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {banner && <Alert variant="error">{banner}</Alert>}
-        <div className="grid gap-ds-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="slug" label={t('registry.slug')} hint={editing ? t('registry.editor.slug_locked') : t('registry.editor.slug_hint')} value={form.slug} disabled={editing} dir="ltr" error={fieldErrors.slug} onChange={(e) => set('slug', e.target.value)} />
           <Select
             name="parent_id"
@@ -231,14 +231,14 @@ export default function SpecialtyEditor({ open, specialty, regions, all, modules
 
         <fieldset className="space-y-ds-3">
           <legend className="text-md font-semibold text-text-primary">{t('registry.editor.ratings')}</legend>
-          <div className="grid gap-ds-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-3">
             {ratingSelect('fit_rating')}
             {ratingSelect('market_rating')}
             {ratingSelect('risk_rating')}
           </div>
         </fieldset>
 
-        <div className="grid gap-ds-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="sort_order" type="number" min={0} label={t('registry.editor.sort_order')} value={form.sort_order} error={fieldErrors.sort_order} onChange={(e) => set('sort_order', e.target.value)} />
           <Toggle name="is_featured" label={t('registry.editor.featured')} checked={form.is_featured} onChange={(on) => set('is_featured', on)} />
         </div>

@@ -61,7 +61,7 @@ describe('<VisitSummaryCard> (018 US3)', () => {
     expect(screen.getByText('Filling', { exact: false })).toBeInTheDocument();
     expect(screen.getByText('Scaling', { exact: false })).toBeInTheDocument();
     expect(screen.queryByText('Voided', { exact: false })).toBeNull();
-    expect(screen.getByText('150.00')).toBeInTheDocument();
+    expect(screen.getByText('SAR 150.00')).toBeInTheDocument();
     expect(screen.getByText(/TP-00001/)).toBeInTheDocument();
     expect(screen.queryByText(/TP-00002/)).toBeNull();
     expect(screen.getByText('Panorama')).toBeInTheDocument();

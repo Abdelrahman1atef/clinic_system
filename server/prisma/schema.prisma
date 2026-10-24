@@ -145,6 +145,8 @@ enum AppointmentType {
 enum AppointmentStatus {
   scheduled
   confirmed
+  /// 039 (MVP v1.35 §8 rule 22): arrived, waiting at the desk to pay the consultation before the waiting room.
+  awaiting_payment
   checked_in
   in_progress
   completed
@@ -455,6 +457,8 @@ model Organization {
   derm_biopsies             DermBiopsy[]
   derm_procedure_settings   DermProcedureSettings[]
   derm_photo_consents       DermPhotoConsent[]
+  /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
+  text_suggestions          TextSuggestion[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -501,6 +505,10 @@ model Organization {
   payment_terms_days           Int                @default(0) @db.SmallInt
   /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
   max_discount_pct             Decimal?           @db.Decimal(5, 2)
+  /// 039 (MVP v1.35 §12 rule 33, §8 rule 22): the consultation is paid before the waiting room (on by default) and how much
+  /// of it — the full patient share or any payment.
+  checkin_payment_required     Boolean            @default(true)
+  checkin_payment_rule         CheckinPaymentRule @default(full_share)
   /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start         String             @default("08:00") @db.VarChar(5)
@@ -678,6 +686,8 @@ model User {
   derm_biopsies_recorded DermBiopsy[]            @relation("DermBiopsyRecordedBy")
   derm_biopsies_resulted DermBiopsy[]            @relation("DermBiopsyResultedBy")
   derm_consents_recorded DermPhotoConsent[]      @relation("DermConsentRecordedBy")
+  /// 040 (MVP v1.36 §3 S6): the user's own text suggestions.
+  text_suggestions       TextSuggestion[]
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -1074,6 +1084,8 @@ model Appointment {
   cancellation_reason String?             @db.Text
   cancelled_by        String?             @db.Uuid
   no_show_marked_by   String?             @db.Uuid
+  /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
+  unpaid_admission_reason String?         @db.Text
   source              AppointmentSource   @default(walk_in)
   /// Spec §8 rule 8: the appointment this one replaced.
   rescheduled_from    String?             @db.Uuid
@@ -2203,6 +2215,12 @@ enum InsurerPaymentMethod {
   bank_transfer
   cheque
   other
+}
+
+/// 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room.
+enum CheckinPaymentRule {
+  full_share
+  any_amount
 }
 
 /// 037 (MVP v1.33 §7 rule 13): the identity document a patient's `national_id` comes from.
@@ -4450,4 +4468,57 @@ model DermPhotoConsent {
   @@index([patient_id, consented_on(sort: Desc)])
   @@index([organization_id])
   @@map("derm_photo_consents")
+}
+
+// ---- 040 (MVP v1.36 §3 Text Suggestions Amendment): ready sentences for the long free-text fields -------------------
+
+/// §3 S1: the kind of field a suggestion is for — a fixed list, mirrored in client/src/api/text-suggestions.ts.
+enum TextSuggestionContext {
+  chief_complaint
+  clinical_notes
+  examination_notes
+  follow_up_notes
+  procedure_notes
+  plan_notes
+  intake_note
+  appointment_notes
+  cancellation_reason
+  perio_notes
+  derm_notes
+  document_notes
+  message_text
+  billing_notes
+}
+
+enum TextSuggestionLanguage {
+  ar
+  en
+}
+
+/// §3 TextSuggestion — `user_id` empty = clinic-wide (Text Suggestions Write), set = that user's own (S6, private).
+/// `seed_key` marks a starter row (insert-only, S8); `search_text` is title and body folded (S4), never returned.
+model TextSuggestion {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  user_id         String?                @db.Uuid
+  context         TextSuggestionContext
+  language        TextSuggestionLanguage
+  title           String                 @db.VarChar(80)
+  body            String                 @db.VarChar(2000)
+  sort_order      Int                    @default(0)
+  is_active       Boolean                @default(true)
+  seed_key        String?                @db.VarChar(80)
+  search_text     String                 @default("")
+  created_at      DateTime               @default(now())
+  updated_at      DateTime               @updatedAt
+  deleted_at      DateTime?
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  /// A personal suggestion goes with its person — it never turns clinic-wide (S6).
+  user         User?        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, seed_key])
+  @@index([organization_id, context, is_active])
+  @@index([user_id])
+  @@map("text_suggestions")
 }

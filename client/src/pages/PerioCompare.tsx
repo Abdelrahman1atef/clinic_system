@@ -128,7 +128,7 @@ export default function PerioCompare() {
       {header}
       {error && <Alert variant="error" onDismiss={() => setError(null)}>{error}</Alert>}
       <Card>
-        <div className="grid gap-ds-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Select name="exam_a" label={t('perio.compare.exam_a')} value={idA} options={options} onChange={pick('a')} />
           <Select name="exam_b" label={t('perio.compare.exam_b')} value={idB} options={options} onChange={pick('b')} />
         </div>

@@ -2,7 +2,11 @@ import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import * as permissionService from '../permission/permission.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
-import { consultationFee, fromCents, statusOf, toCents, type LineKindValue, type VisitCategoryValue } from '../../shared/billing-math';
+import {
+  checkInPaymentSatisfied, consultationFee, fromCents, statusOf, toCents, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
+} from '../../shared/billing-math';
+import type { CheckInPaymentQuery, WalkInVisitQuery } from '../../shared/checkin-payment';
+import { errorFields } from '../../shared/log/error-fields';
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
@@ -11,6 +15,7 @@ import * as auditService from '../audit/audit.service';
 import * as coverageService from '../patient/patient.coverage.service';
 import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
+import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
@@ -350,8 +355,24 @@ export const invoiceForEncounter = async (encounterId: string, actor: Actor, met
 
 // ---- the check-in invoice (037, MVP v1.33 §12 rule 28) ---------------------------------------------------------------
 
-/** Appointments whose consultation can still be collected at reception (today only). */
-const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'checked_in', 'in_progress'];
+/** Appointments whose consultation can still be collected at reception (today only); 039: a patient paying at the desk too. */
+const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checked_in', 'in_progress'];
+
+/**
+ * Rule 14 for an appointment: the visit category (the visit's fixed one once it started, else the rule's answer for the day) and
+ * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for.
+ */
+const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
+  const visit = apt.encounters[0] ?? null;
+  const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const fee = consultationFee({
+    provider: { new_consultation_fee: cents(apt.provider.new_consultation_fee), follow_up_fee: cents(apt.provider.follow_up_fee) },
+    category,
+    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+  });
+  return { category, fee };
+};
 
 /**
  * `POST /appointments/:id/invoice` (037, owner decision D4 — the consultation paid at reception before the doctor): the appointment's
@@ -374,13 +395,7 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   const visit = apt.encounters[0] ?? null;
   if (visit && (await repo.visitHasConsultation(visit.id))) throw conflict('invoice.visit_already_invoiced');
 
-  const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
-  const fee = consultationFee({
-    provider: { new_consultation_fee: cents(apt.provider.new_consultation_fee), follow_up_fee: cents(apt.provider.follow_up_fee) },
-    category,
-    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
-  });
+  const { category, fee } = await checkInFee(apt, settings, day, actor);
   if (fee <= 0) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
 
   const patient = await requireActivePatient(apt.patient_id, actor.organization_id);
@@ -403,6 +418,81 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
     const live = await repo.findLiveByAppointment(apt.id);
     if (!live) throw error;
     return { invoice: await detailOf(live.id, actor.organization_id, 'all'), created: false };
+  }
+};
+
+// ---- payment before the waiting room (039, MVP v1.35 §8 rule 22, §12 rule 33) ----------------------------------------
+
+/** Rule 33 on a stored invoice row (decimal columns). */
+const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string; patient_balance: { toString(): string }; patient_paid: { toString(): string } }) =>
+  checkInPaymentSatisfied(rule, {
+    status: invoice.status as InvoiceStatusValue,
+    patient_balance: toCents(invoice.patient_balance.toString()),
+    patient_paid: toCents(invoice.patient_paid.toString()),
+  });
+
+/**
+ * The appointment module's check-in gate (registered in `invoice.hooks.ts`): a check-in waits at the desk when the clinic requires
+ * payment first, the appointment is dated today (the check-in invoice is for today only — rule 28), its live check-in invoice does
+ * not satisfy the clinic's rule yet and the consultation fee of its visit category is above 0. An appointment whose provider or
+ * patient can no longer be resolved has no fee to wait for.
+ */
+export const checkInPaymentDue = async ({ appointment_id, actor }: CheckInPaymentQuery): Promise<boolean> => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (!settings.checkin_payment_required) return false;
+  const apt = await repo.findAppointment(appointment_id, actor.organization_id);
+  if (!apt) return false;
+  const day = nowInZone(settings.timezone).date;
+  if (isoDate(apt.date) !== day) return false;
+  const live = await repo.findLiveByAppointment(apt.id);
+  if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
+  try {
+    return (await checkInFee(apt, settings, day, actor)).fee > 0;
+  } catch (error) {
+    if (error instanceof AppError && error.status === 404) return false;
+    throw error;
+  }
+};
+
+/**
+ * Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit must pass the desk while the clinic collects first and
+ * today's consultation of this patient with this provider (the visit category's fee — rule 14) is above 0.
+ */
+export const walkInVisitPaymentDue = async ({ patient_id, provider_id, actor }: WalkInVisitQuery): Promise<boolean> => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (!settings.checkin_payment_required) return false;
+  const [provider] = await repo.findProviderFees([provider_id], actor.organization_id);
+  if (!provider) return false;
+  try {
+    const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
+    const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+    const fee = consultationFee({
+      provider: { new_consultation_fee: cents(provider.new_consultation_fee), follow_up_fee: cents(provider.follow_up_fee) },
+      category,
+      settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+    });
+    return fee > 0;
+  } catch (error) {
+    if (error instanceof AppError && error.status === 404) return false;
+    throw error;
+  }
+};
+
+/**
+ * After money moved on an invoice (a payment) or it was issued (a zero patient share is issued settled): when it is the check-in
+ * invoice of an Awaiting-payment appointment and now satisfies the clinic's rule, the patient goes on to the waiting room
+ * (`appointmentService.admitAfterPayment`, audited there). Runs after the write committed and never fails it: a failure is logged
+ * and the desk can still check the patient in again or let them in.
+ */
+export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: RequestMeta = NO_META) => {
+  try {
+    const invoice = await repo.findCheckInState(invoiceId, actor.organization_id);
+    if (!invoice?.appointment_id) return;
+    const settings = await settingsOrThrow(actor.organization_id);
+    if (!admitsPatient(settings.checkin_payment_rule, invoice)) return;
+    await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta);
+  } catch (error) {
+    logger.error('billing: admission after payment failed', { invoice_id: invoiceId, ...errorFields(error) });
   }
 };
 
@@ -1031,8 +1121,11 @@ export const cancelDraftOfCancelledVisit = async (encounterId: string, actor: Ac
 
 // ---- issue and cancel ----------------------------------------------------------------------------------------------
 
-/** `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. */
-export const issueInvoice = async (id: string, actor: Actor) => {
+/**
+ * `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. 039 (rule 33): a
+ * check-in invoice issued with nothing for the patient to pay (copay 0 %, a 100 % discount) admits its Awaiting-payment patient.
+ */
+export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta = NO_META) => {
   const settings = await settingsOrThrow(actor.organization_id);
   const branch_id = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
@@ -1056,6 +1149,7 @@ export const issueInvoice = async (id: string, actor: Actor) => {
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
   await invalidateDashboard(actor.organization_id, branch_id);
+  await admitIfPaid(id, actor, meta);
   return detailOf(id, actor.organization_id, 'all');
 };
 

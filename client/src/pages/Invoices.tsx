@@ -188,7 +188,8 @@ export default function Invoices() {
       )}
 
       <TableCard>
-        <Table>
+        {/* Final walk 2026-10-23: nine columns — tighter cell padding so the actions stay in view at laptop widths. */}
+        <Table className="[&_td]:px-ds-3 [&_th]:px-ds-3">
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
@@ -212,10 +213,11 @@ export default function Invoices() {
             ) : (
               items.map((invoice) => (
                 <TableRow key={invoice.id}>
-                  <TableCell><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
-                  <TableCell><span dir="ltr">{invoice.invoice_date}</span></TableCell>
-                  <TableCell>{personName(invoice.patient, i18n.language)}</TableCell>
-                  <TableCell>{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
+                  {/* Final walk 2026-10-23: number, date and names never break mid-token — the table scrolls sideways instead. */}
+                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
+                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoice.invoice_date}</span></TableCell>
+                  <TableCell className="whitespace-nowrap">{personName(invoice.patient, i18n.language)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
                   <TableCell>{formatMoney(invoice.total, currency, i18n.language)}</TableCell>
                   <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
                   <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>

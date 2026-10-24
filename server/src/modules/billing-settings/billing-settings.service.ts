@@ -27,6 +27,9 @@ const settingsOf = (o: Settings) => ({
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
   max_discount_pct: o.max_discount_pct === null ? null : money(o.max_discount_pct.toString()),
+  // 039 (MVP v1.35 §12 rule 33): payment before the waiting room — on by default, the full patient share or any payment.
+  checkin_payment_required: o.checkin_payment_required,
+  checkin_payment_rule: o.checkin_payment_rule,
   currency: o.currency,
   tax_id: o.tax_id,
 });
@@ -47,10 +50,13 @@ export const getSettings = async (actor: Actor, canWrite: boolean) => {
     canWrite ? repo.findProviders(actor.organization_id) : Promise.resolve(null),
   ]);
   if (!org) throw notFound('errors.not_found');
-  if (!providers) return { ...settingsOf(org), country };
+  // MVP v1.37 §12 rule 34: whether the currency can still be changed (no issued invoice or payment yet).
+  const currency_locked = await repo.hasMoneyRecords(actor.organization_id);
+  if (!providers) return { ...settingsOf(org), country, currency_locked };
   return {
     ...settingsOf(org),
     country,
+    currency_locked,
     providers: providers.map((p) => ({
       ...feesOf(p),
       first_name: p.first_name,
@@ -61,12 +67,29 @@ export const getSettings = async (actor: Actor, canWrite: boolean) => {
   };
 };
 
-const SETTING_FIELDS = ['vat_rate', 'vat_exempt_citizens', 'default_new_consultation_fee', 'default_follow_up_fee', 'payment_terms_days'] as const;
+const SETTING_FIELDS = [
+  'vat_rate', 'vat_exempt_citizens', 'default_new_consultation_fee', 'default_follow_up_fee', 'payment_terms_days', 'checkin_payment_required', 'checkin_payment_rule',
+  // MVP v1.37 §12 rule 34: the clinic's currency, while it has no money records (`assertCurrencyChangeable`).
+  'currency',
+] as const;
+
+/**
+ * Owner 2026-10-23 (MVP v1.37 §12 rule 34): the clinic chooses its currency freely until its first issued invoice or payment —
+ * invoices, receipts and reports carry no currency of their own, so a later change would relabel them. Used by Billing settings
+ * and by `PUT /organizations/:id`.
+ */
+export const assertCurrencyChangeable = async (organization_id: string, current: string, next: unknown) => {
+  if (typeof next !== 'string' || next === current) return;
+  if (await repo.hasMoneyRecords(organization_id)) {
+    throw new AppError(409, 'billing_settings.currency_locked', [{ field: 'currency', key: 'billing_settings.currency_locked' }]);
+  }
+};
 
 /** `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. */
 export const updateSettings = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
   const before = await repo.findSettings(actor.organization_id);
   if (!before) throw notFound('errors.not_found');
+  await assertCurrencyChangeable(actor.organization_id, before.currency, body.currency);
   const data: Record<string, unknown> = {};
   for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
   // 037: the maximum discount may be cleared (`null` = no cap).
@@ -86,7 +109,7 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
-  return { ...settingsOf(after), country: await repo.branchCountry(actor.branch_id) };
+  return { ...settingsOf(after), country: await repo.branchCountry(actor.branch_id), currency_locked: await repo.hasMoneyRecords(actor.organization_id) };
 };
 
 /** `PUT /users/:id/fees` (Services Write): providers only; `null` returns a fee to the organisation default. The audit

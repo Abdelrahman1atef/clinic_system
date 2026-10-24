@@ -32,9 +32,12 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
         <Menu className="h-5 w-5" aria-hidden="true" />
       </Button>
       <OrgLogo />
-      <div className="min-w-0 flex-1">
+      {/* Final walk 2026-10-23: on a phone the search shrank to a 30 px box on top of the waiting-room button — it starts
+          at sm (the dashboard and the Patients page keep their own search on a phone). */}
+      <div className="hidden min-w-0 flex-1 sm:block">
         <HeaderPatientSearch />
       </div>
+      <div className="flex-1 sm:hidden" aria-hidden="true" />
       <div className="flex shrink-0 items-center gap-ds-1 md:gap-ds-2">
         <QueueDrawerButton />
         <AlertsBell />

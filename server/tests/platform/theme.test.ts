@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer } from '../setup/auth';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, consoleHeaders, createAdmin, platformBearer, platformSignIn } from '../setup/platform';
+import { waitForPlatformAudit } from '../setup/audit';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -57,7 +58,7 @@ describe('PUT /platform/auth/me/theme', () => {
     const session = await platformSignIn(app, admin);
     await request(app).put(`${PLATFORM_API}/auth/me/theme`).set(platformBearer(session.token)).send({ theme: 'system' });
     await settle();
-    const entry = await prisma.platformAuditLog.findFirst({ where: { action: 'auth.theme' }, orderBy: { created_at: 'desc' } });
+    const entry = await waitForPlatformAudit({ action: 'auth.theme' });
     expect(entry).toMatchObject({ platform_admin_id: admin.id, target_type: 'platform_admin', outcome: 'success' });
     expect(entry?.changes).toEqual({ theme: 'system' });
   });

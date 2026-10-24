@@ -4,60 +4,30 @@
 > and what the owner must still test by hand. Read it right after `phases.md` at the start of every
 > session and **update it at the end of every feature** (same discipline as `phases.md`).
 >
-> **Last updated**: 2026-10-20 · **Branch policy**: features are built on `NNN-short-name` branches and
+> **Last updated**: 2026-10-23 · **Branch policy**: features are built on `NNN-short-name` branches and
 > merged straight into `master` (no pull requests — owner decision 2026-09-21).
 
-## 0. Remaining backlog after 015 (prompts in `specs/README.md`)
+## 0. Backlog
 
-> **Renumbered 2026-09-27**: the Clinic Step Audit (`docs/audits/2026-09-27-step-audit.md` — 50 bugs, 84 traced
-> tasks across 001–012) is implemented as 013–015 first, so billing and everything after moved up by three.
-> **013 audit-bug-fixes merged 2026-09-27** (all 50 bugs + K1–K4, MVP v1.5). **014 workflow-shortcuts merged 2026-09-27**
-> (43 step items, patterns P1–P6, MVP v1.6 per-user preferences). **015 workflow-power-tools implemented 2026-09-29** on branch
-> `015-workflow-power-tools` (18 step items, MVP v1.7) — awaiting the owner's quickstart walk (M24) and merge.
-
-| # | Feature | Spec §§ | Phase items |
-|---|---|---|---|
-| 016 | services-billing-payments | §12, §18, §21 | Phase 4: catalog (typed Service status — last drift item), invoices, payments, balances; fills `/patients/:id/balance` |
-| 017 | communication-center | §13, §21 | Phase 5: templates, messages, channels, BullMQ reminder jobs, notifications; waitlist expiry job |
-| 018 | segmentation-consent | §14 | Phase 5: consent, segments, export, bulk send |
-| 019 | reporting-dashboard | §15 | Phase 5: dashboard metrics, revenue/appointment/patient reports, caching |
-| 020 | pilot-readiness | §22, §24 Phase 6 | E2E critical path, security audit, demo seed, deployment config, docs |
-
-Every feature follows the same cycle used so far: branch via `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1`,
-spec/plan/tasks in `specs/NNN-*/`, hand-written data-preserving migration (verify with `prisma migrate diff` against
-`clinic_system_shadow` on port 5433), five-layer module(s), server tests (Jest, needs Postgres + Redis), client page(s) + tests,
-docs polish, `--no-ff` merge into `master`, push.
+The backlog 001–040 is finished (MVP spec v1.36, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+(text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `chore/final-walk`
+with the walk's fixes, together with several teeth per new procedure (61856e1); `chore/final-walk` goes into `master` once
+the full gate is green. The walk itself is recorded in `docs/walks/final-walk.md` (136 stories, 36 findings). Open owner
+items live in `docs/todo-later.md` and `docs/owner-actions.md`. Client bundle: 266.9 / 267 KB — the next client change
+must make room first (lazy-load something) or raise the budget with the owner.
 
 ---
 
 ## 1. How to run it
 
-```powershell
-docker compose up -d                      # postgres:15 on host port 5433 (other local projects own 5432), redis:7 on 6379
-cd server; npm install; npm run prisma:deploy; npm run seed; npm run dev   # http://localhost:5000
-cd client; npm install; npm run dev                                          # http://localhost:5173
-```
+See `docs/coworker-setup-guide.md` (PostgreSQL and Redis, database roles and seed, the API, the clinic app, the operator
+console, the public site, checks before a commit).
 
-- Login: `admin@clinic.com` / `password123` (seeded super admin).
-- Component gallery (dev only): `http://localhost:5173/dev/gallery`.
-- Tests: `cd server; npm test` (needs Postgres; uses `clinic_system_test`) · `cd client; npm test`.
+## 2. Roadmap status
 
-## 2. Roadmap status (mirrors `phases.md`)
+See `phases.md` — the phase checklist is kept there only.
 
-| Phase | Status | Done | Remaining |
-|---|---|---|---|
-| **0 Product & Domain Design** | 🟡 8/10 | Spec, domain model, permissions, workflows, rules, acceptance criteria; DB migrations for 13 tables (snake_case plural, typed enums) | DB schema for the remaining entities (arrives with each module); OpenAPI contract |
-| **1 Foundation** | 🟢 22/22 | Monorepo, versioned migrations, Redis connection, Express + middleware, Org/Branch/User/Role CRUD (layered + validated), **RBAC per §20 with six system roles, role assignment and a Roles page (003)**, **immutable queued audit trail + admin Audit log page (004)**, **§6 sessions: refresh tokens, lockout, forgot/reset password (005)**, **rooms / working hours / holidays + branch rules (006)**, JWT login, error/validation framework, uniform API envelope, React scaffold, app shell, login page, admin org/users pages, i18n with en/ar parity, full design-system kit, error boundary, test harness, Spec Kit | — |
-| **2 Patient & Scheduling** | 🟢 11/11 | Patient CRUD + search, registration page (duplicate warning, emergency contact, medical fields), profile page (alerts, financial card, quick actions, filterable timeline), sequence-safe per-organisation numbering, advanced search **(008)**, **appointments: booking rules, slots, conflicts, state machine, calendar day/week, check-in, waitlist, provider schedules (007)** | — |
-| **3 Clinical** | 🟢 13/13 | **Encounter/diagnosis/procedure CRUD, clinical visit UI, follow-up scheduling (009)**, **Dental Chart backend, Dental Chart UI (Odontogram), Tooth conditions & procedures (010)**, **Treatment Plan CRUD, phases & planned procedures, state machine (incl. amendment), link to procedures (011)**, **Document upload — upload/list/detail/download, edit/archive/restore, privacy, encounter link, patient timeline, dental-chart tooth documents (012)** | — |
-| **4 Finance** | 🟢 12/12 | **Services, invoices, payments, insurance, receivables, cash summary (022, MVP v1.17)** | — |
-| **5 Communication & Reports** | 🟢 13/13 | **Templates, manual and automatic messages, history, WhatsApp, Bull jobs, reminders, notifications; the consent record (023, MVP v1.18)**; **marketing consent management and the patient segmentation engine — segments, export, campaigns, consent method, WhatsApp STOP replies (024, MVP v1.19)**; **daily dashboard, revenue / appointment / patient reports, outstanding balances, role-shaped scopes, CSV and print (025, MVP v1.20)** | — |
-| **6 Polish & Pilot** | 🟡 1/11 | **Front-desk intake: visit intake on the appointment and in the visit, follow-up list (020, MVP v1.15 — owner walk pending)** | E2E, caching, security audit, deployment, pilot |
-
-Features shipped: **001 foundation-hardening** (89 tasks), **002 design-system-adoption** (67 tasks), **003 rbac-permissions** (32 tasks), **004 audit-log** (22 tasks), **005 auth-refresh-tokens** (16 tasks), **006 branch-rooms-hours-holidays** (16 tasks), **007 appointments** (15 tasks), **008 patient-timeline-duplicates** (10 tasks), **009 encounters** (37 tasks), **010 dental-chart** (117 tasks incl. the surface-picker amendment and amendments A–B), **011 treatment-plans** (72 tasks — plans/phases/planned procedures, state machine incl. amendment, clinical-hooks v2 link/complete/revert, odontogram planned layer, bulk tooth planning), **012 documents** (71 tasks — upload with signature-based type detection, local storage abstraction, privacy, metadata edit, archive/restore, encounter link, patient timeline, dental-chart tooth documents).
-The backlog with ready-to-paste prompts is `specs/README.md`.
-
-## 3. Verified by the agent (automated, all green on 2026-09-27; 015 row 2026-09-29)
+## 3. Verified by the agent (automated; the latest gate numbers per feature are in the feature log, §6)
 
 | Area | How | Result |
 |---|---|---|
@@ -389,7 +359,7 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
   `master`) and out of scope for this feature; `deploy/compose.yaml`'s bundled MinIO now runs `bitnamilegacy/minio`
   (the upstream `minio/minio` image lost anonymous pulls mid-session, unrelated to 026) — a production deployment
   should point `S3_ENDPOINT` at a real managed or self-hosted S3-compatible service regardless.
-- **bugfix/tenant-isolation (2026-10-08, hotfix — `docs/saas-product-overview.md` Appendix B findings 1, 4 and 6)**:
+- **bugfix/tenant-isolation (2026-10-08, hotfix — findings 1, 4 and 6 of the 2026-10-08 product overview, Appendix B; that overview was retired on 2026-10-23)**:
   - **Client-supplied branch ids are scoped to the caller's organisation.** `GET /patients`, `GET /patients/search` and
     `POST /patients/search` took `branch_id` from the query/body unchecked — a user who knew another tenant's branch id
     could list and search its patients. The same gap was in `GET /appointments` (whose per-branch day cache could serve
@@ -556,8 +526,61 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-22 | 034 tenant-lifecycle-domains (MVP v1.30 §25 part 4 L1–L20, §6 rules 26–27, §5; migrations `20261021090000_organization_status_deleted`, `20261021100000_tenant_lifecycle`; whole-clinic export, scheduled deletion with a tombstone and status `deleted`, PDPL data-subject requests, address names with history, clinic addresses with hand-over, verified custom domains with on-demand certificates (`/internal/tls-ask`), daily lifecycle job, console Data tab and restore drills; merged on top of the project audit) | yes (2026-10-22, `git merge --no-ff`) | server 431 files / ≈7 300 tests (10 conditional skips), clinic 273 files / 2 707 (1 existing skip), console 30 / 247, kit 30 / 210 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 258.4 / 267 KB); migration safety + drift clean; headless walk 22/22 (found and fixed the console Data tab 500 on a ready export) |
 | 2026-10-23 | 035 identity-memberships (MVP v1.31 §6 Identity entity, rules 28–33; migration `20261022100000_identity_memberships` with a tested rollback `prisma/rollback/20261022100000_identity_memberships.sql`; one sign-in per person with a membership per clinic, the clinic chooser after sign-in, *Switch clinic*, one password / lock-out / second factor per person, invitations of an existing account, the person's own sign-in e-mail, the console's people list and shared-factor reset, `identity-check` CLI; merged on top of the 034 review) | yes (2026-10-23, `git merge --no-ff`) | server 435 files / 7 304 tests (10 conditional skips), clinic 275 files / 2 720 (1 existing skip), console 30 / 250, kit 30 / 210, site 12 / 65 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (bundle 259.6 / 267 KB); migration safety + drift clean; `rls-check` clean as `clinic_app`; headless walk 17/17 as `clinic_app` (found and fixed a staff e-mail look-up that relied on row-level security alone) |
 | 2026-10-23 | 038 dermatology-module (MVP v1.34 §27 *Specialty Modules — Dermatology*, DM1–DM11; migration `20261023120000_dermatology_module` with data steps — grants, plans, flag, registry requested → beta; the second specialty **in beta**: body map of lesions on BAD body sites, observations with ABCDE warning signs and a manual concern flag, photographs as documents behind a three-choice photo consent with side-by-side compare, biopsies tracked until the patient is told (follow-up list + overdue alert), laser / cryotherapy / injection settings, courses on plans, bilingual lesion summary and consent form; `shared/specialty-seeders.ts` seeds a specialty's catalogue and services once per clinic) | yes (2026-10-23, `git merge --no-ff`) | server 440 files / 7 480 tests (10 conditional skips), clinic 277 files / 2 736 (1 existing skip), console 30 / 250, kit 30 / 210, site 13 / 91 (all green, server in chunks with a recycled worker); lint/typecheck/builds clean (clinic bundle 259.7 / 267 KB — dermatology is its own lazy chunk; console 194.8 / 200 KB); migration safety + drift clean; `rls-check` clean as `clinic_app` (six new tables under forced policies); headless walk 30/30 as `clinic_app` (found and fixed: dental clinics would have seen the Skin tab through the read-only records module; the hub's skin chip did not follow changes) |
+| 2026-10-23 | 040 text-suggestions (MVP v1.36 §3 *Text Suggestions Amendment* S1–S10, §19, §20; migration `20261023140000_text_suggestions` — table under forced RLS + the `text_suggestions` grants data step; a *Suggestions* button on every long free-text field (fourteen kinds of field), clinic-wide and personal suggestions in both languages, insert at the cursor or on a new line, *Save current text as my suggestion*, *Administration → Text suggestions*, bilingual starter set seeded insert-only on every creation path and at boot; kit FormField `action` / Textarea `labelAction`) | not yet — on branch `040-text-suggestions`, the main session merges | server 84 suites / 2 669 tests on `clinic_system_040_test` (new `tests/text-suggestions` 4 / 22 and the grants replay; architecture file by file, rbac matrix 1 579, isolation, rls, tenancy, config, locales, audit, organizations, modules, entitlements, support-sessions, tenant export / deletion, seed callers, provision, signup — all green); server typecheck + lint clean, migration safety + drift clean; clinic 288 files / 2 811 tests (1 existing skip), kit 31 / 214; clinic typecheck + lint clean, build:check 265.5 / 267 KB (the dialog is its own lazy chunk) |
 | 2026-10-23 | bugfix/reception-notes + 037 reception-decisions (the tester's reception and doctor notes of 2026-10-19 to 10-22, `docs/feedback/2026-10-22-reception-notes.md`; branch fixes: walk-in check-in no longer picks a doctor silently, the waiting room for another day (look-up only), compact cards (1366×768 without scrolling), *Take payment* on a finished visit's draft, plan invoices name the plan's doctor, several visit services cancelled at once, workspace tabs wrap; 037 = the owner's D1–D6, MVP v1.33 §12 rules 28–32, §7 rule 13, §8 rule 21, §9 rule 16, §15, §20; migration `20261023100000_front_desk` — `invoices.appointment_id` with a partial unique index, `patients.national_id_type`, `organizations.max_discount_pct`, the `invoices:discount` data step) | yes (2026-10-23, `git merge --no-ff`, after 035 and 038) | server 4,699 tests in 125 runs on `clinic_system_037_test` with master (035 + 038) merged in — billing, reports, architecture, appointments, encounters and cli file by file, 33 folders incl. 038's derm / follow-ups / entitlements; server typecheck + lint clean; client 284 test files in 4 shards, typecheck, lint, build:check green |
+| 2026-10-23 | 039 payment-before-waiting-room (MVP v1.35 §8 rule 22, §12 rule 33, §15, §18, §20 note; the owner's missing story — the patient pays before the waiting room; migrations `20261023130000_appointment_status_awaiting_payment` (enum value on its own) and `20261023150000_checkin_payment` — `organizations.checkin_payment_required` (default true) / `checkin_payment_rule` (full_share / any_amount), `appointments.unpaid_admission_reason`; status *Awaiting payment*, the check-in gate seam `shared/checkin-payment.ts`, admission after payment or a zero-share issue, `POST /appointments/:id/admit-unpaid`, the Today board's *At the desk — awaiting payment*, Billing settings toggle + amount) | no — branch `039-payment-before-waiting-room` (based on `chore/final-walk` 0876d43), merge after review | server 108 files one by one on `clinic_system_039_test`: 2 994 passed, 14 failed — all in `cli/demo-clinic` / `demo-showcase`, the base branch's demo payment rounding (73cafc1), not 039; typecheck + lint clean; client 104 files / 992 tests (1 existing skip), typecheck, lint clean, build:check 265.2 / 267 KB (+1.1 over the base) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
+
+### 039 payment-before-waiting-room — hand-off (2026-10-23, MVP v1.35)
+
+**What is built**: the owner's missing story — the patient pays before they are recorded in the waiting room. A new
+appointment status **Awaiting payment**: when the clinic requires it (*Billing settings → Payment before the waiting
+room*, **on by default for every clinic**) and the visit's consultation fee is above 0, *Check in* puts a patient of today
+under **At the desk — awaiting payment** on the Today board instead of *Waiting*. The card offers *Take payment* (the
+037 check-in invoice, prepared when missing, in the payment dialog), *Let in without payment* (a required reason, 3–300
+characters, kept on the appointment and in the audit log) and *No-show*. Paying the patient's whole share (or any payment,
+when the owner chose *Any payment*) — or issuing a check-in invoice with nothing for the patient to pay — moves the
+appointment to *Checked-in* by itself, audited with the invoice number. *Check in and pay* and the walk-in dialog end in
+the payment dialog (the walk-in's *Take the consultation fee now* is locked while payment comes first). A visit cannot
+start from *Awaiting payment*. The status is named and counted everywhere (calendar, appointment dialog, hub, reports and
+CSV, dashboard statistics, *Today at a glance*).
+
+**Verified by the agent**: tests written first (red: server compile, client 27); the feature-log row above and
+`specs/039-payment-before-waiting-room/quickstart.md` *Gate results*. No live browser walk (the other session's walk was
+using the development servers).
+
+**Found while building 039, fixed before the merge** (04f8a1a): `server/tests/cli/demo-clinic` and `demo-showcase` failed
+because `src/cli/demo-clinic.ts` paid `Math.round(balance)` of a balance ending in .50 once the demo got a 150 consultation
+fee (73cafc1); it now pays the balance itself (`Math.floor` for the part payment). Migration `20261023140000_checkin_payment`
+was renamed `20261023150000_checkin_payment` at the merge so it no longer shares a timestamp with 040's text suggestions.
+
+**Owner must still** (`docs/todo-later.md` → *039*): confirm the default ON (existing clinics included) and the default
+amount, walk it per the quickstart, and tell the desk how to let a patient in.
+
+### 040 text-suggestions — hand-off (2026-10-23, MVP v1.36)
+
+**What is built** (owner request 2026-10-23, MVP v1.36 §3 *Text Suggestions Amendment* S1–S10): every long free-text
+field of the clinic app has a **Suggestions** button on its label row (`components/text-suggestions/SuggestedTextarea`,
+the kit Textarea with a new optional label-row `labelAction`). It opens a dialog (in a portal, so a field inside another
+dialog's form is never submitted by it) with a search box and the suggestions for that kind of field — the clinic's,
+then the user's own, each in the reader's language first. One click inserts: an empty field takes the text, a cursor
+the user placed inside the text takes it there, otherwise it goes on a new line; several in a row; never past the
+field's maximum length; *Done* closes. *Save current text as my suggestion* keeps the field's text as a personal
+suggestion (title = first line, language guessed), which the user edits or deletes from the dialog; nobody else sees
+it. Owners and Admins keep the clinic-wide list on **Administration → Text suggestions** (`/admin/text-suggestions`):
+kind of field and language, add / edit / move up / move down / switch off / delete. Fourteen kinds of field (plan.md
+maps ~40 fields; `billing_notes` added, no `patient_notes` — no such field exists); a bilingual starter set (100 sentence
+pairs) is inserted once per clinic on every creation path and at boot. Server: table `text_suggestions` under forced
+row-level security (migration `20261023140000_text_suggestions` with the grants data step), resource `text_suggestions`
+read (all six roles) / write (Owner, Admin) in the essential `core.encounters`, module `text-suggestion`, audited writes,
+exported and deleted with the clinic.
+
+**Verified by the agent**: see the row in the feature log (§6). Tests were written first (server and client red at
+compile). Not done: a live browser walk (a walk of the main tree was running; the quickstart scenarios are written for
+the owner), Playwright e2e.
+
+**Owner must still** (`docs/todo-later.md` → *040 text suggestions follow-ups*): read the starter wording in both
+languages, say whether any skipped field should get the button, and walk quickstart scenarios 1–6.
 
 ### Reception notes + 037 reception-decisions — hand-off (2026-10-23, MVP v1.33)
 

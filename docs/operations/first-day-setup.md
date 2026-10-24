@@ -31,13 +31,22 @@ Help topic: **Set up rooms and working hours**.
 
 Help topic: **Add staff and assign roles**.
 
-**Administration → Users → Add user**, once per staff member:
+**Administration → Users**, once per staff member — either way works:
+
+- **Invite by e-mail** (feature 031, recommended): enter their name, e-mail and role(s); they get a link to choose their own
+  password, valid 72 hours. Until they accept, the row shows *Invited* (it already holds a plan seat) and *Send again*
+  sends a new link. Someone who already works at another clinic on this system joins with their existing password.
+- **Add user** with an initial password:
 
 1. Name, e-mail and employee number; mark them as a *provider* if they see patients (doctors, hygienists).
 2. Assign a role — **Administration → Roles** shows exactly what each system role (Owner, Admin, Doctor,
    Assistant, Receptionist, Accountant) can do before you assign it, and lets you adjust grants per organisation.
 3. Set their initial password; they sign in and change it themselves from the account menu (`docs/operations/
    support.md` covers the general *Change password* flow — no administrator help needed after the first sign-in).
+
+The dashboard's **Get your clinic ready** checklist (feature 031) tracks this set-up — profile, working hours, rooms,
+services, *Invite your staff*, billing, messaging, first patient, first appointment. Each line opens the screen where it
+is done and ticks itself; *Hide* removes the card once you no longer need it.
 
 **Second factor for the Owner and Admins (feature 028).** The first time an Owner or Admin signs in they are taken to
 *Set up your authenticator*: scan the QR code with an authenticator app, type the 6-digit code, and **save the ten

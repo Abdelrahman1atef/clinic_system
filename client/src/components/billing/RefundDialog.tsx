@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import * as paymentsApi from '../../api/payments';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { formatMoney } from '../../utils/money';
-import { Alert, Button, Input, Modal, Textarea } from '../ui';
+import { Alert, Button, Input, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface RefundDialogProps {
   open: boolean;
@@ -82,15 +83,16 @@ export function RefundDialog({ open, payment, currency, onClose, onSaved }: Refu
             clearField('amount');
           }}
         />
-        <Textarea
+        <SuggestedTextarea
+          suggestions="billing_notes"
           name="reason"
           label={t('invoice.reason')}
           required
           maxLength={500}
           value={reason}
           error={fieldErrors.reason}
-          onChange={(e) => {
-            setReason(e.target.value);
+          onValueChange={(text) => {
+            setReason(text);
             clearField('reason');
           }}
         />

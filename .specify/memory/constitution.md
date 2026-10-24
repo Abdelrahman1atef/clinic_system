@@ -285,7 +285,7 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 5. `/speckit-analyze` — cross-artifact consistency; MUST pass before implementation.
 6. `/speckit-implement` — executes tasks; tests run green before completion.
 7. Tick `phases.md`, commit with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`,
-   `refactor:`, `test:`), push, open a PR to `master`. *1.2.0*: the merge into `master` happens only
+   `refactor:`, `test:`), push, merge `--no-ff` into `master` (*1.4.4*: no pull requests — owner decision 2026-09-21). *1.2.0*: the merge into `master` happens only
    once the CI checks of the feature branch are green (MVP v1.21 §3 O10). *1.4.2*: while the owner keeps GitHub CI
    disabled, the same checks run locally and their results are recorded in the feature's `quickstart.md` first.
 
@@ -319,20 +319,20 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 
 ## Governance
 
-- This constitution supersedes `docs/rules.md` and `docs/workflow.md` where they conflict; those
+- This constitution supersedes `docs/rules.md` and `AGENTS.md` where they conflict; those
   documents hold the detailed conventions and MUST be kept consistent with it.
-- Amendments are made through `/speckit-constitution` (or a direct edit of this file) in a PR
+- Amendments are made through `/speckit-constitution` (or a direct edit of this file) in a commit
   that explains the change. Versioning is semantic: **MAJOR** for removing or redefining a
   principle, **MINOR** for adding a principle or materially expanding guidance, **PATCH** for
   clarifications and wording.
 - Every `/speckit-plan` MUST include a filled Constitution Check; every violation MUST be
   justified in the plan's Complexity Tracking table or the plan is rejected.
-- Code review verifies compliance with Principles III–VII on every PR; reviewers MAY block a
+- Code review verifies compliance with Principles III–VII on every merge; reviewers MAY block a
   merge that leaves a `phases.md` item incorrectly ticked.
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.3 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-19
+**Version**: 1.4.4 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-23
 
 *1.4.3 (2026-10-19, 030 dark mode)*: clarification — IV: every colour token has a dark value or is marked *same in
 both themes* (light islands); feature numbering — dark mode took 030, so the public site and its `/api/public/*` routes

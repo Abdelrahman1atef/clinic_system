@@ -18,7 +18,7 @@ const EXEMPT = new Set([
   // 034 (§25 L19): recorded restore drills are a platform record.
   'restore_drills',
   // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
-  // access to it at all (tests/identity/migration-shape.test.ts proves the REVOKE).
+  // access to it at all (tests/identity/identity.test.ts proves the REVOKE).
   'identities',
 ]);
 

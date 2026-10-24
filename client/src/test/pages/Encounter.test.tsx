@@ -905,7 +905,7 @@ describe('<Encounter>', () => {
       renderEncounter(full);
       await screen.findByText('Visit ENC-00001');
       expect(stepButton('complaint').closest('.sticky')).toBeNull();
-      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'chart', 'perio', 'plan', 'documents', 'summary']);
+      expect(stepIds()).toEqual(['history', 'complaint', 'findings', 'procedures', 'chart', 'perio', 'plan', 'documents', 'summary']);
     });
 
     it('opens one section at a time and keeps the choice in the address', async () => {
@@ -932,11 +932,11 @@ describe('<Encounter>', () => {
     it('drops Plan without treatment_plans:read and Chart without dental_chart:read', async () => {
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
-      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'perio', 'documents', 'summary']);
+      expect(stepIds()).toEqual(['history', 'complaint', 'findings', 'procedures', 'perio', 'documents', 'summary']);
       cleanup();
       renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'dental_chart:read'] });
       await screen.findByText('Visit ENC-00001');
-      expect(stepIds()).toEqual(['complaint', 'findings', 'procedures', 'chart', 'perio', 'documents', 'summary']);
+      expect(stepIds()).toEqual(['history', 'complaint', 'findings', 'procedures', 'chart', 'perio', 'documents', 'summary']);
     });
 
     it('ticks Complaint only for a saved complaint, Findings and Procedures as they are recorded (FR-005)', async () => {
@@ -1151,7 +1151,7 @@ describe('<Encounter>', () => {
       const summary = within(document.getElementById('step-summary') as HTMLElement);
       expect(summary.getByText('Pulpitis')).toBeInTheDocument();
       expect(summary.getByText(/Scaling/)).toBeInTheDocument();
-      expect(summary.getByText('150.00')).toBeInTheDocument();
+      expect(summary.getByText('SAR 150.00')).toBeInTheDocument();
       expect(summary.queryByText('No diagnosis recorded')).toBeNull();
     });
 

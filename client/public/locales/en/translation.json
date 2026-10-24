@@ -65,6 +65,11 @@
     "done": "Done",
     "not_recorded": "Not recorded"
   },
+  "not_found": {
+    "title": "Page not found",
+    "body": "The address may be old or mistyped.",
+    "home": "Go to the dashboard"
+  },
   "errors": {
     "something_went_wrong": "Something went wrong",
     "unexpected": "An unexpected error occurred.",
@@ -109,6 +114,7 @@
       "title_own": "My patients today",
       "title_branch": "The branch today",
       "booked": "Booked",
+      "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "done": "Done",
@@ -151,6 +157,7 @@
       "empty_day": "No appointments booked for today yet.",
       "book": "Book an appointment",
       "next_hour": "Next hour",
+      "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "completed": "Completed",
@@ -328,14 +335,15 @@
     "walk_in_checkin": {
       "button": "Walk-in check-in",
       "title": "Walk-in check-in",
-      "hint": "Books the patient into the provider's next free slot today and checks them in. The provider then starts the visit.",
+      "hint": "Checks the patient in now with the chosen provider — at any hour, even after the clinic's or the doctor's working time. The provider then starts the visit.",
       "confirm": "Check in",
-      "no_slot": "This provider has no free slot today.",
       "done": "Checked in for {{time}}. The provider can start the visit.",
+      "done_awaiting": "Checked in for {{time}} — awaiting payment at the desk before the waiting room.",
       "choose_provider": "Choose the doctor",
       "patient": "Patient",
       "fee": "Consultation fee: {{amount}}",
-      "collect": "Take the consultation fee now"
+      "collect": "Take the consultation fee now",
+      "collect_required": "The consultation is paid before the waiting room (Billing settings)."
     }
   },
   "appointments": {
@@ -399,6 +407,7 @@
     "statuses": {
       "scheduled": "Scheduled",
       "confirmed": "Confirmed",
+      "awaiting_payment": "Awaiting payment",
       "checked_in": "Checked in",
       "in_progress": "In progress",
       "completed": "Completed",
@@ -448,6 +457,15 @@
     "add_to_waitlist": "Add to waitlist",
     "open_profile": "Open profile",
     "checked_in_patient": "{{name}} is checked in",
+    "awaiting_payment_patient": "{{name}} is checked in — awaiting payment",
+    "admit_unpaid": {
+      "action": "Let in without payment",
+      "title": "Let in without payment",
+      "hint": "{{name}} goes to the waiting room without paying the consultation now. The reason is kept on the appointment and in the audit log.",
+      "reason": "Reason",
+      "reason_hint": "Required, {{min}}–{{max}} characters — for example, the card machine is down or the patient pays at the next visit.",
+      "confirm": "Let in"
+    },
     "next_available": "Next available",
     "next_available_none": "No free slot in the next 60 days",
     "holiday_column": "Holiday: {{name}}",
@@ -599,6 +617,7 @@
     "visits": "Visits",
     "treatment_plans": "Treatment plans",
     "clinical_catalog": "Clinical catalogue",
+    "text_suggestions": "Text suggestions",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "clinical_export": "Clinical data export",
@@ -778,6 +797,7 @@
     "reports": "Reports",
     "audit_logs": "Audit logs",
     "clinical_catalog": "Clinical catalogue",
+    "text_suggestions": "Text suggestions",
     "perio_chart": "Periodontal chart",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
@@ -850,6 +870,7 @@
       "user": "User",
       "role": "Role",
       "patient": "Patient",
+      "text_suggestion": "Text suggestion",
       "visit_intake": "Visit intake",
       "insurance_company": "Insurance company",
       "patient_coverage": "Patient coverage",
@@ -945,7 +966,7 @@
     "section_for": "{{section}} — {{branch}}",
     "edit_range": "Edit hours",
     "apply_to_matching": "Apply to every day with this range",
-    "copy_to": "Copy to…",
+    "copy_to": "Copy to other days",
     "copy_to_hint": "Choose the days that should get {{day}}'s hours. Their current hours are replaced.",
     "copy_action": "Copy",
     "hours_copied": "Hours copied",
@@ -1165,7 +1186,11 @@
       "cancel_confirm": "Cancel this procedure? It no longer counts toward the visit, and any plan item or chart work it completed is reverted.",
       "keep": "Keep procedure",
       "cancelled_toast": "Procedure cancelled",
-      "visit_total": "Visit total"
+      "visit_total": "Visit total",
+      "tooth_numbers": "Tooth numbers",
+      "surfaces_each": "With several teeth these surfaces apply to each one (the biting surface is occlusal or incisal by tooth).",
+      "total_teeth": "{{total}} ({{count}} × {{each}})",
+      "saved_some": "Saved for {{teeth}}. The teeth still in the field were not saved — fix the error and save again."
     },
     "dental_chart": "Dental chart",
     "plans": {
@@ -1287,7 +1312,7 @@
     },
     "visit_card": "This visit",
     "file_number": "File number",
-    "file_type": "File type",
+    "file_type": "Visit type",
     "age": "Age",
     "panels": {
       "label": "Visit sections",
@@ -1299,7 +1324,8 @@
       "plan": "Treatment plan",
       "documents": "Documents",
       "summary": "Summary",
-      "skin": "Skin"
+      "skin": "Skin",
+      "history": "Earlier visits"
     },
     "history": {
       "title": "Earlier visits",
@@ -1621,7 +1647,9 @@
       "hint_universal": "1–32, or A–T for primary teeth",
       "hint_fdi": "11–48, or 51–85 for primary teeth",
       "hint_palmer": "Quadrant and tooth, e.g. UR6 or UL D",
-      "invalid": "Not a tooth in {{notation}} numbering"
+      "invalid": "Not a tooth in {{notation}} numbering",
+      "several": "Teeth: {{count}} — one entry per tooth",
+      "hint_list": "{{hint}}; separate several teeth with commas"
     },
     "chart_style": {
       "title": "Chart style",
@@ -2082,7 +2110,9 @@
       "cancel_reason": "Reason",
       "complete_title": "Complete item",
       "scheduled_date": "Scheduled date",
-      "completed_date": "Completed date"
+      "completed_date": "Completed date",
+      "tooth_numbers": "Tooth numbers",
+      "saved_some": "Added for {{teeth}}. The teeth still in the field were not added — fix the error and save again."
     },
     "hints": {
       "approval_needed": "Owner/Admin approval needed",
@@ -2118,6 +2148,11 @@
     },
     "bar_chart": {
       "empty": "No data for this period"
+    },
+    "modal": {
+      "discard_message": "Your changes will be lost if you close this.",
+      "keep_editing": "Keep editing",
+      "discard": "Discard changes"
     }
   },
   "documents": {
@@ -2375,6 +2410,72 @@
     "saved": "Catalogue entry saved",
     "synonym_remove": "Remove synonym {{name}}",
     "total": "{{count}} entries"
+  },
+  "text_suggestions": {
+    "button": "Suggestions",
+    "button_for": "Suggestions for {{field}}",
+    "dialog_title": "Suggestions — {{field}}",
+    "search": "Search suggestions",
+    "search_placeholder": "Type a word…",
+    "clinic": "Clinic",
+    "mine": "Mine",
+    "insert": "Insert: {{title}}",
+    "edit_mine": "Edit: {{title}}",
+    "delete_mine": "Delete: {{title}}",
+    "inserted": "Inserted: {{title}}",
+    "too_long": "The text would be too long for this field — nothing was inserted.",
+    "empty_clinic": "The clinic has no suggestions for this field yet.",
+    "empty_mine": "Keep a text you write often with “Save current text as my suggestion”.",
+    "no_match": "No suggestions match your search.",
+    "save_mine": "Save current text as my suggestion",
+    "new_heading": "My new suggestion",
+    "edit_heading": "Edit my suggestion",
+    "title": "Title",
+    "body": "Text",
+    "language": "Language",
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "save": "Save",
+    "saved_mine": "Saved to your suggestions.",
+    "deleted_mine": "Deleted from your suggestions: {{title}}",
+    "done": "Done",
+    "contexts": {
+      "chief_complaint": "Chief complaint",
+      "clinical_notes": "Clinical notes",
+      "examination_notes": "Examination notes",
+      "follow_up_notes": "Follow-up notes",
+      "procedure_notes": "Procedure notes",
+      "plan_notes": "Treatment plan notes",
+      "intake_note": "Intake note",
+      "appointment_notes": "Appointment notes",
+      "cancellation_reason": "Cancellation reasons",
+      "perio_notes": "Periodontal notes",
+      "derm_notes": "Skin notes",
+      "document_notes": "Document descriptions",
+      "message_text": "Message text",
+      "billing_notes": "Billing notes and reasons"
+    },
+    "admin": {
+      "title": "Text suggestions",
+      "subtitle": "{{count}} suggestions for this field, {{active}} offered",
+      "hint": "Everyone in the clinic sees these sentences under Suggestions next to the field, in their language first. Each person can also keep their own — those stay private and are not listed here.",
+      "context": "Kind of field",
+      "add": "Add suggestion",
+      "edit": "Edit suggestion",
+      "saved": "Suggestion saved",
+      "deleted": "Suggestion deleted",
+      "order": "Order",
+      "offered": "Offered",
+      "switched_off": "Switched off",
+      "offered_for": "Offered: {{title}}",
+      "move_up": "Move up: {{title}}",
+      "move_down": "Move down: {{title}}",
+      "empty": "No suggestions for this field in this language yet.",
+      "delete_title": "Delete suggestion",
+      "delete_confirm": "Delete “{{title}}”? It will no longer be offered to anyone."
+    }
   },
   "chip_list": {
     "add": "Add \"{{text}}\"",
@@ -2796,6 +2897,8 @@
       "webgl_unavailable": "3D view is unavailable in this browser",
       "calibration": "Calibration",
       "choose_exams": "Choose two completed exams of the same patient",
+      "exam_a": "First exam",
+      "exam_b": "Second exam",
       "warning_far_apart": "These exams are more than 7 days apart",
       "measure": {
         "probing_depth": "Probing depth",
@@ -2951,6 +3054,7 @@
     "calendar": "Calendar",
     "groups": {
       "not_arrived": "Not arrived",
+      "awaiting_payment": "At the desk — awaiting payment",
       "waiting": "Waiting",
       "in_chair": "In chair",
       "done": "Done",
@@ -2963,10 +3067,13 @@
     "waiting_for_other": "Waiting {{count}} min",
     "in_chair_for_one": "In chair {{count}} min",
     "in_chair_for_other": "In chair {{count}} min",
+    "awaiting_payment_for_one": "At the desk {{count}} min",
+    "awaiting_payment_for_other": "At the desk {{count}} min",
     "closed": "Closed — {{name}}",
     "moved": "{{name}} moved to {{group}}",
     "intake_recorded": "Intake recorded",
     "no_show_done": "{{name}} is marked as a no-show",
+    "admitted_unpaid": "{{name}} is let in without payment",
     "alerts": {
       "allergies": "Allergies",
       "chronic": "Chronic conditions",
@@ -3747,6 +3854,7 @@
       "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed."
     },
     "chip": "Owes {{amount}}",
+    "chip_clear": "Nothing owed",
     "insurer_pending_info": "Insurer share still pending",
     "insurer_pending_detail": "The insurers still owe {{amount}} on this patient's invoices.",
     "create_invoice": "Create invoice",
@@ -4089,7 +4197,18 @@
     "save_fees": "Save fees",
     "fee_for": "{{fee}} for {{name}}",
     "max_discount_pct": "Maximum discount per invoice (%)",
-    "max_discount_hint": "Leave it empty for no cap. The owner and admins can give more."
+    "max_discount_hint": "Leave it empty for no cap. The owner and admins can give more.",
+    "checkin_payment_required": "Payment before the waiting room",
+    "checkin_payment_hint": "A patient checked in while the consultation fee is due waits at the desk (Awaiting payment) until it is paid, or until someone at the desk lets them in with a reason.",
+    "checkin_payment_rule": "Amount due at check-in",
+    "checkin_payment_rules": {
+      "full_share": "Full patient share",
+      "any_amount": "Any payment"
+    },
+    "currency_hint": "Shown on invoices, receipts, reports and messages. It can be changed until the first invoice is issued or a payment is recorded.",
+    "currency_locked_hint": "Locked: this clinic already has issued invoices or payments in this currency.",
+    "currency_common": "Common",
+    "currency_all": "All currencies"
   },
   "refund": {
     "title": "Refund payment",

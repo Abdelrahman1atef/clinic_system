@@ -47,8 +47,8 @@ export interface PaymentInput {
   notes?: string | null;
 }
 
-/** `POST /invoices/:id/payments`. */
-export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor) => {
+/** `POST /invoices/:id/payments`. 039 (MVP v1.35 §12 rule 33): a check-in invoice paid per the clinic's rule admits its patient. */
+export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, meta: RequestMeta = invoiceService.NO_META) => {
   const today = await invoiceService.organizationToday(actor.organization_id);
   const payment = await invoiceRepo.transaction(async (tx) => {
     const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
@@ -79,6 +79,7 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the payment at its next read.
   await invalidateDashboard(actor.organization_id, payment.branch_id);
+  await invoiceService.admitIfPaid(invoiceId, actor, meta);
   return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
 };
 

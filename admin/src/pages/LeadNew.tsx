@@ -120,7 +120,7 @@ export default function LeadNew() {
           </Alert>
         )}
         <Card title={t('leads.create.contact')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             {input('name', 'leads.create.name', {}, 'contact.name')}
             {input('clinic_name', 'leads.create.clinic_name', {}, 'contact.clinic_name')}
             {input('role', 'leads.create.role', {}, 'contact.role')}
@@ -138,7 +138,7 @@ export default function LeadNew() {
           </div>
         </Card>
         <Card title={t('leads.create.interest')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             <Select
               name="specialty_id"
               label={t('leads.create.specialty')}
@@ -154,7 +154,7 @@ export default function LeadNew() {
           </div>
         </Card>
         <Card title={t('leads.create.basis_card')}>
-          <div className="grid gap-ds-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">
             <Select name="source" label={t('leads.source')} value={v.source} options={SOURCES.map((s) => ({ value: s, label: t(`leads.sources.${s}`) }))} onChange={(e) => set('source', e.target.value as LeadSource)} />
             <Select
               name="lawful_basis"

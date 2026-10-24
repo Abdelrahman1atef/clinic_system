@@ -1,9 +1,9 @@
 import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
-import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, type SeededContext } from '../setup/auth';
-import { waitForAudit, startAudit } from '../setup/audit';
+import { waitForAudit, startAudit, waitForPlatformAudit } from '../setup/audit';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
@@ -96,7 +96,7 @@ describe('support actions', () => {
   it('records the action in both logs: platform audit with the reason, clinic audit naming the administrator', async () => {
     await act('unlock', 'Locked after five attempts');
     await settle();
-    const platform = await prisma.platformAuditLog.findFirstOrThrow({ where: { action: 'support.unlock' }, orderBy: { created_at: 'desc' } });
+    const platform = await waitForPlatformAudit({ action: 'support.unlock' });
     expect(platform).toMatchObject({ organization_id: ctx.organizationId, outcome: 'success', reason: 'Locked after five attempts' });
     const clinic = await waitForAudit({ organization_id: ctx.organizationId, entity_id: doctor.userId, description: 'support.unlock' });
     expect(clinic.impersonator_id).toBe(platform.platform_admin_id);

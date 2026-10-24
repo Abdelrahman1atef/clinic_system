@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Textarea } from '../ui';
+import { Alert, Button, Input, Modal } from '../ui';
+import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface PhaseDialogProps {
   open: boolean;
@@ -56,7 +57,7 @@ export function PhaseDialog({ open, planId, phase, onClose, onSaved }: PhaseDial
       <form id="phase-form" onSubmit={submit} className="space-y-ds-4" noValidate>
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         <Input name="name" required label={t('treatment_plan.dialog.phase_name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-        <Textarea name="description" label={t('treatment_plan.description')} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} rows={2} />
+        <SuggestedTextarea suggestions="plan_notes" name="description" label={t('treatment_plan.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
       </form>
     </Modal>
   );

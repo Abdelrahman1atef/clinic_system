@@ -1,7 +1,8 @@
 # LANDING_PAGE_SPEC — Public site, specialty journey, sign-up and onboarding
 
-> **As of**: 2026-10-08 · **Status**: everything **Proposed** (feature 028, two increments).
-> Merges `Project_overview.txt` §8 (content plan, copy, SEO, guardrails, sign-up) with the interactive "Hi, Doc"
+> **As of**: 2026-10-23 · **Status**: **built** — the public site and self-service sign-up (031), the landing experience
+> (033) and the layered body figure (036) are merged; MVP spec §26 (G1–G34) governs where this file differs. Written
+> 2026-10-08 as a proposal (then "feature 028, two increments" in the old numbering). Merges `Project_overview.txt` §8 (content plan, copy, SEO, guardrails, sign-up) with the interactive "Hi, Doc"
 > specialty journey. The brand name is a placeholder until **D12**.
 
 ---
@@ -25,7 +26,7 @@ discover how the system fits **their** specialty — and when it doesn't yet, tu
 | Secondary audience | Doctors of other specialties (demand capture), group/center managers (sales) |
 | Primary conversion | **Start free trial** → sign-up (increment B; until then **Book a demo**) |
 | Secondary conversions | **Book a demo** · **Request my specialty** · **Join the design-partner programme** |
-| Measured outcome | Funnel in §8; specialty demand in the console (SUPER_ADMIN §3.14) |
+| Measured outcome | Funnel in §8; specialty demand in the console (console *Demand*, MVP §26) |
 
 ## 2. Experience architecture
 
@@ -192,7 +193,7 @@ Fields (minimal; progressive):
 | CAPTCHA | invisible / managed | |
 
 - **Submit:** `POST /api/public/specialty-requests` → creates or merges a **lead** and a **specialty request**
-  (SUPER_ADMIN §4). Duplicate (same contact + specialty within 30 days) → friendly "already on the list".
+  (MVP §26). Duplicate (same contact + specialty within 30 days) → friendly "already on the list".
 - **Thank-you copy:** **Thanks — you're on the list.** / **شكرًا — أُضيف طلبك.** + *We'll tell you when {specialty}
   enters beta.* + *Meanwhile, see how dentists use it →*.
 - **Events:** `specialty_request_submitted` {specialty, design_partner: bool}. No personal data in analytics.
@@ -353,7 +354,7 @@ flowchart LR
 |---|---|---|
 | Sign-up | Clinic name EN/AR, owner name, work e-mail, mobile, password (spec §6 rule 7), country, city, **specialty (pre-filled from the journey; only available/partial selectable)**, terms + privacy acceptance (versioned), CAPTCHA | validators, `shared/phone.ts`, bcrypt |
 | Verify | E-mail link and/or SMS OTP (single-use, 10–60 min) | reset-token pattern in Redis, SMS driver |
-| Provision | — | `provisionTenant` (SUPER_ADMIN §8) |
+| Provision | — | `provisionTenant` (MVP §25) |
 | Checklist | Each item links an existing page: `/admin/org`, `/admin/branch`, specialties (new small page), `/admin/users` (invitations), `/admin/services` + `/admin/billing`, `/admin/communication`, Patients → Appointments | existing pages |
 | Invitations | Name, e-mail, roles, provider flag → single-use set-password link that signs the user in | reset flow pattern |
 
