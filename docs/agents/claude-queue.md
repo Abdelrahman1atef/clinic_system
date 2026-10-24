@@ -50,4 +50,4 @@ _(none)_
 - **Done by Claude (feature 041, MVP v1.40 §8 rules 24–27):** the owner decided on 2026-10-24 — a ticket per branch per day given
   at the first arrival; the call mode chosen by the Owner per branch (table only / sound / sound and a waiting-hall screen);
   the table by default with the cards behind a *Table / Cards* switch; *Fee taken by* for payment readers only. Built on branch
-  `041-waiting-room-table` (spec `specs/041-waiting-room-table/`); finishing commit: _merge pending_.
+  `041-waiting-room-table` (spec `specs/041-waiting-room-table/`); finishing commit: `5f46c5b` (merge into `master`, 2026-10-24; gate 251/251).
