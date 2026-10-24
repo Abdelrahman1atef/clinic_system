@@ -31,7 +31,8 @@ beforeEach(() => {
 
 /** 016 US3 — FR-017, FR-018, FR-023: the picker replaces the dialog body and hands the tooth back. */
 describe('Pick on chart wiring', () => {
-  it('ProcedureDialog: picks one tooth, keeps the typed name and shows the surface picker; Back keeps the form', async () => {
+  // Owner 2026-10-23: a new entry may take several teeth, so its picker closes with *Use selection*.
+  it('ProcedureDialog: picks a tooth, keeps the typed name and shows the surface picker; Back keeps the form', async () => {
     const u = userEvent.setup();
     renderPage(
       <ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} />,
@@ -49,13 +50,14 @@ describe('Pick on chart wiring', () => {
     await u.click(screen.getByRole('button', { name: 'Pick on chart' }));
     await waitFor(() => expect(tooth(19)).not.toBeNull());
     await u.click(tooth(19)); // FDI 36
+    await u.click(screen.getByRole('button', { name: 'Use selection' }));
     expect(screen.queryByTestId('tooth-picker')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toHaveValue('Filling');
     expect(screen.getByTestId('surface-picker')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument();
   });
 
-  it('PlannedProcedureDialog: picks one tooth, and the button is disabled when content is locked', async () => {
+  it('PlannedProcedureDialog: picks a tooth, and the button is disabled when content is locked', async () => {
     const u = userEvent.setup();
     const { unmount } = renderPage(
       <PlannedProcedureDialog open phaseId="ph1" patientId="p1" item={null} onClose={() => {}} onSaved={() => {}} />,
@@ -64,6 +66,7 @@ describe('Pick on chart wiring', () => {
     await u.click(await screen.findByRole('button', { name: 'Pick on chart' }));
     await waitFor(() => expect(tooth(19)).not.toBeNull());
     await u.click(tooth(19));
+    await u.click(screen.getByRole('button', { name: 'Use selection' }));
     expect(await screen.findByTestId('surface-picker')).toBeInTheDocument();
     unmount();
 
