@@ -15,6 +15,7 @@ vi.mock('../../../api/appointments', async (importOriginal) => ({
   get: vi.fn(),
   checkIn: vi.fn(),
   checkInInvoice: vi.fn(),
+  call: vi.fn(),
 }));
 vi.mock('../../../api/invoices');
 vi.mock('../../../api/payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/payments')>()), create: vi.fn() }));
@@ -113,5 +114,21 @@ describe('<TodayCard> — 037 Check in and pay', () => {
     expect(c.getByText('Paid')).toBeInTheDocument();
     expect(c.queryByRole('button', { name: 'Take payment' })).toBeNull();
     expect(c.queryByRole('button', { name: 'Check in and pay' })).toBeNull();
+  });
+
+  it('041: Call patient on a waiting card marks the call; the card then shows its ticket and Called hh:mm', async () => {
+    const user = userEvent.setup();
+    const waiting = card('a1', { status: 'checked_in' });
+    waiting.appointment = { ...waiting.appointment, check_in_time: new Date().toISOString(), ticket_number: 7 };
+    vi.mocked(appointmentsApi.today)
+      .mockResolvedValueOnce(board([waiting]))
+      .mockResolvedValue(board([{ ...waiting, appointment: { ...waiting.appointment, called_at: new Date().toISOString(), call_count: 1 } }]));
+    vi.mocked(appointmentsApi.call).mockReset().mockResolvedValue({} as never);
+    renderPage(<Today />, { route: '/today', path: '/today', user: desk as typeof adminUser });
+    const c = await cardOf('Patient a1');
+    expect(c.getByText('7')).toBeInTheDocument();
+    await user.click(c.getByRole('button', { name: 'Call patient' }));
+    await waitFor(() => expect(appointmentsApi.call).toHaveBeenCalledWith('a1'));
+    expect(await (await cardOf('Patient a1')).findByText(/^Called /)).toBeInTheDocument();
   });
 });

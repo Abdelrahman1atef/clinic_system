@@ -546,7 +546,8 @@
     "derm_settings_saved": "Procedure settings saved",
     "derm_consent_saved": "Photo consent recorded",
     "derm_consent_withdrawn": "Photo consent withdrawn",
-    "password_change_required": "Choose your own password to continue — the first-time password works only once."
+    "password_change_required": "Choose your own password to continue — the first-time password works only once.",
+    "patient_called": "Patient called"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -885,7 +886,8 @@
     "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
     "walk_in": "Walk-in appointment created with its visit",
     "payment_required": "The consultation must be paid before the waiting room — take the payment, or let the patient in without payment",
-    "admitted_paid": "Moved to the waiting room: the check-in invoice is paid"
+    "admitted_paid": "Moved to the waiting room: the check-in invoice is paid",
+    "not_callable": "Only a patient waiting in the waiting room can be called"
   },
   "coverage": {
     "discount_required": "Enter the discount percentage",

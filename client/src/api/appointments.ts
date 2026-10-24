@@ -193,6 +193,23 @@ export const cancel = async (id: string, cancellation_reason: string): Promise<A
 
 const action = (name: string) => async (id: string): Promise<Appointment> => (await api.post<Appointment>(`/appointments/${id}/${name}`, {})).data;
 export const checkIn = action('check-in');
+/** 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient is marked called (time, caller, count). */
+export const call = action('call');
+
+/** 041 (rule 26): one call of the branch-day — ticket, doctor, room; never a patient detail. */
+export interface CallEntry {
+  appointment_id: string;
+  ticket_number: number | null;
+  called_at: string;
+  call_count: number;
+  called_by_id: string | null;
+  provider: { id: string; name: string; name_ar: string | null };
+  room: { id: string; name: string } | null;
+}
+
+/** 041 (rule 26): the calls feed of a branch-day (newest first) with its call mode — the hall screen and the boards' chime. */
+export const calls = async (q: { branch_id?: string; date?: string } = {}): Promise<{ call_mode: CallMode; calls: CallEntry[] }> =>
+  (await api.get<{ call_mode: CallMode; calls: CallEntry[] }>('/appointments/calls', { params: clean(q) })).data;
 
 /** Owner 2026-10-23 (MVP v1.37 §8 rule 23): book the clinic's current minute and check in — never refused by hours or slots. */
 export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string }): Promise<Appointment & { warnings: string[] }> =>
@@ -220,6 +237,11 @@ export interface TodayCard {
     end_time: string;
     type: AppointmentType;
     check_in_time: string | null;
+    /** 041 (MVP v1.40 §8 rule 24): the branch-day ticket (`null` before the arrival, or for an arrival before v1.40). */
+    ticket_number?: number | null;
+    /** 041 (rule 26): the last *Call patient* and how many calls so far. */
+    called_at?: string | null;
+    call_count?: number;
   };
   patient: {
     id: string;
@@ -267,7 +289,32 @@ export interface TodayCard {
   checkin_invoice?: { id: string; status: string; patient_balance?: string } | null;
   /** 037: the consultation fee of the card's visit category (Invoices Create holders; `null` otherwise). */
   consultation_fee?: string | null;
+  /** 041 (MVP v1.40 §8 rule 25): who made the arrival (name in both languages and employee number). */
+  checked_in_by?: StaffRef | null;
+  /** 041 (rule 25): each payment of the check-in invoice with its recorder — Payments Read holders only (`null` otherwise). */
+  fee_payments?: FeePayment[] | null;
 }
+
+/** 041: a staff member as the board names them. */
+export interface StaffRef {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  employee_number: string | null;
+}
+
+/** 041 (rule 25): a payment or refund of the consultation fee taken at reception, with the account that recorded it. */
+export interface FeePayment {
+  id: string;
+  kind: 'payment' | 'refund';
+  amount: string;
+  payment_method: string;
+  paid_at: string;
+  received_by: StaffRef | null;
+}
+
+/** 041 (rule 26): how *Call patient* reaches the branch's waiting room. */
+export type CallMode = 'table' | 'sound' | 'display';
 
 export interface TodayData {
   date: string;
@@ -275,6 +322,8 @@ export interface TodayData {
   holiday: { name: string } | null;
   providers: { id: string; name: string; name_ar: string | null }[];
   cards: TodayCard[];
+  /** 041 (rule 26): the board branch's call mode (absent on answers from before v1.40 = table). */
+  call_mode?: CallMode;
 }
 
 /** The day's appointments of a branch as board cards; a doctor with own scope gets their own whatever they ask. */

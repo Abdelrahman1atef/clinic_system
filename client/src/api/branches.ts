@@ -13,6 +13,8 @@ export interface Branch {
   email: string | null;
   is_main: boolean;
   status: 'active' | 'inactive';
+  /** 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches the waiting room (absent before v1.40 = table). */
+  call_mode?: 'table' | 'sound' | 'display';
 }
 
 export interface BranchInput {
@@ -27,7 +29,7 @@ export interface BranchInput {
 
 export const list = async (): Promise<Branch[]> => (await api.get<Branch[]>('/branches')).data;
 export const create = async (input: BranchInput): Promise<Branch> => (await api.post<Branch>('/branches', input)).data;
-export const update = async (id: string, input: Partial<BranchInput> & { status?: Branch['status'] }): Promise<Branch> =>
+export const update = async (id: string, input: Partial<BranchInput> & { status?: Branch['status']; call_mode?: Branch['call_mode'] }): Promise<Branch> =>
   (await api.put<Branch>(`/branches/${id}`, input)).data;
 export const remove = async (id: string): Promise<Branch> => (await api.delete<Branch>(`/branches/${id}`)).data;
 

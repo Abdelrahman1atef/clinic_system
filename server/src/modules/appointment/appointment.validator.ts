@@ -115,6 +115,9 @@ export const validateSlots = [
 /** 021 research R10 — GET /appointments/today (the date defaults to the clinic's today, the branch to the caller's). */
 export const validateToday = [optionalDateQuery('date'), optionalUuidQuery('branch_id'), optionalUuidQuery('provider_id')];
 
+/** 041 (MVP v1.40 §8 rule 26) — GET /appointments/calls. */
+export const validateCalls = [optionalDateQuery('date'), optionalUuidQuery('branch_id')];
+
 /** 015 R6 — GET /appointments/next-available. */
 export const validateNextAvailable = [
   query('provider_id').notEmpty().withMessage(msg('validation.required', 'provider_id')).bail().isUUID().withMessage(msg('validation.invalid_uuid', 'provider_id')),

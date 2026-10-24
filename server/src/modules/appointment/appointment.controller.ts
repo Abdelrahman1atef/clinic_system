@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as appointmentService from './appointment.service';
 import { todayBoard, todayStats, type TodayQuery } from './appointment.today';
+import { callsFeed, type CallsQuery } from './appointment.calls';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -76,6 +77,12 @@ export const walkInCheckIn = async (req: Request, res: Response) => {
   return createdResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
 };
 
+/** 041 (MVP v1.40 §8 rule 26): *Call patient* on a waiting patient. */
+export const callPatient = async (req: Request, res: Response) => {
+  const appointment = await appointmentService.callPatient(req.params.id as string, actorOf(req), scopeOf(req));
+  return successResponse(res, (await presenterOf(req))(appointment), 'messages.patient_called');
+};
+
 export const admitUnpaid = async (req: Request, res: Response) => {
   const appointment = await appointmentService.admitUnpaid(req.params.id as string, req.body.reason as string, actorOf(req), scopeOf(req));
   return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_admitted_unpaid');
@@ -103,6 +110,9 @@ export const nextAvailable = async (req: Request, res: Response) =>
   successResponse(res, await appointmentService.nextAvailable(queryOf<appointmentService.NextAvailableQuery>(req), actorOf(req)));
 
 /** 021 research R10 — the Today board (MVP v1.16 §8 rule 18). */
+/** 041 (MVP v1.40 §8 rule 26): the calls feed — the waiting-hall screen and the boards' chime. */
+export const calls = async (req: Request, res: Response) => successResponse(res, await callsFeed(queryOf<CallsQuery>(req), actorOf(req), scopeOf(req)));
+
 export const today = async (req: Request, res: Response) =>
   successResponse(res, await todayBoard(queryOf<TodayQuery>(req), actorOf(req), scopeOf(req)));
 

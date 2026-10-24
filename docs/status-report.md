@@ -9,7 +9,7 @@
 
 ## 0. Backlog
 
-The backlog 001–040 is finished (MVP spec v1.39, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+The backlog 001–041 is finished (MVP spec v1.40, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
 (text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `master` on 2026-10-24
 (01101ef, `--no-ff` from `chore/final-walk`) with the walk's fixes and the owner's other requests: several teeth per new
 procedure, dialogs that never close on a click outside, walk-in check-in at any hour with payment first (v1.37 §8 rule 23,
@@ -30,6 +30,26 @@ Also (owner request, v1.39): *Create clinic* in the console can give the Owner a
 e-mailed link (§25 rule P61); signing in with it opens no session and goes straight to *Choose your own password* (§6
 rule 34, `identities.must_change_password`, migration `20261024100000_identity_password_change`). The rarely used sign-in
 steps (forgot password, set password, authenticator setup) now load on demand to keep the first download within budget.
+
+**041 waiting-room table** (MVP v1.40 §8 rules 24–27; Codex's queued task, owner decisions 2026-10-24; branch
+`041-waiting-room-table`): the dashboard's waiting room is a table of today's arrivals ordered by a daily ticket per branch
+(given by the database at the first arrival, every arrival path), with an actions column (icons + *More*, the same actions as
+the cards through `useTodayActions`), file number, patient, doctor / room, visit, arrival, waiting time, status with *Called
+hh:mm ×n*, payment, *Checked in by* and — for payment readers — *Fee taken by*; *Call patient*; the branch's call mode (table
+only / sound / waiting-hall screen `/waiting-display`, no patient names); *Table / Cards* per user. Also on the branch:
+*Skip for now* on the authenticator set-up step in development only (owner request).
+
+*Verified by Claude (2026-10-24):* the full local gate is green, 251 of 251 steps (every server test folder, client 8 shards,
+admin, landing, ui; client first download 252.5 KB of 267). The gate caught three things, all fixed: the kit's toast
+provider left its auto-dismiss timers running after unmount (an error after a test run), the doctor's *Today at a glance*
+test still expected the open card (the card starts collapsed since `af29e30` on master), and the table's *More* menu used raw
+buttons. Live check in the local browser on a throwaway demo database (`clinic_system_walk041` — the owner's dev database was
+not touched): tickets 1–5 by arrival (the two still to pay included), filters with counts, action names on hover, *More*,
+*Call patient* twice → *Called 9:36 PM ×2* still *Checked in*, *Cards* kept after a reload with the tickets on the cards,
+Arabic and English, 390 px (the pinned first column carries ticket, name and file number; the page never scrolls sideways —
+FR-025 reworded after this check), *Calling patients* saved, the hall screen showed a call from another session within 7 s
+with no patient name, and *Table only* turns it off. Not checked live: the chime's sound and *Fee taken by* with two people —
+both covered by tests and left for the owner's walk (`docs/todo-later.md` *041*).
 
 ---
 

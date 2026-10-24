@@ -181,6 +181,8 @@ describe('the doctor\'s home page (My day at a glance)', () => {
   it('leads the outstanding figure to My income and hides Insurers owe', async () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: doctorWithReports });
     const card = await screen.findByRole('region', { name: t('dashboard.glance.title_own') });
+    // The card opens on its one-line summary; the figures are behind *Show details*.
+    await userEvent.click(await within(card).findByRole('button', { name: t('dashboard.glance.show_details') }));
     await waitFor(() => expect(within(card).getByTestId('glance-outstanding')).toBeInTheDocument());
     expect(within(within(card).getByTestId('glance-outstanding')).getByRole('link')).toHaveAttribute('href', '/billing/income');
     expect(within(card).queryByTestId('glance-insurers_owe')).toBeNull();

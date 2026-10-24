@@ -97,11 +97,14 @@ const Where = () => {
   return <p>target {location.pathname}{location.search}</p>;
 };
 
+// 041 (MVP v1.40 §8 rule 27): these cases check the waiting room's cards; the table (the default) has its own tests.
+const withCards = <U extends { preferences?: Record<string, unknown> }>(user: U): U => ({ ...user, preferences: { ...(user.preferences ?? {}), waiting_view: 'cards' } });
+
 const renderDashboard = (user: typeof adminUser = doctor) =>
   renderPage(<Dashboard />, {
     route: '/dashboard',
     path: '/dashboard',
-    user,
+    user: withCards(user),
     extraRoutes: (
       <>
         <Route path="/patients/:id" element={<Where />} />

@@ -235,6 +235,10 @@ export const quickLoginUsers = async (): Promise<QuickLoginUser[]> =>
   (await api.get<QuickLoginUser[]>('/dev/quick-login/users')).data;
 
 /** Development only: signs the account in without a password — the same payload as `login`. */
+/** Development only (owner request 2026-10-24): *Skip for now* on the authenticator set-up step — the dev router's route. */
+export const skipFactorSetupDev = async (challengeToken: string): Promise<LoginResult> =>
+  openSession((await api.post<SessionPayload>('/dev/skip-factor-setup', { challenge_token: challengeToken })).data);
+
 export const quickLogin = async (userId: string): Promise<LoginResult> =>
   openSession((await api.post<SessionPayload>('/dev/quick-login', { user_id: userId })).data);
 

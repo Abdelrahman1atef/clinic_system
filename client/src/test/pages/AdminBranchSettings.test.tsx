@@ -474,4 +474,24 @@ describe('<AdminBranchSettings>', () => {
       expect(screen.queryByRole('button', { name: /^Edit hours/ })).toBeNull();
     });
   });
+
+  // 041 (MVP v1.40 §8 rule 26; spec US5): how *Call patient* reaches the waiting room — the Owner's choice per branch.
+  describe('Calling patients', () => {
+    it('offers the three call modes and saves the chosen one for the branch', async () => {
+      const user = userEvent.setup();
+      vi.mocked(branchesApi.update).mockResolvedValue({ ...main, call_mode: 'display' });
+      renderSettings();
+      const card = await screen.findByRole('region', { name: 'Calling patients' });
+      expect(within(card).getByRole('radio', { name: /^Table only/ })).toHaveAttribute('aria-checked', 'true');
+      await user.click(within(card).getByRole('radio', { name: /^Table, sound and waiting-hall screen/ }));
+      await waitFor(() => expect(branchesApi.update).toHaveBeenCalledWith('br1', { call_mode: 'display' }));
+      expect(await within(card).findByRole('link', { name: /Open the waiting-hall screen/ })).toHaveAttribute('href', '/waiting-display');
+    });
+
+    it('is read-only for a user who may not change the branch', async () => {
+      renderSettings(doctorUser);
+      const card = await screen.findByRole('region', { name: 'Calling patients' });
+      expect(within(card).getByRole('radio', { name: /^Table only/ })).toBeDisabled();
+    });
+  });
 });

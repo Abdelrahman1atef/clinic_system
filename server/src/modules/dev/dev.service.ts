@@ -54,6 +54,9 @@ export interface RequestMeta {
 }
 
 /** Signs `userId` in without a password; records the same `login` audit entry `POST /auth/login` gets. */
+/** Development only (owner request 2026-10-24): *Skip for now* on the factor set-up step. */
+export const skipFactorSetup = (challengeToken: string, ctx: SessionContext, meta: RequestMeta) => authService.skipFactorSetupInDevelopment(challengeToken, ctx, meta);
+
 export const quickLogin = async (userId: string, ctx: SessionContext, meta: RequestMeta) => {
   const user = await devRepository.findUserById(userId);
   if (!user) throw notFound('errors.user_not_found');

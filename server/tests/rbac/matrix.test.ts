@@ -113,6 +113,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/appointments/next-available?provider_id=${c.userId}`, permission: 'appointments:read' },
   // 021 US3 (MVP v1.16 §8 rule 18): the Today board — own scope for doctors and assistants
   { method: 'get', path: () => '/api/v1/appointments/today', permission: 'appointments:read' },
+  // 041 (MVP v1.40 §8 rule 26): the calls feed (hall screen, chime) and Call patient — an allowed role may get 404/409 (scope, status), never 403
+  { method: 'get', path: () => '/api/v1/appointments/calls', permission: 'appointments:read' },
+  { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/call`, permission: 'appointments:update' },
   // 021 US16 (MVP v1.16 §8 rule 19): the dashboard's statistics — the board's set, own scope for doctors
   { method: 'get', path: () => '/api/v1/appointments/today/stats', permission: 'appointments:read' },
   // 021 US20 (MVP v1.16 §8 rule 20, §20 v1.16 note): the visit category — Appointments Read, own scope (a doctor asking

@@ -90,6 +90,17 @@ registerTodayCardField({
   },
 });
 
+// 041 (MVP v1.40 §8 rule 25): *Fee taken by* — who recorded each payment of the check-in fee, for Payments Read holders only
+// (`null` for everyone else: no recorder, amount or method reaches them).
+registerTodayCardField({
+  key: 'fee_payments',
+  fallback: null,
+  load: async (appointments, actor) => {
+    const reads = ((await permissionService.effectivePermissions(actor.id)) ?? []).some((p) => p.resource === 'payments' && p.action === 'read');
+    return reads ? invoiceService.todayFeePayments(appointments.map((a) => a.id)) : new Map();
+  },
+});
+
 // MVP v1.17 §12 rule 27 (R9): `{ state, reason, plan_invoice_id? }` of each completed visit — *No charge* cards offer no *Create invoice*.
 registerTodayCardField({
   key: 'billing_state',

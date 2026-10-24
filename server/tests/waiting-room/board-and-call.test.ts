@@ -1,0 +1,86 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { bearer } from '../setup/auth';
+import { startAudit, waitForAudit } from '../setup/audit';
+import { msg } from '../setup/i18n';
+import { createAppointment, seedCycleContext, type CycleContext } from '../cycle/fixtures';
+
+/**
+ * 041 (MVP v1.40 §8 rules 25–27; spec FR-006, FR-009–FR-012, contracts/endpoints.md): the board's ticket, check-in user and call
+ * fields with the branch's call mode, and *Call patient* — a mark on a waiting patient that never moves them.
+ */
+describe('waiting room: the board and Call patient (rules 25–27)', () => {
+  let ctx: CycleContext;
+  let seq = 0;
+
+  const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
+  const today = (token: string) => request(app).get('/api/v1/appointments/today').set(bearer(token));
+  const call = (token: string, id: string) => post(token, `appointments/${id}/call`);
+  const arrived = async (o: { providerId?: string; status?: 'checked_in' | 'scheduled' | 'awaiting_payment' | 'in_progress' } = {}) => {
+    seq += 1;
+    const patient = await prisma.patient.create({
+      data: { branch_id: ctx.branchId, patient_number: `P-CALL-${seq}`, first_name: 'Called', last_name: `Patient${seq}`, phone: `+9665000085${String(seq).padStart(2, '0')}` },
+    });
+    const apt = await createAppointment(ctx, { patientId: patient.id, status: 'scheduled', providerId: o.providerId });
+    if (o.status === 'scheduled') return apt;
+    expect((await post(ctx.receptionist.token, `appointments/${apt.id}/check-in`)).status).toBe(200);
+    if (o.status && o.status !== 'checked_in') await prisma.appointment.update({ where: { id: apt.id }, data: { status: o.status } });
+    return apt;
+  };
+
+  beforeAll(async () => {
+    await resetDb();
+    await startAudit();
+    ctx = await seedCycleContext(app);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_new_consultation_fee: 0 } });
+    await prisma.user.update({ where: { id: ctx.receptionist.id }, data: { employee_number: 'R-07' } });
+  });
+  afterAll(disconnectDb);
+
+  it('the board carries the ticket, who checked in (with employee number), the call fields and the branch\'s call mode', async () => {
+    const apt = await arrived();
+    const board = await today(ctx.receptionist.token);
+    expect(board.status).toBe(200);
+    expect(board.body.data.call_mode).toBe('table');
+    const card = (board.body.data.cards as { appointment: { id: string } }[]).find((c) => c.appointment.id === apt.id) as Record<string, any>;
+    expect(card.appointment).toMatchObject({ ticket_number: expect.any(Number), called_at: null, call_count: 0 });
+    expect(card.checked_in_by).toMatchObject({ id: ctx.receptionist.id, employee_number: 'R-07' });
+
+    await prisma.branch.update({ where: { id: ctx.branchId }, data: { call_mode: 'sound' } });
+    expect((await today(ctx.receptionist.token)).body.data.call_mode).toBe('sound');
+    await prisma.branch.update({ where: { id: ctx.branchId }, data: { call_mode: 'table' } });
+  });
+
+  it('Call marks a waiting patient — time, caller, count — and calling again counts; the patient stays Waiting; audited', async () => {
+    const apt = await arrived();
+    const first = await call(ctx.doctor.token, apt.id);
+    expect(first.status).toBe(200);
+    expect(first.body.message).toBe(msg('messages.patient_called'));
+    expect(first.body.data).toMatchObject({ status: 'checked_in', call_count: 1, called_by: ctx.doctor.id, called_at: expect.any(String) });
+    const second = await call(ctx.receptionist.token, apt.id);
+    expect(second.body.data).toMatchObject({ status: 'checked_in', call_count: 2, called_by: ctx.receptionist.id });
+
+    const entry = await waitForAudit({ entity_type: 'appointment', entity_id: apt.id, action: 'update', changes: { path: ['call_count'], not: 'null' } });
+    expect(entry.changes).toMatchObject({ call_count: { before: 0, after: 1 } });
+  });
+
+  it('refuses a call in any other status (409) and writes nothing', async () => {
+    for (const status of ['scheduled', 'awaiting_payment', 'in_progress'] as const) {
+      const apt = await arrived({ status });
+      const res = await call(ctx.receptionist.token, apt.id);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(msg('appointment.not_callable'));
+      const row = await prisma.appointment.findUniqueOrThrow({ where: { id: apt.id } });
+      expect(row.call_count).toBe(0);
+      expect(row.called_at).toBeNull();
+    }
+  });
+
+  it('a doctor calls their own patients only (another doctor\'s is not found); a role without Appointments Update is refused', async () => {
+    const others = await arrived({ providerId: ctx.otherDoctor.id });
+    expect((await call(ctx.doctor.token, others.id)).status).toBe(404);
+    expect((await call(ctx.accountant.token, others.id)).status).toBe(403);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: others.id } })).call_count).toBe(0);
+  });
+});

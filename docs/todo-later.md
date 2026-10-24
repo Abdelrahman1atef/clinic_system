@@ -92,6 +92,18 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
   `support-session.spec.ts` and `entitlements.spec.ts` have never been run).
 - [ ] Console in Arabic **and** English walk (plans, features, leads, announcements).
 
+## 041 waiting-room table follow-ups (owner)
+
+- [ ] Walk the table with the front-desk tester: tickets, the actions column, *Call patient*, *Fee taken by* (with two
+  people taking parts of one fee), the *Table / Cards* switch, phone width — Arabic and English.
+- [ ] Choose each branch's call mode (Branch settings → *Calling patients*): *Table only* for a doctor alone, *Table and
+  sound*, or *Table, sound and waiting-hall screen*.
+- [ ] For the screen mode: which TV / browser in the hall, and which staff account it stays signed in with (it needs
+  Appointments Read only); try *Start* and the chime there.
+- [ ] Staff codes: give the receptionists, assistants and doctors an *Employee number* (Users) so *Checked in by* and
+  *Fee taken by* show it.
+- [ ] Later, if wanted: a spoken announcement, a printed ticket slip, or a public (unsigned) hall-screen link — not in 041.
+
 ## 040 text suggestions follow-ups (owner decisions)
 
 Built (MVP v1.36 §3): a *Suggestions* button on every long text field, clinic-wide and personal suggestions in both

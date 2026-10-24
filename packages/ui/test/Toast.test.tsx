@@ -36,6 +36,18 @@ describe('toasts', () => {
     expect(screen.queryByText('msg 0')).toBeNull();
   });
 
+  it('clears its auto-dismiss timers when the provider unmounts', () => {
+    const { unmount } = render(
+      <ToastProvider>
+        <Trigger count={2} duration={1000} />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText('fire'));
+    expect(vi.getTimerCount()).toBe(2);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('has a separate translated close button and does not dismiss on body click', () => {
     render(
       <ToastProvider>

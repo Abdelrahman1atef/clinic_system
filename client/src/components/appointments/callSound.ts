@@ -1,0 +1,50 @@
+/**
+ * 041 (MVP v1.40 §8 rule 26; research R7): the call chime — two short tones made in the browser (Web Audio), no audio file and
+ * no dependency. Browsers play sound only after the page has had a click or a key press: `noteInteraction` records the first
+ * one on a board, the waiting-hall screen's *Start* calls `unlockSound`, and `playChime` stays silent before either.
+ */
+let context: AudioContext | null = null;
+let interacted = false;
+
+export const noteInteraction = () => {
+  interacted = true;
+};
+
+export const hasInteracted = () => interacted;
+
+const audio = (): AudioContext | null => {
+  if (context) return context;
+  if (typeof window === 'undefined') return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  context = new Ctor();
+  return context;
+};
+
+/** The hall screen's *Start*: the click that lets the page make sound from now on. */
+export const unlockSound = () => {
+  interacted = true;
+  void audio()?.resume();
+};
+
+/** A short two-tone chime (high, then lower), or nothing before the page was used or without Web Audio. */
+export const playChime = () => {
+  if (!interacted) return;
+  const ctx = audio();
+  if (!ctx) return;
+  void ctx.resume();
+  const start = ctx.currentTime;
+  [880, 660].forEach((frequency, i) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = frequency;
+    const at = start + i * 0.28;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start(at);
+    oscillator.stop(at + 0.32);
+  });
+};

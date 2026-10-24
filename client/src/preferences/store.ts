@@ -35,7 +35,13 @@ export interface Preferences {
   sidebar_collapsed?: boolean;
   /** 030 (MVP v1.25 §3 T3): Light / Dark / System. */
   theme?: ThemeChoice;
+  /** 041 (MVP v1.40 §8 rule 27): the waiting room as a table (default) or as today's cards. */
+  waiting_view?: WaitingView;
 }
+/** 041: the waiting room's two views. */
+export const WAITING_VIEWS = ['table', 'cards'] as const;
+export type WaitingView = (typeof WAITING_VIEWS)[number];
+
 export type PreferenceKey = keyof Preferences;
 
 export type TimeFormat = '12h' | '24h';
@@ -88,6 +94,7 @@ export const PREFERENCE_RULES: { [K in PreferenceKey]-?: PreferenceRule } = {
   voice_dictation: BOOLEAN,
   sidebar_collapsed: BOOLEAN,
   theme: { kind: 'enum', values: THEME_CHOICES },
+  waiting_view: { kind: 'enum', values: WAITING_VIEWS },
 };
 
 /** What `getPreference` answers: the stored value or the default — only the custom probing order has none. */
@@ -111,6 +118,7 @@ export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: PreferenceValue<K> }
   voice_dictation: false,
   sidebar_collapsed: false,
   theme: 'system',
+  waiting_view: 'table',
 };
 
 /** The per-browser keys used before 014, copied to the account once (research R5). */
