@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import WaitingTable from '../../../components/appointments/WaitingTable';
+import * as appointmentsApi from '../../../api/appointments';
+import { renderPage } from '../../render';
+import { doctorUser } from '../../mocks/api';
+import { switchLanguage } from '../../setup';
+import { localToday } from '../../../utils/date';
+import { deskUser, waitingCard } from './waitingFixtures';
+
+vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), call: vi.fn(), checkIn: vi.fn() }));
+vi.mock('../../../api/invoices');
+
+const today = localToday();
+const rows = () => screen.getAllByRole('row').slice(1);
+const renderTable = (cards: appointmentsApi.TodayCard[], o: { user?: typeof deskUser | typeof doctorUser; readOnly?: boolean; onChanged?: () => void } = {}) =>
+  renderPage(<WaitingTable cards={cards} boardDate={today} now={Date.now()} readOnly={o.readOnly} onChanged={o.onChanged ?? vi.fn()} />, { user: o.user ?? deskUser });
+
+/** 041 (MVP v1.40 §8 rule 27; spec US2, US3, US4): the waiting room as one table ordered by ticket. */
+describe('<WaitingTable>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(appointmentsApi.call).mockReset();
+  });
+
+  const four = () => [
+    waitingCard('c', 'checked_in', { ticket: 3 }),
+    waitingCard('a', 'awaiting_payment', { ticket: 1 }),
+    waitingCard('d', 'in_progress', { ticket: null }),
+    waitingCard('b', 'completed', { ticket: 2 }),
+  ];
+
+  it('orders the arrivals by ticket (none last) and shows every column', () => {
+    renderTable(four());
+    for (const header of ['Ticket', 'Actions', 'File no.', 'Patient', 'Doctor / room', 'Visit', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']) {
+      expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
+    }
+    expect(rows().map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['1', '2', '3', '—']);
+    const waiting = rows()[2];
+    expect(within(waiting).getByText('P-c')).toBeInTheDocument();
+    expect(within(waiting).getByText('Patient c')).toBeInTheDocument();
+    expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
+    expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
+    expect(within(waiting).getByText('New consultation')).toBeInTheDocument();
+    expect(within(waiting).getByText(/12 min/)).toBeInTheDocument();
+    expect(within(waiting).getByText('Rana Reception · R-07')).toBeInTheDocument();
+  });
+
+  it('filters by status with counts', async () => {
+    const user = userEvent.setup();
+    renderTable(four());
+    await user.click(screen.getByRole('radio', { name: /^Waiting/ }));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveTextContent('1');
+    await user.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('offers the actions the status and the user allow, each with a name; the rest under More', async () => {
+    const user = userEvent.setup();
+    renderTable(four());
+    const waiting = within(rows()[2]);
+    expect(waiting.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+    expect(waiting.getByRole('button', { name: 'Patient file' })).toBeInTheDocument();
+    expect(within(rows()[0]).getByRole('button', { name: 'Take payment' })).toBeInTheDocument();
+    expect(within(rows()[0]).queryByRole('button', { name: 'Call patient' })).toBeNull();
+    await user.click(waiting.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Record intake' })).toBeInTheDocument();
+  });
+
+  it('a doctor starts the visit of their own waiting patient from the row', () => {
+    renderTable([waitingCard('w', 'checked_in', { ticket: 4 })], { user: { ...doctorUser, permissions: [...doctorUser.permissions, 'appointments:update'], scopes: { ...doctorUser.scopes, 'appointments:update': 'own' } } });
+    expect(screen.getByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+  });
+
+  it('Call marks the patient called and reloads; a called row shows the time and the count', async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    vi.mocked(appointmentsApi.call).mockResolvedValue({} as never);
+    renderTable([waitingCard('w', 'checked_in', { ticket: 4, calledAt: '2026-10-24T07:42:00.000Z', callCount: 2 })], { onChanged });
+    expect(screen.getByText(/Called/)).toBeInTheDocument();
+    expect(screen.getByText('×2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Call patient' }));
+    await waitFor(() => expect(appointmentsApi.call).toHaveBeenCalledWith('w'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('another day shows no actions', () => {
+    renderTable(four(), { readOnly: true });
+    expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  });
+
+  it('Fee taken by names the first recorder with +n and lists every payment; absent without payment rights', async () => {
+    const user = userEvent.setup();
+    const fee = [
+      { id: 'pay1', kind: 'payment', amount: '100.00', payment_method: 'cash', paid_at: '2026-10-24T07:00:00.000Z', received_by: { id: 'u3', name: 'Rana Reception', name_ar: null, employee_number: 'R-07' } },
+      { id: 'pay2', kind: 'payment', amount: '50.00', payment_method: 'card', paid_at: '2026-10-24T07:05:00.000Z', received_by: { id: 'u4', name: 'Adel Accounts', name_ar: null, employee_number: 'A-02' } },
+      { id: 'pay3', kind: 'refund', amount: '20.00', payment_method: 'cash', paid_at: '2026-10-24T07:10:00.000Z', received_by: { id: 'u4', name: 'Adel Accounts', name_ar: null, employee_number: 'A-02' } },
+    ] as appointmentsApi.FeePayment[];
+    const { unmount } = renderTable([waitingCard('w', 'checked_in', { ticket: 4, fee_payments: fee })]);
+    expect(screen.getByRole('columnheader', { name: 'Fee taken by' })).toBeInTheDocument();
+    const row = within(rows()[0]);
+    expect(row.getByText('Rana Reception · R-07')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: '+2' }));
+    const details = await screen.findByRole('dialog', { name: 'Payments of the consultation fee' });
+    expect(details).toHaveTextContent('100.00');
+    expect(details).toHaveTextContent('Adel Accounts · A-02');
+    expect(details).toHaveTextContent('Refund');
+    unmount();
+
+    renderTable([waitingCard('w', 'checked_in', { ticket: 4, fee_payments: null })]);
+    expect(screen.queryByRole('columnheader', { name: 'Fee taken by' })).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    renderTable(four());
+    expect(screen.getByRole('columnheader', { name: 'التذكرة' })).toBeInTheDocument();
+    expect(screen.getByText('مريض c')).toBeInTheDocument();
+  });
+});

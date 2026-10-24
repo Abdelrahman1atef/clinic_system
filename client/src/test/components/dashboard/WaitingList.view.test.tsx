@@ -1,0 +1,41 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { WaitingList } from '../../../components/dashboard/WaitingList';
+import type { TodayBoardState } from '../../../components/appointments/useTodayBoard';
+import { getPreference, resetPreferences } from '../../../preferences/store';
+import { renderPage } from '../../render';
+import { switchLanguage } from '../../setup';
+import { deskUser, waitingBoard, waitingCard } from '../appointments/waitingFixtures';
+
+vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), calls: vi.fn().mockResolvedValue({ call_mode: 'table', calls: [] }) }));
+vi.mock('../../../api/invoices');
+vi.mock('../../../api/waitlist', () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0 }) }));
+
+const stateOf = (cards = [waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('s', 'scheduled'), waitingCard('x', 'no_show')]): TodayBoardState =>
+  ({ data: waitingBoard(cards), loading: false, error: null, updatedAt: new Date(), refresh: vi.fn().mockResolvedValue(undefined) }) as unknown as TodayBoardState;
+
+/** 041 (MVP v1.40 §8 rule 27; spec US2): the table by default, the cards behind a Table / Cards switch remembered per user. */
+describe('<WaitingList> — Table / Cards', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    resetPreferences();
+  });
+
+  it('opens as the table of arrivals; not arrived and no-show stay as cards below', async () => {
+    renderPage(<WaitingList board={stateOf()} onOpen={vi.fn()} />, { user: deskUser });
+    expect(await screen.findByRole('table', { name: 'Waiting room' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Table' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('article', { name: /Patient s/ })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /Patient a/ })).toBeNull();
+  });
+
+  it('switching to Cards shows today\'s cards and is remembered as the user\'s preference', async () => {
+    const user = userEvent.setup();
+    renderPage(<WaitingList board={stateOf()} onOpen={vi.fn()} />, { user: deskUser });
+    await user.click(await screen.findByRole('radio', { name: 'Cards' }));
+    expect(screen.queryByRole('table', { name: 'Waiting room' })).toBeNull();
+    expect(screen.getByRole('article', { name: /Patient a/ })).toBeInTheDocument();
+    expect(getPreference('waiting_view')).toBe('cards');
+  });
+});
