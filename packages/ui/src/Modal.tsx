@@ -126,7 +126,8 @@ export const Modal = ({
       data-variant={variant}
       data-side={sheet ? side : undefined}
       onCancel={handleCancel}
-      onInput={markEdited}
+      // `onChange` only: React raises it for typing, selects and checkboxes alike. An `onInput` listener here made React restore a
+      // controlled select between the browser's `input` and `change` events, so the new option never reached its own handler.
       onChange={markEdited}
       onSubmit={markSaved}
       className={cn(

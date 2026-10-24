@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Modal } from '../src/Modal';
+import { Select } from '../src/Select';
 import { switchLanguage } from './setup';
 
 describe('<Modal>', () => {
@@ -92,6 +95,27 @@ describe('<Modal>', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  // Final-walk gate 2026-10-24: an `onInput` listener on the dialog made the booking dialog's Source select snap back to its old
+  // value (client Appointments test *last booking source* guards that full case). Here: a select change keeps its value and
+  // counts as a change through the dialog's `onChange`.
+  it('keeps a controlled select\'s new option (and still counts it as a change)', async () => {
+    const Form = () => {
+      const [source, setSource] = useState('phone');
+      return (
+        <Modal open onClose={() => {}} title="T">
+          <Select name="source" label="Source" value={source} onChange={(e) => setSource(e.target.value)} options={[{ value: 'phone', label: 'Phone' }, { value: 'referral', label: 'Referral' }]} />
+          <output>{source}</output>
+        </Modal>
+      );
+    };
+    render(<Form />);
+    await userEvent.selectOptions(screen.getByLabelText('Source'), 'referral');
+    expect(screen.getByLabelText('Source')).toHaveValue('referral');
+    expect(screen.getByText('referral')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('a change inside a dialog opened in another belongs to the inner one', () => {
