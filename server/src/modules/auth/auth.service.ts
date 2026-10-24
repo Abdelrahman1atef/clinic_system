@@ -788,3 +788,16 @@ export const confirmFactorSetup = async (token: string, code: string, ctx: Sessi
   if (!('handoff' in session)) await loginAudit(enrolled, meta, 'after setting up a second factor');
   return { session, recovery_codes: codes.recovery_codes };
 };
+
+/**
+ * Development only (owner request 2026-10-24): *Skip for now* on the factor set-up step — the challenge's sign-in completes
+ * without a factor, so a local walk need not scan a code. Reached solely through the dev router (NODE_ENV=development with
+ * DEV_QUICK_LOGIN, loopback only — `modules/dev`); the person is asked again at the next sign-in.
+ */
+export const skipFactorSetupInDevelopment = async (token: string, ctx: SessionContext, meta: ResetMeta) => {
+  const user = await challengeUser(token, 'factor_setup');
+  await deleteChallenge(CHALLENGE_NAMESPACE, token);
+  const session = await completeLogin(user, ctx, 'quick_dev');
+  await loginAudit(user, meta, 'skipping the second factor set-up (development only)');
+  return session;
+};

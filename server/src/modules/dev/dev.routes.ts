@@ -3,8 +3,8 @@ import { errorResponse } from '../../utils/response';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { validateRequest } from '../../middleware/validate.middleware';
-import { listQuickLoginUsers, platformQuickAdmin, platformQuickLogin, quickLogin } from './dev.controller';
-import { validateQuickLogin } from './dev.validator';
+import { listQuickLoginUsers, platformQuickAdmin, platformQuickLogin, quickLogin, skipFactorSetup } from './dev.controller';
+import { validateQuickLogin, validateSkipFactorSetup } from './dev.validator';
 import { DEV_ROUTE_PREFIX, isQuickLoginEnabled, type DevRouteConfig } from './dev.constants';
 
 /** What app.ts passes by default: the explicit NODE_ENV (env.ts's 'development' fallback never counts) and the flag. */
@@ -23,6 +23,8 @@ const buildRouter = () => {
   // No authentication by design — this is the sign-in itself. Never mounted outside development (see below).
   router.get('/quick-login/users', listQuickLoginUsers);
   router.post('/quick-login', validateQuickLogin, validateRequest, quickLogin);
+  // Owner request 2026-10-24: *Skip for now* on the authenticator set-up step — same gate, same loopback rule.
+  router.post('/skip-factor-setup', validateSkipFactorSetup, validateRequest, skipFactorSetup);
   // The operator console's own one-click sign-in (027 T104): same gate, same loopback rule.
   router.get('/platform-quick-login', platformQuickAdmin);
   router.post('/platform-quick-login', platformQuickLogin);

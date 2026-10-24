@@ -73,4 +73,15 @@ describe('<FactorSetup>', () => {
     await userEvent.click(next);
     expect(await screen.findByText('dashboard page')).toBeInTheDocument();
   });
+
+  // Owner request 2026-10-24: the development build offers *Skip for now*; a production build has no such button or request.
+  it('offers Skip for now in development, which opens the session without a factor', async () => {
+    vi.mocked(mfaApi.startSetupFromChallenge).mockResolvedValue({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP' });
+    vi.mocked(authApi.skipFactorSetupDev).mockResolvedValue({ user: adminUser, support: null });
+    renderSetup({ challenge_token: 'setup-tok' });
+    await userEvent.click(await screen.findByRole('button', { name: t('mfa.dev_skip') }));
+    await waitFor(() => expect(authApi.skipFactorSetupDev).toHaveBeenCalledWith('setup-tok'));
+    expect(await screen.findByText('dashboard page')).toBeInTheDocument();
+    expect(authApi.confirmFactorSetup).not.toHaveBeenCalled();
+  });
 });

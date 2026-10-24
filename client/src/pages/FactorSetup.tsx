@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +6,9 @@ import * as authApi from '../api/auth';
 import * as mfaApi from '../api/mfa';
 import AuthLayout from '../layout/AuthLayout';
 import EnrolFlow from '../components/mfa/EnrolFlow';
+
+// Owner request 2026-10-24: *Skip for now* in development only — never in a production build (as DevQuickLogin).
+const DevSkipFactorSetup = import.meta.env.DEV ? lazy(() => import('../components/auth/DevSkipFactorSetup')) : null;
 
 /**
  * 028 (MVP v1.23 §6 rule 22, FR-032): Owners and Admins set the second factor up before their first sign-in completes.
@@ -39,6 +42,11 @@ export default function FactorSetup() {
           navigate('/dashboard', { replace: true });
         }}
       />
+      {DevSkipFactorSetup && (
+        <Suspense fallback={null}>
+          <DevSkipFactorSetup challengeToken={challenge} />
+        </Suspense>
+      )}
     </AuthLayout>
   );
 }

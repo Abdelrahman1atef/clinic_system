@@ -5,6 +5,16 @@ import { errorResponse, successResponse } from '../../utils/response';
 import { PLATFORM_COOKIE, setSessionCookie } from '../../shared/cookies';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../platform-auth/platform-auth.constants';
 
+/** Development only (owner request 2026-10-24): *Skip for now* on the factor set-up step — the same cookie session a sign-in gives. */
+export const skipFactorSetup = async (req: Request, res: Response) => {
+  const { challenge_token } = req.body as { challenge_token: string };
+  const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
+  const result = await devService.skipFactorSetup(challenge_token, { user_agent: meta.user_agent, ip_address: meta.ip_address }, meta);
+  setSessionCookie(res, result.refreshToken);
+  const { refreshToken: _omitted, ...body } = result;
+  return successResponse(res, body, 'messages.dev_quick_login_success');
+};
+
 export const listQuickLoginUsers = async (_req: Request, res: Response) => {
   const users = await devService.listQuickLoginUsers();
   return successResponse(res, users);

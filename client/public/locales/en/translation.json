@@ -4995,7 +4995,9 @@
     "reset_factor": "Reset second factor",
     "reset_confirm": "Clear {{name}}'s authenticator and recovery codes? They are told by e-mail and set up a new one at their next sign-in if it is required.",
     "reset_done": "The second factor was reset.",
-    "codes_left": "Recovery codes left: {{count}}"
+    "codes_left": "Recovery codes left: {{count}}",
+    "dev_skip": "Skip for now (development only)",
+    "dev_skip_hint": "Shown on a development server only. You will be asked again at the next sign-in."
   },
   "theme": {
     "label": "Theme",
