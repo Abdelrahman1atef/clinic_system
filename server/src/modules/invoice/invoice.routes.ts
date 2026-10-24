@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import './invoice.hooks';
 import {
-  addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem,
+  addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
   waiveVisit,
 } from './invoice.controller';
 import {
@@ -43,6 +43,14 @@ invoiceItemRoutes.delete('/:id', requirePermission('invoices', 'create'), valida
 export const encounterInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterInvoiceRoutes.use(authenticate);
 encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validateEncounterInvoice, validate422, invoiceForEncounter);
+
+/**
+ * Mounted at /api/v1/encounters/:encounterId/consultation, before the encounter router (owner 2026-10-24, MVP v1.38 §12 rule 35): the
+ * consultation as one of the visit's services — fee, amount and the invoice that bills it (Invoices Read; a doctor's own visits).
+ */
+export const encounterConsultationRoutes = Router({ mergeParams: true, caseSensitive: true });
+encounterConsultationRoutes.use(authenticate);
+encounterConsultationRoutes.get('/', requirePermission('invoices', 'read'), validateEncounterInvoice, validate422, visitConsultation);
 
 /**
  * Mounted at /api/v1/appointments/:appointmentId/invoice, before the appointments router (037, MVP v1.33 §12 rule 28): the check-in

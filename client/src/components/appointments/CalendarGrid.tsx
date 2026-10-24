@@ -5,6 +5,7 @@ import { Button, cn, type BadgeVariant } from '../ui';
 import type { Appointment, AppointmentStatus, CalendarData, Interval } from '../../api/appointments';
 import { providerName } from '../../api/providers';
 import { TimeRange } from '../TimeRange';
+import { namePair } from '../../utils/names';
 
 export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
   scheduled: 'info',
@@ -93,7 +94,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
   const columns =
     data.view === 'week'
       ? data.days.map((day) => ({ key: day, label: `${t(`hours.days.${new Date(`${day}T00:00:00Z`).getUTCDay()}`)} ${day.slice(5)}`, items: data.groups.flatMap((g) => g.items).filter((a) => a.date.slice(0, 10) === day), date: day }))
-      : data.groups.map((g) => ({ key: g.key, label: g.key === 'unassigned' ? t('appointments.unassigned') : g.label, items: g.items, date: data.from }));
+      : data.groups.map((g) => ({ key: g.key, label: g.key === 'unassigned' ? t('appointments.unassigned') : namePair(g.label, g.label_ar, i18n.language).primary, items: g.items, date: data.from }));
 
   const clock = now ?? localNow();
   const availabilityOf = (date: string) => data.availability?.find((d) => d.date === date);

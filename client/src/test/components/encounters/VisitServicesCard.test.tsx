@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VisitServicesCard } from '../../../components/encounters/VisitServicesCard';
 import * as encountersApi from '../../../api/encounters';
+import type { VisitConsultation } from '../../../api/invoices';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { makeApiError } from '../../mocks/api';
@@ -94,5 +95,52 @@ describe('<VisitServicesCard>', () => {
     await switchLanguage('ar');
     renderCard();
     expect(screen.getByRole('checkbox', { name: 'تحديد كل الخدمات' })).toBeInTheDocument();
+  });
+
+  // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation is the visit's first service.
+  describe('the consultation row', () => {
+    const consultation = (over: Partial<VisitConsultation> = {}): VisitConsultation => ({
+      visit_category: 'new_consultation', fee: '200.00', amount: '200.00', state: 'pending', invoice: null, no_charge_reason: null, ...over,
+    });
+
+    it('comes first, counts in the visit total, is never selectable and says it is billed at completion', () => {
+      renderCard({ consultation: consultation() });
+      const row = screen.getByTestId('visit-consultation');
+      expect(within(row).getByText('New consultation')).toBeInTheDocument();
+      expect(within(row).getByText('Added to the invoice when the visit is completed')).toBeInTheDocument();
+      expect(within(row).queryByRole('checkbox')).toBeNull();
+      expect(within(row).queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(screen.getAllByRole('row')[1]).toBe(row);
+      expect(screen.getByTestId('visit-total')).toHaveTextContent('350.00');
+    });
+
+    it('a finished visit not yet invoiced reads Not invoiced', () => {
+      renderCard({ editable: false, completed: true, consultation: consultation() });
+      expect(within(screen.getByTestId('visit-consultation')).getByText('Not invoiced')).toBeInTheDocument();
+    });
+
+    it('names the invoice that bills it and opens it; a draft has no number yet', async () => {
+      const user = userEvent.setup();
+      const onOpenInvoice = vi.fn();
+      renderCard({ consultation: consultation({ state: 'check_in_invoice', invoice: { id: 'inv1', invoice_number: 'INV-2026-00012', status: 'paid' } }), onOpenInvoice });
+      const row = within(screen.getByTestId('visit-consultation'));
+      expect(row.getByText('Check-in invoice — Paid')).toBeInTheDocument();
+      await user.click(row.getByRole('button', { name: 'INV-2026-00012' }));
+      expect(onOpenInvoice).toHaveBeenCalledWith('inv1');
+    });
+
+    it('a visit with only the consultation shows the table, not the empty state; no fee and waived read so', async () => {
+      renderCard({ procedures: [], consultation: consultation({ visit_category: 'follow_up', fee: '0.00', amount: '0.00', state: 'no_fee' }) });
+      expect(within(screen.getByTestId('visit-consultation')).getByText('Follow-up consultation')).toBeInTheDocument();
+      expect(within(screen.getByTestId('visit-consultation')).getByText('No fee')).toBeInTheDocument();
+      expect(screen.queryByText('No procedures recorded')).toBeNull();
+      expect(screen.getByTestId('visit-total')).toHaveTextContent('0.00');
+    });
+
+    it('reads in Arabic', async () => {
+      await switchLanguage('ar');
+      renderCard({ consultation: consultation({ state: 'no_charge', amount: '0.00', no_charge_reason: 'waived' }) });
+      expect(within(screen.getByTestId('visit-consultation')).getByText('استشارة جديدة')).toBeInTheDocument();
+    });
   });
 });

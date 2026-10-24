@@ -107,6 +107,8 @@ export interface BookInput {
 export interface CalendarGroup {
   key: string;
   label: string;
+  /** The provider's Arabic name — shown first in the Arabic interface (`null` for a room or without one). */
+  label_ar?: string | null;
   items: Appointment[];
 }
 

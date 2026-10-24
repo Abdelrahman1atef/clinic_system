@@ -7,9 +7,6 @@ import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
 import Login from './pages/Login';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import FactorSetup from './pages/FactorSetup';
 import SupportSession from './pages/SupportSession';
 import Dashboard from './pages/Dashboard';
 import PatientsList from './pages/PatientsList';
@@ -25,6 +22,10 @@ import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
 
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
+// 2026-10-24: the rarely used sign-in steps load on demand (the first download sits at its budget).
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const FactorSetup = lazy(() => import('./pages/FactorSetup'));
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
 const PerioHistory = lazy(() => import('./pages/PerioHistory'));
@@ -127,9 +128,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/factor-setup" element={<FactorSetup />} />
+      <Route path="/forgot-password" element={<LazyPage><ForgotPassword /></LazyPage>} />
+      <Route path="/reset-password" element={<LazyPage><ResetPassword /></LazyPage>} />
+      <Route path="/factor-setup" element={<LazyPage><FactorSetup /></LazyPage>} />
       {/* 034 (§6 rule 27): a sign-in on another clinic's address lands here with a single-use code. */}
       <Route path="/auth/handoff" element={<LazyPage><AuthHandoff /></LazyPage>} />
       {/* 031 US4: self-service sign-up, outside the app shell (the public site links here with ?s= and ?lang=). */}

@@ -70,6 +70,16 @@ export interface ClinicChoice {
 
 export const isChoice = (result: unknown): result is ClinicChoice => typeof result === 'object' && result !== null && 'choose' in result;
 
+/**
+ * Owner 2026-10-24 (MVP v1.39 §6 rule 34): the answer to a right first-time password — no session, only a single-use token for
+ * the set-password step (`POST /auth/reset-password`, the screen of the e-mailed link), which then signs the person in.
+ */
+export interface PasswordChange {
+  password_change: { token: string; expires_in: number };
+}
+
+export const isPasswordChange = (result: unknown): result is PasswordChange => typeof result === 'object' && result !== null && 'password_change' in result;
+
 export interface SupportContact {
   phone?: string;
   whatsapp?: string;
@@ -267,7 +277,24 @@ export const provePassword = async (identity: identityService.IdentityRecord | n
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
   const identity = await provePassword(await identityService.findByEmail(email), password, ctx);
+  if (identity.must_change_password) return passwordChangeFor(identity, ctx);
   return openForIdentity(identity, ctx);
+};
+
+/**
+ * §6 rule 34 (v1.39): a first-time password only buys the set-password step — a single-use token (the reset token, its TTL) for the
+ * membership this sign-in would open, never a session; choosing the new password ends the first-time one and signs the person in.
+ */
+const passwordChangeFor = async (identity: identityService.IdentityRecord, ctx: SessionContext): Promise<PasswordChange> => {
+  const memberships = await identityService.membershipsOf(identity.id);
+  if (memberships.length === 0) throw new AppError(401, 'errors.invalid_credentials');
+  const host = await resolveHost(ctx.origin);
+  const pick = identityService.pickMembership(identity, memberships, host?.organization_id ?? null);
+  const userId = pick.kind === 'choose' ? pick.options[0].user_id : pick.userId;
+  const token = opaqueToken();
+  await authRepository.saveResetToken(token, userId);
+  logEvent('auth.login.succeeded', { realm: 'clinic', method: 'first_password' });
+  return { password_change: { token, expires_in: env.PASSWORD_RESET_TTL_MINUTES * 60 } };
 };
 
 /**

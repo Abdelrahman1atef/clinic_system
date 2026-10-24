@@ -15,6 +15,7 @@ const SIGN_IN_SELECT = {
   totp_last_step: true,
   recovery_codes: true,
   mfa_enrolled_at: true,
+  must_change_password: true,
   status: true,
   last_login_at: true,
   last_membership_id: true,
@@ -58,7 +59,12 @@ export const enrolmentOf = async (ids: string[]): Promise<Map<string, Date | nul
 export const identityIdOf = async (userId: string): Promise<string | null> =>
   (await bypassDb.user.findUnique({ where: { id: userId }, select: { identity_id: true } }))?.identity_id ?? null;
 
-export const setPassword = (id: string, password_hash: string) => bypassDb.identity.update({ where: { id }, data: { password_hash }, select: { id: true } });
+/** A password the person chose — it also ends a first-time password (§6 rule 34). */
+export const setPassword = (id: string, password_hash: string) =>
+  bypassDb.identity.update({ where: { id }, data: { password_hash, must_change_password: false }, select: { id: true } });
+
+/** §6 rule 34 (v1.39): the operator console gave this person a first-time password — no session until they choose their own. */
+export const requirePasswordChange = (id: string) => bypassDb.identity.update({ where: { id }, data: { must_change_password: true }, select: { id: true } });
 
 export const touchLogin = (id: string, membershipId: string) =>
   bypassDb.identity.update({ where: { id }, data: { last_login_at: new Date(), last_membership_id: membershipId }, select: { id: true } });

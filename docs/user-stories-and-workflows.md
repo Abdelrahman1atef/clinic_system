@@ -772,7 +772,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
   6. Click **Save Procedure**.
   7. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm. Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7).
-  8. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
+  8. The list starts with the visit's **consultation** (*New consultation* or *Follow-up consultation*) with the amount it is billed at and where: *Added to the invoice when the visit is completed*, *Check-in invoice — Paid* (paid at reception), *Visit invoice — Draft*, *No fee* or *No charge — …*; the invoice number opens the invoice. It is read-only (the fee comes from the doctor's or the clinic's fees and is changed on the invoice) and counts in the visit total (MVP v1.38 §12 rule 35).
+  9. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
 - **Expected Outcome & System Side Effects:**
   - Procedure row is logged with provider ID, timestamp, and standard fee.
   - Linked tooth condition status transitions to `Resolved`.
@@ -2205,10 +2206,11 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   1. Click **New clinic**.
   2. Fill in **Clinic** (names in English and Arabic, address name — lowercase, never reused —, type, country, currency, time zone, language), **First branch** (name and code) and **Owner** (first name, last name, e-mail — no password is chosen here).
   3. In **Plan and trial**, tick **Start as a trial** if wanted and pick a plan.
-  4. Click **Create clinic** and confirm with your code.
+  4. Under **Owner's first sign-in**, keep **E-mail a set-password link** (default) or choose **First-time password**: a strong password is filled in — keep it, type your own or click **Generate another**, and **Copy** it (MVP v1.39 §25 rule P61).
+  5. Click **Create clinic** and confirm with your code. With a first-time password, a dialog shows it once more with **Copy** — give it to the Owner yourself, then **Open the clinic**.
 - **Expected Outcome & System Side Effects:**
   - One step creates the clinic, its main branch, system roles, clinical catalogue, message templates, services and billing defaults, and the Owner — or nothing at all if any part fails.
-  - The Owner receives an e-mail link to set their own password.
+  - The Owner receives an e-mail link to set their own password — or, with a first-time password, no e-mail: the Owner signs in with it once and is taken straight to **Choose your own password**; no session opens before that, and the first-time password then stops working (§6 rule 34). If it is lost, **Forgot password** on the sign-in page sends a link.
   - An address name or Owner e-mail already in use is refused before anything is created; a clinic created from a lead is linked to it.
 
 ---
