@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, ChevronDown, Wallet } from 'lucide-react';
 import * as reportsApi from '../../api/reports';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatMoney } from '../../utils/money';
 import { useFormatTime } from '../../utils/time';
@@ -312,11 +311,8 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
 
   const moneyList = data ? moneyFigures(data.money) : [];
 
-  // Reception notes N10/N15/N17 (2026-10-21/22): on a short screen (a 1366×768 laptop) the figures start folded to one line,
-  // so the waiting room below shows without scrolling; *Show details* opens the full card, which a tall screen shows at once.
-  const roomy = useMediaQuery('(min-height: 900px)');
-  const [unfolded, setUnfolded] = useState<boolean | null>(null);
-  const expanded = unfolded ?? roomy;
+  // Keep the waiting room visible at every screen height; the user opens the detailed figures when needed.
+  const [expanded, setExpanded] = useState(false);
   const summary = (d: reportsApi.DashboardAnswer) =>
     [
       ...(d.appointments
@@ -338,7 +334,7 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
       actions={
         <>
           {data && (
-            <Button variant="ghost" size="sm" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setUnfolded(!expanded)}>
+            <Button variant="ghost" size="sm" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(!expanded)}>
               <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
               {expanded ? t('dashboard.glance.hide_details') : t('dashboard.glance.show_details')}
             </Button>

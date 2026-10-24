@@ -411,6 +411,8 @@ describe('<ClinicDashboard>', () => {
     it('gives the owner Today at a glance in place of the statistics card, reloaded with the waiting list', async () => {
       renderDashboard(ownerWithReports);
       const glance = await region('Today at a glance');
+      expect(await within(glance).findByTestId('glance-summary')).toHaveTextContent(/Appointments\s*11/);
+      await userEvent.click(within(glance).getByRole('button', { name: 'Show details' }));
       await waitFor(() => expect(within(glance).getByTestId('glance-appointments')).toHaveTextContent('11'));
       expect(reportsApi.dashboard).toHaveBeenCalledWith({ date: localToday(), fresh: false });
       expect(screen.queryByRole('region', { name: 'The branch today' })).toBeNull();

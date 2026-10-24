@@ -40,6 +40,7 @@ const render = (user = ownerWithReports, initial: string | null = 'load-1') =>
 
 const card = () => screen.findByRole('region', { name: t('dashboard.glance.title') });
 const tile = (key: string) => screen.getByTestId(`glance-${key}`);
+const expand = async () => userEvent.click(await screen.findByRole('button', { name: t('dashboard.glance.show_details') }));
 
 /**
  * 025 US1 (FR-001–FR-003, FR-006, FR-007; contracts/ui.md *TodayAtAGlance*): every figure of the day in one card, each a
@@ -54,6 +55,7 @@ describe('<TodayAtAGlance>', () => {
 
   it('shows the §15 figures and 021\'s in one card, with when they were worked out', async () => {
     render();
+    await expand();
     const glance = await card();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
     expect(reportsApi.dashboard).toHaveBeenCalledWith({ date: DAY, fresh: false });
@@ -77,6 +79,7 @@ describe('<TodayAtAGlance>', () => {
 
   it('opens what is behind each figure in one click (FR-006)', async () => {
     render();
+    await expand();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
     const href = (key: string) => within(tile(key)).getByRole('link').getAttribute('href');
     for (const key of ['appointments', 'next_hour', 'waiting', 'in_chair', 'completed', 'visit_types']) expect(href(key)).toBe('/today');
@@ -98,6 +101,7 @@ describe('<TodayAtAGlance>', () => {
       })
     );
     render(doctorWithReports);
+    await expand();
     expect(await screen.findByRole('region', { name: t('dashboard.glance.title_own') })).toBeInTheDocument();
     await waitFor(() => expect(tile('revenue_today')).toHaveTextContent(/300\.00/));
     expect(tile('revenue_today')).not.toHaveTextContent(/insurance/);
@@ -107,6 +111,7 @@ describe('<TodayAtAGlance>', () => {
 
   it('recomputes on Refresh (fresh) and reloads with the waiting list', async () => {
     render();
+    await expand();
     await waitFor(() => expect(tile('waiting')).toHaveTextContent('2'));
     vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ appointments: { ...dashboardAnswer().appointments!, waiting: 3 } }));
     await userEvent.click(screen.getByRole('button', { name: t('reports.refresh') }));
@@ -121,6 +126,7 @@ describe('<TodayAtAGlance>', () => {
 
   it('keeps the last figures with a notice when a reload fails (FR-007)', async () => {
     render();
+    await expand();
     await waitFor(() => expect(tile('waiting')).toHaveTextContent('2'));
     vi.mocked(reportsApi.dashboard).mockRejectedValue(new Error('offline'));
     await userEvent.click(screen.getByRole('button', { name: 'list reloaded' }));
@@ -141,6 +147,7 @@ describe('<TodayAtAGlance>', () => {
   // quiet day was twelve tiny zeros (the Arabic ٠ is a dot) — nothing said how far the day had got or what to do next.
   it('groups the figures under visible headings and says how far the day has got', async () => {
     render();
+    await expand();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
     expect(screen.getByRole('heading', { name: t('dashboard.glance.appointments_section') })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: t('dashboard.glance.money_section') })).toBeInTheDocument();
@@ -152,6 +159,7 @@ describe('<TodayAtAGlance>', () => {
   it('marks a zero figure as quiet, so the ones that matter stand out', async () => {
     vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ appointments: { ...dashboardAnswer().appointments!, waiting: 0 } }));
     render();
+    await expand();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('11'));
     expect(tile('waiting')).toHaveAttribute('data-zero', 'true');
     expect(tile('in_chair')).not.toHaveAttribute('data-zero');
@@ -161,6 +169,7 @@ describe('<TodayAtAGlance>', () => {
     const empty = { total: 0, upcoming_next_hour: 0, waiting: 0, in_chair: 0, completed: 0, cancelled: 0, no_show: 0, rescheduled: 0, new_consultations: 0, follow_ups: 0 };
     vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ appointments: empty }));
     render();
+    await expand();
     expect(await screen.findByText(t('dashboard.glance.empty_day'))).toBeInTheDocument();
     expect(screen.queryByTestId('glance-progress')).toBeNull();
     expect(screen.getByRole('link', { name: t('dashboard.glance.book') })).toHaveAttribute('href', '/appointments');
@@ -169,12 +178,13 @@ describe('<TodayAtAGlance>', () => {
   it('reads in Arabic, with Arabic-Indic digits', async () => {
     await switchLanguage('ar');
     render();
+    await expand();
     expect(await screen.findByRole('region', { name: 'اليوم في لمحة' })).toBeInTheDocument();
     await waitFor(() => expect(tile('appointments')).toHaveTextContent('١١'));
     expect(tile('appointments')).toHaveTextContent('موعد واحد أُعيدت جدولته');
   });
 
-  describe('reception notes N10/N15/N17: a short screen folds the figures to one line', () => {
+  describe('the figures start folded at every screen height', () => {
     const screenHeight = (tall: boolean) => {
       window.matchMedia = vi.fn((query: string) => ({
         matches: query.includes('min-height') ? tall : true,
@@ -209,11 +219,16 @@ describe('<TodayAtAGlance>', () => {
       expect(await screen.findByTestId('glance-summary')).toBeInTheDocument();
     });
 
-    it('on a tall screen the full card shows at once, and can be folded', async () => {
+    it('on a tall screen the summary shows first, and details open only on request', async () => {
       const user = userEvent.setup();
       screenHeight(true);
       render();
       const glance = within(await card());
+      expect(await glance.findByTestId('glance-summary')).toBeInTheDocument();
+      expect(screen.queryByTestId('glance-appointments')).toBeNull();
+      const show = glance.getByRole('button', { name: 'Show details' });
+      expect(show).toHaveAttribute('aria-expanded', 'false');
+      await user.click(show);
       expect(await screen.findByTestId('glance-appointments')).toBeInTheDocument();
       await user.click(glance.getByRole('button', { name: 'Hide details' }));
       expect(await screen.findByTestId('glance-summary')).toBeInTheDocument();
