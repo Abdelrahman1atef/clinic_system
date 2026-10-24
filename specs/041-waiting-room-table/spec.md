@@ -189,7 +189,7 @@ open boards chime; set *Table only* and the hall page says it is off.
 
 - **FR-001**: The system MUST give an appointment a ticket number at its first arrival — the first time it gets an arrival time:
   a move to *Awaiting payment* or *Checked-in* by any check-in path (desk check-in, *Check in and pay*, walk-in check-in), or
-  straight into the chair when the doctor starts the visit from the booking or starts a walk-in visit.
+  straight into the chair with a doctor's walk-in visit (a visit started without an appointment).
 - **FR-002**: The ticket MUST be the next number of the appointment's branch and date (clinic time zone), starting at 1 each
   day, unique per branch and date, and never reused.
 - **FR-003**: The ticket MUST NOT change for that appointment once given, including when its check-in is undone and done again.

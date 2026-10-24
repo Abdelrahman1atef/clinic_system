@@ -809,7 +809,7 @@ export const applyEncounterTransition = async (appointment_id: string, to: Encou
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'in_progress') {
     data.check_in_time = existing.check_in_time ?? new Date();
-    // 041 (rule 25): straight into the chair from the booking — the doctor made the arrival.
+    // 041 (rule 25): an arrival straight into the chair (an older appointment without an arrival time) — the doctor made it.
     if (!existing.check_in_time && !existing.checked_in_by) data.checked_in_by = actor.id;
     data.check_out_time = null;
   }

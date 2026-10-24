@@ -5,6 +5,8 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, ADMIN_EMAIL, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { createStaff, enrolFactor } from '../setup/mfa';
 import { mountDevRoutes } from '../../src/modules/dev/dev.routes';
+import i18next, { i18nMiddleware } from '../../src/config/i18n';
+import { errorHandler } from '../../src/middleware/error.middleware';
 import { env } from '../../src/config/env';
 import { msg } from '../setup/i18n';
 
@@ -19,9 +21,11 @@ const hasCookie = (res: { headers: Record<string, unknown> }) => ((res.headers['
 /** The real app behind the dev routes, as `npm run dev` with DEV_QUICK_LOGIN=true serves it. */
 const devApp = () => {
   const bare = express();
+  bare.use(i18nMiddleware.handle(i18next));
   bare.use(express.json());
   expect(mountDevRoutes(bare, { NODE_ENV: 'development', DEV_QUICK_LOGIN: true })).toBe(true);
   bare.use(app);
+  bare.use(errorHandler);
   return bare;
 };
 

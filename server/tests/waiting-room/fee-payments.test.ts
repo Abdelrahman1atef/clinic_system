@@ -46,7 +46,7 @@ describe('waiting room: who took the fee (rule 25)', () => {
     expect((await post(ctx.accountant.token, `invoices/${invoiceId}/payments`, { amount: '50.00', payment_method: 'card' })).status).toBe(201);
     expect((await post(ctx.accountant.token, `payments/${first.body.data.id}/refund`, { amount: '20.00', reason: 'Charged twice' })).status).toBe(201);
 
-    const card = await cardOf(ctx.accountant.token, apt.id);
+    const card = await cardOf(ctx.ownerToken, apt.id);
     expect(card.fee_payments).toHaveLength(3);
     expect(card.fee_payments[0]).toMatchObject({ kind: 'payment', amount: '100.00', payment_method: 'cash', received_by: { id: ctx.receptionist.id, employee_number: 'R-07' } });
     expect(card.fee_payments[1]).toMatchObject({ kind: 'payment', amount: '50.00', payment_method: 'card', received_by: { id: ctx.accountant.id, employee_number: 'A-02' } });
@@ -67,7 +67,7 @@ describe('waiting room: who took the fee (rule 25)', () => {
     const invoiceId = done.body.data.invoice_id as string;
     expect((await post(ctx.receptionist.token, `invoices/${invoiceId}/issue`)).status).toBe(200);
     expect((await post(ctx.receptionist.token, `invoices/${invoiceId}/payments`, { amount: '150.00', payment_method: 'cash' })).status).toBe(201);
-    expect((await cardOf(ctx.accountant.token, apt.id)).fee_payments).toEqual([]);
+    expect((await cardOf(ctx.ownerToken, apt.id)).fee_payments).toEqual([]);
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { checkin_payment_required: true } });
   });
 });

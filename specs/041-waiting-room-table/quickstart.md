@@ -21,7 +21,7 @@ cd client && npm run build:check                         # first download ≤ 26
 ## Live checks (local browser, Arabic and English)
 
 1. **Tickets** — check in three patients (one walk-in, one with *Check in and pay*): the table shows 1, 2, 3 by arrival; the
-   one still to pay already has a ticket. A doctor starting a visit straight from a booking gives that patient the next ticket.
+   one still to pay already has a ticket. A doctor's walk-in visit (no appointment) gives that patient the next ticket.
 2. **Table** — every column shows; filters narrow and count; action icons show their names on hover and keyboard focus; *More*
    holds the rest; yesterday shows no actions; at ~390 px the first four columns stay and the rest scrolls.
 3. **Switch** — choose *Cards*, reload: cards stay; cards show ticket and *Called*.

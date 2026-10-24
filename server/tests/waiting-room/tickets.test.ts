@@ -77,15 +77,15 @@ describe('waiting room: tickets and who checked in (rules 24–25)', () => {
     expect(await ticketOf(apt.id)).toBe(ticket);
   });
 
-  it('a walk-in check-in and a visit started straight from the booking take tickets too', async () => {
+  it("a walk-in check-in and a doctor's walk-in visit (straight into the chair) take tickets too", async () => {
     const patient = await newPatient();
     const walkIn = await post(ctx.receptionist.token, 'appointments/walk-in', { patient_id: patient.id, provider_id: ctx.doctor.id });
     expect(walkIn.status).toBe(201);
     expect(await ticketOf(walkIn.body.data.id)).toEqual(expect.any(Number));
 
-    const apt = await booked();
-    await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Pain' });
-    expect(await ticketOf(apt.id)).toEqual(expect.any(Number));
+    const visitor = await newPatient();
+    const visit = await startVisit(app, ctx.doctor.token, { patient_id: visitor.id, chief_complaint: 'Pain' });
+    expect(await ticketOf(visit.appointment_id as string)).toEqual(expect.any(Number));
   });
 
   it('keeps the ticket when the arrival is undone and done again; never gives it to anyone else', async () => {
@@ -117,7 +117,7 @@ describe('waiting room: tickets and who checked in (rules 24–25)', () => {
     expect(row.checked_in_by).toBeNull();
   });
 
-  it('records who made the arrival: the desk, the walk-in, the doctor who started the visit; later actions keep it', async () => {
+  it('records who made the arrival: the desk, the walk-in, the doctor of a walk-in visit; later actions keep it', async () => {
     const desk = await booked();
     expect((await post(ctx.receptionist.token, `appointments/${desk.id}/check-in`)).status).toBe(200);
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: desk.id } })).checked_in_by).toBe(ctx.receptionist.id);
@@ -126,9 +126,9 @@ describe('waiting room: tickets and who checked in (rules 24–25)', () => {
     const walkIn = await post(ctx.receptionist.token, 'appointments/walk-in', { patient_id: patient.id, provider_id: ctx.doctor.id });
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: walkIn.body.data.id } })).checked_in_by).toBe(ctx.receptionist.id);
 
-    const started = await booked();
-    await startVisit(app, ctx.doctor.token, { appointment_id: started.id, chief_complaint: 'Pain' });
-    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: started.id } })).checked_in_by).toBe(ctx.doctor.id);
+    const visitor = await newPatient();
+    const visit = await startVisit(app, ctx.doctor.token, { patient_id: visitor.id, chief_complaint: 'Pain' });
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: visit.appointment_id as string } })).checked_in_by).toBe(ctx.doctor.id);
 
     // The doctor starting the desk's patient later changes nothing.
     await startVisit(app, ctx.doctor.token, { appointment_id: desk.id, chief_complaint: 'Pain' });

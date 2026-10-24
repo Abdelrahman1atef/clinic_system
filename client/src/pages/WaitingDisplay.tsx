@@ -75,7 +75,7 @@ export default function WaitingDisplay() {
           {t('waiting_display.title')}
         </h1>
         {!started && mode === 'display' && (
-          <Button size="lg" onClick={start}>
+          <Button onClick={start}>
             <Volume2 className="h-5 w-5" aria-hidden="true" />
             {t('waiting_display.start')}
           </Button>

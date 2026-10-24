@@ -17,7 +17,7 @@ Migration `20261024120000_waiting_room_table` (additive; no back-fill).
 - **Counter**: `sequence_counters (organization_id, name = 'ticket:<branch uuid>:<YYYY-MM-DD>')` — one row per branch-day;
   the existing unique `(organization_id, name)` gives the per-row lock.
 - **States**: no new status. *Call* is allowed only in `checked_in`; arrival = the first non-null `check_in_time`
-  (`awaiting_payment`, `checked_in`, or `in_progress` straight from a booking / walk-in visit).
+  (`awaiting_payment`, `checked_in`, or `in_progress` with a doctor's walk-in visit).
 
 ## Branch (`branches`, extended)
 
