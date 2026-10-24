@@ -62,7 +62,7 @@ describe('<WaitingTable>', () => {
     renderTable(four());
     const waiting = within(rows()[2]);
     expect(waiting.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
-    expect(waiting.getByRole('button', { name: 'Patient file' })).toBeInTheDocument();
+    expect(waiting.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(within(rows()[0]).getByRole('button', { name: 'Take payment' })).toBeInTheDocument();
     expect(within(rows()[0]).queryByRole('button', { name: 'Call patient' })).toBeNull();
     await user.click(waiting.getByRole('button', { name: 'More actions' }));
@@ -104,7 +104,8 @@ describe('<WaitingTable>', () => {
     const { unmount } = renderTable([waitingCard('w', 'checked_in', { ticket: 4, fee_payments: fee })]);
     expect(screen.getByRole('columnheader', { name: 'Fee taken by' })).toBeInTheDocument();
     const row = within(rows()[0]);
-    expect(row.getByText('Rana Reception · R-07')).toBeInTheDocument();
+    // Checked in by and Fee taken by: the same person here.
+    expect(row.getAllByText('Rana Reception · R-07')).toHaveLength(2);
     await user.click(row.getByRole('button', { name: '+2' }));
     const details = await screen.findByRole('dialog', { name: 'Payments of the consultation fee' });
     expect(details).toHaveTextContent('100.00');

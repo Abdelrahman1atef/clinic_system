@@ -86,7 +86,8 @@ export default function WaitingDisplay() {
 
       {mode !== null && mode !== 'display' ? (
         <Alert variant="info">
-          {t('waiting_display.off')} {t('waiting_display.off_hint')}
+          <p className="font-semibold">{t('waiting_display.off')}</p>
+          <p>{t('waiting_display.off_hint')}</p>
         </Alert>
       ) : mode === 'display' && !now ? (
         <p className="text-h3 text-text-secondary">{t('waiting_display.no_calls')}</p>
