@@ -39,6 +39,18 @@ hh:mm ×n*, payment, *Checked in by* and — for payment readers — *Fee taken 
 only / sound / waiting-hall screen `/waiting-display`, no patient names); *Table / Cards* per user. Also on the branch:
 *Skip for now* on the authenticator set-up step in development only (owner request).
 
+*Verified by Claude (2026-10-24):* the full local gate is green, 251 of 251 steps (every server test folder, client 8 shards,
+admin, landing, ui; client first download 252.5 KB of 267). The gate caught three things, all fixed: the kit's toast
+provider left its auto-dismiss timers running after unmount (an error after a test run), the doctor's *Today at a glance*
+test still expected the open card (the card starts collapsed since `af29e30` on master), and the table's *More* menu used raw
+buttons. Live check in the local browser on a throwaway demo database (`clinic_system_walk041` — the owner's dev database was
+not touched): tickets 1–5 by arrival (the two still to pay included), filters with counts, action names on hover, *More*,
+*Call patient* twice → *Called 9:36 PM ×2* still *Checked in*, *Cards* kept after a reload with the tickets on the cards,
+Arabic and English, 390 px (the pinned first column carries ticket, name and file number; the page never scrolls sideways —
+FR-025 reworded after this check), *Calling patients* saved, the hall screen showed a call from another session within 7 s
+with no patient name, and *Table only* turns it off. Not checked live: the chime's sound and *Fee taken by* with two people —
+both covered by tests and left for the owner's walk (`docs/todo-later.md` *041*).
+
 ---
 
 ## 1. How to run it
