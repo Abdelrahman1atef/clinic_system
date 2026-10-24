@@ -109,8 +109,8 @@ export interface EncounterListItem {
   chief_complaint: string | null;
   follow_up_needed: boolean;
   follow_up_date: string | null;
-  patient: { id: string; patient_number: string; first_name: string; last_name: string };
-  provider: { id: string; first_name: string; last_name: string };
+  patient: { id: string; patient_number: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
+  provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
   created_at: string;
@@ -138,7 +138,7 @@ export interface EncounterDetail {
   case_closed_at?: string | null;
   case_closed_by?: string | null;
   patient: EncounterPatient;
-  provider: { id: string; first_name: string; last_name: string; is_provider: boolean };
+  provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
   diagnoses: Diagnosis[];
   procedures: Procedure[];

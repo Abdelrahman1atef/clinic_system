@@ -18,8 +18,9 @@ const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true }
 const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
 
 export const LIST_INCLUDE = {
-  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true } },
-  provider: { select: { id: true, first_name: true, last_name: true } },
+  // 2026-10-24 visual check: the Arabic interface names people in Arabic first (021 smoke walk 1).
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+  provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   appointment: { select: { id: true, appointment_number: true } },
 } as const;
 
