@@ -7,9 +7,9 @@ Migration `20261024120000_waiting_room_table` (additive; no back-fill).
 | Column | Type | Rule |
 |---|---|---|
 | `ticket_number` | `INTEGER NULL` | Set once by trigger `appointments_ticket_fill` when `check_in_time` is non-null and the ticket is null: next of counter `ticket:<branch_id>:<date>` (rule 24). Never updated by the app. |
-| `checked_in_by` | `UUID NULL` → `users(id)` `ON DELETE SET NULL` | The user whose action first gave the appointment its `check_in_time` (rule 25). |
+| `checked_in_by` | `UUID NULL` (a plain user id, as `cancelled_by` — no database link) | The user whose action first gave the appointment its `check_in_time` (rule 25). |
 | `called_at` | `TIMESTAMPTZ NULL` | Time of the last call (rule 26). |
-| `called_by` | `UUID NULL` → `users(id)` `ON DELETE SET NULL` | Who made the last call. |
+| `called_by` | `UUID NULL` (plain user id) | Who made the last call. |
 | `call_count` | `INTEGER NOT NULL DEFAULT 0` | Calls so far; + 1 per call. |
 
 - **Index**: `UNIQUE (branch_id, date, ticket_number) WHERE ticket_number IS NOT NULL` — FR-002.
@@ -38,3 +38,5 @@ Migration `20261024120000_waiting_room_table` (additive; no back-fill).
 
 `appointment.ticket_number`, `appointment.called_at`, `appointment.call_count`, `checked_in_by` (`{ id, name, name_ar,
 employee_number }` or null), `fee_payments` (array or null — see contracts/endpoints.md); the Today answer adds `call_mode`.
+Plain ids (no FK) follow `cancelled_by` / `no_show_marked_by`: two more relations to `users` would force naming every
+appointment ↔ user relation in the schema, and the board resolves the names in one look-up.

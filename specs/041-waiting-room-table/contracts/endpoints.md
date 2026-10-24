@@ -22,7 +22,7 @@ All under `/api/v1`, JWT, the standard envelope (`utils/response.ts`), errors lo
     "call_mode": "table | sound | display",
     "calls": [
       { "appointment_id": "uuid", "ticket_number": 7, "called_at": "ISO", "call_count": 2, "called_by_id": "uuid",
-        "provider": { "id": "uuid", "first_name": "…", "last_name": "…", "first_name_ar": "…", "last_name_ar": "…" },
+        "provider": { "id": "uuid", "name": "…", "name_ar": "…" },
         "room": { "id": "uuid", "name": "Room 1" } }
     ]
   }
@@ -38,8 +38,8 @@ Answer adds `call_mode` (the board branch's mode). Each card adds:
 |---|---|---|
 | `appointment.ticket_number` | `number \| null` | every reader |
 | `appointment.called_at`, `appointment.call_count` | `ISO \| null`, `number` | every reader |
-| `checked_in_by` | `{ id, first_name, last_name, first_name_ar, last_name_ar, employee_number } \| null` | every reader |
-| `fee_payments` | `[{ id, kind: 'payment' \| 'refund', amount, payment_method, paid_at, received_by: { id, first_name, last_name, first_name_ar, last_name_ar, employee_number } \| null }] \| null` | **Payments Read** only; otherwise `null` |
+| `checked_in_by` | `{ id, name, name_ar, employee_number } \| null` | every reader |
+| `fee_payments` | `[{ id, kind: 'payment' \| 'refund', amount, payment_method, paid_at, received_by: { id, name, name_ar, employee_number } }] \| null` | **Payments Read** only; otherwise `null` |
 
 `fee_payments` = the payments and refunds of the appointment's live check-in invoice, oldest first; `[]` when it has none.
 
