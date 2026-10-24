@@ -1630,8 +1630,9 @@ Owner request (queued by Codex 2026-10-24, `docs/agents/claude-queue.md`) and ow
 branch and day, the call mode chosen by the Owner, the table by default with the cards optional, the fee taker shown to
 payment readers only.
 
-24. **Ticket number.** An appointment gets `ticket_number` when it **arrives** — its first move to Awaiting payment or
-    Checked-in (desk check-in, *Check in and pay*, walk-in check-in, rule 23): the next number of its **branch's day**
+24. **Ticket number.** An appointment gets `ticket_number` when it **arrives** — the first time it gets its arrival time
+    (`check_in_time`): a move to Awaiting payment or Checked-in (desk check-in, *Check in and pay*, walk-in check-in, rule
+    23), or straight into the chair when the doctor starts the visit or a walk-in visit (§9 rule 1): the next number of its **branch's day**
     (the appointment's date, organisation time zone), 1 for the first arrival of each day. It never changes for that
     appointment — undoing a check-in keeps it and a new check-in reuses it — is never given twice (unique per branch and
     date), and is independent of the appointment number and the file number. Appointments that arrived before v1.40 have
