@@ -1,0 +1,330 @@
+import { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CheckCircle2, HeartPulse, Megaphone, MoreHorizontal, Pill, ShieldAlert, UserX } from 'lucide-react';
+import type * as appointmentsApi from '../../api/appointments';
+import { useFormatTime } from '../../utils/time';
+import { dateLocale } from '../../utils/date';
+import { formatMoney } from '../../utils/money';
+import { namePair } from '../../utils/names';
+import { useAuth } from '../../context/AuthContext';
+import {
+  Badge, Button, Modal, Popover, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
+} from '../ui';
+import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
+import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { cardPatientName, cardProviderName, groupOf, timerOf, type TodayGroup } from './todayGroups';
+import { useTodayActions, type TodayAction } from './useTodayActions';
+
+/** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
+export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
+
+type Filter = 'all' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done';
+const FILTERS: readonly Filter[] = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'];
+
+/** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
+const VISIBLE_ICONS = 3;
+
+const ALERTS = [
+  { key: 'allergies', icon: ShieldAlert },
+  { key: 'chronic', icon: HeartPulse },
+  { key: 'medications', icon: Pill },
+  { key: 'no_show', icon: UserX },
+] as const;
+
+const STATUS_VARIANT: Record<TodayGroup, 'warning' | 'info' | 'success' | 'neutral' | 'secondary'> = {
+  not_arrived: 'secondary', awaiting_payment: 'warning', waiting: 'info', in_chair: 'success', done: 'neutral', closed: 'neutral',
+};
+
+/** By ticket; arrivals without one (before v1.40) after them, by arrival time. */
+const byTicket = (a: appointmentsApi.TodayCard, b: appointmentsApi.TodayCard) => {
+  const ta = a.appointment.ticket_number ?? null;
+  const tb = b.appointment.ticket_number ?? null;
+  if (ta !== null && tb !== null) return ta - tb;
+  if (ta !== null) return -1;
+  if (tb !== null) return 1;
+  return (a.appointment.check_in_time ?? '').localeCompare(b.appointment.check_in_time ?? '');
+};
+
+const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {
+  if (!staff) return null;
+  const name = namePair(staff.name, staff.name_ar, language).primary;
+  return staff.employee_number ? `${name} · ${staff.employee_number}` : name;
+};
+
+export interface WaitingTableProps {
+  cards: appointmentsApi.TodayCard[];
+  /** The board's day (YYYY-MM-DD). */
+  boardDate: string;
+  /** The clock the waiting times read (ms). */
+  now: number;
+  /** Another day: no actions (reception notes N11/N19). */
+  readOnly?: boolean;
+  onChanged: () => void;
+  /** The patient's name opens the pre-visit panel, as on the cards. */
+  onOpen?: (card: appointmentsApi.TodayCard) => void;
+}
+
+/**
+ * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions (icons with
+ * their names; the rest under *More*), file number, patient, doctor and room, visit, arrival, waiting time, status (with *Called*),
+ * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
+ */
+export function WaitingTable({ cards, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState<Filter>('all');
+  const arrived = useMemo(() => cards.filter((c) => ARRIVED_GROUPS.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
+  const counts = useMemo(() => {
+    const out: Record<Filter, number> = { all: arrived.length, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0 };
+    for (const c of arrived) out[groupOf(c.appointment.status) as Exclude<Filter, 'all'>] += 1;
+    return out;
+  }, [arrived]);
+  const shown = filter === 'all' ? arrived : arrived.filter((c) => groupOf(c.appointment.status) === filter);
+  // Fee details travel only to payment readers (`null` for everyone else) — the column follows the answer.
+  const showFee = arrived.some((c) => c.fee_payments != null);
+
+  return (
+    <div className="space-y-ds-3">
+      <SegmentedControl
+        name="waiting_filter"
+        aria-label={t('waiting.filter_label')}
+        size="sm"
+        value={filter}
+        wrap
+        options={FILTERS.map((f) => ({
+          value: f,
+          label: (
+            <span className="inline-flex items-center gap-ds-1">
+              {t(`waiting.filters.${f}`)}
+              <span className="tabular-nums text-text-secondary">{counts[f]}</span>
+            </span>
+          ),
+        }))}
+        onChange={(value) => value && setFilter(value)}
+      />
+      <Table aria-label={t('waiting.table_label')}>
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell className="sticky start-0 z-10 bg-surface">{t('waiting.columns.ticket')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.file')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.patient')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.arrived')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.status')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.checked_in_by')}</TableHeaderCell>
+            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {shown.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={showFee ? 12 : 11} className="text-center text-text-secondary">
+                {t('waiting.empty')}
+              </TableCell>
+            </TableRow>
+          ) : (
+            shown.map((card) => (
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} />
+            ))
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
+  card: appointmentsApi.TodayCard;
+  showFee: boolean;
+}
+
+function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee }: WaitingRowProps) {
+  const { t, i18n } = useTranslation();
+  const fmt = useFormatTime();
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
+  const { appointment } = card;
+  const group = groupOf(appointment.status);
+  const category = rowCategoryOf(appointment.type, card.visit_category);
+  const showType = !category || typeShownBy(category) !== appointment.type;
+  const timer = timerOf(card, now);
+  const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
+  const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
+  const payment = chips.checkIn ?? chips.invoice ?? chips.billing;
+
+  // 041: past days are read-only — no actions at all; today, the primary ones as icons and the rest under *More*.
+  const live = readOnly ? [] : actions;
+  const patientFile = live.find((a) => a.key === 'patient');
+  const primary = live.filter((a) => a.primary && a.key !== 'patient');
+  const icons = primary.slice(0, VISIBLE_ICONS);
+  const more = [...primary.slice(VISIBLE_ICONS), ...live.filter((a) => !a.primary)];
+
+  return (
+    <TableRow className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
+      <TableCell className="sticky start-0 z-10 bg-surface text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</TableCell>
+      <TableCell>
+        <div className="flex items-center gap-ds-1">
+          {icons.map((action) => (
+            <ActionIcon key={action.key} action={action} />
+          ))}
+          {patientFile && <ActionIcon action={patientFile} />}
+          {more.length > 0 && <MoreActions actions={more} />}
+        </div>
+        {dialogs}
+      </TableCell>
+      <TableCell>
+        <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-ds-2">
+          {onOpen ? (
+            <Button variant="ghost" size="sm" className="h-auto p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+              {cardPatientName(card, i18n.language)}
+            </Button>
+          ) : (
+            <span className="font-semibold text-text">{name}</span>
+          )}
+          <span className="flex items-center gap-ds-1 text-danger">
+            {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
+              <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
+            ))}
+          </span>
+          {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+        </div>
+      </TableCell>
+      <TableCell>
+        <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
+        {card.room && <span className="block text-sm text-text-secondary">{card.room.name}</span>}
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-ds-1">
+          {category && <VisitCategoryBadge category={category} />}
+          {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
+        </div>
+      </TableCell>
+      <TableCell className="whitespace-nowrap tabular-nums">
+        {arrivedAt ? (
+          <>
+            <span className="block">{arrivedAt.toLocaleDateString(dateLocale(i18n.language), { day: 'numeric', month: 'short' })}</span>
+            <span className="block text-sm text-text-secondary">{fmt(arrivedAt.toTimeString().slice(0, 5))}</span>
+          </>
+        ) : (
+          '—'
+        )}
+      </TableCell>
+      <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
+        {timer ? (timer.kind === 'in_chair' ? t('waiting.in_chair_for', { count: timer.minutes }) : t('waiting.minutes', { count: timer.minutes })) : '—'}
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-ds-1">
+          <Badge variant={STATUS_VARIANT[group]}>{t(`appointments.statuses.${appointment.status}`)}</Badge>
+          {calledAt && (
+            <span className="inline-flex items-center gap-ds-1 text-sm text-warning-text">
+              <Megaphone className="h-3 w-3" aria-hidden="true" />
+              {t('waiting.called', { time: calledAt })}
+              {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
+            </span>
+          )}
+        </div>
+      </TableCell>
+      <TableCell>{payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : '—'}</TableCell>
+      <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
+      {showFee && (
+        <TableCell className="whitespace-nowrap">
+          <FeeTakenBy payments={card.fee_payments ?? null} />
+        </TableCell>
+      )}
+    </TableRow>
+  );
+}
+
+/** An action as an icon button whose name shows on hover and keyboard focus (and is its accessible name). */
+function ActionIcon({ action }: { action: TodayAction }) {
+  const { label, icon: Icon, run, busy } = action;
+  return (
+    <span className="group relative inline-flex">
+      <Button variant={action.key === 'patient' ? 'ghost' : 'secondary'} size="sm" iconOnly aria-label={label} isLoading={busy} onClick={run}>
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full start-1/2 z-20 mb-ds-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-text px-ds-2 py-ds-1 text-[12px] text-surface opacity-0 transition-opacity duration-fast group-focus-within:opacity-100 group-hover:opacity-100 rtl:translate-x-1/2"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/** *More*: the row's remaining actions in a menu. */
+function MoreActions({ actions }: { actions: TodayAction[] }) {
+  const { t } = useTranslation();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button ref={anchor} variant="ghost" size="sm" iconOnly aria-label={t('waiting.actions.more')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('waiting.actions.more')}>
+        <div role="menu" className="flex min-w-[200px] flex-col py-ds-1">
+          {actions.map(({ key, label, icon: Icon, run }) => (
+            <button
+              key={key}
+              type="button"
+              role="menuitem"
+              className="flex items-center gap-ds-2 px-ds-3 py-ds-2 text-start text-md text-text hover:bg-table-header focus-visible:bg-table-header focus-visible:outline-none"
+              onClick={() => {
+                setOpen(false);
+                run();
+              }}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+/** *Fee taken by*: the first recorder, *+n* with every payment of the consultation fee (payment readers only). */
+function FeeTakenBy({ payments }: { payments: appointmentsApi.FeePayment[] | null }) {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  if (!payments || payments.length === 0) return <>—</>;
+  const currency = user?.organization?.currency ?? 'SAR';
+  return (
+    <span className="inline-flex items-center gap-ds-1">
+      <span>{staffLabel(payments[0].received_by, i18n.language) ?? '—'}</span>
+      {payments.length > 1 && (
+        <Button variant="ghost" size="sm" className="h-auto px-ds-1 py-0" onClick={() => setOpen(true)}>
+          {`+${payments.length - 1}`}
+        </Button>
+      )}
+      {open && (
+        <Modal open onClose={() => setOpen(false)} title={t('waiting.fee_details_title')} size="sm">
+          <ul className="divide-y divide-border">
+            {payments.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-ds-2 py-ds-2">
+                <span className="font-semibold tabular-nums" dir="ltr">
+                  {formatMoney(p.amount, currency, i18n.language)}
+                </span>
+                {p.kind === 'refund' && <Badge variant="warning">{t('waiting.refund')}</Badge>}
+                <span className="text-sm text-text-secondary">{t(`payment.method.${p.payment_method}`, { defaultValue: p.payment_method })}</span>
+                <span className="text-sm text-text-secondary tabular-nums">{new Date(p.paid_at).toLocaleTimeString(dateLocale(i18n.language), { hour: 'numeric', minute: '2-digit' })}</span>
+                <span className="text-sm">{staffLabel(p.received_by, i18n.language) ?? '—'}</span>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+    </span>
+  );
+}
+
+export default WaitingTable;

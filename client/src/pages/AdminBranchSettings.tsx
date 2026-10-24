@@ -10,6 +10,7 @@ import { isApiError } from '../api/client';
 import { localToday, dateLocale } from '../utils/date';
 import { nextInSeries } from '../utils/series';
 import { TimeRange } from '../components/TimeRange';
+import { CallModeCard } from '../components/branches/CallModeCard';
 import {
   Alert,
   Badge,
@@ -597,6 +598,11 @@ export default function AdminBranchSettings() {
                   })}
                 </ul>
               </Card>
+
+              {/* 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches this branch's waiting room. */}
+              {selected && (
+                <CallModeCard branch={selected} canWrite={canWrite} onSaved={(saved) => setBranches((list) => list.map((b) => (b.id === saved.id ? saved : b)))} />
+              )}
 
               <TableCard
                 title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}

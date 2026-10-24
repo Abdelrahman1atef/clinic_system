@@ -1,19 +1,30 @@
 import { Suspense, lazy, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, ListOrdered, RefreshCw, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, ListOrdered, RefreshCw, Table2, UserPlus } from 'lucide-react';
 import * as waitlistApi from '../../api/waitlist';
 import type { TodayCard } from '../../api/appointments';
 import type { TodayBoardState } from '../appointments/useTodayBoard';
 import { TodayBoard } from '../appointments/TodayBoard';
 import { PaymentDialog } from '../billing/PaymentDialog';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useAuth } from '../../context/AuthContext';
+import { setPreference, usePreference, type WaitingView } from '../../preferences/store';
+import { useCallWatcher } from '../appointments/useCallWatcher';
 import { useFormatTime } from '../../utils/time';
 
 // Only opened from *Walk-in*: its own chunk keeps the dashboard's first download inside the client budget (2026-10-24).
 const WalkInCheckInDialog = lazy(() => import('../appointments/WalkInCheckInDialog'));
+// 041 (MVP v1.40 §8 rule 27): the waiting-room table — its own chunk, loaded when the table view shows.
+const WaitingTable = lazy(() => import('../appointments/WaitingTable'));
+
+/** 041: what the cards keep in the table view — those who have not arrived (no ticket yet) and the no-shows / cancellations. */
+const CARD_GROUPS = ['not_arrived', 'closed'] as const;
+/** How often the table's waiting times move (they count whole minutes). */
+const TICK_MS = 30_000;
 import { addDays, dateLocale, localToday } from '../../utils/date';
-import { Alert, Button, Input, Skeleton, cn } from '../ui';
+import { Alert, Button, Input, SegmentedControl, Skeleton, cn } from '../ui';
+import { groupOf } from '../appointments/todayGroups';
 
 /**
  * Reception walk (owner request 2026-10-19): today's waiting room and the appointment waitlist were both called «قائمة
@@ -104,6 +115,23 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
   const showWalkIn = !otherDay && can('appointments', 'create');
   const [walkIn, setWalkIn] = useState(false);
   const [payingId, setPayingId] = useState<string | null>(null);
+  // 041 (MVP v1.40 §8 rule 27): the table by default, today's cards behind the switch — remembered for the user (§6 rule 9).
+  const view = usePreference('waiting_view');
+  const { user } = useAuth();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(timer);
+  }, [board.data]);
+  // 041 (rule 26): in the sound modes a call made elsewhere chimes here and reloads the board (today only).
+  useCallWatcher({
+    mode: otherDay ? undefined : board.data?.call_mode,
+    branchId: board.data?.branch_id,
+    date: board.data?.date ?? localToday(),
+    userId: user?.id,
+    onNewCall: () => void board.refresh(),
+  });
 
   const updated = board.updatedAt ? fmt(hhmm(board.updatedAt)) : null;
 
@@ -139,6 +167,17 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
               {t('dashboard.waiting_list.walk_in')}
             </Button>
           )}
+          <SegmentedControl<WaitingView>
+            name="waiting_view"
+            aria-label={t('waiting.view_label')}
+            size="sm"
+            value={view}
+            options={[
+              { value: 'table', label: t('waiting.view.table'), icon: <Table2 className="h-4 w-4" aria-hidden="true" /> },
+              { value: 'cards', label: t('waiting.view.cards'), icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
+            ]}
+            onChange={(next) => next && setPreference('waiting_view', next)}
+          />
           {date && onDateChange && <DayPicker date={date} onChange={onDateChange} />}
           <WaitlistLink reloadKey={board.updatedAt?.getTime()} />
           <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
@@ -170,6 +209,15 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
           <span className="sr-only">{t('common.loading')}</span>
           <Skeleton variant="block" />
           <Skeleton variant="block" />
+        </div>
+      ) : board.data && view === 'table' ? (
+        <div className="space-y-ds-5">
+          <Suspense fallback={<Skeleton variant="block" />}>
+            <WaitingTable cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
+          </Suspense>
+          {board.data.cards.some((c) => (CARD_GROUPS as readonly string[]).includes(groupOf(c.appointment.status))) && (
+            <TodayBoard compact readOnly={otherDay} data={board.data} groups={CARD_GROUPS} onChanged={() => void board.refresh()} onOpen={onOpen} />
+          )}
         </div>
       ) : board.data ? (
         <TodayBoard compact readOnly={otherDay} data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />

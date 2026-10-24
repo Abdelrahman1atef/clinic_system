@@ -977,7 +977,23 @@
     "copy_holidays": "Copy holidays from…",
     "copy_holidays_from": "Copy from branch",
     "copy_holidays_hint": "Upcoming and yearly holidays are copied; dates already recorded here are skipped.",
-    "holidays_copied": "{{created}} holidays copied, {{skipped}} already there"
+    "holidays_copied": "{{created}} holidays copied, {{skipped}} already there",
+    "calls": {
+      "title": "Calling patients",
+      "intro": "How a patient learns they are called from the waiting room — choose what fits the size of the clinic.",
+      "modes": {
+        "table": "Table only",
+        "sound": "Table and sound",
+        "display": "Table, sound and waiting-hall screen"
+      },
+      "hints": {
+        "table": "The call shows on the waiting-room board — enough for a doctor working alone.",
+        "sound": "Every other open waiting room of the branch also plays a short chime.",
+        "display": "Also a screen for a TV in the waiting hall: the called ticket, doctor and room — never patient names."
+      },
+      "open_display": "Open the waiting-hall screen",
+      "saved": "Calling patients saved"
+    }
   },
   "rooms": {
     "title": "Rooms",
@@ -5669,5 +5685,58 @@
       "clinician_signature": "Clinician",
       "date": "Date"
     }
+  },
+  "waiting": {
+    "view_label": "Waiting room view",
+    "view": {
+      "table": "Table",
+      "cards": "Cards"
+    },
+    "table_label": "Waiting room",
+    "filter_label": "Show",
+    "filters": {
+      "all": "All",
+      "awaiting_payment": "At the desk",
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done"
+    },
+    "columns": {
+      "ticket": "Ticket",
+      "actions": "Actions",
+      "file": "File no.",
+      "patient": "Patient",
+      "provider": "Doctor / room",
+      "visit": "Visit",
+      "arrived": "Arrived",
+      "waiting": "Waiting",
+      "status": "Status",
+      "payment": "Payment",
+      "checked_in_by": "Checked in by",
+      "fee_taken_by": "Fee taken by"
+    },
+    "actions": {
+      "call": "Call patient",
+      "more": "More actions",
+      "receipt": "Receipt"
+    },
+    "called": "Called {{time}}",
+    "called_times": "×{{count}}",
+    "called_toast": "{{name}} called",
+    "minutes": "{{count}} min",
+    "in_chair_for": "In chair {{count}} min",
+    "empty": "No arrivals yet",
+    "fee_details_title": "Payments of the consultation fee",
+    "refund": "Refund"
+  },
+  "waiting_display": {
+    "title": "Waiting hall",
+    "start": "Start",
+    "now_calling": "Now calling",
+    "previous": "Called before",
+    "no_calls": "No patient has been called yet today.",
+    "off": "The waiting-hall screen is off for this branch.",
+    "off_hint": "The Owner or an Admin can turn it on in Branch settings → Calling patients.",
+    "offline": "Cannot reach the clinic server — trying again…"
   }
 }

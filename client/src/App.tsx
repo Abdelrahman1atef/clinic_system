@@ -26,6 +26,8 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const FactorSetup = lazy(() => import('./pages/FactorSetup'));
+// 041 (MVP v1.40 §8 rule 26): the waiting-hall screen — full screen, no app shell, loaded on demand.
+const WaitingDisplay = lazy(() => import('./pages/WaitingDisplay'));
 const PerioExam = lazy(() => import('./pages/PerioExam'));
 const PerioCompare = lazy(() => import('./pages/PerioCompare'));
 const PerioHistory = lazy(() => import('./pages/PerioHistory'));
@@ -140,6 +142,8 @@ export function AppRoutes() {
       <Route path="/invite" element={<LazyPage><AcceptInvitation /></LazyPage>} />
       {/* 028 US8: outside the app shell - it trades the one-time code first and is the "session ended" screen after. */}
       <Route path="/support-session" element={<SupportSession />} />
+      {/* 041: the waiting-hall screen — signed in with Appointments Read, outside the app shell (a TV in the hall). */}
+      <Route path="/waiting-display" element={<ProtectedRoute><RequirePermission permission="appointments:read"><LazyPage><WaitingDisplay /></LazyPage></RequirePermission></ProtectedRoute>} />
 
       <Route
         path="/"
