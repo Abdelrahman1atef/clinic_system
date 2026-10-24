@@ -9,7 +9,7 @@
 
 ## 0. Backlog
 
-The backlog 001–040 is finished (MVP spec v1.38, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+The backlog 001–040 is finished (MVP spec v1.39, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
 (text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `master` on 2026-10-24
 (01101ef, `--no-ff` from `chore/final-walk`) with the walk's fixes and the owner's other requests: several teeth per new
 procedure, dialogs that never close on a click outside, walk-in check-in at any hour with payment first (v1.37 §8 rule 23,
@@ -26,6 +26,10 @@ procedure (count and total). Fixed: the visits list, patients list, visit page a
 the Arabic interface (now the interface-language name, as elsewhere). Owner requests: the consultation is the first of the
 visit's services (§12 rule 35, `GET /encounters/:id/consultation`), and a waiting-room card puts its details and actions on
 one row where the board is wide enough (two rows otherwise, actions under the details).
+Also (owner request, v1.39): *Create clinic* in the console can give the Owner a **first-time password** instead of the
+e-mailed link (§25 rule P61); signing in with it opens no session and goes straight to *Choose your own password* (§6
+rule 34, `identities.must_change_password`, migration `20261024100000_identity_password_change`). The rarely used sign-in
+steps (forgot password, set password, authenticator setup) now load on demand to keep the first download within budget.
 
 ---
 

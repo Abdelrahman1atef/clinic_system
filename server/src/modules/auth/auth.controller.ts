@@ -40,6 +40,8 @@ export const login = async (req: Request, res: Response) => {
   if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
   // 035 (§6 rule 29): several clinics and none to open by itself — the person chooses (no session, no cookie yet).
   if (authService.isChoice(result)) return successResponse(res, result, 'messages.choose_clinic');
+  // Owner 2026-10-24 (§6 rule 34): a first-time password — the person chooses their own before any session (no cookie).
+  if (authService.isPasswordChange(result)) return successResponse(res, result, 'messages.password_change_required');
   setSessionCookie(res, result.refreshToken);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
 };

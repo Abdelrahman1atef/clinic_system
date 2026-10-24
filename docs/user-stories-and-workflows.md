@@ -2206,10 +2206,11 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
   1. Click **New clinic**.
   2. Fill in **Clinic** (names in English and Arabic, address name — lowercase, never reused —, type, country, currency, time zone, language), **First branch** (name and code) and **Owner** (first name, last name, e-mail — no password is chosen here).
   3. In **Plan and trial**, tick **Start as a trial** if wanted and pick a plan.
-  4. Click **Create clinic** and confirm with your code.
+  4. Under **Owner's first sign-in**, keep **E-mail a set-password link** (default) or choose **First-time password**: a strong password is filled in — keep it, type your own or click **Generate another**, and **Copy** it (MVP v1.39 §25 rule P61).
+  5. Click **Create clinic** and confirm with your code. With a first-time password, a dialog shows it once more with **Copy** — give it to the Owner yourself, then **Open the clinic**.
 - **Expected Outcome & System Side Effects:**
   - One step creates the clinic, its main branch, system roles, clinical catalogue, message templates, services and billing defaults, and the Owner — or nothing at all if any part fails.
-  - The Owner receives an e-mail link to set their own password.
+  - The Owner receives an e-mail link to set their own password — or, with a first-time password, no e-mail: the Owner signs in with it once and is taken straight to **Choose your own password**; no session opens before that, and the first-time password then stops working (§6 rule 34). If it is lost, **Forgot password** on the sign-in page sends a link.
   - An address name or Owner e-mail already in use is refused before anything is created; a clinic created from a lead is linked to it.
 
 ---

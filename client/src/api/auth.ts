@@ -114,13 +114,23 @@ export interface ClinicChoice {
 
 export const isChoice = (data: unknown): data is ClinicChoice => typeof data === 'object' && data !== null && 'choose' in data;
 
+/**
+ * Owner 2026-10-24 (MVP v1.39 §6 rule 34): a first-time password from the operator console opens no session — it answers a
+ * single-use token for the set-password step, where the person chooses their own.
+ */
+export interface PasswordChange {
+  password_change: { token: string; expires_in: number };
+}
+
+export const isPasswordChange = (data: unknown): data is PasswordChange => typeof data === 'object' && data !== null && 'password_change' in data;
+
 type SignInAnswer = LoginResult | FactorChallenge | Handoff;
 const answerOf = (data: SessionPayload | FactorChallenge | Handoff): SignInAnswer => (isChallengePayload(data) || isHandoff(data) ? data : openSession(data));
 
 /** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
-export const login = async (email: string, password: string): Promise<SignInAnswer | ClinicChoice> => {
-  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice>('/auth/login', { email, password })).data;
-  return isChoice(data) ? data : answerOf(data);
+export const login = async (email: string, password: string): Promise<SignInAnswer | ClinicChoice | PasswordChange> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice | PasswordChange>('/auth/login', { email, password })).data;
+  return isChoice(data) || isPasswordChange(data) ? data : answerOf(data);
 };
 
 /** `POST /auth/choose` (035): the chosen clinic — the ordinary sign-in of that membership follows (factor, hand-over). */

@@ -83,6 +83,8 @@ export default function Login() {
     try {
       const result = await authApi.login(email, password);
       if (authApi.isChoice(result)) setChoice(result.choose);
+      // §6 rule 34: a first-time password — choose your own first (the token travels in the router state, never the address).
+      else if (authApi.isPasswordChange(result)) navigate('/reset-password', { replace: true, state: { first: true, token: result.password_change.token } });
       else finish(result);
     } catch (err) {
       setFromError(err);

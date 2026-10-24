@@ -944,7 +944,9 @@
     "current_password": "Current password",
     "password_changed": "Password changed. Other devices have been signed out.",
     "cookies_blocked": "Cookies are blocked for this site — your session will not survive a reload until you allow them.",
-    "session_ended": "Your session ended. Please sign in again."
+    "session_ended": "Your session ended. Please sign in again.",
+    "first_password_title": "Choose your own password",
+    "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working."
   },
   "branch_settings": {
     "title": "Branch settings",

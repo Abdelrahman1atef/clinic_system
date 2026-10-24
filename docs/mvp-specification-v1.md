@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.38 (1.38 — 2026-10-24, owner request during the visual check: §12 rule 35 — the consultation is one
+> **Document Version:** 1.39 (1.39 — 2026-10-24, owner request: §25 rule P61 — the console may give a new clinic's Owner a
+> first-time password instead of the e-mailed set-password link (`owner.temporary_password`, §6 rule 7 strength, not a
+> well-known one, shown to the operator once more after creation, never e-mailed or logged); §6 rule 34 — a right first-time
+> password opens no session: `POST /auth/login` answers `{ password_change: { token, expires_in } }` and the person
+> chooses their own on the set-password step (`POST /auth/reset-password`), which ends the first-time one and signs them in;
+> `identities.must_change_password`)
+> (1.38 — 2026-10-24, owner request during the visual check: §12 rule 35 — the consultation is one
 > of the visit's services: the visit's services list starts with it (category, fee, the amount it is billed at and where —
 > the appointment's check-in invoice, the visit's invoice, not charged, no fee, or added when the visit is completed),
 > read-only, counted in the visit total; `GET /encounters/:id/consultation` (Invoices Read; a doctor's own visits))
@@ -1007,6 +1013,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     password required; every membership's copy follows; the old address is told). A clinic may change a staff member's
     e-mail only while the identity has no other membership (409 `errors.email_shared`). When an organisation is deleted
     (§25 L9) its memberships are anonymised; the identity is anonymised only when no other membership remains.
+34. *v1.39* — **First-time password** (owner request 2026-10-24, §25 rule P61). A person marked `must_change_password`
+    who signs in with the right password gets **no session and no cookie**: `POST /auth/login` answers
+    `{ password_change: { token, expires_in } }` — a single-use token of the reset flow (rule 10, its lifetime) for the
+    membership the sign-in would open. The sign-in page goes straight to *Choose your own password* (the token travels in
+    the page state, never the address); `POST /auth/reset-password` sets the new password, clears the mark, ends every
+    session and signs the person in (the second factor first when they have or must set one up, rule 22). Any other way
+    of setting the password (forgot password, change password) clears the mark too. A wrong password, the lock-out and the
+    rate limits behave as for every sign-in.
 
 ### Authentication Flow
 
@@ -1028,7 +1042,7 @@ Return tokens to client
 ### API Endpoints
 
 ```
-POST   /api/v1/auth/login                         # Login (v1.21: refresh token set as a cookie — rule 14)
+POST   /api/v1/auth/login                         # Login (v1.21: refresh token set as a cookie — rule 14; v1.39: a first-time password answers { password_change } — rule 34)
 POST   /api/v1/auth/refresh                        # Refresh token (v1.21: from the cookie; returns the login payload — rules 14–15)
 POST   /api/v1/auth/logout                         # Logout (invalidate token) (v1.21: from the cookie, public, cross-site protected; `all` signs out everywhere)
 POST   /api/v1/auth/change-password                # v1.21 — change one's own password (rule 18)
@@ -5166,8 +5180,8 @@ unique per organisation and date.
 - **P15** — **Provisioning.** One routine creates, in one transaction: the organisation (names EN/AR, type, slug,
   country, currency, time zone, locale), its main branch, the system roles, the clinical catalogue, message templates
   and automations, the service catalogue and billing defaults, and the Owner (no password); it then sends the Owner a
-  set-password link (§6 rule 10's reset flow, organisation language). The seed and start-up provisioning use the same
-  routine. A slug or Owner e-mail already used is refused before anything is created.
+  set-password link (§6 rule 10's reset flow, organisation language) — or, *v1.39*, the Owner gets the first-time
+  password of rule P61 instead. The seed and start-up provisioning use the same routine. A slug or Owner e-mail already used is refused before anything is created.
 
 **Isolation**
 
@@ -5503,6 +5517,13 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   organisation's rows; a cross-organisation insert or update is refused; no setting gives no rows and no error; one
   pooled connection reused across two organisations leaks nothing; the role cannot bypass the rules; the 026
   performance budgets still hold.
+- **P61** — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
+  set-password link (the default), a **first-time password** the operator hands over (`owner.temporary_password` on
+  `POST /platform/tenants`): §6 rule 7 strength and not a well-known password (400 on the field otherwise); the console
+  fills a generated one (three groups of four unambiguous letters and digits) that may be replaced, and shows it once
+  more after creation with *Copy*. It is hashed like any password, never e-mailed, logged or kept in the platform audit
+  log; no set-password e-mail is sent; the Owner's person is marked `must_change_password` (§6 rule 34). The answer
+  carries `owner.first_sign_in` (`set_password_link` / `temporary_password`). A self-service sign-up never uses it.
 
 #### Platform Permission Matrix additions (028)
 

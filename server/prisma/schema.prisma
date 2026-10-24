@@ -665,6 +665,8 @@ model Identity {
   totp_last_step     BigInt?
   recovery_codes     Json?
   mfa_enrolled_at    DateTime?
+  /// §6 rule 34 (v1.39): signed in with a first-time password from the operator console — no session until a new one is chosen.
+  must_change_password Boolean      @default(false)
   status             IdentityStatus @default(active)
   last_login_at      DateTime?
   /// The membership opened last (§6 rule 29) — a plain id, a membership may go.

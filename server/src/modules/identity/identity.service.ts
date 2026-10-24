@@ -70,6 +70,7 @@ export const openableChoices = async (identityId: string, currentUserId: string)
 export const hasOtherMembership = async (identityId: string): Promise<boolean> => (await repo.countMemberships(identityId)) > 1;
 
 export const setPassword = (identityId: string, passwordHash: string) => repo.setPassword(identityId, passwordHash);
+export const requirePasswordChange = (identityId: string) => repo.requirePasswordChange(identityId);
 export const touchLogin = (identityId: string, membershipId: string) => repo.touchLogin(identityId, membershipId);
 export const setLastMembership = (identityId: string, membershipId: string) => repo.setLastMembership(identityId, membershipId);
 export const changeEmail = (identityId: string, email: string) => repo.changeEmail(identityId, email.trim().toLowerCase());
