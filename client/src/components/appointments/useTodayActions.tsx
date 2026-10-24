@@ -11,8 +11,6 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { useToast, type BadgeVariant } from '../ui';
-import { IntakeDialog } from '../intake/IntakeDialog';
-import { PaymentDialog } from '../billing/PaymentDialog';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
@@ -22,6 +20,9 @@ import { checkedInMessageKey } from './checkIn';
 
 // 039: opened rarely — its own chunk keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
+// 041: the payment and intake dialogs open on demand — their own chunks keep the first download within its budget.
+const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
+const IntakeDialog = lazy(() => import('../intake/IntakeDialog'));
 
 /** One action a Today card offers — the card draws it as a button, the waiting-room table (041) as an icon. */
 export interface TodayAction {
@@ -254,14 +255,16 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount
           the dialog and its receipt step if it happened while it is still open. */}
       {payingId && (
-        <PaymentDialog
-          open
-          invoiceId={payingId}
-          onClose={() => {
-            setPayingId(null);
-            onChanged();
-          }}
-        />
+        <Suspense fallback={null}>
+          <PaymentDialog
+            open
+            invoiceId={payingId}
+            onClose={() => {
+              setPayingId(null);
+              onChanged();
+            }}
+          />
+        </Suspense>
       )}
       {admitting && (
         <Suspense fallback={null}>
@@ -278,17 +281,19 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
         </Suspense>
       )}
       {intake.open && (
-        <IntakeDialog
-          open
-          onClose={() => setIntake({ open: false, initial: null })}
-          target={{ kind: 'appointment', id: appointment.id }}
-          patient={{ id: card.patient.id, name }}
-          initial={intake.initial}
-          onSaved={() => {
-            setIntake({ open: false, initial: null });
-            onChanged();
-          }}
-        />
+        <Suspense fallback={null}>
+          <IntakeDialog
+            open
+            onClose={() => setIntake({ open: false, initial: null })}
+            target={{ kind: 'appointment', id: appointment.id }}
+            patient={{ id: card.patient.id, name }}
+            initial={intake.initial}
+            onSaved={() => {
+              setIntake({ open: false, initial: null });
+              onChanged();
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

@@ -6,17 +6,19 @@ import * as waitlistApi from '../../api/waitlist';
 import type { TodayCard } from '../../api/appointments';
 import type { TodayBoardState } from '../appointments/useTodayBoard';
 import { TodayBoard } from '../appointments/TodayBoard';
-import { PaymentDialog } from '../billing/PaymentDialog';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../context/AuthContext';
 import { setPreference, usePreference, type WaitingView } from '../../preferences/store';
 import { useCallWatcher } from '../appointments/useCallWatcher';
+// 041 (MVP v1.40 §8 rule 27): the waiting-room table. Loaded with the dashboard: a lazy table made the bundler split the
+// router into a chunk of its own (+7 KB on the first download).
+import { WaitingTable } from '../appointments/WaitingTable';
 import { useFormatTime } from '../../utils/time';
 
 // Only opened from *Walk-in*: its own chunk keeps the dashboard's first download inside the client budget (2026-10-24).
 const WalkInCheckInDialog = lazy(() => import('../appointments/WalkInCheckInDialog'));
-// 041 (MVP v1.40 §8 rule 27): the waiting-room table — its own chunk, loaded when the table view shows.
-const WaitingTable = lazy(() => import('../appointments/WaitingTable'));
+// 041: the payment dialog opens on demand (walk-in fee) — its own chunk keeps the first download within budget.
+const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
 
 /** 041: what the cards keep in the table view — those who have not arrived (no ticket yet) and the no-shows / cancellations. */
 const CARD_GROUPS = ['not_arrived', 'closed'] as const;
@@ -212,9 +214,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
         </div>
       ) : board.data && view === 'table' ? (
         <div className="space-y-ds-5">
-          <Suspense fallback={<Skeleton variant="block" />}>
-            <WaitingTable cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
-          </Suspense>
+          <WaitingTable cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
           {board.data.cards.some((c) => (CARD_GROUPS as readonly string[]).includes(groupOf(c.appointment.status))) && (
             <TodayBoard compact readOnly={otherDay} data={board.data} groups={CARD_GROUPS} onChanged={() => void board.refresh()} onOpen={onOpen} />
           )}
@@ -237,14 +237,16 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
         </Suspense>
       )}
       {payingId && (
-        <PaymentDialog
-          open
-          invoiceId={payingId}
-          onClose={() => {
-            setPayingId(null);
-            void board.refresh();
-          }}
-        />
+        <Suspense fallback={null}>
+          <PaymentDialog
+            open
+            invoiceId={payingId}
+            onClose={() => {
+              setPayingId(null);
+              void board.refresh();
+            }}
+          />
+        </Suspense>
       )}
     </section>
   );

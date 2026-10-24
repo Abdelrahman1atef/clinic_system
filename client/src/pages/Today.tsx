@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
@@ -9,8 +9,10 @@ import { usePermissions } from '../hooks/usePermissions';
 import { Alert, Button, Card, FilterBarItem, Input, PageHeader, Select, Skeleton, useToast } from '../components/ui';
 import { TodayBoard } from '../components/appointments/TodayBoard';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
-import AppointmentDialog from '../components/appointments/AppointmentDialog';
 import { addDays, localToday, dateLocale } from '../utils/date';
+
+// 041: opened when a card is chosen — its own chunk keeps the first download within budget.
+const AppointmentDialog = lazy(() => import('../components/appointments/AppointmentDialog'));
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -118,16 +120,20 @@ export default function Today() {
         <TodayBoard data={board.data} onChanged={() => void board.refresh()} onOpen={(card) => void openAppointment(card)} />
       ) : null}
 
-      <AppointmentDialog
-        appointment={selected}
-        from="today"
-        onClose={() => setSelected(null)}
-        onChanged={(appointment) => {
-          setSelected(appointment);
-          toast.show({ variant: 'success', message: t(`appointments.statuses.${appointment.status}`) });
-          void board.refresh();
-        }}
-      />
+      {selected && (
+        <Suspense fallback={null}>
+          <AppointmentDialog
+            appointment={selected}
+            from="today"
+            onClose={() => setSelected(null)}
+            onChanged={(appointment) => {
+              setSelected(appointment);
+              toast.show({ variant: 'success', message: t(`appointments.statuses.${appointment.status}`) });
+              void board.refresh();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

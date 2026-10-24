@@ -82,6 +82,8 @@
 
 ## R10 — Bundle budget
 
-- **Decision**: `WaitingTable` and `WaitingDisplay` are `React.lazy` chunks; the card view and the hook stay where they are.
-  The table chunk loads when the table view shows (the default), after the dashboard's first paint.
-- **Rationale**: the first download is at 266.6 / 267 KB.
+- **Decision (as built)**: `WaitingDisplay` is a `React.lazy` route; the table is **eager** — a lazy `WaitingTable` made the bundler
+  (rolldown) move the router into a shared chunk of its own, +7 KB on the first download. Room was made instead by opening the
+  appointment dialog (Today page), the payment dialog and the intake dialog on demand: the first download went from 266.6 KB
+  (master) to 252.4 KB with the table included.
+- **Rationale**: the budget is 267 KB; dialogs open after a click anyway, the table shows at once.
