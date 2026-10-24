@@ -9,7 +9,7 @@
 
 ## 0. Backlog
 
-The backlog 001–040 is finished (MVP spec v1.39, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+The backlog 001–041 is finished (MVP spec v1.40, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
 (text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `master` on 2026-10-24
 (01101ef, `--no-ff` from `chore/final-walk`) with the walk's fixes and the owner's other requests: several teeth per new
 procedure, dialogs that never close on a click outside, walk-in check-in at any hour with payment first (v1.37 §8 rule 23,
@@ -30,6 +30,14 @@ Also (owner request, v1.39): *Create clinic* in the console can give the Owner a
 e-mailed link (§25 rule P61); signing in with it opens no session and goes straight to *Choose your own password* (§6
 rule 34, `identities.must_change_password`, migration `20261024100000_identity_password_change`). The rarely used sign-in
 steps (forgot password, set password, authenticator setup) now load on demand to keep the first download within budget.
+
+**041 waiting-room table** (MVP v1.40 §8 rules 24–27; Codex's queued task, owner decisions 2026-10-24; branch
+`041-waiting-room-table`): the dashboard's waiting room is a table of today's arrivals ordered by a daily ticket per branch
+(given by the database at the first arrival, every arrival path), with an actions column (icons + *More*, the same actions as
+the cards through `useTodayActions`), file number, patient, doctor / room, visit, arrival, waiting time, status with *Called
+hh:mm ×n*, payment, *Checked in by* and — for payment readers — *Fee taken by*; *Call patient*; the branch's call mode (table
+only / sound / waiting-hall screen `/waiting-display`, no patient names); *Table / Cards* per user. Also on the branch:
+*Skip for now* on the authenticator set-up step in development only (owner request).
 
 ---
 

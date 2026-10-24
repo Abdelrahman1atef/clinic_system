@@ -22,7 +22,11 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-24 — جدول منظم لقائمة انتظار الحاضرين مع التذاكر والإجراءات وإسناد التحصيل
+_(none)_
+
+## Done
+
+### [x] 2026-10-24 — جدول منظم لقائمة انتظار الحاضرين مع التذاكر والإجراءات وإسناد التحصيل
 
 - **Asked by the owner (verbatim):**
 
@@ -43,7 +47,7 @@ spec and the code disagree; the agent ran out of time or context.
   6. اعتماد الأعمدة والأزرار، ثم تحديث المواصفة والخطة قبل التنفيذ. الحفاظ على قواعد الدفع قبل الانتظار، والصلاحيات ونطاق الطبيب، والعربية والإنجليزية، والقراءة فقط للأيام السابقة.
   7. تنفيذ الجدول باستخدام مكونات النظام الموجودة، وتوسيع البيانات اللازمة في طبقتها الصحيحة، مع اختبارات الترتيب والتذاكر والاستدعاء والصلاحيات وإسناد الدفعات والعرض العربي والشاشات الصغيرة. أي تغييرات قاعدة بيانات تستلزم الترحيلات وضوابطها المعتمدة.
 - **Commands it could not run:** لا توجد أوامر فشلت أو مُنعت؛ لم تُشغّل اختبارات أو ترحيلات للميزة لأنها لم تُنفّذ. التغيير الحالي توثيق فقط.
-
-## Done
-
-_(none yet)_
+- **Done by Claude (feature 041, MVP v1.40 §8 rules 24–27):** the owner decided on 2026-10-24 — a ticket per branch per day given
+  at the first arrival; the call mode chosen by the Owner per branch (table only / sound / sound and a waiting-hall screen);
+  the table by default with the cards behind a *Table / Cards* switch; *Fee taken by* for payment readers only. Built on branch
+  `041-waiting-room-table` (spec `specs/041-waiting-room-table/`); finishing commit: _merge pending_.
