@@ -271,11 +271,11 @@ function MoreActions({ actions }: { actions: TodayAction[] }) {
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('waiting.actions.more')}>
         <div role="menu" className="flex min-w-[200px] flex-col py-ds-1">
           {actions.map(({ key, label, icon: Icon, run }) => (
-            <button
+            <Button
               key={key}
-              type="button"
+              variant="ghost"
               role="menuitem"
-              className="flex items-center gap-ds-2 px-ds-3 py-ds-2 text-start text-md text-text hover:bg-table-header focus-visible:bg-table-header focus-visible:outline-none"
+              className="w-full justify-start rounded-none text-text"
               onClick={() => {
                 setOpen(false);
                 run();
@@ -283,7 +283,7 @@ function MoreActions({ actions }: { actions: TodayAction[] }) {
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
               {label}
-            </button>
+            </Button>
           ))}
         </div>
       </Popover>
