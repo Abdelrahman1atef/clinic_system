@@ -239,8 +239,9 @@ open boards chime; set *Table only* and the hall page says it is off.
 - **FR-023**: A *Table / Cards* switch MUST let each user choose the view; the choice MUST be remembered for the user across
   devices, with the table as the default.
 - **FR-024**: On past days the table MUST show no action buttons.
-- **FR-025**: On a narrow screen the ticket, actions, file number and name MUST stay visible, with the other columns reachable by
-  scrolling sideways.
+- **FR-025**: On a narrow screen the ticket, file number and name MUST stay visible (stacked in the first, pinned column) and the
+  actions MUST be the first column beside them, with the other columns reachable by scrolling sideways. *(Live check 2026-10-24:
+  pinning the actions as well left no room at ~390 px for the columns that scroll.)*
 - **FR-026**: Every new text MUST exist in Arabic and English, with numbers in the interface's digits and the layout mirrored in
   Arabic.
 

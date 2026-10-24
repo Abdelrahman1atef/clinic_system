@@ -104,10 +104,10 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
       <Table aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>
-            <TableHeaderCell className="sticky start-0 z-10 bg-surface">{t('waiting.columns.ticket')}</TableHeaderCell>
+            <TableHeaderCell className={STICKY_FIRST}>{t('waiting.columns.ticket')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.file')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.patient')}</TableHeaderCell>
+            <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
+            <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.patient')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.arrived')}</TableHeaderCell>
@@ -136,6 +136,10 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
   );
 }
 
+// FR-025: the ticket stays in view while the rest scrolls sideways; on a narrow screen the name and file number move under it
+// (their own columns hide) and the actions are the first column to scroll — pinning them too left no room for the rest.
+const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32 max-sm:max-w-32';
+
 interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
   card: appointmentsApi.TodayCard;
   showFee: boolean;
@@ -163,7 +167,12 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
 
   return (
     <TableRow className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
-      <TableCell className="sticky start-0 z-10 bg-surface text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</TableCell>
+      <TableCell className={STICKY_FIRST}>
+        <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
+        {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}
+        <span className="block truncate text-sm font-semibold text-text sm:hidden">{name}</span>
+        <span dir="ltr" className="block truncate text-xs tabular-nums text-text-secondary sm:hidden">{card.patient.patient_number}</span>
+      </TableCell>
       <TableCell>
         <div className="flex items-center gap-ds-1">
           {icons.map((action) => (
@@ -174,17 +183,17 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
         </div>
         {dialogs}
       </TableCell>
-      <TableCell>
-        <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
+      <TableCell className="max-sm:hidden">
+        <span dir="ltr" className="whitespace-nowrap tabular-nums">{card.patient.patient_number}</span>
       </TableCell>
-      <TableCell>
+      <TableCell className="max-sm:hidden">
         <div className="flex items-center gap-ds-2">
           {onOpen ? (
-            <Button variant="ghost" size="sm" className="h-auto p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+            <Button variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
               {cardPatientName(card, i18n.language)}
             </Button>
           ) : (
-            <span className="font-semibold text-text">{name}</span>
+            <span className="whitespace-nowrap font-semibold text-text">{name}</span>
           )}
           <span className="flex items-center gap-ds-1 text-danger">
             {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
@@ -221,7 +230,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
         <div className="flex flex-wrap items-center gap-ds-1">
           <Badge variant={STATUS_VARIANT[group]}>{t(`appointments.statuses.${appointment.status}`)}</Badge>
           {calledAt && (
-            <span className="inline-flex items-center gap-ds-1 text-sm text-warning-text">
+            <span className="inline-flex items-center gap-ds-1 whitespace-nowrap text-sm text-warning-text">
               <Megaphone className="h-3 w-3" aria-hidden="true" />
               {t('waiting.called', { time: calledAt })}
               {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}

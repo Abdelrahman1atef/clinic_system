@@ -25,7 +25,8 @@
   Visible action icons by state (permission permitting): Waiting → *Call*, *Start visit*; In chair → *Open visit*; At the desk
   → *Take payment*; Done → *Receipt* / *Open invoice* / *Record payment* as the card offers; all → *Patient file*. *More*
   holds the card's remaining actions (record intake, let in without payment, book follow-up, create invoice, …).
-  Past dates: no Actions column content. Narrow screens: the first four columns sticky-visible, horizontal scroll.
+  Past dates: no Actions column content. Narrow screens (< 640 px): the ticket column is pinned and carries the name and file number (their own columns hide); the
+  actions come next and scroll with the rest.
 - **Cards view**: today's groups as now; cards show the ticket and *Called hh:mm* and gain *Call*.
 - *Not arrived* and *No-show / Cancelled* stay as card lists under the table.
 - In `sound`/`display` modes a new call by someone else chimes (after the first interaction with the page) and reloads.

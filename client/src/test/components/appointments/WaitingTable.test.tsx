@@ -36,10 +36,13 @@ describe('<WaitingTable>', () => {
     for (const header of ['Ticket', 'Actions', 'File no.', 'Patient', 'Doctor / room', 'Visit', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']) {
       expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
     }
-    expect(rows().map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['1', '2', '3', '—']);
+    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '2', '3', '—']);
     const waiting = rows()[2];
-    expect(within(waiting).getByText('P-c')).toBeInTheDocument();
-    expect(within(waiting).getByText('Patient c')).toBeInTheDocument();
+    // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
+    expect(within(waiting).getAllByText('P-c')).toHaveLength(2);
+    expect(within(waiting).getAllByText('Patient c')).toHaveLength(2);
+    const ticketCell = within(waiting).getAllByRole('cell')[0];
+    expect(within(ticketCell).getByText('Patient c')).toHaveClass('sm:hidden');
     expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
     expect(within(waiting).getByText('New consultation')).toBeInTheDocument();
@@ -121,6 +124,6 @@ describe('<WaitingTable>', () => {
     await switchLanguage('ar');
     renderTable(four());
     expect(screen.getByRole('columnheader', { name: 'التذكرة' })).toBeInTheDocument();
-    expect(screen.getByText('مريض c')).toBeInTheDocument();
+    expect(screen.getAllByText('مريض c')[0]).toBeInTheDocument();
   });
 });
