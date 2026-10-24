@@ -608,6 +608,14 @@ model Organization {
   @@map("organizations")
 }
 
+/// 041 (MVP v1.40 §8 rule 26): table = the mark on the board only; sound = also a chime on the other open boards;
+/// display = the chime and the waiting-hall screen.
+enum CallMode {
+  table
+  sound
+  display
+}
+
 model Branch {
   id              String       @id @default(uuid()) @db.Uuid
   organization_id String       @db.Uuid
@@ -622,6 +630,8 @@ model Branch {
   email           String?
   is_main         Boolean      @default(false)
   status          BranchStatus @default(active)
+  /// 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches the waiting room — chosen by the Owner per branch.
+  call_mode       CallMode     @default(table)
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
 
@@ -1093,6 +1103,14 @@ model Appointment {
   rescheduled_from    String?             @db.Uuid
   /// Spec §8 rule 17 (v1.16): the past no-show or cancelled appointment this booking replaces (checked by the service).
   rebooked_from       String?             @db.Uuid
+  /// 041 (MVP v1.40 §8 rule 24): the branch-day ticket, given by trigger `appointments_ticket_fill` at the first arrival.
+  ticket_number       Int?
+  /// 041 (rule 25): who made the first arrival (check-in, walk-in, start from the booking) — a plain user id, as `cancelled_by`.
+  checked_in_by       String?             @db.Uuid
+  /// 041 (rule 26): the last *Call patient* — when, by whom (plain user id), and how many calls so far.
+  called_at           DateTime?
+  called_by           String?             @db.Uuid
+  call_count          Int                 @default(0)
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
@@ -1122,6 +1140,8 @@ model Appointment {
   @@index([rebooked_from])
   /// Spec §19 (v1.20): reschedule moves (reports)
   @@index([rescheduled_from])
+  /// 041 (v1.40): the calls feed of a branch-day. The ticket's partial unique index is in the migration (Prisma has no partial index).
+  @@index([branch_id, date, called_at])
   @@map("appointments")
 }
 

@@ -67,6 +67,8 @@ export const PREFERENCE_RULES = {
   sidebar_collapsed: BOOLEAN,
   /** 030 (MVP v1.25 §3 T3): Light / Dark / System; missing means System. */
   theme: { kind: 'enum', values: ['light', 'dark', 'system'] },
+  /** 041 (MVP v1.40 §8 rule 27): the waiting room as a table (default) or as today's cards. */
+  waiting_view: { kind: 'enum', values: ['table', 'cards'] },
 } as const satisfies Record<string, PreferenceRule>;
 
 export type PreferenceKey = keyof typeof PREFERENCE_RULES;
