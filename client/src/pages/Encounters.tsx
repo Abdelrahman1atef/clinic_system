@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { personNames } from '../utils/names';
+import { providerName } from '../api/providers';
 import { Stethoscope, X } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as patientsApi from '../api/patients';
@@ -89,7 +91,7 @@ export default function Encounters() {
     });
   };
   const filtered = patientId && patient?.id === patientId ? patient : null;
-  const patientLabel = filtered ? `${filtered.first_name} ${filtered.last_name}` : t('encounters.this_patient');
+  const patientLabel = filtered ? personNames(filtered, i18n.language).primary : t('encounters.this_patient');
 
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const pageCount = Math.max(1, Math.ceil(total / TAKE));
@@ -171,8 +173,8 @@ export default function Encounters() {
               items.map((e) => (
                 <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}`)}>
                   <TableCell><span dir="ltr">{e.encounter_number}</span></TableCell>
-                  <TableCell><AvatarCell name={`${e.patient.first_name} ${e.patient.last_name}`} sub={e.patient.patient_number} /></TableCell>
-                  <TableCell>{e.provider.first_name} {e.provider.last_name}</TableCell>
+                  <TableCell><AvatarCell name={personNames(e.patient, i18n.language).primary} sub={e.patient.patient_number} /></TableCell>
+                  <TableCell>{providerName(e.provider, i18n.language)}</TableCell>
                   <TableCell><span dir="ltr">{dateFmt(e.encounter_date)}</span></TableCell>
                   <TableCell><Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge></TableCell>
                   <TableCell className="tabular-nums">{e.counts.diagnoses} / {e.counts.procedures}</TableCell>

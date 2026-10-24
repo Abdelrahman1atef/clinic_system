@@ -545,7 +545,8 @@
     "derm_biopsy_cancelled": "أُلغيت الخزعة",
     "derm_settings_saved": "تم حفظ إعدادات الإجراء",
     "derm_consent_saved": "تم تسجيل موافقة التصوير",
-    "derm_consent_withdrawn": "سُحبت موافقة التصوير"
+    "derm_consent_withdrawn": "سُحبت موافقة التصوير",
+    "password_change_required": "اختر كلمة مرور خاصة بك للمتابعة — كلمة المرور المؤقتة تعمل مرة واحدة فقط."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

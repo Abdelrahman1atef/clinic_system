@@ -1,5 +1,6 @@
 import { body, query } from 'express-validator';
-import { msg, reasonText, uuidParam, isTimeZone } from '../../shared/validation';
+import { msg, reasonText, uuidParam, isTimeZone, strongPassword } from '../../shared/validation';
+import { isWeakPassword } from '../../shared/weak-passwords';
 
 const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -62,6 +63,13 @@ export const validateCreateTenant = [
   text('owner.first_name', 100, true),
   text('owner.last_name', 100, true),
   body('owner.email').isEmail().withMessage(msg('validation.invalid_email', 'owner.email')).isLength({ max: 255 }),
+  // Owner 2026-10-24 (MVP v1.39 §25 rule P61): a first-time password instead of the e-mailed link — rule 7 strength, never a
+  // well-known one; the Owner must choose their own at the first sign-in (§6 rule 34).
+  strongPassword('owner.temporary_password', true),
+  body('owner.temporary_password')
+    .optional({ values: 'null' })
+    .custom((value: string) => !isWeakPassword(value))
+    .withMessage(msg('errors.password_too_common', 'owner.temporary_password')),
   body('trial').optional().isBoolean().withMessage(msg('validation.invalid_value', 'trial')).toBoolean(),
   body('plan_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'plan_id')),
   body('lead_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'lead_id')),

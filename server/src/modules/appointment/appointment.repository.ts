@@ -269,14 +269,14 @@ export const findActiveProviders = (organization_id: string, branch_id: string) 
       organization_id, is_provider: true, status: 'active',
       OR: [{ branch_id }, { provider_schedules: { some: { branch_id } } }],
     },
-    select: { id: true, first_name: true, last_name: true },
+    select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
     orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
   });
 
 export const findActiveProvidersByIds = (organization_id: string, ids: string[]) =>
   prisma.user.findMany({
     where: { id: { in: ids }, organization_id, is_provider: true, status: 'active' },
-    select: { id: true, first_name: true, last_name: true },
+    select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
   });
 
 export const findActiveRooms = (branch_id: string) =>

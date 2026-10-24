@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { personNames } from '../utils/names';
+import { providerName } from '../api/providers';
 import {
   Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
   XCircle,
@@ -290,6 +292,26 @@ export default function Encounter() {
     };
   }, [id, visitCompleted, canReadInvoices]);
 
+  // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation, first among the visit's services — read again when the visit is
+  // completed, invoiced or marked no charge.
+  const [consultation, setConsultation] = useState<invoicesApi.VisitConsultation | null>(null);
+  const noChargeNow = encounter?.no_charge_reason ?? null;
+  const visitInvoiceId = visitInvoice?.id ?? null;
+  useEffect(() => {
+    if (!id || !canReadInvoices) {
+      setConsultation(null);
+      return;
+    }
+    let live = true;
+    invoicesApi
+      .visitConsultation(id)
+      .then((c) => live && setConsultation(c))
+      .catch(() => live && setConsultation(null));
+    return () => {
+      live = false;
+    };
+  }, [id, canReadInvoices, encounter?.status, noChargeNow, visitInvoiceId, completionInvoiceId]);
+
   const canChart = can('dental_chart', 'read');
 
   if (loading) {
@@ -327,7 +349,7 @@ export default function Encounter() {
       setStartingPerio(false);
     }
   };
-  const patientName = `${encounter.patient.first_name} ${encounter.patient.last_name}`;
+  const patientName = personNames(encounter.patient, i18n.language).primary;
 
   // 013 B009-1 (MVP v1.5 §9 rule 10): what the doctor typed and has not saved yet.
   const editable = isOpen && canUpdate;
@@ -783,7 +805,7 @@ export default function Encounter() {
           <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
             <Fact label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
             <Fact label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
-            <Fact label={t('encounter.provider')} value={`${encounter.provider.first_name} ${encounter.provider.last_name}`} />
+            <Fact label={t('encounter.provider')} value={providerName(encounter.provider, i18n.language)} />
             <Fact
               label={t('encounter.appointment')}
               value={
@@ -950,6 +972,9 @@ export default function Encounter() {
                 setChartVersion((v) => v + 1);
               }}
               billing={activePanel === 'procedures' ? servicesBilling : undefined}
+              consultation={encounter.status === 'cancelled' ? null : consultation}
+              completed={isCompleted}
+              onOpenInvoice={(invoiceId) => navigate(invoicePath(invoiceId))}
             />
           </section>
 

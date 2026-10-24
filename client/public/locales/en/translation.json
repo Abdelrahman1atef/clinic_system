@@ -944,7 +944,9 @@
     "current_password": "Current password",
     "password_changed": "Password changed. Other devices have been signed out.",
     "cookies_blocked": "Cookies are blocked for this site — your session will not survive a reload until you allow them.",
-    "session_ended": "Your session ended. Please sign in again."
+    "session_ended": "Your session ended. Please sign in again.",
+    "first_password_title": "Choose your own password",
+    "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working."
   },
   "branch_settings": {
     "title": "Branch settings",
@@ -1346,6 +1348,17 @@
       "keep": "Keep them",
       "credit_note_hint": "Some of these services are on an issued invoice — create a credit note from the invoice.",
       "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is completed; reception then takes the payment from the waiting room."
+    },
+    "consultation": {
+      "state": {
+        "check_in_invoice": "Check-in invoice — {{status}}",
+        "visit_invoice": "Visit invoice — {{status}}",
+        "not_on_invoice": "Not on the invoice",
+        "no_charge": "No charge",
+        "no_fee": "No fee",
+        "pending": "Added to the invoice when the visit is completed"
+      },
+      "open_draft": "Open draft"
     }
   },
   "dental": {

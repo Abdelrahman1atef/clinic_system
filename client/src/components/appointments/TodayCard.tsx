@@ -228,144 +228,150 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
       data-category={category ?? undefined}
       className={cn('space-y-ds-2 rounded-md border border-border p-ds-3 shadow-xs', category ? CATEGORY_TONE[category].row : 'bg-surface')}
     >
-      <div className="flex flex-wrap items-center gap-ds-2">
-        <span dir="ltr" className="text-sm font-semibold tabular-nums text-text">{fmt(appointment.start_time)}</span>
-        {onOpen ? (
-          <Button variant="ghost" size="sm" className="h-auto p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
-            {name}
-          </Button>
-        ) : (
-          <span className="font-semibold text-text">{name}</span>
-        )}
-        <span className="flex items-center gap-ds-1 text-danger">
-          {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
-            <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
-          ))}
-        </span>
-        {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
-        <IncompleteBadge patient={card.patient} />
-      </div>
+      {/* Owner 2026-10-24: one row on a wide board — who and where the patient is at the start, the actions at the end; each part
+          wraps on its own when the board is narrow. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-ds-4 gap-y-ds-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
+          <div className="flex flex-wrap items-center gap-ds-2">
+            <span dir="ltr" className="text-sm font-semibold tabular-nums text-text">{fmt(appointment.start_time)}</span>
+            {onOpen ? (
+              <Button variant="ghost" size="sm" className="h-auto p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+                {name}
+              </Button>
+            ) : (
+              <span className="font-semibold text-text">{name}</span>
+            )}
+            <span className="flex items-center gap-ds-1 text-danger">
+              {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
+                <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
+              ))}
+            </span>
+            {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+            <IncompleteBadge patient={card.patient} />
+          </div>
 
-      <div className="flex flex-wrap items-center gap-ds-2 text-sm text-text-secondary">
-        <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
-        {card.room && <span>{card.room.name}</span>}
-        {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
-        {category && <VisitCategoryBadge category={category} />}
-        {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
-        {showOpenInvoice && card.invoice && (
-          <Badge variant={INVOICE_STATUS_VARIANT[card.invoice.status as invoicesApi.InvoiceStatus] ?? 'neutral'}>
-            {t('today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) })}
-          </Badge>
-        )}
-        {chip && billing?.plan_invoice_id && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto p-0"
-            aria-label={t('billing.no_charge.open_plan_invoice')}
-            onClick={() => navigate(invoicePath(billing.plan_invoice_id!))}
-          >
-            <Badge variant={chip.variant}>{chip.label}</Badge>
-          </Button>
-        )}
-        {chip && !billing?.plan_invoice_id && <Badge variant={chip.variant}>{chip.label}</Badge>}
-        {checkInChip && <Badge variant={checkInChip.variant}>{checkInChip.label}</Badge>}
-      </div>
+          <div className="flex flex-wrap items-center gap-ds-2 text-sm text-text-secondary">
+            <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
+            {card.room && <span>{card.room.name}</span>}
+            {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
+            {category && <VisitCategoryBadge category={category} />}
+            {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
+            {showOpenInvoice && card.invoice && (
+              <Badge variant={INVOICE_STATUS_VARIANT[card.invoice.status as invoicesApi.InvoiceStatus] ?? 'neutral'}>
+                {t('today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) })}
+              </Badge>
+            )}
+            {chip && billing?.plan_invoice_id && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-auto p-0"
+                aria-label={t('billing.no_charge.open_plan_invoice')}
+                onClick={() => navigate(invoicePath(billing.plan_invoice_id!))}
+              >
+                <Badge variant={chip.variant}>{chip.label}</Badge>
+              </Button>
+            )}
+            {chip && !billing?.plan_invoice_id && <Badge variant={chip.variant}>{chip.label}</Badge>}
+            {checkInChip && <Badge variant={checkInChip.variant}>{checkInChip.label}</Badge>}
+          </div>
 
-      {timer && (
-        <p
-          className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
-          data-warning={timer.warning ? 'true' : undefined}
-        >
-          {t(`today.${timer.kind}_for`, { count: timer.minutes })}
-        </p>
-      )}
+          {timer && (
+            <p
+              className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
+              data-warning={timer.warning ? 'true' : undefined}
+            >
+              {t(`today.${timer.kind}_for`, { count: timer.minutes })}
+            </p>
+          )}
+        </div>
 
-      <div className="flex flex-wrap gap-ds-1">
-        {showStart && (
-          <Button size="sm" isLoading={busy === 'start'} onClick={() => void startVisit()}>
-            <Stethoscope className="h-4 w-4" aria-hidden="true" />
-            {t('appointments.actions.start_visit')}
-          </Button>
-        )}
-        {showOpenVisit && encounter && (
-          <Button size="sm" onClick={() => navigate(`/encounters/${encounter.id}?from=today`)}>
-            <Stethoscope className="h-4 w-4" aria-hidden="true" />
-            {t('appointments.actions.open_visit')}
-          </Button>
-        )}
-        {showCheckInPay && (
-          <Button size="sm" isLoading={busy === 'check_in_pay'} onClick={() => void checkInAndPay()}>
-            <Banknote className="h-4 w-4" aria-hidden="true" />
-            {t('today.actions.check_in_and_pay')}
-          </Button>
-        )}
-        {showCheckIn && (
-          <Button size="sm" variant={showCheckInPay ? 'secondary' : 'primary'} isLoading={busy === 'check_in'} onClick={() => void checkIn()}>
-            <LogIn className="h-4 w-4" aria-hidden="true" />
-            {t('appointments.actions.check_in')}
-          </Button>
-        )}
-        {showCheckInTakePay && checkInInvoice && (
-          <Button size="sm" onClick={() => setPayingId(checkInInvoice.id)}>
-            <Banknote className="h-4 w-4" aria-hidden="true" />
-            {t('payment.take')}
-          </Button>
-        )}
-        {showDeskPay && (
-          <Button size="sm" isLoading={busy === 'desk_pay'} onClick={() => void takeDeskPayment()}>
-            <Banknote className="h-4 w-4" aria-hidden="true" />
-            {t('payment.take')}
-          </Button>
-        )}
-        {showLetIn && (
-          <Button size="sm" variant="secondary" onClick={() => setAdmitting(true)}>
-            <DoorOpen className="h-4 w-4" aria-hidden="true" />
-            {t('appointments.admit_unpaid.action')}
-          </Button>
-        )}
-        {showIntake && (
-          <Button size="sm" variant="secondary" isLoading={busy === 'intake'} onClick={() => void recordIntake()}>
-            <Activity className="h-4 w-4" aria-hidden="true" />
-            {card.has_intake ? t('intake.edit') : t('intake.record')}
-          </Button>
-        )}
-        {showNoShow && (
-          <Button size="sm" variant="secondary" isLoading={busy === 'no_show'} onClick={() => void noShow()}>
-            <UserX className="h-4 w-4" aria-hidden="true" />
-            {t('appointments.actions.no_show')}
-          </Button>
-        )}
-        {showOpenInvoice && card.invoice && (
-          <Button size="sm" onClick={() => navigate(invoicePath(card.invoice!.id))}>
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            {t('today.actions.open_invoice')}
-          </Button>
-        )}
-        {showPay && (
-          <Button size="sm" onClick={() => setPayingId(card.invoice!.id)}>
-            <Banknote className="h-4 w-4" aria-hidden="true" />
-            {payDraft ? t('payment.take') : t('payment.record')}
-          </Button>
-        )}
-        {showCreateInvoice && (
-          <Button size="sm" isLoading={busy === 'invoice'} onClick={() => void createInvoice()}>
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            {t('today.actions.create_invoice')}
-          </Button>
-        )}
-        {showFollowUp && (
-          <Button size="sm" variant="secondary" isLoading={busy === 'follow_up'} onClick={() => void bookFollowUp()}>
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            {t('today.actions.book_follow_up')}
-          </Button>
-        )}
-        {can('patients', 'read') && (
-          <Button size="sm" variant="ghost" onClick={() => navigate(`/patients/${card.patient.id}`)}>
-            <User className="h-4 w-4" aria-hidden="true" />
-            {t('today.actions.open_patient')}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-ds-1">
+          {showStart && (
+            <Button size="sm" isLoading={busy === 'start'} onClick={() => void startVisit()}>
+              <Stethoscope className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.actions.start_visit')}
+            </Button>
+          )}
+          {showOpenVisit && encounter && (
+            <Button size="sm" onClick={() => navigate(`/encounters/${encounter.id}?from=today`)}>
+              <Stethoscope className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.actions.open_visit')}
+            </Button>
+          )}
+          {showCheckInPay && (
+            <Button size="sm" isLoading={busy === 'check_in_pay'} onClick={() => void checkInAndPay()}>
+              <Banknote className="h-4 w-4" aria-hidden="true" />
+              {t('today.actions.check_in_and_pay')}
+            </Button>
+          )}
+          {showCheckIn && (
+            <Button size="sm" variant={showCheckInPay ? 'secondary' : 'primary'} isLoading={busy === 'check_in'} onClick={() => void checkIn()}>
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.actions.check_in')}
+            </Button>
+          )}
+          {showCheckInTakePay && checkInInvoice && (
+            <Button size="sm" onClick={() => setPayingId(checkInInvoice.id)}>
+              <Banknote className="h-4 w-4" aria-hidden="true" />
+              {t('payment.take')}
+            </Button>
+          )}
+          {showDeskPay && (
+            <Button size="sm" isLoading={busy === 'desk_pay'} onClick={() => void takeDeskPayment()}>
+              <Banknote className="h-4 w-4" aria-hidden="true" />
+              {t('payment.take')}
+            </Button>
+          )}
+          {showLetIn && (
+            <Button size="sm" variant="secondary" onClick={() => setAdmitting(true)}>
+              <DoorOpen className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.admit_unpaid.action')}
+            </Button>
+          )}
+          {showIntake && (
+            <Button size="sm" variant="secondary" isLoading={busy === 'intake'} onClick={() => void recordIntake()}>
+              <Activity className="h-4 w-4" aria-hidden="true" />
+              {card.has_intake ? t('intake.edit') : t('intake.record')}
+            </Button>
+          )}
+          {showNoShow && (
+            <Button size="sm" variant="secondary" isLoading={busy === 'no_show'} onClick={() => void noShow()}>
+              <UserX className="h-4 w-4" aria-hidden="true" />
+              {t('appointments.actions.no_show')}
+            </Button>
+          )}
+          {showOpenInvoice && card.invoice && (
+            <Button size="sm" onClick={() => navigate(invoicePath(card.invoice!.id))}>
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              {t('today.actions.open_invoice')}
+            </Button>
+          )}
+          {showPay && (
+            <Button size="sm" onClick={() => setPayingId(card.invoice!.id)}>
+              <Banknote className="h-4 w-4" aria-hidden="true" />
+              {payDraft ? t('payment.take') : t('payment.record')}
+            </Button>
+          )}
+          {showCreateInvoice && (
+            <Button size="sm" isLoading={busy === 'invoice'} onClick={() => void createInvoice()}>
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              {t('today.actions.create_invoice')}
+            </Button>
+          )}
+          {showFollowUp && (
+            <Button size="sm" variant="secondary" isLoading={busy === 'follow_up'} onClick={() => void bookFollowUp()}>
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+              {t('today.actions.book_follow_up')}
+            </Button>
+          )}
+          {can('patients', 'read') && (
+            <Button size="sm" variant="ghost" onClick={() => navigate(`/patients/${card.patient.id}`)}>
+              <User className="h-4 w-4" aria-hidden="true" />
+              {t('today.actions.open_patient')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount

@@ -353,6 +353,46 @@ export const invoiceForEncounter = async (encounterId: string, actor: Actor, met
   return { invoice, created };
 };
 
+// ---- the consultation among the visit's services (owner 2026-10-24, MVP v1.38 §12 rule 35) ------------------------------
+
+/**
+ * Where a visit's consultation stands: on the appointment's check-in invoice, on the visit's own invoice, on neither although one
+ * exists (its line was removed by hand), not charged (rule 27's reason), no fee for the category, or still to bill (rule 14 at completion).
+ */
+export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_invoice' | 'no_charge' | 'no_fee' | 'pending';
+
+/**
+ * `GET /encounters/:encounterId/consultation` (owner 2026-10-24, MVP v1.38 §12 rule 35): the consultation as one of the visit's
+ * services — its category, the rule-14 fee, the amount it is (or will be) billed at and the invoice that bills it, read by the rules
+ * that build the visit's lines (rule 29: the appointment's live check-in invoice bills it, else the visit's own invoice), so the list
+ * never shows it twice or at another price. A doctor's summary scope reaches only their own visits (rule 31).
+ */
+export const visitConsultation = async (encounterId: string, actor: Actor, scope: Scope) => {
+  const enc = await repo.findEncounter(encounterId, actor.organization_id);
+  if (!enc || (scope === 'summary' && enc.provider_id !== actor.id)) throw notFound('errors.encounter_not_found');
+  const settings = await settingsOrThrow(actor.organization_id);
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const fee = consultationFee({
+    provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
+    category: enc.visit_category,
+    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+  });
+  const [checkIn, visitInvoice] = await Promise.all([enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id) : null, repo.findLiveByEncounter(enc.id)]);
+  const billing = checkIn ?? visitInvoice;
+  const line = billing ? await repo.findConsultationLine(billing.id) : null;
+  const state: ConsultationState = line
+    ? checkIn ? 'check_in_invoice' : 'visit_invoice'
+    : billing ? 'not_on_invoice' : enc.no_charge_reason ? 'no_charge' : fee > 0 ? 'pending' : 'no_fee';
+  return {
+    visit_category: enc.visit_category,
+    fee: fromCents(fee),
+    amount: line ? moneyOf(line.total) : state === 'pending' ? fromCents(fee) : '0.00',
+    state,
+    invoice: billing ? { id: billing.id, invoice_number: billing.invoice_number, status: billing.status } : null,
+    no_charge_reason: enc.no_charge_reason,
+  };
+};
+
 // ---- the check-in invoice (037, MVP v1.33 §12 rule 28) ---------------------------------------------------------------
 
 /** Appointments whose consultation can still be collected at reception (today only); 039: a patient paying at the desk too. */

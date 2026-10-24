@@ -399,9 +399,15 @@ export interface CalendarQuery {
 
 const toWire = (i: Interval) => ({ start_time: fromMinutes(i.start), end_time: fromMinutes(i.end) });
 
+/** A person's Arabic first and last name, when they have one. */
+const arabicName = (p: { first_name_ar?: string | null; last_name_ar?: string | null }) =>
+  [p.first_name_ar, p.last_name_ar].map((part) => part?.trim()).filter(Boolean).join(' ') || null;
+
 interface CalendarGroup {
   key: string;
   label: string;
+  /** The provider's Arabic name (the Arabic interface shows it first — 021 smoke walk 1); `null` for a room or without one. */
+  label_ar: string | null;
   items: ReturnType<typeof serialize<AppointmentRow>>[];
 }
 
@@ -425,7 +431,8 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
   for (const row of rows) {
     const key = groupBy === 'room' ? row.room?.id ?? 'unassigned' : row.provider.id;
     const label = groupBy === 'room' ? row.room?.name ?? '' : `${row.provider.first_name} ${row.provider.last_name}`;
-    const group = groups.get(key) ?? { key, label, items: [] };
+    const label_ar = groupBy === 'room' ? null : arabicName(row.provider);
+    const group = groups.get(key) ?? { key, label, label_ar, items: [] };
     group.items.push(row);
     groups.set(key, group);
   }
@@ -461,17 +468,17 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
   const providerIntervals = (date: string, providerId: string) => availability.availableIntervals(inputOf(date, providerId));
 
   if (groupBy === 'provider') {
-    const names = new Map(candidateRows.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+    const names = new Map(candidateRows.map((p) => [p.id, { label: `${p.first_name} ${p.last_name}`, label_ar: arabicName(p) }]));
     for (const id of candidates) {
       if (groups.has(id)) continue;
       const bookable = filterProviderId === id || days.some((d) => providerIntervals(d, id).length > 0);
       if (!bookable) continue;
-      groups.set(id, { key: id, label: names.get(id) ?? '', items: [] });
+      groups.set(id, { key: id, label: names.get(id)?.label ?? '', label_ar: names.get(id)?.label_ar ?? null, items: [] });
     }
   } else {
     for (const room of await repo.findActiveRooms(branch_id)) {
       if (q.room_id && q.room_id !== room.id) continue;
-      if (!groups.has(room.id)) groups.set(room.id, { key: room.id, label: room.name, items: [] });
+      if (!groups.has(room.id)) groups.set(room.id, { key: room.id, label: room.name, label_ar: null, items: [] });
     }
   }
 

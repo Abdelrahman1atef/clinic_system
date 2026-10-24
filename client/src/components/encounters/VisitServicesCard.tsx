@@ -2,10 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileText, Plus, XCircle } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
+import type { VisitConsultation } from '../../api/invoices';
+import { noChargeLabel } from '../billing/visitBilling';
 import type { PlanSummary } from '../../api/treatment-plans';
 import { isApiError } from '../../api/client';
 import {
-  Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast,
+  Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../ui';
 
 export interface VisitServicesCardProps {
@@ -21,6 +23,15 @@ export interface VisitServicesCardProps {
   onCancelled: (saved: encountersApi.Procedure[]) => void;
   /** Under the list: how the visit's services reach billing (reception notes N6). */
   billing?: ReactNode;
+  /**
+   * Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation, first among the services — its fee and where it is billed (Invoices
+   * Read only; `null` when unknown or not readable).
+   */
+  consultation?: VisitConsultation | null;
+  /** Visit completed: a consultation still to bill reads *Not invoiced* rather than *Billed when the visit is completed*. */
+  completed?: boolean;
+  /** Opens the invoice that bills the consultation. */
+  onOpenInvoice?: (invoiceId: string) => void;
 }
 
 /**
@@ -28,7 +39,9 @@ export interface VisitServicesCardProps {
  * *Cancel selected* — procedures are cancelled, never deleted (`PUT /procedures/:id` status `cancelled`, the same request as the
  * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
  */
-export function VisitServicesCard({ procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing }: VisitServicesCardProps) {
+export function VisitServicesCard({
+  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice,
+}: VisitServicesCardProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -38,7 +51,11 @@ export function VisitServicesCard({ procedures, plans, showPlanBadges, editable,
   const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled') : [];
   const chosen = selectable.filter((p) => selected.has(p.id));
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
-  const total = procedures.filter((p) => p.status !== 'cancelled').reduce((sum, p) => sum + (Number(p.total_price) || 0), 0).toFixed(2);
+  const total = procedures
+    .filter((p) => p.status !== 'cancelled')
+    .reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0)
+    .toFixed(2);
+  const rows = procedures.length + (consultation ? 1 : 0);
 
   // A service cancelled elsewhere (its dialog) or a visit that closed drops out of the selection.
   useEffect(() => {
@@ -108,7 +125,7 @@ export function VisitServicesCard({ procedures, plans, showPlanBadges, editable,
       }
     >
       <div className="md:col-span-2">
-        {procedures.length === 0 ? (
+        {rows === 0 ? (
           <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
         ) : (
           <Table>
@@ -133,6 +150,9 @@ export function VisitServicesCard({ procedures, plans, showPlanBadges, editable,
               </TableRow>
             </TableHead>
             <TableBody>
+              {consultation && (
+                <ConsultationRow consultation={consultation} editable={editable} completed={completed} onOpenInvoice={onOpenInvoice} />
+              )}
               {procedures.map((p) => (
                 <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
                   {editable && (
@@ -170,7 +190,7 @@ export function VisitServicesCard({ procedures, plans, showPlanBadges, editable,
             </TableBody>
           </Table>
         )}
-        {procedures.length > 0 && (
+        {rows > 0 && (
           <p className="mt-ds-3 text-end text-md font-semibold text-text" data-testid="visit-total">
             {t('encounter.procedure.visit_total')}: <span dir="ltr">{total}</span>
           </p>
@@ -202,6 +222,52 @@ export function VisitServicesCard({ procedures, plans, showPlanBadges, editable,
         </div>
       </Modal>
     </Card>
+  );
+}
+
+const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
+  check_in_invoice: 'info',
+  visit_invoice: 'info',
+  not_on_invoice: 'warning',
+  no_charge: 'neutral',
+  no_fee: 'neutral',
+  pending: 'secondary',
+};
+
+/**
+ * Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation as the first service of the visit — never selectable or editable here (its
+ * fee comes from the doctor's or the clinic's fees; reception and the accounts desk change it on the invoice), with where it is billed.
+ */
+function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }: { consultation: VisitConsultation; editable: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void }) {
+  const { t } = useTranslation();
+  const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
+  const label =
+    c.state === 'no_charge' && c.no_charge_reason
+      ? noChargeLabel(c.no_charge_reason, t)
+      : c.state === 'pending' && completed
+        ? t('billing.no_charge.not_invoiced')
+        : t(`encounter.consultation.state.${c.state}`, { status });
+  const tone = c.invoice?.status === 'paid' ? 'success' : c.state === 'pending' && completed ? 'warning' : CONSULTATION_TONE[c.state];
+  return (
+    <TableRow data-testid="visit-consultation">
+      {editable && <TableCell />}
+      <TableCell>
+        {t(`invoice.consultation_line.${c.visit_category}`)}
+      </TableCell>
+      <TableCell className="tabular-nums">1</TableCell>
+      <TableCell><span dir="ltr">{c.amount}</span></TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-ds-2">
+          <Badge variant={tone}>{label}</Badge>
+          {c.invoice && onOpenInvoice && (
+            <Button variant="ghost" size="sm" className="h-auto p-0 underline-offset-2 hover:underline" onClick={() => onOpenInvoice(c.invoice!.id)}>
+              {c.invoice.invoice_number ? <span dir="ltr">{c.invoice.invoice_number}</span> : t('encounter.consultation.open_draft')}
+            </Button>
+          )}
+        </span>
+      </TableCell>
+      {editable && <TableCell />}
+    </TableRow>
   );
 }
 

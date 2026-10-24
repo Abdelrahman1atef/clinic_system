@@ -224,6 +224,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/invoice`, permission: 'invoices:create' },
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): *Mark no charge* — the probe visit is in progress, so an allowed role gets 409, never 403
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/no-charge`, permission: 'invoices:update', body: () => ({ note: 'matrix probe' }) },
+  // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation among the visit's services — a doctor's other visits answer 404, never 403
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/consultation`, permission: 'invoices:read' },
   { method: 'get', path: () => '/api/v1/billing/visits-to-invoice', permission: 'invoices:read' },
   { method: 'get', path: () => '/api/v1/billing/visits-to-invoice?state=stale_draft', permission: 'invoices:read' },
   { method: 'put', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:create', body: () => ({ notes: 'probe' }) },

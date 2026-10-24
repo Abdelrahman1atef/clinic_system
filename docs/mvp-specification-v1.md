@@ -1,6 +1,16 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.37 (1.37 — 2026-10-23, owner decision during the final walk: §8 rule 23 — the walk-in check-in
+> **Document Version:** 1.39 (1.39 — 2026-10-24, owner request: §25 rule P61 — the console may give a new clinic's Owner a
+> first-time password instead of the e-mailed set-password link (`owner.temporary_password`, §6 rule 7 strength, not a
+> well-known one, shown to the operator once more after creation, never e-mailed or logged); §6 rule 34 — a right first-time
+> password opens no session: `POST /auth/login` answers `{ password_change: { token, expires_in } }` and the person
+> chooses their own on the set-password step (`POST /auth/reset-password`), which ends the first-time one and signs them in;
+> `identities.must_change_password`)
+> (1.38 — 2026-10-24, owner request during the visual check: §12 rule 35 — the consultation is one
+> of the visit's services: the visit's services list starts with it (category, fee, the amount it is billed at and where —
+> the appointment's check-in invoice, the visit's invoice, not charged, no fee, or added when the visit is completed),
+> read-only, counted in the visit total; `GET /encounters/:id/consultation` (Invoices Read; a doctor's own visits))
+> (1.37 — 2026-10-23, owner decision during the final walk: §8 rule 23 — the walk-in check-in
 > books the clinic's current minute and checks in at once, never refused by working hours, holidays, days off or a free
 > slot; `POST /appointments/walk-in`; §12 rule 34 — the clinic chooses its currency from every ISO 4217 code in Billing settings
 > until its first issued invoice or payment locks it)
@@ -1003,6 +1013,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     password required; every membership's copy follows; the old address is told). A clinic may change a staff member's
     e-mail only while the identity has no other membership (409 `errors.email_shared`). When an organisation is deleted
     (§25 L9) its memberships are anonymised; the identity is anonymised only when no other membership remains.
+34. *v1.39* — **First-time password** (owner request 2026-10-24, §25 rule P61). A person marked `must_change_password`
+    who signs in with the right password gets **no session and no cookie**: `POST /auth/login` answers
+    `{ password_change: { token, expires_in } }` — a single-use token of the reset flow (rule 10, its lifetime) for the
+    membership the sign-in would open. The sign-in page goes straight to *Choose your own password* (the token travels in
+    the page state, never the address); `POST /auth/reset-password` sets the new password, clears the mark, ends every
+    session and signs the person in (the second factor first when they have or must set one up, rule 22). Any other way
+    of setting the password (forgot password, change password) clears the mark too. A wrong password, the lock-out and the
+    rate limits behave as for every sign-in.
 
 ### Authentication Flow
 
@@ -1024,7 +1042,7 @@ Return tokens to client
 ### API Endpoints
 
 ```
-POST   /api/v1/auth/login                         # Login (v1.21: refresh token set as a cookie — rule 14)
+POST   /api/v1/auth/login                         # Login (v1.21: refresh token set as a cookie — rule 14; v1.39: a first-time password answers { password_change } — rule 34)
 POST   /api/v1/auth/refresh                        # Refresh token (v1.21: from the cookie; returns the login payload — rules 14–15)
 POST   /api/v1/auth/logout                         # Logout (invalidate token) (v1.21: from the cookie, public, cross-site protected; `all` signs out everywhere)
 POST   /api/v1/auth/change-password                # v1.21 — change one's own password (rule 18)
@@ -3045,6 +3063,7 @@ GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Rea
 GET    /api/v1/billing/provider-income                   # rule 25
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
+GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
 ```
 
 ### Front-Desk Amendment (*v1.33*, feature 037)
@@ -3128,6 +3147,18 @@ desk before waiting for the doctor (§8 rule 22).
     409 `billing_settings.currency_locked` (the same currency is not a change), and `GET /billing-settings` answers
     `currency_locked: true` so the screen shows the selector disabled with the reason. Each change is in the audit log.
     A per-invoice currency (to change it after money was recorded) is not in v1.37.
+35. **The consultation among the visit's services** (*v1.38*, owner request 2026-10-24): the visit's *Services* list starts
+    with its consultation — *New consultation* or *Follow-up consultation* (the encounter's `visit_category`), quantity 1, and
+    the amount it is billed at — so the doctor and the desk see every charge of the visit in one list, and the visit total
+    counts it. `GET /encounters/:id/consultation` (Invoices Read; a doctor's (b) scope reaches only their own visits, any other
+    answers 404) reads it by the rules that build the visit's lines, never a second rule: the rule-14 fee for the provider and
+    category; **where it is billed** — the appointment's live check-in invoice (rule 29) when it has a consultation line, else
+    the visit's live invoice when it has one (`check_in_invoice` / `visit_invoice`, with the invoice id, number — none on a
+    draft — and status), *not on the invoice* when a live invoice exists without that line (removed by hand), the encounter's
+    rule-27 no-charge reason (`no_charge`), `no_fee` when the fee is 0, else `pending` (added when the visit is completed;
+    a completed visit without an invoice reads *Not invoiced*). The amount is the invoice line's total when it is on an
+    invoice, the fee when pending, else 0. The row is read-only — the fee comes from the doctor's or the clinic's fees and is
+    changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
 
 ---
 
@@ -5149,8 +5180,8 @@ unique per organisation and date.
 - **P15** — **Provisioning.** One routine creates, in one transaction: the organisation (names EN/AR, type, slug,
   country, currency, time zone, locale), its main branch, the system roles, the clinical catalogue, message templates
   and automations, the service catalogue and billing defaults, and the Owner (no password); it then sends the Owner a
-  set-password link (§6 rule 10's reset flow, organisation language). The seed and start-up provisioning use the same
-  routine. A slug or Owner e-mail already used is refused before anything is created.
+  set-password link (§6 rule 10's reset flow, organisation language) — or, *v1.39*, the Owner gets the first-time
+  password of rule P61 instead. The seed and start-up provisioning use the same routine. A slug or Owner e-mail already used is refused before anything is created.
 
 **Isolation**
 
@@ -5486,6 +5517,13 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   organisation's rows; a cross-organisation insert or update is refused; no setting gives no rows and no error; one
   pooled connection reused across two organisations leaks nothing; the role cannot bypass the rules; the 026
   performance budgets still hold.
+- **P61** — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
+  set-password link (the default), a **first-time password** the operator hands over (`owner.temporary_password` on
+  `POST /platform/tenants`): §6 rule 7 strength and not a well-known password (400 on the field otherwise); the console
+  fills a generated one (three groups of four unambiguous letters and digits) that may be replaced, and shows it once
+  more after creation with *Copy*. It is hashed like any password, never e-mailed, logged or kept in the platform audit
+  log; no set-password e-mail is sent; the Owner's person is marked `must_change_password` (§6 rule 34). The answer
+  carries `owner.first_sign_in` (`set_password_link` / `temporary_password`). A self-service sign-up never uses it.
 
 #### Platform Permission Matrix additions (028)
 

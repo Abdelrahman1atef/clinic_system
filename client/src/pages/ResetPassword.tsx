@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as authApi from '../api/auth';
 import { isChallenge } from '../api/mfa';
@@ -15,7 +15,10 @@ export default function ResetPassword() {
   const { login } = useAuth();
   const toast = useToast();
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  // §6 rule 34 (v1.39): after a first-time password the sign-in page brings the token in the router state, not the address.
+  const firstTime = useLocation().state as { first?: boolean; token?: string } | null;
+  const token = params.get('token') ?? firstTime?.token ?? '';
+  const first = Boolean(firstTime?.first);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [mismatch, setMismatch] = useState<string | undefined>();
@@ -54,7 +57,7 @@ export default function ResetPassword() {
 
   return (
     <AuthLayout
-      title={t('auth.reset_title')}
+      title={first ? t('auth.first_password_title') : t('auth.reset_title')}
       footer={
         <Link to="/login" className="text-primary hover:underline">
           {t('auth.back_to_login')}
@@ -70,6 +73,7 @@ export default function ResetPassword() {
         </Alert>
       ) : (
         <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
+          {first && <Alert variant="info">{t('auth.first_password_hint')}</Alert>}
           <p className="text-md text-text-secondary">{t('auth.reset_hint')}</p>
           {banner && (
             <Alert variant="error">

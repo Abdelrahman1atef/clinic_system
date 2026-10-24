@@ -31,7 +31,7 @@ import providerRoutes from './modules/provider/provider.routes';
 import encounterRoutes, { appointmentVisitCategoryRoutes, diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
 import serviceRoutes from './modules/service/service.routes';
 import serviceCategoryRoutes from './modules/service-category/service-category.routes';
-import invoiceRoutes, { invoiceItemRoutes, appointmentInvoiceRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes, planInvoiceRoutes } from './modules/invoice/invoice.routes';
+import invoiceRoutes, { invoiceItemRoutes, appointmentInvoiceRoutes, encounterConsultationRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes, planInvoiceRoutes } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import reportRoutes from './modules/report/report.routes';
@@ -187,6 +187,7 @@ app.use('/api/v1/patients', patientRoutes);
 app.use('/api/v1/encounters/:encounterId/intake', encounterIntakeRoutes);
 app.use('/api/v1/encounters/:encounterId/invoice', encounterInvoiceRoutes);
 app.use('/api/v1/encounters/:encounterId/no-charge', encounterNoChargeRoutes);
+app.use('/api/v1/encounters/:encounterId/consultation', encounterConsultationRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 // 038: a procedure's dermatology settings — before `/procedures`.

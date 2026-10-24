@@ -545,7 +545,8 @@
     "derm_biopsy_cancelled": "Biopsy cancelled",
     "derm_settings_saved": "Procedure settings saved",
     "derm_consent_saved": "Photo consent recorded",
-    "derm_consent_withdrawn": "Photo consent withdrawn"
+    "derm_consent_withdrawn": "Photo consent withdrawn",
+    "password_change_required": "Choose your own password to continue — the first-time password works only once."
   },
   "validation": {
     "required": "{{field}} is required",

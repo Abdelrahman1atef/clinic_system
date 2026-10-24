@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { personNames } from '../utils/names';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as patientsApi from '../api/patients';
@@ -233,7 +234,7 @@ export default function PatientsList() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-ds-2">
-                      <AvatarCell name={[patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ')} gender={patient.gender} />
+                      <AvatarCell name={personNames(patient, i18n.language).primary} gender={patient.gender} />
                       <IncompleteBadge patient={patient} />
                     </div>
                   </TableCell>

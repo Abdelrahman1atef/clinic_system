@@ -126,8 +126,21 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
     vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
     vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 5 });
     vi.mocked(invoicesApi.forEncounter).mockReset();
+    vi.mocked(invoicesApi.visitConsultation)
+      .mockReset()
+      .mockResolvedValue({ visit_category: 'new_consultation', fee: '150.00', amount: '150.00', state: 'pending', invoice: null, no_charge_reason: null });
   });
   afterEach(() => sessionStorage.clear());
+
+  // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation is the first of the visit's services.
+  it('the services list starts with the consultation the visit asks for', async () => {
+    renderVisit(reader);
+    await screen.findByText('Visit ENC-00001');
+    const row = await screen.findByTestId('visit-consultation');
+    expect(row).toHaveTextContent('New consultation');
+    expect(row).toHaveTextContent('150.00');
+    expect(invoicesApi.visitConsultation).toHaveBeenCalledWith('e1');
+  });
 
   it('Next steps offers Open invoice from the completion response (1 click, no request first)', async () => {
     const user = userEvent.setup();
@@ -291,7 +304,9 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
     const panel = await completeNow(user);
     expect(panel.getByRole('button', { name: 'Create invoice' })).toBeInTheDocument();
     expect(panel.queryByText('Did a procedure? Add it before leaving.')).toBeNull();
-    expect(screen.getByText('Not invoiced')).toBeInTheDocument();
+    // The visit's billing line and the consultation row (rule 35) both say so.
+    expect(screen.getAllByText('Not invoiced')).toHaveLength(2);
+    expect(within(screen.getByTestId('visit-consultation')).getByText('Not invoiced')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Mark no charge' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Mark this visit as no charge' }));
