@@ -9,10 +9,12 @@
 
 ## 0. Backlog
 
-The backlog 001–040 is finished (MVP spec v1.36, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
-(text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `chore/final-walk`
-with the walk's fixes, together with several teeth per new procedure (61856e1); `chore/final-walk` goes into `master` once
-the full gate is green. The walk itself is recorded in `docs/walks/final-walk.md` (136 stories, 36 findings). Open owner
+The backlog 001–040 is finished (MVP spec v1.37, constitution 1.4.4). 039 (payment before the waiting room, v1.35) and 040
+(text suggestions, v1.36) were added by the owner during the final walk of 2026-10-23 and merged into `master` on 2026-10-24
+(01101ef, `--no-ff` from `chore/final-walk`) with the walk's fixes and the owner's other requests: several teeth per new
+procedure, dialogs that never close on a click outside, walk-in check-in at any hour with payment first (v1.37 §8 rule 23,
+also a doctor's walk-in visit), the clinic currency (v1.37 §12 rule 34), Codex hand-off rules (AGENTS.md §0a). Local gate
+248/248 green. The walk itself is recorded in `docs/walks/final-walk.md` (136 stories, 37 findings). Open owner
 items live in `docs/todo-later.md` and `docs/owner-actions.md`. Client bundle: 266.9 / 267 KB — the next client change
 must make room first (lazy-load something) or raise the budget with the owner.
 
