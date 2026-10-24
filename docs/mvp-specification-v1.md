@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.39 (1.39 — 2026-10-24, owner request: §25 rule P61 — the console may give a new clinic's Owner a
+> **Document Version:** 1.40 (1.40 — 2026-10-24, feature 041 (waiting-room table; owner request queued by Codex and owner
+> decisions 2026-10-24): §8 *Waiting-Room Amendment* rules 24–27 — a daily ticket number per branch given at arrival
+> (`appointments.ticket_number`), who checked the patient in (`checked_in_by`) and who recorded the check-in fee's payments
+> (Payments Read only), *Call patient* (`POST /appointments/:id/call`, `called_at` / `called_by` / `call_count`) with the
+> branch's call mode chosen by the Owner (`branches.call_mode`: table only, sound, or sound and a waiting-hall screen
+> `/waiting-display` fed by `GET /appointments/calls`), and the waiting room as a table (ticket, actions, file number,
+> patient, doctor and room, visit type, arrival, waiting time, status, payment, checked in by, fee taken by) with the cards
+> kept behind a per-user *Table / Cards* switch (§6 rule 9 `waiting_view`))
+> (1.39 — 2026-10-24, owner request: §25 rule P61 — the console may give a new clinic's Owner a
 > first-time password instead of the e-mailed set-password link (`owner.temporary_password`, §6 rule 7 strength, not a
 > well-known one, shown to the operator once more after creation, never e-mailed or logged); §6 rule 34 — a right first-time
 > password opens no session: `POST /auth/login` answers `{ password_change: { token, expires_in } }` and the person
@@ -1615,6 +1623,55 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     the consultation due first (the setting on and today's fee of this patient with this provider above 0) it is refused
     with 409 `encounter.walk_in_payment_required`; the patient file then offers the doctor *Walk-in check-in* (themselves
     chosen) instead of *Walk-in visit*, and the doctor starts the visit from the board once it is paid or let in.
+
+### Waiting-Room Amendment (*v1.40*, feature 041)
+
+Owner request (queued by Codex 2026-10-24, `docs/agents/claude-queue.md`) and owner decisions of 2026-10-24: a ticket per
+branch and day, the call mode chosen by the Owner, the table by default with the cards optional, the fee taker shown to
+payment readers only.
+
+24. **Ticket number.** An appointment gets `ticket_number` when it **arrives** — its first move to Awaiting payment or
+    Checked-in (desk check-in, *Check in and pay*, walk-in check-in, rule 23): the next number of its **branch's day**
+    (the appointment's date, organisation time zone), 1 for the first arrival of each day. It never changes for that
+    appointment — undoing a check-in keeps it and a new check-in reuses it — is never given twice (unique per branch and
+    date), and is independent of the appointment number and the file number. Appointments that arrived before v1.40 have
+    none (shown as —).
+25. **Who checked in, who took the fee.** The arrival records `checked_in_by` (the user who checked the patient in, or
+    made the walk-in check-in; kept when a check-in is undone and redone by the same appointment's first arrival). The
+    Today board (rule 18) adds `ticket_number`, `checked_in_by` (id, name, employee number) and, to users with **Payments
+    Read** only, `fee_payments`: each payment of the appointment's check-in invoice (rule 21 — amount, kind payment or
+    refund, method, date and time, recorded by: id, name, employee number). *Recorded by* is the account that recorded the
+    payment (`payments.received_by`); the board never infers it from the booking, the doctor or the check-in. Users
+    without Payments Read see only the payment state (rule 21's chip).
+26. **Calling a patient.** `POST /appointments/:id/call` (Appointments Update with its scope — a doctor calls their own
+    patients) marks a **Checked-in** appointment called: `called_at` (now), `called_by`, `call_count` + 1; calling again
+    is allowed. It never starts the visit, changes the status or touches the payment rule; any other status answers 409
+    `appointment.not_callable`. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
+    The branch's **call mode** (`branches.call_mode`, Branch settings, Owner and Admin, default `table`) fits the clinic's
+    size: `table` — the mark only (a doctor working alone); `sound` — also a short chime on every open waiting room of the
+    branch when someone else calls; `display` — the chime and a **waiting-hall screen**: `/waiting-display` (signed in with
+    Appointments Read, full screen, both languages) shows the latest call large and the five before it — ticket number,
+    doctor and room, **never patient names** — fed by `GET /appointments/calls?branch_id&date` (Appointments Read, the
+    branch's calls of the day, newest first, at most 20), polled every 5 seconds, with the chime after the operator presses
+    *Start* (browsers allow sound only after a click). Without `display`, the screen says it is off for the branch.
+27. **The waiting room as a table.** The clinic dashboard's waiting room (rule 18) shows the day's **arrived** patients
+    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts:
+    *Ticket*; *Actions* — icon buttons with a visible label on hover and focus and an accessible name, shown by permission
+    and state: *Call* (Checked-in), *Start visit* / *Open visit*, *Take payment* (a check-in invoice still to pay, rule 22)
+    or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
+    *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
+    follow-up, emergency — §9 rule 23); *Arrived* (date and time of this arrival); *Waiting* (minutes since arrival, or in
+    chair since the visit started); *Status* (with *Called hh:mm*); *Payment* (Paid / Part paid / To pay / Draft / —);
+    *Checked in by* (name and employee number); *Fee taken by* (Payments Read only — the recorder of the payment, *+n* with
+    the details of every payment when there are several). *Not arrived* and *No-show / Cancelled* stay below as today's
+    card lists (they have no ticket). A *Table / Cards* switch keeps the cards view; each user's choice is the preference
+    `waiting_view` (`table` default, `cards`; §6 rule 9). On a narrow screen the first columns stay and the table scrolls
+    sideways. Past days are read-only (no actions). Arabic and English, numbers in the interface's digits.
+
+Also in v1.40: §5 Branch `call_mode` (`table` | `sound` | `display`, default `table`); §8 Appointment `ticket_number`
+(int, unique with branch and date), `checked_in_by`, `called_at`, `called_by`, `call_count` (default 0); §6 rule 9
+`waiting_view`; §19 unique index `(branch_id, date, ticket_number)` and the board's index; §20 — *Call* is Appointments Update
+(scope applies), the calls feed and the hall screen Appointments Read, `fee_payments` Payments Read.
 
 ### Calendar Views
 
