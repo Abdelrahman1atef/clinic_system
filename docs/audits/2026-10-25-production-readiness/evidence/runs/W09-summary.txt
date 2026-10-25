@@ -1,0 +1,4 @@
+   ✓ <AppointmentDialog> — 039 Awaiting payment > Take payment opens the payment dialog on the check-in invoice  341ms
+ Test Files  73 passed (73)
+      Tests  594 passed (594)
+   Duration  675.47s (transform 18.64s, setup 158.26s, collect 54.65s, tests 220.61s, environment 187.73s, prepare 19.52s)

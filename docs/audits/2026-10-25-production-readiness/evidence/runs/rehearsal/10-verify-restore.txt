@@ -1,0 +1,2 @@
+◇ injected env (0) from .env
+verify-restore: OK — every table, migration and storage key matches the manifest (1.0s)

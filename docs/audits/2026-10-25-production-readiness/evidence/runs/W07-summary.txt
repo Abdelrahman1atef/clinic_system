@@ -1,0 +1,5 @@
+   ✓ <TodayCard> — 039 Awaiting payment > Take payment prepares the check-in invoice when there is none and opens the payment dialog  692ms
+ ✓ src/test/scripts/check-bundle-size.test.ts (4 tests) 22ms
+ Test Files  75 passed (75)
+      Tests  765 passed (765)
+   Duration  650.05s (transform 27.04s, setup 148.88s, collect 54.70s, tests 224.67s, environment 168.73s, prepare 17.34s)

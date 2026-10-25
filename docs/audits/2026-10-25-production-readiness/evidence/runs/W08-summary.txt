@@ -1,0 +1,9 @@
+stderr | src/test/pages/PatientHub.test.tsx > <PatientHub> > quick actions > turns a refused walk-in visit (409, payment first) into the walk-in check-in
+stderr | src/test/pages/PatientHub.test.tsx > <PatientHub> > quick actions > walk-in check-in for the front desk > owner 2026-10-23 (MVP v1.37 §8 rule 23): checks the patient in now as a walk-in — no free-slot search
+   ✓ <PatientHub> > quick actions > turns a refused walk-in visit (409, payment first) into the walk-in check-in  814ms
+   ✓ <PatientHub> > quick actions > walk-in check-in for the front desk > reception notes N1: with several doctors none is picked for reception — Check in waits for a choice  569ms
+   ✓ <PatientHub> > quick actions > walk-in check-in for the front desk > shows the server refusal in the dialog and stays open  356ms
+   ✓ <TodayCard> — 037 Check in and pay > offers Check in and pay when the fee is above 0: check-in, the check-in invoice and the payment dialog  653ms
+ Test Files  75 passed (75)
+      Tests  879 passed (879)
+   Duration  507.15s (transform 29.48s, setup 85.36s, collect 59.09s, tests 216.45s, environment 107.91s, prepare 14.02s)

@@ -1,0 +1,6 @@
+   ✓ <Appointments> > opens an appointment and runs the check-in and cancel actions  376ms
+   ✓ <Appointments> > offers no block check-in on another day, after arrival, or without update access  328ms
+   ✓ <AddPatient> — 037 Register and check in > saves the patient and opens their page with the walk-in check-in  1371ms
+ Test Files  75 passed (75)
+      Tests  650 passed | 1 skipped (651)
+   Duration  379.04s (transform 7.48s, setup 74.63s, collect 24.45s, tests 139.90s, environment 99.82s, prepare 13.42s)

@@ -1,0 +1,10 @@
+◇ injected env (0) from .env
+verify-restore failed: 
+Invalid `delegate.count()` invocation in
+D:\Programing\Projects\clinic_system\server\src\config\db.ts:115:40
+
+  112 const delegate = (bypassDb as unknown as Record<string, { count?: () => Promise<number> }>)[delegateName];
+  113 if (!delegate || typeof delegate.count !== 'function') continue;
+  114 const tableName = model.dbName ?? model.name;
+→ 115 counts[tableName] = await delegate.count(
+The table `public.organizations` does not exist in the current database.

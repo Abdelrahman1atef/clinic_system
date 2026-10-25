@@ -1,0 +1,4 @@
+> vite build && node scripts/check-bundle-size.mjs
+✓ built in 4.34s
+check-bundle-size: first-download files (gzip):
+check-bundle-size: total 252.5 KB, budget 267 KB.

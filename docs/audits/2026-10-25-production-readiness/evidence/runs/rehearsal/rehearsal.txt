@@ -1,0 +1,33 @@
+[13:46:41] 1. source database clinic_rehearsal_src_test on the disposable cluster
+[13:46:53] 02-migrate rc=0 10s
+[13:46:56] 03-db-roles rc=0 3s
+[13:46:56] 2. demo clinic through the real services (log channels only, Redis index 8)
+[13:47:15] 04-demo-clinic rc=0 19s
+[13:47:18] 05-rls-check-source rc=0 3s
+[13:47:18] 3. backup as backup.sh does it: pg_dump -Fc as clinic_bypass, then the manifest
+[13:47:19] 06-pg-dump rc=1 0s
+[13:47:19] 07-manifest rc=0 tables=106
+[13:47:20] dump size  bytes
+[13:47:20] 4. restore into a brand-new cluster (no application roles there)
+[13:47:31] 09-pg-restore rc=1 0s errors=1
+[13:47:31] 5. verify-restore against the restored database (as restore.sh: DATABASE_URL = DATABASE_BYPASS_URL = target)
+[13:47:34] 10-verify-restore rc=1 3s
+[13:47:34] 6. after restore: roles, then rls-check as the application role
+[13:47:37] 11-db-roles-target rc=0 3s
+[13:47:40] 12-rls-check-target rc=0 3s
+[13:47:41] 13-table-owners 
+[13:47:41] rehearsal done
+[13:49:27] --- part 2: steps 3-6 with MSYS_NO_PATHCONV=1 ---
+[13:49:27] 3. backup as backup.sh: pg_dump -Fc as clinic_bypass, then the manifest (separate session, as backup.sh)
+[13:49:29] 06-pg-dump rc=0 2s
+[13:49:31] 07-manifest rc=0 tables=106
+[13:49:31] dump size 677870 bytes
+[13:49:31] 4. restore into a brand-new cluster (no application roles there before the restore)
+[13:49:57] 09-pg-restore rc=1 9s errors=111
+[13:49:58] 5. verify-restore against the restored database (as restore.sh: DATABASE_URL = DATABASE_BYPASS_URL = target)
+[13:50:04] 10-verify-restore rc=0 6s
+[13:50:04] 6. after restore: roles, then rls-check as the application role
+[13:50:09] 11-db-roles-target rc=0 5s
+[13:50:13] 12-rls-check-target rc=0 4s
+[13:50:14] 13-table-owners postgres|107 
+[13:50:14] rehearsal part 2 done

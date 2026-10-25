@@ -1,0 +1,26 @@
+OK   prisma/migrations/20261012100000_platform_core_enum/migration.sql
+FAIL prisma/migrations/20261012100100_platform_core/migration.sql (SET NOT NULL)
+OK   prisma/migrations/20261012100200_platform_campaign_reason/migration.sql
+OK   prisma/migrations/20261014100000_commerce_growth_enum/migration.sql
+OK   prisma/migrations/20261014100100_commerce_growth/migration.sql (DROP COLUMN, SET NOT NULL)
+OK   prisma/migrations/20261014100200_row_level_security/migration.sql (SET NOT NULL)
+OK   prisma/migrations/20261019100000_platform_admin_theme/migration.sql
+OK   prisma/migrations/20261019110000_user_status_invited/migration.sql
+OK   prisma/migrations/20261019120000_public_site_onboarding/migration.sql
+OK   prisma/migrations/20261020090000_status_cause_payment_failed/migration.sql
+OK   prisma/migrations/20261020100000_subscription_billing/migration.sql
+OK   prisma/migrations/20261020110000_subscription_permissions/migration.sql
+OK   prisma/migrations/20261020120000_einvoice_chains_rename/migration.sql (RENAME TO)
+OK   prisma/migrations/20261020130000_platform_invoice_period_key/migration.sql
+OK   prisma/migrations/20261021090000_organization_status_deleted/migration.sql
+OK   prisma/migrations/20261021100000_tenant_lifecycle/migration.sql
+OK   prisma/migrations/20261022100000_identity_memberships/migration.sql (SET NOT NULL)
+OK   prisma/migrations/20261023100000_front_desk/migration.sql
+OK   prisma/migrations/20261023120000_dermatology_module/migration.sql
+OK   prisma/migrations/20261023130000_appointment_status_awaiting_payment/migration.sql
+OK   prisma/migrations/20261023140000_text_suggestions/migration.sql
+OK   prisma/migrations/20261023150000_checkin_payment/migration.sql
+OK   prisma/migrations/20261024100000_identity_password_change/migration.sql
+OK   prisma/migrations/20261024120000_waiting_room_table/migration.sql
+
+check-migration-safety: 1 migration(s) contain a destructive statement with no '-- rollback-safe: <reason>' line (expand/contract — see docs/operations/release-rollback.md).

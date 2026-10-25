@@ -1,0 +1,117 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 1.98kB 0.5s done
+#1 DONE 1.1s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1.7
+#2 ...
+
+#3 [auth] docker/dockerfile:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1.7
+#2 DONE 21.0s
+
+#4 docker-image://docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+#4 resolve docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+#4 resolve docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e 0.2s done
+#4 CACHED
+
+#5 [internal] load metadata for docker.io/library/node:24-alpine
+#5 ...
+
+#6 [auth] library/node:pull token for registry-1.docker.io
+#6 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/node:24-alpine
+#5 DONE 6.3s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 32B 0.1s
+#7 transferring context: 133B 0.3s done
+#7 DONE 0.5s
+
+#8 [internal] load build context
+#8 DONE 0.0s
+
+#9 [build  1/10] FROM docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 resolve docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 resolve docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 0.4s done
+#9 DONE 0.4s
+
+#9 [build  1/10] FROM docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 DONE 2.3s
+
+#8 [internal] load build context
+#8 transferring context: 2B 5.0s done
+#8 ...
+
+#9 [build  1/10] FROM docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 sha256:109c2f814f468711ac666fb9494ce76528e972ee8636468ad822267a0af959e5 443B / 443B 2.9s
+#9 sha256:15577f11e05afbda845cbd2903e55f0a3da41dc2a576435999474e7a2654651b 0B / 57.37MB 1.8s
+#9 sha256:7b229517ed222597277036d94892173207d01a731ab3a88eeb1de2e963a2c788 0B / 3.85MB 0.9s
+#9 sha256:f0a5c9e3ce7dcc7fca3a816f70b3d42bc5324066b627223af466eff9030e171f 0B / 1.26MB 0.3s
+#9 ...
+
+#8 [internal] load build context
+#8 DONE 5.8s
+
+#9 [build  1/10] FROM docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 sha256:109c2f814f468711ac666fb9494ce76528e972ee8636468ad822267a0af959e5 443B / 443B 3.5s done
+#9 ...
+
+#10 [build  2/10] WORKDIR /app
+#10 CACHED
+
+#11 [build  3/10] RUN apk add --no-cache openssl
+#11 CACHED
+
+#12 [build  4/10] COPY server/package.json server/package-lock.json ./
+#12 CACHED
+
+#13 [build  5/10] COPY server/prisma ./prisma
+#13 CACHED
+
+#14 [build  6/10] RUN npm ci
+#14 CACHED
+
+#15 [build  7/10] COPY server/tsconfig.json server/tsconfig.test.json ./
+#15 ERROR: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/tsconfig.test.json": not found
+
+#16 [build  8/10] COPY server/scripts ./scripts
+#16 ERROR: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/scripts": not found
+
+#9 [build  1/10] FROM docker.io/library/node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+#9 DONE 6.3s
+
+#12 [build  4/10] COPY server/package.json server/package-lock.json ./
+#12 ERROR: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/package.json": not found
+
+#13 [build  5/10] COPY server/prisma ./prisma
+#13 ERROR: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/prisma": not found
+
+#17 [build  9/10] COPY server/src ./src
+#17 ERROR: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/src": not found
+
+#10 [build  2/10] WORKDIR /app
+#10 CANCELED
+------
+ > [build  4/10] COPY server/package.json server/package-lock.json ./:
+------
+------
+ > [build  5/10] COPY server/prisma ./prisma:
+------
+------
+ > [build  7/10] COPY server/tsconfig.json server/tsconfig.test.json ./:
+------
+------
+ > [build  8/10] COPY server/scripts ./scripts:
+------
+------
+ > [build  9/10] COPY server/src ./src:
+------
+ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref 6hy2mqgraijb2qth2bchp7w5g::7q3aezmz00xzxagia9k4gs0s2: "/server/src": not found
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/nb2n1tw5ac4cepxc2551v3x36

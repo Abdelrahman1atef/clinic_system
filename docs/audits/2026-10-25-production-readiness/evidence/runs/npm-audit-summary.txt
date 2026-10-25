@@ -1,0 +1,31 @@
+root all {"info":0,"low":0,"moderate":2,"high":0,"critical":2,"total":4}
+root prod {"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}
+server all {"info":0,"low":0,"moderate":23,"high":2,"critical":1,"total":26}
+server prod {"info":0,"low":0,"moderate":23,"high":2,"critical":0,"total":25}
+e2e all {"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}
+e2e prod {"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}
+moderate @opentelemetry/core <2.8.0 transitive
+moderate @opentelemetry/instrumentation-amqplib <=0.46.1 transitive
+moderate @opentelemetry/instrumentation-connect <=0.43.1 transitive
+moderate @opentelemetry/instrumentation-express <=0.47.1 transitive
+moderate @opentelemetry/instrumentation-fastify <=0.44.2 transitive
+moderate @opentelemetry/instrumentation-fs <=0.19.1 transitive
+moderate @opentelemetry/instrumentation-hapi 0.24.0 - 0.45.2 transitive
+moderate @opentelemetry/instrumentation-http <=0.16.0 || 0.19.1-alpha.7 - 0.218.0 transitive
+moderate @opentelemetry/instrumentation-knex <0.65.0 transitive
+moderate @opentelemetry/instrumentation-koa <=0.15.0 || 0.20.0 - 0.47.1 transitive
+moderate @opentelemetry/instrumentation-mongoose <=0.66.0 transitive
+moderate @opentelemetry/instrumentation-mysql <0.67.0 transitive
+moderate @opentelemetry/instrumentation-mysql2 <=0.66.0 transitive
+moderate @opentelemetry/instrumentation-pg <=0.72.0 transitive
+moderate @opentelemetry/instrumentation-tedious <0.40.0 transitive
+moderate @opentelemetry/instrumentation-undici <=0.10.1 transitive
+moderate @opentelemetry/resources 0.8.0 - 2.7.1 transitive
+moderate @opentelemetry/sdk-trace-base <=2.7.1 transitive
+moderate @opentelemetry/sql-common <=0.40.1 transitive
+moderate @prisma/instrumentation 4.14.0-dev.1 - 6.1.0-integration-expose-deserialize-raw-result.1 transitive
+moderate @sentry/node 8.0.0-alpha.1 - 10.53.1 direct
+moderate @sentry/opentelemetry <=9.17.0 transitive
+high body-parser 2.0.0 - 2.3.0 transitive
+high multer 2.0.0 - 2.4.0 direct
+moderate nodemailer 3.0.0 - 10.1.3 direct

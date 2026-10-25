@@ -1,0 +1,2 @@
+◇ injected env (0) from .env
+Database roles clinic_app and clinic_bypass are in place.

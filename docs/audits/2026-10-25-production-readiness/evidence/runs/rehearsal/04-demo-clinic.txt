@@ -1,0 +1,4 @@
+◇ injected env (16) from .env
+13:47:01.559 info: Redis client connected
+13:47:04.394 warn: Query on a second connection inside a transaction {"model":"Patient","operation":"findFirst","caller":"unknown","reference":"N2AMKT7X","organization_id":"2d149059-c2be-459e-8160-31dd4c1337b6"}
+demo-clinic complete: organization=2d149059-c2be-459e-8160-31dd4c1337b6 patients=10 staff=owner@demo.clinic.test, admin@demo.clinic.test, doctor1@demo.clinic.test, doctor2@demo.clinic.test, assistant@demo.clinic.test, reception@demo.clinic.test, accountant@demo.clinic.test

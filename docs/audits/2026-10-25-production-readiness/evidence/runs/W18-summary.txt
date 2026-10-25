@@ -1,0 +1,9 @@
+> node ../packages/ui/scripts/copy-ui-assets.mjs public && node scripts/snapshot.mjs
+snapshot: the public API at http://localhost:5000 could not be read (fetch failed) — using the built-in fallback
+> astro build && node scripts/check-claims.mjs dist && node scripts/check-budget.mjs dist
+13:11:30 [vite] ✓ built in 601ms
+13:11:31 [vite] ✓ built in 842ms
+13:11:32 [build] 43 page(s) built in 2.53s
+check-claims: no forbidden claim in dist
+check-budget: home JS 84.4 KB gzip over 9 files (limit 90.0 KB)
+check-budget: body explorer _astro/BodyExplorer.CX3xcQFO.js 8.1 KB (limit 15.0 KB)

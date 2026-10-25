@@ -1,0 +1,555 @@
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT USAGE ON SCHEMA public TO clinic_app;
+GRANT USAGE ON SCHEMA public TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public._prisma_migrations TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public._prisma_migrations TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.announcement_dismissals TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.announcement_dismissals TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.announcements TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.announcements TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,USAGE ON SEQUENCE public.appointment_number_seq TO clinic_app;
+GRANT SELECT,USAGE ON SEQUENCE public.appointment_number_seq TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.appointments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.appointments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.audit_logs TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.audit_logs TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.body_regions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.body_regions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.branches TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.branches TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.campaign_recipients TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.campaign_recipients TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.campaigns TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.campaigns TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.clinical_catalog_items TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.clinical_catalog_items TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.clinical_imports TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.clinical_imports TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credit_notes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credit_notes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.data_subject_request_events TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.data_subject_request_events TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.data_subject_requests TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.data_subject_requests TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.demo_requests TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.demo_requests TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.dental_charts TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.dental_charts TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_biopsies TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_biopsies TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesion_observations TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesion_observations TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesion_photos TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesion_photos TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_lesions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_photo_consents TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_photo_consents TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_procedure_settings TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.derm_procedure_settings TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.diagnoses TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.diagnoses TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.documents TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.documents TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.einvoice_chains TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.einvoice_chains TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.encounters TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.encounters TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.feature_flags TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.feature_flags TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.finding_suggestion_dismissals TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.finding_suggestion_dismissals TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.gateway_events TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.gateway_events TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.holidays TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.holidays TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_bypass" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.identities TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurance_companies TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurance_companies TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurer_payment_allocations TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurer_payment_allocations TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurer_payments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.insurer_payments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invoice_items TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invoice_items TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invoices TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.invoices TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.lead_events TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.lead_events TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.leads TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.leads TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.marketing_consents TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.marketing_consents TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.message_automations TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.message_automations TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.message_templates TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.message_templates TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.messages TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.messages TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.microbiology_samples TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.microbiology_samples TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.notifications TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.notifications TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_plan_changes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_plan_changes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_slug_history TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_slug_history TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_specialties TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_specialties TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_status_changes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organization_status_changes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organizations TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organizations TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patient_coverages TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patient_coverages TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patient_imports TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patient_imports TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patients TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.patients TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pending_signups TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pending_signups TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_assessments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_assessments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_exams TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_exams TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_sites TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_sites TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_tooth_readings TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.perio_tooth_readings TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.permissions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.permissions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.planned_procedures TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.planned_procedures TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.plans TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_admins TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_admins TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_audit_logs TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_audit_logs TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_counters TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_counters TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_credit_notes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_credit_notes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_invoice_lines TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_invoice_lines TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_invoices TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_invoices TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_passkeys TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_passkeys TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_payments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_payments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_settings TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.platform_settings TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.procedures TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.procedures TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.provider_schedules TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.provider_schedules TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.restore_drills TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.restore_drills TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.revenue_movements TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.revenue_movements TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.role_permissions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.role_permissions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.roles TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.roles TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.rooms TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.rooms TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_payment_methods TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_payment_methods TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_segments TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_segments TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sequence_counters TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sequence_counters TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.service_categories TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.service_categories TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.services TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.services TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.site_events TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.site_events TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialties TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialties TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialty_requests TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialty_requests TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialty_status_changes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.specialty_status_changes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.subscription_events TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.subscription_events TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.subscriptions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.subscriptions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.support_sessions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.support_sessions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_channel_settings TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_channel_settings TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_deletions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_deletions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_domains TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_domains TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_exports TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_exports TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_feature_overrides TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_feature_overrides TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_limit_overrides TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_limit_overrides TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_usage_daily TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tenant_usage_daily TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.text_suggestions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.text_suggestions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_conditions TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_conditions TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_procedures TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_procedures TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_records TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tooth_records TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.treatment_phases TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.treatment_phases TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.treatment_plans TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.treatment_plans TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.user_roles TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.user_roles TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.users TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.users TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.visit_intakes TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.visit_intakes TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.waitlist_entries TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.waitlist_entries TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.working_hours TO clinic_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.working_hours TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,USAGE ON SEQUENCES  TO clinic_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,USAGE ON SEQUENCES  TO clinic_bypass;
+
+
+pg_restore: error: could not execute query: ERROR:  role "clinic_app" does not exist
+Command was: ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES  TO clinic_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES  TO clinic_bypass;
+
+
+pg_restore: warning: errors ignored on restore: 111

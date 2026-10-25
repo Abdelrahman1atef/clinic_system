@@ -1,0 +1,2991 @@
+[
+  {
+    "path": ".claude/skills/speckit-agent-context-update/SKILL.md",
+    "bytes": 2004,
+    "lines": 32,
+    "sha256": "5E13B77615B5876481EF006031DD347BBBFF2D00B296463AE2FD81F31DF0D889",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-analyze/SKILL.md",
+    "bytes": 12139,
+    "lines": 262,
+    "sha256": "299D136FBC16FF71592DC8E7B765914D55D571B9CD95DDD378593619A9B5FE5D",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-checklist/SKILL.md",
+    "bytes": 22766,
+    "lines": 386,
+    "sha256": "BD6EAF7623BEFCAD231F8EE8BF6AE3F03BB49EE6264887FBE13C5102CE417AA4",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-clarify/SKILL.md",
+    "bytes": 19815,
+    "lines": 294,
+    "sha256": "B7ED324427867C31B025B0ACB01F6EBA80C69252B9D69EDF2BF8013D384B9B9C",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-constitution/SKILL.md",
+    "bytes": 10640,
+    "lines": 182,
+    "sha256": "FCAC0FBD9C99C987ABCAAB97DF79EAF54F106F5AA16F6DD2B4B7F5324221877C",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-converge/SKILL.md",
+    "bytes": 13085,
+    "lines": 279,
+    "sha256": "6405083F4944886EF4F8CE29BB2794FE48033C43EAD87A4AF15959CBF8BB1AD5",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-git-commit/SKILL.md",
+    "bytes": 3966,
+    "lines": 68,
+    "sha256": "4D9C35DB6681422F2284ACCE1870E1877CAB0EB12C6587017CA05C20361A3E3F",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-git-feature/SKILL.md",
+    "bytes": 4802,
+    "lines": 87,
+    "sha256": "720451EE450D6F902030285E199B1CA9D2E1CC6BA24F2FC88D2DE5B72433681E",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-git-initialize/SKILL.md",
+    "bytes": 1808,
+    "lines": 54,
+    "sha256": "C8FE38767BEB9C45C122E980AC6E580CF9711172739E1BD48248DE4135AE2B81",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-git-remote/SKILL.md",
+    "bytes": 1622,
+    "lines": 50,
+    "sha256": "7637D19C4358C5E6A9A7372B61817D60A36159BA8EBB7B44EB04C8C287739641",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-git-validate/SKILL.md",
+    "bytes": 2227,
+    "lines": 54,
+    "sha256": "34C185B3FCFD46B89847DAF21AC30B59E9D501F3DCAE83303EAF356BBEA29880",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-implement/SKILL.md",
+    "bytes": 13201,
+    "lines": 229,
+    "sha256": "D8822195AF8C04155179C914CC67323CBE4228CDA75C8BFF0B3B3E209ABF4941",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-plan/SKILL.md",
+    "bytes": 8350,
+    "lines": 169,
+    "sha256": "DB4FD9659ECD7B42843D56961607E26DC66439FFFEC92C733027FB016F83E679",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-specify/SKILL.md",
+    "bytes": 18749,
+    "lines": 348,
+    "sha256": "D4D93F2444355136E78BB533988AA2DD560DC4B258F4923F67B1A437E7DE38F8",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-tasks/SKILL.md",
+    "bytes": 11689,
+    "lines": 218,
+    "sha256": "78F32C4D6892F19E8249FBC319E0C5CF2E15C2339E3F50BAF0CECB0358DE695E",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".claude/skills/speckit-taskstoissues/SKILL.md",
+    "bytes": 8179,
+    "lines": 112,
+    "sha256": "341BE56E99263D77FDC974489675499576B3CD96CA7EC55CF27FB681C5B0AB9F",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/agent-context/README.md",
+    "bytes": 4030,
+    "lines": 63,
+    "sha256": "A156F3E8683E3763EA0D5EDF91A7663B566D396692621D7FB663971F499DFCF7",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/agent-context/commands/speckit.agent-context.update.md",
+    "bytes": 1766,
+    "lines": 27,
+    "sha256": "215E3DF01BAFD18E051E31FBB05C5B4986879A3B00127865C62ADAEC0785EA6D",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/README.md",
+    "bytes": 5819,
+    "lines": 119,
+    "sha256": "A2957D9756920058E20ADF108DC9754FC3F31519DCBDFE3559F08F95D489F66C",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/commands/speckit.git.commit.md",
+    "bytes": 3722,
+    "lines": 63,
+    "sha256": "8E6826F161365DC9C738F006D64103D967CAF3EE6502DFE756BFB9FF51BE3D71",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/commands/speckit.git.feature.md",
+    "bytes": 4548,
+    "lines": 82,
+    "sha256": "F8DEC57042B3E477DAE7C896BD8515CC7F5806CE9D9898445FA9F4445F660FF2",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/commands/speckit.git.initialize.md",
+    "bytes": 1570,
+    "lines": 49,
+    "sha256": "D89E32EC18B3305B8D00AC64069B67B80110074B8B6BD65EDE1EA522BAA25493",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/commands/speckit.git.remote.md",
+    "bytes": 1396,
+    "lines": 45,
+    "sha256": "00397AFF45BF00D3111B4F162E4220FD5A9020E72E4AFE9179859C21BCD8AAC3",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/extensions/git/commands/speckit.git.validate.md",
+    "bytes": 1993,
+    "lines": 49,
+    "sha256": "FA5FDBED9B3FA5ECC55091EE3043A6543F3BFFCF4F454EE38AA6C488C9706174",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/memory/constitution.md",
+    "bytes": 28811,
+    "lines": 374,
+    "sha256": "C1B3CF88405497BB34C1AC0DCC45C0C3730A59F5A78D3D9C5E9667DB6DF047D5",
+    "lastCommit": "bea4bf8 2026-10-23"
+  },
+  {
+    "path": ".specify/templates/checklist-template.md",
+    "bytes": 2033,
+    "lines": 45,
+    "sha256": "856532B3CB66171C662CC16F16B31A5856E4655A8666AAD1E545BBFC7F603CA1",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/templates/constitution-template.md",
+    "bytes": 2346,
+    "lines": 50,
+    "sha256": "CE7549540FA45543CCA797A150201D868E64495FDFF39DC38246FB17BD4024B3",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/templates/plan-template.md",
+    "bytes": 3682,
+    "lines": 113,
+    "sha256": "7E637502D41ECCF0CA672496636365691FDCA62EF37B27EC07FCB412DBFA90D4",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/templates/spec-template.md",
+    "bytes": 4556,
+    "lines": 131,
+    "sha256": "3945437FC35CD30A5B2BF7BEEA680337C3516826D3EFA5A6B92C4A7ECA1BA28E",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": ".specify/templates/tasks-template.md",
+    "bytes": 9171,
+    "lines": 252,
+    "sha256": "FC29A233F6F5A27CA31F1AA46B596AF6500C627441C6E62B2BC4A1D721525842",
+    "lastCommit": "a19f2d6 2026-09-20"
+  },
+  {
+    "path": "AGENTS.md",
+    "bytes": 23925,
+    "lines": 308,
+    "sha256": "B136A688E258BD8E9DE4660C95FC2BBF1CCD2A6B7C16C29284EADED377BD44A9",
+    "lastCommit": "06568b6 2026-10-23"
+  },
+  {
+    "path": "CLAUDE.md",
+    "bytes": 98543,
+    "lines": 733,
+    "sha256": "A52E881FE58B61D7563C41BD0095F6E384DE2A4BFF48DFE524A6852B0BBBA21A",
+    "lastCommit": "41f831a 2026-10-24"
+  },
+  {
+    "path": "README.md",
+    "bytes": 11010,
+    "lines": 121,
+    "sha256": "DA1ABA9B72BFBF508F72558961F022C801FB4474073AC4114B99601DE7A1BEB3",
+    "lastCommit": "534c795 2026-10-23"
+  },
+  {
+    "path": "client/README.md",
+    "bytes": 1278,
+    "lines": 32,
+    "sha256": "FA8AAC78B8BE1993010B57F41000A243ECBA006F6731513FE4EC91E788BF2517",
+    "lastCommit": "413e601 2026-09-19"
+  },
+  {
+    "path": "docs/agents/claude-queue.md",
+    "bytes": 9062,
+    "lines": 53,
+    "sha256": "C202D7D7D5CDF4B508D4D58F73AC98A394672EDFE33F50BF3A6865CD729C6A6F",
+    "lastCommit": "75bdd10 2026-10-24"
+  },
+  {
+    "path": "docs/agents/codebase-map.md",
+    "bytes": 6871,
+    "lines": 90,
+    "sha256": "362F71175EDCDC8A9FE4310D1BDC3016DF563887E4F375506055FEDD8F95F739",
+    "lastCommit": "06cccf7 2026-10-23"
+  },
+  {
+    "path": "docs/agents/recipes.md",
+    "bytes": 6331,
+    "lines": 89,
+    "sha256": "4925F7366A0A11A4C5AF2D820A558DF94BC9D14CCD8658D9F053E94DB750A16C",
+    "lastCommit": "06cccf7 2026-10-23"
+  },
+  {
+    "path": "docs/audits/2026-09-27-step-audit.md",
+    "bytes": 36090,
+    "lines": 329,
+    "sha256": "1360821256A5ECEFC6F6C706E71599FD4C19752505EE3233574CCA1B59AE0393",
+    "lastCommit": "478bcb1 2026-09-27"
+  },
+  {
+    "path": "docs/audits/2026-10-19-project-audit.md",
+    "bytes": 47714,
+    "lines": 497,
+    "sha256": "94C55F7750A012FE5F8A0B603F95DE0F3035166E326CE3294D49D66F45090FD8",
+    "lastCommit": "28f4857 2026-10-22"
+  },
+  {
+    "path": "docs/audits/2026-10-security-review.md",
+    "bytes": 10663,
+    "lines": 69,
+    "sha256": "255BE3A275345A84C0FDD0E5270DC598139CBA120C355BA342EB3C5D85F01C5A",
+    "lastCommit": "aaf2785 2026-10-20"
+  },
+  {
+    "path": "docs/coworker-setup-guide.md",
+    "bytes": 21886,
+    "lines": 362,
+    "sha256": "E9C689894773FF9127B6D1901987355948406D233C836C46E25AACCDB71048F8",
+    "lastCommit": "41ef783 2026-10-23"
+  },
+  {
+    "path": "docs/feedback/2026-10-22-reception-notes.md",
+    "bytes": 16700,
+    "lines": 135,
+    "sha256": "92E60F4AD5A311F73650BBF83ED5434423598AE16ECC3294A060932F348CFA00",
+    "lastCommit": "4f0dbe9 2026-10-23"
+  },
+  {
+    "path": "docs/mvp-specification-v1.md",
+    "bytes": 533238,
+    "lines": 6396,
+    "sha256": "BF0D0C2C5C553276B243B92EBE8EA2CDE6C5D7887F85F0519C5FF207E243CFD2",
+    "lastCommit": "696ccea 2026-10-24"
+  },
+  {
+    "path": "docs/operations/backup-restore.md",
+    "bytes": 7350,
+    "lines": 109,
+    "sha256": "58EE056282AC941836D219950333D132B03B09C6ADB39F91158162B15EA0BB7A",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/operations/billing.md",
+    "bytes": 9808,
+    "lines": 132,
+    "sha256": "015DE09F0190A4FFA217969BE842956970BF3EC39C959E66D12700A61BF885EE",
+    "lastCommit": "4f1874c 2026-10-20"
+  },
+  {
+    "path": "docs/operations/deployment.md",
+    "bytes": 15250,
+    "lines": 231,
+    "sha256": "C64C6A4E7DE3050118348C19BDE719EBBB48FD0155734A0129083428299847C0",
+    "lastCommit": "bea4bf8 2026-10-23"
+  },
+  {
+    "path": "docs/operations/first-day-setup.md",
+    "bytes": 7085,
+    "lines": 115,
+    "sha256": "CCFBE9E70250A25FC4E3D2C926DE12137721DD2506C2FFCD2804A802A742BB09",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/operations/go-live-checklist.md",
+    "bytes": 10756,
+    "lines": 155,
+    "sha256": "9E6710E5C18674528963946E651BCF453323DD70BFC0066782C21873ED4F6628",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/operations/identity.md",
+    "bytes": 4244,
+    "lines": 60,
+    "sha256": "B192CC458CB5A05ACC3658A6A92CD04F28658F5DB6B98C80EF759F66C8643FB0",
+    "lastCommit": "db841ff 2026-10-22"
+  },
+  {
+    "path": "docs/operations/incident-response.md",
+    "bytes": 11258,
+    "lines": 183,
+    "sha256": "F5EBDE2EFD109C26416F010EE7734C0BC11A45ACFF1067CF7C626D4BC0843BAB",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/operations/logging.md",
+    "bytes": 29936,
+    "lines": 367,
+    "sha256": "DB74C25FD793F5D49873DAF3CEE683475201073E1281600894DBF9AABA8FC85E",
+    "lastCommit": "4f1874c 2026-10-20"
+  },
+  {
+    "path": "docs/operations/pilot-exit.md",
+    "bytes": 3278,
+    "lines": 42,
+    "sha256": "C14900F07972713661C773128F18DAFFFAABEC939CA2171FBB9600A47178A5FF",
+    "lastCommit": "6854932 2026-10-11"
+  },
+  {
+    "path": "docs/operations/public-site.md",
+    "bytes": 8038,
+    "lines": 123,
+    "sha256": "DE58028C3C539B93DE458180C54F793A004E1AF813AC724F69422373AFE33360",
+    "lastCommit": "41a8243 2026-10-20"
+  },
+  {
+    "path": "docs/operations/release-rollback.md",
+    "bytes": 4849,
+    "lines": 87,
+    "sha256": "2AB69365DF4E2372A73D4DCE78B4C44599F04A0FC3C12E14672BB060565C43F1",
+    "lastCommit": "6854932 2026-10-11"
+  },
+  {
+    "path": "docs/operations/support.md",
+    "bytes": 6508,
+    "lines": 90,
+    "sha256": "6761DC08D5B69CA82ACA8A9264F335463C876039272796C88609D957005250A3",
+    "lastCommit": "9413010 2026-10-17"
+  },
+  {
+    "path": "docs/operations/tenant-lifecycle.md",
+    "bytes": 10415,
+    "lines": 124,
+    "sha256": "6434D80E2C8731526325B1CF49A2A7BF409E8371500593433E62D653676A0502",
+    "lastCommit": "91d6a88 2026-10-21"
+  },
+  {
+    "path": "docs/owner-actions.md",
+    "bytes": 4239,
+    "lines": 50,
+    "sha256": "75F7FA6915D981C99AA4C72F4ADDE50C4386E08953C58219D3602A1EB9655E0B",
+    "lastCommit": "534c795 2026-10-23"
+  },
+  {
+    "path": "docs/production_logging_playbook_extracted.md",
+    "bytes": 26869,
+    "lines": 606,
+    "sha256": "1BE0F6C423D8A709128B6BCDD23716EB86A8F1972049915F175C07179F5D86C0",
+    "lastCommit": "ad89f00 2026-10-15"
+  },
+  {
+    "path": "docs/rules.md",
+    "bytes": 18407,
+    "lines": 232,
+    "sha256": "B29B8E051A756A28CAADC08F8A707D9F1C96E38A892CC135512BFE7244037022",
+    "lastCommit": "aad8ddb 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/LANDING_PAGE_SPEC.md",
+    "bytes": 28926,
+    "lines": 427,
+    "sha256": "EED7AE74F7146D297FFC1E4D8AB83CCB2033BE0AB42882537D6AA23EF7769DEB",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/PRODUCT_VISION.md",
+    "bytes": 11032,
+    "lines": 175,
+    "sha256": "884C81A0041BDA30A5F6094E61E893E16B4550E0C959C14A580F33243B8C3DD6",
+    "lastCommit": "bea4bf8 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/README.md",
+    "bytes": 1120,
+    "lines": 14,
+    "sha256": "888F423054C0AABCDD29BD0699CBF552937DDA1290CAD5D3B784E2AE050728D1",
+    "lastCommit": "bea4bf8 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md",
+    "bytes": 25784,
+    "lines": 205,
+    "sha256": "288C8ECC910F87ACB48500AA4FA883E6F2EF1696B605BAAF41C89DE94D290811",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/SAAS_ARCHITECTURE.md",
+    "bytes": 21708,
+    "lines": 354,
+    "sha256": "A306DD94B522B8C1A90787A5AC0907892C430175183962762EFFB4DF85648BFE",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/saas-docs/SECURITY_AND_COMPLIANCE.md",
+    "bytes": 20400,
+    "lines": 256,
+    "sha256": "56D29B8D27A33E8E588E2A415D2ABE52CE6B391066B74A552A93E2071D0A2392",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "docs/status-report.md",
+    "bytes": 191728,
+    "lines": 1013,
+    "sha256": "2C356A0A001CFD279074F6CD4B25283555848528FCCDF0CE4EB910DA8683E6FC",
+    "lastCommit": "c79d850 2026-10-24"
+  },
+  {
+    "path": "docs/tech-stack-learning-guide.md",
+    "bytes": 12461,
+    "lines": 253,
+    "sha256": "9638A4A714AE9FDE8054A664CA76A15E89600C2E7FCE0971482953093DD59130",
+    "lastCommit": "ad89f00 2026-10-15"
+  },
+  {
+    "path": "docs/todo-later.md",
+    "bytes": 29250,
+    "lines": 333,
+    "sha256": "640F514A08DE42BF2282E0DBEC6689AE7763B229FC83619021E2516F765C2205",
+    "lastCommit": "1eac05e 2026-10-24"
+  },
+  {
+    "path": "docs/user-stories-and-workflows.ar.md",
+    "bytes": 400999,
+    "lines": 3146,
+    "sha256": "7040675C89006DDB3B3444FDB410C16E45005A63F9D9BF3B1DD0D8F984760BEC",
+    "lastCommit": "1eac05e 2026-10-24"
+  },
+  {
+    "path": "docs/user-stories-and-workflows.md",
+    "bytes": 266549,
+    "lines": 2989,
+    "sha256": "792D9E4B71CD43023E107241EA136B88E4694019D8C108DD75A9A91D1F67CDB8",
+    "lastCommit": "1eac05e 2026-10-24"
+  },
+  {
+    "path": "docs/walks/final-walk.md",
+    "bytes": 51753,
+    "lines": 489,
+    "sha256": "E703909BB1D37B9D19FFC7787CEFF4E434D45959071D82D985BC8D81A7875B92",
+    "lastCommit": "aad8ddb 2026-10-23"
+  },
+  {
+    "path": "phases.md",
+    "bytes": 41784,
+    "lines": 278,
+    "sha256": "6B6991308543457AF08C6DB49C59EC0F249E95E91BDBB3ABAA6AB45E660C5E2B",
+    "lastCommit": "e8c882d 2026-10-24"
+  },
+  {
+    "path": "server/tests/README.md",
+    "bytes": 2478,
+    "lines": 40,
+    "sha256": "888A2437DAE71B67367E4212012F32E8BD57618B8B2AA1B12F369709AD3AC9ED",
+    "lastCommit": "c76a4fb 2026-10-23"
+  },
+  {
+    "path": "server/tests/communication/README.md",
+    "bytes": 3995,
+    "lines": 29,
+    "sha256": "A8EEE0E7AEEE35402FBE2276FE6FA03201880A10EEB2C41624403C5BD97D5292",
+    "lastCommit": "770c255 2026-10-08"
+  },
+  {
+    "path": "server/tests/fixtures/perio-reference.README.md",
+    "bytes": 3515,
+    "lines": 40,
+    "sha256": "A71831A65963B3B53EE1D3021C58564CD33C217AE0F75180FCBFD996FBA0694F",
+    "lastCommit": "b91fc06 2026-10-02"
+  },
+  {
+    "path": "server/tests/observability/README.md",
+    "bytes": 3179,
+    "lines": 32,
+    "sha256": "43A4B496E675D6F09F4BF3450DB99B796D203F7F3B7D5C00F9B2947E0F68EF43",
+    "lastCommit": "e4d407e 2026-10-18"
+  },
+  {
+    "path": "server/tests/reports/README.md",
+    "bytes": 12475,
+    "lines": 47,
+    "sha256": "AB19684B11710F3701741ED67788100B98317D3E11651475B8BDFF97399FACB8",
+    "lastCommit": "dd5c3e3 2026-10-09"
+  },
+  {
+    "path": "server/tests/segmentation/README.md",
+    "bytes": 10025,
+    "lines": 37,
+    "sha256": "F8C8588C44F96D9782F63269A6359426F7B78DAC448CA86701018135E387F7F3",
+    "lastCommit": "653e6cf 2026-10-08"
+  },
+  {
+    "path": "specs/001-foundation-hardening/checklists/requirements.md",
+    "bytes": 2976,
+    "lines": 49,
+    "sha256": "2E55720760DE2FE87D363A0DCFABD748E814CF0313E45D1A92EC757A1EF1BFB4",
+    "lastCommit": "5db41fd 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/contracts/api-envelope.md",
+    "bytes": 3026,
+    "lines": 62,
+    "sha256": "122185AB650964622EB519223AC8967382B4BB1A2D966AA9737AB705DEB00C3F",
+    "lastCommit": "640e002 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/contracts/endpoints.md",
+    "bytes": 2790,
+    "lines": 28,
+    "sha256": "61AE097E8F40FCDA25D31A6B6EFD1777F15D40B11A84DA7C6E2C5134907CDC3A",
+    "lastCommit": "640e002 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/contracts/ui-controls.md",
+    "bytes": 2620,
+    "lines": 60,
+    "sha256": "8FB024A1240B754B7C17C24C2C9C73923FA823E6C439D33B0953A5BE120BC64E",
+    "lastCommit": "640e002 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/data-model.md",
+    "bytes": 8109,
+    "lines": 127,
+    "sha256": "F5EEBA17ABBF95FAA89FD115A262183B39ADEECB8BCDCE0B1A805B1ECCBF90D5",
+    "lastCommit": "a6a9351 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/plan.md",
+    "bytes": 14035,
+    "lines": 199,
+    "sha256": "D9EB0C5068D3B9F12B3CE0C52B435B64CBBEB73E108AD60BCE28F2FE2E00D56C",
+    "lastCommit": "a6a9351 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/quickstart.md",
+    "bytes": 7091,
+    "lines": 138,
+    "sha256": "DC8B81AE093D6EAF2904C905EE12BE570427B01D631D0F4F1D5FEB6C1438E9E6",
+    "lastCommit": "a179602 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/research.md",
+    "bytes": 16888,
+    "lines": 258,
+    "sha256": "CBE1E5ED394D97BF333CD9B304990A2E628BBDC0A39082ADF4B64EB6B5846012",
+    "lastCommit": "019db80 2026-09-21"
+  },
+  {
+    "path": "specs/001-foundation-hardening/spec.md",
+    "bytes": 26254,
+    "lines": 382,
+    "sha256": "96B3BB1F976BB6288ECDB0F7616F1B4BA4E1963BB0CA83270CBBFBCC9C28FD3E",
+    "lastCommit": "2959e1d 2026-09-20"
+  },
+  {
+    "path": "specs/001-foundation-hardening/tasks.md",
+    "bytes": 36112,
+    "lines": 292,
+    "sha256": "1F4F9F394EE8976688E896B02718B7FA94724A5F32F799E0BC0A41446643201C",
+    "lastCommit": "1f6e1fb 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/checklists/requirements.md",
+    "bytes": 2431,
+    "lines": 44,
+    "sha256": "AACC731F253D2215A2A6028E0376D2835603C490350B082A6E82293992B3C9B8",
+    "lastCommit": "20f2bbd 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/contracts/components.md",
+    "bytes": 4980,
+    "lines": 39,
+    "sha256": "F2FC2B6E2D90E3291776E1538D5C975DAE49E4CA9060DA291B6F9FABBA72A960",
+    "lastCommit": "516abb9 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/contracts/shell-and-screens.md",
+    "bytes": 4744,
+    "lines": 57,
+    "sha256": "7DA3EDCEBB7F0F80B16934988AED7505B919A233ACA800B34B692F2090EDE597",
+    "lastCommit": "516abb9 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/data-model.md",
+    "bytes": 4449,
+    "lines": 64,
+    "sha256": "EA88A14A706F603AC73854A4F085945D3C62551B955ACDC5FBFA53AD833672EF",
+    "lastCommit": "1efd5e1 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/plan.md",
+    "bytes": 9802,
+    "lines": 153,
+    "sha256": "FE7185784ABF49EF5FD81C645D347DDF4F248C74EED1C3EEBF02DB7BA65F606F",
+    "lastCommit": "1efd5e1 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/quickstart.md",
+    "bytes": 3647,
+    "lines": 61,
+    "sha256": "30399D7DAB7A6E2226830ABFFBBF3C347B3534538B1E9D511915E6BB30E0B84F",
+    "lastCommit": "516abb9 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/research.md",
+    "bytes": 11380,
+    "lines": 160,
+    "sha256": "A955B695D6A503B3B10C514F82A5F9FA4E3289693E9F41250A60EA027B1E6110",
+    "lastCommit": "516abb9 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/spec.md",
+    "bytes": 20057,
+    "lines": 292,
+    "sha256": "BE5484B806F6D0651D02A34E115E440ECB536712B8D96E58CDD759DD63FDAD87",
+    "lastCommit": "1efd5e1 2026-09-21"
+  },
+  {
+    "path": "specs/002-design-system-adoption/tasks.md",
+    "bytes": 35483,
+    "lines": 210,
+    "sha256": "619352637B7F6F63B2D7207C63AB117BCD5D422014ABCE92B50177CF554DD16B",
+    "lastCommit": "8900984 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/checklists/requirements.md",
+    "bytes": 1923,
+    "lines": 34,
+    "sha256": "4A4934E77BECF92F2F7E19D9BBF6F490551B5707527E92DAFEEDDBB131406214",
+    "lastCommit": "026f3be 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/contracts/endpoints.md",
+    "bytes": 3655,
+    "lines": 90,
+    "sha256": "8DAAB4C70F759B64D5E3C6ECE0A6B1019D010877A25457C1BB7D55EE2C1499F7",
+    "lastCommit": "026f3be 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/data-model.md",
+    "bytes": 4954,
+    "lines": 103,
+    "sha256": "D99DFCC83F66A0EC988B8C4E6F386651CACB152E08997FB4B895122F30009347",
+    "lastCommit": "b81a408 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/plan.md",
+    "bytes": 6084,
+    "lines": 96,
+    "sha256": "6A61848AA411EBEDBB3E60E2C1B53141BA02DEA23691E45913407DA1560DEE80",
+    "lastCommit": "b81a408 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/quickstart.md",
+    "bytes": 2206,
+    "lines": 36,
+    "sha256": "61A7C316C43F3C4005BA64C4E10239FD115817795D9909315A339286BC7698EA",
+    "lastCommit": "62670d4 2026-09-22"
+  },
+  {
+    "path": "specs/003-rbac-permissions/research.md",
+    "bytes": 5890,
+    "lines": 98,
+    "sha256": "986FDDAB53F7719EB575704FCCF537B14644EA5AC14AD3195E21F0402CE8EEFE",
+    "lastCommit": "026f3be 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/spec.md",
+    "bytes": 14404,
+    "lines": 138,
+    "sha256": "943270493199F8AA9F1598FA1D795196253AEBE0D2290DD03BA452636249EC15",
+    "lastCommit": "026f3be 2026-09-21"
+  },
+  {
+    "path": "specs/003-rbac-permissions/tasks.md",
+    "bytes": 6250,
+    "lines": 62,
+    "sha256": "1970F6D7039E8FB8C45032824548171F05C28F15DD84F6010714E6BCCF126A81",
+    "lastCommit": "b81a408 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/checklists/requirements.md",
+    "bytes": 1181,
+    "lines": 24,
+    "sha256": "78F52758B0748D4653A9E123FBCF881391B60852BFC05005C3F6FDD6CE9AD231",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/contracts/endpoints.md",
+    "bytes": 1737,
+    "lines": 37,
+    "sha256": "C079379C8AE652DC9D982F64D48CB4F288976C403CDC2943D689BEC868CE23AF",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/data-model.md",
+    "bytes": 1961,
+    "lines": 38,
+    "sha256": "AB7EA0A8B2E2518B22E669C2C36332696ADFAE03C2175DAB0233178FDF8E47E8",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/plan.md",
+    "bytes": 4374,
+    "lines": 76,
+    "sha256": "0C9E05E06AFF88114CCBDEF503E4D8BCEB52DE44AA0E1708FD1F9BD7F9A43ED3",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/quickstart.md",
+    "bytes": 1094,
+    "lines": 18,
+    "sha256": "46AD16AFF4FC3E88D86774508B0CD332AC3C0B7B14D11AAEC565B663D608D65C",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/research.md",
+    "bytes": 3282,
+    "lines": 63,
+    "sha256": "0BE54101DAFB879408176B2C10C8DA0331DA6499CEB43E6E63C7F51FD8AC08AA",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/spec.md",
+    "bytes": 9232,
+    "lines": 107,
+    "sha256": "70BB554B6D9FA09BD5327C5622E640BEA5B6EBE711EA889322A50A27E6A03C7B",
+    "lastCommit": "937630a 2026-09-21"
+  },
+  {
+    "path": "specs/004-audit-log/tasks.md",
+    "bytes": 4198,
+    "lines": 49,
+    "sha256": "34BF2F48B021EDFD98CE85DE7E856B4DD4E4404F02CD744E69489C55EDCA8B8E",
+    "lastCommit": "29428b2 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/checklists/requirements.md",
+    "bytes": 1176,
+    "lines": 24,
+    "sha256": "3C82ECE6430E920376CC210AE7DBA32ED676FB9A549F1B3F00C9E4973E6928C2",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/data-model.md",
+    "bytes": 2679,
+    "lines": 38,
+    "sha256": "BE0EAE47DC7AA4B8D8282C75F5B8416BB54F00E0F3B5A5773F14D6944A39FD85",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/plan.md",
+    "bytes": 3705,
+    "lines": 68,
+    "sha256": "B5906C4BB7D5D37628C8F6887670A0160183EFF0613B459EF246FDA7FE0F3D6F",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/quickstart.md",
+    "bytes": 1086,
+    "lines": 16,
+    "sha256": "0C816EFDE4BB1043EA45A42658F3D77F159BDC5F07AA0220E43E912C47603334",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/research.md",
+    "bytes": 2534,
+    "lines": 24,
+    "sha256": "68BEEC5A5622D8774FCAEEA999BC6B54C2778224FCAF8803C2B5B663A064B03F",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/spec.md",
+    "bytes": 10196,
+    "lines": 109,
+    "sha256": "9F061B328FEDDB66EBFD75A554629AC63380E00F75B092F3DAA811CF4117F00B",
+    "lastCommit": "78ccf0e 2026-09-21"
+  },
+  {
+    "path": "specs/005-auth-refresh-tokens/tasks.md",
+    "bytes": 3618,
+    "lines": 43,
+    "sha256": "D4DB29A89679176A505F37FDF393F2C3650BAF6F5D21483ED4F71A799D5E1902",
+    "lastCommit": "5b3680e 2026-09-22"
+  },
+  {
+    "path": "specs/006-branch-rooms-hours-holidays/checklists/requirements.md",
+    "bytes": 1156,
+    "lines": 24,
+    "sha256": "775CD90534E951916B38305914F8894033D5DB4A0C93DC9840417ACA92F3A2FB",
+    "lastCommit": "aa1e592 2026-09-22"
+  },
+  {
+    "path": "specs/006-branch-rooms-hours-holidays/plan.md",
+    "bytes": 3958,
+    "lines": 54,
+    "sha256": "30C346315997565940708F7405705CD4987644CEA944C04002DC3A17AB7E6001",
+    "lastCommit": "aa1e592 2026-09-22"
+  },
+  {
+    "path": "specs/006-branch-rooms-hours-holidays/spec.md",
+    "bytes": 7567,
+    "lines": 81,
+    "sha256": "A73E475F1794FDEB19BC5D2D64CB5F87CC5C82AA549FEE02E20050EAD3FF6A53",
+    "lastCommit": "aa1e592 2026-09-22"
+  },
+  {
+    "path": "specs/006-branch-rooms-hours-holidays/tasks.md",
+    "bytes": 2706,
+    "lines": 29,
+    "sha256": "396A81DFE94E4BBFBCCFBA8B551B231F3C68124A18825A765DBF2E0206B600E5",
+    "lastCommit": "62670d4 2026-09-22"
+  },
+  {
+    "path": "specs/007-appointments/checklists/requirements.md",
+    "bytes": 1158,
+    "lines": 24,
+    "sha256": "8F6CC4113A20E1FEA355E5CFC1B827CF93D3C1E53D68BDDB0983FCF1FF6289C0",
+    "lastCommit": "2ee0952 2026-09-22"
+  },
+  {
+    "path": "specs/007-appointments/plan.md",
+    "bytes": 5453,
+    "lines": 57,
+    "sha256": "E47EE7C9EC2008F850FC882695F9291CD0F93280195159C8D4A80E72F6BBBE43",
+    "lastCommit": "2ee0952 2026-09-22"
+  },
+  {
+    "path": "specs/007-appointments/spec.md",
+    "bytes": 11122,
+    "lines": 113,
+    "sha256": "56512D12D3AA4E42BB9A19A18523CCF6D8F525BEEEFDECD48633F7005923546B",
+    "lastCommit": "2ee0952 2026-09-22"
+  },
+  {
+    "path": "specs/007-appointments/tasks.md",
+    "bytes": 2121,
+    "lines": 28,
+    "sha256": "A3B75BBBECD5E0B677450879D1344F5334BDCCE2C44BEDFC0510A46F373AABD4",
+    "lastCommit": "ca2164a 2026-09-22"
+  },
+  {
+    "path": "specs/008-patient-timeline-duplicates/checklists/requirements.md",
+    "bytes": 1176,
+    "lines": 24,
+    "sha256": "D672CDB648473959F09E7FE7E6A4369D37C18EE66350EAB63CC54B58D1EDC311",
+    "lastCommit": "6e12f27 2026-09-22"
+  },
+  {
+    "path": "specs/008-patient-timeline-duplicates/plan.md",
+    "bytes": 3558,
+    "lines": 40,
+    "sha256": "9C0A591195362892B72DCE34ECC5C11CE87BADF3F4C1F38F58A28B590819C35C",
+    "lastCommit": "6e12f27 2026-09-22"
+  },
+  {
+    "path": "specs/008-patient-timeline-duplicates/spec.md",
+    "bytes": 6723,
+    "lines": 75,
+    "sha256": "6AD6B0112109B8239F8239462ED8FAEDBDBAB78157653D4607E07B328FD5B436",
+    "lastCommit": "6e12f27 2026-09-22"
+  },
+  {
+    "path": "specs/008-patient-timeline-duplicates/tasks.md",
+    "bytes": 1702,
+    "lines": 21,
+    "sha256": "760B4B6FCC1BD1ABE73BB657DBE2367092CE6DBC4ADCED7A98B0A14C9CA33E50",
+    "lastCommit": "0c0de37 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/checklists/requirements.md",
+    "bytes": 1792,
+    "lines": 24,
+    "sha256": "6E818600976A3DE5B8C34C96C1341074028E6EE2586F08081E4CCE2ABC1ACF5F",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/contracts/endpoints.md",
+    "bytes": 9958,
+    "lines": 180,
+    "sha256": "5797A7E71646694A251DE6482ABF6924F1355FF6D23F1021EA466D74A584A818",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/data-model.md",
+    "bytes": 9340,
+    "lines": 166,
+    "sha256": "C6287648AFEB37C0A28CBFEF41A83351E5B9FE8DB97A6F5776BA9145B975C216",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/plan.md",
+    "bytes": 11136,
+    "lines": 136,
+    "sha256": "2852F942882C93FAC086D7B2D973BA1A98808DE3B95AC010B0074C27639352EB",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/quickstart.md",
+    "bytes": 4069,
+    "lines": 61,
+    "sha256": "943606B04CE130DEB817EA5EAE0F082A76FB1C152DF815AE029F7BB82B37BD23",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/research.md",
+    "bytes": 10313,
+    "lines": 136,
+    "sha256": "537803766A582AA9A616BDF1EB3FC12202AA7F9FBA485439E5D027E365E72943",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/spec.md",
+    "bytes": 20680,
+    "lines": 148,
+    "sha256": "A8F03486CC137137FE2883BAC341CCB66336088F780B1CD1413F93C65B543A11",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/009-encounters/tasks.md",
+    "bytes": 17460,
+    "lines": 121,
+    "sha256": "11B035D6AF40964C96E46A81A81F3E543F2438801414BFC275B554AD061241FE",
+    "lastCommit": "00ac9aa 2026-09-22"
+  },
+  {
+    "path": "specs/010-dental-chart/checklists/requirements.md",
+    "bytes": 3049,
+    "lines": 49,
+    "sha256": "6EAAC6C38B042123D06C5AA3288788BBF2BEA60942734AA8D2EF2D8B8E5EE907",
+    "lastCommit": "01b1bb5 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/contracts/endpoints.md",
+    "bytes": 9393,
+    "lines": 207,
+    "sha256": "186A81E06D40E25B2FF3FCD55F35B7B2493ED5800CD9A556D91F5D9F76911493",
+    "lastCommit": "ab6b4fd 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/contracts/odontogram-selection.md",
+    "bytes": 1565,
+    "lines": 31,
+    "sha256": "26970E4BB0F4C4EE48BF1F7B837B6578C37A6AB736350C8A3F069EB9468ED9AD",
+    "lastCommit": "2f9fab6 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/contracts/odontogram-work.md",
+    "bytes": 3621,
+    "lines": 50,
+    "sha256": "D011FE9B8D6486A40E889309EB27FDA4ABF8AB3AFE8C1CDF47CDD758B0F2DD76",
+    "lastCommit": "3783677 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/contracts/surface-picker.md",
+    "bytes": 2576,
+    "lines": 41,
+    "sha256": "F88B23ED265BFED4D670D3E3A7E4E755F0EA1B530B34F93DF75F02F12781DAC4",
+    "lastCommit": "953299d 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/data-model.md",
+    "bytes": 9840,
+    "lines": 185,
+    "sha256": "FDB6F1A7A02471B7293DAB1A18424C24E8D38B4566614C542880F78FEEC03364",
+    "lastCommit": "ab6b4fd 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/plan.md",
+    "bytes": 25344,
+    "lines": 306,
+    "sha256": "785127C2DB75D9C591603F111AD1D03FB2675745901D83913002AA1D29C7AAA5",
+    "lastCommit": "ab6b4fd 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/quickstart.md",
+    "bytes": 8561,
+    "lines": 115,
+    "sha256": "F32FB898FEBCDC9322E6AD941E40EE4173B7A4078E223E0A737E419A3921E04A",
+    "lastCommit": "01b1bb5 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/research.md",
+    "bytes": 37538,
+    "lines": 494,
+    "sha256": "563058CA076180BF5CBCEA590933808EB89489D748BADAFBA3DFF99D06ECC488",
+    "lastCommit": "3783677 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/spec.md",
+    "bytes": 51329,
+    "lines": 342,
+    "sha256": "F8C393EBC6B03D3A62984E75CF503F2B7D6EBC0EFC9B03DB33CDB528F24F6695",
+    "lastCommit": "3783677 2026-09-23"
+  },
+  {
+    "path": "specs/010-dental-chart/tasks.md",
+    "bytes": 71241,
+    "lines": 376,
+    "sha256": "F099AEC7BE8844A9A4A275C63D674ED56D63709B4DC2EA78D1D1FA288948C64C",
+    "lastCommit": "fe78bee 2026-09-23"
+  },
+  {
+    "path": "specs/011-treatment-plans/checklists/requirements.md",
+    "bytes": 2655,
+    "lines": 41,
+    "sha256": "0E29F0A42BD2BD71BA173FEC7A17C5F8AC7FA5F19E3B82DB103ED43BFD119F0F",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/contracts/clinical-hooks.md",
+    "bytes": 6049,
+    "lines": 74,
+    "sha256": "56D222E48C9685240EE7B993CB1F46DD5B7435AE1AE634EAE8527C1B1F640AC4",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/contracts/endpoints.md",
+    "bytes": 11796,
+    "lines": 163,
+    "sha256": "B0775BA96C8789501216654EB7851953A0C92944BD7A43390731932FD1D91AB9",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/contracts/odontogram-planned.md",
+    "bytes": 5768,
+    "lines": 83,
+    "sha256": "C2965DCA2ECBAEAAD0DBA4B7840293DE4A13056FA6B8A414449646ED13CBDB31",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/data-model.md",
+    "bytes": 10653,
+    "lines": 166,
+    "sha256": "18FFE6DBC7E1156D8EF468843F530469F3B3ABC843DE20234D0721F93911E42A",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/plan.md",
+    "bytes": 15668,
+    "lines": 186,
+    "sha256": "FBFF1E6BED2E597215598432F1C2BC3D282067BFE70624BA517034AD6209917F",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/quickstart.md",
+    "bytes": 3468,
+    "lines": 54,
+    "sha256": "4C16FF9FA530272F171C493B4545018CF25263852B8A8441F041717D1D2151CE",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/research.md",
+    "bytes": 25014,
+    "lines": 333,
+    "sha256": "351C2B12721988FFDAA1A2FB142E246F7E80985F750615007E468613CBC8D2E4",
+    "lastCommit": "786bd8e 2026-09-24"
+  },
+  {
+    "path": "specs/011-treatment-plans/spec.md",
+    "bytes": 48736,
+    "lines": 283,
+    "sha256": "7A634CBCA164B553C0E821FB9C4311F442EC3F679CC4AE89D5C2E660E64E8959",
+    "lastCommit": "af1397e 2026-09-25"
+  },
+  {
+    "path": "specs/011-treatment-plans/tasks.md",
+    "bytes": 71942,
+    "lines": 735,
+    "sha256": "1A646759AF4301AED53153229F8554F3BFD0D72035F393030709CD0D55290FB9",
+    "lastCommit": "af1397e 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/checklists/requirements.md",
+    "bytes": 2020,
+    "lines": 36,
+    "sha256": "3F3ABFCA8BF969ABDD5C53F9EBAC0AAB88F326961BFC362028FDB2E60476452B",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/contracts/endpoints.md",
+    "bytes": 8997,
+    "lines": 152,
+    "sha256": "37E25733AAA21304719F5568012C952A974E4DC41D5276A5BC8F62461CD3C74B",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/contracts/ui.md",
+    "bytes": 5471,
+    "lines": 99,
+    "sha256": "5C6CC7D23CD8EE977455E6C760F8B63302E683D4D1374101BC1419D4E95BE233",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/data-model.md",
+    "bytes": 7399,
+    "lines": 166,
+    "sha256": "CDE2BA74FFEFA76F810E09EA6C54A6A89952F76036484902EBD36852BBBED4CA",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/plan.md",
+    "bytes": 16456,
+    "lines": 209,
+    "sha256": "C432E327604872D4E66603D3A2E7341A7AC4628008E758A1B62117C8A6B0592C",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/quickstart.md",
+    "bytes": 5449,
+    "lines": 77,
+    "sha256": "8AE05331BA6673B3508881F1180E1B60B34E06AFC82FA995527930FD4D3D84D7",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/research.md",
+    "bytes": 25415,
+    "lines": 409,
+    "sha256": "FE27D45FE9FB5A23F1A7977DAFB2459F943093114CC7E65A64E03B4B627F67C5",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/spec.md",
+    "bytes": 33631,
+    "lines": 239,
+    "sha256": "43578F42F7F2649810EEAA750C7308ECD0D1512B194C6D1D108C59086FD469E4",
+    "lastCommit": "63dc357 2026-09-25"
+  },
+  {
+    "path": "specs/012-documents/tasks.md",
+    "bytes": 49060,
+    "lines": 484,
+    "sha256": "3C213988576637AA60768FB95DF5EE2F969B8E25250B522E76B9564951871CE4",
+    "lastCommit": "566e49f 2026-09-25"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/checklists/requirements.md",
+    "bytes": 1598,
+    "lines": 40,
+    "sha256": "95DA04E8D2ACFB813C960528BD9146FA032F34D97A1BB34E0A24D04CF5D9BCA7",
+    "lastCommit": "c45759b 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/contracts/endpoints.md",
+    "bytes": 5590,
+    "lines": 95,
+    "sha256": "BF4ADF01D7602F478204D8EAB3F5C13B98628F142D5406021047E6BB0C5F8802",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/contracts/ui.md",
+    "bytes": 8518,
+    "lines": 77,
+    "sha256": "D1945C7FB9BCACF4450D47E585C962F878BDA1C8449A32469ED4EC94AE7CEC16",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/data-model.md",
+    "bytes": 5411,
+    "lines": 98,
+    "sha256": "8A6987B513817AE97AF4303F5DB591840B596786CFF850A34EB80DCB076535F9",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/plan.md",
+    "bytes": 10742,
+    "lines": 165,
+    "sha256": "CE0D5E9DDA17A392B61B32E342D762069514C9413F0A0E76934D3A3F81C0D3AB",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/quickstart.md",
+    "bytes": 6376,
+    "lines": 83,
+    "sha256": "8C7361C2CBB9FEB12BC90C1B400789FCA59DF12D7210443DDFF8CB8C538A2EB4",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/research.md",
+    "bytes": 22730,
+    "lines": 347,
+    "sha256": "1B4672E51B87688C8568B14FE12F519D2B4837D70F65E44F954D5D8FEDEB1C5E",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/spec.md",
+    "bytes": 43513,
+    "lines": 603,
+    "sha256": "2CB11A787FD3C9E8715848DACFDBADCA188C95A16CBDBFE73D753A79013D86B8",
+    "lastCommit": "dd25ccb 2026-09-27"
+  },
+  {
+    "path": "specs/013-audit-bug-fixes/tasks.md",
+    "bytes": 58816,
+    "lines": 596,
+    "sha256": "445E202D592757A96B79657AAE21647D3F8620AECFCD912917E4601B3343F35F",
+    "lastCommit": "bf6813b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/checklists/requirements.md",
+    "bytes": 1686,
+    "lines": 39,
+    "sha256": "34944DE31CE1982105520FD28620F0CF24F625F8BF7635D834E13522EA204576",
+    "lastCommit": "6aee82c 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/contracts/endpoints.md",
+    "bytes": 3651,
+    "lines": 65,
+    "sha256": "D1CEE30DD0AB2BF63933647004D41D10E98143FF70DB1AC2FBC442BDC7E6BEC0",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/contracts/ui.md",
+    "bytes": 7567,
+    "lines": 88,
+    "sha256": "98EF3BBEA3DCCA80485B8C1F38734DE4FDCFD801E8392DE378DED34EEA452727",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/data-model.md",
+    "bytes": 3419,
+    "lines": 59,
+    "sha256": "54523FCA3CF715D609375A5A94956F1BACC089861CCF6EB6BF75ECC6636C0D7E",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/plan.md",
+    "bytes": 9182,
+    "lines": 125,
+    "sha256": "AF882954792011AE79E7D660B8130501969686ECD145174801F3FBF2F2A83940",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/quickstart.md",
+    "bytes": 4289,
+    "lines": 56,
+    "sha256": "8D1C31BB9873FB05618D1B9BFCD3EC14D699738B5B985062E07894C795595748",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/research.md",
+    "bytes": 20362,
+    "lines": 246,
+    "sha256": "86A547681DCEACAC1E60CB41EFCD60618EA865B109D0FB31C58C2AF264C12C19",
+    "lastCommit": "046c97b 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/spec.md",
+    "bytes": 31727,
+    "lines": 438,
+    "sha256": "7AD8B40298163B516DDAB60483BF0541EC2BC80E8C6B1680DF13BE7D6A9DD918",
+    "lastCommit": "8020b28 2026-09-27"
+  },
+  {
+    "path": "specs/014-workflow-shortcuts/tasks.md",
+    "bytes": 28864,
+    "lines": 194,
+    "sha256": "1170AAA9D4BD872E0B2678F11B73C755D92CD813FCC31586C01D598C2556631C",
+    "lastCommit": "e35805e 2026-09-27"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/checklists/requirements.md",
+    "bytes": 1504,
+    "lines": 37,
+    "sha256": "C500BCEB970F7980D808936502DA7742A305F497C38F94002551CC062C835F4E",
+    "lastCommit": "3bde0db 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/contracts/endpoints.md",
+    "bytes": 5925,
+    "lines": 68,
+    "sha256": "E059BA1EB518FD55C4D936F274D45D8B8B7609BF927172DA63443EF418C874EB",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/contracts/ui.md",
+    "bytes": 6860,
+    "lines": 60,
+    "sha256": "528B91F6E99A5AE9DDE0DDB34CFBED35A817BB705CFA215CDA4F08B6D57036BB",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/data-model.md",
+    "bytes": 4126,
+    "lines": 55,
+    "sha256": "C898B2A5CEE91507DCD0EA1B0F6508AEB3DA1B6B9CD4182565693679E769619D",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/plan.md",
+    "bytes": 10904,
+    "lines": 136,
+    "sha256": "8316087CB180416AF025EB60E139E38A299A089E4723C359687CA78EA5C370AA",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/quickstart.md",
+    "bytes": 4053,
+    "lines": 52,
+    "sha256": "138A91247402F146CF423EA31D45594698D9E6FB4B9422602F2568270EF009A7",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/research.md",
+    "bytes": 19018,
+    "lines": 229,
+    "sha256": "A8E1743F17C7C499467A132AC23FBB0A10E501037BB887E7EC7104057EB27BF4",
+    "lastCommit": "4586d3a 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/spec.md",
+    "bytes": 32263,
+    "lines": 427,
+    "sha256": "D274E6F1DA45D4655A7498C26B52A2A3F946C983AD73164DCB227F7A3C5E9908",
+    "lastCommit": "bb2a4ca 2026-09-29"
+  },
+  {
+    "path": "specs/015-workflow-power-tools/tasks.md",
+    "bytes": 38926,
+    "lines": 208,
+    "sha256": "0AD3CFE5858BD47CAE9C9572FD56B4936069469C86E3BE8B8BA93CA0BBA17143",
+    "lastCommit": "8bd52ab 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/checklists/requirements.md",
+    "bytes": 1567,
+    "lines": 38,
+    "sha256": "31074C22EF728C4AC047CF6AD951022712EAD5CED1FC33818ED44E32351DAC52",
+    "lastCommit": "58adab0 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/contracts/preferences.md",
+    "bytes": 1140,
+    "lines": 27,
+    "sha256": "78B1EBB93A5F5E4A36D64CDD1F6F1FEB12F94F7A7488A74BFCEFA2314F5E4E8C",
+    "lastCommit": "d1f7565 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/contracts/ui.md",
+    "bytes": 8768,
+    "lines": 180,
+    "sha256": "A7C626D9E0BF04E54C5EFDB9D41BD0E081EE11DEAC420ABF98FC1E7044C3F654",
+    "lastCommit": "d1f7565 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/data-model.md",
+    "bytes": 4443,
+    "lines": 98,
+    "sha256": "B4BC36AFBA52FE09C13792D031FC31F0A86374E6E11A9CA83444E8F90CB8AC72",
+    "lastCommit": "67ae473 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/plan.md",
+    "bytes": 10201,
+    "lines": 150,
+    "sha256": "7865BE5699493C6C0581CC4D182983F515EF3BC38F47C3D9FB38558889BDF993",
+    "lastCommit": "d1f7565 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/quickstart.md",
+    "bytes": 5182,
+    "lines": 82,
+    "sha256": "8389BE700808672C386A22BDD29CA89B0DCBA8E7CA423D13DCAAD261CF682396",
+    "lastCommit": "d1f7565 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/research.md",
+    "bytes": 20920,
+    "lines": 359,
+    "sha256": "19A51B5BC97D17D807E189E487D5E60BBB2E33C45987A677B175CD4D46C1167F",
+    "lastCommit": "bebcfe5 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/spec.md",
+    "bytes": 27470,
+    "lines": 400,
+    "sha256": "4DDC05220E08280551D332632A1ACD7D053BCCB1823C2ECAB91491087230B4EE",
+    "lastCommit": "67ae473 2026-09-29"
+  },
+  {
+    "path": "specs/016-advanced-dental-chart/tasks.md",
+    "bytes": 30682,
+    "lines": 489,
+    "sha256": "4B95A3127AD94F2FFE31E524A4D63075A2208E40D1BC6B46ADE60B2468386044",
+    "lastCommit": "88f1f78 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/checklists/requirements.md",
+    "bytes": 1404,
+    "lines": 36,
+    "sha256": "BDD9B06B2B4E69D15BF6B69C8507B0D5F28F6C17698F6CA0B3786BD7DB97FF6C",
+    "lastCommit": "e814a24 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/contracts/endpoints.md",
+    "bytes": 6337,
+    "lines": 122,
+    "sha256": "11E491823D0A268844CE0E75BF00A76B3CA9A0561435993C7A3C96088F348936",
+    "lastCommit": "dbceda4 2026-09-30"
+  },
+  {
+    "path": "specs/017-clinical-findings/contracts/ui.md",
+    "bytes": 7761,
+    "lines": 144,
+    "sha256": "25894F2D9490CC5523D27E6AC4180AC67771886F152D3FA4476A60E139DB5B8F",
+    "lastCommit": "c017ebf 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/data-model.md",
+    "bytes": 5693,
+    "lines": 97,
+    "sha256": "20D740ED151D91AE2B79011E5F0E313E6C975F1B186DB08C271BD4C6BA0931CC",
+    "lastCommit": "c017ebf 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/plan.md",
+    "bytes": 11563,
+    "lines": 163,
+    "sha256": "1C57970EB8446F69C07CC9B05C41EE13D9164E7027605012083524DDB08CED0F",
+    "lastCommit": "c017ebf 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/quickstart.md",
+    "bytes": 3589,
+    "lines": 70,
+    "sha256": "7D6F45622692755992F2472E26F03C353C1E78792B95670942A4C0DF8B4EDBAE",
+    "lastCommit": "c017ebf 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/research.md",
+    "bytes": 19226,
+    "lines": 313,
+    "sha256": "4123A449078615C40938AF103579BB9607F904A6148A3CBBFA4C4C6BFCEF5800",
+    "lastCommit": "c017ebf 2026-09-29"
+  },
+  {
+    "path": "specs/017-clinical-findings/spec.md",
+    "bytes": 25145,
+    "lines": 382,
+    "sha256": "0D536082FE203DB6C205BB0DD5AF1D2A51AA1D0F19FE389BF5D52D749F6E6CD4",
+    "lastCommit": "dbceda4 2026-09-30"
+  },
+  {
+    "path": "specs/017-clinical-findings/tasks.md",
+    "bytes": 25633,
+    "lines": 419,
+    "sha256": "F62BDCE7366E68D1BDB56515C0B98505281B79A6A29BC9F31689B0985E2189AF",
+    "lastCommit": "dbceda4 2026-09-30"
+  },
+  {
+    "path": "specs/018-guided-visit/checklists/requirements.md",
+    "bytes": 1291,
+    "lines": 34,
+    "sha256": "45AFF9A71B4D90B3AA91C5093B78A5735A1811150574781A228EDE51BCA985F3",
+    "lastCommit": "bbba40f 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/contracts/ui.md",
+    "bytes": 5786,
+    "lines": 124,
+    "sha256": "BC8407DF5CC6E3384B92332A58F5C7DB6E5A4983635AD26D2F4B908A6446C1B1",
+    "lastCommit": "66200f5 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/data-model.md",
+    "bytes": 2297,
+    "lines": 39,
+    "sha256": "92C154F79C073496E2CCFA5D57EFD19640D415402DA330CCC91F953E3ECAFB7C",
+    "lastCommit": "756c3a7 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/plan.md",
+    "bytes": 6439,
+    "lines": 115,
+    "sha256": "4CE25FBC7007640EB5F2950966A9D664D4948BE75E28FA88A3D030337D711E8B",
+    "lastCommit": "756c3a7 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/quickstart.md",
+    "bytes": 3100,
+    "lines": 59,
+    "sha256": "109952F775E9D9DFA4B75636EDDD7F87A30FB6EFE9C95E21C6F8D01B8BA6E8CC",
+    "lastCommit": "756c3a7 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/research.md",
+    "bytes": 10825,
+    "lines": 177,
+    "sha256": "685C8DB95BCE88A847EEA6CF6A854F0594D1392FEB3733A92DBE68DF558D4084",
+    "lastCommit": "66200f5 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/spec.md",
+    "bytes": 16987,
+    "lines": 283,
+    "sha256": "3F7D85F2020247AB12300AA0329A01B47F2ED1C3D02D9B72B6D7B52DA9DD3365",
+    "lastCommit": "756c3a7 2026-09-29"
+  },
+  {
+    "path": "specs/018-guided-visit/tasks.md",
+    "bytes": 14036,
+    "lines": 263,
+    "sha256": "E253F70C0BDF4FC6C330587AEB29B2BA8C59BC441AD96EB3A28D30678B9FA303",
+    "lastCommit": "48a0397 2026-09-30"
+  },
+  {
+    "path": "specs/019-periodontal-charting/checklists/requirements.md",
+    "bytes": 1270,
+    "lines": 34,
+    "sha256": "3B5DFB3DC2A8B386A4BDB259422DA59C5F5F3FB011F88A8ACB23EFB39616DE9F",
+    "lastCommit": "f6f3f5d 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/contracts/endpoints.md",
+    "bytes": 4580,
+    "lines": 75,
+    "sha256": "8760A3EF04E6FB063B6109E28627AEAAE88A50B95D68522B1F2E0A834E546B45",
+    "lastCommit": "29f8385 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/contracts/ui.md",
+    "bytes": 6677,
+    "lines": 160,
+    "sha256": "F1FCE809674F369F5FED89080CE14658E5129DFF3A7CA94B9B4887DD17CA93C2",
+    "lastCommit": "bb484e7 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/data-model.md",
+    "bytes": 4445,
+    "lines": 89,
+    "sha256": "363C8E0B408EEA051A031364A67EC3E1CDE9D12245D892C74AD715AE56C521BB",
+    "lastCommit": "29f8385 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/plan.md",
+    "bytes": 8943,
+    "lines": 140,
+    "sha256": "D4D1BA559FD539A99DA179AE6F256CFAB904C40B0D43903712577C5B84D85537",
+    "lastCommit": "29f8385 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/quickstart.md",
+    "bytes": 3586,
+    "lines": 68,
+    "sha256": "AE8424CF8F1849526F93814DFFA44FA896C2FDF037BFA489FF211933DA1266B2",
+    "lastCommit": "bb484e7 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/research.md",
+    "bytes": 13974,
+    "lines": 231,
+    "sha256": "8FCFD63B0F7C11BB70B13734D6CBF80DF3189AE1BB3A2EB7EEA26025B46E3B08",
+    "lastCommit": "bb484e7 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/spec.md",
+    "bytes": 19209,
+    "lines": 335,
+    "sha256": "A34E6CE99E17857C137DCF5EF5BF1034796E78BDB41CBC11A95F7850FCD8FC43",
+    "lastCommit": "29f8385 2026-09-29"
+  },
+  {
+    "path": "specs/019-periodontal-charting/tasks.md",
+    "bytes": 18508,
+    "lines": 348,
+    "sha256": "EA18DAD4430AFFC14F62DF9B896681BF7A0F85481CE712ED7EAB2274DA925423",
+    "lastCommit": "f810a49 2026-09-30"
+  },
+  {
+    "path": "specs/020-front-desk-intake/checklists/requirements.md",
+    "bytes": 1412,
+    "lines": 35,
+    "sha256": "0AC48E86FB5A55DAB6CB797D0BE3E9D8E204A72C5FE96E4830022A4B937364C7",
+    "lastCommit": "105f824 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/contracts/endpoints.md",
+    "bytes": 5172,
+    "lines": 94,
+    "sha256": "0EA0C2B78DFE19C589D4D79646F24B9FA4BE025AEE71F4FD07318C06329E0B94",
+    "lastCommit": "91e5da4 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/contracts/ui.md",
+    "bytes": 7714,
+    "lines": 131,
+    "sha256": "D09050D2E9FE7C69A26B735A3A815F4F704AE6753A5D230E52B80D0936BC39B2",
+    "lastCommit": "9d7455d 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/data-model.md",
+    "bytes": 5263,
+    "lines": 124,
+    "sha256": "93C292E276EC47BC15A601ADDB2072B36C812C141EACC29A4F17AF23D691ED6B",
+    "lastCommit": "91e5da4 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/plan.md",
+    "bytes": 9139,
+    "lines": 131,
+    "sha256": "10727B766FC7923F8A9003D6DDC8387BA1DF08FF2EFBC6833AA63F317C1DB443",
+    "lastCommit": "91e5da4 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/quickstart.md",
+    "bytes": 3737,
+    "lines": 62,
+    "sha256": "21F4A5361567161E3B1F3B4DD8B15D4F549887CE15167F3081C84832BD40EE06",
+    "lastCommit": "91e5da4 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/research.md",
+    "bytes": 16236,
+    "lines": 218,
+    "sha256": "393850244F2C343729E4F0428ABFAE073D50F7F02990F78A34440238B60DE5A7",
+    "lastCommit": "91e5da4 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/spec.md",
+    "bytes": 23234,
+    "lines": 318,
+    "sha256": "2E178B400EBEB726835E4242E55D96675E0BEDD3FE1074EC5DE47475335359D5",
+    "lastCommit": "105f824 2026-10-01"
+  },
+  {
+    "path": "specs/020-front-desk-intake/tasks.md",
+    "bytes": 25506,
+    "lines": 409,
+    "sha256": "14EBD886795233692F5E1A15B0BB78A1921CA67077F1B24B10E85EEA30331A97",
+    "lastCommit": "501820d 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/checklists/requirements.md",
+    "bytes": 2424,
+    "lines": 47,
+    "sha256": "7CA7018B469B5122642A8841DB794DB0770E1A38FE2557B0E12638178F9BE2D9",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/contracts/endpoints.md",
+    "bytes": 15673,
+    "lines": 251,
+    "sha256": "DE1E3ABB9648FB36FD46B1E8904F503D6148FB8DD0FD8F9B8C4550840744C526",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/contracts/ui.md",
+    "bytes": 15187,
+    "lines": 184,
+    "sha256": "8E681B4E313255F1B6664550DA6BCB53D680F802395061685447F8DB21A8C39F",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/data-model.md",
+    "bytes": 16041,
+    "lines": 241,
+    "sha256": "CE2479FDBC6594326EC57E4E35D7961FEF7FFBB7CF58246B6267436C7C2A28DA",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/plan.md",
+    "bytes": 18550,
+    "lines": 189,
+    "sha256": "43DDD3C6187A74AAADB2DE7AC6805C3719C83A5C073C9971890E54818E8CC5DC",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/quickstart.md",
+    "bytes": 7115,
+    "lines": 90,
+    "sha256": "DF38EE12EB84AAA5322D323BF99DE0E742B972014F5117E71C5408159EC0F002",
+    "lastCommit": "d09c027 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/research.md",
+    "bytes": 37757,
+    "lines": 486,
+    "sha256": "78C50FBCB551CE75FCEED160D36505A83AA0E47690984EF4B57973A06A3EAEDF",
+    "lastCommit": "01eebea 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/spec.md",
+    "bytes": 101640,
+    "lines": 1352,
+    "sha256": "F0B59D3FF0CA9ABE155CC1C51B4449B4DDFF22DD50C829417995016854CFEE83",
+    "lastCommit": "4e36217 2026-10-01"
+  },
+  {
+    "path": "specs/021-clinical-depth-patient-hub/tasks.md",
+    "bytes": 63134,
+    "lines": 914,
+    "sha256": "106F10DC0C75F0A13E29BB7A67D4001F1F9E89CFBB772C28CBFCD8A08BF2742E",
+    "lastCommit": "1edab7e 2026-10-06"
+  },
+  {
+    "path": "specs/022-services-billing-payments/checklists/requirements.md",
+    "bytes": 1735,
+    "lines": 40,
+    "sha256": "2527BEB4B10F50C5BE2F07F7031CAF1ECF3C968BB6871FBB3E19529E0A37EC06",
+    "lastCommit": "f9ef854 2026-10-01"
+  },
+  {
+    "path": "specs/022-services-billing-payments/contracts/endpoints.md",
+    "bytes": 12096,
+    "lines": 98,
+    "sha256": "E28903744AE3A60AA2A4638391808F680996AB2E998A4E5944A629ED90DD180E",
+    "lastCommit": "874f0cb 2026-10-08"
+  },
+  {
+    "path": "specs/022-services-billing-payments/contracts/ui.md",
+    "bytes": 10692,
+    "lines": 109,
+    "sha256": "6820304CA40258F7F60CF143EAA764FEC40B24B485BBE8A4077AE6A703C4D7D1",
+    "lastCommit": "874f0cb 2026-10-08"
+  },
+  {
+    "path": "specs/022-services-billing-payments/data-model.md",
+    "bytes": 8089,
+    "lines": 108,
+    "sha256": "846A909F8827AA08A24B1DF031A1201F416B5DB89C1BFB97C4C70E94D0421E6B",
+    "lastCommit": "7e2903f 2026-10-08"
+  },
+  {
+    "path": "specs/022-services-billing-payments/plan.md",
+    "bytes": 9937,
+    "lines": 121,
+    "sha256": "E5AB3A8EBA77F281E2A2AFB49E6181C83CC69A9DAB3B398D06B49FC47C55028F",
+    "lastCommit": "619533e 2026-10-06"
+  },
+  {
+    "path": "specs/022-services-billing-payments/quickstart.md",
+    "bytes": 3919,
+    "lines": 50,
+    "sha256": "D0CFC96138D278AC3AD1300DB2D3E8B3B915DC31C7B7B0041ED3C46D53B1753F",
+    "lastCommit": "7e2903f 2026-10-08"
+  },
+  {
+    "path": "specs/022-services-billing-payments/research.md",
+    "bytes": 18561,
+    "lines": 217,
+    "sha256": "01EDE7FD8BDE51904348E5214C43C5EAD90D992C7C995267D97F16585AFF9D3E",
+    "lastCommit": "a4be06c 2026-10-06"
+  },
+  {
+    "path": "specs/022-services-billing-payments/spec.md",
+    "bytes": 31660,
+    "lines": 476,
+    "sha256": "60B7603088A6D3D46FBCEE31D0E93D94D60F976A41BD2A350D77D699EDA205F5",
+    "lastCommit": "7e2903f 2026-10-08"
+  },
+  {
+    "path": "specs/022-services-billing-payments/tasks.md",
+    "bytes": 17947,
+    "lines": 229,
+    "sha256": "0F32F1F28D7B17DF5E65844219CB57B21F22E537BB3F44C065AA1C4F6FFEB7A4",
+    "lastCommit": "10658a1 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/checklists/requirements.md",
+    "bytes": 1498,
+    "lines": 37,
+    "sha256": "B5C6FAD1D42E67451FB4BB825A918BB82E8E295582024ABF3804F82928C5C903",
+    "lastCommit": "9428cc3 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/contracts/endpoints.md",
+    "bytes": 15776,
+    "lines": 182,
+    "sha256": "0B2944FD8D68EA244BCFFF7246846198D86321B35B9CAFBA5DD215AAE6593760",
+    "lastCommit": "15f6bbf 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/contracts/ui.md",
+    "bytes": 6096,
+    "lines": 47,
+    "sha256": "0F6E47750BEFDE154CF663F691210F91155AC9F4D8F241BA1DCA3E337D2B2864",
+    "lastCommit": "826c441 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/data-model.md",
+    "bytes": 9079,
+    "lines": 170,
+    "sha256": "9864EDBD0A3A75B60483B8FD8823C9C8D2D4C490541227B90787C9FA2A0AA0CD",
+    "lastCommit": "643cb3c 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/plan.md",
+    "bytes": 9552,
+    "lines": 103,
+    "sha256": "D7D18F93CE238E52192735865BF7756A9D46C4504796E6E98AC65C26CF0E4375",
+    "lastCommit": "826c441 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/quickstart.md",
+    "bytes": 5224,
+    "lines": 69,
+    "sha256": "A758854920780915D34FA3B2D231B41757DAEE7281369BBD38E8BFE7DA215FFE",
+    "lastCommit": "884c79b 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/research.md",
+    "bytes": 15185,
+    "lines": 203,
+    "sha256": "3353208B7FAFD1C0E6F2F363989C3FD7575216D282B69B79E878A9A131C7A7D0",
+    "lastCommit": "826c441 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/spec.md",
+    "bytes": 31929,
+    "lines": 460,
+    "sha256": "908FE11DD5FCC56C0D98A192518249647DFB9ACD6F69CA92BA2A5E904F630048",
+    "lastCommit": "b5faf98 2026-10-08"
+  },
+  {
+    "path": "specs/023-communication-center/tasks.md",
+    "bytes": 34023,
+    "lines": 393,
+    "sha256": "7AA440E1F17A38D8D4F224359566BC5EF0453FB84BA0B8D59C2EA8828A3F3C0A",
+    "lastCommit": "41b6913 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/checklists/requirements.md",
+    "bytes": 1998,
+    "lines": 42,
+    "sha256": "E4E685C2B5B10ECDE9F9E576C840CA51ECAAAE6B58BC360C32BCE0CF7BD3393B",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/contracts/endpoints.md",
+    "bytes": 9532,
+    "lines": 116,
+    "sha256": "7E121CD3EDB213FF6C8A50EFD22D922B4B4BB6DAFA3771925F9BA9C1C536573D",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/contracts/ui.md",
+    "bytes": 9809,
+    "lines": 67,
+    "sha256": "9E9983D2F812A32568724E71205989591A6F7042954D973C7DFBF40B6CEE3F78",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/data-model.md",
+    "bytes": 8409,
+    "lines": 148,
+    "sha256": "24584009E2B0B9A5A2AA1318238930F970B49CD9EC83D56B63645E948F49C854",
+    "lastCommit": "147791f 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/plan.md",
+    "bytes": 15482,
+    "lines": 157,
+    "sha256": "E6489B3D8009C07DE07B67907002A1A1A1339447C5DB785F4FA30F4D9EB77968",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/quickstart.md",
+    "bytes": 6083,
+    "lines": 72,
+    "sha256": "2B961394C4907AD2C474C14B98F2B8F19CF84F67F1B733728674CCC6DDEC43EA",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/research.md",
+    "bytes": 29105,
+    "lines": 332,
+    "sha256": "D30DB6EBE0C50AD38E74299E2BC6EB65B7222C42B713E2CD87D0F1D07EF9E418",
+    "lastCommit": "ab073c8 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/spec.md",
+    "bytes": 69720,
+    "lines": 781,
+    "sha256": "D9F40F50092A474A5197743FBA297FDDB1607C6707328A95BAFB8095A32D53AD",
+    "lastCommit": "653e6cf 2026-10-08"
+  },
+  {
+    "path": "specs/024-segmentation-consent/tasks.md",
+    "bytes": 39312,
+    "lines": 437,
+    "sha256": "9499A2BC6D52D44E5A6AAD6A8D032266B385B69A49ED996C18A6A3BD05A21065",
+    "lastCommit": "653e6cf 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/checklists/requirements.md",
+    "bytes": 1915,
+    "lines": 42,
+    "sha256": "355A6C5B811E7EABAB0D98BB03E238BE88A261ECC3EA3EE1821C1C6CEED2954B",
+    "lastCommit": "dc08fe7 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/contracts/endpoints.md",
+    "bytes": 14587,
+    "lines": 236,
+    "sha256": "2025CCC4362672F9F2901E747195A76A0AF352492E754B2D59AA817A356A92C9",
+    "lastCommit": "afeb7a1 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/contracts/ui.md",
+    "bytes": 13482,
+    "lines": 86,
+    "sha256": "2DA6217EE012085460DDCF97345AED050228DB6B42958C80AD29394415AB06B3",
+    "lastCommit": "afeb7a1 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/data-model.md",
+    "bytes": 10206,
+    "lines": 125,
+    "sha256": "0FF4B0737648029CBCC5C9B95257891F3AAA8D17B053E94A7C7E840973237FD8",
+    "lastCommit": "18faf96 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/plan.md",
+    "bytes": 17950,
+    "lines": 177,
+    "sha256": "AD4DFF2886467C924281EA43B9CF8CEC639850BBFF7E982A69813B097142A172",
+    "lastCommit": "afeb7a1 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/quickstart.md",
+    "bytes": 5827,
+    "lines": 73,
+    "sha256": "87BB497BDCE59991328D7C4D0362FF71B738828CB71FF58C98D9B5D865014D87",
+    "lastCommit": "18faf96 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/research.md",
+    "bytes": 23268,
+    "lines": 267,
+    "sha256": "E768B7859CF83631B803F8177D95F8B0E0C9AD32594C3B19C0DFE92D2FF81083",
+    "lastCommit": "18faf96 2026-10-08"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/spec.md",
+    "bytes": 66035,
+    "lines": 767,
+    "sha256": "C86DB1FBF31A61F95A92CDF8F82463A749BE71B0EB45033B46A2CC742FEAF157",
+    "lastCommit": "50a8d17 2026-10-09"
+  },
+  {
+    "path": "specs/025-reporting-dashboard/tasks.md",
+    "bytes": 39468,
+    "lines": 457,
+    "sha256": "7212BFCBCB8E6D87DC64F67EAFE54B3596E22AC42CA5E4AF203FC460612C3174",
+    "lastCommit": "dd5c3e3 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/checklists/requirements.md",
+    "bytes": 1657,
+    "lines": 39,
+    "sha256": "3AB2456008D121C510D13FCDECAD6AD84F9370B0DDA7D3589F741513729DDEB8",
+    "lastCommit": "214d3a7 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/contracts/endpoints.md",
+    "bytes": 9281,
+    "lines": 126,
+    "sha256": "2A9255C829139FC4D7CE9B93541C9B735D8CCD0D6F94553AF745749B313E3F6C",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/contracts/operations.md",
+    "bytes": 5899,
+    "lines": 66,
+    "sha256": "814E3CC3CC1A6364395DD315B9B96EE8A7B6CD2E8BBF04C87DA10F358B372B37",
+    "lastCommit": "83ee60a 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/contracts/ui.md",
+    "bytes": 5635,
+    "lines": 66,
+    "sha256": "1E5F5D619D310DF5DD4221215BE56E2254D64FD61020DE3DFC4B2C2D746AAB7E",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/data-model.md",
+    "bytes": 7198,
+    "lines": 125,
+    "sha256": "B8903E31B17A66707CA5BEB7EF200BCA63B6A4BB38FD00327CC644103659772A",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/plan.md",
+    "bytes": 25026,
+    "lines": 233,
+    "sha256": "FDC2E11EEEFD6A638842A6C010F4E85570482923F301F706ED5196907F01965D",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/quickstart.md",
+    "bytes": 8877,
+    "lines": 133,
+    "sha256": "13F7E512850E9399150DB6143732817AFCCF73BE55A92A49CDEB5F0D44C4931C",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/research.md",
+    "bytes": 35633,
+    "lines": 391,
+    "sha256": "677931F16BEFC0387FC5D6988C5547AE75949F55094F96A9ED447B10AA729FC8",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/spec.md",
+    "bytes": 65768,
+    "lines": 828,
+    "sha256": "AEAE3ED419A7AA26DB24F3EE65FB0447408DD01504B62A8332EEAC78E6984288",
+    "lastCommit": "43298c6 2026-10-09"
+  },
+  {
+    "path": "specs/026-pilot-readiness/tasks.md",
+    "bytes": 105341,
+    "lines": 1126,
+    "sha256": "B70E393667F78A5DE702F0B4F9A5221B93697500B4EA3E97D0CDE8BD1A8244C0",
+    "lastCommit": "a439f90 2026-10-11"
+  },
+  {
+    "path": "specs/027-platform-core/checklists/requirements.md",
+    "bytes": 1725,
+    "lines": 40,
+    "sha256": "BC4C7B9EB50B3B46A95AC5CCD27FB926BDBAA4447977A5939A58D47550798BA4",
+    "lastCommit": "83cb2bb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/contracts/clinic-api-changes.md",
+    "bytes": 2944,
+    "lines": 41,
+    "sha256": "4D7AC3260A68FB4637DF3738B2C45123A4FD5681E81DBADB71DF1A14ED85D3FE",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/contracts/platform-api.md",
+    "bytes": 7854,
+    "lines": 81,
+    "sha256": "65B5D59D9E44D9A5B5567EB9B1E7A91A2D240C0250E1A65250FE285ABD5B27B4",
+    "lastCommit": "6deea29 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/contracts/platform-matrix.md",
+    "bytes": 1576,
+    "lines": 27,
+    "sha256": "503DB1CD222A8C5692817A86534B3112119B866B59D5D911721B477C89CB21CA",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/contracts/ui.md",
+    "bytes": 2624,
+    "lines": 34,
+    "sha256": "18B2438A4D094011EBD4FEF301C4EA58E7762E988A2752EA4AB526FDBD25B62D",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/data-model.md",
+    "bytes": 8047,
+    "lines": 153,
+    "sha256": "BE4819690256A73E94889A18E988519FB374ED9B5777435D2EC2A52ABBEB9D99",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/plan.md",
+    "bytes": 12884,
+    "lines": 171,
+    "sha256": "50CC5E87B55D96C4716C1FB738FF86C348DC9110F6F4553FF1D58A8913D39179",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/quickstart.md",
+    "bytes": 4992,
+    "lines": 64,
+    "sha256": "FF0092A5C145E205CCA862E97133E8871E162F7C3C893B2D020B100C85051300",
+    "lastCommit": "772aeeb 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/research.md",
+    "bytes": 30967,
+    "lines": 374,
+    "sha256": "A90E899A8D7315972960F296E0B23FA0969F3F0B60944D4852CF2EF3F87AB7CC",
+    "lastCommit": "6deea29 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/spec.md",
+    "bytes": 51106,
+    "lines": 675,
+    "sha256": "5D0F509B9EBC7F3AE975FF33778BB0B4A1726EB77A3E33D8452AD97F859AC515",
+    "lastCommit": "6deea29 2026-10-12"
+  },
+  {
+    "path": "specs/027-platform-core/tasks.md",
+    "bytes": 45776,
+    "lines": 606,
+    "sha256": "2621E3D1E16181643DBC49786DA7B93F090C6A188D9DB625D3EA95BFCC4B9511",
+    "lastCommit": "6b5ba12 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/checklists/requirements.md",
+    "bytes": 1587,
+    "lines": 38,
+    "sha256": "313D2838C461FDB250A19DD73409B1E0614B3D02C5476C34908A3E3AB33E5F98",
+    "lastCommit": "2ef472f 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/contracts/clinic-api-changes.md",
+    "bytes": 5293,
+    "lines": 76,
+    "sha256": "7E966EF53334B24869489D98C8E6CB66AA6C4A9CF81F574C50F3E1A394FA5B95",
+    "lastCommit": "f2b9808 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/contracts/platform-api.md",
+    "bytes": 8541,
+    "lines": 105,
+    "sha256": "3106996C04B71C02632254598A07D220B16D97F5FF1CDEA1BF69C128AB40F500",
+    "lastCommit": "f2b9808 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/contracts/platform-matrix.md",
+    "bytes": 1682,
+    "lines": 38,
+    "sha256": "74D46F35EC81C2A6DBC819CDA70388EEA18BCA58406B1417DDB4BCD568BDD62A",
+    "lastCommit": "f2b9808 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/contracts/ui.md",
+    "bytes": 4526,
+    "lines": 47,
+    "sha256": "A7D07D7FE84709A96E08CB5AC8B495A2736BF75F30D66DB4D8862C944399690E",
+    "lastCommit": "f2b9808 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/data-model.md",
+    "bytes": 11716,
+    "lines": 210,
+    "sha256": "62AD405AF797A67D1CAA3D985CB4B2F41A01B0266BDC4C030AE91C7B959202BA",
+    "lastCommit": "cd659fa 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/plan.md",
+    "bytes": 13111,
+    "lines": 166,
+    "sha256": "B7652A6A3DBE1D145F1D044C51F769FF7785676FFBEE31B7572DCC0D8FDA2AE4",
+    "lastCommit": "cd659fa 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/quickstart.md",
+    "bytes": 14737,
+    "lines": 156,
+    "sha256": "F509583E9DA2EC61F67AD6E1820D567EFFF935015677AAE1A1CB6392EE394E2F",
+    "lastCommit": "9414416 2026-10-18"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/research.md",
+    "bytes": 30792,
+    "lines": 341,
+    "sha256": "DF4458A7D44D302E8EA8D7F98F1284AD2560B7DA38420AB299E7F7ED77F2DDF5",
+    "lastCommit": "f2b9808 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/spec.md",
+    "bytes": 71742,
+    "lines": 933,
+    "sha256": "D30C9590DCFADA1E549A8BA6A3514F4B07A8B669BEEFD8B4F7300B1CB3BA3F1C",
+    "lastCommit": "cd659fa 2026-10-14"
+  },
+  {
+    "path": "specs/028-platform-commerce-growth/tasks.md",
+    "bytes": 53733,
+    "lines": 685,
+    "sha256": "9E4F479410FFCA36B1B0DD19835C00822DDB2793FF7F0B37BD88A14101F49DFC",
+    "lastCommit": "bce8f88 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/checklists/requirements.md",
+    "bytes": 1615,
+    "lines": 38,
+    "sha256": "B70314109E0C77BF0543B92E3250B6F70D788BBDE561823B85468740FE3EA756",
+    "lastCommit": "b64b121 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/contracts/alerts.md",
+    "bytes": 2381,
+    "lines": 25,
+    "sha256": "809C1AFF9F5002356F7DC68D529DBF6545B85E15D24242843D228B3D61939317",
+    "lastCommit": "e48c60f 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/contracts/config.md",
+    "bytes": 2033,
+    "lines": 31,
+    "sha256": "627F258009D999188D44F1C25612F937DFB84DC0065980B9464860BDBC87D4F1",
+    "lastCommit": "e48c60f 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/contracts/endpoints.md",
+    "bytes": 2332,
+    "lines": 42,
+    "sha256": "EBB5F4DDC83A7129A031986CD989E20F51EDFC4D78A09C482E608D6F1C07E96F",
+    "lastCommit": "e48c60f 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/contracts/events.md",
+    "bytes": 3890,
+    "lines": 39,
+    "sha256": "2C963857ADA780EEDCC81145CBB64C029536F935F527F166B993F99EF4FCE4AC",
+    "lastCommit": "95f2396 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/contracts/log-line.md",
+    "bytes": 3191,
+    "lines": 73,
+    "sha256": "2E3C7494692D6FE05E036D8571CA8AC268263C3E2E25A2C95364708F6A005F90",
+    "lastCommit": "e48c60f 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/data-model.md",
+    "bytes": 5078,
+    "lines": 86,
+    "sha256": "42B0E564317C4FBD74B019D372ACF4CDA050919542EDD924968B1C1773905CDF",
+    "lastCommit": "e48c60f 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/plan.md",
+    "bytes": 16462,
+    "lines": 208,
+    "sha256": "A04C095DDF2FD7327E71C12EEB94A7C81D99A39C39BFFA45FF29BB01F90BB850",
+    "lastCommit": "95f2396 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/quickstart.md",
+    "bytes": 12596,
+    "lines": 133,
+    "sha256": "02C0971879B5C4488DFAC3F87754CFA7378779478768B9594363DF4A7C0D6FE8",
+    "lastCommit": "e4d407e 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/research.md",
+    "bytes": 25566,
+    "lines": 273,
+    "sha256": "55670954D9E3C123FF51AEE325B5E8F253977421D203C1AB4C88195CD208A437",
+    "lastCommit": "e4d407e 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/spec.md",
+    "bytes": 30818,
+    "lines": 413,
+    "sha256": "18E818AFA6D2ABBFBF58A9BE383F1D0BE6C65222EC5E2F1E09AF954331F7C006",
+    "lastCommit": "95f2396 2026-10-18"
+  },
+  {
+    "path": "specs/029-production-observability/tasks.md",
+    "bytes": 32060,
+    "lines": 392,
+    "sha256": "45E20DDBF74C08FDD313B1FF84BBD844229D488815EFAA257A961400956042AF",
+    "lastCommit": "e4d407e 2026-10-18"
+  },
+  {
+    "path": "specs/030-dark-mode/checklists/requirements.md",
+    "bytes": 1361,
+    "lines": 36,
+    "sha256": "B62458308A72078F008E7FF91506FE627A4C876FA2EBF8A8DF2FBB63202667C0",
+    "lastCommit": "b436903 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/contracts/api.md",
+    "bytes": 2076,
+    "lines": 50,
+    "sha256": "E6D41972C45309035997B36463BB8500657A2084CD26FB4A57F80EA52BED353B",
+    "lastCommit": "694bb1f 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/contracts/ui.md",
+    "bytes": 3518,
+    "lines": 63,
+    "sha256": "450F21BBC884ED714571243503CE914E9506594BF8297CDA8C23BB8FBE7EA457",
+    "lastCommit": "89a93f3 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/data-model.md",
+    "bytes": 5760,
+    "lines": 100,
+    "sha256": "9A4A3ADD3D16697618D0E4D080581421D17FDEC7762629CC664C429AB27846FB",
+    "lastCommit": "13cb36b 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/plan.md",
+    "bytes": 6874,
+    "lines": 119,
+    "sha256": "F810E05A3F9A6C267196F078FDADC57D6B86E98758287B679541FCA591E93017",
+    "lastCommit": "89a93f3 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/quickstart.md",
+    "bytes": 4753,
+    "lines": 58,
+    "sha256": "9E2636A515632656C313FFDCAB0BC0C78B7C8F5F3C83515AC12920CC8EFA3EFE",
+    "lastCommit": "0b73ff7 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/research.md",
+    "bytes": 12810,
+    "lines": 178,
+    "sha256": "342535AF2CA85FB616A87F23A3C0322573A9E7AF8ED787BE55208E2C0B1CCAB0",
+    "lastCommit": "13cb36b 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/spec.md",
+    "bytes": 17576,
+    "lines": 281,
+    "sha256": "3830551D5FDF73B6EA9AF78C30EEFE8FD262DF6766A11BF676884D9CC034CCDB",
+    "lastCommit": "f7fcc85 2026-10-19"
+  },
+  {
+    "path": "specs/030-dark-mode/tasks.md",
+    "bytes": 18081,
+    "lines": 132,
+    "sha256": "6B238C2CC15A21E96A2D1C16AFD73C4330BA91B0B82C5838CE7DAA353A847727",
+    "lastCommit": "0b73ff7 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/checklists/requirements.md",
+    "bytes": 1385,
+    "lines": 35,
+    "sha256": "6BF84D9A790ED1D71C3F8CE5A37D4BEA0868118B138255D269A1D71D997E574B",
+    "lastCommit": "e62eccc 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/contracts/clinic-api.md",
+    "bytes": 1869,
+    "lines": 41,
+    "sha256": "73392AA93FC4B7DB924B62946E6EB07011859204FDAC14AE75CD66FF6AAC9845",
+    "lastCommit": "2531c95 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/contracts/landing.md",
+    "bytes": 3288,
+    "lines": 54,
+    "sha256": "68AA5280DDBB910912734A8310D320DD4C1AAB0358C01B0B7C4FB6A9C7945EC3",
+    "lastCommit": "2531c95 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/contracts/public-api.md",
+    "bytes": 4217,
+    "lines": 72,
+    "sha256": "56103000E8BB3EDCC285A11A0767897D15DB2367DFB5EF82DFADA486C242DFBC",
+    "lastCommit": "8f4d5cd 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/data-model.md",
+    "bytes": 3593,
+    "lines": 83,
+    "sha256": "B916F29B2E5E64075EF20453F74C021BB789432126A2F99A44BFA2E0AD0B1C8E",
+    "lastCommit": "2531c95 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/plan.md",
+    "bytes": 7621,
+    "lines": 114,
+    "sha256": "0003E010FF5B693695E040DBC972FE97A2C2CF472F61AD52CD56DE8F7897E0FC",
+    "lastCommit": "2531c95 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/quickstart.md",
+    "bytes": 4468,
+    "lines": 49,
+    "sha256": "B00F5CCF526B1AB379A39384A6FFD26BD81E0261D32DC0DB6F43B67014288D15",
+    "lastCommit": "a03d52a 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/research.md",
+    "bytes": 11746,
+    "lines": 163,
+    "sha256": "F4DFCB08115A554A2A8635AFB54081E6A45952B83997A0A9D6093C27916BD6D5",
+    "lastCommit": "2531c95 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/spec.md",
+    "bytes": 22731,
+    "lines": 326,
+    "sha256": "4FFF9E9B42AAFB0E116C39D7521651688446323B6C9BAEB0B3744961F6E24428",
+    "lastCommit": "e62eccc 2026-10-19"
+  },
+  {
+    "path": "specs/031-public-site-onboarding/tasks.md",
+    "bytes": 17949,
+    "lines": 90,
+    "sha256": "7FC0473F2F511B135A119EC1BAE4FAF03544CCB7305CFD43D15A781C28CA5246",
+    "lastCommit": "3176c65 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/checklists/requirements.md",
+    "bytes": 1476,
+    "lines": 37,
+    "sha256": "F3503B5D5841C558C3A7B312F189E1839A6F67297F654FFEA70A2113FFA62408",
+    "lastCommit": "31de7f7 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/contracts/clinic-api.md",
+    "bytes": 3627,
+    "lines": 68,
+    "sha256": "0E350605AF5A59664502050FBF0D2E3BB36BA34CD841FE8521F2FD6B716CD708",
+    "lastCommit": "69d882b 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/contracts/gateway.md",
+    "bytes": 3021,
+    "lines": 44,
+    "sha256": "6424E51CDA885718783731749595E27A5DB8E6EE528E20909F2E77F888C9D841",
+    "lastCommit": "4f1874c 2026-10-20"
+  },
+  {
+    "path": "specs/032-subscription-billing/contracts/platform-api.md",
+    "bytes": 2653,
+    "lines": 23,
+    "sha256": "A845118CAFE01FD47A185AAA5D9E327C5DA8B82813972DCA1B91981DDCA460E2",
+    "lastCommit": "69d882b 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/data-model.md",
+    "bytes": 6706,
+    "lines": 131,
+    "sha256": "DCEC1ED0EDB5E1F8D6A1DB8C49192DC127C848BF978E0958701A2E8B149AE488",
+    "lastCommit": "46aaf10 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/plan.md",
+    "bytes": 6128,
+    "lines": 106,
+    "sha256": "90C8CCC17A3C6D753B98F9DED1E4B000879F1625CC0B150DED50A5C0D3694006",
+    "lastCommit": "69d882b 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/quickstart.md",
+    "bytes": 3746,
+    "lines": 41,
+    "sha256": "C1CA062525BD09D7A0651A6384351DE7168E5BEF9DA3EA523DE30EEE04C95ED4",
+    "lastCommit": "5267670 2026-10-20"
+  },
+  {
+    "path": "specs/032-subscription-billing/research.md",
+    "bytes": 11839,
+    "lines": 155,
+    "sha256": "15B534F94688523925B393594F4F0377B5745D7CAA649D4F007E0B0C1D3B1A96",
+    "lastCommit": "69d882b 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/spec.md",
+    "bytes": 27364,
+    "lines": 350,
+    "sha256": "83EA70BB8A123153CDEABC17EB003DEB55CD250D2039CA733C164A5BD0C3CDCD",
+    "lastCommit": "e19107f 2026-10-19"
+  },
+  {
+    "path": "specs/032-subscription-billing/tasks.md",
+    "bytes": 8734,
+    "lines": 117,
+    "sha256": "645730A697502DFBAC123546BBBA7B93F7B59D4CE4DE4E90939F7B878BBBDC8C",
+    "lastCommit": "5267670 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/checklists/requirements.md",
+    "bytes": 1519,
+    "lines": 38,
+    "sha256": "9AB67B639C379EEBD96C97B48D24FD648BD9C72CFDE5062F23E6915A07057901",
+    "lastCommit": "32d13ef 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/contracts/public-and-console.md",
+    "bytes": 1367,
+    "lines": 24,
+    "sha256": "D0117926276541341F3C255B99577A15A444B42E4FA83A4619AAC960E8C11251",
+    "lastCommit": "32d13ef 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/data-model.md",
+    "bytes": 1891,
+    "lines": 28,
+    "sha256": "2798CEAD00B9BAE6B3807184072512A2F0238DD796075714FF813152840DFA6F",
+    "lastCommit": "32d13ef 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/plan.md",
+    "bytes": 4614,
+    "lines": 73,
+    "sha256": "FD0130845B582703263A850C8A01E0CD36AABAB819FB1DD91209B9CDBF83D182",
+    "lastCommit": "32d13ef 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/quickstart.md",
+    "bytes": 2773,
+    "lines": 32,
+    "sha256": "C7A54D34D580D7A0D74FD3FA6A5E819A1E25D34067F059192DC024A3A758B456",
+    "lastCommit": "1f1dd16 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/research.md",
+    "bytes": 4283,
+    "lines": 57,
+    "sha256": "0904322EFFDC692E02BECF2FA9A19041BB33BDA432A37592D2CA6B4DE993ABDE",
+    "lastCommit": "a2116ce 2026-10-22"
+  },
+  {
+    "path": "specs/033-landing-experience/spec.md",
+    "bytes": 12586,
+    "lines": 161,
+    "sha256": "0AEEC79014D5AF5EF3DDF2BFC948FF9B6529A75CA7C7DA8A070E958B950A0421",
+    "lastCommit": "32d13ef 2026-10-20"
+  },
+  {
+    "path": "specs/033-landing-experience/tasks.md",
+    "bytes": 6054,
+    "lines": 78,
+    "sha256": "5B9780FE8672719F3068110BD56B2018C2C0DBAF0C5E481E03F076DD028700C5",
+    "lastCommit": "1f1dd16 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/checklists/requirements.md",
+    "bytes": 1482,
+    "lines": 37,
+    "sha256": "143A9718C7D4DBDD4F265F0190957403885A2547758DA7B22B64DD122C6CDB6E",
+    "lastCommit": "50d45ba 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/contracts/api.md",
+    "bytes": 5129,
+    "lines": 74,
+    "sha256": "C11C1052E9D51C0F7F5133EBBBEC7B22A9C3A6A3CFD6707B8C6488840D6D5889",
+    "lastCommit": "c82c6c6 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/data-model.md",
+    "bytes": 6610,
+    "lines": 134,
+    "sha256": "666656E48AB35873B02053A5B98F47A7698DFE4B1C1D4C99BD7906BEB23F0BA7",
+    "lastCommit": "9f9adb8 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/plan.md",
+    "bytes": 6140,
+    "lines": 83,
+    "sha256": "543B16BE856190B8285C4702F59EDFF1D1F5DFDA8FBD0015868F10BED4E7AAB9",
+    "lastCommit": "06cf947 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/quickstart.md",
+    "bytes": 4011,
+    "lines": 37,
+    "sha256": "F97968D8536934F6D8392FC73E24E0738C6D4F7D19577FCB66270B3CAB5C8F72",
+    "lastCommit": "5c317da 2026-10-22"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/research.md",
+    "bytes": 11612,
+    "lines": 145,
+    "sha256": "3E343863D02B156FE992BBAB63E89B2CFCA0B7CC48C7EDCFBAB23A20C8041A1E",
+    "lastCommit": "06cf947 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/spec.md",
+    "bytes": 27213,
+    "lines": 386,
+    "sha256": "F6E997E58A01F9C2D81060AFE4C75322D7CD856A48FEE545F11FFA2D251ED6B3",
+    "lastCommit": "8348cba 2026-10-20"
+  },
+  {
+    "path": "specs/034-tenant-lifecycle-domains/tasks.md",
+    "bytes": 10570,
+    "lines": 131,
+    "sha256": "68131A8AB0FD515A7F01E4D820A2A4AF10F03FB049D26EC7A49A3653E83174BC",
+    "lastCommit": "5c317da 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/checklists/requirements.md",
+    "bytes": 1391,
+    "lines": 37,
+    "sha256": "556CED7CB6216ECB476DD68A1A4D7EB6A6CECFE3BFA6D21471DF8E8E42B4D294",
+    "lastCommit": "c774265 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/contracts/auth-identity.md",
+    "bytes": 3991,
+    "lines": 61,
+    "sha256": "65B1F0397B5E75554422DE3606B77D172967289943D0538D78036EA4F6909DA9",
+    "lastCommit": "973468e 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/contracts/console-identity.md",
+    "bytes": 1566,
+    "lines": 29,
+    "sha256": "E40DA5AEA8D6E2049A17E3CE95FBF43CAD5B95BF4400D173C3FCFDAFB68787FF",
+    "lastCommit": "6c99295 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/data-model.md",
+    "bytes": 4488,
+    "lines": 71,
+    "sha256": "0D9704F5CB474342391472C43E0F09517C418F56E5BE34238F1A6184D95F0E31",
+    "lastCommit": "973468e 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/plan.md",
+    "bytes": 9293,
+    "lines": 109,
+    "sha256": "304F7EEC3C03434636BF9BB91E9702C7D05A1DA70914098633869DFE986CB8B1",
+    "lastCommit": "973468e 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/quickstart.md",
+    "bytes": 3655,
+    "lines": 44,
+    "sha256": "8C5B7AB30DFE5747B6AB37C5B70DA750C0BD681EE23022E0540292E611B515EC",
+    "lastCommit": "b4731b2 2026-10-23"
+  },
+  {
+    "path": "specs/035-identity-memberships/research.md",
+    "bytes": 10937,
+    "lines": 145,
+    "sha256": "5C1BD73637AE8EFA22CA980DF68FDCC831E39E93442FC75BFD3AF0664039F3A1",
+    "lastCommit": "973468e 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/spec.md",
+    "bytes": 20231,
+    "lines": 292,
+    "sha256": "65262897F6227F6977F7352048EBB63A06B3961A7BAF2AD4B6185FD70687F318",
+    "lastCommit": "c774265 2026-10-22"
+  },
+  {
+    "path": "specs/035-identity-memberships/tasks.md",
+    "bytes": 12916,
+    "lines": 155,
+    "sha256": "7BA0416F17D116E8FA43D2117762016EE4A8B0ED461DEC57AFF0346B14734BCE",
+    "lastCommit": "b4731b2 2026-10-23"
+  },
+  {
+    "path": "specs/036-landing-body-figure/checklists/requirements.md",
+    "bytes": 1516,
+    "lines": 38,
+    "sha256": "285215EB21A9792250EA4D0D0991643474A954668ACADF7244953C3BD37043F7",
+    "lastCommit": "fdc1ac7 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/contracts/anatomy-renderer.md",
+    "bytes": 2600,
+    "lines": 48,
+    "sha256": "32E9E2DB053B0B24A57F55F38320A21E188F05EF3B8966AF9969D8109D87394D",
+    "lastCommit": "5b15ad0 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/data-model.md",
+    "bytes": 2505,
+    "lines": 51,
+    "sha256": "1BCA4594339ED6654DE03DAA7A74FFCCC538943FF77A3010B59448B3D4B2084E",
+    "lastCommit": "5b15ad0 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/plan.md",
+    "bytes": 5843,
+    "lines": 105,
+    "sha256": "B02889507EE904C71A1B10F56B264DD10F2A5311D4576B614671E8F98BF4850B",
+    "lastCommit": "4c24380 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/quickstart.md",
+    "bytes": 2795,
+    "lines": 49,
+    "sha256": "5FF630931982E0C55BB8FF0308949B00B7E824158915C5EE1177580A105BAC50",
+    "lastCommit": "5b15ad0 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/research.md",
+    "bytes": 7162,
+    "lines": 89,
+    "sha256": "6019038DEAC683950528CAE611AE6238607E57501F029C3E0C80F1B75099F921",
+    "lastCommit": "5b15ad0 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/spec.md",
+    "bytes": 16944,
+    "lines": 232,
+    "sha256": "C734CC5D070FAEDC687CD1419E4BDD87FE25547EFC0E137C7A17ED6BD5C094B1",
+    "lastCommit": "4c24380 2026-10-22"
+  },
+  {
+    "path": "specs/036-landing-body-figure/tasks.md",
+    "bytes": 10347,
+    "lines": 121,
+    "sha256": "C2B273A13720DAC5F0E7FC1DFFC8FB2837C05C4DF77C672C1A9F22EC2261B242",
+    "lastCommit": "4f0dbe9 2026-10-23"
+  },
+  {
+    "path": "specs/037-reception-decisions/checklists/requirements.md",
+    "bytes": 1427,
+    "lines": 36,
+    "sha256": "308371A4D547D1CE2C2B5454D8252F91BDC7523CBFB2738F087BCBA85A69CF9B",
+    "lastCommit": "a3b500f 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/contracts/api.md",
+    "bytes": 3191,
+    "lines": 45,
+    "sha256": "D3168B43A5D7A7E2851CCAA01A335A57EB63BCC74F48FC2250985AAD8C710831",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/contracts/ui.md",
+    "bytes": 2990,
+    "lines": 58,
+    "sha256": "9344D7C775DFB4C388A71F5BA85CBC05E858C2FD52D7003393303A9AC42FF1AC",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/data-model.md",
+    "bytes": 1887,
+    "lines": 40,
+    "sha256": "3B6EE6C0A9357EE1466D495F80BC4FA956B3FC888D6476B23FF09D61F8ED58C4",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/plan.md",
+    "bytes": 8323,
+    "lines": 119,
+    "sha256": "2F2719458C6C74EB3CEE7D4C717D74F1DD6BF6E5E3D655709B32D9AAE9FE46FB",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/quickstart.md",
+    "bytes": 2129,
+    "lines": 34,
+    "sha256": "9DC059868E86EC24E7F2A1B01D47913048520DD21E96D4D4809918AB0B807C6F",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/research.md",
+    "bytes": 5848,
+    "lines": 80,
+    "sha256": "CA4D745E55078FA312474C9B43F1E5E9212E1D2C05F5130036CD7D4BCA9B9D9B",
+    "lastCommit": "e79fbef 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/spec.md",
+    "bytes": 22753,
+    "lines": 345,
+    "sha256": "FDE77BB6FDC7E40C923C37E37146E5BE148C27FA367E81B9CD5527F98C48A035",
+    "lastCommit": "576d086 2026-10-22"
+  },
+  {
+    "path": "specs/037-reception-decisions/tasks.md",
+    "bytes": 21680,
+    "lines": 230,
+    "sha256": "3BF40E37F4E095B1F4824EC66247E220F56FDD5B903DFC60EA65B6331329E4C6",
+    "lastCommit": "64fa2fa 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/checklists/requirements.md",
+    "bytes": 1581,
+    "lines": 38,
+    "sha256": "A8D2A2789F560083E27BDC19D85668A7819793DA5408B21A5BA40247CF3BBC96",
+    "lastCommit": "2020098 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/contracts/derm-api.md",
+    "bytes": 6230,
+    "lines": 84,
+    "sha256": "723FDA5227D3A6C57B978CDC9CCBE391DC5067263DEB9A2F5CD543EDAA1B657A",
+    "lastCommit": "ca8fb3c 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/data-model.md",
+    "bytes": 7670,
+    "lines": 139,
+    "sha256": "DB88DC9939F8CEFD122AF2D8E45FEB7692A8DC8113F5D42B43A409A3603D62E4",
+    "lastCommit": "7ff88b7 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/plan.md",
+    "bytes": 10093,
+    "lines": 129,
+    "sha256": "B88F12673DC7D2E7EB64A646951F22E7EF255CBCF259911B8E04B72E90207B4C",
+    "lastCommit": "7ff88b7 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/quickstart.md",
+    "bytes": 5224,
+    "lines": 55,
+    "sha256": "32698CC4E4A3D081CCBD2A67B60E1B41EC1912D7672CDAEF57BD26A1FC574F74",
+    "lastCommit": "c422bf5 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/research.md",
+    "bytes": 14359,
+    "lines": 186,
+    "sha256": "1575EABCD21D5BF13AA21EAB1990515070BF0B2429AC4952AE9E00620F2FA17D",
+    "lastCommit": "7ff88b7 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/spec.md",
+    "bytes": 31266,
+    "lines": 410,
+    "sha256": "B05D365E22C1A0363623F81D58C00D6B1F9E1715CAA4AAE54CD721AA05ABCE5F",
+    "lastCommit": "ca8fb3c 2026-10-23"
+  },
+  {
+    "path": "specs/038-dermatology-module/tasks.md",
+    "bytes": 11128,
+    "lines": 144,
+    "sha256": "81F0058D875B6EC260C86DFAD37D75DFB10AD0713AE5806B7953E33DA7160AA7",
+    "lastCommit": "c422bf5 2026-10-23"
+  },
+  {
+    "path": "specs/039-payment-before-waiting-room/plan.md",
+    "bytes": 7430,
+    "lines": 111,
+    "sha256": "E1B22769484CFC0F74C9FE651440844092759FBEA4BF4F0CCB506D12CA619293",
+    "lastCommit": "bb3f7de 2026-10-23"
+  },
+  {
+    "path": "specs/039-payment-before-waiting-room/quickstart.md",
+    "bytes": 4564,
+    "lines": 55,
+    "sha256": "CF9F68AFA8C4609E59DA81138DE2C0BDCFEDC9EB3231F6B1662D830737756F89",
+    "lastCommit": "5bce253 2026-10-23"
+  },
+  {
+    "path": "specs/039-payment-before-waiting-room/spec.md",
+    "bytes": 12595,
+    "lines": 183,
+    "sha256": "3AE71AA1E98B1675FCDF38F2D63B85DE6111B048585304121E185DC058647DBE",
+    "lastCommit": "cdaaa7f 2026-10-23"
+  },
+  {
+    "path": "specs/039-payment-before-waiting-room/tasks.md",
+    "bytes": 10923,
+    "lines": 123,
+    "sha256": "B409FB30F1AC450D5318ACA0D3CEEDD4E1723B30BA9986DF4B10F83BC9D99717",
+    "lastCommit": "bb3f7de 2026-10-23"
+  },
+  {
+    "path": "specs/040-text-suggestions/plan.md",
+    "bytes": 10712,
+    "lines": 134,
+    "sha256": "1B2003082DFBAF2DCE92AF0E65C40B1D772DA555CCFC65B1E9CF2B3F0305EDB9",
+    "lastCommit": "cbf66ef 2026-10-23"
+  },
+  {
+    "path": "specs/040-text-suggestions/quickstart.md",
+    "bytes": 3786,
+    "lines": 43,
+    "sha256": "9EB42EE844A6756B8861C5BEFFF2016D738D0287443A89BEB8A710B155E17A96",
+    "lastCommit": "5f50653 2026-10-23"
+  },
+  {
+    "path": "specs/040-text-suggestions/spec.md",
+    "bytes": 10833,
+    "lines": 163,
+    "sha256": "C8F43C9177FDAC4D70F4EDAEF0537C4925F5A01F8FADF4BF0232812A20DE9289",
+    "lastCommit": "1bc425c 2026-10-23"
+  },
+  {
+    "path": "specs/040-text-suggestions/tasks.md",
+    "bytes": 6129,
+    "lines": 82,
+    "sha256": "716027134BD6D9B2CBDAA0544CD51596101A5087D31A524AA55D2E395366A1C7",
+    "lastCommit": "5f50653 2026-10-23"
+  },
+  {
+    "path": "specs/041-waiting-room-table/checklists/requirements.md",
+    "bytes": 1676,
+    "lines": 39,
+    "sha256": "A9DBFBFA9F26C7205FC6B643C5C932069BFE0F605E9D621EB0350112D0C780CF",
+    "lastCommit": "ff9b934 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/contracts/endpoints.md",
+    "bytes": 2638,
+    "lines": 53,
+    "sha256": "1E8FA563E702F639D7A243D43582A50BF82E527AE9FC93CCDA078DED0410FFBE",
+    "lastCommit": "1eac05e 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/contracts/ui.md",
+    "bytes": 3132,
+    "lines": 45,
+    "sha256": "1C7153529FABD0A3D113BDBBC113D0010452FBBCB2EFD932B13E6F47A1E57BDD",
+    "lastCommit": "6a4f10b 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/data-model.md",
+    "bytes": 2482,
+    "lines": 42,
+    "sha256": "14C09B36FEDD3B4672D7C202E8CA5D033F9905AE105C166763FCE56285C35F16",
+    "lastCommit": "696ccea 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/plan.md",
+    "bytes": 7863,
+    "lines": 125,
+    "sha256": "EBAF2C9DD7C18BE3EE52BD141E205780FDFC1898185F28E2207F41485E340C92",
+    "lastCommit": "41f831a 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/quickstart.md",
+    "bytes": 2350,
+    "lines": 34,
+    "sha256": "9C77369A81076D554134CA8E8F27465000733382A2D282A43C375CBCA301A87E",
+    "lastCommit": "6a4f10b 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/research.md",
+    "bytes": 6613,
+    "lines": 89,
+    "sha256": "8039A2C668CE6F8B027950D69A9FD1B66EB3EBC812B038291A6A612C5979CB3F",
+    "lastCommit": "9618089 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/spec.md",
+    "bytes": 20017,
+    "lines": 281,
+    "sha256": "B25BE3E95C72229674D65E090BECCEEA6169E6199D946ED78FDDB246C914A479",
+    "lastCommit": "6a4f10b 2026-10-24"
+  },
+  {
+    "path": "specs/041-waiting-room-table/tasks.md",
+    "bytes": 12632,
+    "lines": 151,
+    "sha256": "2EDCE3842D496A7DAF825D7BF957841551360BFD5A54F674AD242B64D38443F7",
+    "lastCommit": "c79d850 2026-10-24"
+  },
+  {
+    "path": "specs/README.md",
+    "bytes": 75339,
+    "lines": 361,
+    "sha256": "85D83294A1AF369A3B2E05454E5C429052490FF6C532D80FB56560BA0CF2FE33",
+    "lastCommit": "93a1d25 2026-10-24"
+  }
+]

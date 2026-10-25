@@ -1,0 +1,3 @@
+2cc33149587338debef9090a3e148ba235aeefe083bbc5e6f864f94ca4e387d8
+CREATE DATABASE
+GetFileAttributesEx C:\Users\man12\AppData\Local\Temp\claude\D--Programing-Projects-clinic-system\66ee00f1-f153-4a2e-aaf4-c67bdbb0f812\scratchpad\evidence\runs\rehearsal\backup.dump: The system cannot find the file specified.

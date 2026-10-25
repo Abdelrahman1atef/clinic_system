@@ -1,0 +1,1 @@
+check-migration-safety: no new migrations relative to origin/master.

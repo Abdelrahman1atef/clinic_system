@@ -1,0 +1,5 @@
+> vite build && node scripts/check-bundle-size.mjs && node scripts/check-no-dev-login.mjs
+✓ built in 792ms
+check-bundle-size: first-download files (gzip):
+check-bundle-size: total 195.9 KB, budget 200 KB.
+check-no-dev-login: ok — no dev sign-in in the production build

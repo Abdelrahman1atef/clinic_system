@@ -1,0 +1,18 @@
+W01	0	packages/ui	npm run typecheck	18	2026-10-25T09:27:06Z	
+W02	0	packages/ui	npm run lint	2	2026-10-25T09:27:08Z	
+W03	0	packages/ui	npx vitest run	67	2026-10-25T09:28:15Z	 Test Files  31 passed (31)       Tests  219 passed (219)    Duration  49.44s (transform 3.24s, setup 112.38s, collect 47.00s, tests 40.97s, environment 199.42s, prepare 15.81s) 
+W04	0	client	npm run typecheck	50	2026-10-25T09:29:05Z	
+W05	0	client	npm run lint	2	2026-10-25T09:29:07Z	
+W06	0	client	npx vitest run --maxWorkers=1 --shard=1/4	385	2026-10-25T09:35:34Z	Error: AggregateError Error: AggregateError Error: Not implemented: HTMLCanvasElement.prototype.getContext (without installing the canvas npm package)  Test Files  75 passed (75)       Tests  650 passed | 1 skipped (651)    Duration  379.04s (transform 7.48s, setup 74.63s, collect 24.45s, tests 139.90s, environment 99.82s, prepare 13.42s) 
+W07	0	client	npx vitest run --maxWorkers=1 --shard=2/4	657	2026-10-25T09:46:31Z	Error: AggregateError Error: AggregateError Error: AggregateError  Test Files  75 passed (75)       Tests  765 passed (765)    Duration  650.05s (transform 27.04s, setup 148.88s, collect 54.70s, tests 224.67s, environment 168.73s, prepare 17.34s) 
+W08	0	client	npx vitest run --maxWorkers=1 --shard=3/4	543	2026-10-25T09:55:34Z	Error: AggregateError Error: AggregateError Error: AggregateError  Test Files  75 passed (75)       Tests  879 passed (879)    Duration  507.15s (transform 29.48s, setup 85.36s, collect 59.09s, tests 216.45s, environment 107.91s, prepare 14.02s) 
+W09	0	client	npx vitest run --maxWorkers=1 --shard=4/4	703	2026-10-25T10:07:17Z	Error: AggregateError Error: AggregateError Error: AggregateError  Test Files  73 passed (73)       Tests  594 passed (594)    Duration  675.47s (transform 18.64s, setup 158.26s, collect 54.65s, tests 220.61s, environment 187.73s, prepare 19.52s) 
+W10	0	client	npm run build:check	12	2026-10-25T10:07:29Z	✓ built in 4.34s check-bundle-size: total 252.5 KB, budget 267 KB. 
+W11	0	admin	npm run typecheck	18	2026-10-25T10:07:47Z	
+W12	0	admin	npm run lint	2	2026-10-25T10:07:49Z	
+W13	0	admin	npx vitest run --maxWorkers=1	156	2026-10-25T10:10:25Z	Error: AggregateError Error: AggregateError Error: AggregateError  Test Files  30 passed (30)       Tests  253 passed (253)    Duration  139.02s (transform 2.28s, setup 10.76s, collect 21.06s, tests 64.30s, environment 31.95s, prepare 4.46s) 
+W14	0	admin	npm run build:check	2	2026-10-25T10:10:28Z	✓ built in 792ms check-bundle-size: total 195.9 KB, budget 200 KB. 
+W15	0	landing	npm run typecheck	6	2026-10-25T10:10:34Z	
+W16	0	landing	npm run lint	1	2026-10-25T10:10:36Z	
+W17	0	landing	npm test -- --maxWorkers=1	30	2026-10-25T10:11:06Z	 Test Files  13 passed (13)       Tests  91 passed (91)    Duration  27.99s (transform 764ms, setup 3.23s, collect 1.82s, tests 8.98s, environment 10.37s, prepare 1.46s) 
+W18	0	landing	npm run build	26	2026-10-25T10:11:32Z	> astro build && node scripts/check-claims.mjs dist && node scripts/check-budget.mjs dist 13:11:30 [vite] ✓ built in 601ms 13:11:31 [vite] ✓ built in 842ms 13:11:32 [build] 43 page(s) built in 2.53s check-budget: home JS 84.4 KB gzip over 9 files (limit 90.0 KB) check-budget: body explorer _astro/BodyExplorer.CX3xcQFO.js 8.1 KB (limit 15.0 KB) 

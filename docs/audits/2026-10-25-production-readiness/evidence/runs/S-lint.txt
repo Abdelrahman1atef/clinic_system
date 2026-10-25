@@ -1,0 +1,6 @@
+
+> server@1.0.0 lint
+> oxlint src
+
+src/modules/lead/lead.validator.ts:1:16: warning eslint(no-unused-vars): Identifier 'param' is imported but never used. help: Consider removing this import.
+src/modules/derm/derm.service.ts:2:20: warning eslint(no-unused-vars): Identifier 'badRequest' is imported but never used. help: Consider removing this import.

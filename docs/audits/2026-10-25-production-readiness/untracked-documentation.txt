@@ -1,0 +1,1 @@
+docs/clinic_production_readiness_agent_prompt.md

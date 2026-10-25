@@ -1,0 +1,3 @@
+ Test Files  31 passed (31)
+      Tests  219 passed (219)
+   Duration  49.44s (transform 3.24s, setup 112.38s, collect 47.00s, tests 40.97s, environment 199.42s, prepare 15.81s)

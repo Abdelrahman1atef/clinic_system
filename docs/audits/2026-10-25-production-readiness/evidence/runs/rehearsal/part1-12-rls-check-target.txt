@@ -1,0 +1,4 @@
+◇ injected env (0) from .env
+Application role: clinic_app (superuser: false, bypassrls: false)
+Covered by a forced policy (0): 
+Without row-level security (0): 
