@@ -117,6 +117,8 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   // Channels — credentials never reach the audit entry (the middleware records only what the controller names).
   'GET /tenants/:id/channels': { action: 'channel.list', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'PUT /tenants/:id/channels/:channel': { action: 'channel.save', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
+  // 044 (audit MSG-01): reading a number's webhook address (its verify token) is recorded.
+  'GET /tenants/:id/channels/:channel/webhook': { action: 'channel.webhook_read', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/channels/:channel/verify': { action: 'channel.verify', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/channels/:channel/disable': { action: 'channel.disable', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },
   'POST /tenants/:id/channels/:channel/platform-default': { action: 'channel.platform_default', targetType: 'organization', targetParam: 'id', organizationParam: 'id' },

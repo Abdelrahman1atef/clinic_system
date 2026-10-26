@@ -240,6 +240,11 @@ export const env = {
   META_APP_ID: process.env.META_APP_ID || undefined,
   META_APP_SECRET: process.env.META_APP_SECRET || undefined,
   META_EMBEDDED_SIGNUP_CONFIG_ID: process.env.META_EMBEDDED_SIGNUP_CONFIG_ID || undefined,
+  /**
+   * 044 (MVP v1.42 §13 rule 22; audit MSG-02): the verify token of the platform Meta app's webhook (the shared address
+   * `/api/v1/webhooks/whatsapp` that Embedded Signup numbers post to) — no platform shared number needed.
+   */
+  META_WEBHOOK_VERIFY_TOKEN: process.env.META_WEBHOOK_VERIFY_TOKEN || undefined,
   META_GRAPH_VERSION: optional('META_GRAPH_VERSION', 'v21.0'),
   /** Deploy only (read by deploy/Caddyfile and compose): the public hosts of the clinic app and the console. */
   APP_ADDRESS: process.env.APP_ADDRESS || undefined,
@@ -357,6 +362,10 @@ const requireFor = (provider: string, names: string[]) => {
 };
 if (env.WHATSAPP_PROVIDER === 'meta') {
   requireFor('WHATSAPP_PROVIDER=meta', ['WHATSAPP_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN']);
+}
+// 044 (audit MSG-02): the platform's Meta app is all or nothing — a partial set silently turned Embedded Signup off.
+if (env.META_APP_ID || env.META_APP_SECRET || env.META_EMBEDDED_SIGNUP_CONFIG_ID || env.META_WEBHOOK_VERIFY_TOKEN) {
+  requireFor('the Meta app (META_*)', ['META_APP_ID', 'META_APP_SECRET', 'META_EMBEDDED_SIGNUP_CONFIG_ID', 'META_WEBHOOK_VERIFY_TOKEN']);
 }
 if (env.SMS_PROVIDER === 'http') requireFor('SMS_PROVIDER=http', ['SMS_API_URL', 'SMS_API_KEY']);
 if (env.EMAIL_PROVIDER === 'smtp') requireFor('EMAIL_PROVIDER=smtp', ['SMTP_HOST']);

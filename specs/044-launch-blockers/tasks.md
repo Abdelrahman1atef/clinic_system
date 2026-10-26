@@ -11,21 +11,21 @@
 - [X] T004 [US5] Alerts `obs-tls-failing`, `obs-queue-backlog`, webhook contact point (99b6ccc)
 
 ## Phase 3: US4 — FIN-03
-- [ ] T005 [US4] Tests first: env-production refusals (sandbox without the flag; placeholder seller with a real provider); invoice
+- [X] T005 [US4] Tests first: env-production refusals (sandbox without the flag; placeholder seller with a real provider); invoice
       answer `einvoice.sandbox`; client report title
-- [ ] T006 [US4] `config/env.ts`, migration `einvoice_provider`, `subscription.invoices.ts`, `subscription.service.ts` presentInvoice,
-      client `PlatformInvoiceReport.tsx` + locales, env examples, e2e / CI env, docs
+- [X] T006 [US4] `config/env.ts`, migration `einvoice_provider`, `subscription.invoices.ts`, `subscription.service.ts` presentInvoice,
+      client `PlatformInvoiceReport.tsx` + locales, env examples, e2e / CI env, docs (f79d36b)
 
 ## Phase 4: US1 — TEN-01
-- [ ] T007 [US1] Tests first: `tests/waiting-room/display-scope.test.ts` (200 on calls only; 401 elsewhere; revoked; inactive branch;
+- [X] T007 [US1] Tests first: `tests/waiting-room/display-scope.test.ts` (200 on calls only; 401 elsewhere; revoked; inactive branch;
       cross-clinic; never refreshes); routes in matrix / auth-matrix / audit registry; client WaitingDisplay + Branch settings
-- [ ] T008 [US1] Migration `waiting_displays` (forced RLS) + tenant-tables; display module (routes/validator/controller/service/
-      repository); `display-auth` middleware; calls feed refactor; client page, api, CallModeCard; locales; spec §8 r26
+- [X] T008 [US1] Migration `waiting_displays` (forced RLS) + tenant-tables; display module (routes/validator/controller/service/
+      repository); `display-auth` middleware; calls feed refactor; client page, api, CallModeCard; locales; spec §8 r26 (3d70c46)
 
 ## Phase 5: US2 — MSG-01 / MSG-02 / MSG-06
-- [ ] T009 [US2] Tests first: settings (app secret required, webhook in save answer + step-up route, never in list/clinic);
+- [X] T009 [US2] Tests first: settings (app secret required, webhook in save answer + step-up route, never in list/clinic);
       signature-routing with provider `none` (handshake, STOP, receipts, MSG-06); env META_* set; no-secrets narrowed; console
-- [ ] T010 [US2] channel + webhook modules, env, console `TenantChannels` / `ChannelCredentialsDialog`, docs
+- [X] T010 [US2] channel + webhook modules, env, console `TenantChannels` / `ChannelCredentialsDialog`, docs
 
 ## Phase 6: US3 — FIN-01 / FIN-02
 - [ ] T011 [US3] Tests first (races.test.ts harness): F1–F5, U1–U4

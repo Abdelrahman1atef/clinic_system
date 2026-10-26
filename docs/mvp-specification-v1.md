@@ -3463,7 +3463,11 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     `sent`. *v1.22*: the signature is checked over the raw body with the secret of the Meta app the number is connected
     through (the platform's app for Embedded Signup, the stored app secret for a manually connected number); each entry
     of a call is routed to the organisation owning its account id and phone number id **before** any
-    `provider_message_id` is matched; an unknown number is refused and logged (§25 rule P23).
+    `provider_message_id` is matched; an unknown number is refused and logged (§25 rule P23). *v1.42*: the shared
+    route `POST /webhooks/whatsapp` is on whenever `META_APP_SECRET` is set (Embedded Signup numbers), not only with
+    `WHATSAPP_PROVIDER=meta`; its handshake accepts `META_WEBHOOK_VERIFY_TOKEN` (or the platform's
+    `WHATSAPP_VERIFY_TOKEN`). A manually connected number posts to its own route `/webhooks/whatsapp/<token>`, whose
+    entries are routed to that organisation only (§25 rule P23).
 23. **Notifications** (stored, beside §6 rule 12's derived alerts in the same bell): created for (a) an appointment
     booked, rescheduled or cancelled for a provider by another user (type `appointment`, to the provider); (b) a
     manual message that finally failed (type `alert`, to its sender); (c) once a day at the window's start, the
@@ -5295,7 +5299,11 @@ unique per organisation and date.
   window, and the server exchanges the one-time code for the clinic's business token, registers the number, subscribes
   the platform's app to the account and stores the account id, phone number id and display number. *Reconnect* is
   offered when the token stops working. Until Meta approves the platform, and for numbers from a business solution
-  provider, the operator enters WhatsApp credentials manually in the console.
+  provider, the operator enters WhatsApp credentials manually in the console. *v1.42*: a manual number needs its Meta
+  app's **app secret** (refused without it — its webhooks could not be checked; *Verify* reports a number saved
+  without one); the answer to saving it, and a step-up `GET /platform/tenants/:id/channels/whatsapp/webhook`
+  (Channels Write), give the operator the number's webhook address and verify token to enter in that Meta app — never
+  a list, the clinic's view, the audit or a log.
 - **P21** — SMS and e-mail credentials are entered by the operator in the console. The operator can verify any channel
   (a test call), disable it, and switch a clinic to *platform default* (the platform's own identity, App. B). The clinic
   Owner sees each channel's status and sender only; no answer ever contains a secret (a masked hint at most).
@@ -5304,7 +5312,9 @@ unique per organisation and date.
   sets the channel to `error` (shown to the Owner with *Reconnect*, and on the health page); nothing falls back.
 - **P23** — Incoming WhatsApp calls are verified over the raw body with the secret of the Meta app the number is
   connected through, then each entry is routed by account id and phone number id to its organisation before any message
-  is matched; unknown numbers are refused and logged.
+  is matched; unknown numbers are refused and logged. *v1.42*: a call on a manual number's own route is routed to that
+  organisation only (another organisation's or the platform's number in it is refused as unknown); a wrongly signed
+  call on it is recorded with the reason `invalid_signature` in the console's webhook errors.
 - **P24** — **Envelope encryption.** Each secret (channel credentials, business tokens, TOTP secrets) gets a random data
   key and authenticated encryption; the data key is wrapped by the master key read from `PLATFORM_MASTER_KEY_FILE` (a
   mounted secret file in production); stored with the master-key id; organisation (or administrator), channel and field
@@ -6349,6 +6359,7 @@ PLATFORM_OWNER_PASSWORD_FILE=   # bootstrap only (rule P6); never pass the passw
 META_APP_ID=                    # Embedded Signup (rule P20) — the platform's Meta app (Tech Provider)
 META_APP_SECRET=                # verifies webhooks of numbers connected through Embedded Signup; exchanges sign-up codes
 META_EMBEDDED_SIGNUP_CONFIG_ID= # the Embedded Signup configuration id
+META_WEBHOOK_VERIFY_TOKEN=      # v1.42: verify token of the shared webhook route (rule P23); META_APP_ID, META_APP_SECRET, META_EMBEDDED_SIGNUP_CONFIG_ID and this are set together or not at all
 # The WHATSAPP_* / SMS_* / SMTP_* values above are now the platform's own identity, used only for organisations
 # switched to "platform default" (§13 rule 21).
 

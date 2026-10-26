@@ -218,9 +218,9 @@ const parseCredentials = async (channel: MessageChannel, input: CredentialsInput
     if (typeof value !== 'string' || !value.trim() || value.length > max) throw invalid(`credentials.${field}`);
     return value.trim();
   };
-  if (input.provider === 'meta') {
-    return { access_token: text(c.access_token, 'access_token'), ...(typeof c.app_secret === 'string' && c.app_secret.trim() ? { app_secret: c.app_secret.trim() } : {}) };
-  }
+  // 044 (MVP v1.42 §25 P20; audit MSG-01): the app secret is required — without it every webhook post of the number (its
+  // STOP replies and delivery reports) was refused.
+  if (input.provider === 'meta') return { access_token: text(c.access_token, 'access_token'), app_secret: text(c.app_secret, 'app_secret', 200) };
   if (input.provider === 'http') {
     const api_url = text(c.api_url, 'api_url', 500);
     try {
@@ -239,6 +239,24 @@ const parseCredentials = async (channel: MessageChannel, input: CredentialsInput
     ...(typeof c.user === 'string' && c.user ? { user: c.user } : {}),
     ...(typeof c.password === 'string' && c.password ? { password: c.password } : {}),
   };
+};
+
+/**
+ * 044 (MVP v1.42 §13 rule 22, §25 P23; audit MSG-01): where a manually connected number's own Meta app posts — the address
+ * and its verify token (the endpoint token), typed into Meta's dashboard by the operator. Only the save answer and the
+ * step-up `GET …/whatsapp/webhook` carry it; never a list, the clinic's view, the audit or a log.
+ */
+const webhookOf = (row: SettingRow) =>
+  row.channel === 'whatsapp' && row.connection === 'manual' && row.endpoint_token
+    ? { url: `${env.CLIENT_URL.replace(/\/+$/, '')}/api/v1/webhooks/whatsapp/${row.endpoint_token}`, verify_token: row.endpoint_token }
+    : null;
+
+/** `GET /tenants/:id/channels/whatsapp/webhook` (channels:write, step-up): the address of a manually connected number. */
+export const whatsappWebhook = async (organization_id: string) => {
+  const row = await channelRepository.findSetting(organization_id, 'whatsapp');
+  const webhook = row ? webhookOf(row) : null;
+  if (!webhook) throw notFound('errors.channel_webhook_not_found');
+  return webhook;
 };
 
 /**
@@ -270,7 +288,7 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     last_error_at: null,
     updated_by: adminId,
   });
-  return presentSetting(row);
+  return { ...presentSetting(row), webhook: webhookOf(row) };
 };
 
 /** The transports a verification uses — replaceable in tests. */
@@ -305,6 +323,16 @@ export const verify = async (organization_id: string, channel: MessageChannel, a
   const row = await channelRepository.findSetting(organization_id, channel);
   const credentials = row ? credentialsOf(row) : null;
   if (!row || !credentials) throw new AppError(409, 'errors.channel_verify_failed');
+  // 044 (audit MSG-01): a manual number saved before the app secret was required cannot receive its webhooks — say so.
+  if (row.provider === 'meta' && row.connection === 'manual' && !(credentials as MetaCredentials).app_secret) {
+    const failed = await channelRepository.saveSetting(organization_id, channel, {
+      status: row.status === 'connected' || row.status === 'error' ? 'error' : row.status,
+      last_error: 'The app secret is missing, so the number\'s webhook (STOP replies, delivery reports) cannot be checked — save the credentials again with the app secret.',
+      last_error_at: new Date(),
+      updated_by: adminId,
+    });
+    throw new AppError(422, 'errors.channel_verify_failed', { last_error: failed.last_error });
+  }
   try {
     let sender = row.sender;
     if (row.provider === 'meta') sender = (await verifiers.meta((credentials as MetaCredentials).access_token, row.whatsapp_phone_number_id ?? '')) ?? sender;

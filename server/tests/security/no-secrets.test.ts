@@ -51,7 +51,12 @@ describe('credentials stay write-only', () => {
       answers.push(res.text ?? JSON.stringify(res.body));
       return res;
     };
-    keep(await asOwner('put', orgUrl('/channels/whatsapp')).send({ provider: 'meta', whatsapp_phone_number_id: 'pn-1', credentials: { access_token: SECRETS[0], app_secret: SECRETS[3] } }));
+    // 044 (MSG-01): the save answer and the step-up webhook read carry the endpoint token (the operator must type it into Meta's
+    // dashboard) — and nothing else does.
+    const webhookAnswers: string[] = [];
+    const saved = await asOwner('put', orgUrl('/channels/whatsapp')).send({ provider: 'meta', whatsapp_phone_number_id: 'pn-1', credentials: { access_token: SECRETS[0], app_secret: SECRETS[3] } });
+    webhookAnswers.push(saved.text);
+    webhookAnswers.push((await asOwner('get', orgUrl('/channels/whatsapp/webhook'))).text);
     keep(await asOwner('put', orgUrl('/channels/sms')).send({ provider: 'http', credentials: { api_url: 'https://8.8.8.8/send', api_key: SECRETS[1] } }));
     keep(await asOwner('put', orgUrl('/channels/email')).send({ provider: 'smtp', credentials: { host: 'smtp.example.com', port: 587, user: 'u', password: SECRETS[2] } }));
     channelService.verifiers.meta = async () => '+966 50 000 0001';
@@ -80,6 +85,7 @@ describe('credentials stay write-only', () => {
     const everything = [...answers, tables, ...logged].join('\n');
     const where = (secret: string) => (answers.some((a) => a.includes(secret)) ? 'answer' : tables.includes(secret) ? 'table' : logged.some((l) => l.includes(secret)) ? 'log' : 'none');
     expect([...SECRETS, endpointToken].map(where)).toEqual(Array(SECRETS.length + 1).fill('none'));
+    expect(webhookAnswers.every((a) => a.includes(endpointToken) && !SECRETS.some((secret) => a.includes(secret)))).toBe(true);
     // The sealed box itself is ciphertext: no secret either.
     expect(JSON.stringify(stored.map((s) => s.credentials)).includes(SECRETS[0])).toBe(false);
   });

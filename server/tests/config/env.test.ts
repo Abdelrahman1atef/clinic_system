@@ -34,6 +34,7 @@ describe('message channel providers (023 T001)', () => {
   const NAMES = [
     'WHATSAPP_PROVIDER', 'WHATSAPP_API_URL', 'WHATSAPP_API_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET',
     'WHATSAPP_VERIFY_TOKEN', 'SMS_PROVIDER', 'SMS_API_URL', 'SMS_API_KEY', 'SMS_SENDER', 'EMAIL_PROVIDER', 'SMTP_HOST',
+    'META_APP_ID', 'META_APP_SECRET', 'META_EMBEDDED_SIGNUP_CONFIG_ID', 'META_WEBHOOK_VERIFY_TOKEN',
   ];
   const saved: Record<string, string | undefined> = {};
 
@@ -88,6 +89,17 @@ describe('message channel providers (023 T001)', () => {
     expect(load).toThrow(/WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN/);
     Object.assign(process.env, { WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_APP_SECRET: 'secret', WHATSAPP_VERIFY_TOKEN: 'verify' });
     expect(load().WHATSAPP_PROVIDER).toBe('meta');
+  });
+
+  // 044 (audit 2026-10-25 MSG-02): the platform's Meta app (Embedded Signup + the shared webhook) is all or nothing — a partial set
+  // silently turned Embedded Signup off; the shared webhook's handshake needs its own verify token.
+  it('refuses a partial Meta app setting, and accepts the full one without a platform shared number', () => {
+    process.env.META_APP_SECRET = 'app-secret';
+    expect(load).toThrow(/META_APP_ID, META_EMBEDDED_SIGNUP_CONFIG_ID, META_WEBHOOK_VERIFY_TOKEN/);
+    Object.assign(process.env, { META_APP_ID: 'app', META_EMBEDDED_SIGNUP_CONFIG_ID: 'cfg', META_WEBHOOK_VERIFY_TOKEN: 'verify-token' });
+    const env = load();
+    expect(env.WHATSAPP_PROVIDER).toBe('none');
+    expect(env.META_WEBHOOK_VERIFY_TOKEN).toBe('verify-token');
   });
 
   it('refuses the http SMS gateway without its URL and key', () => {
