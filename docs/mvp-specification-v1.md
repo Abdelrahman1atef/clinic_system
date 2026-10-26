@@ -5765,9 +5765,10 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   whose invoice another payment paid is refunded once.
 - **B6** — Upgrades charge the saved card off-session; a decline changes nothing (402 `errors.payment_declined`).
   *v1.42*: a charge that gets no answer answers 409 `errors.payment_outcome_unknown` and stays pending; the next change
-  request or the billing run (after 10 minutes) resumes it under the same idempotency key, amount, card and description,
-  and a late success from the gateway applies the upgrade (once — compare-and-set on the plan) while the period it paid
-  for runs.
+  request or the billing run (after 10 minutes) resumes it under the same idempotency key, amount, card and description
+  (never with a card saved after it, nor after its period — then finance is told and other changes go on), and a late
+  success from the gateway applies the upgrade (once — compare-and-set on the plan) while the period it paid for runs and
+  the plan has not changed since; an invoice paid without a recorded payer is never refunded automatically.
 
 **Renewals and dunning**
 

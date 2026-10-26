@@ -255,6 +255,25 @@ export const recordRefund = async (tx: Prisma.TransactionClient, id: string, fro
 
 export const succeededPaymentsOf = (invoice_id: string) => prisma.platformPayment.findMany({ where: { invoice_id, status: 'succeeded' }, orderBy: { created_at: 'asc' } });
 
+/** 044 (review): the payments of an invoice that took money at some point — succeeded, whether refunded since or not. */
+export const confirmedPaymentsOf = (invoice_id: string) =>
+  prisma.platformPayment.findMany({ where: { invoice_id, status: { in: ['succeeded', 'partially_refunded', 'refunded'] } }, orderBy: { created_at: 'asc' } });
+
+/** 044 (review): records `payment_id` as the payer of a paid invoice that has none yet — false when one was recorded meanwhile. */
+export const claimPayer = async (invoice_id: string, payment_id: string): Promise<boolean> =>
+  (await prisma.platformInvoice.updateMany({ where: { id: invoice_id, status: 'paid', paid_by_payment_id: null }, data: { paid_by_payment_id: payment_id } })).count === 1;
+
+/** 044 (review): the event kinds that change a subscription's plan. */
+export const PLAN_CHANGE_EVENTS = ['upgraded', 'operator_change', 'change_applied'];
+
+/** 044 (review): whether the subscription's plan changed after `since` (an upgrade, a change at renewal, an operator's change). */
+export const planChangedSince = async (subscription_id: string, since: Date): Promise<boolean> =>
+  (await prisma.subscriptionEvent.count({ where: { subscription_id, kind: { in: PLAN_CHANGE_EVENTS }, created_at: { gte: since } } })) > 0;
+
+/** 044 (review): whether the subscription has an invoice made after `created_at` (in any status, a voided one included). */
+export const newerInvoiceExists = async (subscription_id: string, created_at: Date): Promise<boolean> =>
+  (await prisma.platformInvoice.count({ where: { subscription_id, created_at: { gt: created_at } } })) > 0;
+
 /** 044 (audit FIN-02): the subscription's upgrade invoices not paid yet (an attempt still to resume or settle), oldest first. */
 export const findOpenProrations = (subscription_id: string) =>
   prisma.platformInvoice.findMany({ where: { subscription_id, kind: 'proration', status: { in: ['draft', 'issued'] } }, orderBy: { created_at: 'asc' }, include: INVOICE_INCLUDE });

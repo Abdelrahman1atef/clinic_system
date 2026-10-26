@@ -64,13 +64,23 @@ Since the 2026-10-19 audit (AUD-11/16/17, A12-01/02):
   on) is applied by the gateway's redelivery, the next charge attempt, the Owner's *Pay now* or a new checkout (409
   *A payment for this invoice was already received*), and by the billing run, which looks for them first (`reconciled`,
   a month back, leaving the last 10 minutes to the request still applying them). One whose invoice another payment paid
-  is refunded once under `unapplied:<payment id>` (`refunded`).
+  is refunded once under `unapplied:<payment id>` (`refunded`). An invoice paid **without** a recorded payer (by an older
+  release during a deploy or a rollback) is never refunded automatically: its only payment becomes its payer; with
+  several candidates `billing.payment_unattributed` asks finance to decide. A new checkout applies a payment already
+  received on the plan *it* paid for. The run also follows through an invoice that was paid but whose subscription or
+  upgrade a stop left unchanged (`finished`) — never when a newer invoice or a later plan change exists.
+  *Not covered yet* — a checkout payment the gateway took but never confirmed to us stays *pending* (no callback ever
+  arrived): the real gateway driver (decision D7) must let the run ask the gateway about old pending payments by our
+  payment id; until then finance checks pending checkouts older than a day in the gateway's dashboard.
 - **An upgrade charge without an answer is resumed** (044, audit FIN-02): the Owner gets 409 *The bank has not confirmed
   the upgrade payment yet* and the attempt stays pending; the next *Change plan* (whatever plan it asks for) or the
   billing run after 10 minutes (`upgrades_resumed`) charges again under the same payment id — the same amount, card and
   description, so the gateway answers the first charge rather than making a second. A late success callback applies
-  the upgrade from the invoice's line (once — the plan change is compare-and-set) while the period it paid for runs; a
-  success after that period is logged as `billing.upgrade_too_late` for finance.
+  the upgrade from the invoice's line (once — the plan change is compare-and-set) while the period it paid for runs and
+  only when the plan has not changed since; otherwise `billing.upgrade_not_applied` (with `reason`) asks finance to
+  refund or apply it by hand. An attempt is **not** resumed once the card was replaced after it or its period ended
+  (`billing.upgrade_unresumable`, error): a gateway answers a key only for the same request — finance looks the payment
+  id up in the gateway's dashboard; the Owner's later changes are not blocked by it.
 - **The run keeps its own lock alive** item by item; if it ever loses it, it stops and logs `billing.run` at error
   level with `lock_lost: true` (the next hour carries on).
 - **A cancelled clinic stays cancelled**: billing never makes it past due or suspended, a cancellation by an operator is

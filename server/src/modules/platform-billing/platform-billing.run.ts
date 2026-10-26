@@ -27,6 +27,8 @@ export interface BillingRunResult {
   refunded: number;
   /** 044 (audit FIN-02): upgrade charges left without an answer, resumed under their own key. */
   upgrades_resumed: number;
+  /** 044 (review): paid invoices whose subscription or upgrade a stop left unchanged, followed through. */
+  finished: number;
   renewed: number;
   invoiced: number;
   failed: number;
@@ -49,7 +51,7 @@ export interface BillingRunResult {
 const expiresAt = (card: { exp_month: number; exp_year: number }) => new Date(Date.UTC(card.exp_year, card.exp_month, 1));
 
 export const runBillingTick = async (now: Date = new Date()): Promise<BillingRunResult> => {
-  const result: BillingRunResult = { reconciled: 0, refunded: 0, upgrades_resumed: 0, renewed: 0, invoiced: 0, failed: 0, recovered: 0, warned: 0, suspended: 0, canceled: 0, overdue: 0, reminded: 0, einvoices: 0, errors: 0, busy: 0 };
+  const result: BillingRunResult = { reconciled: 0, refunded: 0, upgrades_resumed: 0, finished: 0, renewed: 0, invoiced: 0, failed: 0, recovered: 0, warned: 0, suspended: 0, canceled: 0, overdue: 0, reminded: 0, einvoices: 0, errors: 0, busy: 0 };
   const token = await tryLock(LOCK_KEY, LOCK_MS);
   if (!token) return { ...result, skipped_locked: true };
   const each = async <T>(items: T[], step: (item: T) => Promise<void>) => {
@@ -82,6 +84,10 @@ export const runBillingTick = async (now: Date = new Date()): Promise<BillingRun
       const outcome = await subscriptionService.resumeUpgrade(sub.id, sub.organization_id, now);
       if (outcome === 'upgraded') result.upgrades_resumed += 1;
       else if (outcome === 'busy') result.busy += 1;
+    });
+    // 044 (review): a paid invoice whose subscription or upgrade a stop left unchanged.
+    await each(await repo.paidNotFollowedThrough(new Date(now.getTime() - RECONCILE_LOOKBACK_MS), new Date(now.getTime() - SETTLING_MS)), async (invoice) => {
+      if (await subscriptionService.finishPaidInvoice(invoice.id, invoice.organization_id, now)) result.finished += 1;
     });
     await each(await repo.dueRenewals(now), async (sub) => {
       const outcome = await subscriptionService.renew(sub.id, sub.organization_id, now);

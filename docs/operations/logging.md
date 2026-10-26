@@ -89,7 +89,9 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `billing.refund_unrecorded` | error | `organization_id`, `payment_id`, `amount` | yes | — | A gateway refund went through but its credit note could not be recorded — repeating the same refund replays the gateway's answer and records it |
 | `billing.payment_reconciled` | info | `organization_id`, `payment_id` | — | — | 044: the billing run applied a payment the gateway had confirmed but that had not paid its invoice (FIN-01) |
 | `billing.payment_outcome_unknown` | warn | `organization_id`, `payment_id` | yes | — | 044: a card charge got no answer; it stays pending and is resumed under the same key (FIN-02) |
-| `billing.upgrade_too_late` | error | `organization_id`, `invoice_id` | — | — | 044: an upgrade was paid after the period it was for — finance decides (refund or apply by hand) |
+| `billing.upgrade_not_applied` | error | `organization_id`, `invoice_id`, `reason` | — | — | 044: an upgrade was paid but not applied — its period ended or the plan changed since (`period_ended` / `plan_changed`); finance refunds or applies it by hand |
+| `billing.upgrade_unresumable` | error | `organization_id`, `payment_id`, `reason` | — | — | 044: an upgrade charge without an answer cannot be resumed (`card_replaced`, `period_ended`, `no_card_or_plan`) — finance looks the payment id up in the gateway |
+| `billing.payment_unattributed` | error | `organization_id`, `payment_id`, `invoice_id` | — | — | 044: a payment on an invoice an older release marked paid without naming its payer, with several candidates — finance decides, nothing is refunded automatically |
 
 Names never change once released; a renamed event keeps the old name as deprecated for one release.
 

@@ -149,6 +149,25 @@ export const unappliedPayments = (from: Date, to: Date) =>
       AND (i."paid_by_payment_id" IS NULL OR i."paid_by_payment_id" <> p."id") AND o."status" <> 'deleted'
     ORDER BY COALESCE(p."received_at", p."created_at") ASC LIMIT 500`;
 
+/**
+ * 044 (review): invoices paid between `from` and `to` whose effect a stop cut off — a subscription invoice of a subscription still
+ * incomplete / past due / unpaid with nothing newer, or an upgrade invoice whose plan never changed (no plan change since it was
+ * made) while its period runs.
+ */
+export const paidNotFollowedThrough = (from: Date, to: Date) =>
+  prisma.$queryRaw<{ id: string; organization_id: string }[]>`
+    SELECT i."id", i."organization_id" FROM "platform_invoices" i
+    JOIN "subscriptions" s ON s."id" = i."subscription_id"
+    WHERE i."status" = 'paid' AND i."paid_by_payment_id" IS NOT NULL AND i."paid_at" >= ${from} AND i."paid_at" < ${to}
+      AND (
+        (i."kind" = 'subscription' AND s."status" IN ('incomplete', 'past_due', 'unpaid')
+          AND NOT EXISTS (SELECT 1 FROM "platform_invoices" n WHERE n."subscription_id" = s."id" AND n."created_at" > i."created_at"))
+        OR (i."kind" = 'proration' AND s."status" <> 'canceled' AND (i."period_end" IS NULL OR i."period_end" > ${to})
+          AND NOT EXISTS (SELECT 1 FROM "subscription_events" e WHERE e."subscription_id" = s."id"
+            AND e."kind" IN ('upgraded', 'operator_change', 'change_applied') AND e."created_at" >= i."created_at"))
+      )
+    ORDER BY i."paid_at" ASC LIMIT 500`;
+
 /** 044 (audit FIN-02): subscriptions with an upgrade charge left pending (no answer) since before `before`. */
 export const staleUpgradeAttempts = async (before: Date) => {
   const rows = await prisma.platformPayment.findMany({

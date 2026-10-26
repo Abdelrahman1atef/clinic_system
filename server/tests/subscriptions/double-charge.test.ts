@@ -284,4 +284,98 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       expect((await live()).plan.code).toBe('pro');
     });
   });
+
+  // 044 review follow-ups: an independent read of the change found these paths — each test failed before its fix.
+  describe('edge paths of applying a payment (review of FIN-01/02)', () => {
+    const lateSuccess = (providerPaymentId: string) =>
+      deliver(Buffer.from(JSON.stringify({ eventId: `evt_sbx_${crypto.randomUUID()}`, type: 'payment.succeeded', providerPaymentId })));
+
+    it('never gives back the payment that paid an invoice an older release marked paid without naming it', async () => {
+      await subscribe();
+      const paid = await prisma.platformInvoice.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'paid' } });
+      const payer = paid.paid_by_payment_id!;
+      await prisma.platformInvoice.update({ where: { id: paid.id }, data: { paid_by_payment_id: null } });
+      const before = refunds.length;
+      await runBillingTick(new Date(Date.now() + HOUR));
+      expect(refunds.length).toBe(before);
+      expect(await prisma.platformPayment.findUniqueOrThrow({ where: { id: payer } })).toMatchObject({ status: 'succeeded' });
+      expect(await prisma.platformInvoice.findUniqueOrThrow({ where: { id: paid.id } })).toMatchObject({ paid_by_payment_id: payer });
+    });
+
+    it('leaves two possible payers of such an invoice to finance instead of refunding either', async () => {
+      await subscribe();
+      const paid = await prisma.platformInvoice.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'paid' } });
+      const second = await receivedFor(paid);
+      await prisma.platformInvoice.update({ where: { id: paid.id }, data: { paid_by_payment_id: null } });
+      const before = refunds.length;
+      await runBillingTick(new Date(Date.now() + HOUR));
+      expect(refunds.length).toBe(before);
+      expect(await prisma.platformPayment.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({ status: 'succeeded' });
+      expect(await prisma.platformPayment.findUniqueOrThrow({ where: { id: paid.paid_by_payment_id! } })).toMatchObject({ status: 'succeeded' });
+    });
+
+    it('starts the subscription on the plan the earlier payment paid for, not the one the new checkout asks for', async () => {
+      await stoppedCheckout(); // Clinic, monthly
+      const res = await post('/checkout', { plan_id: proId, cycle: 'yearly' });
+      expect(res.status).toBe(409);
+      expect(await live()).toMatchObject({ status: 'active', cycle: 'monthly', plan: { code: 'clinic' } });
+    });
+
+    it('a late redelivery of an applied upgrade never undoes a later plan change', async () => {
+      await subscribe();
+      expect((await post('/change', { plan_id: proId, cycle: 'monthly' })).status).toBe(200);
+      const toPro = answers.at(-1)!.providerPaymentId!;
+      expect((await post('/change', { plan_id: maxId, cycle: 'monthly' })).status).toBe(200);
+      const res = await lateSuccess(toPro);
+      expect(res.status).toBe(200);
+      expect((await live()).plan.code).toBe('max');
+      expect(await prisma.subscriptionEvent.count({ where: { organization_id: ctx.organizationId, kind: 'upgraded' } })).toBe(2);
+    });
+
+    it('an old payment never brings back a subscription past due on a newer invoice, even one voided since', async () => {
+      const { sub, open } = await pastDue();
+      const checkoutPayment = await prisma.platformPayment.findFirstOrThrow({
+        where: { organization_id: ctx.organizationId, status: 'succeeded', invoice: { kind: 'subscription', status: 'paid' } },
+      });
+      // Voided by finance (directly: the sandbox reports a simplified invoice at once, after which the console refuses a void).
+      await prisma.platformInvoice.update({ where: { id: open.id }, data: { status: 'void', void_reason: 'Finance check' } });
+      expect((await lateSuccess(checkoutPayment.provider_payment_id!)).status).toBe(200);
+      expect((await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('past_due');
+    });
+
+    it('never resumes an upgrade charge with a card saved after it', async () => {
+      await subscribe();
+      loseNextAnswer = true;
+      expect((await post('/change', { plan_id: proId, cycle: 'monthly' })).status).toBe(409);
+      const [attempt] = await prorations();
+      const key = attempt.payments[0].id;
+      await setCard('mada-5000');
+      expect((await post('/change', { plan_id: proId, cycle: 'monthly' })).status).toBe(200);
+      expect(charges.filter((c) => c.idempotencyKey === key)).toHaveLength(1);
+      expect((await live()).plan.code).toBe('pro');
+    });
+
+    it('the run moves a subscription whose invoice was paid but never followed through', async () => {
+      const { sub, open } = await pastDue();
+      const received = await receivedFor(open, new Date());
+      await prisma.platformInvoice.update({ where: { id: open.id }, data: { status: 'paid', amount_paid: open.total, paid_at: new Date(), paid_by_payment_id: received.id } });
+      const result = await runBillingTick(new Date(Date.now() + HOUR));
+      expect(result.finished).toBe(1);
+      expect((await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('active');
+    });
+
+    it('the run applies an upgrade whose invoice was paid but whose plan never changed', async () => {
+      await subscribe();
+      const stopped = jest.spyOn(state, 'applyUpgrade').mockRejectedValueOnce(new Error('Connection lost'));
+      expect((await post('/change', { plan_id: proId, cycle: 'monthly' })).status).toBe(500);
+      stopped.mockRestore();
+      const [invoice] = await prorations();
+      expect(invoice.status).toBe('paid');
+      expect((await live()).plan.code).toBe('clinic');
+      const result = await runBillingTick(new Date(Date.now() + HOUR));
+      expect(result.finished).toBe(1);
+      expect((await live()).plan.code).toBe('pro');
+      expect(await prisma.subscriptionEvent.count({ where: { organization_id: ctx.organizationId, kind: 'upgraded' } })).toBe(1);
+    });
+  });
 });

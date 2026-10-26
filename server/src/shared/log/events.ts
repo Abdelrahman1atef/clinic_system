@@ -70,7 +70,9 @@ export const LOG_EVENTS = {
   // 044 (audit FIN-01, FIN-02): a payment applied late, a charge without an answer, an upgrade paid after its period.
   'billing.payment_reconciled': { level: 'info', fields: ['organization_id', 'payment_id'], description: 'Confirmed payment applied by the billing run' },
   'billing.payment_outcome_unknown': { level: 'warn', fields: ['organization_id', 'payment_id'], errors: true, description: 'Card charge got no answer — resumed under the same key' },
-  'billing.upgrade_too_late': { level: 'error', fields: ['organization_id', 'invoice_id'], description: 'Upgrade paid after the period it was for — finance decides' },
+  'billing.upgrade_not_applied': { level: 'error', fields: ['organization_id', 'invoice_id', 'reason'], description: 'Upgrade paid but not applied (period ended, or the plan changed since) — finance decides' },
+  'billing.upgrade_unresumable': { level: 'error', fields: ['organization_id', 'payment_id', 'reason'], description: 'Upgrade charge without an answer that cannot be resumed (card replaced, period ended) — finance checks the gateway' },
+  'billing.payment_unattributed': { level: 'error', fields: ['organization_id', 'payment_id', 'invoice_id'], description: 'Payment on an invoice paid without a recorded payer and several candidates — finance decides' },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventName = keyof typeof LOG_EVENTS;

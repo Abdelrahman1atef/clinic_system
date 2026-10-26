@@ -39,8 +39,11 @@ export interface RequestMeta {
 type PlanRow = NonNullable<Awaited<ReturnType<typeof repo.findPlan>>>;
 type PaymentRow = { id: string; invoice_id: string; amount: Prisma.Decimal };
 type Settle = { status: 'succeeded' | 'failed' | 'canceled'; provider_payment_id: string | null; decline_code: string | null; decline_kind: 'soft' | 'hard' | null; received_at: Date | null };
-/** What applying a confirmed payment did: paid its invoice now, had paid it before, was given back, or found no invoice. */
-type Applied = 'paid' | 'already' | 'refunded' | 'missing';
+/**
+ * What applying a confirmed payment did: paid its invoice now, had paid it before, was given back, found no invoice — or
+ * (`unattributed`) found its invoice paid without a recorded payer and several candidates, left to finance.
+ */
+type Applied = 'paid' | 'already' | 'refunded' | 'missing' | 'unattributed';
 
 const money = (value: Prisma.Decimal | string | number) => fromHalalas(toHalalas(String(value)));
 const amountOf = (plan: PlanRow, cycle: Cycle) => withVat(periodPrice(plan, cycle), env.BILLING_VAT_RATE);
@@ -241,17 +244,18 @@ export const checkout = async (actor: Actor, input: { plan_id: string; cycle: Cy
   await refuseIfCancelledByOperator(org);
   const existing = await repo.findLive(actor.organization_id);
   if (existing && existing.status !== 'incomplete') throw conflict('errors.subscription_exists');
+  // 044 (audit FIN-01): a payment the gateway confirmed for an earlier checkout whose handling stopped is applied — the
+  // subscription starts on the plan *it* paid for, before this request changes anything — instead of a second charge.
+  if (existing && (await applyReceived(actor.organization_id, (await repo.findDrafts(existing.id)).map((d) => d.id), now))) {
+    throw conflict('errors.payment_already_received');
+  }
   const plan = await choosablePlan(input.plan_id, org.plan_id);
   const sub = existing
     ? await repo.update(existing.id, { plan_id: plan.id, cycle: input.cycle })
     : await repo.create({ organization_id: actor.organization_id, plan_id: plan.id, cycle: input.cycle, method: 'card', status: 'incomplete', created_by_user_id: actor.id });
   if (!existing) await state.addEvent(sub, 'created', null, 'incomplete', { kind: 'owner', id: actor.id }, { plan_id: plan.id, cycle: input.cycle });
-  // 044 (audit FIN-01): a payment the gateway confirmed for an earlier checkout whose handling stopped is applied — the
-  // subscription starts on it — instead of a second charge (or a draft that refuses to be replaced).
-  const drafts = await repo.findDrafts(sub.id);
-  if (await applyReceived(actor.organization_id, drafts.map((d) => d.id), now)) throw conflict('errors.payment_already_received');
   // A previous unpaid checkout draft is replaced by this one (a late payment of it is refunded on arrival).
-  for (const stale of drafts) await invoices.voidInvoice(stale.id, actor.organization_id, 'Replaced by a new checkout');
+  for (const stale of await repo.findDrafts(sub.id)) await invoices.voidInvoice(stale.id, actor.organization_id, 'Replaced by a new checkout');
   const end = addPeriod(now, input.cycle);
   const draft = await invoices.createDraft({
     organization_id: actor.organization_id,
@@ -308,16 +312,18 @@ const upgradeDescription = (plan: { name: string }) => `Upgrade to ${plan.name}`
 
 /**
  * 044 (MVP v1.42 rule B13; audit FIN-02): the upgrade an upgrade invoice paid for — the plan on its line — applied once
- * (compare-and-set in `state.applyUpgrade`), while the period it paid for still runs. A payment that lands after that
- * period is left to finance (an error event) rather than changing a plan the renewal already priced.
+ * (compare-and-set in `state.applyUpgrade`), while the period it paid for still runs and only when the plan has not changed
+ * since the invoice was made (review: a redelivered old callback must never undo a later change). A payment that cannot be
+ * applied that way is left to finance (an error event, unless only completing an earlier application).
  */
-const applyUpgradeFromInvoice = async (organization_id: string, invoice: repo.InvoiceRow, at: Date, actor: state.Actor) => {
+const applyUpgradeFromInvoice = async (organization_id: string, invoice: repo.InvoiceRow, at: Date, actor: state.Actor, recovering: boolean): Promise<boolean> => {
   const plan_id = invoice.lines.find((line) => line.plan_id)?.plan_id;
   if (!invoice.subscription_id || !plan_id) return false;
   const [sub, plan] = await Promise.all([repo.findById(invoice.subscription_id, organization_id), repo.findPlan(plan_id)]);
   if (!sub || !plan || sub.status === 'canceled' || sub.plan_id === plan.id) return false;
-  if (invoice.period_end && invoice.period_end <= at) {
-    logEvent('billing.upgrade_too_late', { organization_id, invoice_id: invoice.id }, 'error');
+  const ended = Boolean(invoice.period_end && invoice.period_end <= at);
+  if (ended || (await repo.planChangedSince(sub.id, invoice.created_at))) {
+    if (!recovering) logEvent('billing.upgrade_not_applied', { organization_id, invoice_id: invoice.id, reason: ended ? 'period_ended' : 'plan_changed' }, 'error');
     return false;
   }
   return state.applyUpgrade(sub, plan, invoice, at, actor);
@@ -329,18 +335,17 @@ const applyUpgradeFromInvoice = async (organization_id: string, invoice: repo.In
  * before, after a stop): the subscription moves only when no other invoice is open, so an old payment never clears a
  * newer unpaid one.
  */
-const paidEffects = async (organization_id: string, invoice: repo.InvoiceRow, at: Date, actor: state.Actor, recovering: boolean) => {
-  if (invoice.kind === 'proration') {
-    await applyUpgradeFromInvoice(organization_id, invoice, at, actor);
-    return;
-  }
+const paidEffects = async (organization_id: string, invoice: repo.InvoiceRow, at: Date, actor: state.Actor, recovering: boolean): Promise<boolean> => {
+  if (invoice.kind === 'proration') return applyUpgradeFromInvoice(organization_id, invoice, at, actor, recovering);
+  let moved = false;
   if (invoice.subscription_id) {
     const sub = await repo.findById(invoice.subscription_id, organization_id);
-    if (sub && ['incomplete', 'past_due', 'unpaid'].includes(sub.status) && !(recovering && (await repo.findOpenInvoice(sub.id)))) {
-      await state.applyPaid(sub, invoice, at, { kind: 'system' });
-    }
+    // Review: completing an old payment never clears a newer invoice — open, or voided by finance since.
+    const superseded = recovering && ((await repo.findOpenInvoice(invoice.subscription_id)) || (await repo.newerInvoiceExists(invoice.subscription_id, invoice.created_at)));
+    if (sub && ['incomplete', 'past_due', 'unpaid'].includes(sub.status) && !superseded) moved = await state.applyPaid(sub, invoice, at, { kind: 'system' });
   }
   await notifyOwners(organization_id, 'payment_succeeded', { number: invoice.number ?? '', total: money(invoice.total) }, invoice.id);
+  return moved;
 };
 
 /**
@@ -357,6 +362,7 @@ const applyPayment = async (organization_id: string, payment: PaymentRow, provid
     await paidEffects(organization_id, invoice, at, actor, true);
     return 'already';
   }
+  if (invoice.status === 'paid' && !invoice.paid_by_payment_id) return claimUnattributed(organization_id, invoice, payment, at, actor);
   if (invoice.status === 'paid' || invoice.status === 'void') {
     await refundUnapplied(organization_id, payment, providerPaymentId);
     return 'refunded';
@@ -364,12 +370,29 @@ const applyPayment = async (organization_id: string, payment: PaymentRow, provid
   const issued = invoice.status === 'draft' ? await invoices.issue(invoice.id, organization_id, at) : invoice;
   if (!(await repo.markInvoicePaid(issued.id, money(payment.amount), at, payment.id))) {
     // Someone got there first: this same payment (its callback and its request race) — or another one, or a void.
-    if ((await repo.findInvoice(issued.id, organization_id))?.paid_by_payment_id === payment.id) return 'already';
+    const current = await repo.findInvoice(issued.id, organization_id);
+    if (current?.paid_by_payment_id === payment.id) return 'already';
+    if (current?.status === 'paid' && !current.paid_by_payment_id) return claimUnattributed(organization_id, current, payment, at, actor);
     await refundUnapplied(organization_id, payment, providerPaymentId);
     return 'refunded';
   }
   await paidEffects(organization_id, issued, at, actor, false);
   return 'paid';
+};
+
+/**
+ * 044 (review): an invoice paid without a recorded payer — by an older release, during a deploy or a rollback. Its payer is
+ * this payment when it is the only one that took money for the invoice (recorded once); otherwise finance decides — nothing
+ * is given back automatically, since the payment may be the one that paid.
+ */
+const claimUnattributed = async (organization_id: string, invoice: repo.InvoiceRow, payment: PaymentRow, at: Date, actor: state.Actor): Promise<Applied> => {
+  const confirmed = await repo.confirmedPaymentsOf(invoice.id);
+  if (confirmed.length === 1 && confirmed[0].id === payment.id && (await repo.claimPayer(invoice.id, payment.id))) {
+    await paidEffects(organization_id, { ...invoice, paid_by_payment_id: payment.id }, at, actor, true);
+    return 'already';
+  }
+  logEvent('billing.payment_unattributed', { organization_id, payment_id: payment.id, invoice_id: invoice.id }, 'error');
+  return 'unattributed';
 };
 
 /** 044 (audit FIN-01): the confirmed payments of `invoiceIds` applied — true when one of them paid its invoice. */
@@ -618,7 +641,7 @@ const chargeOpenInvoice = async (sub: repo.SubscriptionRow, invoice: repo.Invoic
   let outcome = await settleAndApply(sub.organization_id, payment, settledBy(charge, now), now);
   if (outcome === 'not_pending') outcome = await settledElsewhere(sub.organization_id, payment.id, now, { kind: 'system' });
   if (outcome === 'paid' || outcome === 'already') return 'paid';
-  if (outcome === 'refunded' || outcome === 'missing') return 'unapplied';
+  if (outcome === 'refunded' || outcome === 'missing' || outcome === 'unattributed') return 'unapplied';
   const decline = { kind: charge.declineKind ?? ('soft' as const), code: charge.declineCode ?? null };
   // Once more after a lost compare-and-set: a card saved while the charge ran makes the decline soft (retried next run).
   for (let tries = 0; tries < 2; tries += 1) {
@@ -683,10 +706,18 @@ const resolveOpenUpgrades = async (sub: repo.SubscriptionRow, now: Date, actor: 
     const plan_id = invoice.lines.find((line) => line.plan_id)?.plan_id;
     const plan = plan_id ? await repo.findPlan(plan_id) : null;
     const token = openToken(sub.organization_id, sub.payment_method);
+    // Review: resumed only with the card it was made with (a gateway answers a key only for the same request — another
+    // card would be refused or charged anew) and while its period runs. Otherwise finance looks at it (the gateway's
+    // dashboard, by the payment id) and other changes go on — a late success is then not applied (plan changed) and is
+    // reported too.
+    const reason = !token || !plan ? 'no_card_or_plan' : sub.payment_method && sub.payment_method.created_at > pending.created_at ? 'card_replaced' : invoice.period_end && invoice.period_end <= now ? 'period_ended' : null;
+    if (reason) {
+      logEvent('billing.upgrade_unresumable', { organization_id: sub.organization_id, payment_id: pending.id, reason }, 'error');
+      continue;
+    }
     let charge: ChargeResult;
     try {
-      if (!token || !plan) throw new Error('The upgrade charge cannot be resumed without its card and plan');
-      charge = await paymentGateway().chargeToken({ paymentId: pending.id, token, amount: money(pending.amount), currency: 'SAR', description: upgradeDescription(plan), idempotencyKey: pending.id });
+      charge = await paymentGateway().chargeToken({ paymentId: pending.id, token: token!, amount: money(pending.amount), currency: 'SAR', description: upgradeDescription(plan!), idempotencyKey: pending.id });
     } catch (err) {
       logEvent('billing.payment_outcome_unknown', { organization_id: sub.organization_id, payment_id: pending.id, ...errorFields(err) }, 'warn');
       return 'unknown';
@@ -720,6 +751,17 @@ export const reconcilePayment = async (paymentId: string, organization_id: strin
     if (outcome === 'paid') logEvent('billing.payment_reconciled', { organization_id, payment_id: payment.id });
     if (outcome === 'refunded' && (await repo.findPayment(paymentId, organization_id))?.status === 'succeeded') return 'refund_failed' as const;
     return outcome;
+  });
+
+/**
+ * The billing run (044, review): an invoice that was paid but whose subscription or upgrade a stop left unchanged is followed
+ * through (the same guarded step a redelivered callback runs) — true when it moved something.
+ */
+export const finishPaidInvoice = async (invoiceId: string, organization_id: string, now: Date = new Date()) =>
+  runAsOrganization(organization_id, async () => {
+    const invoice = await repo.findInvoice(invoiceId, organization_id);
+    if (!invoice || invoice.status !== 'paid' || !invoice.paid_by_payment_id) return false;
+    return paidEffects(organization_id, invoice, now, { kind: 'system' }, true);
   });
 
 /** The subscription's invoice for the period starting at `start` — found again after an interrupted run, else made. */
