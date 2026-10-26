@@ -55,13 +55,16 @@ const CONTRACT: Record<string, { windows: string[]; condition: string; severity:
   'obs-backup-missing': { windows: ['[2h]'], condition: '$A > 0', severity: 'critical', also: ['absent_over_time(', 'service="backup"', '|= "backup: ok"'] },
   'obs-disk-low': { windows: ['[10m]'], condition: '$A < 10', severity: 'critical', also: ['event="app.heartbeat"', 'unwrap disk_free_pct'] },
   'obs-not-ready': { windows: ['[5m]'], condition: '$A >= 3', severity: 'critical', also: ['event="health.not_ready"'] },
+  // 044 (audit OPS-01 full, Wave 1 1.8): certificates the proxy could not obtain or renew, and a job queue that stays backed up.
+  'obs-tls-failing': { windows: ['[1h]'], condition: '$A >= 1', severity: 'critical', also: ['service="web"', 'logger=~"tls.*"', 'level="error"'] },
+  'obs-queue-backlog': { windows: ['[15m]'], condition: '$A > 500', severity: 'warning', also: ['event="app.heartbeat"', 'unwrap queue_waiting_max'] },
 };
 
 /** Rules that read the heartbeat (synthetic by design) or a non-API container that writes no synthetic lines. */
-const READS_SYNTHETIC_OR_BACKUP = new Set(['obs-logs-stopped', 'obs-disk-low', 'obs-backup-failed', 'obs-backup-missing']);
+const READS_SYNTHETIC_OR_BACKUP = new Set(['obs-logs-stopped', 'obs-disk-low', 'obs-backup-failed', 'obs-backup-missing', 'obs-queue-backlog']);
 
 describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
-  it('provisions exactly the contract rules (seven of 029, four of 043), evaluated every minute', () => {
+  it('provisions exactly the contract rules (seven of 029, four of 043, two of 044), evaluated every minute', () => {
     expect(rules.map((r) => r.uid).sort()).toEqual(Object.keys(CONTRACT).sort());
     expect(file.groups.every((g) => g.interval === '1m')).toBe(true);
   });
@@ -123,6 +126,29 @@ describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
       expect(runbook).toMatch(anchor);
       expect(dashboards.has(rule.dashboardUid)).toBe(true);
     }
+  });
+
+  it('can also page a second channel: critical and security alerts to GRAFANA_ALERT_WEBHOOK_URL (044, audit OPS-01)', () => {
+    const contact = fs.readFileSync(path.join(alertingDir, 'contact-points.yaml'), 'utf8');
+    const policies = yaml.safeLoad(fs.readFileSync(path.join(alertingDir, 'policies.yaml'), 'utf8')) as {
+      policies: { receiver: string; routes?: { receiver: string; continue?: boolean; object_matchers?: string[][] }[] }[];
+    };
+    expect(contact).toMatch(/name: owner-webhook/);
+    expect(contact).toMatch(/type: webhook/);
+    expect(contact).toMatch(/url: \$\{GRAFANA_ALERT_WEBHOOK_URL\}/);
+    const [root] = policies.policies;
+    expect(root.receiver).toBe('owner-email');
+    // Every alert still reaches the e-mail; critical and security ones also the webhook (both routes continue).
+    expect(root.routes).toEqual([
+      expect.objectContaining({ receiver: 'owner-email', continue: true }),
+      expect.objectContaining({ receiver: 'owner-webhook', continue: true, object_matchers: [['severity', '=~', 'critical|security']] }),
+    ]);
+    const entry = fs.readFileSync(path.join(repoRoot, 'deploy/observability/grafana/entrypoint.sh'), 'utf8');
+    // The entrypoint drops whichever channel is not configured, so an empty one never breaks start-up.
+    expect(entry).toContain("sed -i '/# @webhook-start/,/# @webhook-end/d'");
+    expect(entry).toContain("sed -i '/# @email-start/,/# @email-end/d'");
+    const compose = fs.readFileSync(path.join(repoRoot, 'deploy/compose.observability.yaml'), 'utf8');
+    expect(compose).toMatch(/GRAFANA_ALERT_WEBHOOK_URL: \$\{GRAFANA_ALERT_WEBHOOK_URL:-\}/);
   });
 
   it('sends alerts to the owner-email contact point built from GRAFANA_ALERT_EMAILS', () => {

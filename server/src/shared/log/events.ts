@@ -33,7 +33,7 @@ export const LOG_EVENTS = {
   'process.unhandled_rejection': { level: 'error', fields: [], errors: true, description: 'Unhandled promise rejection', alert: 'obs-error-spike' },
   'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },
   'process.stopping': { level: 'info', fields: ['signal'], description: 'Shutdown signal received, closing connections' },
-  'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
+  'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct', 'queue_waiting_max'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
   // 043 (audit 2026-10-25 OPS-01): a readiness check answered 503 — the dependency names only, for obs-not-ready.
   'health.not_ready': { level: 'warn', fields: ['failing'], description: 'Readiness check failed', alert: 'obs-not-ready' },
   'drill.error': { level: 'error', fields: ['requested_by'], synthetic: true, description: 'Logging drill test error (harmless)' },

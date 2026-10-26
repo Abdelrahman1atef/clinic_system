@@ -38,6 +38,16 @@ describe('heartbeat (FR-024)', () => {
     expect(capture.events('app.heartbeat')[0]).toMatchObject({ disk_free_pct: null });
   });
 
+  it('reports the longest waiting queue for the obs-queue-backlog alert (044, audit OPS-01)', async () => {
+    startHeartbeat({
+      intervalMs: 60_000,
+      queueCounts: async () => ({ audit: { waiting: 3, active: 0, delayed: 0, failed: 0 }, messages: { waiting: 812, active: 1, delayed: 0, failed: 2 } }),
+      diskFreePct: async () => 50,
+    });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({ queue_waiting_max: 812 });
+  });
+
   it('stops on stopHeartbeat', async () => {
     startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}) });
     stopHeartbeat();

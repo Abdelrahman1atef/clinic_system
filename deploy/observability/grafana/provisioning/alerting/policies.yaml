@@ -1,5 +1,7 @@
 # 029 (FR-025, SC-004): every alert goes to the owner's channel quickly (30 s group wait) and is sent again while it
 # keeps firing; a resolved message follows when the condition ends. Provisioned only with contact-points.yaml.
+# 044 (audit OPS-01): both routes continue, so every alert reaches the e-mail and critical / security ones also the webhook.
+# The entrypoint drops the route of a channel that is not configured and, without e-mail, makes the webhook the default.
 apiVersion: 1
 
 policies:
@@ -9,3 +11,14 @@ policies:
     group_wait: 30s
     group_interval: 1m
     repeat_interval: 4h
+    routes:
+      # @email-start
+      - receiver: owner-email
+        continue: true
+      # @email-end
+      # @webhook-start
+      - receiver: owner-webhook
+        continue: true
+        object_matchers:
+          - ['severity', '=~', 'critical|security']
+      # @webhook-end

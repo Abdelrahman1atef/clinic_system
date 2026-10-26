@@ -6375,6 +6375,7 @@ LOGS_HOST=logs.localhost        # the log screen's host behind the reverse proxy
 LOG_RETENTION_DAYS=30           # hot retention, 7–90 (the deploy script refuses another value)
 GRAFANA_ADMIN_PASSWORD_FILE=./secrets/grafana_admin_password   # the stack refuses to start without this; admin/admin never works
 GRAFANA_ALERT_EMAILS=           # comma-separated; empty = no alerts are sent (still visible in the alert list)
+GRAFANA_ALERT_WEBHOOK_URL=      # v1.42: optional — critical and security alerts also posted here (paging / chat webhook)
 LOG_DAILY_BUDGET_MB=500         # per-service daily volume alert threshold
 LOG_MAX_SIZE=50m                # Docker log rotation per container (the on-disk buffer)
 LOG_MAX_FILE=5
