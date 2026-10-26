@@ -5,8 +5,8 @@
 # It touches no development or production database; everything it creates is named `$NAME-*` and removed at the end
 # (KEEP=1 keeps it for inspection).
 #
-#   deploy/backup/rehearse-local.sh                      # from the repository root, Docker running
-#   REHEARSAL_BACKUP_SH=<file> REHEARSAL_RESTORE_SH=<file> deploy/backup/rehearse-local.sh
+#   bash deploy/backup/rehearse-local.sh                 # from the repository root, Docker running
+#   REHEARSAL_BACKUP_SH=<file> REHEARSAL_RESTORE_SH=<file> bash deploy/backup/rehearse-local.sh
 #                                                        # run an older backup.sh / restore.sh to see it fail
 #
 # What it proves: the image builds; backup.sh dumps under FORCE row-level security as clinic_bypass and its manifest

@@ -106,7 +106,7 @@ any mismatch.
 
 ## Local rehearsal — after any change to the backup path
 
-`deploy/backup/rehearse-local.sh` (043) runs the whole path on disposable containers from the repository root with
+`bash deploy/backup/rehearse-local.sh` (043) runs the whole path on disposable containers from the repository root with
 Docker running: builds the backup image, builds a source database with the fictional demo clinic and a patient
 photo, writes rows into it **while** `backup.sh` runs, restores into a **brand-new** PostgreSQL cluster that has
 never seen the application roles, and checks every refusal above. It ends with `REHEARSAL PASSED` (exit 0) or the
