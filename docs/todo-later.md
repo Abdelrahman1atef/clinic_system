@@ -181,29 +181,68 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
-## 043 pilot blockers follow-ups (audit 2026-10-25 Wave 0 — owner items, `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md`)
+## Wave 0 — your checklist before the first real clinic (audit 2026-10-25)
 
-- [x] **Merge 043** — merged 2026-10-26 (f59e103) on the owner's go.
-- [ ] **Legal (L-1, L-2, L-4)** — counsel: lawful basis + DPA with the pilot clinic, hosting **and backup** region (D3),
-      retention schedule (D10).
-- [ ] **Keys (S-1, S-2)** — the offline `age` key pair with two custodians; a separate encrypted copy of the platform master key.
-- [ ] **Backup storage (S-3, S-4)** — a bucket with Object Lock or versioning and credentials that cannot delete locked
-      versions; documents in the backup remote encrypted (rclone `crypt`) or a written AUD-10 decision — and the public
-      site's "encrypted backups" wording to match (go-live C4/C5).
-- [ ] **Monitors (S-6)** — an external uptime monitor on `/health/ready`, the backup dead man's switch behind
-      `BACKUP_HEARTBEAT_URL` (now required in production), a named on-call person; drill K2.
-- [ ] **SMTP (P-4)** — `SMTP_HOST` set, or resets and invitations are never sent.
-- [ ] **Drill K1** — restore on an isolated VM with the key holder (`docs/operations/backup-restore.md` *Drill K1*); record
-      RTO / RPO. The local rehearsal (`bash deploy/backup/rehearse-local.sh`) passed on 2026-10-26 — it is not K1.
-- [ ] **Clinician sign-offs C-1, C-2** — the notation on screens and prints (Palmer prints in FDI, the report says so —
-      the report font has no Palmer brackets; keep, or add a font with those glyphs) and the *Medical notes* alert wording
-      and colour (amber, like medications).
-- [ ] **Pilot limits** (record in `10`): one Saudi clinic in SAR; no hall *display* call mode; no marketing campaigns; no
-      platform tax invoices.
-- [ ] **A staging run of the e2e suite** (TST-01) and the manual UAT of the audit's `05` §6 in Arabic and English.
-- [ ] **Not in 043 (left for later)** — the import preview's English "Procedure on tooth N" text and the perio furcation
-      error name the stored tooth number (server-written strings); medical notes are not on the appointment dialog's
-      alert line; the public site's backup wording (owner decision above).
+The engineering part of Wave 0 is merged (043, f59e103, 2026-10-26). What is left can only be done by you, counsel, a
+clinician or a provider. Ids are those of `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md` — sign and date
+each row there; most map to a line of `docs/operations/go-live-checklist.md`. When every **pilot** item below is ticked and
+drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONAL GO** (update `00-executive-decision.md`).
+
+### Legal (counsel)
+- [ ] **L-1** Lawful basis and controller/processor roles for patient data; DPA signed with the pilot clinic.
+- [ ] **L-2** Hosting provider and region (D3) — **including the backup remote's region**.
+- [ ] **L-4** Retention schedule: data after cancellation (`TENANT_RETENTION_DAYS`, placeholder 90 days), clinical records,
+      invoices, audit logs (immutable, hold clinical values), backups of deleted clinics.
+- [ ] **L-8** Breach-notification duty and a named contact (regulator, clinics, patients).
+
+### Keys, backups and monitoring
+- [ ] **S-1** Generate the offline `age` key pair; two custodians; sealed copies. Put the public key in `BACKUP_AGE_RECIPIENT`.
+- [ ] **S-2** Back up `deploy/secrets/platform-master-key.json` separately (encrypted, off the server).
+- [ ] **S-3** Backup bucket with Object Lock or versioning; server credentials that cannot delete locked versions (go-live C5).
+- [ ] **S-4** Documents in the backup remote: an rclone `crypt` remote, or a written decision to keep them plain at the provider
+      (AUD-10) — and make the public site's "encrypted backups" wording match (L-7, go-live C4).
+- [ ] **S-6** External uptime monitor on `https://<domain>/health/ready`; a dead man's switch URL in `BACKUP_HEARTBEAT_URL` (the
+      API now refuses to start without it); a named on-call person who has read `docs/operations/incident-response.md`.
+- [ ] **K1** Restore drill on an isolated VM with the key holder (`docs/operations/backup-restore.md` *Drill K1*); record RTO/RPO.
+      (The local rehearsal `bash deploy/backup/rehearse-local.sh` passed 2026-10-26 — it is not K1.)
+- [ ] **K2** Alert drill: stop the API → the uptime monitor pages a phone; break the backup remote → the heartbeat goes missing
+      and pages; if the log stack is on, set `GRAFANA_ALERT_EMAILS` and trigger each rule once (S-7).
+- [ ] **S-8** For each deploy while CI is off: the local gate log and image IDs in the *Release record* of `docs/status-report.md`.
+- [ ] **S-9** `PLATFORM_ALLOWED_IPS` (**space-separated**), the first and a second platform owner, passkeys.
+- [ ] **S-10** The clinic's Owner and Admins set up their second factor and saved the recovery codes.
+- [ ] **S-11** Inspect `clinic_system.rar` at the repository root and move it out of the working tree.
+
+### Providers and money
+- [ ] **P-4** An SMTP relay with SPF/DKIM/DMARC, `SMTP_HOST` set — otherwise password resets and invitations are never sent.
+- [ ] **P-1 / P-2 / P-3** only if used in the pilot: Meta verification + approved WhatsApp templates; webhook URL + app secret
+      per connection and a real-phone STOP walk; SMS sender IDs.
+- [ ] **F-5** VAT settings of the pilot clinic (rate, citizen exemption) checked by the accountant.
+- [ ] **F-7** The accountant's answers on the clinic's own invoices (e-invoicing duty, cancelling issued invoices, discounts on
+      the printed invoice).
+- [ ] **F-8** Who holds *Invoices — Discount*, the maximum discount, whether the front desk may edit line prices.
+
+### Clinical (a licensed clinician)
+- [ ] **C-1** Tooth notation on screens and prints (043: every tooth in the reader's notation; Palmer prints as FDI and says so).
+- [ ] **C-2** The *Medical notes* alert (amber, beside allergies) and alert rules ("no known allergies").
+- [ ] **C-3** The dental catalogue (202 ICD-10-CM K00–K14 codes + symptoms, signs, chronic conditions).
+- [ ] **C-4** Periodontal staging and its missing-input behaviour — only if perio is used in the pilot.
+- [ ] **C-6** Finding suggestions, intake ranges, adult chart age, visit report contents, text-suggestion wording, multi-tooth rules.
+- [ ] **C-7** May a check-in or no-show happen before the appointment's day? (W-05)
+
+### Pilot limits and operations (record in `10-owner-signoffs.md`)
+- [ ] **Pilot limits** — one Saudi clinic in SAR; no waiting-hall *display* call mode (S-12) until Wave 1 1.1; no marketing
+      campaigns until Wave 1 1.2; no platform tax invoices (F-2) until Wave 1 1.4.
+- [ ] **O-1** Clinic set-up (profile, branch, rooms, hours, staff, services and prices, billing settings, templates).
+- [ ] **O-2** Import existing patients (their medical notes now show) — or decline.
+- [ ] **O-3** Staff training in Arabic and English; **O-4** the manual UAT of the audit's `05` §6 for receptionist, doctor,
+      assistant, accountant and Owner; **O-5** support contacts and in-app Help checked; **O-6** pilot-exit criteria agreed.
+- [ ] **TST-01** One green Playwright run on staging (never on the production checkout — it rewrites `deploy/.env`).
+- [ ] **On production after every deploy**: `node dist/cli/rls-check.js` as `clinic_app` exits 0 with no `PROBLEM` line;
+      `PLATFORM_ALLOWED_IPS` refuses an outside address at Caddy and the API; certificates on the app, admin and public hosts.
+
+### Left out of 043 (engineering, small)
+- [ ] The import preview's English "Procedure on tooth N" text and the perio furcation error name the stored tooth number;
+      medical notes are not on the appointment dialog's alert line.
 
 ## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
 
