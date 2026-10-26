@@ -1659,11 +1659,21 @@ payment readers only.
     `appointment.not_callable`. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
     The branch's **call mode** (`branches.call_mode`, Branch settings, Owner and Admin, default `table`) fits the clinic's
     size: `table` — the mark only (a doctor working alone); `sound` — also a short chime on every open waiting room of the
-    branch when someone else calls; `display` — the chime and a **waiting-hall screen**: `/waiting-display` (signed in with
-    Appointments Read, full screen, both languages) shows the latest call large and the five before it — ticket number,
+    branch when someone else calls; `display` — the chime and a **waiting-hall screen**: `/waiting-display` (*v1.42*: opened
+    with a hall-screen link, never a staff session — below; full screen, both languages) shows the latest call large and the five before it — ticket number,
     doctor and room, **never patient names** — fed by `GET /appointments/calls?branch_id&date` (Appointments Read, the
     branch's calls of the day, newest first, at most 20), polled every 5 seconds, with the chime after the operator presses
     *Start* (browsers allow sound only after a click). Without `display`, the screen says it is off for the branch.
+    *v1.42* (audit 2026-10-25 TEN-01) — **hall-screen links**: the TV held a staff session that could open every patient's
+    file. A screen is now a `WaitingDisplay` of the branch (`waiting_displays`: name, sha-256 of its secret, created by, last
+    seen, removed), at most five live per branch, managed in Branch settings → *Hall screens* by Branches Write (Owner,
+    Admin): `GET` / `POST /branches/:branchId/displays`, `DELETE /branches/:branchId/displays/:displayId` (audited as
+    `waiting_display`, never with the key). Creating one answers its key `<organization_id>.<id>.<secret>` and link
+    `<clinic address>/waiting-display#key=…` **once**. The calls feed accepts `Authorization: Display <key>` for the key's
+    branch and the clinic's today only (the query cannot widen it, no caller is named, no calls unless the mode is
+    `display`); the key opens no other route (401), never refreshes, and stops at once when the screen is removed, the
+    branch is inactive or the clinic is cancelled or deleted. The page keeps the key in its browser and drops it from the
+    address bar.
 27. **The waiting room as a table.** The clinic dashboard's waiting room (rule 18) shows the day's **arrived** patients
     (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts:
     *Ticket*; *Actions* — icon buttons with a visible label on hover and focus and an accessible name, shown by permission
@@ -1681,7 +1691,8 @@ payment readers only.
 Also in v1.40: §5 Branch `call_mode` (`table` | `sound` | `display`, default `table`); §8 Appointment `ticket_number`
 (int, unique with branch and date), `checked_in_by`, `called_at`, `called_by`, `call_count` (default 0); §6 rule 9
 `waiting_view`; §19 unique index `(branch_id, date, ticket_number)` and the board's index; §20 — *Call* is Appointments Update
-(scope applies), the calls feed and the hall screen Appointments Read, `fee_payments` Payments Read.
+(scope applies), the calls feed Appointments Read (*v1.42*: or a hall-screen link), hall-screen links Branches Write,
+`fee_payments` Payments Read.
 
 ### Calendar Views
 

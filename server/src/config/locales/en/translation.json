@@ -320,7 +320,9 @@
     "derm_informed_before_result": "The patient cannot be told before the result",
     "derm_settings_invalid": "Some procedure settings are not valid",
     "derm_lesion_mismatch": "A treated lesion belongs to another patient",
-    "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm"
+    "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm",
+    "display_limit": "This branch already has five hall screens — remove one first.",
+    "display_not_found": "Hall screen not found"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -547,7 +549,9 @@
     "derm_consent_saved": "Photo consent recorded",
     "derm_consent_withdrawn": "Photo consent withdrawn",
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
-    "patient_called": "Patient called"
+    "patient_called": "Patient called",
+    "display_created": "Hall screen added",
+    "display_removed": "Hall screen removed"
   },
   "validation": {
     "required": "{{field}} is required",

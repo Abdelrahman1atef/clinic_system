@@ -33,6 +33,28 @@ export const update = async (id: string, input: Partial<BranchInput> & { status?
   (await api.put<Branch>(`/branches/${id}`, input)).data;
 export const remove = async (id: string): Promise<Branch> => (await api.delete<Branch>(`/branches/${id}`)).data;
 
+/** 044 (MVP v1.42 §8 rule 26): a waiting-hall screen of the branch (its key is shown once, at creation). */
+export interface HallScreen {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface NewHallScreen extends HallScreen {
+  key: string;
+  /** The link to open on the TV — `…/waiting-display#key=…`. */
+  url: string;
+}
+
+export const listDisplays = async (branchId: string): Promise<HallScreen[]> => (await api.get<HallScreen[]>(`/branches/${branchId}/displays`)).data;
+export const addDisplay = async (branchId: string, name: string): Promise<NewHallScreen> =>
+  (await api.post<NewHallScreen>(`/branches/${branchId}/displays`, { name })).data;
+export const removeDisplay = async (branchId: string, displayId: string): Promise<void> => {
+  await api.delete(`/branches/${branchId}/displays/${displayId}`);
+};
+
 // ---- rooms (spec §5) --------------------------------------------------------------------------
 
 export type RoomType = 'exam' | 'procedure' | 'general';

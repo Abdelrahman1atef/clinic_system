@@ -320,7 +320,9 @@
     "derm_informed_before_result": "لا يمكن إبلاغ المريض قبل صدور النتيجة",
     "derm_settings_invalid": "بعض إعدادات الإجراء غير صحيحة",
     "derm_lesion_mismatch": "إحدى الآفات المعالجة لمريض آخر",
-    "derm_size_invalid": "أدخل حجمًا من {{min}} إلى {{max}} مم"
+    "derm_size_invalid": "أدخل حجمًا من {{min}} إلى {{max}} مم",
+    "display_limit": "لهذا الفرع خمس شاشات صالة بالفعل — احذف واحدة أولًا.",
+    "display_not_found": "شاشة الصالة غير موجودة"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
@@ -547,7 +549,9 @@
     "derm_consent_saved": "تم تسجيل موافقة التصوير",
     "derm_consent_withdrawn": "سُحبت موافقة التصوير",
     "password_change_required": "اختر كلمة مرور خاصة بك للمتابعة — كلمة المرور المؤقتة تعمل مرة واحدة فقط.",
-    "patient_called": "تم استدعاء المريض"
+    "patient_called": "تم استدعاء المريض",
+    "display_created": "تمت إضافة شاشة الصالة",
+    "display_removed": "تم حذف شاشة الصالة"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

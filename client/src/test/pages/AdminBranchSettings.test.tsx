@@ -480,12 +480,16 @@ describe('<AdminBranchSettings>', () => {
     it('offers the three call modes and saves the chosen one for the branch', async () => {
       const user = userEvent.setup();
       vi.mocked(branchesApi.update).mockResolvedValue({ ...main, call_mode: 'display' });
+      vi.mocked(branchesApi.listDisplays).mockResolvedValue([]);
       renderSettings();
       const card = await screen.findByRole('region', { name: 'Calling patients' });
       expect(within(card).getByRole('radio', { name: /^Table only/ })).toHaveAttribute('aria-checked', 'true');
       await user.click(within(card).getByRole('radio', { name: /^Table, sound and waiting-hall screen/ }));
       await waitFor(() => expect(branchesApi.update).toHaveBeenCalledWith('br1', { call_mode: 'display' }));
-      expect(await within(card).findByRole('link', { name: /Open the waiting-hall screen/ })).toHaveAttribute('href', '/waiting-display');
+      // 044 (audit TEN-01): the hall screen opens with a link made here — no staff session on the TV.
+      expect(await within(card).findByRole('region', { name: 'Hall screens' })).toBeInTheDocument();
+      expect(within(card).getByRole('button', { name: 'Add screen' })).toBeInTheDocument();
+      expect(within(card).queryByRole('link', { name: /waiting-hall screen/ })).toBeNull();
     });
 
     it('is read-only for a user who may not change the branch', async () => {

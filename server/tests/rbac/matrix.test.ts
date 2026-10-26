@@ -102,6 +102,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/branches/${c.branchId}`, permission: 'branches:write', body: () => ({ phone: '+966500000010' }) },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}/rooms`, permission: 'branches:read' },
   { method: 'post', path: (c) => `/api/v1/branches/${c.branchId}/rooms`, permission: 'branches:write', body: () => ({ name: `Room ${Math.random().toString(36).slice(2, 6)}` }) },
+  // 044 (MVP v1.42 §8 rule 26): hall-screen links — Branches Write, like the call mode.
+  { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}/displays`, permission: 'branches:write' },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}/working-hours`, permission: 'branches:read' },
   { method: 'get', path: (c) => `/api/v1/branches/${c.branchId}/holidays`, permission: 'branches:read' },
   { method: 'post', path: (c) => `/api/v1/branches/${c.branchId}/working-hours/copy`, permission: 'branches:write', body: () => ({ from_day: 6, to_days: [5] }) },

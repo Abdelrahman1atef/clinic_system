@@ -459,6 +459,7 @@ model Organization {
   derm_photo_consents       DermPhotoConsent[]
   /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
   text_suggestions          TextSuggestion[]
+  waiting_displays          WaitingDisplay[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -636,6 +637,8 @@ model Branch {
   updated_at      DateTime     @updatedAt
 
   organization       Organization         @relation(fields: [organization_id], references: [id])
+  /// 044 (MVP v1.42 §8 rule 26): the branch's waiting-hall screens.
+  waiting_displays   WaitingDisplay[]
   users              User[]
   rooms              Room[]
   working_hours      WorkingHours[]
@@ -4547,4 +4550,26 @@ model TextSuggestion {
   @@index([organization_id, context, is_active])
   @@index([user_id])
   @@map("text_suggestions")
+}
+
+/// 044 (MVP v1.42 §8 rule 26; audit 2026-10-25 TEN-01): a waiting-hall screen's link. Its key
+/// (`<organization_id>.<id>.<secret>`, shown once) opens only the branch's calls feed — never a staff session; the secret
+/// is stored as its sha-256. At most five live per branch; removed with `revoked_at`.
+model WaitingDisplay {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id       String    @db.Uuid
+  name            String    @db.VarChar(60)
+  key_hash        String    @unique @db.Char(64)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now())
+  last_seen_at    DateTime?
+  revoked_at      DateTime?
+  revoked_by      String?   @db.Uuid
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  branch       Branch       @relation(fields: [branch_id], references: [id])
+
+  @@index([organization_id, branch_id, revoked_at])
+  @@map("waiting_displays")
 }

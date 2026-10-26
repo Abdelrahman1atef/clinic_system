@@ -114,6 +114,10 @@ const CONTRACT: Route[] = [
   { method: 'delete', path: '/api/v1/branches/:id' },
   { method: 'post', path: '/api/v1/branches/:branchId/rooms' },
   { method: 'get', path: '/api/v1/branches/:branchId/rooms' },
+  // 044 (MVP v1.42 §8 rule 26): hall-screen links.
+  { method: 'get', path: '/api/v1/branches/:branchId/displays' },
+  { method: 'post', path: '/api/v1/branches/:branchId/displays' },
+  { method: 'delete', path: '/api/v1/branches/:branchId/displays/:displayId' },
   { method: 'put', path: '/api/v1/rooms/:id' },
   { method: 'delete', path: '/api/v1/rooms/:id' },
   { method: 'post', path: '/api/v1/branches/:branchId/working-hours' },

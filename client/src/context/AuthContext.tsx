@@ -30,8 +30,10 @@ interface AuthContextType {
   signedOutByUser: boolean;
 }
 
-/** 028 (P47): the support-session page opens in its own tab with a one-time code - it never tries the cookie. */
-const isSupportEntry = (): boolean => typeof window !== 'undefined' && window.location.pathname.startsWith('/support-session');
+/** 028 (P47): the support-session page opens in its own tab with a one-time code - it never tries the cookie. 044 (audit TEN-01):
+ * nor does the waiting-hall screen, which reads the calls with its display link only (a TV in the hall holds no session). */
+const isSupportEntry = (): boolean =>
+  typeof window !== 'undefined' && (window.location.pathname.startsWith('/support-session') || window.location.pathname.startsWith('/waiting-display'));
 
 /** Exported (only) so components that must degrade gracefully outside an `AuthProvider` (e.g. in a unit test
  * that renders a component in isolation) can read it with `useContext` directly instead of `useAuth()`,
