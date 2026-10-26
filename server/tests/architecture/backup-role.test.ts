@@ -19,6 +19,18 @@ describe('backup role (audit AUD-07)', () => {
     expect(backup).not.toMatch(/\$DATABASE_URL\b|\$\{DATABASE_URL/);
   });
 
+  it.each(['backup.sh', 'restore.sh'])(
+    '%s hands libpq a URL it accepts — Prisma-only parameters dropped, ${DB_*} references filled (043)',
+    (file) => {
+      // deploy/env.production.example writes `?schema=public` (Prisma's); pg_dump / psql / pg_restore refuse it with
+      // `invalid URI query parameter: "schema"` — every backup and restore would fail on a real server.
+      const script = code(read(file));
+      expect(script).toMatch(/libpq_url\(\) \{\n\s+node -e '[^\n]*searchParams\.delete[^\n]*' "\$1"/);
+      expect(script).toMatch(/\["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"\]/);
+      expect(script).toMatch(/\\\$\\\{\(\[A-Za-z_\]\[A-Za-z0-9_\]\*\)\\\}/);
+    },
+  );
+
   it('takes the manifest counts from the very snapshot pg_dump dumps (043, audit BKP-04)', () => {
     // Counting in a later session let any write between the dump and the count fail verify-restore on a working
     // clinic. One psql transaction exports its snapshot, pg_dump imports it, and the counts run in that transaction.

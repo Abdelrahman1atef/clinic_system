@@ -59,6 +59,13 @@ if [ -z "$MANIFEST_REF" ]; then
   esac
 fi
 
+# 043: libpq (psql, pg_restore) refuses Prisma's `?schema=public`, which deploy/env.production.example writes into every
+# database URL; Prisma-only parameters are dropped and `${DB_*}` references filled, as config/expand-env.ts does.
+libpq_url() {
+  node -e 'const u = new URL(process.argv[1].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => process.env[name] ?? all)); for (const k of ["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"]) u.searchParams.delete(k); process.stdout.write(u.href);' "$1"
+}
+TARGET_URL="$(libpq_url "$TARGET_URL")" || refuse "the target is not a database URL"
+
 # host:port/database of a URL (empty when it does not parse) — compares the target with the live database.
 db_key() {
   node -e 'try { const u = new URL(process.argv[1]); process.stdout.write(`${u.hostname}:${u.port || "5432"}/${decodeURIComponent(u.pathname.slice(1))}`); } catch {}' "$1"
@@ -80,7 +87,7 @@ if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
   TARGET_KEY="$(db_key "$TARGET_URL")"
   for LIVE in "${DATABASE_MIGRATION_URL:-}" "${DATABASE_BYPASS_URL:-}" "${DATABASE_URL:-}"; do
-    [ -n "$LIVE" ] && [ "$(db_key "$LIVE")" = "$TARGET_KEY" ] && refuse "$SAFE_TARGET is the database this server runs on — --force never replaces it"
+    [ -n "$LIVE" ] && [ "$(db_key "$(libpq_url "$LIVE" 2>/dev/null || true)")" = "$TARGET_KEY" ] && refuse "$SAFE_TARGET is the database this server runs on — --force never replaces it"
   done
 fi
 

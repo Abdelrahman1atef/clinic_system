@@ -31,11 +31,13 @@ APP_PW="$(rand)"
 BYPASS_PW="$(rand)"
 JWT="$(rand)$(rand)"
 
-SRC_OWNER="postgresql://postgres:$PG_PW@$NAME-src:5432/$DB"
-SRC_APP="postgresql://clinic_app:$APP_PW@$NAME-src:5432/$DB"
-SRC_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-src:5432/$DB"
-DST_OWNER="postgresql://postgres:$PG_PW@$NAME-dst:5432/$TARGET_DB"
-DST_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-dst:5432/$TARGET_DB"
+# The production URL shape (deploy/env.production.example) — with Prisma's `?schema=public`, which libpq refuses unless
+# backup.sh / restore.sh drop it.
+SRC_OWNER="postgresql://postgres:$PG_PW@$NAME-src:5432/$DB?schema=public"
+SRC_APP="postgresql://clinic_app:$APP_PW@$NAME-src:5432/$DB?schema=public"
+SRC_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-src:5432/$DB?schema=public"
+DST_OWNER="postgresql://postgres:$PG_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
+DST_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 
 FAILED=0
 step() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }

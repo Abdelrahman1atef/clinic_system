@@ -11,7 +11,6 @@ set -eu
 # every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
 # refuses to dump a table it cannot bypass, and its counts would read 0 — so it is never used here.
 : "${DATABASE_BYPASS_URL:?DATABASE_BYPASS_URL is required (the clinic_bypass role) — the API role cannot dump row-level secured tables}"
-DUMP_URL="$DATABASE_BYPASS_URL"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
 STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
@@ -26,6 +25,14 @@ fail() {
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\"}" >&2
   exit 1
 }
+
+# 043: libpq (pg_dump, psql) refuses Prisma's `?schema=public` ("invalid URI query parameter") — and
+# deploy/env.production.example writes it into every database URL, so every backup failed on a real server. Prisma-only
+# parameters are dropped and `${DB_*}` references filled from the environment, as config/expand-env.ts does for the API.
+libpq_url() {
+  node -e 'const u = new URL(process.argv[1].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => process.env[name] ?? all)); for (const k of ["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"]) u.searchParams.delete(k); process.stdout.write(u.href);' "$1"
+}
+DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
 echo "backup: starting $TS"
 
