@@ -33,10 +33,10 @@
       reconciliation + resumeUpgrades steps in the run; change() resume + 409 (504 would read as "restarting"); applyUpgrade compare-and-set; docs
 
 ## Phase 7: US5 — TST-01
-- [ ] T013 [US5] e2e journeys (payment-first, waiting room / call / hall screen, walk-in, chooser, second factor) + stronger
+- [X] T013 [US5] e2e journeys (payment-first, waiting room / call / hall screen, walk-in, chooser, second factor) + stronger
       critical-path assertions
 
 ## Phase 8: Polish
-- [ ] T014 MVP spec v1.42 amendments (§8, §13, §25, App. B, §19, §20)
+- [X] T014 MVP spec v1.42 amendments (§8, §13, §25, App. B, §19, §20)
 - [ ] T015 Full local gate; docs (phases, specs/README, status report, CLAUDE.md, todo-later, 10-owner-signoffs pilot conditions)
 - [ ] T016 Report to the owner — merge on "merge"

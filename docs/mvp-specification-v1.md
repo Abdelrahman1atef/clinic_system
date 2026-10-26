@@ -1,6 +1,17 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.41 (1.41 — 2026-10-26, feature 043 (pilot blockers, production readiness audit 2026-10-25
+> **Document Version:** 1.42 (1.42 — 2026-10-26, feature 044 (launch blockers, production readiness audit 2026-10-25
+> Wave 1): §8 rule 26 — the waiting-hall screen opens with a hall-screen link (`WaitingDisplay`, Branches Write), never a
+> staff session (TEN-01); §13 rule 22 and §25 rules P20 / P23 — a manually connected WhatsApp number needs its app
+> secret and gets its own webhook address and verify token, the shared webhook route is on whenever `META_APP_SECRET`
+> is set, a number's own route acts on its clinic only (MSG-01 / 02 / 06); §25 rules B5 / B6 — a confirmed payment is
+> applied (`paid_by_payment_id`), never charged again, and an upgrade charge without an answer is resumed under its own
+> key (FIN-01 / 02); rules B15 / B16 / B18 — production refuses the sandbox e-invoicing provider unless acknowledged
+> and placeholder seller data with a real one, sandbox documents print as test documents (FIN-03); §3 O4 / O10 —
+> certificate and job-queue alerts, a paging webhook, a hardened (switched-off) workflow; §22 — browser journeys for
+> the front desk and accounts; §7 rule 14 — a full name matches word by word (found by those journeys); App. B
+> `ALLOW_SANDBOX_EINVOICING`, `META_WEBHOOK_VERIFY_TOKEN`, `GRAFANA_ALERT_WEBHOOK_URL`)
+> (1.41 — 2026-10-26, feature 043 (pilot blockers, production readiness audit 2026-10-25
 > Wave 0, CLN-01 / CLN-02): §7 rule 7 — the patient's medical notes are an alert beside allergies, chronic conditions and
 > medications (hub header, *Overview*, every pinned patient strip) and are edited in the patient form; §10 *v1.41* note —
 > every tooth shown or printed is in the reader's notation, and a printed record with teeth names its notation (Palmer
@@ -343,6 +354,9 @@ depends on a specific provider.
   failure burst, no heartbeat for 10 minutes, an outside service failing, daily volume budget, a process crash) and
   an owner-only, step-up-gated on-demand drill (`POST /platform/health/log-drill`) that proves a line reaches the
   store within 60 seconds; the base deployment is unchanged when the profile is off. Runbook: `docs/operations/logging.md`.
+  *v1.41–v1.42*: also a missed or failed backup, a disk filling up and readiness failing (043), a TLS certificate that
+  fails to renew and a job queue backing up (044, the heartbeat carries the longest queue's waiting count); critical and
+  security alerts can also be posted to a paging or chat webhook (`GRAFANA_ALERT_WEBHOOK_URL`, optional).
 - **O5 — Error tracking.** Optional: when a tracking destination is configured (`ERROR_TRACKING_DSN`), server errors
   and client error reports are forwarded with the reference and with personal data removed; otherwise nothing leaves
   the system. `POST /api/v1/client-errors` (any signed-in user, at most 20 a minute per user) records a crash or
@@ -375,7 +389,10 @@ depends on a specific provider.
   PostgreSQL and Redis, both builds, the migration checks (apply to an empty database; no drift between schema and
   migrations; O9's rule), the dependency audit (high and critical advisories in runtime dependencies fail), the image
   builds, the client download budget and the §22 journey in a browser (English, plus an Arabic pass); the default
-  branch also rehearses a backup and restore. `master` receives only commits whose checks passed.
+  branch also rehearses a backup and restore. `master` receives only commits whose checks passed. *v1.42*: the workflow
+  runs with a read-only token, actions pinned to commit hashes, the kit and console suites, the backup image build and
+  the local backup rehearsal before an image is published; it stays switched off by owner decision (2026-10-26) — the
+  same gate runs locally before every merge.
 - **O11 — Performance.** On a 2-vCPU / 4 GB server with the *pilot-plus* dataset (20 000 patients; about 60 000
   appointments, 45 000 visits, 45 000 invoices, 50 000 payments and 1 000 000 audit entries over two years), uncached,
   95% of calls answer within 500 ms for patient search, the calendar day, the *Today* board, the patient summary, the
@@ -1267,7 +1284,8 @@ Patient Hub
     `nationality`, `gender`, `min_age`/`max_age`, `tags`, `city`, `referral_source`, `status`, `file_type`,
     `insurance_company_id` and `last_visit_from`/`last_visit_to`, combined with AND, paged (at most 100 per page).
     Results carry the card fields (photo, name, number, national ID, phone, age). *v1.21*: `q` also matches
-    `previous_file_number` (exactly, ignoring case and surrounding spaces).
+    `previous_file_number` (exactly, ignoring case and surrounding spaces). *v1.42*: a `q` of two to four words (a full
+    name — "Lina Saleh", "Saleh Lina", "لينا صالح") also matches when every word is in one of the name fields.
 15. *v1.21* — **Importing patients** (Patients Import): a holder sends the rows of a CSV or Excel file (at most 10 000
     rows; the web application reads the file — UTF-8 CSV with or without a byte-order mark, or `.xlsx` — and refuses
     other encodings) with its header row and a target branch of the organisation. Columns are recognised by their
@@ -4906,6 +4924,7 @@ Before a real clinic uses a production deployment, and as the exit of the pilot:
 | Area | Criteria |
 |---|---|
 | Critical path | The 23 steps above pass automatically on every change against the built images (English), with an Arabic pass finding no untranslated text on the main screens (§3 O10) |
+| Front desk and accounts | *v1.42*: browser journeys against the built images — the consultation paid before the waiting room, a walk-in, letting a patient in without payment, the waiting-room table, calling a patient and the hall screen opened by its link (and stopped when it is removed); a wrong second-factor code refused and a recovery code accepted once; one person in two clinics choosing and switching (`e2e/reception.spec.ts`, `e2e/account.spec.ts`) |
 | Security | No Critical or High finding open in the security review; session token unreadable by page scripts; revocation immediate; per-address limits, allowed origins, security headers and trusted proxy in force (§6 rules 14–19, §3 O6) |
 | Isolation | Two-organisation tests prove no cached answer crosses organisations (§3 O7) |
 | Operations | Readiness check, structured redacted logs with references, hourly and daily encrypted backups with a heartbeat, a restore drill done within 4 hours, rollback to the previous release (§3 O1–O9) |
@@ -5706,7 +5725,8 @@ lines (description en / ar, plan, period, quantity, unit and line amount), `subt
 `total`, `amount_paid`, `currency` (SAR), seller and buyer snapshots, e-invoice data (`type` *standard / simplified*,
 `status` *pending / cleared / reported / rejected*, `uuid`, invoice counter `icv`, previous hash `pih`, own `hash`,
 Phase 2 `qr`, provider message, submitted / reported times), `void_reason`, `paid_at`, *v1.42* `paid_by_payment_id` (the
-payment that paid it, rule B5). **PlatformCreditNote** —
+payment that paid it, rule B5) and `einvoice_provider` (rule B16; also on credit notes; §19: payments indexed by
+`(status, received_at)` for the billing run's search). **PlatformCreditNote** —
 `number` (`PCN-YYYY-NNNNN`), linked invoice, `subtotal`, `vat_amount`, `total`, `reason`, the refund it records, the
 same e-invoice data. **PlatformPayment** — invoice, `amount`, `method`, `status` (*pending / succeeded / failed /
 refunded / partially_refunded / canceled*), gateway payment id (unique) or transfer reference, `attempt`, decline code
@@ -5779,15 +5799,22 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
 - **B15** — Every charge is backed by a platform invoice. Plan prices are VAT-exclusive; VAT (`BILLING_VAT_RATE`, 15 %)
   is computed on the subtotal and rounded half up; amounts are SAR with two decimals. The seller snapshot comes from
   configuration (`SELLER_*`), the buyer snapshot from the organisation (name, Arabic name, tax id) and its main branch.
+  *v1.42* (audit 2026-10-25 FIN-03): production refuses to start with a real e-invoicing provider and placeholder or
+  empty seller data (name in both languages, a VAT number `3…3` of 15 digits, a 10-digit commercial registration, an
+  address).
 - **B16** — Every platform invoice and credit note is submitted as a ZATCA Phase 2 e-invoice: *standard* (cleared in
   real time before it is shared) when the buyer has a VAT number, *simplified* (shared at once, reported within 24
   hours) otherwise; each takes the next invoice counter and the previous document's hash under one lock, a UUID, its own
   hash and the Phase 2 QR code (TLV, tags 1–9). A provider failure leaves it *pending* and the billing run retries it;
-  a rejection is shown to finance with the provider's message.
+  a rejection is shown to finance with the provider's message. *v1.42*: each document records the provider that
+  issued it (`einvoice_provider`); production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true` (a
+  pilot that knows its documents are not tax invoices).
 - **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
   linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason).
 - **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
-  invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before).
+  invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before). *v1.42*: a document issued
+  through the sandbox provider is titled *Test document — not a tax invoice* (and says so under the title) in both
+  languages, on screen and on paper.
 
 **Console and revenue**
 
@@ -6381,6 +6408,7 @@ PAYMENT_GATEWAY=sandbox        # sandbox | none — the real driver after decisi
 PAYMENT_WEBHOOK_SECRET=        # HMAC secret of gateway callbacks (production: at least 32 characters)
 ALLOW_SANDBOX_BILLING=false    # pilot only: allow the sandbox gateway in production
 EINVOICE_PROVIDER=sandbox      # sandbox — the real ZATCA provider after onboarding
+ALLOW_SANDBOX_EINVOICING=false # v1.42: pilot only — production refuses the sandbox e-invoicing provider without it (rule B15)
 EINVOICE_SANDBOX_KEY=          # sandbox signing key (PEM, secp256k1); generated in development when empty
 SELLER_NAME= SELLER_NAME_AR= SELLER_VAT_NUMBER= SELLER_CR_NUMBER= SELLER_ADDRESS= SELLER_CITY=   # operator's details (D12 placeholders)
 BILLING_VAT_RATE=15            # percent
