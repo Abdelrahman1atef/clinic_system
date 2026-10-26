@@ -8,3 +8,12 @@ docs/
 ClinicHub-Front/
 dental-chart/
 Fonts/
+# 043 (audit 2026-10-25 BKP-01, SEC-09): never a secret or a local archive, in any folder an image copies.
+**/.env
+**/.env.*
+*.rar
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz

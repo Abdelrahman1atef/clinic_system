@@ -1,0 +1,19 @@
+# 043 (audit 2026-10-25 BKP-01): BuildKit reads this file instead of the repository root's .dockerignore when it
+# builds deploy/backup/Dockerfile (the root file leaves server/ out for the web image, so the backup image could not
+# be built at all and no backup ever ran). An allow-list: everything is left out except what the Dockerfile copies,
+# so a secret (server/.env, .env.test), an upload folder, node_modules or an archive at the root can never reach the
+# image. A new COPY needs its line here — server/tests/architecture/docker-context.test.ts fails until it has one.
+*
+!server/package.json
+!server/package-lock.json
+!server/prisma
+!server/tsconfig.json
+!server/tsconfig.test.json
+!server/scripts
+!server/src
+!deploy/backup/backup.sh
+!deploy/backup/restore.sh
+!deploy/backup/crontab
+# Never a secret, even inside an allowed folder (last matching line wins).
+**/.env
+**/.env.*

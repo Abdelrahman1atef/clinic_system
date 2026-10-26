@@ -29,11 +29,19 @@ fail() {
 
 echo "backup: starting $TS"
 
-pg_dump -Fc --dbname "$DUMP_URL" -f "$WORK/backup.dump" || fail "pg_dump"
-
+# 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
+# transaction and exports its snapshot; pg_dump (run from that session with `\!`, so the transaction stays open)
+# imports it with --snapshot; the counts then run in the same transaction. Counting in a later session (as before)
+# let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
+# leaves a marker file only when it succeeded.
+export DUMP_URL WORK
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
-psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/manifest.json" <<'SQL' || fail "manifest"
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
+SELECT pg_export_snapshot() AS snapshot \gset
+\setenv BACKUP_SNAPSHOT :snapshot
+\! pg_dump -Fc --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -50,7 +58,9 @@ SELECT json_build_object(
     WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
   )
 ) AS manifest;
-" > "$WORK/manifest.json" || fail "manifest"
+COMMIT;
+SQL
+[ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"

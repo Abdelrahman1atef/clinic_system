@@ -13,7 +13,10 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   `.manifest.json.age`). Kept 48 hours. The dump and the counts run as **`DATABASE_BYPASS_URL`** (role
   `clinic_bypass`): the API's own role `clinic_app` cannot read row-level secured tables, and `pg_dump` refuses with
   "query would be affected by row-level security policy" (audit 2026-10-19, AUD-07 — every backup failed between
-  feature 028 and that fix). `backup.sh` refuses to start without it.
+  feature 028 and that fix). `backup.sh` refuses to start without it. *043 (audit 2026-10-25 BKP-04)*: the dump and
+  the counts read **one snapshot** — a `psql` session exports a repeatable-read snapshot, `pg_dump --snapshot` dumps
+  it and the counts run in the same transaction, so a clinic writing during the backup no longer fails
+  `verify-restore`.
 - **Daily**, at 02:00 UTC: the same dump + manifest, also uploaded to `$BACKUP_REMOTE/daily/`. Kept 35 days.
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
@@ -41,29 +44,53 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   and where in `docs/operations/go-live-checklist.md` section C — if that person is unreachable, nobody can
   restore a backup.
 - `BACKUP_REMOTE` is an `rclone` remote path in a storage account **separate** from the one running the clinic
-  system (so a compromised server cannot also delete its own backups); `rclone` needs its own remote
+  system. A separate account alone does **not** stop a compromised server from deleting its backups: the server
+  holds the remote's credentials and retention runs `rclone delete` with them (audit 2026-10-25 OPS-02). Use a bucket
+  with Object Lock or versioning and credentials that cannot remove locked versions (owner sign-off S-3,
+  `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md`). `rclone` needs its own remote
   configuration (`RCLONE_CONFIG` env var pointing at a config file, or one mounted into the `backup` container)
   matching whatever `BACKUP_REMOTE` names — set this up once per provider, following `rclone config`'s own
   instructions for that provider.
 
 ## Restore procedure
 
+Run it inside the backup image (it carries `pg_restore`, `age`, `rclone` and the compiled server), e.g.
+`docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro backup /restore.sh …`:
+
 ```sh
-deploy/backup/restore.sh <dump-path-or-remote> --key <private-key-file> --target <database-url> [--manifest <path-or-remote>]
+/restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> \
+  [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
 ```
 
 - `<dump-path-or-remote>` is either a local file or an `rclone` remote path (e.g.
   `myremote:clinic-backups/hourly/20261011T140000Z.dump.age`); the script fetches it either way.
 - The manifest is assumed to sit alongside the dump (`<name>.manifest.json.age` next to `<name>.dump.age`) unless
   `--manifest` names a different one.
-- `<database-url>` must point at an **empty** target database — `pg_restore --clean --if-exists --no-owner` drops
-  and recreates everything the dump contains, so never point this at a database with data you want kept.
-- The script decrypts both files with the private key, restores, then runs `verify-restore` against the restored
-  database itself and prints the elapsed time. Exit code is `verify-restore`'s (non-zero on any mismatch).
-- `<database-url>`'s role must bypass row-level security (a superuser or `clinic_bypass`), or the counts read 0.
-  The script points both `DATABASE_URL` and `DATABASE_BYPASS_URL` at it for `verify-restore` (before the 2026-10-19
-  audit only `DATABASE_URL` was set, so inside the backup container the counts came from the **live** database), and
-  prints the URL with its password masked.
+- `<owner-database-url>` is the **database owner** — the role migrations run as (`DATABASE_MIGRATION_URL` on a new
+  server). The script refuses `clinic_app` and `clinic_bypass`: `--no-owner` gives every restored table to the
+  restoring role, and the application roles must never own tables (043, audit C1-06).
+- The target must be **empty**. A database that already has tables is refused unless `--force` (which drops and
+  recreates everything the dump contains); the database this server runs on (`DATABASE_MIGRATION_URL`,
+  `DATABASE_BYPASS_URL` or `DATABASE_URL` in the container's environment) is refused **even with `--force`** (043,
+  audit C7-10 — the old script restored over any database it was given).
+- `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` must be set (they are, inside the `backup` container — it reads
+  `deploy/.env`): the restored server gets `clinic_app` / `clinic_bypass` with those passwords.
+- What it does, in order: decrypt both files with the private key → `pg_restore --clean --if-exists --no-owner
+  --no-privileges` (the dump's grants name roles a new server does not have — the old script stopped there with 111
+  "role does not exist" errors before verifying anything) → `db-roles` (creates the two roles and their grants, as the
+  deploy `migrate` job does) → `rls-check` **as `clinic_app`** (every tenant table still has a forced policy and the role
+  cannot bypass it) → `verify-restore` **as `clinic_bypass`** → the elapsed time. Exit code non-zero if any check fails.
+  URLs are printed with their password masked.
+- `--files` is the folder `verify-restore` looks for documents in (default `/uploads`, the `backup` container's
+  read-only mount of the live documents — the old script looked in `/app/uploads` and missed every file). On a **new
+  server**, copy the documents back first and point `--files` at them:
+
+  ```sh
+  rclone copy "$BACKUP_REMOTE/files/" /restored-uploads/   # then --files /restored-uploads
+  ```
+
+  and give the API that folder as its `uploads` volume. With `STORAGE_DRIVER=s3` documents are checked in the bucket
+  (restore the bucket from its own versioning first).
 
 `verify-restore` (`node dist/cli/verify-restore.js <manifest.json>`, run automatically by `restore.sh`, or by hand
 against a database you restored another way) compares:
@@ -77,20 +104,34 @@ against a database you restored another way) compares:
 It prints one line (`verify-restore: OK — …` or `verify-restore: FAILED` with the specifics) and exits non-zero on
 any mismatch.
 
-## Drill — before go-live and every quarter
+## Local rehearsal — after any change to the backup path
 
-Decision D10 requires one restore drill before go-live and every quarter after. Do it against a throwaway/staging
-database, with the real private-key holder present (this also proves they can actually find and use the key when
-it matters):
+`deploy/backup/rehearse-local.sh` (043) runs the whole path on disposable containers from the repository root with
+Docker running: builds the backup image, builds a source database with the fictional demo clinic and a patient
+photo, writes rows into it **while** `backup.sh` runs, restores into a **brand-new** PostgreSQL cluster that has
+never seen the application roles, and checks every refusal above. It ends with `REHEARSAL PASSED` (exit 0) or the
+failing step. It touches no development or production database and removes everything it created (`KEEP=1` keeps
+it). `REHEARSAL_BACKUP_SH=<file>` / `REHEARSAL_RESTORE_SH=<file>` run an older script to see it fail. It proves the
+mechanism, not the real remote, the key holder or production timings — that is the drill below.
 
-1. Pick a recent backup: list `$BACKUP_REMOTE/hourly/` or `/daily/`.
-2. Create an empty target database.
-3. Run `restore.sh` as above.
-4. Confirm `verify-restore: OK` and note the elapsed time (target: well under the 4-hour recovery objective;
-   expect low minutes for a database this size).
-5. Spot-check a couple of tables by eye (e.g. `organizations`, a recent `audit_logs` row) against the live system
-   for sanity, beyond what `verify-restore`'s counts already proved.
-6. Drop the throwaway database.
+## Drill K1 — before go-live and every quarter
+
+Decision D10 requires one restore drill before go-live and every quarter after. Do it on a **separate VM with no
+route to production**, with the real private-key holder present (this also proves they can actually find and use the
+key when it matters):
+
+1. Start an empty PostgreSQL 15 on the VM (e.g. `docker compose --profile local-services up -d postgres` with a fresh
+   `deploy/.env` whose `DATABASE_MIGRATION_URL` names it), and the `backup` image built from the release tag.
+2. Pick the newest backup: list `$BACKUP_REMOTE/hourly/`. Note its timestamp.
+3. Copy the documents back: `rclone copy "$BACKUP_REMOTE/files/" /restored-uploads/`.
+4. Run `/restore.sh <that dump> --key /keys/<private key> --target "$DATABASE_MIGRATION_URL" --files /restored-uploads`.
+5. Confirm `Application role: clinic_app (superuser: false, bypassrls: false)` with no `PROBLEM` line, and
+   `verify-restore: OK`; note the elapsed time (RTO target ≤ 4 h).
+6. Start the API against the restored database (with `/restored-uploads` as its uploads volume), sign in as a
+   synthetic test user and open a patient with documents.
+7. Record in the log below: the elapsed time from step 2 to step 6 (RTO) and the age of the newest row at the
+   moment of the drill (RPO target ≤ 1 h) — also in the console's restore-drill list (*Health*).
+8. Destroy the VM's database and the decrypted files.
 
 ### Drill log
 
@@ -99,6 +140,7 @@ go-live-checklist.md` section C and `docs/operations/pilot-exit.md`:
 
 | Date | Who ran it | Backup used | Target | Result (`verify-restore`) | Elapsed | Notes |
 |---|---|---|---|---|---|---|
+| 2026-10-26 | Claude — **local rehearsal, not drill K1** | synthetic demo clinic, written to during the backup | brand-new local cluster | OK (`rls-check` OK as clinic_app) | 8 s restore | `specs/043-pilot-blockers/evidence/rehearsal-green.log`; K1 still required |
 | | | | | | | |
 
 ## If the remote is unreachable
