@@ -45,8 +45,14 @@ data (not every incident needs every step):
   carries a `reference` and, where authenticated, the organisation and user — never personal data (redacted at
   source).
 - Query the audit log for what changed: **Administration → Audit log** in the application (filterable by user,
-  action, entity, date) for routine review, or `docker compose exec postgres psql "$DATABASE_URL" -c "select *
-  from audit_logs where created_at > now() - interval '1 day' order by created_at desc;"` for a wider sweep. The
+  action, entity, date) for routine review, or, for a wider sweep across clinics, read it **as the owner or the bypass
+  role** — never `DATABASE_URL`: that is `clinic_app`, and `audit_logs` has a forced tenant policy, so a session with no
+  clinic set returns **0 rows, which does not mean "no changes"** (audit 2026-10-25 DOC-OPS-07):
+  `docker compose -f deploy/compose.yaml exec api sh -c 'psql "$DATABASE_BYPASS_URL" -c "select * from audit_logs where
+  created_at > now() - interval '"'"'1 day'"'"' order by created_at desc;"'` runs it inside the stack with the stack's
+  own value (the host shell has no `DATABASE_*` variables; with the bundled database you can also use
+  `docker compose exec postgres psql -U <POSTGRES_USER> <POSTGRES_DB>`; with a managed database, its console as the
+  owner). The
   audit log is immutable (a database trigger refuses `UPDATE`/`DELETE` outright) — it is always the authoritative
   record of who did what, even during an incident.
 - Check `GET /health/ready` again and `docker compose ps` to see which dependency recovered and which is still
@@ -65,6 +71,9 @@ immediately (`docs/operations/release-rollback.md`):
 ```sh
 deploy/scripts/rollback.sh
 ```
+
+Rolling back across a release with a **rollback script** (today: 035, the identity migration) needs that script first —
+see `docs/operations/release-rollback.md` *Releases that need a script before rolling back*.
 
 If it is a dependency outage (database/Redis/storage), fix that dependency first (below) — the API usually
 recovers on its own once `/health/ready` is satisfied again, no restart needed.
@@ -108,12 +117,15 @@ unaffected once storage is reachable again; nothing is lost by this outage alone
 
 ### Failed deploy
 
-`deploy/scripts/deploy.sh <tag>` aborts and reverts `IMAGE_TAG` to the previously running release the moment
-either the migration step or the API's own start fails — the previous release's containers are never touched
-until the new migration has already succeeded, so a failed deploy by itself does not cause an outage. Confirm:
+`deploy/scripts/deploy.sh <tag>` stops and reverts `IMAGE_TAG` when **the backup image does not build, the migration
+fails, or the backup service is not running** — all before the new API is started, so the previous release keeps
+serving. It does **not** notice an API that starts and then crash-loops (for example a production setting the new
+release refuses — `docker compose logs api` names it): `compose up -d api` returns as soon as the container exists
+(audit 2026-10-25 DOC-OPS-06). So after every deploy check readiness yourself and roll back when it does not come back:
 
 ```sh
-docker compose -f deploy/compose.yaml ps        # the previous api/web containers still running, uptime unaffected
+curl -s https://<SITE_ADDRESS>/health/ready      # ready within a minute, or:
+docker compose -f deploy/compose.yaml ps        # api "restarting"? → deploy/scripts/rollback.sh
 ```
 
 Read the failure in `deploy.sh`'s own output (it prints which step failed) before retrying; a migration failure

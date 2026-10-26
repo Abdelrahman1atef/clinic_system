@@ -37,26 +37,28 @@ and the identity migration checks (`identity.md`).
 
 ## 2. Get the images
 
-CI's `publish` job (`.github/workflows/ci.yml`) pushes `ghcr.io/<owner>/clinic-api:<sha>` and
-`ghcr.io/<owner>/clinic-web:<sha>` for every commit that lands on `master` with every other job green. For the
-first deploy, pick the `<sha>` of the commit you want (usually the latest on `master`) — that is the `<tag>` every
-command below uses. You can also build the images yourself on the server from `server/Dockerfile` /
-`deploy/web.Dockerfile` if you are not using GHCR.
+**CI is switched off** (since 2026-10-18 — `docs/todo-later.md`; re-enable with `gh workflow enable CI`), so no image
+is published for later commits and `deploy.sh`'s `pull` finds nothing (audit 2026-10-25 DOC-OPS-04). Until CI is back,
+**build the images on the server** from the release commit, after `deploy/.env` is filled (§3 — the `web` image bakes
+the public site's `PUBLIC_*` addresses in at build time, so an image built elsewhere points at `localhost`, DOC-OPS-05):
+
+```sh
+git -C /path/to/clinic_system checkout <sha>           # the release commit — record it (release-rollback.md)
+cd deploy && APP_VERSION=$(git rev-parse --short=12 HEAD) \
+  docker compose -f compose.yaml --env-file .env build api migrate web backup
+```
+
+Use the `<sha>` as the `<tag>` (`IMAGE_TAG`) every command below uses, and run the local gate (`AGENTS.md` §3) on that
+commit first. When CI publishes again, its `publish` job pushes `ghcr.io/<owner>/clinic-api:<sha>` and
+`clinic-web:<sha>` for every green `master` commit — but it passes no `PUBLIC_*` build arguments, so rebuild `web` on
+the server whenever the public site is exposed.
 
 ## 3. Lay down the deployment files
 
-On the server (or wherever `docker compose` will run from), you need the `deploy/` directory from this repository
-(a full clone is simplest, but only `deploy/` is actually read):
-
-```
-deploy/Caddyfile
-deploy/compose.yaml
-deploy/maintenance/index.html
-deploy/env.production.example
-deploy/scripts/deploy.sh
-deploy/scripts/rollback.sh
-deploy/backup/Dockerfile          # only if you are running the bundled backup service — see backup-restore.md
-```
+On the server (or wherever `docker compose` will run from), you need **a full clone of this repository** at the release
+commit: `deploy/` holds the compose files, Caddy and scripts, and the `backup` image (always part of the stack) is built
+from `server/` as well as `deploy/backup/` (audit 2026-10-25 DOC-OPS-02). The backup is not optional: since 043
+`deploy.sh` stops the release when the backup image does not build or the service is not running.
 
 Copy the example to the real env file (never commit it — it is already in `.gitignore`):
 
@@ -64,8 +66,10 @@ Copy the example to the real env file (never commit it — it is already in `.gi
 cp deploy/env.production.example deploy/.env
 ```
 
-Fill in `deploy/.env`. Every variable is commented in the example file; the ones you must not leave blank in
-production:
+Fill in `deploy/.env` **completely before the first `up`** — the API refuses to start in production when any of these is
+missing or weak, and `migrate` needs the role passwords (audit 2026-10-25 DOC-OPS-03: the console and role settings used
+to be listed only in §4b / §7b, after the first deploy had already failed). Every variable is commented in the example
+file; the ones you must not leave blank in production:
 
 | Variable | What it is |
 |---|---|
@@ -78,8 +82,17 @@ production:
 | `COOKIE_SECURE` | must be `true` in production (the default) — the server refuses `false` |
 | `CORS_ORIGINS` | extra allowed origins beyond `CLIENT_URL` (comma list), usually left empty |
 | `TRUST_PROXY` | `1` — exactly one hop (Caddy) sits in front of the API |
+| `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL` | the `clinic_bypass` and owner connections (§4b) — the API refuses to start without the bypass URL |
+| `DB_APP_PASSWORD`/`DB_BYPASS_PASSWORD` | the passwords `migrate` gives `clinic_app` / `clinic_bypass` — must match the passwords inside `DATABASE_URL` / `DATABASE_BYPASS_URL` |
+| `PLATFORM_JWT_SECRET` | 32+ random characters, different from `JWT_SECRET` (the operator console, §7b) |
+| `ADMIN_ADDRESS`/`ADMIN_URL` | the console's host and `https://` address (§7b) — `ADMIN_URL` is required |
+| `PLATFORM_ALLOWED_IPS` | **space-separated** addresses / CIDR ranges allowed to reach the console — a comma breaks Caddy's configuration and takes every site down (audit OPS-06) |
+| `PLATFORM_MASTER_KEY_FILE` | `/run/secrets/platform-master-key.json` — **create the file before the first `up`** (§7b step 3) |
+| `PUBLIC_CHALLENGE_SECRET` | 32+ random characters — signs the public site's bot check |
 | `SUPPORT_PHONE`/`SUPPORT_WHATSAPP`/`SUPPORT_EMAIL` | at least one, so the in-app Help guide and the support runbook have a contact — see `docs/operations/support.md` |
-| `BACKUP_AGE_RECIPIENT`/`BACKUP_REMOTE`/`BACKUP_HEARTBEAT_URL` | required if you run the bundled `backup` service — see `docs/operations/backup-restore.md` |
+| `BACKUP_AGE_RECIPIENT`/`BACKUP_REMOTE` | the backup's public key and off-site remote — see `docs/operations/backup-restore.md` |
+| `BACKUP_HEARTBEAT_URL` | **required** (043): the external dead man's switch the hourly backup pings — the API refuses to start without it |
+| `SMTP_HOST` (+ `SMTP_*`) | without it password resets and invitations are logged and never sent (owner item P-4) |
 
 Leave `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` empty and never enable the `local-s3` profile in production — it
 exists only to exercise `STORAGE_DRIVER=s3` locally/in CI without a real bucket.
@@ -140,6 +153,9 @@ always streamed back through the authorised API endpoints, never a pre-signed li
 
 ## 6. First deploy
 
+Before this step: §3's table is complete, the master-key file of §7b step 3 exists, DNS points both hosts at the
+server (§7b step 1), and the images are built (§2).
+
 ```sh
 cd deploy
 docker compose -f compose.yaml --env-file .env up -d                                  # managed Postgres/Redis
@@ -148,11 +164,13 @@ docker compose -f compose.yaml --profile local-services --env-file .env up -d
 ```
 
 `migrate` runs to completion (applying every pending Prisma migration) before `api` is allowed to start; `web`
-(Caddy) gets its TLS certificate for `SITE_ADDRESS` automatically on first request. Confirm:
+(Caddy) gets its TLS certificate for `SITE_ADDRESS` automatically on first request. If the API keeps restarting,
+`docker compose logs api` names the refused setting (`… is required in production`). Confirm:
 
 ```sh
 curl -s https://<SITE_ADDRESS>/health/ready        # {"status":"success", ...} once ready
 docker compose -f compose.yaml ps                   # api/web/migrate (exited 0)/backup all healthy
+docker compose -f compose.yaml --env-file .env run --rm api node dist/cli/rls-check.js   # must exit 0, no PROBLEM line
 ```
 
 ## 7. Create the first Owner (no default credentials — decision D6)
@@ -161,16 +179,18 @@ The development seed account (`admin@clinic.com`) refuses to run when `APP_ENV=p
 account is created by `bootstrap` instead, run once per organisation:
 
 ```sh
-echo -n 'a-strong-password-nobody-could-guess' > /tmp/owner-password   # never typed into shell history
 docker compose -f compose.yaml --env-file .env exec \
-  -e OWNER_PASSWORD_FILE=/tmp/owner-password \
   api node dist/cli/bootstrap.js \
     --org-name "Clinic name" --org-name-ar "اسم العيادة" \
     --country SA --timezone Asia/Riyadh --currency SAR \
     --branch-name "Main" \
     --owner-email owner@clinic.example.com --owner-first-name "..." --owner-last-name "..."
-rm /tmp/owner-password
+# → prompts "Owner's password:" — typed characters are hidden, nothing reaches the shell history or a file
 ```
+
+`OWNER_PASSWORD_FILE` is read **inside the container** — a file written on the host is invisible there (audit
+2026-10-25 DOC-OPS-01). Use it only for scripted runs, with the file created inside the container (as
+`e2e/global-setup.ts` does) and removed afterwards.
 
 `bootstrap` refuses a weak or well-known password, a password containing the e-mail's own name, a missing
 required argument, and running it a second time for an organisation that already has an active Owner. A
@@ -184,8 +204,8 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
 
 1. **DNS**: point `admin.<domain>` at the same server as the clinic app and set `ADMIN_ADDRESS=admin.<domain>` (and
    `ADMIN_URL=https://admin.<domain>`) in `deploy/.env`. Caddy gets its certificate the same way as for the app host.
-2. **Allowed addresses (required)**: set `PLATFORM_ALLOWED_IPS` to a space- or comma-separated list of addresses / CIDR ranges
-   (office, VPN). Any other address gets a plain 404 from Caddy *and* from the API — the console's existence is not revealed.
+2. **Allowed addresses (required)**: set `PLATFORM_ALLOWED_IPS` to a **space-separated** list of addresses / CIDR ranges
+   (office, VPN) — a comma breaks Caddy's configuration and takes all three sites down. Any other address gets a plain 404 from Caddy *and* from the API — the console's existence is not revealed.
    *Locked yourself out?* From the server shell edit `PLATFORM_ALLOWED_IPS` in `deploy/.env` and run
    `docker compose up -d web api`; no data is touched.
 3. **Master key (required in production)**: create `deploy/secrets/platform-master-key.json` containing
@@ -196,8 +216,9 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
 4. **Rotating the key**: add `"k2": "<new key>"` to the file, set `PLATFORM_MASTER_KEY_ID=k2`, restart, then run
    `docker compose exec api node dist/cli/rewrap-secrets.js` (re-wraps data keys only; ciphertext is untouched). Check with
    `node dist/cli/rewrap-secrets.js --check` that nothing is left under `k1` before removing it from the file.
-5. **First operator**: `docker compose exec api node dist/cli/platform-bootstrap.js --email <you> --name "<name>"` with
-   `PLATFORM_OWNER_PASSWORD_FILE` pointing at a file holding the password (never on the command line). The first sign-in sets the
+5. **First operator**: `docker compose exec api node dist/cli/platform-bootstrap.js --email <you> --name "<name>"` — it prompts
+   for the password with the typed characters hidden (never on the command line; `PLATFORM_OWNER_PASSWORD_FILE`, if used, is
+   read inside the container — DOC-OPS-01). The first sign-in sets the
    authenticator up and shows ten recovery codes once. A lost authenticator and codes: `node dist/cli/platform-reset-factor.js --email <you>`.
 6. Also required: `PLATFORM_JWT_SECRET` (different from `JWT_SECRET`).
 

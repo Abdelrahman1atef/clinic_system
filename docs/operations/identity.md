@@ -18,13 +18,23 @@ Feature folder: `specs/035-identity-memberships/`.
 
 ## Deploying the migration (`20261022100000_identity_memberships`)
 
-1. **Before**, on the production database (or a fresh copy of it): `node dist/cli/identity-check.js`. It must report no
-   *e-mails that differ only by case* — the migration stops rather than merge two people. Fix any it lists (change one
-   of the two e-mails) and run it again.
-2. Back up (the hourly backup, or `deploy/backup/backup.sh` by hand).
+Not applicable to a fresh install (every database created from 035 on already has `identities`) — this section is for
+a database that ran a release before 035.
+
+`identity-check` reads through `DATABASE_BYPASS_URL` (else the owner's `DATABASE_MIGRATION_URL`), never `DATABASE_URL`:
+in production that is `clinic_app`, which sees no staff under row-level security — before 043 the check ran there and
+reported "No problem found" over an empty table (a false all-clear), and after 035 it was refused (audit 2026-10-25
+DOC-OPS-08). The release before 035 has no such CLI, so the *before* run uses the **new** image:
+
+1. **Before**: build or pull the new `<tag>`, then, without deploying it,
+   `IMAGE_TAG=<tag> docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --no-deps api node dist/cli/identity-check.js`.
+   It must report no *e-mails that differ only by case* — the migration stops rather than merge two people. Fix any it
+   lists (change one of the two e-mails) and run it again. Check that its *Staff rows* figure matches the number of
+   staff you expect — `0` means it did not read through the bypass connection.
+2. Back up (the hourly backup, or `docker compose exec backup /backup.sh` by hand).
 3. Deploy as usual (`deploy/scripts/deploy.sh <tag>` — migrate first, then the new image).
-4. **After**: `node dist/cli/identity-check.js` — one person per staff row, no orphan, no e-mail drift. `--json` for a
-   machine-readable report.
+4. **After**: `docker compose -f deploy/compose.yaml exec api node dist/cli/identity-check.js` — one person per staff
+   row, no orphan, no e-mail drift. `--json` for a machine-readable report.
 5. Nothing changes for staff: everyone has one clinic, signs in as before; sessions open before the deploy keep working.
 
 ## Rolling back

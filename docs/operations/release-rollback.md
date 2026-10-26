@@ -6,21 +6,35 @@ go-live-checklist.md`/`deployment.md` for the first deploy.
 
 ## How a release becomes available
 
-Every push to `master` with every other CI job green (`lint-types`, `server-test`, `client-test`, `migrations`,
-`audit`, `build`, `e2e`) runs the `publish` job, which pushes a matching pair of images to GHCR:
+**Today (CI switched off since 2026-10-18, direct pushes to `master`)** nothing proves a commit passed its checks
+(audit 2026-10-25 REL-01). Until CI is re-enabled, a release is:
+
+1. the commit `<sha>` — run the full local gate on it (`AGENTS.md` §3) plus `npm audit --omit=dev` in `server/`, and
+   keep the logs;
+2. the images built on the server from that commit (`docs/operations/deployment.md` §2), with
+   `docker compose -f deploy/compose.yaml --env-file deploy/.env images` (the *IMAGE ID* column) recorded as their digests;
+3. a row in `docs/status-report.md` *Release record*: the SHA, the image digests, the gate log, the date and who
+   deployed it.
+
+When CI runs again, every push to `master` with every other CI job green (`lint-types`, `server-test`, `client-test`,
+`migrations`, `audit`, `build`, `e2e`) runs the `publish` job, which pushes a matching pair of images to GHCR:
 
 ```
 ghcr.io/<owner>/clinic-api:<sha>
 ghcr.io/<owner>/clinic-web:<sha>
 ```
 
-`<sha>` is the commit's hash — that is the "tag" every command below means. `master` only receives commits whose
-checks passed (decision D12) — there should be no `<sha>` on `master` whose `publish` run failed.
+`<sha>` is the commit's hash — that is the "tag" every command below means.
+
+**Never run the end-to-end suite (`e2e/`, `npx playwright test`) on a production checkout**: its global setup writes
+its own `deploy/.env` and `deploy/secrets/platform-master-key.json`, replacing the real ones (audit OPS-07). Run it on a
+separate clone or a staging machine.
 
 ## Migrations: expand first, remove later
 
 From this feature on, a migration must keep working with the **previous** release's code, so a rollback (starting
-the previous images against the **same**, already-migrated database) never needs a database restore:
+the previous images against the **same**, already-migrated database) needs no database restore — **except** a release
+that ships a rollback script (below):
 
 - **Add** a column/table/enum value in the release that starts using it; **never drop or rename** a column a
   previous release still reads in the same migration that adds its replacement — do that in a later release, once
@@ -42,15 +56,17 @@ What it does, in order:
 2. Sets `IMAGE_TAG=<tag>` in `deploy/.env`.
 3. Pulls the `migrate`/`api`/`web` images for that tag (skipped quietly if the tag is local-only, e.g. a smoke
    test — the already-tagged local images are used instead).
-4. Runs the migration **as its own step** (`docker compose run --rm --no-deps migrate`) — checked *before* `api`
+4. *043*: builds the `backup` image from this checkout — a build failure reverts `IMAGE_TAG` and exits 1 before anything
+   changes (until 043 it was only a warning, and the backup image could not be built at all — audit BKP-01).
+5. Runs the migration **as its own step** (`docker compose run --rm --no-deps migrate`) — checked *before* `api`
    is ever named. If it fails, the script reverts `IMAGE_TAG` back to the previous value and exits 1; the
    previous release's `api`/`web` containers are **never recreated** by this script, so they keep running
    unaffected (`docker compose up -d` would otherwise recreate a named service's container up front, before
    honouring any `depends_on` condition — this is why the migration is its own explicit gate rather than relying
    on Compose's dependency ordering).
-5. Starts the new `api`, then `web`.
-6. Starts/restarts `backup` (a failure here is logged as a warning, not treated as a failed deploy — the backup
-   service is supplementary to the release itself).
+6. *043*: starts `backup` and checks it is running — otherwise reverts `IMAGE_TAG` and exits 1, before the API.
+7. Starts the new `api`, then `web`. The script does **not** wait for the new API to become ready: an API that starts
+   and then crash-loops is not detected (audit DOC-OPS-06) — check readiness after every deploy (*After either one*).
 
 While `api` restarts, Caddy's active health check against `/health/ready` notices within a few seconds and shows
 the bilingual maintenance page to a browser navigating to the site, and the JSON 503 envelope to the running
@@ -70,10 +86,20 @@ back at the database level). If `.release-previous` is missing or empty, it refu
 nothing recorded to roll back to (e.g. this is the very first deploy, or the file was never committed/persisted
 across hosts).
 
-Because migrations are additive-only (see above), rolling back never needs a database restore — the previous
+Because migrations are additive-only (see above), rolling back normally needs no database restore — the previous
 release's code simply ignores whatever the newer release's migration added. If a rollback is needed because the
 database itself was corrupted (not just the new code being bad), that is a restore, not a rollback — follow
 `docs/operations/backup-restore.md` instead.
+
+### Releases that need a script before rolling back
+
+Rolling back **past** one of these releases runs its script first (audit 2026-10-25 DOC-OPS-09 — after 035 passwords
+and second factors are written only to `identities`, so the previous release would bring back old passwords and
+factors):
+
+| Release | Script (as the owner, before `rollback.sh`) | Runbook |
+|---|---|---|
+| 035 identity and memberships | `psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -1 -f server/prisma/rollback/20261022100000_identity_memberships.sql` | `docs/operations/identity.md` *Rolling back* |
 
 ## After either one
 
