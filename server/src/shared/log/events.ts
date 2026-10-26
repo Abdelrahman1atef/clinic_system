@@ -67,6 +67,10 @@ export const LOG_EVENTS = {
   // Audit 2026-10-19 (AUD-11/16): money that moved without its record — finance must look at the payment in the console.
   'billing.unapplied_payment': { level: 'error', fields: ['organization_id', 'payment_id'], errors: true, description: 'Payment that paid nothing could not be refunded' },
   'billing.refund_unrecorded': { level: 'error', fields: ['organization_id', 'payment_id', 'amount'], errors: true, description: 'Gateway refund made but not recorded' },
+  // 044 (audit FIN-01, FIN-02): a payment applied late, a charge without an answer, an upgrade paid after its period.
+  'billing.payment_reconciled': { level: 'info', fields: ['organization_id', 'payment_id'], description: 'Confirmed payment applied by the billing run' },
+  'billing.payment_outcome_unknown': { level: 'warn', fields: ['organization_id', 'payment_id'], errors: true, description: 'Card charge got no answer — resumed under the same key' },
+  'billing.upgrade_too_late': { level: 'error', fields: ['organization_id', 'invoice_id'], description: 'Upgrade paid after the period it was for — finance decides' },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventName = keyof typeof LOG_EVENTS;

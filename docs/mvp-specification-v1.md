@@ -5705,7 +5705,8 @@ proration / manual*), `status` (*draft / issued / paid / void*), `issue_date`, `
 lines (description en / ar, plan, period, quantity, unit and line amount), `subtotal`, `vat_rate`, `vat_amount`,
 `total`, `amount_paid`, `currency` (SAR), seller and buyer snapshots, e-invoice data (`type` *standard / simplified*,
 `status` *pending / cleared / reported / rejected*, `uuid`, invoice counter `icv`, previous hash `pih`, own `hash`,
-Phase 2 `qr`, provider message, submitted / reported times), `void_reason`, `paid_at`. **PlatformCreditNote** —
+Phase 2 `qr`, provider message, submitted / reported times), `void_reason`, `paid_at`, *v1.42* `paid_by_payment_id` (the
+payment that paid it, rule B5). **PlatformCreditNote** —
 `number` (`PCN-YYYY-NNNNN`), linked invoice, `subtotal`, `vat_amount`, `total`, `reason`, the refund it records, the
 same e-invoice data. **PlatformPayment** — invoice, `amount`, `method`, `status` (*pending / succeeded / failed /
 refunded / partially_refunded / canceled*), gateway payment id (unique) or transfer reference, `attempt`, decline code
@@ -5736,8 +5737,17 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   payment with the gateway before applying it.
 - **B5** — Gateway callbacks (`/api/v1/webhooks/payments/:provider`) are checked for their signature before the payload
   is read (refused and recorded otherwise), recorded by event id and applied once; a repeat or a stale event changes
-  nothing. A second successful payment of the same invoice is refunded automatically.
+  nothing. A second successful payment of the same invoice is refunded automatically. *v1.42*: an invoice records the
+  payment that paid it (`paid_by_payment_id`); an issued invoice is marked paid in the same transaction as its payment. A
+  payment the gateway confirmed that did not pay its invoice (a stop between the two) is applied — never charged again —
+  by the gateway's redelivery, the next charge attempt, *Pay now* or a new checkout (409
+  `errors.payment_already_received`), and by the billing run, which looks for such payments first (a month back); one
+  whose invoice another payment paid is refunded once.
 - **B6** — Upgrades charge the saved card off-session; a decline changes nothing (402 `errors.payment_declined`).
+  *v1.42*: a charge that gets no answer answers 409 `errors.payment_outcome_unknown` and stays pending; the next change
+  request or the billing run (after 10 minutes) resumes it under the same idempotency key, amount, card and description,
+  and a late success from the gateway applies the upgrade (once — compare-and-set on the plan) while the period it paid
+  for runs.
 
 **Renewals and dunning**
 

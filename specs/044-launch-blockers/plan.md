@@ -24,7 +24,7 @@ Seven Wave 1 items of the 2026-10-25 audit (1.5 → feature 045). Designs come f
   `META_WEBHOOK_VERIFY_TOKEN`; tenant route processes only its own organisation.
 - **FIN-01/02**: `settleAndMarkPaid` transaction (model: `payInvoiceByTransfer`) with `paid_by_payment_id`; a succeeded
   unapplied payment re-applied on redelivery and in `chargeOpenInvoice` / `pay`; a reconciliation step first in the billing
-  run; `change` resumes a pending upgrade attempt with its own payment id as key, 504 on an unknown outcome, the billing
+  run; `change` resumes a pending upgrade attempt with its own payment id as key, 409 on an unknown outcome, the billing
   run resumes stale ones; `applyUpgradeFromInvoice` from the proration line; `applyUpgrade` compare-and-set.
 - **FIN-03**: production with `EINVOICE_PROVIDER=sandbox` needs `ALLOW_SANDBOX_EINVOICING=true`; a non-sandbox provider
   refuses placeholder / empty `SELLER_*`; `einvoice_provider` on invoices and credit notes; the PDF title and a banner

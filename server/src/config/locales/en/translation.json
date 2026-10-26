@@ -252,6 +252,8 @@
     "payment_declined": "The payment was declined. Please try again or use another card.",
     "no_saved_card": "There is no saved card — please add a card first.",
     "nothing_to_pay": "There is no open invoice to pay.",
+    "payment_already_received": "A payment for this invoice was already received — it has been applied now, nothing more is charged.",
+    "payment_outcome_unknown": "The bank has not confirmed the upgrade payment yet. It is checked again automatically — try again in a few minutes; you will not be charged twice.",
     "platform_invoice_shared": "This invoice was already shared with the tax authority — issue a credit note instead.",
     "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
     "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",

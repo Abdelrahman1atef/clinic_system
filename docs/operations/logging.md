@@ -87,6 +87,9 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `billing.run` | info | `renewed`, `failed`, `suspended`, `canceled` | — | — | Hourly billing run finished (also carries `busy` and `lock_lost`; logged as error when the run lost its lock and stopped) |
 | `billing.unapplied_payment` | error | `organization_id`, `payment_id` | yes | — | A payment that paid nothing (its invoice was paid or voided first) could not be refunded — finance refunds it from the console |
 | `billing.refund_unrecorded` | error | `organization_id`, `payment_id`, `amount` | yes | — | A gateway refund went through but its credit note could not be recorded — repeating the same refund replays the gateway's answer and records it |
+| `billing.payment_reconciled` | info | `organization_id`, `payment_id` | — | — | 044: the billing run applied a payment the gateway had confirmed but that had not paid its invoice (FIN-01) |
+| `billing.payment_outcome_unknown` | warn | `organization_id`, `payment_id` | yes | — | 044: a card charge got no answer; it stays pending and is resumed under the same key (FIN-02) |
+| `billing.upgrade_too_late` | error | `organization_id`, `invoice_id` | — | — | 044: an upgrade was paid after the period it was for — finance decides (refund or apply by hand) |
 
 Names never change once released; a renamed event keeps the old name as deprecated for one release.
 

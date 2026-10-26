@@ -70,7 +70,8 @@ Alerting covers certificates, job queues and a paging channel (done: 99b6ccc).
 - **FR-005** (§25 B4/B5/B10, FIN-01): payment success and invoice paid in one transaction
   (`platform_invoices.paid_by_payment_id`); a succeeded payment on an unpaid invoice is applied, never charged again; the
   billing run reconciles succeeded-but-unapplied payments first.
-- **FR-006** (§25 B6/B13, FIN-02): an upgrade charge whose outcome is unknown answers 504 `payment_outcome_unknown` and is
+- **FR-006** (§25 B6/B13, FIN-02): an upgrade charge whose outcome is unknown answers 409 `payment_outcome_unknown` (not
+  504: the clinic app reads any 502–504 as "service restarting" and would hide the message) and is
   resumed with the same key (the next request or the billing run); a late success applies the upgrade from the proration
   invoice; `applyUpgrade` is compare-and-set.
 - **FR-007** (§25 B15/B16/B18, App. B, FIN-03): `ALLOW_SANDBOX_EINVOICING`; production refusals; `einvoice_provider` on platform

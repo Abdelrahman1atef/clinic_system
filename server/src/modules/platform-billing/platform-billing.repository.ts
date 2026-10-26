@@ -135,6 +135,35 @@ const ids = { id: true, organization_id: true } as const;
 // subscription has no active subscription to renew.
 const billable: Prisma.SubscriptionWhereInput = { organization: { status: { in: ['active', 'past_due', 'trialing'] } } };
 
+/**
+ * 044 (audit FIN-01): payments the gateway confirmed (`succeeded`, received between `from` and `to`) that did not pay
+ * their invoice — a stop between the charge and the invoice, a callback the gateway gave up on, or a refund that failed.
+ * Bounded by time: the run looks back a month, and leaves the last minutes to the request or callback still applying them.
+ */
+export const unappliedPayments = (from: Date, to: Date) =>
+  prisma.$queryRaw<{ id: string; organization_id: string }[]>`
+    SELECT p."id", p."organization_id" FROM "platform_payments" p
+    JOIN "platform_invoices" i ON i."id" = p."invoice_id"
+    JOIN "organizations" o ON o."id" = p."organization_id"
+    WHERE p."status" = 'succeeded' AND COALESCE(p."received_at", p."created_at") >= ${from} AND COALESCE(p."received_at", p."created_at") < ${to}
+      AND (i."paid_by_payment_id" IS NULL OR i."paid_by_payment_id" <> p."id") AND o."status" <> 'deleted'
+    ORDER BY COALESCE(p."received_at", p."created_at") ASC LIMIT 500`;
+
+/** 044 (audit FIN-02): subscriptions with an upgrade charge left pending (no answer) since before `before`. */
+export const staleUpgradeAttempts = async (before: Date) => {
+  const rows = await prisma.platformPayment.findMany({
+    where: {
+      status: 'pending', method: 'card', save_card: false, checkout_session: null, created_at: { lt: before },
+      invoice: { kind: 'proration', status: { in: ['draft', 'issued'] }, subscription: { ...billable, status: { not: 'canceled' } } },
+    },
+    select: { organization_id: true, invoice: { select: { subscription_id: true } } },
+    orderBy: { created_at: 'asc' },
+  });
+  const seen = new Map<string, string>();
+  for (const row of rows) if (row.invoice.subscription_id) seen.set(row.invoice.subscription_id, row.organization_id);
+  return [...seen].map(([id, organization_id]) => ({ id, organization_id }));
+};
+
 export const dueRenewals = (now: Date) =>
   prisma.subscription.findMany({ where: { ...billable, status: 'active', current_period_end: { lte: now } }, select: ids, orderBy: { current_period_end: 'asc' } });
 

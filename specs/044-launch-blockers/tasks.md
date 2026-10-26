@@ -28,9 +28,9 @@
 - [X] T010 [US2] channel + webhook modules, env, console `TenantChannels` / `ChannelCredentialsDialog`, docs
 
 ## Phase 6: US3 — FIN-01 / FIN-02
-- [ ] T011 [US3] Tests first (races.test.ts harness): F1–F5, U1–U4
-- [ ] T012 [US3] Migration `paid_by_payment_id`; `settleAndMarkPaid`; applyGatewayResult / chargeOpenInvoice / pay guards;
-      reconciliation + resumeUpgrades steps in the run; change() resume + 504; applyUpgrade compare-and-set; docs
+- [X] T011 [US3] Tests first: `tests/subscriptions/double-charge.test.ts` (7 FIN-01 + 5 FIN-02 cases, seen failing)
+- [X] T012 [US3] Migration `paid_by_payment_id`; `settleAndMarkPaid`; applyGatewayResult / chargeOpenInvoice / pay guards;
+      reconciliation + resumeUpgrades steps in the run; change() resume + 409 (504 would read as "restarting"); applyUpgrade compare-and-set; docs
 
 ## Phase 7: US5 — TST-01
 - [ ] T013 [US5] e2e journeys (payment-first, waiting room / call / hall screen, walk-in, chooser, second factor) + stronger

@@ -3800,6 +3800,8 @@ model PlatformInvoice {
   einvoice_reported_at  DateTime?
   void_reason           String?               @db.VarChar(300)
   paid_at               DateTime?
+  /// 044 (rule B5, audit FIN-01): the payment that paid it — a confirmed payment that is not this one was never applied.
+  paid_by_payment_id    String?               @db.Uuid
   created_at            DateTime              @default(now())
   updated_at            DateTime              @default(now()) @updatedAt
 
@@ -3896,6 +3898,7 @@ model PlatformPayment {
 
   @@index([invoice_id])
   @@index([organization_id, created_at])
+  @@index([status, received_at])
   @@map("platform_payments")
 }
 

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { INITIAL_PIH } from '../../shared/einvoicing/chain';
@@ -131,9 +132,34 @@ export const findPeriodInvoice = (subscription_id: string, period_start: Date) =
 
 export const updateInvoice = (id: string, data: Prisma.PlatformInvoiceUncheckedUpdateInput) => prisma.platformInvoice.update({ where: { id }, data, include: INVOICE_INCLUDE });
 
-/** Marks an issued invoice paid once — false when it was paid (or voided) already. */
-export const markInvoicePaid = async (id: string, amount: Prisma.Decimal | string, at: Date): Promise<boolean> =>
-  (await prisma.platformInvoice.updateMany({ where: { id, status: 'issued' }, data: { status: 'paid', amount_paid: amount, paid_at: at } })).count === 1;
+/**
+ * Marks an issued invoice paid once — false when it was paid (or voided) already. 044 (audit FIN-01): `paidBy` records
+ * which payment paid it, so a confirmed payment can tell "applied" from "never applied" after a stop between the two.
+ */
+export const markInvoicePaid = async (id: string, amount: Prisma.Decimal | string, at: Date, paidBy: string | null = null): Promise<boolean> =>
+  (await prisma.platformInvoice.updateMany({ where: { id, status: 'issued' }, data: { status: 'paid', amount_paid: amount, paid_at: at, paid_by_payment_id: paidBy } })).count === 1;
+
+/**
+ * 044 (MVP v1.42 rule B5; audit FIN-01): a pending payment settled and, when it succeeded, its issued invoice marked paid
+ * by it — in one transaction, so a stop can never leave the money taken and the invoice open. `not_pending`: another
+ * writer settled the payment first (nothing written); `settled`: settled, nothing to pay (a decline, or the invoice is no
+ * longer issued — the caller applies or gives it back).
+ */
+export const settleAndMarkPaid = (
+  payment: { id: string; amount: Prisma.Decimal },
+  settle: Prisma.PlatformPaymentUncheckedUpdateInput & { status: 'succeeded' | 'failed' | 'canceled' },
+  invoice_id: string,
+  at: Date
+): Promise<'not_pending' | 'settled' | 'paid'> =>
+  prisma.$transaction(async (tx) => {
+    if ((await tx.platformPayment.updateMany({ where: { id: payment.id, status: 'pending' }, data: settle })).count !== 1) return 'not_pending' as const;
+    if (settle.status !== 'succeeded') return 'settled' as const;
+    const marked = await tx.platformInvoice.updateMany({
+      where: { id: invoice_id, status: 'issued' },
+      data: { status: 'paid', amount_paid: payment.amount, paid_at: at, paid_by_payment_id: payment.id },
+    });
+    return marked.count === 1 ? ('paid' as const) : ('settled' as const);
+  });
 
 /**
  * Audit 2026-10-19 (AUD-16): voids the invoice only while it is still `status` and not shared with the tax authority —
@@ -153,9 +179,10 @@ export const voidIfOpen = async (id: string, status: 'draft' | 'issued', reason:
  */
 export const payInvoiceByTransfer = (invoice: { id: string; total: Prisma.Decimal }, payment: Prisma.PlatformPaymentUncheckedCreateInput, at: Date) =>
   prisma.$transaction(async (tx) => {
-    const marked = await tx.platformInvoice.updateMany({ where: { id: invoice.id, status: 'issued' }, data: { status: 'paid', amount_paid: invoice.total, paid_at: at } });
+    const id = crypto.randomUUID();
+    const marked = await tx.platformInvoice.updateMany({ where: { id: invoice.id, status: 'issued' }, data: { status: 'paid', amount_paid: invoice.total, paid_at: at, paid_by_payment_id: id } });
     if (marked.count !== 1) return null;
-    return tx.platformPayment.create({ data: payment });
+    return tx.platformPayment.create({ data: { ...payment, id } });
   });
 
 /** Locks an invoice row for the transaction (`FOR UPDATE`) and returns its status and total, or `null`. */
@@ -227,3 +254,7 @@ export const recordRefund = async (tx: Prisma.TransactionClient, id: string, fro
   (await tx.platformPayment.updateMany({ where: { id, refunded_amount: from }, data: { refunded_amount: to, status } })).count === 1;
 
 export const succeededPaymentsOf = (invoice_id: string) => prisma.platformPayment.findMany({ where: { invoice_id, status: 'succeeded' }, orderBy: { created_at: 'asc' } });
+
+/** 044 (audit FIN-02): the subscription's upgrade invoices not paid yet (an attempt still to resume or settle), oldest first. */
+export const findOpenProrations = (subscription_id: string) =>
+  prisma.platformInvoice.findMany({ where: { subscription_id, kind: 'proration', status: { in: ['draft', 'issued'] } }, orderBy: { created_at: 'asc' }, include: INVOICE_INCLUDE });

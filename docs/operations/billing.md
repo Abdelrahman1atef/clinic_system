@@ -58,6 +58,19 @@ Since the 2026-10-19 audit (AUD-11/16/17, A12-01/02):
 - **A renewal is once per period** — it first looks for the period's invoice (an interrupted run's), resumes a charge
   the gateway never answered under the same idempotency key, and moves the period only once the charge is settled (a
   decline goes past due first). A gateway time-out therefore never leaves a free period or a second invoice.
+- **A confirmed payment is applied, never charged again** (044, audit FIN-01): the invoice records which payment paid it
+  (`platform_invoices.paid_by_payment_id`), and an issued invoice is marked paid in the same transaction as its payment.
+  A payment the gateway confirmed but that did not pay its invoice (a stop in between, a callback the gateway gave up
+  on) is applied by the gateway's redelivery, the next charge attempt, the Owner's *Pay now* or a new checkout (409
+  *A payment for this invoice was already received*), and by the billing run, which looks for them first (`reconciled`,
+  a month back, leaving the last 10 minutes to the request still applying them). One whose invoice another payment paid
+  is refunded once under `unapplied:<payment id>` (`refunded`).
+- **An upgrade charge without an answer is resumed** (044, audit FIN-02): the Owner gets 409 *The bank has not confirmed
+  the upgrade payment yet* and the attempt stays pending; the next *Change plan* (whatever plan it asks for) or the
+  billing run after 10 minutes (`upgrades_resumed`) charges again under the same payment id — the same amount, card and
+  description, so the gateway answers the first charge rather than making a second. A late success callback applies
+  the upgrade from the invoice's line (once — the plan change is compare-and-set) while the period it paid for runs; a
+  success after that period is logged as `billing.upgrade_too_late` for finance.
 - **The run keeps its own lock alive** item by item; if it ever loses it, it stops and logs `billing.run` at error
   level with `lock_lost: true` (the next hour carries on).
 - **A cancelled clinic stays cancelled**: billing never makes it past due or suspended, a cancellation by an operator is
@@ -128,6 +141,10 @@ Implement `PaymentGateway` (`server/src/shared/payments/gateway.ts`) in a new dr
 ## Troubleshooting
 
 - **A clinic paid but is still past due** — open its subscription in the console: the payment list shows the callback
-  outcome; check `gateway_events` for a `failed` row (the gateway's retry handles it, or *Retry charge now*).
+  outcome; check `gateway_events` for a `failed` row (the gateway's retry handles it, the next billing run applies a
+  confirmed payment, or *Retry charge now* applies it without charging).
+- **An upgrade shows "not confirmed yet"** — the payment stays *pending* until the gateway answers; the next run
+  resumes it. `billing.payment_outcome_unknown` warnings that keep coming for the same payment mean the gateway (or the
+  saved card) cannot answer — check the gateway dashboard by the payment id (the idempotency key).
 - **Owner cannot download an invoice** — a standard invoice not yet cleared: see its e-invoice status in the console.
 - **Run did nothing** — another run holds the lock (`billing:tick:lock`, 50 minutes); the CLI prints `skipped_locked`.

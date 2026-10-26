@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Subscription from '../../pages/Subscription';
 import * as subscriptionApi from '../../api/subscription';
@@ -8,6 +8,7 @@ import { renderPage } from '../render';
 import { switchLanguage, t } from '../setup';
 import { adminUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
+import { ApiError } from '../../api/client';
 
 vi.mock('../../api/subscription', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/subscription')>();
@@ -108,6 +109,23 @@ describe('<Subscription>', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Pay now/ }));
     expect(subscriptionApi.pay).toHaveBeenCalled();
     expect(status.goToGateway).toHaveBeenCalledWith('https://pay.example/cs_2');
+  });
+
+  // 044 (MVP v1.42 rule B5; audit FIN-01): a payment already received is applied by the server — the page shows why
+  // nothing opened and reads the subscription again, now active.
+  it('reads the subscription again when Pay now finds the payment already received', async () => {
+    const pastDue = {
+      ...active({ status: 'past_due', past_due_since: '2026-11-19T09:00:00.000Z', next_retry_at: '2026-11-20T09:00:00.000Z', grace_ends_at: '2026-12-03T09:00:00.000Z' }),
+      open_invoice: { id: 'i2', number: 'PINV-2026-00002', total: '343.85', due_date: null },
+    };
+    vi.mocked(subscriptionApi.get).mockResolvedValueOnce(pastDue).mockResolvedValue(active());
+    vi.mocked(subscriptionApi.pay).mockRejectedValue(new ApiError(409, 'A payment for this invoice was already received.'));
+    render();
+    await userEvent.click(await screen.findByRole('button', { name: /Pay now/ }));
+    expect(await screen.findByText('A payment for this invoice was already received.')).toBeInTheDocument();
+    expect(status.goToGateway).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pay now/ })).not.toBeInTheDocument());
+    expect(subscriptionApi.get).toHaveBeenCalledTimes(2);
   });
 
   it('previews an upgrade with its prorated charge and applies it', async () => {
