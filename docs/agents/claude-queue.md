@@ -35,6 +35,9 @@ spec and the code disagree; the agent ran out of time or context.
   owner items of §2 run in parallel.
 - **Commands it could not run:** Playwright E2E, drill K1 (restore from the real remote with the key holder), drill K2
   (alert delivery), performance timing — need a staging VM / the owner (`05` §5).
+- **Progress (Claude, 2026-10-26):** engineering tasks 1–9 built on branch `043-pilot-blockers` (spec, plan, tasks in
+  `specs/043-pilot-blockers/`, MVP v1.41); waiting for the owner's "merge" (Lane 3). Tick this entry with the merge commit;
+  the owner items of `15` §2 stay in `docs/todo-later.md` *043 pilot blockers follow-ups*.
 
 ## Done
 
