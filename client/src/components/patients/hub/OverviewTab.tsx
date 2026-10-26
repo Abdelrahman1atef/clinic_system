@@ -93,6 +93,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
     { key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies ?? [] },
     { key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions ?? [] },
     { key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications ?? [] },
+    // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01).
+    { key: 'medical_notes', label: t('patient_profile.alert_medical_notes'), items: patient.medical_notes?.trim() ? [patient.medical_notes.trim()] : [] },
   ].filter((a) => a.items.length > 0);
 
   const conditions = Object.entries(summary.conditions_by_type ?? {})

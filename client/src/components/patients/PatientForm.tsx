@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, ChipListInput, Input, SegmentedControl, Select } from '../ui';
+import { Alert, Button, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
 import { NATIONAL_ID_TYPES } from './identity';
 import { splitList, type PatientFormValues } from './form-values';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
@@ -231,6 +231,19 @@ export default function PatientForm({
             />
           ))}
         </div>
+        {/* MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): imported notes landed here unseen — now shown as an alert. */}
+        <Textarea
+          name="medical_notes"
+          label={t('add_patient.medical_notes')}
+          hint={t('add_patient.medical_notes_hint')}
+          rows={3}
+          maxLength={5000}
+          dir="auto"
+          className="mt-ds-5"
+          value={values.medical_notes}
+          error={fieldErrors.medical_notes}
+          onChange={handleChange}
+        />
       </div>
 
       {consent && <ConsentChoices value={consentChoices} onChange={setConsentChoices} readOnly={consent.readOnly} />}

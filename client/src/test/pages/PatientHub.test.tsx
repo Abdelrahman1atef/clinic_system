@@ -242,6 +242,17 @@ describe('<PatientHub>', () => {
       }
     });
 
+    it('shows imported medical notes as an alert whose chip opens the full text (MVP v1.41 §7 rule 7, audit CLN-01)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, medical_notes: 'On warfarin since 2024; pacemaker' } }));
+      renderHub();
+      await user.click(await (await findHeader()).findByRole('button', { name: /Medical notes/ }));
+      const note = await screen.findByRole('dialog', { name: 'Medical notes' });
+      expect(within(note).getByText('On warfarin since 2024; pacemaker')).toBeInTheDocument();
+      // The Overview's alerts card lists it too.
+      expect(screen.getAllByText('On warfarin since 2024; pacemaker').length).toBeGreaterThanOrEqual(2);
+    });
+
     it('lists an alert\'s items from its chip', async () => {
       const user = userEvent.setup();
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, allergies: ['Penicillin', 'Latex'] } }));

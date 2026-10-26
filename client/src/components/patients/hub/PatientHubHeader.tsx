@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ScanFace, ShieldAlert, Stethoscope, UserX, Wallet } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ScanFace, ShieldAlert, Stethoscope, StickyNote, UserX, Wallet } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday, dateLocale } from '../../../utils/date';
@@ -183,6 +183,9 @@ export function PatientHubHeader({
   if (patient.allergies?.length) alerts.push({ key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies, icon: <AlertTriangle /> });
   if (patient.chronic_conditions?.length) alerts.push({ key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions, icon: <ShieldAlert /> });
   if (patient.current_medications?.length) alerts.push({ key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications, icon: <Pill /> });
+  // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): medical notes (e.g. imported "on warfarin") — the chip opens the full text.
+  const medicalNotes = patient.medical_notes?.trim();
+  if (medicalNotes) alerts.push({ key: 'medical_notes', label: t('patient_profile.alert_medical_notes'), items: [medicalNotes], icon: <StickyNote /> });
 
   const next = summary.next_appointment;
   const perio = summary.perio;

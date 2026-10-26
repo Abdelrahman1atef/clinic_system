@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, AlertTriangle, CalendarClock, Info, Pill, ShieldAlert, User, UserX } from 'lucide-react';
+import { Activity, AlertTriangle, CalendarClock, Info, Pill, ShieldAlert, StickyNote, User, UserX } from 'lucide-react';
 import type { Intake } from '../../api/intake';
 import { ageParts, localToday } from '../../utils/date';
 import { summaryLine } from '../intake/intake';
@@ -50,10 +50,12 @@ export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointm
   const age = patient.date_of_birth ? ageParts(patient.date_of_birth.slice(0, 10), localToday()) : null;
 
   const alerts: StripAlert[] = [];
-  const { allergies, chronic_conditions, current_medications, no_show_flag } = patient.alerts;
+  const { allergies, chronic_conditions, current_medications, medical_notes, no_show_flag } = patient.alerts;
   if (allergies) alerts.push({ key: 'allergies', text: `${t('encounter.alert_allergies')}: ${allergies}`, icon: <AlertTriangle />, variant: 'danger' });
   if (chronic_conditions) alerts.push({ key: 'chronic', text: `${t('encounter.alert_chronic')}: ${chronic_conditions}`, icon: <ShieldAlert />, variant: 'danger' });
   if (current_medications) alerts.push({ key: 'medications', text: `${t('encounter.alert_medications')}: ${current_medications}`, icon: <Pill />, variant: 'warning' });
+  // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): imported or typed medical notes, the full text on hover like the others.
+  if (medical_notes) alerts.push({ key: 'medical_notes', text: `${t('encounter.alert_medical_notes')}: ${medical_notes}`, icon: <StickyNote />, variant: 'warning' });
   if (no_show_flag) alerts.push({ key: 'no_show', text: t('encounter.alert_no_show'), icon: <UserX />, variant: 'warning' });
 
   const intakeText = intake ? summaryLine(intake, t) || intake.notes : null;

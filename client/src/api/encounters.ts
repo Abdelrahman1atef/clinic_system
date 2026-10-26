@@ -25,6 +25,8 @@ export interface PatientAlerts {
   allergies: string | null;
   chronic_conditions: string | null;
   current_medications: string | null;
+  /** MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): the patient's medical notes, trimmed; `null` without any. */
+  medical_notes?: string | null;
   no_show_flag: boolean;
 }
 
