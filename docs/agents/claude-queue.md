@@ -22,7 +22,19 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-_(none)_
+### [ ] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers)
+- **Asked by the owner (verbatim):** "save as plan to start it in new session"
+- **Lane / why blocked:** Lane 3 (H5 backups/restore, H6 audit/logging, H7 deploy/deps; H1 for CLN-01 if §7 does not
+  already say where medical notes show). Saved as a plan at the end of the audit session; build on a branch, merge only
+  after the owner's "merge".
+- **What was done:** audit only — reports `docs/audits/2026-10-25-production-readiness/00…14` + `evidence/`; no code
+  changed. Pilot NO-GO (P0: BKP-01 backup image unbuildable, BKP-02 no restore proven, LEG-01 no legal approval).
+- **Where it stopped:** nothing committed; the audit folder is untracked on branch `042-production-readiness-audit`.
+- **Next steps for Claude:** follow `docs/audits/2026-10-25-production-readiness/15-next-session-plan.md` — §0 start
+  (ask whether to commit the audit folder first), §1 tasks 1–9 in order on branch `043-pilot-blockers`, §3 exit criteria;
+  owner items of §2 run in parallel.
+- **Commands it could not run:** Playwright E2E, drill K1 (restore from the real remote with the key holder), drill K2
+  (alert delivery), performance timing — need a staging VM / the owner (`05` §5).
 
 ## Done
 
