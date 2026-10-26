@@ -3785,6 +3785,8 @@ model PlatformInvoice {
   buyer                 Json                  @default("{}")
   einvoice_type         EInvoiceType?
   einvoice_status       EInvoiceStatus?
+  /// 044 (rule B18): the provider that issued it — `sandbox` prints as a test document.
+  einvoice_provider     String?               @db.VarChar(30)
   einvoice_uuid         String?               @db.Uuid
   einvoice_icv          BigInt?
   einvoice_pih          String?
@@ -3844,6 +3846,8 @@ model PlatformCreditNote {
   payment_id            String?         @db.Uuid
   einvoice_type         EInvoiceType?
   einvoice_status       EInvoiceStatus?
+  /// 044 (rule B18): the provider that issued it — `sandbox` prints as a test document.
+  einvoice_provider     String?         @db.VarChar(30)
   einvoice_uuid         String?         @db.Uuid
   einvoice_icv          BigInt?
   einvoice_pih          String?

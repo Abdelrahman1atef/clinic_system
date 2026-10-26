@@ -19,6 +19,8 @@ describe('production guard (R10, FR-009)', () => {
     PUBLIC_CHALLENGE_SECRET: 'c'.repeat(40),
     // 043: the backup heartbeat production now requires.
     BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
+    // 044: the sandbox e-invoicing acknowledgement production now requires.
+    ALLOW_SANDBOX_EINVOICING: 'true',
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 

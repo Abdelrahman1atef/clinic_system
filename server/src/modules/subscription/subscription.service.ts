@@ -201,7 +201,11 @@ export const presentInvoice = (invoice: repo.InvoiceRow) => ({
   amount_paid: money(invoice.amount_paid),
   currency: invoice.currency,
   paid_at: invoice.paid_at,
-  einvoice: { type: invoice.einvoice_type, status: invoice.einvoice_status, uuid: invoice.einvoice_uuid, icv: invoice.einvoice_icv?.toString() ?? null, qr: invoice.einvoice_qr },
+  einvoice: {
+    type: invoice.einvoice_type, status: invoice.einvoice_status, uuid: invoice.einvoice_uuid, icv: invoice.einvoice_icv?.toString() ?? null, qr: invoice.einvoice_qr,
+    // 044 (rule B18, audit FIN-03): issued through the sandbox provider — printed as a test document, never a tax invoice.
+    sandbox: invoice.einvoice_provider === 'sandbox',
+  },
   credit_notes: invoice.credit_notes.map((note) => ({ id: note.id, number: note.number, total: money(note.total), reason: note.reason, created_at: note.created_at })),
 });
 

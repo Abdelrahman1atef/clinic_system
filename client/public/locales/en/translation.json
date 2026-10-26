@@ -3539,6 +3539,8 @@
     },
     "platform_invoice": {
       "title_standard": "Tax invoice",
+      "title_sandbox": "Test document — not a tax invoice",
+      "sandbox_notice": "Issued through the e-invoicing sandbox before ZATCA onboarding: it is not a tax invoice and was not cleared or reported to ZATCA.",
       "title_simplified": "Simplified tax invoice",
       "details": "Invoice details",
       "issue_date": "Issue date",

@@ -12,6 +12,7 @@ machines. Feature folder: `specs/032-subscription-billing/`.
 | `PAYMENT_WEBHOOK_SECRET` | dev value | HMAC secret of gateway callbacks (and of the sandbox page's links). Production refuses fewer than 32 characters. |
 | `ALLOW_SANDBOX_BILLING` | `false` | Production refuses `PAYMENT_GATEWAY=sandbox` unless this is `true` (a staging that looks like production). |
 | `EINVOICE_PROVIDER` / `EINVOICE_SANDBOX_KEY` | `sandbox` | The e-invoicing provider; the sandbox signs with a test key (secp256k1). |
+| `ALLOW_SANDBOX_EINVOICING` | `false` | *044 (audit FIN-03)*: production refuses the sandbox provider unless this is `true` — a pilot that acknowledges its documents are **not** tax invoices: every platform invoice and credit note issued through it prints as *Test document — not a tax invoice* with a notice. Without it, `SELLER_*` must be the operator's real details (no placeholder; VAT 15 digits 3…3, CR 10 digits). |
 | `SELLER_NAME(_AR)`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` | placeholders | The seller block of every platform invoice. **Set before go-live.** |
 | `BILLING_VAT_RATE` | `15` | VAT % added to VAT-exclusive plan prices (half up, integer halalas). |
 | `BILLING_RETRY_DAYS` | `1,3,7` | Days after the first failure on which a card charge is retried. |

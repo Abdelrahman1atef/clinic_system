@@ -174,6 +174,8 @@ export default async function globalSetup() {
     PUBLIC_CHALLENGE_SECRET: randomSecret(48),
     // 043: production refuses to start without a backup heartbeat; the e2e stack runs no backup, so nothing pings it.
     BACKUP_HEARTBEAT_URL: 'https://heartbeat.invalid/e2e',
+    // 044: the only e-invoicing provider is the sandbox — production refuses it unless acknowledged.
+    ALLOW_SANDBOX_EINVOICING: 'true',
 
     REDIS_HOST: 'redis',
     REDIS_PORT: '6379',

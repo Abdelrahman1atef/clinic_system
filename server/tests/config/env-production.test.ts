@@ -20,6 +20,8 @@ const BASE = {
   PUBLIC_CHALLENGE_SECRET: 'f3a9c1d2e4b5a6978877665544332211aabbccddeeff00112233445566778899',
   // 043 (audit 2026-10-25 OPS-01): the backup's dead man's switch
   BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
+  // 044 (audit FIN-03): the only e-invoicing provider is the sandbox — a production pilot acknowledges it.
+  ALLOW_SANDBOX_EINVOICING: 'true',
 };
 
 const NAMES = [
@@ -28,6 +30,7 @@ const NAMES = [
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
   'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING', 'BACKUP_HEARTBEAT_URL',
+  'ALLOW_SANDBOX_EINVOICING', 'SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS', 'SELLER_CITY',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -122,6 +125,36 @@ describe('043 backup heartbeat (audit 2026-10-25 OPS-01)', () => {
 
   it('is not required outside production', () => {
     expect(load({ APP_ENV: 'staging', BACKUP_HEARTBEAT_URL: undefined })).toBeUndefined();
+  });
+});
+
+describe('044 platform e-invoices in production (audit 2026-10-25 FIN-03)', () => {
+  // The sandbox provider marks every document cleared / reported and the seller defaults are placeholders: production
+  // printed "Tax invoice" PDFs that were neither (VAT 300000000000003). Real seller data, or the pilot flag (documents then
+  // say "Test document — not a tax invoice").
+  const REAL_SELLER = {
+    SELLER_NAME: 'Masader Health Co.', SELLER_NAME_AR: 'شركة مصادر الصحية', SELLER_VAT_NUMBER: '310123456700003',
+    SELLER_CR_NUMBER: '1010123456', SELLER_ADDRESS: 'Olaya Street 12', SELLER_CITY: 'Riyadh',
+  };
+
+  it('starts with the sandbox only when ALLOW_SANDBOX_EINVOICING acknowledges it', () => {
+    expect(load()).toBeUndefined();
+    expect((load({ ALLOW_SANDBOX_EINVOICING: undefined, ...REAL_SELLER }) as Error)?.message).toMatch(/EINVOICE_PROVIDER=sandbox/);
+  });
+
+  it.each([[undefined], [''], ['300000000000003'], ['12345'], ['31012345670000']])(
+    'refuses SELLER_VAT_NUMBER=%p without the pilot flag',
+    (value) => {
+      expect((load({ ALLOW_SANDBOX_EINVOICING: undefined, ...REAL_SELLER, SELLER_VAT_NUMBER: value }) as Error)?.message).toMatch(/SELLER_VAT_NUMBER/);
+    },
+  );
+
+  it.each(['SELLER_NAME', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS'])('refuses the placeholder %s without the pilot flag', (name) => {
+    expect((load({ ALLOW_SANDBOX_EINVOICING: undefined, ...REAL_SELLER, [name]: undefined }) as Error)?.message).toMatch(new RegExp(name));
+  });
+
+  it('is not required outside production', () => {
+    expect(load({ APP_ENV: 'staging', ALLOW_SANDBOX_EINVOICING: undefined })).toBeUndefined();
   });
 });
 

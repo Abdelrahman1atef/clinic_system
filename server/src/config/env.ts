@@ -108,6 +108,16 @@ const appVersion = (): string => {
  * Validated environment. Importing this module fails fast when a mandatory
  * variable is missing so the server never starts with an insecure default.
  */
+/** 032 (D12): the seller defaults until the operator's details are decided — refused in production without the pilot flag (044). */
+export const SELLER_PLACEHOLDERS = {
+  SELLER_NAME: 'Clinic System Co.',
+  SELLER_NAME_AR: 'شركة نظام العيادة',
+  SELLER_VAT_NUMBER: '300000000000003',
+  SELLER_CR_NUMBER: '1010000000',
+  SELLER_ADDRESS: 'King Fahd Road',
+  SELLER_CITY: 'Riyadh',
+} as const;
+
 export const env = {
   NODE_ENV: nodeEnv,
   PORT: parseInt(optional('PORT', '5000'), 10),
@@ -298,15 +308,20 @@ export const env = {
   ALLOW_SANDBOX_BILLING: flag('ALLOW_SANDBOX_BILLING', false),
   /** The e-invoicing provider: `sandbox` until ZATCA onboarding (rule B16). */
   EINVOICE_PROVIDER: oneOf('EINVOICE_PROVIDER', ['sandbox'] as const, 'sandbox'),
+  /**
+   * 044 (MVP v1.42 rule B16; audit 2026-10-25 FIN-03): a production pilot acknowledges that platform invoices go through the
+   * sandbox provider — they are then printed as *Test document — not a tax invoice* and placeholder seller data is allowed.
+   */
+  ALLOW_SANDBOX_EINVOICING: flag('ALLOW_SANDBOX_EINVOICING', false),
   /** The sandbox provider's signing key (PEM, secp256k1); generated per process when empty. */
   EINVOICE_SANDBOX_KEY: optional('EINVOICE_SANDBOX_KEY', ''),
   /** The operator's own details on platform invoices (D12 placeholders until decided). */
-  SELLER_NAME: optional('SELLER_NAME', 'Clinic System Co.'),
-  SELLER_NAME_AR: optional('SELLER_NAME_AR', 'شركة نظام العيادة'),
-  SELLER_VAT_NUMBER: optional('SELLER_VAT_NUMBER', '300000000000003'),
-  SELLER_CR_NUMBER: optional('SELLER_CR_NUMBER', '1010000000'),
-  SELLER_ADDRESS: optional('SELLER_ADDRESS', 'King Fahd Road'),
-  SELLER_CITY: optional('SELLER_CITY', 'Riyadh'),
+  SELLER_NAME: optional('SELLER_NAME', SELLER_PLACEHOLDERS.SELLER_NAME),
+  SELLER_NAME_AR: optional('SELLER_NAME_AR', SELLER_PLACEHOLDERS.SELLER_NAME_AR),
+  SELLER_VAT_NUMBER: optional('SELLER_VAT_NUMBER', SELLER_PLACEHOLDERS.SELLER_VAT_NUMBER),
+  SELLER_CR_NUMBER: optional('SELLER_CR_NUMBER', SELLER_PLACEHOLDERS.SELLER_CR_NUMBER),
+  SELLER_ADDRESS: optional('SELLER_ADDRESS', SELLER_PLACEHOLDERS.SELLER_ADDRESS),
+  SELLER_CITY: optional('SELLER_CITY', SELLER_PLACEHOLDERS.SELLER_CITY),
   /** VAT on platform invoices, percent (rule B15). */
   BILLING_VAT_RATE: intIn('BILLING_VAT_RATE', 0, 100, 15),
   /** Days after the first failed charge on which it is retried (rule B8). */
@@ -408,6 +423,23 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
     throw new Error('PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check');
   }
   // 032 (rule B5, research R4/R15): a sandbox gateway takes no real money — production allows it only for a pilot.
+  // 044 (MVP v1.42 rules B15/B16; audit 2026-10-25 FIN-03): production printed "Tax invoice" PDFs from the sandbox provider with
+  // placeholder seller data. Real seller data and a real provider — or the pilot flag, which marks every document a test.
+  if (!vars.ALLOW_SANDBOX_EINVOICING) {
+    // The city is not checked: the placeholder (Riyadh) is also a real seller's city.
+    for (const name of ['SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS'] as const) {
+      if (!vars[name].trim() || vars[name] === SELLER_PLACEHOLDERS[name]) {
+        throw new Error(`${name} is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot`);
+      }
+    }
+    if (!/^3\d{13}3$/.test(vars.SELLER_VAT_NUMBER)) {
+      throw new Error('SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number starting and ending with 3');
+    }
+    if (!/^\d{10}$/.test(vars.SELLER_CR_NUMBER)) throw new Error('SELLER_CR_NUMBER must be a 10-digit commercial registration number');
+    if (vars.EINVOICE_PROVIDER === 'sandbox') {
+      throw new Error('EINVOICE_PROVIDER=sandbox is refused in production — its documents are not tax invoices; onboard with ZATCA or set ALLOW_SANDBOX_EINVOICING=true for a pilot');
+    }
+  }
   if (vars.PAYMENT_GATEWAY === 'sandbox' && !vars.ALLOW_SANDBOX_BILLING) {
     throw new Error('PAYMENT_GATEWAY=sandbox is refused in production — set the real gateway (decision D7) or ALLOW_SANDBOX_BILLING=true for a pilot');
   }

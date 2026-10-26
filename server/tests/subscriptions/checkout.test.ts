@@ -92,6 +92,8 @@ describe('subscription checkout and changes', () => {
     expect(invoice.status).toBe(200);
     expect(invoice.body.data).toMatchObject({ subtotal: '299.00', vat_amount: '44.85', total: '343.85', einvoice: { type: 'simplified', status: 'reported' } });
     expect(invoice.body.data.einvoice.qr).toEqual(expect.any(String));
+    // 044 (audit FIN-03): issued through the sandbox provider — the PDF must say it is not a tax invoice.
+    expect(invoice.body.data.einvoice.sandbox).toBe(true);
     expect(await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'subscription', description: 'checkout', user_id: ctx.userId })).toBeTruthy();
   });
 

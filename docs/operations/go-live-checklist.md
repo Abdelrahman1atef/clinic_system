@@ -131,7 +131,8 @@ Runbook: `docs/operations/billing.md`.
 - [ ] Payment gateway (decision D7): `PAYMENT_GATEWAY=none` until a real driver exists (card subscribing answers
   *online payment is not available*; bank transfer from the console still works).
 - [ ] ZATCA onboarding done and the real `EINVOICE_PROVIDER` switched on — or platform invoicing deliberately stays on
-  the sandbox for the pilot.
+  the sandbox for the pilot with `ALLOW_SANDBOX_EINVOICING=true` (044: production refuses the sandbox otherwise, and its
+  documents print as *Test document — not a tax invoice*).
 - [ ] `SELLER_NAME` / `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` hold the
   operator's real legal details (placeholders until D12).
 
