@@ -1,0 +1,56 @@
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * 044 (audit 2026-10-25 REL-01, SEC-10, BKP-05): the CI workflow stays switched off (owner decision 2026-10-26), but the
+ * file is the release gate the day it comes back — so it is held to the hardening the audit asked for: every action pinned
+ * to a commit (a moved tag cannot change what runs with the repository's token), read-only permissions by default (only
+ * `publish` may write packages), the backup image built with the others, the backup drill = the proven local rehearsal,
+ * and images published only after every other job passed.
+ *
+ * js-yaml ships with Jest (istanbul's config loader); it is read here only to parse the workflow — no runtime use.
+ */
+const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
+
+type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
+type Job = { needs?: string | string[]; if?: string; permissions?: Record<string, string>; steps: Step[] };
+const workflowPath = path.resolve(__dirname, '../../../.github/workflows/ci.yml');
+const text = fs.readFileSync(workflowPath, 'utf8');
+const workflow = yaml.safeLoad(text) as { permissions?: Record<string, string>; jobs: Record<string, Job> };
+const jobs = Object.entries(workflow.jobs);
+
+describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
+  it('pins every action to a full commit sha, with the tag it stands for in a comment', () => {
+    const unpinned = jobs.flatMap(([name, job]) =>
+      job.steps.filter((step) => step.uses && !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(step.uses)).map((step) => `${name}: ${step.uses}`),
+    );
+    expect(unpinned).toEqual([]);
+    const lines = text.split(/\r?\n/).filter((line) => /^\s*-?\s*uses: /.test(line));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toMatch(/@[0-9a-f]{40} # v\d+/);
+  });
+
+  it('gives the token read-only contents by default; only publish may write packages', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    for (const [name, job] of jobs) {
+      if (name === 'publish') expect(job.permissions).toEqual({ contents: 'read', packages: 'write' });
+      else expect(job.permissions).toBeUndefined();
+    }
+  });
+
+  it('builds the backup image with the api and web images', () => {
+    const files = workflow.jobs.build.steps.map((step) => step.with?.file).filter(Boolean);
+    expect(files).toEqual(expect.arrayContaining(['server/Dockerfile', 'deploy/web.Dockerfile', 'deploy/backup/Dockerfile']));
+  });
+
+  it('runs the backup drill as the local rehearsal (new cluster, writes during the backup, every restore refusal)', () => {
+    const runs = workflow.jobs['backup-restore'].steps.map((step) => step.run ?? '').join('\n');
+    expect(runs).toMatch(/bash deploy\/backup\/rehearse-local\.sh/);
+  });
+
+  it('publishes only after every other job passed — the backup drill included', () => {
+    const needs = workflow.jobs.publish.needs;
+    const others = Object.keys(workflow.jobs).filter((name) => name !== 'publish');
+    expect([...(Array.isArray(needs) ? needs : [needs])].sort()).toEqual(others.sort());
+  });
+});
