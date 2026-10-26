@@ -10,6 +10,7 @@ import { securityHeaders, corsPolicy } from './middleware/security.middleware';
 import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
 import { checkReadiness } from './shared/health';
+import { logEvent } from './shared/log/events';
 
 import authRoutes from './modules/auth/auth.routes';
 import { authFactorRoutes, userFactorRoutes } from './modules/mfa/mfa.routes';
@@ -133,6 +134,8 @@ app.get('/health', (_req, res) => {
 app.get('/health/ready', async (_req, res) => {
   const failing = await checkReadiness();
   if (failing.length === 0) return successResponse(res, { status: 'ready' });
+  // 043 (audit 2026-10-25 OPS-01): the readiness check is not in the access log — this line feeds obs-not-ready.
+  logEvent('health.not_ready', { failing });
   return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing });
 });
 

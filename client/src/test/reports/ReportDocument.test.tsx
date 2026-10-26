@@ -60,4 +60,13 @@ describe('ReportDocument (021 US13) — Arabic direction and chart images', () =
     // only dental_chart sections (conditions, existingWork) carry lines — plannedWork/findings are undefined
     expect(withLines.length).toBe(2);
   });
+
+  it('names the tooth notation under the patient line when the report shows teeth (audit 2026-10-25 CLN-06)', () => {
+    const source = { patient, notation: 'Tooth numbering: FDI', conditions: [], existingWork: [], plannedWork: [], findings: [] };
+    const report = ChartReport({ source, can: () => true, rtl: false, t });
+    expect(report.props.notation).toBe('Tooth numbering: FDI');
+    const doc = ReportDocument({ title: 't', patient, rtl: false, notation: 'Tooth numbering: FDI', children: null });
+    expect(JSON.stringify(doc)).toContain('Tooth numbering: FDI');
+    expect(JSON.stringify(ReportDocument({ title: 't', patient, rtl: false, children: null }))).not.toContain('Tooth numbering');
+  });
 });

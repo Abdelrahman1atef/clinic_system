@@ -259,3 +259,136 @@ groups:
               type: math
               datasource: { type: __expr__, uid: __expr__ }
               expression: '$A > ${LOG_DAILY_BUDGET_MB} * 1048576'
+
+      # ---- 043 (audit 2026-10-25 OPS-01): backups, the disk and readiness — none of them alerted before -------------------
+      # ---- a backup run failed (deploy/backup/backup.sh writes {"event":"backup_failed","reason":…} on stderr) ------------
+      - uid: obs-backup-failed
+        title: Backup run failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: critical
+          service: backup
+        annotations:
+          summary: 'The hourly backup failed {{ $values.A.Value }} time(s) in the last 65 minutes — the newest good backup is getting older.'
+          description: 'Read the backup container log for the reason (pg_dump, manifest, encrypt-*, upload-*), fix it, then run /backup.sh once by hand.'
+          runbook_url: docs/operations/logging.md#alert-obs-backup-failed
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3900, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="backup", env="${APP_ENV}"} |= "backup_failed" | json | __error__="" | event="backup_failed" [65m])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 1'
+
+      # ---- no successful backup for two hours (the container stopped, cron stopped, or every run failed) ---------------
+      - uid: obs-backup-missing
+        title: No successful backup for 2 hours
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: critical
+          service: backup
+        annotations:
+          summary: 'No "backup: ok" line from the backup container in the last 2 hours — backups are not running.'
+          description: 'Check that the backup service is running (docker compose ps backup) and read its log; the external heartbeat monitor should be alerting too.'
+          runbook_url: docs/operations/logging.md#alert-obs-backup-missing
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'absent_over_time({service="backup", env="${APP_ENV}"} |= "backup: ok" [2h])'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0'
+
+      # ---- the disk holding the uploads (and, on one VM, the database and backups) is almost full ------------------------
+      - uid: obs-disk-low
+        title: Disk almost full
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: api-overview
+        panelId: 7
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'Only {{ $values.A.Value }} % of the disk holding the uploads is free (alert below 10 %).'
+          description: 'Free space before the database stops writing: old log files, docker images (docker image prune), the backup work folder.'
+          runbook_url: docs/operations/logging.md#alert-obs-disk-low
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'min(min_over_time({service="api", env="${APP_ENV}"} |= "app.heartbeat" | json | __error__="" | event="app.heartbeat" | unwrap disk_free_pct | __error__="" [10m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A < 10'
+
+      # ---- the readiness check keeps failing (the proxy takes the API out of service while it does) -----------------------
+      - uid: obs-not-ready
+        title: API not ready
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'The readiness check failed {{ $values.A.Value }} time(s) in the last 5 minutes — the site shows the maintenance page while it does.'
+          description: 'The health.not_ready lines name the failing dependency (database, redis, storage); restore it first.'
+          runbook_url: docs/operations/logging.md#alert-obs-not-ready
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "health.not_ready" | json | __error__="" | event="health.not_ready" | synthetic!="true" [5m])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 3'

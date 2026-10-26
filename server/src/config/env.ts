@@ -240,6 +240,11 @@ export const env = {
   DATABASE_BYPASS_URL: process.env.DATABASE_BYPASS_URL || undefined,
   /** Owner role used by migrations only (Prisma `directUrl`); optional at runtime. */
   DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL || undefined,
+  /**
+   * 043 (MVP §3 O8; audit 2026-10-25 OPS-01): the dead man's switch `deploy/backup/backup.sh` pings after each successful
+   * backup — read here only so production refuses to start without one (the backup container shares this env file).
+   */
+  BACKUP_HEARTBEAT_URL: process.env.BACKUP_HEARTBEAT_URL?.trim() || undefined,
   /** Trial length in days for a new trial clinic (1–90). */
   TRIAL_DAYS: intIn('TRIAL_DAYS', 1, 90, 14),
   /** Days a clinic stays read-only after its trial ends before it is suspended (0–60). */
@@ -394,6 +399,10 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.DATABASE_BYPASS_URL) {
     throw new Error('DATABASE_BYPASS_URL is required in production (the audited bypass role of row-level security)');
+  }
+  // 043 (audit 2026-10-25 OPS-01): without a heartbeat monitor a backup that stops is never noticed (BKP-01 ran unseen).
+  if (!vars.BACKUP_HEARTBEAT_URL || !/^https?:\/\/\S+$/.test(vars.BACKUP_HEARTBEAT_URL)) {
+    throw new Error('BACKUP_HEARTBEAT_URL is required in production (an http(s) address of the monitor the hourly backup pings)');
   }
   if (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET)) {
     throw new Error('PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check');

@@ -93,6 +93,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
     { key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies ?? [] },
     { key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions ?? [] },
     { key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications ?? [] },
+    // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01).
+    { key: 'medical_notes', label: t('patient_profile.alert_medical_notes'), items: patient.medical_notes?.trim() ? [patient.medical_notes.trim()] : [] },
   ].filter((a) => a.items.length > 0);
 
   const conditions = Object.entries(summary.conditions_by_type ?? {})
@@ -146,7 +148,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                     <span className="font-medium">{arabic && f.name_ar ? f.name_ar : f.name}</span>
                     {f.code && <span className="text-sm text-text-secondary" dir="ltr">{f.code}</span>}
                     <Badge variant={f.certainty === 'suspected' ? 'warning' : 'info'}>{t(`encounter.findings.certainty.${f.certainty}`)}</Badge>
-                    {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.join(', ') })}</span>}
+                    {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.map((n) => toothLabelOf(n, labelMode)).join(', ') })}</span>}
                     {/* 021 US7 (FR-048): the side of a finding without teeth. */}
                     {f.laterality && <span className="text-sm text-text-secondary">{t(`encounter.findings.side_named.${f.laterality}`)}</span>}
                   </Link>

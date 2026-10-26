@@ -33,6 +33,7 @@ export const stripPatientOf = (p: patientsApi.Patient): StripPatient => ({
     allergies: joined(p.allergies),
     chronic_conditions: joined(p.chronic_conditions),
     current_medications: joined(p.current_medications),
+    medical_notes: p.medical_notes?.trim() || null,
     no_show_flag: p.no_show_flag ?? false,
   },
 });

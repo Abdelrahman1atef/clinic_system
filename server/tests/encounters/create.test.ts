@@ -67,6 +67,23 @@ describe('encounters: create', () => {
     expect(res.body.data.patient).toMatchObject({ id: patientId, first_name_ar: 'سارة', last_name_ar: 'علي' });
   });
 
+  it('carries the patient\'s medical notes as an alert of the visit\'s patient strip (MVP v1.41 §7 rule 7, audit CLN-01)', async () => {
+    const noted = await prisma.patient.create({
+      data: { branch_id: ctx.branchId, patient_number: 'P-MN-1', first_name: 'Mona', last_name: 'Notes', phone: '+966500009101', medical_notes: 'On warfarin; pacemaker' },
+    });
+    const appt = await book({ patient_id: noted.id, date: nextDate(1, 20), start_time: '09:00' });
+    await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
+    expect(created.status).toBe(201);
+    const res = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
+    expect(res.body.data.patient.alerts.medical_notes).toBe('On warfarin; pacemaker');
+
+    await prisma.patient.update({ where: { id: noted.id }, data: { medical_notes: '   ' } });
+    const again = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
+    expect(again.body.data.patient.alerts.medical_notes).toBeNull();
+  });
+
   it('opens a visit from an already in_progress appointment', async () => {
     const appt = await book({ start_time: '10:30' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });

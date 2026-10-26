@@ -52,6 +52,7 @@ const serializePatient = (p: EncounterDetailRow['patient']) => ({
     allergies: p.allergies?.length ? p.allergies.join(', ') : null,
     chronic_conditions: p.chronic_conditions?.length ? p.chronic_conditions.join(', ') : null,
     current_medications: p.current_medications?.length ? p.current_medications.join(', ') : null,
+    medical_notes: p.medical_notes?.trim() ? p.medical_notes.trim() : null,
     no_show_flag: (p.no_show_count ?? 0) >= 3,
   },
 });

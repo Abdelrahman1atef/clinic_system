@@ -56,7 +56,8 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `process.unhandled_rejection` | error | — | yes | — | Unhandled promise rejection |
 | `process.started` | info | `node`, `pid`, `port` | — | — | Server started and listening |
 | `process.stopping` | info | `signal` | — | — | Shutdown signal received, closing connections |
-| `app.heartbeat` | info | `uptime_s`, `queues` | — | yes | Heartbeat |
+| `app.heartbeat` | info | `uptime_s`, `queues`, `disk_free_pct` | — | yes | Heartbeat |
+| `health.not_ready` | warn | `failing` | — | — | Readiness check failed |
 | `drill.error` | error | `requested_by` | — | yes | Logging drill test error (harmless) |
 | `job.started` | debug | `queue`, `job_name`, `job_id`, `attempt` | — | — | Job started |
 | `job.succeeded` | info | `queue`, `job_name`, `job_id`, `attempt`, `ms` | — | — | Job succeeded |
@@ -222,6 +223,39 @@ error class and stack frames; check whether it repeats (crash loop → roll back
 
 A service wrote more than `LOG_DAILY_BUDGET_MB` in 24 hours — usually a logging loop or an attack. **First response**:
 find the dominant `event` / `message` for that service; fix or roll back; the budget protects the disk.
+
+The four rules below were added by 043 (audit 2026-10-25 OPS-01). They run only with the log stack on
+(`OBSERVABILITY=true`); the external heartbeat monitor behind `BACKUP_HEARTBEAT_URL` and an external uptime monitor on
+`/health/ready` stay the off-host minimum (`docs/operations/go-live-checklist.md`).
+
+<a id="alert-obs-backup-failed"></a>
+### alert-obs-backup-failed — a backup run failed
+
+`deploy/backup/backup.sh` logged `{"event":"backup_failed","reason":…}` in the last 65 minutes. **First response**: read
+the backup container's log (`docker compose logs --since 2h backup`) — the reason names the step (`pg_dump`, `manifest`,
+`encrypt-*`, `upload-*`); fix it (remote credentials, disk, the bypass role) and run `docker compose exec backup
+/backup.sh` once by hand until it prints `backup: ok`.
+
+<a id="alert-obs-backup-missing"></a>
+### alert-obs-backup-missing — no successful backup for 2 hours
+
+No `backup: ok` line for two hours: the backup container is stopped, its cron is not running, or every run failed.
+**First response**: `docker compose ps backup` (start it with `docker compose up -d backup`), then as above. This is the
+same signal as the external heartbeat monitor, from inside the stack.
+
+<a id="alert-obs-disk-low"></a>
+### alert-obs-disk-low — disk almost full
+
+The API's heartbeat reports less than 10 % free on the disk holding the uploads — on a single-VM pilot also the database
+and the backup work folder. **First response**: free space before PostgreSQL stops writing — `docker image prune`, the
+container log files, old files under the backup work folder; then plan a larger disk.
+
+<a id="alert-obs-not-ready"></a>
+### alert-obs-not-ready — the API is not ready
+
+`/health/ready` answered 503 at least three times in five minutes (`health.not_ready` names the failing dependency:
+`database`, `redis` or `storage`). While it fails the proxy serves the maintenance page. **First response**: restore the
+named dependency (`docs/operations/incident-response.md`).
 
 ## Retention
 

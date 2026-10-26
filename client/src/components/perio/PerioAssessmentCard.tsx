@@ -7,6 +7,8 @@ import * as encountersApi from '../../api/encounters';
 import * as catalogApi from '../../api/clinical-catalog';
 import { Alert, Button, Card, Input, Popover, SegmentedControl, Select, useToast, type SelectOption } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { toothLabelOf } from '../dental/teeth';
 import {
   CONFIRMABLE_FIELDS, DIAGNOSIS_OPTIONS, EXTENT_OPTIONS, GRADE_OPTIONS, RECALL_LABEL_KEY, STAGE_OPTIONS,
   findingCodeFor, isOverride, requiredFieldsFor, type ConfirmableField,
@@ -34,6 +36,7 @@ const RECALL_OPTIONS: RecallInterval[] = [3, 4, 6, 9, 12];
  */
 export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: PerioAssessmentCardProps) {
   const { t, i18n } = useTranslation();
+  const [labelMode] = useToothLabelMode();
   const toast = useToast();
 
   const [assessment, setAssessment] = useState<PerioAssessment | null>(null);
@@ -178,7 +181,9 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
   // code. A reason without a sentence of ours is shown as the API wrote it.
   const reasonText = (r: PerioAssessmentReason): string => {
     const key = `perio.assessment.rules.${r.rule.replace(/^P19\./, '')}`;
-    return i18n.exists(key) ? t(key, r.values ?? {}) : r.rule;
+    // Audit 2026-10-25 CLN-02: the API names a tooth by its stored number — said here in the reader's notation.
+    const values = typeof r.values?.tooth === 'number' ? { ...r.values, tooth: toothLabelOf(r.values.tooth, labelMode) } : (r.values ?? {});
+    return i18n.exists(key) ? t(key, values) : r.rule;
   };
   const missing = assessment.suggested.missing ?? [];
 

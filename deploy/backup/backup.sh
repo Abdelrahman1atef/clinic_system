@@ -11,7 +11,6 @@ set -eu
 # every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
 # refuses to dump a table it cannot bypass, and its counts would read 0 — so it is never used here.
 : "${DATABASE_BYPASS_URL:?DATABASE_BYPASS_URL is required (the clinic_bypass role) — the API role cannot dump row-level secured tables}"
-DUMP_URL="$DATABASE_BYPASS_URL"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
 STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
@@ -27,13 +26,29 @@ fail() {
   exit 1
 }
 
+# 043: libpq (pg_dump, psql) refuses Prisma's `?schema=public` ("invalid URI query parameter") — and
+# deploy/env.production.example writes it into every database URL, so every backup failed on a real server. Prisma-only
+# parameters are dropped and `${DB_*}` references filled from the environment, as config/expand-env.ts does for the API.
+libpq_url() {
+  node -e 'const u = new URL(process.argv[1].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => process.env[name] ?? all)); for (const k of ["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"]) u.searchParams.delete(k); process.stdout.write(u.href);' "$1"
+}
+DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
+
 echo "backup: starting $TS"
 
-pg_dump -Fc --dbname "$DUMP_URL" -f "$WORK/backup.dump" || fail "pg_dump"
-
+# 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
+# transaction and exports its snapshot; pg_dump (run from that session with `\!`, so the transaction stays open)
+# imports it with --snapshot; the counts then run in the same transaction. Counting in a later session (as before)
+# let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
+# leaves a marker file only when it succeeded.
+export DUMP_URL WORK
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
-psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/manifest.json" <<'SQL' || fail "manifest"
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
+SELECT pg_export_snapshot() AS snapshot \gset
+\setenv BACKUP_SNAPSHOT :snapshot
+\! pg_dump -Fc --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -50,7 +65,9 @@ SELECT json_build_object(
     WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
   )
 ) AS manifest;
-" > "$WORK/manifest.json" || fail "manifest"
+COMMIT;
+SQL
+[ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"

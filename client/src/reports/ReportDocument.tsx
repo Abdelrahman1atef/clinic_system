@@ -111,6 +111,8 @@ export interface ReportDocumentProps {
   rtl: boolean;
   /** 022 R12: the letterhead of billing documents (name, logo, tax number); clinical reports leave it out. */
   organization?: ReportOrganizationHeader | null;
+  /** Audit 2026-10-25 CLN-06: reports that show teeth name the notation they use, under the patient line. */
+  notation?: string;
   children: React.ReactNode;
 }
 
@@ -120,7 +122,7 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27). */
-export const ReportDocument = ({ title, patient, rtl, organization, children }: ReportDocumentProps) => (
+export const ReportDocument = ({ title, patient, rtl, organization, notation, children }: ReportDocumentProps) => (
   <Document>
     <Page size="A4" style={rtl ? [styles.page, styles.pageRtl] : styles.page}>
       {organization && (
@@ -140,6 +142,7 @@ export const ReportDocument = ({ title, patient, rtl, organization, children }: 
             <Text style={styles.subtitle}>  —  {patient.patient_number}</Text>
           </View>
         )}
+        {notation && <Text style={styles.subtitle}>{notation}</Text>}
       </View>
       {children}
     </Page>

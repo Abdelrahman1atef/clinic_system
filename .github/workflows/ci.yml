@@ -332,7 +332,8 @@ jobs:
           LOG_LEVEL=info
           BACKUP_AGE_RECIPIENT=
           BACKUP_REMOTE=/tmp/backup-remote
-          BACKUP_HEARTBEAT_URL=
+          # 043: production refuses to start without one; the drill has no monitor, so the ping only logs a warning.
+          BACKUP_HEARTBEAT_URL=https://heartbeat.invalid/ci-drill
           MINIO_ROOT_USER=clinic
           MINIO_ROOT_PASSWORD=clinic-minio-password
           EOF

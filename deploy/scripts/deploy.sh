@@ -95,14 +95,25 @@ abort() {
   exit 1
 }
 
+# 043 (audit 2026-10-25 BKP-01, BKP-05): a release without backups is a failed release. The backup image is rebuilt
+# from this checkout on every deploy (so fixes to backup.sh / restore.sh / verify-restore reach the server) BEFORE
+# anything changes, and the backup service must be running before the new API replaces the old one. Until 043 a
+# build failure here was only a warning — the backup image could not be built at all and no backup ever ran.
+echo "building the backup image"
+compose build backup || abort "the backup image failed to build"
+
 echo "applying migrations (tag $TAG)"
 compose run --rm --no-deps migrate || abort "migration failed"
 
+backup_running() {
+  compose ps --status running --services 2>/dev/null | grep -qx backup
+}
+compose up -d backup || abort "the backup service failed to start"
+sleep 5
+backup_running || abort "the backup service is not running (docker compose logs backup)"
+
 compose up -d api || abort "API failed to start"
 compose up -d web
-# The backup job (R20) is supplementary to the release itself — if its image is not yet buildable (e.g. a fresh
-# clone before deploy/backup/Dockerfile's prerequisites are met) that must never be read as a failed deploy.
-compose up -d backup || echo "warning: backup service did not start — see deploy/backup/ and docs/operations/backup-restore.md" >&2
 # 029 (R14): the log stack is supplementary too — a failure here never rolls the release back (the logs-stopped alert
 # and the runbook cover it), but it is reported.
 if [ "$OBSERVABILITY" = "true" ]; then

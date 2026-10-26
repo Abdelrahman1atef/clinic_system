@@ -51,6 +51,30 @@ describe('client architecture', () => {
     expect(offenders).toEqual([]);
   });
 
+  /**
+   * Audit 2026-10-25 CLN-02 (wrong-tooth risk): teeth are stored in Universal numbering and shown in the reader's notation
+   * through `toothLabelOf` / `toothLabel` / `toothWithSurfacesOf` (components/dental/teeth.ts). Screens that printed the
+   * stored number — `#${item.tooth_number}`, `{p.tooth_number}` as text, `tooth_numbers.join(', ')` — showed a dentist
+   * working in FDI "#18" for FDI 37. Template keys (`${tooth.tooth_number}-…`) and props (`toothNumber={…}`) are fine.
+   */
+  it('never shows a stored tooth number without the notation-aware label', () => {
+    const RAW = [
+      /#\$\{[^}]*tooth/, // `#${item.tooth_number}`
+      /[^=\w$]\{[A-Za-z_?.!]*\.tooth_number(?: \?\? '[^']*')?\}/, // JSX text {p.tooth_number}
+      /\.tooth_numbers\.join\(/, // a list of stored numbers as text
+    ];
+    const offenders = walk(srcDir)
+      .flatMap((f) =>
+        fs
+          .readFileSync(f, 'utf8')
+          .split(/\r?\n/)
+          .map((line, i) => ({ line, at: `${rel(f)}:${i + 1}` }))
+          .filter(({ line }) => RAW.some((re) => re.test(line))),
+      )
+      .map(({ at }) => at);
+    expect(offenders).toEqual([]);
+  });
+
   // Audit 2026-10-19 (A13-03): a bare 'ar-SA' date locale showed Arabic dates in the Umm al-Qura (Hijri) calendar.
   it('formats dates with dateLocale() — never a bare ar-SA locale nor the browser’s', () => {
     const { scanned, offenders } = checkGregorianDates(srcDir);

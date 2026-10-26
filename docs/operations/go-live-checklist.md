@@ -13,7 +13,7 @@ Legend: ☐ not done · ☑ done.
 | A1 | Hosting region/provider decided with counsel (hosting decision D3 — `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md`); PDPL transfer rules reviewed | ☐ | | | Provider: ____  Region: ____ |
 | A2 | Managed or bundled Postgres/Redis decided (`docs/operations/deployment.md` §4) and which data-loss window applies (managed PITR ≤ 15 min, or bundled + hourly backup ≤ 1 h — D10) | ☐ | | | |
 | A3 | Document storage decided: local disk or S3-compatible bucket (`docs/operations/deployment.md` §5) | ☐ | | | |
-| A4 | `deploy/.env` filled from `deploy/env.production.example`: `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1` | ☐ | | | |
+| A4 | `deploy/.env` filled from `deploy/env.production.example` **before the first `up`** — every variable of `docs/operations/deployment.md` §3's table: `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD`, `DB_BYPASS_PASSWORD`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS` (space-separated), `PLATFORM_MASTER_KEY_FILE` with the key file created, `PUBLIC_CHALLENGE_SECRET`, `BACKUP_HEARTBEAT_URL`, `SMTP_HOST` (audit 2026-10-25 DOC-OPS-03) | ☐ | | | |
 | A5 | Domain DNS points at the server; `SITE_ADDRESS` set; Caddy obtained its TLS certificate (`curl -I https://<address>` returns a valid cert, not Caddy's internal CA) | ☐ | | | |
 | A6 | `SUPPORT_PHONE` / `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` set to a contact staff can actually reach (`docs/operations/support.md`) | ☐ | | | |
 | A7 | `ERROR_TRACKING_DSN` decided (set to a self-hosted/in-region tracker, or deliberately left empty) | ☐ | | | |
@@ -33,7 +33,9 @@ Legend: ☐ not done · ☑ done.
 |---|---|---|---|---|---|
 | C1 | `backup` service running; one hourly backup confirmed in `$BACKUP_REMOTE/hourly/` and the heartbeat received (`docs/operations/backup-restore.md` "Schedule and retention") | ☐ | | | |
 | C2 | Offline private `age` key generated and held by the owner (never on the server) — recorded who holds it and where | ☐ | | | |
-| C3 | Restore drill run on a fresh/empty database with the real private-key holder; `verify-restore` reports every table, migration and storage key matching | ☐ | | | Elapsed: ____ |
+| C3 | Restore drill K1 (`docs/operations/backup-restore.md` *Drill K1*) on an isolated VM with the real private-key holder: `restore.sh` printed no `PROBLEM` line from `rls-check` and `verify-restore: OK` (every table, migration and storage key matching); the API started against the restored copy | ☐ | | | RTO: ____  RPO: ____ |
+| C4 | **Patient documents in the backup remote** (audit AUD-10, BKP-03): today `$BACKUP_REMOTE/files/` holds them **unencrypted**. Decided and recorded before real documents are stored — an rclone `crypt` remote, per-file `age`, S3 server-side encryption with its own versioning, or documents kept out of this remote — and the public site's "encrypted backups" wording matches the decision | ☐ | | | Decision: ____ |
+| C5 | Backup bucket with Object Lock or versioning, and credentials on the server that cannot delete locked versions (audit OPS-02) | ☐ | | | |
 
 ## D. Monitoring and support
 
@@ -66,7 +68,7 @@ Full steps in `docs/operations/first-day-setup.md`.
 | # | Item | ☑ | Who | Date | Notes |
 |---|---|---|---|---|---|
 | F1 | Branch protection configured on `master` (see below) | ☐ | | | |
-| F2 | CI green on the commit being deployed (`lint-types`, `server-test`, `client-test`, `migrations`, `audit`, `build`, `e2e`) | ☐ | | | Commit: ____ |
+| F2 | CI green on the commit being deployed (`lint-types`, `server-test`, `client-test`, `migrations`, `audit`, `build`, `e2e`) — **while CI is switched off** (since 2026-10-18): the full local gate (`AGENTS.md` §3) and `npm audit --omit=dev` run on that commit, logs kept in the release record (`docs/operations/release-rollback.md`) | ☐ | | | Commit: ____ |
 
 ### Branch protection on `master`
 
@@ -103,7 +105,9 @@ after a push as an immediate fix-or-revert, not something to leave open.
 ## H. Plans, isolation and operator security (feature 028)
 
 - [ ] **Database roles**: `npm run db:roles` (or the deploy `migrate` job) ran, the API connects as `clinic_app` and
-  `DATABASE_BYPASS_URL` as `clinic_bypass`; `node dist/cli/rls-check.js` reports every clinic table with forced row-level security.
+  `DATABASE_BYPASS_URL` as `clinic_bypass`; `node dist/cli/rls-check.js` **exits 0** and prints no `PROBLEM` line (it lists
+  the covered and the global tables; a `PROBLEM` line means a clinic table without a forced policy or a role that can
+  bypass it).
 - [ ] `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` are set in production secrets (the API refuses to start without them).
 - [ ] Every clinic is on the intended plan (the pilot clinic: Enterprise) — **Clinics → the clinic → Plan & limits**.
 - [ ] Each platform administrator registered a **passkey** (My account → Passkeys); consider turning on *Passkey required* in
@@ -145,8 +149,10 @@ Runbook: `docs/operations/tenant-lifecycle.md`.
 
 Runbook: `docs/operations/identity.md`.
 
-- [ ] `node dist/cli/identity-check.js` run **before** the 035 deploy (no e-mails that differ only by case) and again
-  **after** it (one person per staff row, no orphan, no e-mail drift).
+- [ ] **Not applicable to a fresh install** (a database created from 035 on). Upgrading a pre-035 database:
+  `node dist/cli/identity-check.js` from the **new** image **before** the 035 deploy (no e-mails that differ only by case;
+  the *Staff rows* figure matches the real number — `0` means it did not read through the bypass connection) and again
+  **after** it (one person per staff row, no orphan, no e-mail drift) — `docs/operations/identity.md`.
 
 ## Owner sign-off
 

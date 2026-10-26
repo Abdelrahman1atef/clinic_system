@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.40 (1.40 — 2026-10-24, feature 041 (waiting-room table; owner request queued by Codex and owner
+> **Document Version:** 1.41 (1.41 — 2026-10-26, feature 043 (pilot blockers, production readiness audit 2026-10-25
+> Wave 0, CLN-01 / CLN-02): §7 rule 7 — the patient's medical notes are an alert beside allergies, chronic conditions and
+> medications (hub header, *Overview*, every pinned patient strip) and are edited in the patient form; §10 *v1.41* note —
+> every tooth shown or printed is in the reader's notation, and a printed record with teeth names its notation (Palmer
+> prints in FDI))
+> (1.40 — 2026-10-24, feature 041 (waiting-room table; owner request queued by Codex and owner
 > decisions 2026-10-24): §8 *Waiting-Room Amendment* rules 24–27 — a daily ticket number per branch given at arrival
 > (`appointments.ticket_number`), who checked the patient in (`checked_in_by`) and who recorded the check-in fee's payments
 > (Payments Read only), *Call patient* (`POST /appointments/:id/call`, `called_at` / `called_by` / `call_count`) with the
@@ -1213,6 +1218,10 @@ Patient Hub
 6. Tags are free-form strings useful for segmentation (e.g., "VIP", "needs-followup", "orthodontics").
 7. Allergies and chronic conditions should display as prominent alerts on the patient profile. *v1.16*: and in the
    pinned patient strip of every clinical page (hub, encounter, periodontal exam and compare, treatment plan).
+   *v1.41* (audit 2026-10-25 CLN-01): `medical_notes` (e.g. "on warfarin", "pacemaker" — imported notes land there,
+   rule 15) is an alert too, beside allergies in the hub's pinned header, its *Overview* alerts and the pinned patient
+   strip of every clinical page — with its full text on demand; it is read and edited in the patient form
+   (*Medical info*). A patient without notes shows no such alert.
 8. *v1.16* — **Hub summary**: the header and *Overview* come from one summary read
    (`GET /patients/:id/summary`). Each part is included only when the caller may read its data (§20): clinical parts
    need the grant of their module (Encounters, Dental Chart, Perio Chart, Treatment Plans, Documents Read; the
@@ -2202,6 +2211,12 @@ MVP uses Universal numbering with optional FDI mapping.
 > *v1.2 — Palmer display*: the odontogram may also label teeth in Palmer (Zsigmondy) notation —
 > quadrant + position 1–8 for permanent teeth, A–E for deciduous teeth. Palmer, like FDI, is a
 > display option only; storage is unchanged.
+
+> *v1.41 — one notation everywhere* (audit 2026-10-25 CLN-02, CLN-06): every tooth shown to a user — plan items, a
+> visit's procedures and open plan items, findings, invoice lines, perio assessment reasons, printed reports — is in the
+> reader's notation, never the stored number, and a tooth typed anywhere is typed in that notation. A printed record that
+> shows teeth names its notation under the patient line; the report font has no Palmer brackets, so a Palmer reader's
+> print uses FDI and says so.
 
 #### Tooth Surfaces
 
@@ -6311,7 +6326,7 @@ S3_SERVER_SIDE_ENCRYPTION=AES256   # or empty when the provider does not support
 # Backups (backup job, v1.21 §3 O8)
 BACKUP_AGE_RECIPIENT=           # the owner's public key; the private key stays offline
 BACKUP_REMOTE=                  # destination in another account (S3-compatible)
-BACKUP_HEARTBEAT_URL=           # pinged after each successful backup
+BACKUP_HEARTBEAT_URL=           # pinged after each successful backup — v1.41: required when APP_ENV=production
 
 # Platform (SaaS) administration (v1.22, §25)
 ADMIN_URL=https://admin.clinic.example.com   # the operator console's address (invitation links, cross-site check)

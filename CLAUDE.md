@@ -550,6 +550,27 @@ server/src/
                                      #   / provisionAllOrganizations / scripts/seed.ts). Client: components/text-suggestions/ — SuggestedTextarea (kit
                                      #   Textarea + `labelAction`, a new optional kit FormField `action` slot) on every long text field, SuggestionsDialog in
                                      #   a portal, insertText.ts (S5); pages/AdminTextSuggestions (/admin/text-suggestions, Administration nav, help topic).
+  # 043 (pilot blockers — Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41 — see specs/043-pilot-blockers/,
+                                     #   docs/audits/2026-10-25-production-readiness/): deploy/backup/Dockerfile.dockerignore = an allow-list
+                                     #   (BuildKit reads it instead of the root .dockerignore, which drops server/ — the backup image could not
+                                     #   build); every ignore file keeps **/.env* and archives out (tests/architecture/docker-context.test.ts:
+                                     #   every COPY survives its ignore file); deploy.sh builds the backup image before migrating and aborts when
+                                     #   it fails or the service is not running before the API; backup.sh dumps with pg_dump --snapshot of a
+                                     #   psql repeatable-read session and counts the manifest in it; both scripts pass URLs through libpq_url
+                                     #   (drops Prisma's ?schema=public, which libpq refuses); restore.sh refuses a non-empty target
+                                     #   (--force), the live database always and clinic_app/clinic_bypass as the restoring role, restores
+                                     #   --no-owner --no-privileges, then db-roles → rls-check as clinic_app → verify-restore as clinic_bypass
+                                     #   with UPLOAD_DIR=--files (default /uploads); `bash deploy/backup/rehearse-local.sh` rehearses it all on
+                                     #   disposable containers (REHEARSAL_BACKUP_SH / REHEARSAL_RESTORE_SH run older scripts). Express 5.3
+                                     #   (body-parser 2.4), multer 2.5, nodemailer 10.2. BACKUP_HEARTBEAT_URL required when APP_ENV=production;
+                                     #   app.heartbeat carries disk_free_pct (read in the background), new event health.not_ready; Grafana rules
+                                     #   obs-backup-failed / obs-backup-missing / obs-disk-low / obs-not-ready. identity-check reads through
+                                     #   DATABASE_BYPASS_URL (else DATABASE_MIGRATION_URL). Client: every stored tooth shown or printed through
+                                     #   toothLabelOf / toothWithSurfacesOf (teeth.ts; client architecture test refuses raw tooth_number text),
+                                     #   printLabelMode (Palmer prints as FDI — Cairo has no brackets) + ReportDocument `notation` line,
+                                     #   reports/builders perioReadingLines, InvoiceLineDialog uses ToothNumberInput; medical_notes alert in
+                                     #   PatientHubHeader / OverviewTab / PatientStrip (encounter alerts.medical_notes, stripPatient) and the
+                                     #   PatientForm *Medical notes* textarea. Ten runbook fixes in docs/operations/.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -729,5 +750,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/041-waiting-room-table/plan.md (the feature in progress)
+at specs/043-pilot-blockers/plan.md (the feature in progress)
 <!-- SPECKIT END -->

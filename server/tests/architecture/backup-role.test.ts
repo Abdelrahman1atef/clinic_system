@@ -19,9 +19,62 @@ describe('backup role (audit AUD-07)', () => {
     expect(backup).not.toMatch(/\$DATABASE_URL\b|\$\{DATABASE_URL/);
   });
 
+  it.each(['backup.sh', 'restore.sh'])(
+    '%s hands libpq a URL it accepts — Prisma-only parameters dropped, ${DB_*} references filled (043)',
+    (file) => {
+      // deploy/env.production.example writes `?schema=public` (Prisma's); pg_dump / psql / pg_restore refuse it with
+      // `invalid URI query parameter: "schema"` — every backup and restore would fail on a real server.
+      const script = code(read(file));
+      expect(script).toMatch(/libpq_url\(\) \{\n\s+node -e '[^\n]*searchParams\.delete[^\n]*' "\$1"/);
+      expect(script).toMatch(/\["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"\]/);
+      expect(script).toMatch(/\\\$\\\{\(\[A-Za-z_\]\[A-Za-z0-9_\]\*\)\\\}/);
+    },
+  );
+
+  it('takes the manifest counts from the very snapshot pg_dump dumps (043, audit BKP-04)', () => {
+    // Counting in a later session let any write between the dump and the count fail verify-restore on a working
+    // clinic. One psql transaction exports its snapshot, pg_dump imports it, and the counts run in that transaction.
+    const backup = code(read('backup.sh'));
+    expect(backup).toMatch(/BEGIN ISOLATION LEVEL REPEATABLE READ/);
+    expect(backup).toMatch(/pg_export_snapshot\(\)/);
+    expect(backup).toMatch(/pg_dump [^\n]*--snapshot=/);
+    const snapshot = backup.indexOf('pg_export_snapshot()');
+    const dump = backup.indexOf('--snapshot=');
+    const manifest = backup.indexOf('json_build_object');
+    const commit = backup.indexOf('COMMIT;');
+    expect(snapshot).toBeLessThan(dump);
+    expect(dump).toBeLessThan(manifest);
+    expect(manifest).toBeLessThan(commit);
+    expect(backup).toMatch(/\[ -f "\$WORK\/dump\.ok" \] \|\| fail "pg_dump"/);
+  });
+
   it('verifies the restored database, not the live one, and never prints its password', () => {
     const restore = code(read('restore.sh'));
-    expect(restore).toMatch(/DATABASE_URL="\$TARGET_URL" DATABASE_BYPASS_URL="\$TARGET_URL" node [^\n]*verify-restore/);
-    expect(restore).not.toMatch(/echo [^\n]*\$TARGET_URL/);
+    // 043 (BKP-02): the roles' URLs are the target's with the role swapped in — never the container's own database.
+    expect(restore).toMatch(/role_url\(\) \{\n\s+node -e '[^\n]*process\.argv\[1\][^\n]*' "\$TARGET_URL"/);
+    expect(restore).toMatch(/DATABASE_URL="\$APP_URL" DATABASE_BYPASS_URL="\$BYPASS_URL" UPLOAD_DIR="\$FILES_DIR" node [^\n]*verify-restore/);
+    expect(restore).not.toMatch(/echo [^\n]*\$(TARGET_URL|APP_URL|BYPASS_URL)/);
+  });
+
+  it('restores only into an empty database as its owner, never over the live one (043, audit BKP-02)', () => {
+    const restore = code(read('restore.sh'));
+    expect(restore).toMatch(/clinic_app \| clinic_bypass\) refuse/);
+    expect(restore).toMatch(/\[ "\$FORCE" = "1" \] \|\| refuse/);
+    expect(restore).toMatch(/for LIVE in "\$\{DATABASE_MIGRATION_URL:-\}" "\$\{DATABASE_BYPASS_URL:-\}" "\$\{DATABASE_URL:-\}"/);
+    expect(restore.indexOf('refuse "$SAFE_TARGET is not empty')).toBeLessThan(restore.indexOf('pg_restore '));
+  });
+
+  it('restores without the dump\'s role names, then re-creates the roles and checks row-level security as clinic_app', () => {
+    const restore = code(read('restore.sh'));
+    expect(restore).toMatch(/pg_restore [^\n]*--no-owner --no-privileges/);
+    const restoreAt = restore.indexOf('pg_restore ');
+    const rolesAt = restore.indexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
+    const rlsAt = restore.indexOf('DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js');
+    const verifyAt = restore.indexOf('/app/dist/cli/verify-restore.js');
+    expect(restoreAt).toBeGreaterThan(-1);
+    expect(rolesAt).toBeGreaterThan(restoreAt);
+    expect(rlsAt).toBeGreaterThan(rolesAt);
+    expect(verifyAt).toBeGreaterThan(rlsAt);
+    expect(restore).toMatch(/FILES_DIR="\/uploads"/);
   });
 });

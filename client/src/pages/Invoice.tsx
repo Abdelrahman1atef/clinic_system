@@ -22,6 +22,8 @@ import {
   TableHeaderCell, TableRow, useToast,
 } from '../components/ui';
 import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
+import { toothLabelOf } from '../components/dental/teeth';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -33,6 +35,8 @@ import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTexta
 export default function Invoice() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
+  // Audit 2026-10-25 CLN-02: a line's tooth in the reader's notation.
+  const [labelMode] = useToothLabelMode();
   const navigate = useNavigate();
   const toast = useToast();
   const { can } = usePermissions();
@@ -395,7 +399,7 @@ export default function Invoice() {
                 <TableRow key={item.id}>
                   <TableCell>{t(`invoice.line_kind.${item.line_kind}`)}</TableCell>
                   <TableCell>{describe(item)}</TableCell>
-                  <TableCell>{item.tooth_number ?? '—'}</TableCell>
+                  <TableCell>{item.tooth_number != null ? toothLabelOf(item.tooth_number, labelMode) : '—'}</TableCell>
                   <TableCell>{item.quantity}</TableCell>
                   <TableCell>{money(item.unit_price)}</TableCell>
                   <TableCell>{money(item.discount)}</TableCell>

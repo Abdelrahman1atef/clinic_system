@@ -2,12 +2,18 @@
  * 035 (MVP v1.31 §6 rule 28, research R8): the identity migration's check — run before the deploy (it reports what the
  * migration would do and anything that would stop it) and after (it proves one person per staff row and no drift).
  * `node dist/cli/identity-check.js [--json]` (or `npx tsx scripts/identity-check.ts`). Reads only; exits 1 on a problem.
+ *
+ * 043 (audit 2026-10-25 DOC-OPS-08): it reads through the bypass connection (`DATABASE_BYPASS_URL`, else the owner's
+ * `DATABASE_MIGRATION_URL`). Through `DATABASE_URL` — the application role `clinic_app` in production — `users` is under
+ * forced row-level security and `identities` is revoked: before 035 it counted no staff and said "No problem found" (a
+ * false all-clear), after 035 it was refused.
  */
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
+import { expandEnvVars } from '../config/expand-env';
 
 export interface IdentityReport {
   phase: 'before' | 'after';
@@ -60,8 +66,18 @@ export const checkIdentities = async (db: PrismaClient): Promise<IdentityReport>
   return report;
 };
 
+/** The connection the check reads through: the bypass role, else the owner — never the application role. */
+export const checkConnectionUrl = (source: NodeJS.ProcessEnv = process.env): string => {
+  expandEnvVars(['DATABASE_BYPASS_URL', 'DATABASE_MIGRATION_URL'], source);
+  const url = source.DATABASE_BYPASS_URL || source.DATABASE_MIGRATION_URL;
+  if (!url) {
+    throw new Error('DATABASE_BYPASS_URL (or DATABASE_MIGRATION_URL) is required — the application role cannot read the staff of every clinic or the identities');
+  }
+  return url;
+};
+
 const main = async (): Promise<number> => {
-  const db = new PrismaClient();
+  const db = new PrismaClient({ datasourceUrl: checkConnectionUrl() });
   try {
     const report = await checkIdentities(db);
     if (process.argv.includes('--json')) {

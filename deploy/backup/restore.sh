@@ -2,35 +2,93 @@
 # 026 (R20, FR-027, contracts/operations.md `restore.sh <dump> --key <file> --target <url>`): fetches the chosen
 # backup (a local path or an rclone remote path — the matching `.manifest.json.age` is assumed alongside it
 # unless `--manifest` names a different one), decrypts both with the offline private key, `pg_restore`s into the
-# target database (expected empty), then runs `verify-restore` against the restored database and prints the
-# elapsed time.
+# target database, then checks the restored copy and prints the elapsed time.
+#
+# 043 (audit 2026-10-25 BKP-02 — C7-08, C7-09, C7-10, C1-06): a restore that works on a brand-new server.
+#   - The target must be EMPTY; `--force` replaces a database that has tables, but never the database this server
+#     runs on (DATABASE_MIGRATION_URL / DATABASE_BYPASS_URL / DATABASE_URL name the live one).
+#   - The target URL is the database OWNER (the role migrations run as) — never clinic_app or clinic_bypass, which
+#     would own every restored table (`--no-owner` gives them to the restoring role).
+#   - `--no-privileges`: the dump's GRANTs name roles a new server does not have (pg_restore stopped with 111
+#     "role does not exist" errors); `db-roles` re-creates clinic_app / clinic_bypass and their grants afterwards,
+#     exactly as the deploy `migrate` job does (DB_APP_PASSWORD / DB_BYPASS_PASSWORD from this container's env).
+#   - `rls-check` then runs AS clinic_app (every tenant table still has a forced policy and the role cannot bypass
+#     it), and `verify-restore` counts AS clinic_bypass and looks for documents in `--files` (default /uploads, this
+#     container's mount — it used to look in /app/uploads and missed every file). On a new server copy the
+#     documents back from `$BACKUP_REMOTE/files/` first (docs/operations/backup-restore.md).
+#
+#   restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url>
+#              [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
 set -eu
 
 DUMP_REF=""
 KEY_FILE=""
 TARGET_URL=""
 MANIFEST_REF=""
+FILES_DIR="/uploads"
+FORCE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --key) KEY_FILE="$2"; shift 2 ;;
     --target) TARGET_URL="$2"; shift 2 ;;
     --manifest) MANIFEST_REF="$2"; shift 2 ;;
+    --files) FILES_DIR="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
     *) DUMP_REF="$1"; shift ;;
   esac
 done
 
+refuse() {
+  echo "restore.sh: $1 — nothing was restored" >&2
+  exit 1
+}
+
 if [ -z "$DUMP_REF" ] || [ -z "$KEY_FILE" ] || [ -z "$TARGET_URL" ]; then
-  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <database-url> [--manifest <path-or-remote>]" >&2
+  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> [--manifest <path-or-remote>] [--files <documents-dir>] [--force]" >&2
   exit 1
 fi
-[ -f "$KEY_FILE" ] || { echo "restore.sh: key file not found: $KEY_FILE" >&2; exit 1; }
+[ -f "$KEY_FILE" ] || refuse "key file not found: $KEY_FILE"
+[ -n "${DB_APP_PASSWORD:-}" ] || refuse "DB_APP_PASSWORD is required (the restored clinic_app role gets it)"
+[ -n "${DB_BYPASS_PASSWORD:-}" ] || refuse "DB_BYPASS_PASSWORD is required (the restored clinic_bypass role gets it)"
 
 if [ -z "$MANIFEST_REF" ]; then
   case "$DUMP_REF" in
     *.dump.age) MANIFEST_REF="${DUMP_REF%.dump.age}.manifest.json.age" ;;
-    *) echo "restore.sh: cannot infer the manifest path from '$DUMP_REF' — pass --manifest explicitly" >&2; exit 1 ;;
+    *) refuse "cannot infer the manifest path from '$DUMP_REF' — pass --manifest explicitly" ;;
   esac
+fi
+
+# 043: libpq (psql, pg_restore) refuses Prisma's `?schema=public`, which deploy/env.production.example writes into every
+# database URL; Prisma-only parameters are dropped and `${DB_*}` references filled, as config/expand-env.ts does.
+libpq_url() {
+  node -e 'const u = new URL(process.argv[1].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => process.env[name] ?? all)); for (const k of ["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"]) u.searchParams.delete(k); process.stdout.write(u.href);' "$1"
+}
+TARGET_URL="$(libpq_url "$TARGET_URL")" || refuse "the target is not a database URL"
+
+# host:port/database of a URL (empty when it does not parse) — compares the target with the live database.
+db_key() {
+  node -e 'try { const u = new URL(process.argv[1]); process.stdout.write(`${u.hostname}:${u.port || "5432"}/${decodeURIComponent(u.pathname.slice(1))}`); } catch {}' "$1"
+}
+# The target URL with another role's name and password (read from the environment variable named by $2).
+role_url() {
+  node -e 'const u = new URL(process.argv[1]); u.username = process.argv[2]; u.password = process.env[process.argv[3]]; process.stdout.write(u.href);' "$TARGET_URL" "$1" "$2"
+}
+
+# Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
+SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
+
+ROLE="$(psql "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT current_user')" || refuse "cannot connect to $SAFE_TARGET"
+case "$ROLE" in
+  clinic_app | clinic_bypass) refuse "connect as the database owner (the role migrations run as), not $ROLE" ;;
+esac
+TABLES="$(psql "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')")"
+if [ "$TABLES" != "0" ]; then
+  [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
+  TARGET_KEY="$(db_key "$TARGET_URL")"
+  for LIVE in "${DATABASE_MIGRATION_URL:-}" "${DATABASE_BYPASS_URL:-}" "${DATABASE_URL:-}"; do
+    [ -n "$LIVE" ] && [ "$(db_key "$(libpq_url "$LIVE" 2>/dev/null || true)")" = "$TARGET_KEY" ] && refuse "$SAFE_TARGET is the database this server runs on — --force never replaces it"
+  done
 fi
 
 START="$(date +%s)"
@@ -53,20 +111,23 @@ fetch "$MANIFEST_REF" "$WORK/manifest.json.age"
 age -d -i "$KEY_FILE" -o "$WORK/backup.dump" "$WORK/backup.dump.age"
 age -d -i "$KEY_FILE" -o "$WORK/manifest.json" "$WORK/manifest.json.age"
 
-# Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
-SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
-echo "restore: pg_restore into $SAFE_TARGET"
-pg_restore --clean --if-exists --no-owner --dbname "$TARGET_URL" "$WORK/backup.dump"
+echo "restore: pg_restore into $SAFE_TARGET as $ROLE"
+pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
 
-echo "restore: verifying"
-VERIFY_STATUS=0
-# verify-restore.js (like the rest of the server) reads its database from DATABASE_URL — point it at the
-# database we just restored into, which is $TARGET_URL, not whatever this container's own env otherwise carries.
-# Audit 2026-10-19 (AUD-07): verify-restore counts through the bypass client (DATABASE_BYPASS_URL first) — point both at the
-# restored database, or it would count the live one. The target role must bypass row-level security (superuser or
-# clinic_bypass), as the dump's own role did.
-DATABASE_URL="$TARGET_URL" DATABASE_BYPASS_URL="$TARGET_URL" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || VERIFY_STATUS=$?
+echo "restore: application roles and grants (db-roles)"
+node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+
+APP_URL="$(role_url clinic_app DB_APP_PASSWORD)"
+BYPASS_URL="$(role_url clinic_bypass DB_BYPASS_PASSWORD)"
+
+STATUS=0
+echo "restore: row-level security as clinic_app (rls-check)"
+DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js || STATUS=1
+
+echo "restore: verifying against the manifest (documents in $FILES_DIR)"
+# verify-restore counts through the bypass client — both URLs point at the restored database, never the live one.
+DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || STATUS=1
 
 END="$(date +%s)"
 echo "restore: done in $((END - START))s"
-exit "$VERIFY_STATUS"
+exit "$STATUS"

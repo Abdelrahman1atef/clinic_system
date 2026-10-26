@@ -18,6 +18,8 @@ const BASE = {
   DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
   // 031 (G15): the proof-of-work challenge's signing secret
   PUBLIC_CHALLENGE_SECRET: 'f3a9c1d2e4b5a6978877665544332211aabbccddeeff00112233445566778899',
+  // 043 (audit 2026-10-25 OPS-01): the backup's dead man's switch
+  BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
 };
 
 const NAMES = [
@@ -25,7 +27,7 @@ const NAMES = [
   'NODE_ENV', 'APP_ENV', 'DATABASE_URL', 'JWT_SECRET', 'CLIENT_URL', 'COOKIE_SECURE', 'REDIS_PASSWORD', 'CORS_ORIGINS',
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
-  'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING',
+  'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING', 'BACKUP_HEARTBEAT_URL',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -108,6 +110,18 @@ describe('production environment refusals (FR-034)', () => {
   it('accepts the same looser values under APP_ENV=staging', () => {
     const error = load({ APP_ENV: 'staging', COOKIE_SECURE: 'false', REDIS_PASSWORD: '', JWT_SECRET: 'short' });
     expect(error).toBeUndefined();
+  });
+});
+
+describe('043 backup heartbeat (audit 2026-10-25 OPS-01)', () => {
+  // A failed or missing backup is noticed only when a monitor stops hearing the heartbeat (MVP §3 O8) — production
+  // without one ran with no backup and no alert (BKP-01 + OPS-01).
+  it.each([[undefined], [''], ['   '], ['not a url'], ['ftp://hc.example.com/ping/1']])('refuses BACKUP_HEARTBEAT_URL=%p', (value) => {
+    expect((load({ BACKUP_HEARTBEAT_URL: value }) as Error)?.message).toMatch(/BACKUP_HEARTBEAT_URL/);
+  });
+
+  it('is not required outside production', () => {
+    expect(load({ APP_ENV: 'staging', BACKUP_HEARTBEAT_URL: undefined })).toBeUndefined();
   });
 });
 

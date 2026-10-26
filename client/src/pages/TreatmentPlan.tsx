@@ -20,6 +20,8 @@ import { CompleteItemDialog } from '../components/treatment-plans/CompleteItemDi
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { useStripPatient } from '../components/patients/stripPatient';
 import { backLink, withFrom } from '../components/patients/backLink';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
+import { toothWithSurfacesOf } from '../components/dental/teeth';
 import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, EmptyState, Input, Modal, Skeleton, StatCard, StatsGrid, Table, TableActions,
   TableBody, TableCell, TableHead, TableHeaderCell, TableRow, PageHeader, useToast,
@@ -34,6 +36,8 @@ export default function TreatmentPlan() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  // Audit 2026-10-25 CLN-02: plan items read in the reader's notation, never the stored Universal number.
+  const [labelMode] = useToothLabelMode();
   const { can, isApprover } = usePermissions();
   const toast = useToast();
   // 022 US6: the plan's billed / paid / remaining (Invoices Read) and the *Invoice plan…* dialog (Invoices Create).
@@ -434,7 +438,7 @@ export default function TreatmentPlan() {
                         {phase.procedures.map((item) => (
                           <TableRow key={item.id}>
                             <TableCell>{item.name}</TableCell>
-                            <TableCell>{item.tooth_number ? `#${item.tooth_number}${item.tooth_surfaces.length ? ` (${item.tooth_surfaces.join(', ')})` : ''}` : '—'}</TableCell>
+                            <TableCell>{item.tooth_number ? toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, labelMode) : '—'}</TableCell>
                             <TableCell><span dir="ltr">{item.estimated_price}</span></TableCell>
                             <TableCell><span dir="ltr">{item.discount}</span></TableCell>
                             <TableCell><span dir="ltr">{item.final_price}</span></TableCell>

@@ -19,6 +19,8 @@ export interface PatientFormValues {
   chronic_conditions: string;
   current_medications: string;
   tags: string;
+  /** MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): free text, shown as an alert wherever allergies are. */
+  medical_notes: string;
   /** 026 (D21, FR-048): the clinic's old file number. */
   previous_file_number: string;
   /** 037 (MVP v1.33 §7 rule 13): the names as on the national ID (never translated), the ID number and its document. */
@@ -45,6 +47,7 @@ export const EMPTY_PATIENT_FORM: PatientFormValues = {
   chronic_conditions: '',
   current_medications: '',
   tags: '',
+  medical_notes: '',
   previous_file_number: '',
   first_name_ar: '',
   middle_name_ar: '',
@@ -81,6 +84,7 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   chronic_conditions: (p.chronic_conditions ?? []).join(', '),
   current_medications: (p.current_medications ?? []).join(', '),
   tags: (p.tags ?? []).join(', '),
+  medical_notes: p.medical_notes ?? '',
   previous_file_number: p.previous_file_number ?? '',
   first_name_ar: p.first_name_ar ?? '',
   middle_name_ar: p.middle_name_ar ?? '',
@@ -106,6 +110,7 @@ export const toCreateInput = (v: PatientFormValues, branch_id: string): patients
   chronic_conditions: splitList(v.chronic_conditions),
   current_medications: splitList(v.current_medications),
   tags: splitList(v.tags),
+  medical_notes: v.medical_notes.trim() || undefined,
   previous_file_number: v.previous_file_number || undefined,
   first_name_ar: v.first_name_ar || undefined,
   middle_name_ar: v.middle_name_ar || undefined,

@@ -26,6 +26,18 @@ describe('heartbeat (FR-024)', () => {
     stop();
   });
 
+  it('reports the free share of the uploads disk for the obs-disk-low alert (043, audit OPS-01)', async () => {
+    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}), diskFreePct: async () => 12.5 });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({ disk_free_pct: 12.5 });
+  });
+
+  it('reports disk_free_pct null when the disk cannot be read — never stops the heartbeat', async () => {
+    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}), diskFreePct: async () => { throw new Error('ENOENT'); } });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({ disk_free_pct: null });
+  });
+
   it('stops on stopHeartbeat', async () => {
     startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}) });
     stopHeartbeat();

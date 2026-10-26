@@ -172,6 +172,8 @@ export default async function globalSetup() {
     DB_BYPASS_PASSWORD: bypassPassword,
     // 031: signs the public site's bot check — production refuses to start without 32+ characters.
     PUBLIC_CHALLENGE_SECRET: randomSecret(48),
+    // 043: production refuses to start without a backup heartbeat; the e2e stack runs no backup, so nothing pings it.
+    BACKUP_HEARTBEAT_URL: 'https://heartbeat.invalid/e2e',
 
     REDIS_HOST: 'redis',
     REDIS_PORT: '6379',

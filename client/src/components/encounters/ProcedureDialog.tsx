@@ -16,7 +16,7 @@ import ToothNumberInput from '../dental/ToothNumberInput';
 import ToothNumbersInput from '../dental/ToothNumbersInput';
 import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
-import { TEETH, isValidToothNumber, surfacesFor, surfacesOnTooth, toothLabel } from '../dental/teeth';
+import { TEETH, isValidToothNumber, surfacesFor, surfacesOnTooth, toothLabel, toothLabelOf, toothWithSurfacesOf } from '../dental/teeth';
 import { conditionName } from '../dental/chartText';
 import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor, normaliseCoveredTeeth, type DentalMaterial } from '../dental/rules';
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
@@ -151,17 +151,17 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
     const opts = [{ value: '', label: t('encounter.procedure.from_plan_none') }];
     for (const plan of linkablePlans) {
       for (const item of plan.open_items) {
-        const tooth = item.tooth_number ? ` · #${item.tooth_number}${item.tooth_surfaces.length ? ` (${item.tooth_surfaces.join(', ')})` : ''}` : '';
+        const tooth = item.tooth_number ? ` · ${toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, labelMode)}` : '';
         opts.push({ value: item.id, label: `${plan.plan_number} · ${item.name}${tooth}` });
       }
     }
     if (initialPlannedProcedureId && !opts.some((o) => o.value === initialPlannedProcedureId)) {
       const planNumber = allPlans.find((p) => p.id === procedure?.treatment_plan_id)?.plan_number ?? '';
-      const tooth = procedure?.tooth_number ? ` · #${procedure.tooth_number}` : '';
+      const tooth = procedure?.tooth_number ? ` · ${toothLabelOf(procedure.tooth_number, labelMode)}` : '';
       opts.push({ value: initialPlannedProcedureId, label: `${planNumber} · ${procedure?.name ?? ''}${tooth}` });
     }
     return opts;
-  }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, t]);
+  }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, labelMode, t]);
 
   /** 021 US6: a new kind keeps only the material, pin and covered teeth it takes; free text stays for `other` (and a
    * legacy text is kept as recorded). */

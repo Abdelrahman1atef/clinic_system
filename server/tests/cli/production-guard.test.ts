@@ -17,6 +17,8 @@ describe('production guard (R10, FR-009)', () => {
     DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
     // 031: the public bot check's signing secret.
     PUBLIC_CHALLENGE_SECRET: 'c'.repeat(40),
+    // 043: the backup heartbeat production now requires.
+    BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 

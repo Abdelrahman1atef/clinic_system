@@ -181,6 +181,30 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 043 pilot blockers follow-ups (audit 2026-10-25 Wave 0 — owner items, `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md`)
+
+- [ ] **Merge 043** after reading the report (Lane 3 — H5/H6/H7, H1 for the medical-notes alert, MVP v1.41).
+- [ ] **Legal (L-1, L-2, L-4)** — counsel: lawful basis + DPA with the pilot clinic, hosting **and backup** region (D3),
+      retention schedule (D10).
+- [ ] **Keys (S-1, S-2)** — the offline `age` key pair with two custodians; a separate encrypted copy of the platform master key.
+- [ ] **Backup storage (S-3, S-4)** — a bucket with Object Lock or versioning and credentials that cannot delete locked
+      versions; documents in the backup remote encrypted (rclone `crypt`) or a written AUD-10 decision — and the public
+      site's "encrypted backups" wording to match (go-live C4/C5).
+- [ ] **Monitors (S-6)** — an external uptime monitor on `/health/ready`, the backup dead man's switch behind
+      `BACKUP_HEARTBEAT_URL` (now required in production), a named on-call person; drill K2.
+- [ ] **SMTP (P-4)** — `SMTP_HOST` set, or resets and invitations are never sent.
+- [ ] **Drill K1** — restore on an isolated VM with the key holder (`docs/operations/backup-restore.md` *Drill K1*); record
+      RTO / RPO. The local rehearsal (`bash deploy/backup/rehearse-local.sh`) passed on 2026-10-26 — it is not K1.
+- [ ] **Clinician sign-offs C-1, C-2** — the notation on screens and prints (Palmer prints in FDI, the report says so —
+      the report font has no Palmer brackets; keep, or add a font with those glyphs) and the *Medical notes* alert wording
+      and colour (amber, like medications).
+- [ ] **Pilot limits** (record in `10`): one Saudi clinic in SAR; no hall *display* call mode; no marketing campaigns; no
+      platform tax invoices.
+- [ ] **A staging run of the e2e suite** (TST-01) and the manual UAT of the audit's `05` §6 in Arabic and English.
+- [ ] **Not in 043 (left for later)** — the import preview's English "Procedure on tooth N" text and the perio furcation
+      error name the stored tooth number (server-written strings); medical notes are not on the appointment dialog's
+      alert line; the public site's backup wording (owner decision above).
+
 ## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
 
 - [ ] **Walk the front desk with the tester (N20)** — side by side, reception and doctor: *Check in and pay* on a booked

@@ -242,6 +242,17 @@ describe('<PatientHub>', () => {
       }
     });
 
+    it('shows imported medical notes as an alert whose chip opens the full text (MVP v1.41 §7 rule 7, audit CLN-01)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, medical_notes: 'On warfarin since 2024; pacemaker' } }));
+      renderHub();
+      await user.click(await (await findHeader()).findByRole('button', { name: /Medical notes/ }));
+      const note = await screen.findByRole('dialog', { name: 'Medical notes' });
+      expect(within(note).getByText('On warfarin since 2024; pacemaker')).toBeInTheDocument();
+      // The Overview's alerts card lists it too.
+      expect(screen.getAllByText('On warfarin since 2024; pacemaker').length).toBeGreaterThanOrEqual(2);
+    });
+
     it('lists an alert\'s items from its chip', async () => {
       const user = userEvent.setup();
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, allergies: ['Penicillin', 'Latex'] } }));
@@ -378,6 +389,12 @@ describe('<PatientHub>', () => {
 
   // ---- Overview (FR-004) --------------------------------------------------------------------------------
   describe('Overview', () => {
+    it('names the teeth of an open finding in the chart notation — stored 14 is FDI 26 (audit 2026-10-25 CLN-02)', async () => {
+      renderHub({ user: { ...hubOwner, preferences: { tooth_label_mode: 'fdi' } } as typeof adminUser });
+      expect(await screen.findByText('Teeth 26')).toBeInTheDocument();
+      expect(screen.queryByText('Teeth 14')).toBeNull();
+    });
+
     it('links the visits and findings to the visit', async () => {
       const user = userEvent.setup();
       renderHub();

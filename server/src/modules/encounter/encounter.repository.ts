@@ -8,6 +8,8 @@ const PATIENT_SUMMARY_SELECT = {
   id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true,
   date_of_birth: true, gender: true, phone: true, no_show_count: true,
   allergies: true, chronic_conditions: true, current_medications: true,
+  // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): imported or typed medical notes are an alert of the strip too.
+  medical_notes: true,
 } as const;
 
 const PROVIDER_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, is_provider: true } as const;
