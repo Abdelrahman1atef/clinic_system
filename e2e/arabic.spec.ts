@@ -3,7 +3,7 @@
 // output (the fixtures.ts console guard already fails the test on the latter and on any CSP violation).
 // Runs after critical-path.spec.ts (playwright.config.ts project `dependencies`) and reuses its Doctor, room and
 // working hours — only the patient is new, so booking has somewhere to land without re-doing all of US6's setup.
-import { test, expect } from './helpers/fixtures';
+import { test, expect, closeDialog } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
 
 // A missing key renders as the raw dotted path (i18next's default when a key has no translation) — e.g.
@@ -90,10 +90,11 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
     await openRow();
     await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
+    // 044: the answer refreshes the open dialog — wait for it, or closing first lets the refresh open it again.
+    await expect(page.getByRole('dialog').getByText('تم الحضور').first()).toBeVisible();
     // The dialog does not close itself after the transition — close it before anything else touches the page
     // (switchUser's own click would otherwise be blocked by it).
-    await page.getByRole('button', { name: 'إغلاق', exact: true }).last().click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await closeDialog(page);
   });
 
   await test.step('the visit (Arabic)', async () => {
@@ -108,7 +109,12 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await assertRtlAndTranslated(page);
 
     await page.locator('textarea[name="chief_complaint"]').fill('حساسية في الضرس السفلي الأيمن.');
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/encounters/${encounterId}` && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'حفظ الملاحظات' }).click();
+    expect((await saved).status()).toBe(200);
+    // 044: the visit shows one section at a time (`?panel=`) — open the Summary, as from the section bar.
+    await page.goto(`/encounters/${encounterId}?panel=summary`);
+    await expect(page.locator('#step-summary')).toHaveAttribute('data-panel-open', 'true');
     // Two "إكمال الزيارة" buttons exist (page header + Summary card, both encounter.actions.complete) — scope to
     // the Summary region, then confirm the "Complete this visit?" dialog that follows.
     await page.getByRole('region', { name: 'الملخص' }).getByRole('button', { name: 'إكمال الزيارة' }).click();

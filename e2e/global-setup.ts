@@ -10,6 +10,8 @@ import { S3Client, CreateBucketCommand, HeadBucketCommand } from '@aws-sdk/clien
 import {
   authStatePath,
   bootstrapInfoPath,
+  factorStatePath,
+  operatorStatePath,
   COMPOSE_ARGS,
   deployDir,
   envE2ePath,
@@ -249,4 +251,7 @@ export default async function globalSetup() {
   // No pre-baked storageState: the critical path signs in as its own first step (the session's HttpOnly cookie
   // cannot be written from Node anyway — only a real sign-in through the browser sets it).
   if (fs.existsSync(authStatePath)) fs.rmSync(authStatePath);
+  // 044: a fresh stack has no second factors yet.
+  if (fs.existsSync(factorStatePath)) fs.rmSync(factorStatePath);
+  if (fs.existsSync(operatorStatePath)) fs.rmSync(operatorStatePath);
 }
