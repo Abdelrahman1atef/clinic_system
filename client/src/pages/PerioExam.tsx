@@ -23,7 +23,8 @@ import { ImageMenu } from '../components/reports/ImageMenu';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { ExportMenu } from '../components/exchange/ExportMenu';
 import { QrExportModal } from '../components/exchange/QrExportModal';
-import { stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
+import { perioReadingLines, stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
+import { printLabelMode, type LabelMode } from '../components/dental/teeth';
 import type { StripPatient } from '../components/patients/stripPatient';
 import { downloadBlob } from '../utils/svgImage';
 import { recordReportEvent } from '../api/report-events';
@@ -55,10 +56,13 @@ const perioReportSource = (
   exam: import('../api/perio').PerioExamDetail,
   patient: StripPatient,
   assessment: perioApi.PerioAssessment | null,
-  t: (key: string) => string
+  labelMode: LabelMode,
+  t: (key: string, options?: Record<string, unknown>) => string
 ): PerioReportSource => ({
   patient,
-  readings: exam.teeth.map((tooth) => ({ label: `#${tooth.tooth_number}`, value: `${Object.keys(tooth.sites ?? {}).length}` })),
+  // Audit 2026-10-25 CLN-02/CLN-06: readings in the reader's notation (Palmer prints as FDI), and the report says which.
+  notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
+  readings: perioReadingLines(exam.teeth, labelMode),
   summary: summaryLines(exam.summary, t),
   staging: stagingLines(assessment, t),
   recall: recallLines(assessment, t),
@@ -435,7 +439,7 @@ export default function PerioExam() {
                     import('../reports/PerioReport'),
                     perioApi.getAssessment(exam.id).catch(() => null),
                   ]);
-                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, assessment, t), can, rtl: i18n.language === 'ar', t });
+                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, assessment, labelMode, t), can, rtl: i18n.language === 'ar', t });
                 }}
               />
             )}

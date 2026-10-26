@@ -378,6 +378,12 @@ describe('<PatientHub>', () => {
 
   // ---- Overview (FR-004) --------------------------------------------------------------------------------
   describe('Overview', () => {
+    it('names the teeth of an open finding in the chart notation — stored 14 is FDI 26 (audit 2026-10-25 CLN-02)', async () => {
+      renderHub({ user: { ...hubOwner, preferences: { tooth_label_mode: 'fdi' } } as typeof adminUser });
+      expect(await screen.findByText('Teeth 26')).toBeInTheDocument();
+      expect(screen.queryByText('Teeth 14')).toBeNull();
+    });
+
     it('links the visits and findings to the visit', async () => {
       const user = userEvent.setup();
       renderHub();

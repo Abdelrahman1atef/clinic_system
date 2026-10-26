@@ -156,6 +156,15 @@ export const toothLabelOf = (n: number, mode: LabelMode): string => {
   return mode === 'palmer' ? `${LRI}${toothLabel(tooth, mode)}${PDI}` : toothLabel(tooth, mode);
 };
 
+/** A stored tooth and its surfaces for running text — "37 (M, O)" in FDI. Audit 2026-10-25 CLN-02: screens printed the
+ * stored Universal number ("#18") beside labels in the reader's notation — a wrong-tooth risk. */
+export const toothWithSurfacesOf = (n: number, surfaces: readonly string[], mode: LabelMode): string =>
+  `${toothLabelOf(n, mode)}${surfaces.length > 0 ? ` (${surfaces.join(', ')})` : ''}`;
+
+/** The notation a printed report uses: the reader's, except Palmer, whose quadrant brackets the report font (Cairo) has
+ * no glyphs for — it prints in FDI, and the report names the notation it used (audit 2026-10-25 CLN-02, CLN-06). */
+export const printLabelMode = (mode: LabelMode): Exclude<LabelMode, 'palmer'> => (mode === 'palmer' ? 'fdi' : mode);
+
 // ---- typed input in the chart's notation (013 B010-1, research R8) --------------------------------
 
 const BY_FDI: ReadonlyMap<number, ToothInfo> = new Map([...TEETH.values()].map((t) => [t.fdi, t]));

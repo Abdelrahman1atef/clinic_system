@@ -146,7 +146,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                     <span className="font-medium">{arabic && f.name_ar ? f.name_ar : f.name}</span>
                     {f.code && <span className="text-sm text-text-secondary" dir="ltr">{f.code}</span>}
                     <Badge variant={f.certainty === 'suspected' ? 'warning' : 'info'}>{t(`encounter.findings.certainty.${f.certainty}`)}</Badge>
-                    {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.join(', ') })}</span>}
+                    {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.map((n) => toothLabelOf(n, labelMode)).join(', ') })}</span>}
                     {/* 021 US7 (FR-048): the side of a finding without teeth. */}
                     {f.laterality && <span className="text-sm text-text-secondary">{t(`encounter.findings.side_named.${f.laterality}`)}</span>}
                   </Link>

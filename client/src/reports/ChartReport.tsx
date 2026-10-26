@@ -15,7 +15,7 @@ export interface ChartReportProps {
 export const ChartReport = ({ source, can, rtl, t }: ChartReportProps) => {
   const sections = buildChartReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.chart.title')} patient={source.patient} rtl={rtl}>
+    <ReportDocument title={t('reports.chart.title')} patient={source.patient} rtl={rtl} notation={source.notation}>
       <ReportImage src={source.chartImage} />
       <ReportSection title={t('reports.chart.conditions')} lines={sections.conditions} rtl={rtl} />
       <ReportSection title={t('reports.chart.existing_work')} lines={sections.existingWork} rtl={rtl} />

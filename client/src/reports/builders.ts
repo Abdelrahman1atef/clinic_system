@@ -1,5 +1,6 @@
 import { filterSections, type PermissionCheck } from './sections';
 import type { PerioAssessment, PerioSummaryFigures } from '../api/perio';
+import { printLabelMode, toothLabelOf, type LabelMode } from '../components/dental/teeth';
 
 /** Shared across every report (data-model.md PatientHeaderInfo). */
 export interface ReportPatientHeader {
@@ -22,6 +23,8 @@ export interface ReportLine {
 
 export interface ChartReportSource {
   patient: ReportPatientHeader;
+  /** Audit 2026-10-25 CLN-06: the tooth notation the report uses, named under the title ("Tooth numbering: FDI"). */
+  notation?: string;
   chartImage?: string; // data URL (PNG) from utils/svgImage.ts, never mirrored
   conditions: ReportLine[];
   existingWork: ReportLine[];
@@ -52,6 +55,8 @@ export const buildChartReportSections = (source: ChartReportSource, can: Permiss
 
 export interface PerioReportSource {
   patient: ReportPatientHeader;
+  /** Audit 2026-10-25 CLN-06: the tooth notation the report uses, named under the title. */
+  notation?: string;
   graphImage?: string; // data URL (PNG) from utils/svgImage.ts
   readings: ReportLine[];
   summary: ReportLine[];
@@ -59,6 +64,11 @@ export interface PerioReportSource {
   recall: ReportLine[];
   comparison?: ReportLine[];
 }
+
+/** The perio report's readings: one line per tooth in the print notation (`printLabelMode`) with its number of sites —
+ * audit 2026-10-25 CLN-02: it printed the stored Universal number as "#18". */
+export const perioReadingLines = (teeth: { tooth_number: number; sites?: Record<string, unknown> | null }[], mode: LabelMode): ReportLine[] =>
+  teeth.map((tooth) => ({ label: toothLabelOf(tooth.tooth_number, printLabelMode(mode)), value: `${Object.keys(tooth.sites ?? {}).length}` }));
 
 export interface PerioReportSections {
   readings?: ReportLine[];

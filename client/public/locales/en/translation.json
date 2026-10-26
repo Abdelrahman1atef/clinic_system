@@ -3242,6 +3242,7 @@
     }
   },
   "reports": {
+    "tooth_notation": "Tooth numbering: {{notation}}",
     "menu": {
       "label": "Print / Save",
       "print": "Print",

@@ -5,6 +5,8 @@ import { ClipboardCheck } from 'lucide-react';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import type { PlanSummary, PlannedProcedureView } from '../../api/treatment-plans';
 import { Badge, Button, Card, EmptyState } from '../ui';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { toothWithSurfacesOf } from '../dental/teeth';
 import { PLAN_STATUS_VARIANT } from './status';
 
 export interface EncounterPlansCardProps {
@@ -22,6 +24,7 @@ const ACTIVE_STATUSES = new Set(['draft', 'presented', 'accepted', 'in_progress'
 /** T041 — the patient's active plans with progress, shown in the encounter's right column (SC-006). */
 export function EncounterPlansCard({ plans, patientId, canRecord = false, onRecord, version = 0 }: EncounterPlansCardProps) {
   const { t } = useTranslation();
+  const [labelMode] = useToothLabelMode();
   const active = plans.filter((p) => ACTIVE_STATUSES.has(p.status));
   const [openItems, setOpenItems] = useState<Record<string, PlannedProcedureView[]>>({});
 
@@ -68,8 +71,7 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
                           {item.name}
                           {item.tooth_number != null && (
                             <span className="text-text-secondary" dir="ltr">
-                              {' '}· #{item.tooth_number}
-                              {item.tooth_surfaces.length > 0 && ` (${item.tooth_surfaces.join(', ')})`}
+                              {' '}· {toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, labelMode)}
                             </span>
                           )}
                         </span>

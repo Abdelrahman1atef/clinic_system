@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as invoicesApi from '../../api/invoices';
 import * as servicesApi from '../../api/services';
+import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Input, Modal, Select, Toggle, useToast } from '../ui';
+import ToothNumberInput from '../dental/ToothNumberInput';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 
 export interface InvoiceLineDialogProps {
   open: boolean;
@@ -24,7 +27,7 @@ interface Form {
   unit_price: string;
   discount: string;
   line_kind: invoicesApi.LineKind;
-  tooth_number: string;
+  tooth_number: number | null;
   vat_exempt: boolean;
 }
 
@@ -35,7 +38,7 @@ const formOf = (item: invoicesApi.InvoiceItem | null): Form => ({
   unit_price: item?.unit_price ?? '0.00',
   discount: item?.discount ?? '0.00',
   line_kind: item?.line_kind ?? 'procedure',
-  tooth_number: item?.tooth_number ? String(item.tooth_number) : '',
+  tooth_number: item?.tooth_number ?? null,
   vat_exempt: item?.vat_exempt ?? false,
 });
 
@@ -50,12 +53,16 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
   const [form, setForm] = useState<Form>(formOf(item));
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [saving, setSaving] = useState(false);
+  // Audit 2026-10-25 CLN-02: the tooth is typed in the reader's notation ("37" in FDI is stored 18), as on the visit.
+  const [toothInvalid, setToothInvalid] = useState(false);
+  const [labelMode] = useToothLabelMode();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   useEffect(() => {
     if (!open) return;
     reset();
     setForm(formOf(item));
+    setToothInvalid(false);
     let cancelled = false;
     servicesApi
       .list({})
@@ -90,8 +97,12 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     reset();
+    if (toothInvalid) {
+      setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
+      return;
+    }
+    setSaving(true);
     const input: invoicesApi.ItemInput = {
       description: form.description.trim() || undefined,
       service_id: form.service_id || null,
@@ -99,7 +110,7 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
       unit_price: form.unit_price === '' ? 0 : form.unit_price,
       discount: form.discount === '' ? 0 : form.discount,
       line_kind: form.line_kind,
-      tooth_number: form.tooth_number ? Number(form.tooth_number) : null,
+      tooth_number: form.tooth_number,
       vat_exempt: form.vat_exempt,
     };
     try {
@@ -157,7 +168,15 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
             options={LINE_KINDS.map((k) => ({ value: k, label: t(`invoice.line_kind.${k}`) }))}
             onChange={(e) => set('line_kind', e.target.value as invoicesApi.LineKind)}
           />
-          <Input name="tooth_number" label={t('invoice.tooth')} type="number" min="1" max="85" step="1" value={form.tooth_number} error={fieldErrors.tooth_number} onChange={(e) => set('tooth_number', e.target.value)} />
+          <ToothNumberInput
+            label={t('invoice.tooth')}
+            value={form.tooth_number}
+            error={fieldErrors.tooth_number}
+            onChange={(tooth, invalid) => {
+              set('tooth_number', tooth);
+              setToothInvalid(invalid);
+            }}
+          />
         </div>
         <Toggle name="vat_exempt" label={t('invoice.vat_exempt_line')} checked={form.vat_exempt} onChange={(v) => set('vat_exempt', v)} />
       </form>

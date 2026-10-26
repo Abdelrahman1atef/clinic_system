@@ -15,7 +15,7 @@ export interface PerioReportProps {
 export const PerioReport = ({ source, can, rtl, t }: PerioReportProps) => {
   const sections = buildPerioReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.perio.title')} patient={source.patient} rtl={rtl}>
+    <ReportDocument title={t('reports.perio.title')} patient={source.patient} rtl={rtl} notation={source.notation}>
       <ReportImage src={source.graphImage} />
       <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
       <ReportSection title={t('reports.perio.summary')} lines={sections.summary} rtl={rtl} />

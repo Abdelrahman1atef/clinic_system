@@ -10,7 +10,7 @@ import type { PerioExamRow } from '../../api/perio';
 import type { Intake } from '../../api/intake';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
-import { toothLabel } from '../dental/teeth';
+import { toothLabel, toothLabelOf } from '../dental/teeth';
 import { conditionName } from '../dental/chartText';
 import { Alert, Button, Card } from '../ui';
 import { AuthContext } from '../../context/AuthContext';
@@ -140,7 +140,7 @@ export function VisitSummaryCard({
                 {active.map((p) => (
                   <li key={p.id}>
                     {p.name}
-                    {p.tooth_number !== null && <span className="text-text-secondary"> · {p.tooth_number}</span>}
+                    {p.tooth_number !== null && <span className="text-text-secondary"> · {toothLabelOf(p.tooth_number, labelMode)}</span>}
                     <span className="text-text-secondary"> · <span dir="ltr">{p.total_price}</span></span>
                   </li>
                 ))}

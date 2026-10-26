@@ -81,6 +81,12 @@ describe('<Invoice>', () => {
     expect(screen.getByTestId('coverage-banner')).toHaveTextContent('expired on the visit day');
   });
 
+  it('shows a line tooth in the reader notation — stored 14 is FDI 26 (audit 2026-10-25 CLN-02)', async () => {
+    renderInvoice({ ...accountant, preferences: { tooth_label_mode: 'fdi' } } as typeof accountant);
+    expect(await screen.findByRole('cell', { name: '26' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: '14' })).toBeNull();
+  });
+
   it('notes the citizen exemption', async () => {
     vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ file_type: 'cash', insurance_company: null, vat_exempt_reason: 'citizen', tax_amount: '0.00' }));
     renderInvoice();

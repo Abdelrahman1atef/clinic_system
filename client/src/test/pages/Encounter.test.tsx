@@ -434,6 +434,18 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByLabelText(/From treatment plan/)).toBeInTheDocument();
   });
 
+  it('names the planned items in the chart notation — stored 14 is FDI 26 (audit 2026-10-25 CLN-02)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>
+      (opts?.linkable ? { items: [linkablePlan()] } : { items: [] }) as never);
+    renderEncounter({ ...withPlanWrite, preferences: { tooth_label_mode: 'fdi' } } as typeof withPlanWrite);
+    await user.click(await screen.findByText('Add procedure'));
+    const dialog = await screen.findByRole('dialog');
+    const picker = await within(dialog).findByLabelText(/From treatment plan/);
+    expect(await within(picker).findByRole('option', { name: 'TP-00001 · Composite filling · 26 (M, O)' })).toBeInTheDocument();
+    expect(within(picker).queryByRole('option', { name: /#14/ })).toBeNull();
+  });
+
   it('picking a planned item pre-fills the fields and submits planned_procedure_id', async () => {
     const user = userEvent.setup();
     vi.mocked(treatmentPlansApi.listForPatient).mockImplementation(async (_id, opts) =>

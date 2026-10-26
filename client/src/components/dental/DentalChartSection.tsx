@@ -18,7 +18,7 @@ import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
 import { ToothHistoryDrawer } from '../patients/ToothHistoryDrawer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { kindForCondition, type InitialTooth } from './work';
-import { LABEL_MODES, defaultChartType, toothLabelOf, type LabelMode } from './teeth';
+import { LABEL_MODES, defaultChartType, printLabelMode, toothLabelOf, type LabelMode } from './teeth';
 import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import {
@@ -67,14 +67,17 @@ const chartReportSource = (
   t: (key: string, options?: Record<string, unknown>) => string
 ): ChartReportSource => {
   const summary = summarizeChart(teeth);
+  // Audit 2026-10-25 CLN-02/CLN-06: Palmer prints as FDI (no bracket glyphs in the report font) and the report says which.
+  const mode = printLabelMode(labelMode);
   return {
     patient,
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) }),
     conditions: summary.by_type.map(({ condition, teeth: count }) => ({ label: t(`dental.condition_type.${condition}`), value: `${count}` })),
     existingWork: summary.by_kind.map(({ kind, teeth: count }) => ({ label: t(`dental.procedure_kind.${kind}`), value: `${count}` })),
     plannedWork: teeth
       .filter((tooth) => (tooth.planned?.length ?? 0) > 0)
       .map((tooth) => ({
-        label: toothLabelOf(tooth.tooth_number, labelMode),
+        label: toothLabelOf(tooth.tooth_number, mode),
         value: [...new Set((tooth.planned ?? []).map((item) => (item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : item.name)))].join(', '),
       })),
     findings: [],

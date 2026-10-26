@@ -378,6 +378,13 @@ describe('<TreatmentPlan>', () => {
     expect(screen.queryByText('Cancel plan...')).not.toBeInTheDocument();
   });
 
+  it('lists a planned item on stored tooth 18 in the chart notation, never "#18" (audit 2026-10-25 CLN-02)', async () => {
+    vi.mocked(treatmentPlansApi.get).mockResolvedValue(plan({ phases: [{ ...plan().phases[0], procedures: [item({ tooth_number: 18, tooth_surfaces: ['M', 'O'] })] }] }));
+    renderPlan({ ...ownerUser, preferences: { tooth_label_mode: 'fdi' } } as typeof ownerUser);
+    expect(await screen.findByText('37 (M, O)')).toBeInTheDocument();
+    expect(screen.queryByText(/#18/)).toBeNull();
+  });
+
   it('reads a planned tooth in the chart notation — FDI 24 is stored as Universal 12 (013 B010-1)', async () => {
     const user = userEvent.setup();
     localStorage.setItem('dental.labelMode', 'fdi');

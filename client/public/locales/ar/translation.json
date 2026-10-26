@@ -3282,6 +3282,7 @@
     }
   },
   "reports": {
+    "tooth_notation": "ترقيم الأسنان: {{notation}}",
     "menu": {
       "label": "طباعة / حفظ",
       "print": "طباعة",
