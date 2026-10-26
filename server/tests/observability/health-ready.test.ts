@@ -6,6 +6,7 @@ import * as db from '../../src/config/db';
 import redis from '../../src/config/redis';
 import { setStorage, type FileStorage } from '../../src/shared/storage';
 import { setHealthCheckTimeout } from '../../src/shared/health';
+import { captureLogs } from '../setup/log-capture';
 
 /**
  * 026 (FR-017, contracts/endpoints.md *Health*): `GET /health/ready` — public, not rate-limited, not audited.
@@ -46,6 +47,20 @@ describe('GET /health/ready (FR-017)', () => {
     expect(res.body.status).toBe('error');
     expect(res.body.error).toMatchObject({ status: 'not_ready', failing: ['database'] });
     expect(res.body.reference).toMatch(/^[0-9A-Z]{8}$/);
+  });
+
+  it('logs health.not_ready with the failing dependency, for the obs-not-ready alert (043, audit OPS-01)', async () => {
+    const capture = captureLogs();
+    try {
+      jest.spyOn(db, 'pingDatabase').mockResolvedValue(false);
+      await request(app).get('/health/ready');
+      expect(capture.events('health.not_ready')).toEqual([expect.objectContaining({ level: 'warn', failing: ['database'] })]);
+      jest.restoreAllMocks();
+      await request(app).get('/health/ready');
+      expect(capture.events('health.not_ready')).toHaveLength(1);
+    } finally {
+      capture.restore();
+    }
   });
 
   it('503s naming only redis when it fails', async () => {

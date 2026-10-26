@@ -50,10 +50,18 @@ const CONTRACT: Record<string, { windows: string[]; condition: string; severity:
   },
   'obs-process-crash': { windows: ['[5m]'], condition: '$A >= 1', severity: 'critical', also: ['event="process.crashed"'] },
   'obs-volume-budget': { windows: ['[24h]'], condition: '$A > ${LOG_DAILY_BUDGET_MB} * 1048576', severity: 'warning', also: ['sum by (service) (bytes_over_time('] },
+  // 043 (audit 2026-10-25 OPS-01): the backups, the disk and readiness — none of them alerted before.
+  'obs-backup-failed': { windows: ['[65m]'], condition: '$A >= 1', severity: 'critical', also: ['service="backup"', 'event="backup_failed"'] },
+  'obs-backup-missing': { windows: ['[2h]'], condition: '$A > 0', severity: 'critical', also: ['absent_over_time(', 'service="backup"', '|= "backup: ok"'] },
+  'obs-disk-low': { windows: ['[10m]'], condition: '$A < 10', severity: 'critical', also: ['event="app.heartbeat"', 'unwrap disk_free_pct'] },
+  'obs-not-ready': { windows: ['[5m]'], condition: '$A >= 3', severity: 'critical', also: ['event="health.not_ready"'] },
 };
 
+/** Rules that read the heartbeat (synthetic by design) or a non-API container that writes no synthetic lines. */
+const READS_SYNTHETIC_OR_BACKUP = new Set(['obs-logs-stopped', 'obs-disk-low', 'obs-backup-failed', 'obs-backup-missing']);
+
 describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
-  it('provisions exactly the seven contract rules, evaluated every minute', () => {
+  it('provisions exactly the contract rules (seven of 029, four of 043), evaluated every minute', () => {
     expect(rules.map((r) => r.uid).sort()).toEqual(Object.keys(CONTRACT).sort());
     expect(file.groups.every((g) => g.interval === '1m')).toBe(true);
   });
@@ -73,7 +81,7 @@ describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
   it('leaves synthetic lines (heartbeat, drill) out of every query except the heartbeat rule', () => {
     for (const rule of rules) {
       for (const expr of lokiQueries(rule)) {
-        if (rule.uid === 'obs-logs-stopped') {
+        if (READS_SYNTHETIC_OR_BACKUP.has(rule.uid)) {
           expect(expr).not.toContain('synthetic');
           continue;
         }
@@ -84,6 +92,12 @@ describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
 
   it('keeps "logs stopped" quiet while the heartbeat arrives and loud when the store cannot be queried', () => {
     const rule = byUid.get('obs-logs-stopped')!;
+    expect(rule.noDataState).toBe('OK');
+    expect(rule.execErrState).toBe('Alerting');
+  });
+
+  it('keeps "backup missing" quiet while backups succeed and loud when the store cannot be queried (043)', () => {
+    const rule = byUid.get('obs-backup-missing')!;
     expect(rule.noDataState).toBe('OK');
     expect(rule.execErrState).toBe('Alerting');
   });

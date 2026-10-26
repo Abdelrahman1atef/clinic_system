@@ -6326,7 +6326,7 @@ S3_SERVER_SIDE_ENCRYPTION=AES256   # or empty when the provider does not support
 # Backups (backup job, v1.21 §3 O8)
 BACKUP_AGE_RECIPIENT=           # the owner's public key; the private key stays offline
 BACKUP_REMOTE=                  # destination in another account (S3-compatible)
-BACKUP_HEARTBEAT_URL=           # pinged after each successful backup
+BACKUP_HEARTBEAT_URL=           # pinged after each successful backup — v1.41: required when APP_ENV=production
 
 # Platform (SaaS) administration (v1.22, §25)
 ADMIN_URL=https://admin.clinic.example.com   # the operator console's address (invitation links, cross-site check)
