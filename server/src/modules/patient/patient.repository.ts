@@ -28,6 +28,8 @@ export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => 
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
 const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Words of a full-name query matched one by one (a name has at most a few; more is not a name). */
+const MAX_NAME_WORDS = 4;
 
 /**
  * 021 US21 (FR-128–FR-130, §7 rule 14, R36): every arm the header and full search share — names (incl. middle,
@@ -60,6 +62,23 @@ const matchArms = (query: string, phoneNeedle: string | null | undefined): Prism
   if (BIRTH_DATE_RE.test(query)) {
     const dob = new Date(`${query}T00:00:00.000Z`);
     if (!Number.isNaN(dob.getTime())) arms.push({ date_of_birth: dob });
+  }
+  // 044 (found by the e2e reception journey): a full name — "Lina Saleh", "Saleh Lina", "لينا صالح" — matches when every
+  // word is in one of the name fields; matched as a whole it never could, since no single field holds it.
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1 && words.length <= MAX_NAME_WORDS) {
+    arms.push({
+      AND: words.map((word) => ({
+        OR: [
+          { first_name: { contains: word, mode: 'insensitive' } },
+          { middle_name: { contains: word, mode: 'insensitive' } },
+          { last_name: { contains: word, mode: 'insensitive' } },
+          { first_name_ar: { contains: word } },
+          { middle_name_ar: { contains: word } },
+          { last_name_ar: { contains: word } },
+        ],
+      })),
+    });
   }
   return arms;
 };
