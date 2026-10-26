@@ -100,8 +100,12 @@ backup, disk usage and readiness failures; the release record names the SHA, ima
 - **FR-004** (O8, BKP-02): `restore.sh` refuses a non-empty target without `--force`, the live database always, and the
   application roles as the restoring role; restores with `--no-owner --no-privileges`; runs `db-roles`, then `rls-check` as
   `clinic_app`, then `verify-restore` as `clinic_bypass` with documents read from `--files` (default `/uploads`).
-- **FR-005** (O8): `deploy/backup/rehearse-local.sh` rehearses FR-001–FR-004 on disposable containers; the backup runbook
-  documents it, the copy-back of documents and drill K1.
+- **FR-004a** (O8, found while rehearsing — not in the audit): `backup.sh` and `restore.sh` hand libpq a URL it accepts —
+  Prisma's `?schema=public` (written into every URL by `deploy/env.production.example`) is dropped and `${DB_*}` references
+  are filled, as `config/expand-env.ts` does; libpq refused it (`invalid URI query parameter: "schema"`), so every backup
+  would have failed on a real server.
+- **FR-005** (O8): `deploy/backup/rehearse-local.sh` rehearses FR-001–FR-004a on disposable containers, with the production
+  URL shape; the backup runbook documents it, the copy-back of documents and drill K1.
 - **FR-006** (O10, SEC-01/11): production dependency audit has no high or critical advisory.
 - **FR-007** (§10, CLN-02): every stored tooth number shown to a user goes through `toothLabelOf(n, labelMode)` (or
   `toothLabel`); printed records with teeth state the notation. Test: Vitest per screen + an architecture test.

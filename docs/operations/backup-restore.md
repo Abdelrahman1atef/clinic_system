@@ -16,7 +16,9 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   feature 028 and that fix). `backup.sh` refuses to start without it. *043 (audit 2026-10-25 BKP-04)*: the dump and
   the counts read **one snapshot** — a `psql` session exports a repeatable-read snapshot, `pg_dump --snapshot` dumps
   it and the counts run in the same transaction, so a clinic writing during the backup no longer fails
-  `verify-restore`.
+  `verify-restore`. Both scripts drop Prisma's `?schema=public` (and its other connection parameters) and fill `${DB_*}`
+  references before calling `pg_dump` / `psql` / `pg_restore` — libpq refuses `schema` (`invalid URI query parameter`),
+  and `deploy/env.production.example` writes it into every database URL.
 - **Daily**, at 02:00 UTC: the same dump + manifest, also uploaded to `$BACKUP_REMOTE/daily/`. Kept 35 days.
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead

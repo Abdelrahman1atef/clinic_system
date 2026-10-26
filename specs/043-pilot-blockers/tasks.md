@@ -18,6 +18,7 @@
 - [X] T008 [US1] Test first: `backup-role.test.ts` — restore guards, `--no-owner --no-privileges`, `db-roles` → `rls-check` as clinic_app → `verify-restore` as clinic_bypass with `--files` (red)
 - [X] T009 [US1] `deploy/backup/restore.sh` rewritten (FR-004)
 - [X] T010 [US1] `deploy/backup/rehearse-local.sh`; green run + red runs with the `master` `backup.sh` (site_events expected 59 got 51) and `restore.sh` (fails; overwrote the source) — logs in `specs/043-pilot-blockers/evidence/`
+- [X] T010a [US1] Found while rehearsing: `?schema=public` URLs refused by libpq — `libpq_url` in `backup.sh` / `restore.sh`, the rehearsal uses the production URL shape (red: `master`'s `backup.sh` → `pg_dump: error: invalid URI query parameter: "schema"`)
 - [X] T011 [US1] `docs/operations/backup-restore.md` — the new `restore.sh` usage, copy-back of `files/`, the rehearsal, drill K1 steps; `deployment.md` backup lines
 
 ## Phase 3: US2 — dependencies (SEC-01, SEC-11)

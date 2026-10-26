@@ -556,7 +556,8 @@ server/src/
                                      #   build); every ignore file keeps **/.env* and archives out (tests/architecture/docker-context.test.ts:
                                      #   every COPY survives its ignore file); deploy.sh builds the backup image before migrating and aborts when
                                      #   it fails or the service is not running before the API; backup.sh dumps with pg_dump --snapshot of a
-                                     #   psql repeatable-read session and counts the manifest in it; restore.sh refuses a non-empty target
+                                     #   psql repeatable-read session and counts the manifest in it; both scripts pass URLs through libpq_url
+                                     #   (drops Prisma's ?schema=public, which libpq refuses); restore.sh refuses a non-empty target
                                      #   (--force), the live database always and clinic_app/clinic_bypass as the restoring role, restores
                                      #   --no-owner --no-privileges, then db-roles → rls-check as clinic_app → verify-restore as clinic_bypass
                                      #   with UPLOAD_DIR=--files (default /uploads); `bash deploy/backup/rehearse-local.sh` rehearses it all on
