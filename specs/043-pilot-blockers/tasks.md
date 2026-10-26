@@ -51,4 +51,4 @@
 
 - [X] T026 Full local gate (AGENTS.md §3) — server per folder, client 4 shards + build:check, admin, landing, kit; `check-migration-safety.mjs --base 75bdd10`
 - [X] T027 Docs: `phases.md`, `specs/README.md`, `docs/status-report.md` (feature row + release record REL-01), `CLAUDE.md` `# 043`, `docs/todo-later.md` / `docs/owner-actions.md`, queue entry
-- [ ] T028 Report to the owner (AGENTS.md §4) — wait for "merge"
+- [X] T028 Report to the owner (AGENTS.md §4); merged on the owner's go 2026-10-26 (f59e103)

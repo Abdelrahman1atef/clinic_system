@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-26
 
-**Status**: Implemented on the branch — waiting for the owner's "merge" (AGENTS.md Lane 3: H5 backups, H6 logging and
+**Status**: Implemented and merged 2026-10-26 (f59e103) on the owner's go (AGENTS.md Lane 3: H5 backups, H6 logging and
 alerts, H7 deploy and dependencies, H1 for the medical-notes display)
 
 **Input**: Owner, 2026-10-26: "save as plan to start it in new session" — the plan is

@@ -22,7 +22,11 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers)
+_(none)_
+
+## Done
+
+### [x] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers) — done in f59e103
 - **Asked by the owner (verbatim):** "save as plan to start it in new session"
 - **Lane / why blocked:** Lane 3 (H5 backups/restore, H6 audit/logging, H7 deploy/deps; H1 for CLN-01 if §7 does not
   already say where medical notes show). Saved as a plan at the end of the audit session; build on a branch, merge only
@@ -38,8 +42,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Progress (Claude, 2026-10-26):** engineering tasks 1–9 built on branch `043-pilot-blockers` (spec, plan, tasks in
   `specs/043-pilot-blockers/`, MVP v1.41); waiting for the owner's "merge" (Lane 3). Tick this entry with the merge commit;
   the owner items of `15` §2 stay in `docs/todo-later.md` *043 pilot blockers follow-ups*.
-
-## Done
+- **Done:** merged to `master` 2026-10-26 in f59e103 (branch `043-pilot-blockers`) on the owner's go.
 
 ### [x] 2026-10-24 — جدول منظم لقائمة انتظار الحاضرين مع التذاكر والإجراءات وإسناد التحصيل
 

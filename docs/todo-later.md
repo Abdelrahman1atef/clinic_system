@@ -183,7 +183,7 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 
 ## 043 pilot blockers follow-ups (audit 2026-10-25 Wave 0 — owner items, `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md`)
 
-- [ ] **Merge 043** after reading the report (Lane 3 — H5/H6/H7, H1 for the medical-notes alert, MVP v1.41).
+- [x] **Merge 043** — merged 2026-10-26 (f59e103) on the owner's go.
 - [ ] **Legal (L-1, L-2, L-4)** — counsel: lawful basis + DPA with the pilot clinic, hosting **and backup** region (D3),
       retention schedule (D10).
 - [ ] **Keys (S-1, S-2)** — the offline `age` key pair with two custodians; a separate encrypted copy of the platform master key.
