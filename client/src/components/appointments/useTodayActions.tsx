@@ -17,6 +17,7 @@ import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
 import { cardPatientName } from './todayGroups';
 import { checkedInMessageKey } from './checkIn';
+import { EarlyActionConfirm } from './EarlyActionConfirm';
 
 // 039: opened rarely — its own chunk keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
@@ -79,6 +80,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [payingId, setPayingId] = useState<string | null>(null);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
   const [admitting, setAdmitting] = useState(false);
+  // 046 (MVP v1.44 §8 rule 29): a no-show before the appointment's time waits for the desk's confirmation.
+  const [confirmNoShow, setConfirmNoShow] = useState(false);
 
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
@@ -126,7 +129,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const atDesk = status === 'awaiting_payment';
   const deskInvoiceOwes = !!checkInInvoice && ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status);
   const showDeskPay = atDesk && writable && isToday && can('payments', 'create') && (deskInvoiceOwes || can('invoices', 'create'));
-  const showLetIn = atDesk && mayUpdate && isToday;
+  // 046 (rule 28): an arrival on another day than booked is paid before the visit — never let in without payment.
+  const showLetIn = atDesk && mayUpdate && isToday && !appointment.early_from_date;
   const showCheckInTakePay =
     writable &&
     !atDesk &&
@@ -189,12 +193,17 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       onChanged();
     });
 
-  const noShow = () =>
-    act('no_show', async () => {
-      await appointmentsApi.noShow(appointment.id);
+  const noShow = (early = false) => {
+    if (!early && appointmentsApi.notStartedNow(appointment, boardDate)) {
+      setConfirmNoShow(true);
+      return Promise.resolve();
+    }
+    return act('no_show', async () => {
+      await appointmentsApi.noShow(appointment.id, early ? { early: true } : {});
       toast.show({ variant: 'success', message: t('today.no_show_done', { name }) });
       onChanged();
     });
+  };
 
   const recordIntake = () =>
     act('intake', async () => {
@@ -252,6 +261,16 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   const dialogs: ReactNode = (
     <>
+      <EarlyActionConfirm
+        open={confirmNoShow}
+        message={t('appointments.early.no_show_warning', { date: boardDate, time: appointment.start_time })}
+        confirmLabel={t('appointments.early.no_show_confirm')}
+        onConfirm={() => {
+          setConfirmNoShow(false);
+          void noShow(true);
+        }}
+        onClose={() => setConfirmNoShow(false)}
+      />
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount
           the dialog and its receipt step if it happened while it is still open. */}
       {payingId && (

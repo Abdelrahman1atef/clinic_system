@@ -6,6 +6,7 @@ import * as encountersApi from '../../api/encounters';
 import { hubPath } from '../patients/hub/hubTabs';
 import { Badge, Button, Card, EmptyState, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
+import { EditedMark } from './EditedMark';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 /** Owner 2026-10-23: every earlier visit, a page at a time (the 037 fold to two rows is gone — the list is its own section now). */
@@ -93,6 +94,7 @@ export function PatientVisitHistory({ patientId, currentId, onCount }: { patient
                   <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint ?? t('encounter.history.no_complaint')}</span>
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
+                  <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} />
                 </Link>
               </li>
             ))}

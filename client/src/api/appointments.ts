@@ -1,6 +1,7 @@
 import api from './client';
 import type { CoverageBrief } from './coverage';
 import type { Invoice, VisitBillingState } from './invoices';
+import { localToday } from '../utils/date';
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'awaiting_payment' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type AppointmentType = 'new' | 'follow_up' | 'emergency' | 'consultation';
@@ -66,6 +67,8 @@ export interface Appointment {
   rescheduled_from: string | null;
   /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaced. */
   rebooked_from?: string | null;
+  /** 046 (MVP v1.44 §8 rule 28): the day it was booked for, when it was checked in on another day (and moved to that day). */
+  early_from_date?: string | null;
   /** MVP v1.16 §8 rule 14: the visit, or null — absent for a caller who may not read encounters. */
   encounter?: AppointmentVisit | null;
   created_at: string;
@@ -192,7 +195,12 @@ export const cancel = async (id: string, cancellation_reason: string): Promise<A
   (await api.delete<Appointment>(`/appointments/${id}`, { data: { cancellation_reason } })).data;
 
 const action = (name: string) => async (id: string): Promise<Appointment> => (await api.post<Appointment>(`/appointments/${id}/${name}`, {})).data;
-export const checkIn = action('check-in');
+/**
+ * Check in. 046 (MVP v1.44 §8 rule 28): on another day than booked the server answers 409 `appointment.not_today` unless `early` —
+ * the desk confirmed: the appointment moves to today and is paid before the visit. `warnings` may name a clash today.
+ */
+export const checkIn = async (id: string, opts: { early?: boolean } = {}): Promise<Appointment & { warnings?: string[] }> =>
+  (await api.post<Appointment & { warnings?: string[] }>(`/appointments/${id}/check-in`, opts.early ? { early: true } : {})).data;
 /** 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient is marked called (time, caller, count). */
 export const call = action('call');
 
@@ -216,7 +224,57 @@ export const walkIn = async (input: { patient_id: string; provider_id: string; c
   (await api.post<Appointment & { warnings: string[] }>('/appointments/walk-in', input)).data;
 export const start = action('start');
 export const complete = action('complete');
-export const noShow = action('no-show');
+/** 046 (MVP v1.44 §8 rule 29): before the appointment's time the server answers 409 `appointment.no_show_early` unless `early`. */
+export const noShow = async (id: string, opts: { early?: boolean } = {}): Promise<Appointment> =>
+  (await api.post<Appointment>(`/appointments/${id}/no-show`, opts.early ? { early: true } : {})).data;
+/** 046 (rule 29): *Undo no-show* — back to Scheduled at its own day and time; the patient's count goes down again. */
+export const undoNoShow = action('undo-no-show');
+
+/** 046 (rule 28): whether an appointment is on another day than `today` (its check-in needs the desk's confirmation). */
+export const isOtherDay = (a: { date: string }, today: string) => a.date.slice(0, 10) !== today;
+/** 046 (rule 29): whether an appointment has not started yet at `now` (`HH:mm` of `today`) — a no-show needs the desk's confirmation. */
+export const notStartedYet = (a: { date?: string; start_time: string }, today: string, now: string, day = a.date?.slice(0, 10) ?? today) =>
+  day > today || (day === today && a.start_time > now);
+/** The same, at the browser's clock now (`day` = the appointment's day when it carries no date, e.g. a Today card). */
+export const notStartedNow = (a: { date?: string; start_time: string }, day?: string, at: Date = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return notStartedYet(a, localToday(at), `${pad(at.getHours())}:${pad(at.getMinutes())}`, day ?? a.date?.slice(0, 10) ?? localToday(at));
+};
+
+/** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go. */
+export interface BulkRescheduleBody {
+  provider_id: string;
+  date: string;
+  appointment_ids: string[];
+  action: 'move' | 'cancel';
+  target_provider_id?: string;
+  target_date?: string;
+  reason?: string;
+  notify?: boolean;
+  message?: string;
+  preview?: boolean;
+}
+
+export interface BulkRescheduleItem {
+  id: string;
+  result: 'moved' | 'cancelled' | 'skipped';
+  /** The refusal's translation key (a booking rule, a clash, not selectable). */
+  refusal?: string;
+  message?: 'sent' | 'not_sent';
+}
+
+export interface BulkRescheduleResult {
+  preview: boolean;
+  items: BulkRescheduleItem[];
+  moved: number;
+  cancelled: number;
+  skipped: number;
+  messages_sent: number;
+  messages_not_sent: number;
+}
+
+export const bulkReschedule = async (body: BulkRescheduleBody): Promise<BulkRescheduleResult> =>
+  (await api.post<BulkRescheduleResult>('/appointments/bulk-reschedule', body)).data;
 
 /** 039 (MVP v1.35 §8 rule 22): *Let in without payment* — Awaiting payment → Checked-in with the reason the desk gave. */
 export const admitUnpaid = async (id: string, reason: string): Promise<Appointment> =>
@@ -242,6 +300,8 @@ export interface TodayCard {
     /** 041 (rule 26): the last *Call patient* and how many calls so far. */
     called_at?: string | null;
     call_count?: number;
+    /** 046 (MVP v1.44 §8 rule 28): checked in on another day than booked — paid before the visit, never let in unpaid. */
+    early_from_date?: string | null;
   };
   patient: {
     id: string;

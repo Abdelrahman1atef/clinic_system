@@ -318,6 +318,8 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
       patient_id: true, provider_id: true,
       // 041 (MVP v1.40 §8 rules 24–26): the ticket, who made the arrival, the last call.
       ticket_number: true, checked_in_by: true, called_at: true, call_count: true,
+      // 046 (MVP v1.44 §8 rule 28): an arrival on another day — never let in without payment.
+      early_from_date: true,
       patient: {
         select: {
           ...NAME_SELECT, patient_number: true, no_show_count: true, allergies: true, chronic_conditions: true, current_medications: true,

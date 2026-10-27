@@ -192,7 +192,9 @@ describe('<Appointments>', () => {
     expect(dialog).toHaveAccessibleName('APT-00001 · Sara Ali');
     expect(within(dialog).getByText('Toothache')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check in' }));
-    await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1'));
+    // 046 (MVP v1.44 §8 rule 28): the fixture's appointment is on another day than today — the desk confirms the move to today.
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Please confirm' })).getByRole('button', { name: 'Check in today' }));
+    await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1', { early: true }));
     // 013 B009-8: a provider gets the one start-of-care action, Start visit.
     expect(await within(dialog).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();

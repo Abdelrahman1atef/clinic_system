@@ -10,6 +10,7 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { useFormatTime } from '../../../utils/time';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
 import { dateLocale } from '../../../utils/date';
+import { EditedMark } from '../../encounters/EditedMark';
 
 const PAGE = 50;
 
@@ -197,6 +198,7 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
                 <span className="flex flex-wrap items-center gap-ds-2">
                   {item.description && <span>{item.description}</span>}
                   <Badge variant={badgeVariant(marker)}>{statusLabel(item)}</Badge>
+                  <EditedMark at={item.edited?.at} by={item.edited?.by?.name ?? null} />
                   {open && (
                     <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={open}>
                       {t('hub.timeline.open')}
