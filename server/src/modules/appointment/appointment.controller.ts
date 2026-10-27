@@ -60,15 +60,24 @@ export const cancelAppointment = async (req: Request, res: Response) => {
 };
 
 const action = (to: 'in_progress' | 'completed' | 'no_show', messageKey: string) => async (req: Request, res: Response) => {
-  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req));
+  // 046 (MVP v1.44 §8 rule 29): `{ early: true }` — the desk confirmed a no-show before the appointment's time.
+  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req), { early: req.body?.early === true });
   return successResponse(res, (await presenterOf(req))(appointment), messageKey);
 };
 
 // 039 (MVP v1.35 §8 rule 22): the answer says whether the patient went to the waiting room or waits at the desk to pay.
 export const checkIn = async (req: Request, res: Response) => {
-  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req));
+  // 046 (MVP v1.44 §8 rule 28): `{ early: true }` — the desk confirmed an arrival on another day (moved to today).
+  const warnings: string[] = [];
+  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req), { early: req.body?.early === true, warnings });
   const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
-  return successResponse(res, (await presenterOf(req))(appointment), messageKey);
+  return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
+};
+
+/** 046 (MVP v1.44 §8 rule 29): *Undo no-show*. */
+export const undoNoShow = async (req: Request, res: Response) => {
+  const appointment = await appointmentService.undoNoShow(req.params.id as string, actorOf(req), scopeOf(req));
+  return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_no_show_undone');
 };
 
 // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — booked at the clinic's current minute and checked in at once.

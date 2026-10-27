@@ -410,14 +410,17 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
   return serializeDetail(updated);
 };
 
-/** Reopen is a full-scope-only move — a doctor holding `own` scope only gets 403 (research R3/R5). */
+/**
+ * Reopen is a full-scope-only move — a doctor holding `own` scope only gets 403 (research R3/R5). 046 (MVP v1.44 §9 rule 25;
+ * audit CLN-12): only the visit moves — its appointment stays Completed (§8: terminal) — and the latest reopen is recorded
+ * (`reopened_at`, `reopened_by`): the visit is shown *Edited after completion*.
+ */
 export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) => {
   if (scope !== 'all') throw forbidden('errors.forbidden');
   const existing = await getEncounter(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
 
-  const updated = await repo.update(id, { status: 'in_progress', end_time: null });
-  if (existing.appointment_id) await appointmentService.applyEncounterTransition(existing.appointment_id, 'in_progress', actor);
+  const updated = await repo.update(id, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);

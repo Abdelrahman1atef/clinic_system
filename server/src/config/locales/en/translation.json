@@ -379,6 +379,9 @@
     "appointment_checked_in": "Patient checked in",
     "appointment_awaiting_payment": "Patient arrived — awaiting payment before the waiting room",
     "appointment_admitted_unpaid": "Patient let in without payment",
+    "appointment_no_show_undone": "No-show undone — the appointment is scheduled again",
+    "appointments_bulk_done": "Appointments rescheduled",
+    "appointments_bulk_preview": "What would happen",
     "appointment_started": "Appointment started",
     "appointment_completed": "Appointment completed",
     "appointment_no_show": "Marked as no-show",
@@ -894,7 +897,12 @@
     "walk_in": "Walk-in appointment created with its visit",
     "payment_required": "The consultation must be paid before the waiting room — take the payment, or let the patient in without payment",
     "admitted_paid": "Moved to the waiting room: the check-in invoice is paid",
-    "not_callable": "Only a patient waiting in the waiting room can be called"
+    "not_callable": "Only a patient waiting in the waiting room can be called",
+    "not_today": "This appointment is booked for {{date}} — confirm the check-in today: it moves to today and must be paid before the visit",
+    "early_overlap": "Moved to now: it overlaps another appointment of the doctor today",
+    "early_payment_required": "A patient checked in on another day than booked must pay before the visit — take the payment",
+    "no_show_early": "This appointment is on {{date}} at {{time}} and has not started yet — confirm to mark it a no-show",
+    "bulk_not_selectable": "Not an open appointment of this doctor on this day"
   },
   "coverage": {
     "discount_required": "Enter the discount percentage",
@@ -1150,6 +1158,18 @@
     "appointment_updated": {
       "title": "Appointment changed",
       "body": "{{user}} changed {{patient}}'s appointment with you to {{date}} at {{time}}"
+    },
+    "appointment_bulk_moved": {
+      "title": "Appointments moved",
+      "body": "{{user}} moved {{count}} of your appointments on {{date}}"
+    },
+    "appointment_bulk_received": {
+      "title": "Appointments added to your day",
+      "body": "{{user}} moved {{count}} appointments to you on {{date}}"
+    },
+    "appointment_bulk_cancelled": {
+      "title": "Appointments cancelled",
+      "body": "{{user}} cancelled {{count}} of your appointments on {{date}}"
     },
     "message_failed": {
       "title": "Message not sent",

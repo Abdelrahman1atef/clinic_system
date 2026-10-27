@@ -5,6 +5,7 @@ import { bearer } from '../setup/auth';
 import { msgWith } from '../setup/i18n';
 import { isoDate } from '../../src/shared/time';
 import { createAppointment, dayFromToday, seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
+import { nextDate, seedBranchCalendar } from '../setup/scheduling';
 
 /**
  * 046 (MVP v1.44 §8 rule 29; audit 2026-10-25 CLN-03 / W-05 and C4-16; owner decision 2026-10-27): *No-show* before the
@@ -28,6 +29,11 @@ describe('appointments: no-show before its time, and undoing one (§8 rule 29)',
   beforeAll(async () => {
     await resetDb();
     ctx = await seedCycleContext(app);
+    // The re-book in place (PUT) checks its slot as a booking: the branch's hours and the doctor's mornings.
+    await seedBranchCalendar(ctx);
+    for (const dow of [0, 1, 2, 3, 4]) {
+      await prisma.providerSchedule.create({ data: { user_id: ctx.doctor.id, branch_id: ctx.branchId, day_of_week: dow, start_time: '09:00', end_time: '12:00', slot_duration: 30 } });
+    }
   });
   afterAll(disconnectDb);
 
@@ -88,7 +94,7 @@ describe('appointments: no-show before its time, and undoing one (§8 rule 29)',
 
   it('a no-show re-booked in place (PUT back to Scheduled) also lowers the count', async () => {
     const patient = await newPatient();
-    const apt = await createAppointment(ctx, { patientId: patient.id, date: dayFromToday(3), startTime: '12:00' });
+    const apt = await createAppointment(ctx, { patientId: patient.id, date: nextDate(1, 3), startTime: '10:00' });
     await post(`appointments/${apt.id}/no-show`, { early: true });
     expect(await countOf(patient.id)).toBe(1);
     const res = await request(app).put(`/api/v1/appointments/${apt.id}`).set(bearer(ctx.receptionist.token)).send({ status: 'scheduled' });

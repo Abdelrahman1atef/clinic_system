@@ -12,6 +12,8 @@ export interface CheckInPaymentQuery {
   organization_id: string;
   /** The person checking the patient in (the visit category is read as them, with the full scope). */
   actor: { id: string; organization_id: string; branch_id: string };
+  /** 046 (MVP v1.44 §8 rule 28): an arrival on another day pays first whatever the clinic's setting. */
+  force?: boolean;
 }
 
 /** True while the consultation is due: the clinic requires it, the fee is above 0 and the check-in invoice does not satisfy the rule. */

@@ -15,6 +15,9 @@ const duration = body('duration').optional({ values: 'null' }).isInt({ min: 5, m
 
 export const validateAppointmentId = [uuidParam('id')];
 
+/** 046 (MVP v1.44 §8 rules 28–29): check-in on another day and no-show before its time need `{ early: true }`. */
+export const validateEarlyAction = [uuidParam('id'), optionalBoolean('early')];
+
 export const validateCreateAppointment = [
   uuidBody('branch_id', true),
   uuidBody('patient_id'),

@@ -170,7 +170,9 @@ export const updateLocked = (
   readAt: Date,
   data: Prisma.AppointmentUncheckedUpdateManyInput,
   lockOn: { provider_id: string; date: string } | null,
-  conflicts: (tx: Db) => Promise<string | null>
+  conflicts: (tx: Db) => Promise<string | null>,
+  /** 046 (MVP v1.44 §8 rule 29): a no-show re-booked in place lowers this patient's count in the same transaction. */
+  noShowUndoneOf: string | null = null
 ) =>
   prisma.$transaction(async (tx) => {
     if (lockOn) {
@@ -180,6 +182,23 @@ export const updateLocked = (
     }
     const { count } = await tx.appointment.updateMany({ where: { id, updated_at: readAt }, data: { ...data, updated_at: new Date() } });
     if (count === 0) throw new AppError(409, 'errors.stale_update');
+    if (noShowUndoneOf) await lowerNoShowCount(tx, noShowUndoneOf);
+    return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+  });
+
+/** 046 (MVP v1.44 §8 rule 29): one no-show less for the patient, never below 0. */
+const lowerNoShowCount = (tx: Db, patient_id: string) =>
+  tx.patient.updateMany({ where: { id: patient_id, no_show_count: { gt: 0 } }, data: { no_show_count: { decrement: 1 } } });
+
+/**
+ * 046 (MVP v1.44 §8 rule 29): *Undo no-show* — No-show → Scheduled at its own day and time, the marker cleared and the
+ * patient's count lowered in the same transaction; written only while it is still a no-show (else 409 stale_update).
+ */
+export const undoNoShow = (id: string, patient_id: string) =>
+  prisma.$transaction(async (tx) => {
+    const { count } = await tx.appointment.updateMany({ where: { id, status: 'no_show' }, data: { status: 'scheduled', no_show_marked_by: null, updated_at: new Date() } });
+    if (count === 0) throw new AppError(409, 'errors.stale_update');
+    await lowerNoShowCount(tx, patient_id);
     return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
   });
 

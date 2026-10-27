@@ -3,7 +3,7 @@ import './appointment.summary';
 import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
-  validateAdmitUnpaid, validateAppointmentId, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
+  validateAdmitUnpaid, validateAppointmentId, validateEarlyAction, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
   validateCalls, validateToday, validateUpdateAppointment, validateWalkInCheckIn,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -36,14 +36,16 @@ router.post('/walk-in', requirePermissions(['appointments', 'update'], ['appoint
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);
 router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
-router.post('/:id/check-in', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.checkIn);
+router.post('/:id/check-in', requirePermission('appointments', 'update'), validateEarlyAction, validateRequest, c.checkIn);
 // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — Appointments Update, like the check-in.
 // 041 (MVP v1.40 §8 rule 26): *Call patient* — Appointments Update with its scope (a doctor's own patients).
 router.post('/:id/call', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.callPatient);
 router.post('/:id/admit-unpaid', requirePermission('appointments', 'update'), validateAdmitUnpaid, validateRequest, c.admitUnpaid);
 router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
 router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);
-router.post('/:id/no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.noShow);
+router.post('/:id/no-show', requirePermission('appointments', 'update'), validateEarlyAction, validateRequest, c.noShow);
+// 046 (MVP v1.44 §8 rule 29): *Undo no-show* — Appointments Update with its scope.
+router.post('/:id/undo-no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.undoNoShow);
 router.post('/:id/reschedule', requirePermission('appointments', 'update'), validateReschedule, validateRequest, c.rescheduleAppointment);
 
 export default router;

@@ -24,12 +24,15 @@ export const LIST_INCLUDE = {
   patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   provider: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   appointment: { select: { id: true, appointment_number: true } },
+  // 046 (MVP v1.44 §9 rule 25): who reopened the completed visit last (*Edited after completion*).
+  reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
 } as const;
 
 export const DETAIL_INCLUDE = {
   patient: { select: PATIENT_SUMMARY_SELECT },
   provider: { select: PROVIDER_SELECT },
   appointment: { select: APPOINTMENT_SELECT },
+  reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING } },
   procedures: {
     orderBy: { created_at: 'asc' as const },
@@ -378,5 +381,7 @@ export const findForTimeline = (patient_id: string, page: TimelinePage) =>
       procedures: { select: { name: true } },
       // Audit 2026-10-19 (AUD-20): the provider, so the hub opens only the visits the reader may open.
       provider: { select: { id: true, first_name: true, last_name: true } },
+      // 046 (MVP v1.44 §9 rule 25): the visit's latest reopen after completion.
+      reopened_by_user: { select: { id: true, first_name: true, last_name: true } },
     },
   });
