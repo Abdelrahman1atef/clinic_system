@@ -1,4 +1,6 @@
 import { body, param, query, ValidationChain } from 'express-validator';
+import { clinicDigits } from './currency-context';
+import { hasAtMostDigits } from './currency-units';
 
 /**
  * Message payload attached to every validation rule. The validate middleware
@@ -200,7 +202,35 @@ export const pick = <T extends Record<string, unknown>>(source: T, allowed: read
   return out;
 };
 
-/** 022: a money amount in a body — a number or numeric string with at most 2 decimals, `0 ≤ x ≤ max` (cents math later). */
+/** The largest clinic amount (`numeric(13,3)` keeps ten integer digits, as before). */
+const CLINIC_MONEY_MAX = 9999999999.999;
+
+/**
+ * 045 (MVP v1.43 §12 rule 36; audit FIN-04): a clinic money amount — a number or numeric string, `0 ≤ x ≤ max`, with at most
+ * the clinic currency's digits (three for KWD / BHD / OMR / JOD, two for SAR …); more is refused, never truncated.
+ * `nullable` lets `null` through (a fee back to the default). In a body by default, or in the query string.
+ */
+export const clinicMoney = (
+  field: string,
+  { optional = true, nullable = false, max = CLINIC_MONEY_MAX, location = 'body' }: { optional?: boolean; nullable?: boolean; max?: number; location?: 'body' | 'query' } = {}
+): ValidationChain => {
+  const chain = location === 'query' ? query(field) : body(field);
+  const present = nullable ? chain.optional({ values: 'undefined' }) : optional ? chain.optional({ values: 'null' }) : chain;
+  return present
+    .custom((value) => {
+      if (nullable && value === null) return true;
+      // The clinic currency's digits, loaded into the request context by `authenticate`.
+      if (!hasAtMostDigits(String(value ?? ''), clinicDigits()) || Number(value) > max) throw new Error('invalid');
+      return true;
+    })
+    .withMessage(msg('validation.invalid_value', field))
+    .customSanitizer((value) => (value === null ? null : Number(String(value).trim())));
+};
+
+/**
+ * 022: a money amount in a body — a number or numeric string with at most 2 decimals, `0 ≤ x ≤ max` (cents math later).
+ * 045: platform (SaaS) money only — SAR, two decimals; a clinic amount uses `clinicMoney`.
+ */
 export const moneyBody = (field: string, optional = true, max = 9999999999.99): ValidationChain => {
   const chain = body(field);
   return (optional ? chain.optional({ values: 'null' }) : chain)

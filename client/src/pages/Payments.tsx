@@ -15,6 +15,7 @@ import {
   Alert, Button, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, useToast,
 } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 const PAGE_SIZE = 20;
 
@@ -24,6 +25,7 @@ const PAGE_SIZE = 20;
  */
 export default function Payments() {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -137,12 +139,12 @@ export default function Payments() {
                   <TableCell>{personName(p.received_by_user, i18n.language)}</TableCell>
                   <TableCell>
                     <TableActions>
-                      {p.kind === 'payment' && can('payments', 'refund') && Number(paymentsApi.refundableOf(p)) > 0 && (
+                      {p.kind === 'payment' && can('payments', 'refund') && Number(paymentsApi.refundableOf(p, units.digits)) > 0 && (
                         <Button
                           size="sm"
                           variant="ghost"
                           aria-label={t('refund.action_named', { number: p.payment_number })}
-                          onClick={() => setRefunding({ id: p.id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p) })}
+                          onClick={() => setRefunding({ id: p.id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p, units.digits) })}
                         >
                           {t('refund.action')}
                         </Button>

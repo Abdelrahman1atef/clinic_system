@@ -175,10 +175,11 @@ export const isIsoDate = (value: unknown): value is string => {
 const plain = (n: number) => (n === 0 ? 0 : n);
 
 /**
- * At most two decimals, read from the number's shortest decimal form (`10.5`, `9999999999.99`) — exact at any magnitude,
- * unlike `n * 100` (`1e-7` and `10.005` are refused).
+ * At most `digits` decimals (the clinic currency's — two, or three for KWD / BHD / OMR / JOD: 045, MVP v1.43 §12 rule 36),
+ * read from the number's shortest decimal form (`10.5`, `9999999999.99`) — exact at any magnitude, unlike `n * 100`
+ * (`1e-7` and, at two digits, `10.005` are refused).
  */
-const hasAtMostTwoDecimals = (n: number) => /^-?\d+(\.\d{1,2})?$/.test(String(n));
+const hasAtMostDecimals = (n: number, digits: number) => new RegExp(digits > 0 ? `^-?\\d+(\\.\\d{1,${digits}})?$` : '^-?\\d+$').test(String(n));
 
 /** A trimmed text of 1–`TEXT_MAX` characters, or `undefined`. */
 const textOf = (value: unknown): string | undefined => {
@@ -188,7 +189,7 @@ const textOf = (value: unknown): string | undefined => {
 };
 
 /** One value of the field's kind, normalised — or `undefined` when it is not valid. */
-const scalarOf = (rule: FieldRule, value: unknown): SegmentScalar | undefined => {
+const scalarOf = (rule: FieldRule, value: unknown, moneyDigits: number): SegmentScalar | undefined => {
   switch (rule.kind) {
     case 'enum': {
       if (typeof value !== 'string') return undefined;
@@ -200,7 +201,7 @@ const scalarOf = (rule: FieldRule, value: unknown): SegmentScalar | undefined =>
         ? plain(value)
         : undefined;
     case 'money':
-      return typeof value === 'number' && Number.isFinite(value) && value >= (rule.min ?? 0) && value <= (rule.max ?? Number.MAX_SAFE_INTEGER) && hasAtMostTwoDecimals(value)
+      return typeof value === 'number' && Number.isFinite(value) && value >= (rule.min ?? 0) && value <= (rule.max ?? Number.MAX_SAFE_INTEGER) && hasAtMostDecimals(value, moneyDigits)
         ? plain(value)
         : undefined;
     case 'text':
@@ -240,7 +241,7 @@ const isDays = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= DAYS_MIN && value <= DAYS_MAX;
 
 /** One condition: its normalised form, or the error naming it. */
-const conditionOf = (input: unknown, index: number): { condition: SegmentCondition } | { error: FilterError } => {
+const conditionOf = (input: unknown, index: number, moneyDigits: number): { condition: SegmentCondition } | { error: FilterError } => {
   const fail = (key: FilterErrorKey, params?: Record<string, number>) => ({ error: params ? { index, key, params } : { index, key } });
   if (!isPlainObject(input) || !isField(input.field)) return fail(FILTER_ERROR_KEYS.unknown_field);
   const field = input.field;
@@ -259,7 +260,7 @@ const conditionOf = (input: unknown, index: number): { condition: SegmentConditi
       const seen = new Set<string>();
       const list: SegmentScalar[] = [];
       for (const item of value) {
-        const v = scalarOf(rule, item);
+        const v = scalarOf(rule, item, moneyDigits);
         if (v === undefined) return fail(FILTER_ERROR_KEYS.invalid_value);
         const id = identity(rule, v);
         if (!seen.has(id)) {
@@ -271,8 +272,8 @@ const conditionOf = (input: unknown, index: number): { condition: SegmentConditi
     }
     case 'between': {
       if (!Array.isArray(value) || value.length !== 2) return fail(FILTER_ERROR_KEYS.invalid_value);
-      const from = scalarOf(rule, value[0]);
-      const to = scalarOf(rule, value[1]);
+      const from = scalarOf(rule, value[0], moneyDigits);
+      const to = scalarOf(rule, value[1], moneyDigits);
       if (from === undefined || to === undefined) return fail(FILTER_ERROR_KEYS.invalid_value);
       if (isAfter(from, to)) return fail(FILTER_ERROR_KEYS.range_order);
       return done([from, to]);
@@ -283,7 +284,7 @@ const conditionOf = (input: unknown, index: number): { condition: SegmentConditi
     case 'within_days':
       return isDays(value) ? done(value) : fail(FILTER_ERROR_KEYS.invalid_value);
     default: {
-      const v = scalarOf(rule, value);
+      const v = scalarOf(rule, value, moneyDigits);
       return v === undefined ? fail(FILTER_ERROR_KEYS.invalid_value) : done(v);
     }
   }
@@ -295,7 +296,7 @@ const conditionOf = (input: unknown, index: number): { condition: SegmentConditi
  * its own (the conditions are not checked one by one). Keys other than `logic` and `conditions` (and other than
  * `field`, `operator`, `value` in a condition) are dropped.
  */
-export const validateFilter = (input: unknown): FilterResult => {
+export const validateFilter = (input: unknown, { moneyDigits = 2 }: { moneyDigits?: number } = {}): FilterResult => {
   if (!isPlainObject(input)) return { ok: false, errors: [{ index: null, key: FILTER_ERROR_KEYS.invalid_value }] };
   const errors: FilterError[] = [];
 
@@ -314,7 +315,7 @@ export const validateFilter = (input: unknown): FilterResult => {
     errors.push({ index: null, key: FILTER_ERROR_KEYS.too_many_conditions, params: { max: MAX_CONDITIONS } });
   } else {
     raw.forEach((item, index) => {
-      const result = conditionOf(item, index);
+      const result = conditionOf(item, index, moneyDigits);
       if ('error' in result) errors.push(result.error);
       else conditions.push(result.condition);
     });

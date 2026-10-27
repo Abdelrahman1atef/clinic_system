@@ -13,6 +13,7 @@ import * as segmentService from '../segment/segment.service';
 import { asOrganization } from '../../shared/jobs';
 import * as campaignRepository from './campaign.repository';
 import { CAMPAIGN_LIMITS, EXCLUSION_ORDER, RUNNER_LOCK_TTL_MS, runnerLockKey } from './campaign.constants';
+import { clinicDigits } from '../../shared/currency-context';
 
 /**
  * 024 research R9 (MVP v1.19 §14 rules 14–16, 18; §21 #4–#7, #10): the campaign runner. `runCampaignTick(now)` is run every
@@ -68,7 +69,7 @@ const startCampaign = async (campaign: campaignRepository.DueCampaign, org: Orga
   if (!(await isChannelAvailable(org.id, campaign.channel))) {
     return (await cancelAtStart(campaign, org.id, now, 'channel_unavailable', null)) ? 'cancelled' : null;
   }
-  const checked = validateFilter(campaign.filters);
+  const checked = validateFilter(campaign.filters, { moneyDigits: clinicDigits() });
   if (!checked.ok) {
     // Copied from a segment that was valid when the campaign was created; the catalogue never shrinks. Left scheduled.
     logger.error('Campaign conditions no longer valid — not started', { campaign_id: campaign.id, errors: checked.errors });

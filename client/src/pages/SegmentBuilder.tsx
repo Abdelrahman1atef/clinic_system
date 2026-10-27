@@ -16,6 +16,7 @@ import { newCondition, type DraftCondition } from '../components/segments/condit
 import { MAX_CONDITIONS, filterErrorLabelKey, validateFilter, type SegmentLogic } from '../components/segments/filters';
 import { PRESET_KEYS, presetFilter, type PresetKey } from '../components/segments/presets';
 import { Alert, Button, Card, Chip, Input, Modal, PageHeader, SegmentedControl, Skeleton, Textarea, buttonClassName, useToast } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 /** contracts/ui.md: the preview is asked 400 ms after the last change, and only for a filter the client accepts. */
 const PREVIEW_DELAY_MS = 400;
@@ -51,6 +52,7 @@ export default function SegmentBuilder() {
   const { id } = useParams<{ id: string }>();
   const savedMode = !!id;
   const { t } = useTranslation();
+  const units = useCurrency();
   const navigate = useNavigate();
   const toast = useToast();
   const { can } = usePermissions();
@@ -140,13 +142,13 @@ export default function SegmentBuilder() {
     };
   }, [id, t, applyDetail]);
 
-  const validation = useMemo(() => validateFilter({ logic: draft.logic, conditions: draft.conditions }), [draft.logic, draft.conditions]);
+  const validation = useMemo(() => validateFilter({ logic: draft.logic, conditions: draft.conditions }, { moneyDigits: units.digits }), [draft.logic, draft.conditions, units.digits]);
   const filterKey = validation.ok ? JSON.stringify(validation.filter) : null;
   const savedKey = useMemo(() => {
     if (!detail) return null;
-    const result = validateFilter(detail.filters);
+    const result = validateFilter(detail.filters, { moneyDigits: units.digits });
     return result.ok ? JSON.stringify(result.filter) : null;
-  }, [detail]);
+  }, [detail, units.digits]);
   /** A saved segment whose conditions are unchanged shows its own evaluation (no separate preview). */
   const showingSaved = savedMode && !!detail && filterKey !== null && filterKey === savedKey;
 

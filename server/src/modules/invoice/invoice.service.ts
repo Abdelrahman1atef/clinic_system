@@ -3,7 +3,7 @@ import * as permissionService from '../permission/permission.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
 import {
-  checkInPaymentSatisfied, consultationFee, fromCents, statusOf, toCents, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
+  checkInPaymentSatisfied, consultationFee, statusOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
 } from '../../shared/billing-math';
 import type { CheckInPaymentQuery, WalkInVisitQuery } from '../../shared/checkin-payment';
 import { errorFields } from '../../shared/log/error-fields';
@@ -22,6 +22,7 @@ import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invo
 import {
   BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, NOTHING_TO_BILL_REASON, VISIT_CANCELLED_REASON, canTransition, type BillingState, type NoChargeReason,
 } from './invoice.constants';
+import { fromUnits, toUnits, zero } from '../../shared/currency-context';
 
 /**
  * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
@@ -126,11 +127,11 @@ interface VisitLines {
  * transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
  */
 const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, exceptInvoiceId?: string, tx?: repo.Tx): Promise<VisitLines> => {
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
   const fee = consultationFee({
     provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
     category: enc.visit_category,
-    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
   });
   const lines: NewLine[] = [];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
@@ -139,7 +140,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
   if (fee > 0 && !checkIn) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
-      quantity: 1, unit_price: fromCents(fee), discount: '0.00', tooth_number: null, vat_exempt: false,
+      quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
     });
   }
   const chains = await repo.findPlannedChains(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id), tx);
@@ -167,7 +168,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
  * the consultation fee, or a completed procedure not billed elsewhere. A priced line fully discounted still counts (the invoice
  * records the waiver).
  */
-const isBillable = (lines: Pick<NewLine, 'unit_price' | 'quantity'>[]) => lines.some((l) => toCents(l.unit_price) * l.quantity > 0);
+const isBillable = (lines: Pick<NewLine, 'unit_price' | 'quantity'>[]) => lines.some((l) => toUnits(l.unit_price) * l.quantity > 0);
 
 /**
  * Rule 27 (R2): the system reason of a visit with nothing to bill — `covered_by_plan` when it had completed procedures and every one
@@ -201,7 +202,7 @@ const itemData = (invoice_id: string, line: NewLine, header: PricingHeader, posi
 });
 
 const assertDiscount = (line: Pick<NewLine, 'quantity' | 'unit_price' | 'discount'>) => {
-  if (toCents(line.discount) > toCents(line.unit_price) * line.quantity) throw fieldError('discount', 'invoice.discount_too_high');
+  if (toUnits(line.discount) > toUnits(line.unit_price) * line.quantity) throw fieldError('discount', 'invoice.discount_too_high');
 };
 
 /** The pricing snapshot an invoice row carries. */
@@ -371,11 +372,11 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc || (scope === 'summary' && enc.provider_id !== actor.id)) throw notFound('errors.encounter_not_found');
   const settings = await settingsOrThrow(actor.organization_id);
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
   const fee = consultationFee({
     provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
     category: enc.visit_category,
-    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
   });
   const [checkIn, visitInvoice] = await Promise.all([enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id) : null, repo.findLiveByEncounter(enc.id)]);
   const billing = checkIn ?? visitInvoice;
@@ -385,8 +386,8 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
     : billing ? 'not_on_invoice' : enc.no_charge_reason ? 'no_charge' : fee > 0 ? 'pending' : 'no_fee';
   return {
     visit_category: enc.visit_category,
-    fee: fromCents(fee),
-    amount: line ? moneyOf(line.total) : state === 'pending' ? fromCents(fee) : '0.00',
+    fee: fromUnits(fee),
+    amount: line ? moneyOf(line.total) : state === 'pending' ? fromUnits(fee) : zero(),
     state,
     invoice: billing ? { id: billing.id, invoice_number: billing.invoice_number, status: billing.status } : null,
     no_charge_reason: enc.no_charge_reason,
@@ -405,11 +406,11 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
 const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
   const visit = apt.encounters[0] ?? null;
   const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
   const fee = consultationFee({
     provider: { new_consultation_fee: cents(apt.provider.new_consultation_fee), follow_up_fee: cents(apt.provider.follow_up_fee) },
     category,
-    settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
   });
   return { category, fee };
 };
@@ -442,7 +443,7 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const line: NewLine = {
     service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[category],
-    quantity: 1, unit_price: fromCents(fee), discount: '0.00', tooth_number: null, vat_exempt: false,
+    quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
   };
   try {
     const invoice = await persistDraft(
@@ -467,8 +468,8 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
 const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string; patient_balance: { toString(): string }; patient_paid: { toString(): string } }) =>
   checkInPaymentSatisfied(rule, {
     status: invoice.status as InvoiceStatusValue,
-    patient_balance: toCents(invoice.patient_balance.toString()),
-    patient_paid: toCents(invoice.patient_paid.toString()),
+    patient_balance: toUnits(invoice.patient_balance.toString()),
+    patient_paid: toUnits(invoice.patient_paid.toString()),
   });
 
 /**
@@ -505,11 +506,11 @@ export const walkInVisitPaymentDue = async ({ patient_id, provider_id, actor }: 
   if (!provider) return false;
   try {
     const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
-    const cents = (v: { toString(): string } | null) => (v === null ? null : toCents(v.toString()));
+    const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
     const fee = consultationFee({
       provider: { new_consultation_fee: cents(provider.new_consultation_fee), follow_up_fee: cents(provider.follow_up_fee) },
       category,
-      settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+      settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
     });
     return fee > 0;
   } catch (error) {
@@ -860,7 +861,7 @@ export const presentCreditNote = (c: repo.CreditNoteRow) => ({
 });
 
 /** What was refunded of a payment so far (its linked refund rows), as money — the refundable amount is its amount less this. */
-export const refundedOf = (refunds: { amount: { toString(): string } }[]) => fromCents(refunds.reduce((sum, r) => sum + toCents(r.amount.toString()), 0));
+export const refundedOf = (refunds: { amount: { toString(): string } }[]) => fromUnits(refunds.reduce((sum, r) => sum + toUnits(r.amount.toString()), 0));
 
 /** Computed warnings (rule 16, rule 15): the expired card is billed as cash; a missing nationality means VAT is charged. */
 const warningsOf = (r: repo.InvoiceDetailRow): string[] => {
@@ -881,7 +882,7 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
   copay_pct: numOrNull(r.copay_pct),
   medication_copay_pct: numOrNull(r.medication_copay_pct),
   coverage_expired: r.coverage_expired,
-  vat_rate: moneyOf(r.vat_rate),
+  vat_rate: Number(r.vat_rate.toString()).toFixed(2), // a percentage: two decimals whatever the currency (045)
   vat_exempt_reason: r.vat_exempt_reason,
   discount_amount: moneyOf(r.discount_amount),
   discount_type: r.discount_type,
@@ -990,7 +991,7 @@ const discountRights = async (actor: Actor) => {
 
 /** A line discount the request sets: a new line's above 0, an existing line's other than the stored one. */
 const setsLineDiscount = (input: ItemInput, base?: repo.InvoiceItemRow) =>
-  input.discount !== undefined && input.discount !== null && toCents(money(input.discount)) !== (base ? toCents(base.discount.toString()) : 0);
+  input.discount !== undefined && input.discount !== null && toUnits(money(input.discount)) !== (base ? toUnits(base.discount.toString()) : 0);
 
 const assertMayDiscountLines = async (inputs: ItemInput[], actor: Actor, base?: repo.InvoiceItemRow) => {
   if (inputs.some((input) => setsLineDiscount(input, base)) && !(await discountRights(actor)).discount) throw forbidden();
@@ -1011,17 +1012,17 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
     if ('notes' in body) data.notes = body.notes ?? null;
     if ('discount_type' in body) data.discount_type = body.discount_type ?? null;
     if ('discount_amount' in body && body.discount_amount !== null) data.discount_amount = money(body.discount_amount as number);
-    if (data.discount_type === null) data.discount_amount = '0.00';
+    if (data.discount_type === null) data.discount_amount = zero();
     if (data.discount_amount !== undefined && Number(data.discount_amount) > 0 && data.discount_type === undefined && !current.discount_type) data.discount_type = 'fixed';
     const type = data.discount_type !== undefined ? data.discount_type : current.discount_type;
     const amount = Number(data.discount_amount !== undefined ? data.discount_amount : current.discount_amount.toString());
     if (type === 'percentage' && amount > 100) throw fieldError('discount_amount', 'validation.invalid_value');
-    const changed = (type ?? null) !== (current.discount_type ?? null) || toCents(money(amount)) !== toCents(current.discount_amount.toString());
+    const changed = (type ?? null) !== (current.discount_type ?? null) || toUnits(money(amount)) !== toUnits(current.discount_amount.toString());
     if (changed && !rights.discount) throw forbidden();
     if (changed && type && amount > 0 && settings.max_discount_pct !== null && !rights.aboveCap) {
       const max = Number(settings.max_discount_pct.toString());
-      const share = (await repo.findItems(tx, id)).reduce((sum, item) => sum + toCents(item.patient_share.toString()), 0);
-      const over = type === 'percentage' ? amount > max : toCents(money(amount)) * 100 > share * max;
+      const share = (await repo.findItems(tx, id)).reduce((sum, item) => sum + toUnits(item.patient_share.toString()), 0);
+      const over = type === 'percentage' ? amount > max : toUnits(money(amount)) * 100 > share * max;
       if (over) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'discount_amount', key: 'invoice.discount_over_max', params: { max } }], { max });
     }
     await repo.updateInvoice(tx, id, data);
@@ -1222,35 +1223,35 @@ export const settle = async (tx: repo.Tx, id: string) => {
   // Audit 2026-10-19 (AUD-14): read inside the caller's transaction — on the app client it held a second connection.
   const org = await settingsOrThrow(invoice.organization_id, tx);
   const moved = await repo.sumMoney(tx, id);
-  const received = toCents(moved.received);
-  const refunded = toCents(moved.refunded);
-  const insurerPaid = toCents(moved.insurer_paid);
-  const patientTotal = toCents(invoice.patient_total.toString());
-  const insurerTotal = toCents(invoice.insurer_total.toString());
+  const received = toUnits(moved.received);
+  const refunded = toUnits(moved.refunded);
+  const insurerPaid = toUnits(moved.insurer_paid);
+  const patientTotal = toUnits(invoice.patient_total.toString());
+  const insurerTotal = toUnits(invoice.insurer_total.toString());
   const patientPaid = received - refunded;
-  const patientBalance = patientTotal - patientPaid - toCents(invoice.credit_patient.toString());
-  const insurerBalance = insurerTotal - insurerPaid - toCents(invoice.credit_insurer.toString());
+  const patientBalance = patientTotal - patientPaid - toUnits(invoice.credit_patient.toString());
+  const insurerBalance = insurerTotal - insurerPaid - toUnits(invoice.credit_insurer.toString());
   const status = statusOf({
     patient_total: patientTotal,
     insurer_total: insurerTotal,
     patient_received: received,
     patient_refunded: refunded,
     insurer_paid: insurerPaid,
-    credit_patient: toCents(invoice.credit_patient.toString()),
-    credit_insurer: toCents(invoice.credit_insurer.toString()),
+    credit_patient: toUnits(invoice.credit_patient.toString()),
+    credit_insurer: toUnits(invoice.credit_insurer.toString()),
     due_date: invoice.due_date ? isoDate(invoice.due_date) : null,
     today: nowInZone(org.timezone).date,
   });
   await repo.updateInvoice(tx, id, {
-    patient_paid: fromCents(patientPaid),
-    paid_amount: fromCents(patientPaid),
-    insurer_paid: fromCents(insurerPaid),
-    patient_balance: fromCents(patientBalance),
-    balance: fromCents(patientBalance),
-    insurer_balance: fromCents(insurerBalance),
+    patient_paid: fromUnits(patientPaid),
+    paid_amount: fromUnits(patientPaid),
+    insurer_paid: fromUnits(insurerPaid),
+    patient_balance: fromUnits(patientBalance),
+    balance: fromUnits(patientBalance),
+    insurer_balance: fromUnits(insurerBalance),
     status,
   });
-  return { status, patient_balance: fromCents(patientBalance) };
+  return { status, patient_balance: fromUnits(patientBalance) };
 };
 
 /** The organisation's local calendar day (invoices, payments and the overdue rule all use it). */
@@ -1271,7 +1272,7 @@ export const patientBalance = async (patient_id: string, organization_id: string
     paid: money(sums.paid),
     credits: money(sums.credits),
     outstanding: money(sums.outstanding),
-    credit_due: fromCents(-toCents(sums.credit_balance)),
+    credit_due: fromUnits(-toUnits(sums.credit_balance)),
     insurer_pending: money(sums.insurer_pending),
     currency,
   };
@@ -1311,7 +1312,7 @@ export const todayConsultationFees = async (cards: { id: string; provider_id: st
   if (cards.length === 0) return new Map<string, string>();
   const [settings, providers] = await Promise.all([settingsOrThrow(organization_id), repo.findProviderFees([...new Set(cards.map((c) => c.provider_id))], organization_id)]);
   const feesOf = new Map(providers.map((p) => [p.id, p]));
-  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toCents(v.toString()));
+  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
   const out = new Map<string, string>();
   for (const card of cards) {
     const category = categories.get(card.id)?.visit_category;
@@ -1320,9 +1321,9 @@ export const todayConsultationFees = async (cards: { id: string; provider_id: st
     const fee = consultationFee({
       provider: { new_consultation_fee: cents(provider?.new_consultation_fee), follow_up_fee: cents(provider?.follow_up_fee) },
       category,
-      settings: { default_new_consultation_fee: toCents(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toCents(settings.default_follow_up_fee.toString()) },
+      settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
     });
-    out.set(card.id, fromCents(fee));
+    out.set(card.id, fromUnits(fee));
   }
   return out;
 };
@@ -1415,7 +1416,7 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
       const service = services.find((s) => s.id === item.service?.id);
       lines.push({
         service_id: item.service?.id ?? null, procedure_id: null, planned_procedure_id: item.id, line_kind: service?.line_kind ?? 'procedure', description: item.name,
-        quantity: 1, unit_price: money(item.final_price), discount: '0.00', tooth_number: item.tooth_number, vat_exempt: service?.vat_exempt ?? false,
+        quantity: 1, unit_price: money(item.final_price), discount: zero(), tooth_number: item.tooth_number, vat_exempt: service?.vat_exempt ?? false,
       });
     }
     if (lines.length === 0) throw conflict('invoice.nothing_to_invoice');
@@ -1461,12 +1462,12 @@ export const planInvoices = async (planId: string, actor: Actor, scope: Scope) =
     scope === 'summary' && plan.provider?.id !== actor.id ? Promise.resolve([]) : repo.findMany({ organization_id: actor.organization_id, treatment_plan_id: plan.id }, 0, 100),
     billedPlanItems(items),
   ]);
-  const cents = (v: string) => toCents(v);
+  const cents = (v: string) => toUnits(v);
   return {
     invoices: page.map(summaryOf),
     billed: money(sums.billed),
-    paid: fromCents(cents(sums.patient_paid) + cents(sums.insurer_paid)),
-    remaining: fromCents(cents(sums.patient_balance) + cents(sums.insurer_balance)),
+    paid: fromUnits(cents(sums.patient_paid) + cents(sums.insurer_paid)),
+    remaining: fromUnits(cents(sums.patient_balance) + cents(sums.insurer_balance)),
     currency,
     invoiced_item_ids: items.filter((i) => billed.has(i.id)).map((i) => i.id),
   };

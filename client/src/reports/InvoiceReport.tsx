@@ -64,7 +64,7 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
               <Text style={styles.cell}>{item.quantity}</Text>
               <Text style={styles.cell}>{money(item.unit_price)}</Text>
               <Text style={styles.cell}>{money(item.total)}</Text>
-              <Text style={styles.cell}>{item.vat_exempt ? t('invoice.exempt') : money((Number(item.patient_tax) + Number(item.insurer_tax)).toFixed(2))}</Text>
+              <Text style={styles.cell}>{item.vat_exempt ? t('invoice.exempt') : money(String(Number(item.patient_tax) + Number(item.insurer_tax)))}</Text>
             </View>
           ))}
         </View>

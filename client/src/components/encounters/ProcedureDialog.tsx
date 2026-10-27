@@ -22,6 +22,7 @@ import { COVERED_TEETH_KINDS, PARAPULPAL_PIN_KINDS, kindOfferedOn, materialsFor,
 import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import DermSettingsSection from '../derm/DermSettingsSection';
+import { useCurrency } from '../../hooks/useCurrency';
 
 /** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
 const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
@@ -51,6 +52,7 @@ export interface ProcedureDialogProps {
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
 export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote }: ProcedureDialogProps) {
   const { t } = useTranslation();
+  const units = useCurrency();
   const { can } = usePermissions();
   const { hasModule } = useEntitlements();
   const [labelMode] = useToothLabelMode();
@@ -240,9 +242,10 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   const total = useMemo(() => {
     const subtotal = (Number(draft.unit_price) || 0) * (Number(draft.quantity) || 0);
     const discount = Number(draft.discount) || 0;
-    return Math.max(subtotal - discount, 0).toFixed(2);
-  }, [draft.unit_price, draft.quantity, draft.discount]);
-  const grandTotal = (Number(total) * Math.max(chosenTeeth.length, 1)).toFixed(2);
+    return units.fixed(Math.max(subtotal - discount, 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.unit_price, draft.quantity, draft.discount, units.digits]);
+  const grandTotal = units.fixed(Number(total) * Math.max(chosenTeeth.length, 1));
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
@@ -509,9 +512,9 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
         )}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <Input type="number" name="unit_price" required dir="ltr" min={0} step="0.01" label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
+          <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
           <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
-          <Input type="number" name="discount" dir="ltr" min={0} step="0.01" label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
+          <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
           <div className="flex items-end gap-ds-2">
             <div className="min-w-0 flex-1">
               {multiTooth ? (

@@ -1,6 +1,6 @@
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
-import { toCents } from '../../shared/billing-math';
+
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
@@ -9,6 +9,7 @@ import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
 import { PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { toUnits } from '../../shared/currency-context';
 
 /**
  * 022 US3 (MVP v1.17 §12 rules 8, 18, 19, §21 Billing 1): patient payments. The invoice row is locked for the
@@ -56,8 +57,8 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
     if (locked.status === 'cancelled') throw conflict('billing.invoice_cancelled');
     if (!PAYABLE_STATUSES.includes(locked.status)) throw conflict('billing.payment_not_allowed');
     const invoice = await invoiceRepo.findPlain(tx, invoiceId);
-    const amount = toCents(input.amount);
-    if (amount > toCents(invoice.patient_balance.toString())) {
+    const amount = toUnits(input.amount);
+    if (amount > toUnits(invoice.patient_balance.toString())) {
       throw new AppError(422, 'billing.payment_exceeds_balance', [{ field: 'amount', key: 'billing.payment_exceeds_balance' }]);
     }
     const sequence = await nextSequenceTx(tx, actor.organization_id, 'payment');
@@ -144,8 +145,8 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
   const result = await invoiceRepo.transaction(async (tx) => {
     const locked = await invoiceRepo.lock(tx, original.invoice_id, actor.organization_id);
     if (!locked) throw notFound('billing.invoice_not_found');
-    const refundable = toCents(original.amount.toString()) - toCents(await repo.sumRefunded(tx, original.id));
-    if (toCents(input.amount) > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);
+    const refundable = toUnits(original.amount.toString()) - toUnits(await repo.sumRefunded(tx, original.id));
+    if (toUnits(input.amount) > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);
     const sequence = await nextSequenceTx(tx, actor.organization_id, 'payment');
     const created = await repo.createPayment(tx, {
       organization_id: actor.organization_id,

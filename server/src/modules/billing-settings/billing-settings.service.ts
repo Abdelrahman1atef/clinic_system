@@ -20,13 +20,14 @@ type Settings = NonNullable<Awaited<ReturnType<typeof repo.findSettings>>>;
 type FeeUser = NonNullable<Awaited<ReturnType<typeof repo.findUser>>>;
 
 const settingsOf = (o: Settings) => ({
-  vat_rate: money(o.vat_rate.toString()),
+  // Percentages keep two decimals whatever the currency (045: `money` follows the clinic currency's digits).
+  vat_rate: Number(o.vat_rate.toString()).toFixed(2),
   vat_exempt_citizens: o.vat_exempt_citizens,
   default_new_consultation_fee: money(o.default_new_consultation_fee.toString()),
   default_follow_up_fee: money(o.default_follow_up_fee.toString()),
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
-  max_discount_pct: o.max_discount_pct === null ? null : money(o.max_discount_pct.toString()),
+  max_discount_pct: o.max_discount_pct === null ? null : Number(o.max_discount_pct.toString()).toFixed(2),
   // 039 (MVP v1.35 §12 rule 33): payment before the waiting room — on by default, the full patient share or any payment.
   checkin_payment_required: o.checkin_payment_required,
   checkin_payment_rule: o.checkin_payment_rule,

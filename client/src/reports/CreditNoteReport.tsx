@@ -27,7 +27,7 @@ export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteR
   if (Number(note.insurer_amount) > 0) lines.push({ label: t('creditNote.insurer_amount'), value: money(note.insurer_amount) });
   const tax = Number(note.patient_tax) + Number(note.insurer_tax);
   if (tax > 0) lines.push({ label: t('invoice.tax', { rate: invoice.vat_rate }), value: money(tax.toFixed(2)) });
-  lines.push({ label: t('reports.credit_note.total'), value: money((Number(note.patient_amount) + Number(note.insurer_amount)).toFixed(2)) });
+  lines.push({ label: t('reports.credit_note.total'), value: money(String(Number(note.patient_amount) + Number(note.insurer_amount))) });
   return lines;
 };
 

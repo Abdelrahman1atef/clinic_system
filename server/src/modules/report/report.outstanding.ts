@@ -1,7 +1,8 @@
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { personRef } from '../../shared/person';
 import { AGE_BUCKETS, ageBucket, type AgeBucket } from '../../shared/report-periods';
 import * as repo from './report.repository';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 025 US3 (MVP v1.20 §15 *Reporting Amendment* rule 11, definitions *Patient outstanding*, *Credit due*, *Age bucket*,
@@ -24,9 +25,9 @@ export interface OutstandingInput {
 
 type BucketCents = Record<AgeBucket, number>;
 
-const cents = (value: string | null | undefined) => toCents(value ?? '0');
+const cents = (value: string | null | undefined) => toUnits(value ?? '0');
 const emptyBuckets = (): BucketCents => ({ not_due: 0, d1_30: 0, d31_60: 0, d61_90: 0, over_90: 0 });
-const bucketStrings = (b: BucketCents) => Object.fromEntries(AGE_BUCKETS.map((key) => [key, fromCents(b[key])])) as Record<AgeBucket, string>;
+const bucketStrings = (b: BucketCents) => Object.fromEntries(AGE_BUCKETS.map((key) => [key, fromUnits(b[key])])) as Record<AgeBucket, string>;
 
 /** Adds a balance due on `due_date` to its age bucket (an invoice without a due date cannot be past due — decision I20). */
 const addTo = (buckets: BucketCents, row: repo.OwedDueRow, today: string) => {
@@ -37,7 +38,7 @@ const addTo = (buckets: BucketCents, row: repo.OwedDueRow, today: string) => {
 /** `GET /reports/outstanding` — rule 11 (without `generated_at`, `scope`, `currency`, which the service adds). */
 export const outstandingAnswer = async (input: OutstandingInput) => {
   const scope: repo.BranchScope = { organization_id: input.organization_id, branch_id: input.branch_id };
-  const min = fromCents(input.min_cents);
+  const min = fromUnits(input.min_cents);
   const [page, listedByDue, summary, credit, insurersOwe] = await Promise.all([
     repo.owedPatients(scope, min, { skip: input.skip, take: input.take }),
     repo.owedListedByDueDate(scope, min),
@@ -63,19 +64,19 @@ export const outstandingAnswer = async (input: OutstandingInput) => {
       return {
         patient: { id: row.patient_id, patient_number: row.patient_number, name, name_ar, phone: row.phone },
         invoices: row.invoices,
-        outstanding: fromCents(cents(row.outstanding)),
+        outstanding: fromUnits(cents(row.outstanding)),
         buckets: bucketStrings(perPatient.get(row.patient_id) ?? emptyBuckets()),
         oldest_due_date: row.oldest_due_date,
         last_payment_date: row.last_payment_date,
-        credit_due: fromCents(cents(row.credit_due)),
+        credit_due: fromUnits(cents(row.credit_due)),
       };
     }),
     total: summary.patients,
     skip: input.skip,
     take: input.take,
-    totals: { patients: summary.patients, outstanding: fromCents(cents(summary.outstanding)), buckets: bucketStrings(totalBuckets) },
-    below_minimum: { patients: summary.below_patients, amount: fromCents(cents(summary.below_amount)) },
-    credit_due: { patients: credit.patients, amount: fromCents(cents(credit.amount)) },
-    insurers_owe: fromCents(cents(insurersOwe)),
+    totals: { patients: summary.patients, outstanding: fromUnits(cents(summary.outstanding)), buckets: bucketStrings(totalBuckets) },
+    below_minimum: { patients: summary.below_patients, amount: fromUnits(cents(summary.below_amount)) },
+    credit_due: { patients: credit.patients, amount: fromUnits(cents(credit.amount)) },
+    insurers_owe: fromUnits(cents(insurersOwe)),
   };
 };

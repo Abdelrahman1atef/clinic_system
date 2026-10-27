@@ -1,8 +1,9 @@
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { personRef, type PersonRef } from '../../shared/person';
 import { bucketOf, buckets, rate, type Bucket, type GroupBy, type Range } from '../../shared/report-periods';
 import * as repo from './report.repository';
 import type { ServiceGroup } from './report.constants';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 025 US2 (MVP v1.20 §15 *Reporting Amendment* rules 5–7, definitions; research R2, R3): revenue — billed vs collected per
@@ -26,7 +27,7 @@ export interface RevenueInput {
 /** The patient payment methods every *By payment method* table lists, in this order (others follow when they carry money). */
 export const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'other'] as const;
 
-const cents = (value: string | null | undefined) => toCents(value ?? '0');
+const cents = (value: string | null | undefined) => toUnits(value ?? '0');
 
 interface Sums {
   billed: number;
@@ -56,13 +57,13 @@ const figuresOf = (s: Sums, withInsurers: boolean): MoneyFigures => {
   const patients = s.received - s.refunded;
   const collected = patients + (withInsurers ? s.insurers : 0);
   return {
-    billed: fromCents(s.billed),
-    vat: fromCents(s.vat),
-    credit_notes: fromCents(s.credit),
-    net_billed: fromCents(net),
-    collected_patients: fromCents(patients),
-    collected_insurers: withInsurers ? fromCents(s.insurers) : null,
-    collected: fromCents(collected),
+    billed: fromUnits(s.billed),
+    vat: fromUnits(s.vat),
+    credit_notes: fromUnits(s.credit),
+    net_billed: fromUnits(net),
+    collected_patients: fromUnits(patients),
+    collected_insurers: withInsurers ? fromUnits(s.insurers) : null,
+    collected: fromUnits(collected),
     collection_ratio: rate(collected, net),
   };
 };
@@ -118,9 +119,9 @@ const byMethod = (rows: MoneyRows, withInsurers: boolean) => {
   const insurers = withInsurers ? rows.insurers.reduce((sum, r) => sum + cents(r.amount), 0) : 0;
   const net = [...methods.values()].reduce((sum, m) => sum + m.received - m.refunded, 0);
   return {
-    methods: [...methods].map(([method, m]) => ({ method, received: fromCents(m.received), refunded: fromCents(m.refunded), net: fromCents(m.received - m.refunded) })),
-    insurers: withInsurers ? fromCents(insurers) : null,
-    total: fromCents(net + insurers),
+    methods: [...methods].map(([method, m]) => ({ method, received: fromUnits(m.received), refunded: fromUnits(m.refunded), net: fromUnits(m.received - m.refunded) })),
+    insurers: withInsurers ? fromUnits(insurers) : null,
+    total: fromUnits(net + insurers),
   };
 };
 
@@ -153,10 +154,10 @@ interface ProviderSums {
 const emptyProvider = (): ProviderSums => ({ visits: 0, billed: 0, credit: 0, collected: 0 });
 
 const providerFigures = (s: ProviderSums) => ({
-  billed: fromCents(s.billed),
-  credit_notes: fromCents(s.credit),
-  net_billed: fromCents(s.billed - s.credit),
-  collected_patients: fromCents(s.collected),
+  billed: fromUnits(s.billed),
+  credit_notes: fromUnits(s.credit),
+  net_billed: fromUnits(s.billed - s.credit),
+  collected_patients: fromUnits(s.collected),
 });
 
 /**
@@ -193,7 +194,7 @@ export const byDoctorAnswer = async (input: RevenueInput) => {
         provider: { ...personRef(person), is_active: person.status === 'active' } as PersonRef & { is_active: boolean },
         visits: s.visits,
         ...providerFigures(s),
-        per_visit: s.visits > 0 ? fromCents(Math.round(net / s.visits)) : null,
+        per_visit: s.visits > 0 ? fromUnits(Math.round(net / s.visits)) : null,
         net,
       };
     })
@@ -221,8 +222,8 @@ export const byDoctorAnswer = async (input: RevenueInput) => {
   return {
     rows,
     not_linked: reconciling ? providerFigures(notLinked) : null,
-    insurers: reconciling ? { collected: fromCents(insurers) } : null,
-    totals: { visits: total.visits, ...providerFigures(total), collected: fromCents(total.collected + insurers) },
+    insurers: reconciling ? { collected: fromUnits(insurers) } : null,
+    totals: { visits: total.visits, ...providerFigures(total), collected: fromUnits(total.collected + insurers) },
   };
 };
 
@@ -288,11 +289,11 @@ export const byServiceAnswer = async (input: RevenueInput, group: ServiceGroup) 
     group,
     rows: [...rows.values()]
       .sort((a, b) => b.amount - a.amount || labelOf(a).localeCompare(labelOf(b)) || a.key.localeCompare(b.key))
-      .map((row) => ({ ...row, amount: fromCents(row.amount), share: rate(row.amount, subtotal) })),
-    subtotal: fromCents(subtotal),
-    invoice_discounts: fromCents(-discounts),
-    vat: fromCents(vat),
-    credit_notes: fromCents(-credit),
-    net_billed: fromCents(total - credit),
+      .map((row) => ({ ...row, amount: fromUnits(row.amount), share: rate(row.amount, subtotal) })),
+    subtotal: fromUnits(subtotal),
+    invoice_discounts: fromUnits(-discounts),
+    vat: fromUnits(vat),
+    credit_notes: fromUnits(-credit),
+    net_billed: fromUnits(total - credit),
   };
 };
