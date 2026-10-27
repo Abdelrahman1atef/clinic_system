@@ -487,7 +487,9 @@
       "check_in_today": "Check in today",
       "no_show_warning": "This appointment is on {{date}} at {{time}} and has not started yet. Mark it a no-show anyway?",
       "no_show_confirm": "Mark no-show",
-      "moved_from": "Booked for {{date}} — checked in early"
+      "moved_from": "Booked for {{date}} — checked in early",
+      "overlap": "Moved to now — it overlaps another appointment of the doctor today.",
+      "undo_overlap": "Back at its time — it overlaps another appointment of the doctor."
     },
     "bulk": {
       "open": "Reschedule day",
@@ -514,7 +516,8 @@
       "not_sent": "The patient could not be messaged (no channel, contact or consent).",
       "preview_summary": "{{moved}} can move, {{cancelled}} would be cancelled, {{skipped}} do not fit.",
       "summary": "Done: {{moved}} moved, {{cancelled}} cancelled, {{skipped}} left for you; {{sent}} patients told, {{not_sent}} could not be messaged.",
-      "none_open": "The doctor has no open appointments this day."
+      "none_open": "The doctor has no open appointments this day.",
+      "message_hint": "Sent as written — write it in the language your patients read."
     }
   },
   "users": {

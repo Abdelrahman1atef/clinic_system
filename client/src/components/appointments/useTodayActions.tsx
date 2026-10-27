@@ -199,7 +199,16 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       return Promise.resolve();
     }
     return act('no_show', async () => {
-      await appointmentsApi.noShow(appointment.id, early ? { early: true } : {});
+      try {
+        await appointmentsApi.noShow(appointment.id, early ? { early: true } : {});
+      } catch (err) {
+        // 046: the server's clock says the appointment has not started yet — ask, as the button would have.
+        if (!early && isApiError(err) && err.status === 409 && appointmentsApi.needsEarlyConfirm(err.details)) {
+          setConfirmNoShow(true);
+          return;
+        }
+        throw err;
+      }
       toast.show({ variant: 'success', message: t('today.no_show_done', { name }) });
       onChanged();
     });

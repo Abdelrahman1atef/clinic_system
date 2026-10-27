@@ -903,7 +903,9 @@
     "early_payment_required": "A patient checked in on another day than booked must pay before the visit — take the payment",
     "no_show_early": "This appointment is on {{date}} at {{time}} and has not started yet — confirm to mark it a no-show",
     "bulk_not_selectable": "Not an open appointment of this doctor on this day",
-    "bulk_same_target": "Choose another doctor or day to move to"
+    "bulk_same_target": "Choose another doctor or day to move to",
+    "undo_rebooked": "This no-show was already replaced by booking {{number}} — it cannot be undone",
+    "undo_overlap": "Back at its time: it overlaps another appointment of the doctor"
   },
   "coverage": {
     "discount_required": "Enter the discount percentage",

@@ -196,7 +196,11 @@ const lowerNoShowCount = (tx: Db, patient_id: string) =>
  */
 export const undoNoShow = (id: string, patient_id: string) =>
   prisma.$transaction(async (tx) => {
-    const { count } = await tx.appointment.updateMany({ where: { id, status: 'no_show' }, data: { status: 'scheduled', no_show_marked_by: null, updated_at: new Date() } });
+    // What the re-book in place clears (rule 17) — the ticket and who made the arrival are kept (rule 24).
+    const { count } = await tx.appointment.updateMany({
+      where: { id, status: 'no_show' },
+      data: { status: 'scheduled', no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, updated_at: new Date() },
+    });
     if (count === 0) throw new AppError(409, 'errors.stale_update');
     await lowerNoShowCount(tx, patient_id);
     return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
@@ -397,3 +401,7 @@ export const findManyForBulk = (ids: string[], organization_id: string) =>
       duration: true, status: true, appointment_number: true, updated_at: true,
     },
   });
+
+/** 046 (MVP v1.44 §8 rule 29): a live booking that replaced this no-show (rule 17), if any — *Undo no-show* is refused then. */
+export const findLiveRebookOf = (id: string) =>
+  prisma.appointment.findFirst({ where: { rebooked_from: id, status: { notIn: ['cancelled', 'no_show'] } }, select: { id: true, appointment_number: true } });

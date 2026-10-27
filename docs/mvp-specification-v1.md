@@ -1733,14 +1733,20 @@ Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the ow
     (a)). Payment is **mandatory** for it: rule 22 applies whatever the clinic's *payment before the waiting room* setting
     — with today's fee of the patient with that provider above 0 it goes to Awaiting payment — and *Let in without
     payment* is refused (409 `appointment.early_payment_required`); the visit can be started only once it is paid (§9
-    rule 2). With nothing to pay it is checked in directly. Its ticket is today's (rule 31).
+    rule 2). With nothing to pay it is checked in directly. Its ticket is today's (rule 31). A patient left in Awaiting
+    payment on an earlier day is the same case: checked in again only once confirmed, they move to today (still at the
+    desk, today's ticket); *Let in without payment* is for today's appointments only (409 `appointment.not_today`).
+    The demo-data command-line tools keep their made-up history on its own day.
 29. **No-show before its time, and undoing one.** Marking No-show (`POST /:id/no-show`) before the appointment's start
     (organisation time) answers 409 `appointment.no_show_early` (date and time named) unless the request says `{ early:
     true }` — the desk has confirmed a warning. A no-show can be undone: `POST /appointments/:id/undo-no-show`
     (Appointments Update with its scope) moves No-show → Scheduled keeping its date and time (no booking check — it only
     reverses a mark), clears who marked it, and lowers the patient's `no_show_count` by one (never below 0) in the same
-    transaction; the re-book of rule 17 (`PUT` to Scheduled) lowers it too. Audited as an appointment update. The
-    count's flag (§21 Appointment 4) therefore follows real no-shows only.
+    transaction; the re-book of rule 17 (`PUT` to Scheduled) lowers it too. Like that re-book it clears the arrival the
+    appointment had (its time, a let-in reason; the ticket stays — rule 24). A no-show already replaced by a booking
+    (rule 17) is not undone (409 `appointment.undo_rebooked`); a booking that took its time meanwhile is only the
+    warning `appointment.undo_overlap`. Audited as an appointment update. The count's flag (§21 Appointment 4)
+    therefore follows real no-shows only.
 30. **A doctor's day moved in one go.** When a provider cannot work (§21 Appointment 5),
     `POST /appointments/bulk-reschedule` (Appointments Update with full scope; Messages Send too when the patients are
     told) takes `provider_id`, `date`, `appointment_ids` (1–100 of that provider and day, Scheduled or Confirmed — others
@@ -1756,10 +1762,13 @@ Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the ow
     that is available, allowed by their consent and has their contact (WhatsApp, then SMS, then e-mail): the clinic's
     default *appointment confirmation* template in their language for a moved appointment (its new day, time and
     doctor), the *general* template with the given text for a cancelled one; a patient who cannot be reached is counted,
-    the move or cancel stands. The day view offers *Reschedule day* in each doctor's column to users allowed to do it.
+    the move or cancel stands — a message that fails never undoes the run (the doctors' notices go first). Each
+    refusal is answered with its key and its words in the reader's language. The day view offers *Reschedule day* in
+    each doctor's column to users allowed to do it; its results stay on the rows after the calendar reloads.
 31. **A date move clears the ticket** (amends rule 24): moving an appointment to another day — an update, an early
-    check-in (rule 28) or a bulk move (rule 30) — clears its `ticket_number`; its next arrival gets the new day's number.
-    A number is still never given twice for a branch and day.
+    check-in (rule 28) or a bulk move (rule 30) — clears its `ticket_number` (and an early arrival's `early_from_date`,
+    also cleared by a re-book); its next arrival gets the new day's number, and an appointment that already arrived is
+    numbered on its new day at once. A number is still never given twice for a branch and day.
 
 ### Calendar Views
 
@@ -2113,7 +2122,8 @@ Appointment → Completed
 25. *v1.44* (audit CLN-12, owner decision 2026-10-27) — **Reopening a completed visit leaves its appointment
     Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope) moves only the encounter
     back to In-progress and records `reopened_at` / `reopened_by` (the latest reopen); completing it again sets its end
-    time and leaves the appointment as it is (rule 4 applies to the first completion). The visit page, the visit lists and
+    time and leaves the appointment as it is (rule 4 applies to the first completion); cancelling the reopened visit
+    (§12 rule 13) still returns its appointment to Checked-in, as §8 rule 15 does. The visit page, the visit lists and
     the patient timeline mark such a visit **Edited after completion** with who reopened it and when (the audit log keeps
     every reopen).
 

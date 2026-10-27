@@ -228,7 +228,18 @@ export const complete = action('complete');
 export const noShow = async (id: string, opts: { early?: boolean } = {}): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/no-show`, opts.early ? { early: true } : {})).data;
 /** 046 (rule 29): *Undo no-show* — back to Scheduled at its own day and time; the patient's count goes down again. */
-export const undoNoShow = action('undo-no-show');
+export const undoNoShow = async (id: string): Promise<Appointment & { warnings?: string[] }> =>
+  (await api.post<Appointment & { warnings?: string[] }>(`/appointments/${id}/undo-no-show`, {})).data;
+
+/** 046: the server's warning keys of a check-in or an undo, as the clinic app words them. */
+export const WARNING_KEYS: Readonly<Record<string, string>> = {
+  'appointment.early_overlap': 'appointments.early.overlap',
+  'appointment.undo_overlap': 'appointments.early.undo_overlap',
+};
+
+/** 046 (rules 28–29): a refusal that only needs the desk's confirmation (another day, or not started yet) — the browser's clock may differ. */
+export const needsEarlyConfirm = (details: unknown) =>
+  !!details && typeof details === 'object' && typeof (details as { date?: unknown }).date === 'string' && !('encounter_id' in (details as object));
 
 /** 046 (rule 28): whether an appointment is on another day than `today` (its check-in needs the desk's confirmation). */
 export const isOtherDay = (a: { date: string }, today: string) => a.date.slice(0, 10) !== today;
@@ -258,8 +269,9 @@ export interface BulkRescheduleBody {
 export interface BulkRescheduleItem {
   id: string;
   result: 'moved' | 'cancelled' | 'skipped';
-  /** The refusal's translation key (a booking rule, a clash, not selectable). */
+  /** The refusal's translation key (a booking rule, a clash, not selectable) and its words in the reader's language. */
   refusal?: string;
+  refusal_message?: string;
   message?: 'sent' | 'not_sent';
 }
 

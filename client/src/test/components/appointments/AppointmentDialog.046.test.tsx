@@ -5,6 +5,7 @@ import { AppointmentDialog } from '../../../components/appointments/AppointmentD
 import * as appointmentsApi from '../../../api/appointments';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
+import { makeApiError } from '../../mocks/api';
 import { addDays, localToday } from '../../../utils/date';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({
@@ -88,6 +89,27 @@ describe('<AppointmentDialog> — 046 reception decisions', () => {
     await user.click(await screen.findByRole('button', { name: 'Undo no-show' }));
     await waitFor(() => expect(appointmentsApi.undoNoShow).toHaveBeenCalledWith('a1'));
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('shows the warning the server gave with an early check-in (a clash with the doctor\'s day)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.checkIn).mockResolvedValue({ ...appt({ status: 'checked_in' }), warnings: ['appointment.early_overlap'] });
+    renderPage(<AppointmentDialog appointment={appt({ date: `${addDays(localToday(), 1)}T00:00:00.000Z` })} onClose={vi.fn()} onChanged={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Check in' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Please confirm' })).getByRole('button', { name: 'Check in today' }));
+    expect(await screen.findByText(/it overlaps another appointment of the doctor today/)).toBeInTheDocument();
+  });
+
+  it('when the server\'s clock says the appointment has not started, the no-show asks first anyway', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.noShow)
+      .mockRejectedValueOnce(makeApiError(409, 'Not started yet', {}, { date: localToday(), time: '23:59' }))
+      .mockResolvedValueOnce(appt({ status: 'no_show' }));
+    renderPage(<AppointmentDialog appointment={appt({ start_time: '00:00', end_time: '00:30' })} onClose={vi.fn()} onChanged={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'No-show' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Please confirm' });
+    await user.click(within(confirm).getByRole('button', { name: 'Mark no-show' }));
+    await waitFor(() => expect(appointmentsApi.noShow).toHaveBeenLastCalledWith('a1', { early: true }));
   });
 
   it('an early arrival waiting to pay shows its booked day and is never let in without payment', async () => {

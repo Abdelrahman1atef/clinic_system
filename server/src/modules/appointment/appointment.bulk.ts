@@ -1,4 +1,5 @@
 import { forbidden } from '../../shared/errors';
+import { logger } from '../../config/logger';
 import { emitBulkAppointmentEvent } from '../../shared/appointment-events';
 import * as appointmentService from './appointment.service';
 import * as messageService from '../message/message.service';
@@ -31,22 +32,42 @@ export const runBulkReschedule = async (body: BulkRescheduleBody, actor: Actor, 
   }
 
   const run = await appointmentService.bulkReschedule(body, actor, scope, meta);
+  const changed = run.items.filter((i) => i.result === 'moved' || i.result === 'cancelled').length;
+  // The doctors hear of the run first: the moves are committed whatever happens to the messages below.
+  if (!preview && changed > 0) {
+    await emitBulkAppointmentEvent({
+      action: body.action,
+      organization_id: actor.organization_id,
+      actor_id: actor.id,
+      from_provider_id: body.provider_id,
+      to_provider_id: run.target_provider_id,
+      date: body.date,
+      target_date: run.target_date,
+      count: changed,
+    });
+  }
   let messagesSent = 0;
   let messagesNotSent = 0;
   const items = [];
   for (const item of run.items) {
     let message: 'sent' | 'not_sent' | undefined;
     if (notify && item.appointment) {
-      const sent = await messageService.sendFirstAvailable(
-        {
-          patient_id: item.appointment.patient_id,
-          template_type: body.action === 'move' ? 'appointment_confirmation' : 'general',
-          custom_message: body.action === 'cancel' ? (body.message ?? '').trim() : null,
-          related: { type: 'appointment', id: item.appointment.id },
-        },
-        actor,
-        meta
-      );
+      let sent = false;
+      try {
+        sent = await messageService.sendFirstAvailable(
+          {
+            patient_id: item.appointment.patient_id,
+            template_type: body.action === 'move' ? 'appointment_confirmation' : 'general',
+            custom_message: body.action === 'cancel' ? (body.message ?? '').trim() : null,
+            related: { type: 'appointment', id: item.appointment.id },
+          },
+          actor,
+          meta
+        );
+      } catch (err) {
+        // One patient's message never undoes the run or stops the others — counted as not sent.
+        logger.warn('Bulk reschedule message failed', { appointment_id: item.id, error: (err as Error).message });
+      }
       message = sent ? 'sent' : 'not_sent';
       if (sent) messagesSent += 1;
       else messagesNotSent += 1;
@@ -56,18 +77,6 @@ export const runBulkReschedule = async (body: BulkRescheduleBody, actor: Actor, 
 
   const moved = items.filter((i) => i.result === 'moved').length;
   const cancelled = items.filter((i) => i.result === 'cancelled').length;
-  if (!preview && moved + cancelled > 0) {
-    await emitBulkAppointmentEvent({
-      action: body.action,
-      organization_id: actor.organization_id,
-      actor_id: actor.id,
-      from_provider_id: body.provider_id,
-      to_provider_id: run.target_provider_id,
-      date: body.date,
-      target_date: run.target_date,
-      count: moved + cancelled,
-    });
-  }
   return {
     preview,
     items,

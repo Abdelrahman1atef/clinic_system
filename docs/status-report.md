@@ -591,9 +591,19 @@ rounds of questions): CLN-03, CLN-12, CLN-14 here; TEN-02 (branch access) follow
   fit and why the others do not; each patient can be told (the confirmation template with the new time, or the desk's text
   for a cancel); each doctor gets one notice for the run; every move is audited.
 
-**Gate** — the feature-log row.
+- **An independent review** of the branch found thirteen issues, fixed with tests: the demo-clinic and showcase commands
+  (their made-up history checks in on a later day — they keep their day now); tests and the browser journey that checked in
+  a later booking; an early arrival's booked day never cleared (a later normal check-in was still forced to pay); the bulk
+  dialog showing raw keys and losing its results when the calendar reloaded; a failed message aborting a bulk run after
+  its moves; the clash warning of an early check-in never shown; a reopened visit that is cancelled left its appointment
+  Completed with no visit (back to Checked-in now); a patient left at the desk overnight (moved to today on a confirmed
+  check-in, never let in on the old date); *Undo no-show* of a replaced no-show (refused) or a taken time (warning), and
+  the arrival it kept; a date move of an arrived appointment left without a ticket; the browser's clock asking differently
+  from the server's (the server's refusal now opens the same confirmation).
 
-**Not verified here** — a browser walk of the four flows (the owner's, `docs/todo-later.md` *046*).
+**Gate** — the feature-log row. The browser journeys (e2e) were updated for the confirmation but not re-run here.
+
+**Not verified here** — a browser walk of the four flows (the owner's, `docs/todo-later.md` *046*); the e2e run.
 
 **Owner** — merge on your go; the walk; sign C-7.
 

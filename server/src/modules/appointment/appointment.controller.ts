@@ -78,13 +78,15 @@ export const checkIn = async (req: Request, res: Response) => {
 /** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go (a preview first). */
 export const bulkReschedule = async (req: Request, res: Response) => {
   const result = await runBulkReschedule(matchedData(req, { locations: ['body'] }) as BulkRescheduleBody, actorOf(req), scopeOf(req), requestMeta(req));
-  return successResponse(res, result, result.preview ? 'messages.appointments_bulk_preview' : 'messages.appointments_bulk_done');
+  // Each refusal named in the reader's language (the keys are the single move's — booking rules, clashes).
+  const items = result.items.map((item) => (item.refusal ? { ...item, refusal_message: req.t(item.refusal) } : item));
+  return successResponse(res, { ...result, items }, result.preview ? 'messages.appointments_bulk_preview' : 'messages.appointments_bulk_done');
 };
 
 /** 046 (MVP v1.44 §8 rule 29): *Undo no-show*. */
 export const undoNoShow = async (req: Request, res: Response) => {
-  const appointment = await appointmentService.undoNoShow(req.params.id as string, actorOf(req), scopeOf(req));
-  return successResponse(res, (await presenterOf(req))(appointment), 'messages.appointment_no_show_undone');
+  const { appointment, warnings } = await appointmentService.undoNoShow(req.params.id as string, actorOf(req), scopeOf(req));
+  return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, 'messages.appointment_no_show_undone');
 };
 
 // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — booked at the clinic's current minute and checked in at once.

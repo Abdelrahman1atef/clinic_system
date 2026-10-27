@@ -79,12 +79,15 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const [admitting, setAdmitting] = useState(false);
   // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, waits for the desk's confirmation.
   const [confirming, setConfirming] = useState<'check_in' | 'no_show' | null>(null);
+  // A warning the server gave with a done action (an early arrival's clash today, an undone no-show's taken time).
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setMode('view');
     setReason('');
     setVisitOpen(null);
     setConfirming(null);
+    setNotice(null);
     form.reset();
     if (appointment) {
       setNewDate(appointment.date.slice(0, 10));
@@ -115,15 +118,23 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const canDelete = can('appointments', 'delete');
   const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
 
-  const run = async (fn: () => Promise<appointmentsApi.Appointment>) => {
+  const run = async (fn: () => Promise<appointmentsApi.Appointment & { warnings?: string[] }>, early?: 'check_in' | 'no_show') => {
     setBusy(true);
     form.reset();
     setVisitOpen(null);
+    setNotice(null);
     try {
       const updated = await fn();
+      const warnings = (updated.warnings ?? []).map((key) => t(appointmentsApi.WARNING_KEYS[key] ?? key));
+      if (warnings.length > 0) setNotice(warnings.join(' '));
       onChanged(updated);
       setMode('view');
     } catch (err) {
+      // 046: the server's clock says another day / not started yet — ask the desk, as the button would have.
+      if (early && isApiError(err) && err.status === 409 && appointmentsApi.needsEarlyConfirm(err.details)) {
+        setConfirming(early);
+        return;
+      }
       const encounterId = isApiError(err) && err.status === 409 ? (err.details as { encounter_id?: unknown } | undefined)?.encounter_id : undefined;
       if (isApiError(err) && typeof encounterId === 'string') setVisitOpen({ message: err.message, encounterId });
       else form.setFromError(err);
@@ -220,7 +231,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
         </Button>
       )}
       {canUpdate && appointmentsApi.offersCheckIn(next) && (
-        <Button size="sm" isLoading={busy} onClick={() => (otherDay ? setConfirming('check_in') : void run(() => appointmentsApi.checkIn(a.id)))}>
+        <Button size="sm" isLoading={busy} onClick={() => (otherDay ? setConfirming('check_in') : void run(() => appointmentsApi.checkIn(a.id), 'check_in'))}>
           <LogIn className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.check_in')}
         </Button>
@@ -251,7 +262,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
         </Button>
       )}
       {canUpdate && allows('no_show') && (
-        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => (notStarted ? setConfirming('no_show') : void run(() => appointmentsApi.noShow(a.id)))}>
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => (notStarted ? setConfirming('no_show') : void run(() => appointmentsApi.noShow(a.id), 'no_show'))}>
           <UserX className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.no_show')}
         </Button>
@@ -315,6 +326,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
     >
       <div className="space-y-ds-5">
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {notice && <Alert variant="warning">{notice}</Alert>}
         <EarlyActionConfirm
           open={confirming !== null}
           message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: a.date.slice(0, 10) }) : t('appointments.early.no_show_warning', { date: a.date.slice(0, 10), time: fmt(a.start_time) })}

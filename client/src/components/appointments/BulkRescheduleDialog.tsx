@@ -33,7 +33,9 @@ export function BulkRescheduleDialog({ open, provider, date, appointments, provi
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const form = useFieldErrors();
-  const open_ = useMemo(() => appointments.filter((a) => SELECTABLE.includes(a.status)).sort((a, b) => a.start_time.localeCompare(b.start_time)), [appointments]);
+  // The rows as they were when the dialog opened: the calendar reloads after a run, and the results stay on these rows.
+  const [initial] = useState(appointments);
+  const open_ = useMemo(() => initial.filter((a) => SELECTABLE.includes(a.status)).sort((a, b) => a.start_time.localeCompare(b.start_time)), [initial]);
   const [selected, setSelected] = useState<string[]>(() => open_.map((a) => a.id));
   const [action, setAction] = useState<BulkAction>('move');
   const [targetProvider, setTargetProvider] = useState('');
@@ -165,7 +167,7 @@ export function BulkRescheduleDialog({ open, provider, date, appointments, provi
                   <Checkbox name="notify" label={t('appointments.bulk.notify')} checked={notify} onChange={(e) => setNotify(e.target.checked)} />
                 )}
                 {canMessage && notify && action === 'cancel' && (
-                  <Textarea name="message" label={t('appointments.bulk.message')} value={message} error={form.fieldErrors.message} rows={3} onChange={(e) => setMessage(e.target.value)} />
+                  <Textarea name="message" label={t('appointments.bulk.message')} hint={t('appointments.bulk.message_hint')} value={message} error={form.fieldErrors.message} rows={3} onChange={(e) => setMessage(e.target.value)} />
                 )}
                 {canMessage && notify && action === 'move' && <p className="text-sm text-text-secondary">{t('appointments.bulk.notify_move_hint')}</p>}
               </>
@@ -205,7 +207,7 @@ export function BulkRescheduleDialog({ open, provider, date, appointments, provi
                         {t(`appointments.bulk.result_${item.result}`)}
                       </Badge>
                     )}
-                    {item?.refusal && <span className="w-full text-sm text-text-secondary">{t(item.refusal)}</span>}
+                    {item?.refusal && <span className="w-full text-sm text-text-secondary">{item.refusal_message ?? item.refusal}</span>}
                     {item?.message === 'not_sent' && <span className="w-full text-sm text-text-secondary">{t('appointments.bulk.not_sent')}</span>}
                   </li>
                 );
