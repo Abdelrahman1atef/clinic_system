@@ -1,6 +1,9 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.41 (1.41 — 2026-10-26, feature 043 (pilot blockers, production readiness audit 2026-10-25
+> **Document Version:** 1.43 (1.43 — 2026-10-27, feature 045 (three-decimal currencies, audit 2026-10-25 FIN-04): §12 rule
+> 36 — clinic money in the currency's own minor digits (three for KWD / BHD / OMR / JOD): stored `numeric(13,3)`,
+> computed in minor units, validated and shown with those digits; §19 column precision. Version 1.42 is feature 044.)
+> (1.41 — 2026-10-26, feature 043 (pilot blockers, production readiness audit 2026-10-25
 > Wave 0, CLN-01 / CLN-02): §7 rule 7 — the patient's medical notes are an alert beside allergies, chronic conditions and
 > medications (hub header, *Overview*, every pinned patient strip) and are edited in the patient form; §10 *v1.41* note —
 > every tooth shown or printed is in the reader's notation, and a printed record with teeth names its notation (Palmer
@@ -3232,6 +3235,16 @@ desk before waiting for the doctor (§8 rule 22).
     a completed visit without an invoice reads *Not invoiced*). The amount is the invoice line's total when it is on an
     invoice, the fee when pending, else 0. The row is read-only — the fee comes from the doctor's or the clinic's fees and is
     changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
+36. **Money precision** (*v1.43*, audit 2026-10-25 FIN-04; owner decision 2026-10-26 — full support): every clinic money
+    amount carries the **minor digits of the clinic currency** — three for KWD, BHD, OMR and JOD (fils / baisa), two for
+    SAR, AED, QAR and EGP, the ISO / CLDR default (0–3) for any other code. Prices, provider and default fees, procedure
+    and treatment-plan prices, invoice lines, shares, taxes, totals, payments, refunds, credit notes and insurer payments
+    are stored with three decimals (`numeric(13,3)`), computed in the currency's own minor units (rules 14–18 unchanged:
+    shares and taxes round half-up to the currency's smallest unit — for a two-decimal currency exactly as before),
+    answered as strings with the currency's digits ("12.345", "12.50"), and accepted with at most those digits — more is
+    refused with the field named (400), never truncated. Screens, PDFs, CSV exports, reports, the dashboard, segment
+    filters and message placeholders show the currency's digits; money inputs step by its smallest unit. Platform (SaaS)
+    billing stays SAR with two decimals (§25).
 
 ---
 
@@ -4223,6 +4236,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 - **Timestamps** (`created_at`, `updated_at`) on all tables.
 - **JSONB** for flexible data: `changes` in audit logs, `filters` in segments, `metadata` for extensibility.
 - **Enums** stored as PostgreSQL ENUMs or string columns with application-level validation.
+- **Money** (*v1.43*, §12 rule 36): clinic money columns are `numeric(13,3)` — the clinic currency's minor digits (two or
+  three) are applied by the application; platform (SaaS) billing columns stay `numeric(12,2)` (SAR).
 
 ### Indexing Strategy
 
