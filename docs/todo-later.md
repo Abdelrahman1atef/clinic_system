@@ -53,9 +53,9 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
   on the hub (other providers' visits listed, not opened); Accountants lose appointments on the hub; a payment for the
   clinic in progress answers "try again in a minute"; console dates are day-first; the perio assessment may suggest
   nothing and name the missing input.
-- [ ] **Check-in and no-show on another day (W-05)**: today both are accepted days before the appointment, and a mistaken
-  no-show counts toward the patient's 3-no-show flag. Recommended: check-in only on the appointment's day, no-show only
-  after its start time (a spec §8 rule).
+- [x] **Check-in and no-show on another day (W-05)** — answered 2026-10-27 (feature 046, MVP v1.44 §8 rules 28–29): an early
+  arrival is checked in after a warning and moves to today, paid before the visit; a no-show before its time asks first and
+  can be undone (the count lowered).
 - [ ] **Messages without a branch phone (W-13)**: a clinic whose branch has no phone cannot send manual messages (the
   default templates end with the phone). Self-service clinics now get the sign-up mobile (W-18); for the others set
   the phone in **Branch settings**. Decide whether the send dialog should explain and link it, and whether `bootstrap`
@@ -181,6 +181,22 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
+
+Built on `046-reception-visit-decisions` (MVP v1.44 §8 rules 28–31, §9 rule 25); merges on your go. To check after the merge:
+
+- [ ] **Early arrival** — open a patient's appointment booked for another day, press *Check in*, read the warning, *Check in
+      today*: the appointment shows today and waits for payment; *Let in without payment* is not offered; the doctor's
+      *Start visit* appears once it is paid. In a clinic with *payment before the waiting room* off it still waits for payment
+      (your words: "it must pay") — say if you meant only clinics that collect first.
+- [ ] **No-show** — *No-show* on a later appointment asks first; *Undo no-show* on a no-show puts it back and lowers the
+      patient's count (the red *3 no-shows* flag goes away when it falls below 3).
+- [ ] **Reopened visit** — reopen yesterday's completed visit as Owner: the Today board / calendar keep the appointment
+      *Completed*; the visit, the visits list and the patient timeline show *Edited after completion*.
+- [ ] **Reschedule day** — Appointments, day view by doctor, *Reschedule day* in a doctor's column: *Check* a move to another
+      doctor, then *Move*; try a cancel with a reason and *Tell the patients*. Not built yet (ask if wanted): blocking that
+      doctor's day so nobody books it again after the move.
+
 ## 044 launch blockers follow-ups (owner — Wave 1 of the 2026-10-25 audit)
 
 Engineering of Wave 1 is on `044-launch-blockers` (MVP v1.42); FIN-04 (three-decimal currencies, your decision of
@@ -250,7 +266,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **C-3** The dental catalogue (202 ICD-10-CM K00–K14 codes + symptoms, signs, chronic conditions).
 - [ ] **C-4** Periodontal staging and its missing-input behaviour — only if perio is used in the pilot.
 - [ ] **C-6** Finding suggestions, intake ranges, adult chart age, visit report contents, text-suggestion wording, multi-tooth rules.
-- [ ] **C-7** May a check-in or no-show happen before the appointment's day? (W-05)
+- [x] **C-7** May a check-in or no-show happen before the appointment's day? (W-05) — yes, after a warning (owner 2026-10-27,
+  046); a clinician may still review the wording of the two warnings.
 
 ### Pilot limits and operations (record in `10-owner-signoffs.md`)
 - [ ] **Pilot limits** — one Saudi clinic in SAR; no waiting-hall *display* call mode (S-12) until Wave 1 1.1; no marketing

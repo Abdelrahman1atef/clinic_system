@@ -14,6 +14,11 @@ Legend — **OWNER / LEGAL / CLINICIAN / PROVIDER / ACCOUNTANT ACTION REQUIRED**
 > real-phone STOP walk remains. The waiting-hall screen opens with its own link, never a staff session (TEN-01), so the
 > *display* call mode no longer needs to be kept off in the pilot. Owner follow-ups: `docs/todo-later.md` *044 launch
 > blockers follow-ups*.
+>
+> **Status note, 2026-10-27 (feature 046, MVP v1.44)** — **C-7** answered by the owner: a check-in before (or after) the
+> booked day is allowed after a warning — the appointment moves to today and is paid before the visit — and a no-show before
+> its time asks first and can be undone (CLN-03); a reopened visit leaves its appointment Completed (CLN-12); a doctor's day
+> can be moved or cancelled in one go (CLN-14). Sign C-7 after the walk in `docs/todo-later.md` *046*.
 
 ## 1. Legal and compliance (counsel)
 

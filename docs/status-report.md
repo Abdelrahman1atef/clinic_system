@@ -567,6 +567,35 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 | 2026-10-26 | 043 pilot-blockers (Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41; no migration: the backup image builds (per-Dockerfile allow-list) and `deploy.sh` stops without backups; dump + manifest from one snapshot; `restore.sh` onto a new server with guards, `--no-privileges`, `db-roles`, `rls-check` as `clinic_app`, documents from `--files`; libpq-safe database URLs (found here: `?schema=public` broke every backup); `rehearse-local.sh`; Express 5.3 / body-parser 2.4, multer 2.5, nodemailer 10.2; one tooth notation on screens and prints; medical notes as an alert; `BACKUP_HEARTBEAT_URL` required + backup / disk / readiness alert rules; `identity-check` through the bypass role; ten runbook fixes) | yes (2026-10-26, `git merge --no-ff`, f59e103 — on the owner's go) | server 321 processes / 7,949 tests (10 conditional skips), `npm audit --omit=dev` 0 high; clinic 300 files / 2,908 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 253, build:check 195.9 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; local backup → restore rehearsal passed |
 | 2026-10-27 | 044 launch-blockers (Wave 1 of the 2026-10-25 production readiness audit, MVP v1.42; migrations `20261026100000_platform_einvoice_provider`, `20261026110000_waiting_displays` (forced RLS), `20261026120000_platform_payment_applied` — all additive: hall-screen links for the waiting-hall TV, never a staff session (TEN-01); WhatsApp webhooks for hand-connected numbers (app secret required, address + verify token in the console) and for Embedded Signup numbers (shared route on with `META_APP_SECRET`), a number's route acts on its clinic only (MSG-01/02/06); a confirmed platform payment applied — never charged again — and an upgrade charge without an answer resumed under its own key (FIN-01/02); no *Tax invoice* from the e-invoicing sandbox in production (FIN-03); certificate / queue alerts and a paging webhook; a hardened CI workflow, still off; browser journeys + three bugs they found) | yes (2026-10-27, `git merge --no-ff` — on the owner's go) | server 336 processes / 7,718 tests (10 conditional skips; 8 units that timed out under memory pressure re-run alone: 21 / 21 green); clinic 302 files / 2,916 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK (3 additive migrations); e2e on the real built images: 10 passed (`specs/044-launch-blockers/evidence/e2e-run.txt`) |
+| 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | no — branch `046-reception-visit-decisions`, merge on the owner's go | GATE046 |
+
+### 046 reception-visit-decisions — hand-off (2026-10-27, MVP v1.44 — on its branch, not merged)
+
+Wave 2 of `docs/audits/2026-10-25-production-readiness/`, the four items that needed the owner first (answered 2026-10-27 in two
+rounds of questions): CLN-03, CLN-12, CLN-14 here; TEN-02 (branch access) follows as 047. Spec / plan / tasks:
+`specs/046-reception-visit-decisions/`.
+
+**Built and verified by the agent** (each decision has a server test that fails on `master` and passes here)
+- **Early arrival (CLN-03 / W-05)** — *Check in* on another day than booked warns first (`409 appointment.not_today` without
+  the confirmation); confirmed, the appointment moves to today (the current minute, its length, room and ticket cleared,
+  `early_from_date` kept — the old slot is free), the doctor is told, a clash today is only a warning. It is paid before the
+  visit even where the clinic does not collect first; *Let in without payment* is refused for it; the visit cannot start
+  while it waits.
+- **No-show** — before its time it asks first (`409 appointment.no_show_early`); *Undo no-show* puts it back to Scheduled at
+  its own time and lowers the patient's count (never below 0); a re-book in place lowers it too. A move to another day
+  clears the ticket (it used to keep it, which could clash with the new day's numbers).
+- **Reopened visit (CLN-12)** — reopening a completed visit leaves its appointment Completed (the board and reports unchanged);
+  the visit page, the visit lists and the patient timeline mark it *Edited after completion* (who, when).
+- **Reschedule day (CLN-14)** — the day view's doctor column offers *Reschedule day* (full scope): tick the doctor's open
+  appointments, move them to another doctor and / or day at the same times, or cancel them with a reason; *Check* shows which
+  fit and why the others do not; each patient can be told (the confirmation template with the new time, or the desk's text
+  for a cancel); each doctor gets one notice for the run; every move is audited.
+
+**Gate** — the feature-log row.
+
+**Not verified here** — a browser walk of the four flows (the owner's, `docs/todo-later.md` *046*).
+
+**Owner** — merge on your go; the walk; sign C-7.
 
 ### 044 launch-blockers — hand-off (2026-10-27, MVP v1.42 — merged on the owner's go)
 

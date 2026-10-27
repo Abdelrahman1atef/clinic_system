@@ -10,22 +10,22 @@ time on this machine.
       entity columns, API list; owner decisions recorded in `docs/todo-later.md` and the audit sign-off file
 
 ## Phase 2: Early check-in and no-show (US1, US2)
-- [ ] T004 Tests: `early-check-in.test.ts`, `no-show-undo.test.ts`, `ticket-date-move.test.ts`
-- [ ] T005 Migration `reception_decisions` (`appointments.early_from_date`, `encounters.reopened_at`, `reopened_by`); schema
-- [ ] T006 Early check-in (409 / move / ticket / warning / announce), forced payment gate, admit-unpaid refusal
-- [ ] T007 Early no-show 409, `POST /:id/undo-no-show`, count decrement (undo and PUT re-book), ticket cleared on date moves
+- [X] T004 Tests: `early-check-in.test.ts`, `no-show-undo.test.ts`, `ticket-date-move.test.ts`
+- [X] T005 Migration `reception_decisions` (`appointments.early_from_date`, `encounters.reopened_at`, `reopened_by`); schema
+- [X] T006 Early check-in (409 / move / ticket / warning / announce), forced payment gate, admit-unpaid refusal
+- [X] T007 Early no-show 409, `POST /:id/undo-no-show`, count decrement (undo and PUT re-book), ticket cleared on date moves
 
 ## Phase 3: Reopen keeps the appointment (US3)
-- [ ] T008 Tests: `reopen-keeps-appointment.test.ts`
-- [ ] T009 `reopenEncounter` without the appointment move; `reopened_at` / `reopened_by` on detail, list, timeline
+- [X] T008 Tests: `reopen-keeps-appointment.test.ts`
+- [X] T009 `reopenEncounter` without the appointment move; `reopened_at` / `reopened_by` on detail, list, timeline
 
 ## Phase 4: Bulk reschedule (US4)
-- [ ] T010 Tests: `bulk-reschedule.test.ts` (+ route fixture / audit registry)
-- [ ] T011 `appointment.bulk.ts`, route, validator, notices, messages (`sendFirstAvailable`), audit
+- [X] T010 Tests: `bulk-reschedule.test.ts` (+ route fixture / audit registry)
+- [X] T011 `appointment.bulk.ts`, route, validator, notices, messages (`sendFirstAvailable`), audit
 
 ## Phase 5: Clinic app
-- [ ] T012 Tests: AppointmentDialog early check-in / no-show / undo; Encounter + timeline mark; BulkRescheduleDialog
-- [ ] T013 `api/appointments.ts`, AppointmentDialog + EarlyCheckInDialog, Today actions, visit / list / timeline mark,
+- [X] T012 Tests: AppointmentDialog early check-in / no-show / undo; Encounter + timeline mark; BulkRescheduleDialog
+- [X] T013 `api/appointments.ts`, AppointmentDialog + EarlyCheckInDialog, Today actions, visit / list / timeline mark,
       CalendarGrid *Reschedule day* + BulkRescheduleDialog; en + ar
 
 ## Phase 6: Polish

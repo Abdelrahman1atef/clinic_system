@@ -597,6 +597,20 @@ server/src/
                                      #   off). e2e: reception.spec.ts + account.spec.ts (project `journeys` after `platform`), factor secrets
                                      #   and recovery codes in e2e/.auth/factors.json, compose.e2e.yaml PUBLIC_SITE_ADDRESS=http://site.localhost
                                      #   (the localhost:8443 default made Caddy redirect plain-HTTP localhost — the stack never got ready).
+  # 046 (reception and visit decisions — audit Wave 2 CLN-03 / CLN-12 / CLN-14, MVP v1.44 §8 rules 28–31, §9 rule 25 — see
+                                     #   specs/046-reception-visit-decisions/): migration 20261027200000_reception_decisions (appointments.early_from_date,
+                                     #   encounters.reopened_at / reopened_by → users). appointment.service transition: check-in on another day needs { early }
+                                     #   (409 appointment.not_today) → todaysSlot (current minute, its duration, room + ticket cleared, early_from_date) in the
+                                     #   arrival's own write; the check-in gate seam takes `force` (invoice.service checkInPaymentDue ignores the clinic setting
+                                     #   and the booked date); admitUnpaid refuses early_from_date; no-show before its start needs { early }; undoNoShow +
+                                     #   repo.undoNoShow / updateLocked noShowUndoneOf lower no_show_count (floor 0); a date move clears ticket_number (rule 31).
+                                     #   reopenEncounter no longer moves the appointment (ENCOUNTER_SOURCES.in_progress = checked_in only); timeline item `edited`.
+                                     #   Bulk: appointment.service bulkReschedule (full scope, booking checks per row incl. this run's slots, preview, own
+                                     #   transaction + audit `appointment.bulk_reschedule:n/m` each; route unaudited in the registry) + appointment.bulk.ts
+                                     #   runBulkReschedule (Messages Send for notify, messageService.sendFirstAvailable — skips the per-user minute limit — and
+                                     #   emitBulkAppointmentEvent → notification.listeners onBulkAppointmentEvent, one notice per doctor). Client:
+                                     #   EarlyActionConfirm (AppointmentDialog + useTodayActions), Undo no-show, EditedMark (visit page, VisitsTab,
+                                     #   PatientVisitHistory, TimelineTab), CalendarGrid columnAction → BulkRescheduleDialog (Appointments day view by doctor).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
