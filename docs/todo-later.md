@@ -181,6 +181,29 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 044 launch blockers follow-ups (owner — Wave 1 of the 2026-10-25 audit)
+
+Engineering of Wave 1 is on `044-launch-blockers` (MVP v1.42); FIN-04 (three-decimal currencies, your decision of
+2026-10-26: full support) follows as feature 045. What only you can do:
+
+- [ ] **Hall screen on the real TV (TEN-01)** — Branch settings → *Calling patients* → *Table, sound and waiting-hall screen*
+      → *Hall screens* → *Add screen*; open the link on the TV (it is shown once — copy it then), press *Start*, call a patient
+      from the waiting room and see the ticket; then *Remove* and watch the TV say its link was removed. Sign the hall TV's old
+      staff account out (or delete it) — it is no longer needed.
+- [ ] **WhatsApp numbers connected by support (MSG-01)** — every hand-connected number needs its **app secret** saved again in the
+      console (*Verify* says so for one saved before 044) and the console's *Webhook* address + verify token entered in that
+      number's Meta app (WhatsApp → Configuration → Webhook, subscribe to `messages`); then a STOP reply from a real phone.
+- [ ] **Embedded Signup (MSG-02)** — set all four `META_APP_ID`, `META_APP_SECRET`, `META_EMBEDDED_SIGNUP_CONFIG_ID`,
+      `META_WEBHOOK_VERIFY_TOKEN` (the API refuses some without the others) and point the platform app's webhook at
+      `https://<app host>/api/v1/webhooks/whatsapp`.
+- [ ] **E-invoicing in production (FIN-03)** — while the provider is the sandbox, production needs `ALLOW_SANDBOX_EINVOICING=true`
+      and every platform PDF prints *Test document — not a tax invoice*; a real provider (after ZATCA onboarding, F-2) refuses
+      to start until `SELLER_*` hold the real entity, VAT (`3…3`, 15 digits) and CR (10 digits) — F-3.
+- [ ] **Paging (OPS-01)** — optionally `GRAFANA_ALERT_WEBHOOK_URL` (a chat or paging webhook for critical and security alerts);
+      the certificate and queue-backlog rules are in K2's alert drill.
+- [ ] **CI (REL-01)** — the workflow is hardened but stays off (your decision 2026-10-26); switch it on when you want the
+      cloud gate (`docs/operations/release-rollback.md`).
+
 ## Wave 0 — your checklist before the first real clinic (audit 2026-10-25)
 
 The engineering part of Wave 0 is merged (043, f59e103, 2026-10-26). What is left can only be done by you, counsel, a
@@ -231,7 +254,9 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 
 ### Pilot limits and operations (record in `10-owner-signoffs.md`)
 - [ ] **Pilot limits** — one Saudi clinic in SAR; no waiting-hall *display* call mode (S-12) until Wave 1 1.1; no marketing
-      campaigns until Wave 1 1.2; no platform tax invoices (F-2) until Wave 1 1.4.
+      campaigns until Wave 1 1.2; no platform tax invoices (F-2) until Wave 1 1.4. *044 (once merged)*: the display mode is
+      safe with hall-screen links (1.1); campaigns need 1.2 plus P-1 / P-2 / L-6; platform PDFs print as test documents until
+      F-2 is done (1.4) — record what the pilot keeps off in `10-owner-signoffs.md`.
 - [ ] **O-1** Clinic set-up (profile, branch, rooms, hours, staff, services and prices, billing settings, templates).
 - [ ] **O-2** Import existing patients (their medical notes now show) — or decline.
 - [ ] **O-3** Staff training in Arabic and English; **O-4** the manual UAT of the audit's `05` §6 for receptionist, doctor,

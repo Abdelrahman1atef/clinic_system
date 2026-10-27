@@ -6,6 +6,15 @@ id) where one exists; rows marked **NEW** are missing from that checklist and sh
 
 Legend — **OWNER / LEGAL / CLINICIAN / PROVIDER / ACCOUNTANT ACTION REQUIRED**. "Blocks" = pilot (P) / launch (L).
 
+> **Status note, 2026-10-26 (feature 044, Wave 1 engineering, MVP v1.42)** — the rows stay as audited; what changed under
+> them: **F-3** placeholder seller data is now refused at start-up with a real e-invoicing provider, and the sandbox
+> provider needs `ALLOW_SANDBOX_EINVOICING=true` in production with every platform PDF titled *Test document — not a tax
+> invoice* (FIN-03) — F-2 / F-3 themselves remain owner decisions. **P-2** the engineering half is done (app secret required
+> for a hand-connected number, its webhook address shown in the console, the shared route on with `META_APP_SECRET`) — the
+> real-phone STOP walk remains. The waiting-hall screen opens with its own link, never a staff session (TEN-01), so the
+> *display* call mode no longer needs to be kept off in the pilot. Owner follow-ups: `docs/todo-later.md` *044 launch
+> blockers follow-ups*.
+
 ## 1. Legal and compliance (counsel)
 
 | # | Decision / approval | Checklist | Blocks | Evidence required | Owner | Date | Signature |

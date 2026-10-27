@@ -38,5 +38,5 @@
 
 ## Phase 8: Polish
 - [X] T014 MVP spec v1.42 amendments (§8, §13, §25, App. B, §19, §20)
-- [ ] T015 Full local gate; docs (phases, specs/README, status report, CLAUDE.md, todo-later, 10-owner-signoffs pilot conditions)
-- [ ] T016 Report to the owner — merge on "merge"
+- [X] T015 Full local gate; docs (phases, specs/README, status report, CLAUDE.md, todo-later, 10-owner-signoffs pilot conditions)
+- [X] T016 Report to the owner — merged on the owner's go (2026-10-27)

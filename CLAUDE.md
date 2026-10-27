@@ -571,6 +571,32 @@ server/src/
                                      #   reports/builders perioReadingLines, InvoiceLineDialog uses ToothNumberInput; medical_notes alert in
                                      #   PatientHubHeader / OverviewTab / PatientStrip (encounter alerts.medical_notes, stripPatient) and the
                                      #   PatientForm *Medical notes* textarea. Ten runbook fixes in docs/operations/.
+  # 044 (launch blockers — Wave 1 of the 2026-10-25 audit, MVP v1.42 — see specs/044-launch-blockers/): TEN-01 hall-screen links —
+                                     #   table waiting_displays (forced RLS; tenant-tables DELETE + NOT_EXPORTED), modules/waiting-display
+                                     #   (/branches/:branchId/displays, Branches Write, self-audited `waiting_display`; key
+                                     #   `<org>.<id>.<secret>`, sha-256 stored, identify() under runAsOrganization — no bypass;
+                                     #   waiting-display.auth.ts authenticateDisplay = `Authorization: Display <key>`, registered on
+                                     #   GET /appointments/calls BEFORE router.use(authenticate), next('route') otherwise; appointment.calls.ts
+                                     #   displayCallsFeed). Client: api/client.ts displayApi (no credentials), pages/WaitingDisplay (key from
+                                     #   #key=, kept in localStorage, dropped from the address; AuthContext skips its restore there),
+                                     #   components/branches/HallScreens in CallModeCard. MSG-01/02/06: channel.service requires a manual Meta
+                                     #   number's app_secret, webhookOf(row) in the PUT answer + step-up GET /platform/tenants/:id/channels/
+                                     #   :channel/webhook (channels:write); webhook.service shared route on with META_APP_SECRET, handshake with
+                                     #   META_WEBHOOK_VERIFY_TOKEN (all four META_* or none — env.ts), tenant route = its organisation only,
+                                     #   invalid_signature recorded via shared/platform-errors.ts; console ChannelWebhookDialog. FIN-01/02:
+                                     #   platform_invoices.paid_by_payment_id (migration 20261026120000 + backfill), repo.settleAndMarkPaid
+                                     #   (payment + invoice in one transaction); subscription.service applyPayment (idempotent: paid /
+                                     #   already / refunded) + paidEffects + applyReceived (checkout, pay, chargeOpenInvoice, redelivered
+                                     #   callbacks — 409 payment_already_received) + settleAndApply; upgrade charge without an answer = 409
+                                     #   payment_outcome_unknown, resolveOpenUpgrades resumes it under the same key/amount/card/description;
+                                     #   state.applyUpgrade compare-and-set; billing run first steps reconcilePayment (a month back, not the
+                                     #   last 10 min) and resumeUpgrade (result reconciled / refunded / upgrades_resumed). FIN-03: env
+                                     #   ALLOW_SANDBOX_EINVOICING + seller placeholder refusals, einvoice_provider (migration 20261026100000),
+                                     #   PlatformInvoiceReport *Test document* title. OPS: Grafana obs-tls-failing / obs-queue-backlog, contact
+                                     #   point owner-webhook (GRAFANA_ALERT_WEBHOOK_URL), heartbeat queue_waiting_max; ci.yml hardened (still
+                                     #   off). e2e: reception.spec.ts + account.spec.ts (project `journeys` after `platform`), factor secrets
+                                     #   and recovery codes in e2e/.auth/factors.json, compose.e2e.yaml PUBLIC_SITE_ADDRESS=http://site.localhost
+                                     #   (the localhost:8443 default made Caddy redirect plain-HTTP localhost — the stack never got ready).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
