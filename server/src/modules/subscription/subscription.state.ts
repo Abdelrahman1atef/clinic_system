@@ -174,12 +174,17 @@ export const applyCanceled = async (sub: repo.SubscriptionRow, at: Date, actor: 
   return true;
 };
 
-/** An upgrade paid now (rule B13): the plan changes at once, the period stays (no invoice when nothing was left to prorate). */
-export const applyUpgrade = async (sub: repo.SubscriptionRow, plan: { id: string; price_monthly: unknown; price_yearly: unknown }, invoice: { id: string } | null, at: Date, actor: Actor) => {
+/**
+ * An upgrade paid now (rule B13): the plan changes at once, the period stays (no invoice when nothing was left to
+ * prorate). 044 (audit FIN-02): once — only while the subscription is still on the plan it was read on, so the request
+ * and a late gateway callback for the same charge never both apply it (false for the one that lost).
+ */
+export const applyUpgrade = async (sub: repo.SubscriptionRow, plan: { id: string; price_monthly: unknown; price_yearly: unknown }, invoice: { id: string } | null, at: Date, actor: Actor): Promise<boolean> => {
   const before = mrrOf(sub.plan, sub.cycle);
   const after = mrrOf(plan, sub.cycle);
-  await repo.update(sub.id, { plan_id: plan.id, scheduled_plan_id: null, scheduled_cycle: null });
+  if (!(await repo.updateIf(sub.id, { plan_id: sub.plan_id, status: { not: 'canceled' } }, { plan_id: plan.id, scheduled_plan_id: null, scheduled_cycle: null }))) return false;
   await addEvent(sub, 'upgraded', sub.status, sub.status, actor, { from_plan: sub.plan_id, to_plan: plan.id, invoice_id: invoice?.id ?? null });
   await recordMovement(sub, 'expansion', plan.id, before, after, at, invoice?.id ?? null);
   await assignPlan(sub.organization_id, plan.id, 'Subscription upgraded');
+  return true;
 };

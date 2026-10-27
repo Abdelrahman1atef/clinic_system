@@ -30,15 +30,21 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
 /**
  * 032 (MVP v1.27 §25 rule B18): the platform's tax invoice to the clinic — seller and buyer, the lines, VAT and totals,
  * and the ZATCA Phase 2 QR code (drawn as vector modules, never an embedded image of outside data). Bilingual, RTL in
- * Arabic; *Simplified tax invoice* or *Tax invoice* by its e-invoice type.
+ * Arabic; *Simplified tax invoice* or *Tax invoice* by its e-invoice type. 044 (MVP v1.42 rule B18; audit FIN-03): a document
+ * of the sandbox provider is *Test document — not a tax invoice*, with a notice — the sandbox reports it cleared without ZATCA.
  */
 export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: PlatformInvoiceReportProps & { qr: QrPath | null }) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
   const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(language)) : '—');
-  const title = invoice.einvoice.type === 'standard' ? t('reports.platform_invoice.title_standard') : t('reports.platform_invoice.title_simplified');
+  const title = invoice.einvoice.sandbox
+    ? t('reports.platform_invoice.title_sandbox')
+    : invoice.einvoice.type === 'standard'
+      ? t('reports.platform_invoice.title_standard')
+      : t('reports.platform_invoice.title_simplified');
   return (
     <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl}>
+      {invoice.einvoice.sandbox && <Text style={styles.subtitle}>{t('reports.platform_invoice.sandbox_notice')}</Text>}
       <ReportSection
         title={t('reports.platform_invoice.details')}
         rtl={rtl}

@@ -29,7 +29,7 @@ test.describe.serial('entitlements follow the plan', () => {
     await page.goto('/billing/invoices');
     const result = await page.evaluate(async () => {
       const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
-      const token = (await refresh.json()).data.access_token as string;
+      const token = (await refresh.json()).data.token as string;
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
       const status = await (await fetch('/api/v1/auth/status', { headers })).json();
       const write = await fetch('/api/v1/invoices', { method: 'POST', headers, body: '{}' });
@@ -44,11 +44,18 @@ test.describe.serial('entitlements follow the plan', () => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     const refused = await page.evaluate(async () => {
       const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
-      const token = (await refresh.json()).data.access_token as string;
+      const token = (await refresh.json()).data.token as string;
+      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      // 044: a valid staff member (a branch and a role are required) — so the refusal is the plan limit, not validation.
+      const rows = (body: { data: unknown }) => (Array.isArray(body.data) ? body.data : (body.data as { items: unknown[] }).items) as { id: string; slug?: string }[];
+      const branch = rows(await (await fetch('/api/v1/branches', { headers })).json())[0];
+      const role = rows(await (await fetch('/api/v1/roles', { headers })).json()).find((r) => r.slug === 'receptionist');
       const res = await fetch('/api/v1/users', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'over-limit@e2e.clinic.test', first_name: 'Over', last_name: 'Limit', password: 'Over-Limit-E2e-1Aa!' }),
+        headers,
+        body: JSON.stringify({
+          email: 'over-limit@e2e.clinic.test', first_name: 'Over', last_name: 'Limit', password: 'Over-Limit-E2e-1Aa!', branch_id: branch.id, role_ids: [role?.id],
+        }),
       });
       return { status: res.status, body: await res.json() };
     });

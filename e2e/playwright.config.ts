@@ -53,5 +53,13 @@ export default defineConfig({
       dependencies: ['arabic'],
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // 044 (audit TST-01): the front desk's day and a person's account — after the platform specs, whose second clinic the
+      // clinic chooser needs and whose plan changes are undone by then.
+      name: 'journeys',
+      testMatch: /(reception|account)\.spec\.ts/,
+      dependencies: ['platform'],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });

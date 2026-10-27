@@ -16,6 +16,10 @@ export const deployDir = path.join(repoRoot, 'deploy');
 export const envE2ePath = path.join(deployDir, '.env');
 export const authStatePath = path.join(here, '.auth', 'state.json');
 export const bootstrapInfoPath = path.join(here, '.auth', 'bootstrap.json');
+/** 044: authenticator secrets and recovery codes by e-mail — kept across spec files (a worker restart loses module state). */
+export const factorStatePath = path.join(here, '.auth', 'factors.json');
+/** 044: the e2e operator — made once per stack; its authenticator secret and last used code step. */
+export const operatorStatePath = path.join(here, '.auth', 'operator.json');
 
 /** Isolates the e2e stack's containers/volumes/network from any dev stack the owner may have running. */
 export const COMPOSE_PROJECT_NAME = 'clinic-e2e';

@@ -1,20 +1,46 @@
 // 026 (US6, R24): signs a user in through the real sign-in form (never a storageState shortcut — the session
 // cookie is HttpOnly and set by the server's `Set-Cookie`, so a real browser round trip is the only way to get
 // it). `switchLanguage` toggles English/Arabic the same way a person would, from the sign-in screen's header.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { factorStatePath } from '../env';
 import { type Lang, t } from './i18n';
 import { totpCode } from './console';
 
-/** 028: authenticator secrets by e-mail — an Owner/Admin sets the second factor up at the first sign-in, then types a code each time. */
-const factorSecrets = new Map<string, string>();
-const lastStep = new Map<string, number>();
+/**
+ * 028: authenticator secrets by e-mail — an Owner/Admin sets the second factor up at the first sign-in, then types a code
+ * each time. 044: kept in a file with the recovery codes shown at set-up, so a later spec file (another worker after a
+ * failure) can still sign the Owner in, and the second-factor journey has a recovery code to use.
+ */
+type FactorState = Record<string, { secret?: string; recovery?: string[]; lastStep?: number }>;
+const readFactors = (): FactorState => {
+  try {
+    return JSON.parse(fs.readFileSync(factorStatePath, 'utf8')) as FactorState;
+  } catch {
+    return {};
+  }
+};
+/** Merges `value` into the e-mail's record (secret, recovery codes, the last 30 s step a code was used in). */
+const writeFactor = (email: string, value: FactorState[string]) => {
+  const all = readFactors();
+  fs.mkdirSync(path.dirname(factorStatePath), { recursive: true });
+  fs.writeFileSync(factorStatePath, JSON.stringify({ ...all, [email]: { ...all[email], ...value } }, null, 2), 'utf8');
+};
+export const factorOf = (email: string): { secret: string; recovery: string[] } | null => {
+  const record = readFactors()[email];
+  return record?.secret ? { secret: record.secret, recovery: record.recovery ?? [] } : null;
+};
 
-/** A code is accepted once per 30 s step (replay guard) — wait for the next step when this e-mail already used the current one. */
-async function freshCode(page: Page, email: string, secret: string): Promise<string> {
+/**
+ * A code is accepted once per 30 s step (replay guard) — wait for the next step when this e-mail already used the current
+ * one. 044: the last step is kept in the file too — a later spec file's worker would otherwise reuse a spent code.
+ */
+export async function freshCode(page: Page, email: string, secret: string): Promise<string> {
   const step = () => Math.floor(Date.now() / 30_000);
-  if (lastStep.get(email) === step()) await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 500);
-  lastStep.set(email, step());
+  if (readFactors()[email]?.lastStep === step()) await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 500);
+  writeFactor(email, { lastStep: step() });
   return totpCode(secret);
 }
 
@@ -43,13 +69,15 @@ export async function signIn(page: Page, email: string, password: string, lang: 
   await page.waitForFunction(() => !location.pathname.startsWith('/login') || document.querySelector('input[name="code"]') !== null);
   if (new URL(page.url()).pathname.startsWith('/factor-setup')) {
     const secret = (await page.locator('span[dir="ltr"]').first().innerText()).trim();
-    factorSecrets.set(email, secret);
     await codeInput.fill(await freshCode(page, email, secret));
     await page.getByRole('button', { name: t(lang, 'mfa.confirm') }).click();
+    const codes = page.getByRole('list', { name: t(lang, 'mfa.recovery_title') }).getByRole('listitem');
+    await expect(codes.first()).toBeVisible();
+    writeFactor(email, { secret, recovery: (await codes.allInnerTexts()).map((c) => c.trim()) });
     await page.getByLabel(t(lang, 'mfa.recovery_saved')).check();
     await page.getByRole('button', { name: t(lang, 'mfa.continue') }).click();
-  } else if (factorSecrets.has(email) && (await codeInput.count()) > 0) {
-    await codeInput.fill(await freshCode(page, email, factorSecrets.get(email)!));
+  } else if (factorOf(email) && (await codeInput.count()) > 0) {
+    await codeInput.fill(await freshCode(page, email, factorOf(email)!.secret));
     await page.getByRole('button', { name: t(lang, 'mfa.verify') }).click();
   }
   // After a `signOut` from somewhere other than /dashboard, the app returns to that same page on the next

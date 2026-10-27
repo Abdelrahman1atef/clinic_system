@@ -56,7 +56,7 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `process.unhandled_rejection` | error | — | yes | — | Unhandled promise rejection |
 | `process.started` | info | `node`, `pid`, `port` | — | — | Server started and listening |
 | `process.stopping` | info | `signal` | — | — | Shutdown signal received, closing connections |
-| `app.heartbeat` | info | `uptime_s`, `queues`, `disk_free_pct` | — | yes | Heartbeat |
+| `app.heartbeat` | info | `uptime_s`, `queues`, `disk_free_pct`, `queue_waiting_max` | — | yes | Heartbeat |
 | `health.not_ready` | warn | `failing` | — | — | Readiness check failed |
 | `drill.error` | error | `requested_by` | — | yes | Logging drill test error (harmless) |
 | `job.started` | debug | `queue`, `job_name`, `job_id`, `attempt` | — | — | Job started |
@@ -87,6 +87,11 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `billing.run` | info | `renewed`, `failed`, `suspended`, `canceled` | — | — | Hourly billing run finished (also carries `busy` and `lock_lost`; logged as error when the run lost its lock and stopped) |
 | `billing.unapplied_payment` | error | `organization_id`, `payment_id` | yes | — | A payment that paid nothing (its invoice was paid or voided first) could not be refunded — finance refunds it from the console |
 | `billing.refund_unrecorded` | error | `organization_id`, `payment_id`, `amount` | yes | — | A gateway refund went through but its credit note could not be recorded — repeating the same refund replays the gateway's answer and records it |
+| `billing.payment_reconciled` | info | `organization_id`, `payment_id` | — | — | 044: the billing run applied a payment the gateway had confirmed but that had not paid its invoice (FIN-01) |
+| `billing.payment_outcome_unknown` | warn | `organization_id`, `payment_id` | yes | — | 044: a card charge got no answer; it stays pending and is resumed under the same key (FIN-02) |
+| `billing.upgrade_not_applied` | error | `organization_id`, `invoice_id`, `reason` | — | — | 044: an upgrade was paid but not applied — its period ended or the plan changed since (`period_ended` / `plan_changed`); finance refunds or applies it by hand |
+| `billing.upgrade_unresumable` | error | `organization_id`, `payment_id`, `reason` | — | — | 044: an upgrade charge without an answer cannot be resumed (`card_replaced`, `period_ended`, `no_card_or_plan`) — finance looks the payment id up in the gateway |
+| `billing.payment_unattributed` | error | `organization_id`, `payment_id`, `invoice_id` | — | — | 044: a payment on an invoice an older release marked paid without naming its payer, with several candidates — finance decides, nothing is refunded automatically |
 
 Names never change once released; a renamed event keeps the old name as deprecated for one release.
 
@@ -256,6 +261,29 @@ container log files, old files under the backup work folder; then plan a larger 
 `/health/ready` answered 503 at least three times in five minutes (`health.not_ready` names the failing dependency:
 `database`, `redis` or `storage`). While it fails the proxy serves the maintenance page. **First response**: restore the
 named dependency (`docs/operations/incident-response.md`).
+
+The two rules below and the second channel were added by 044 (audit OPS-01, Wave 1).
+
+<a id="alert-obs-tls-failing"></a>
+### alert-obs-tls-failing — a certificate could not be obtained or renewed
+
+The proxy (`service="web"`) logged an error from its certificate manager (`tls.obtain` / `tls.renew` / on-demand) in the
+last hour. Caddy renews 30 days before expiry, so this is weeks of warning — but a clinic address or the console can go
+dark when it expires. **First response**: read the error (`docker compose logs web | grep '"logger":"tls'`): DNS not
+pointing at the server, port 80/443 blocked, the ACME rate limit, or `/internal/tls-ask` refusing an on-demand host.
+
+<a id="alert-obs-queue-backlog"></a>
+### alert-obs-queue-backlog — a job queue stays backed up
+
+For 15 minutes the longest waiting queue (`queue_waiting_max` on the heartbeat) stayed above 500 jobs: messages,
+reminders or audit entries are not keeping up. **First response**: the console's *Health* page lists the queues; check
+Redis, the worker's errors (`event="job.failed"`) and an outside service (WhatsApp, SMS, SMTP) that may be slow.
+
+### A second channel for paging
+
+`GRAFANA_ALERT_EMAILS` gets every alert. Set `GRAFANA_ALERT_WEBHOOK_URL` as well (an on-call / paging service's incoming
+webhook, or a chat webhook) and every **critical** and **security** alert is also posted there — e-mail alone is not a
+page. Either may be set without the other; with neither, nothing is delivered (the API overview dashboard says so).
 
 ## Retention
 

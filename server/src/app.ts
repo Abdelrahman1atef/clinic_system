@@ -16,6 +16,7 @@ import authRoutes from './modules/auth/auth.routes';
 import { authFactorRoutes, userFactorRoutes } from './modules/mfa/mfa.routes';
 import orgRoutes from './modules/organization/organization.routes';
 import branchRoutes from './modules/branch/branch.routes';
+import waitingDisplayRoutes from './modules/waiting-display/waiting-display.routes';
 import userRoutes from './modules/user/user.routes';
 import roleRoutes from './modules/role/role.routes';
 import patientRoutes from './modules/patient/patient.routes';
@@ -152,6 +153,8 @@ app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/branches/:branchId/rooms', branchRoomRoutes);
 app.use('/api/v1/branches/:branchId/working-hours', branchWorkingHoursRoutes);
 app.use('/api/v1/branches/:branchId/holidays', branchHolidayRoutes);
+// 044 (MVP v1.42 §8 rule 26): the branch's waiting-hall screen links.
+app.use('/api/v1/branches/:branchId/displays', waitingDisplayRoutes);
 app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/rooms', roomRoutes);
 app.use('/api/v1/working-hours', workingHoursRoutes);

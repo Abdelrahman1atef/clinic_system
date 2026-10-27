@@ -10,6 +10,8 @@ import { S3Client, CreateBucketCommand, HeadBucketCommand } from '@aws-sdk/clien
 import {
   authStatePath,
   bootstrapInfoPath,
+  factorStatePath,
+  operatorStatePath,
   COMPOSE_ARGS,
   deployDir,
   envE2ePath,
@@ -174,6 +176,8 @@ export default async function globalSetup() {
     PUBLIC_CHALLENGE_SECRET: randomSecret(48),
     // 043: production refuses to start without a backup heartbeat; the e2e stack runs no backup, so nothing pings it.
     BACKUP_HEARTBEAT_URL: 'https://heartbeat.invalid/e2e',
+    // 044: the only e-invoicing provider is the sandbox — production refuses it unless acknowledged.
+    ALLOW_SANDBOX_EINVOICING: 'true',
 
     REDIS_HOST: 'redis',
     REDIS_PORT: '6379',
@@ -247,4 +251,7 @@ export default async function globalSetup() {
   // No pre-baked storageState: the critical path signs in as its own first step (the session's HttpOnly cookie
   // cannot be written from Node anyway — only a real sign-in through the browser sets it).
   if (fs.existsSync(authStatePath)) fs.rmSync(authStatePath);
+  // 044: a fresh stack has no second factors yet.
+  if (fs.existsSync(factorStatePath)) fs.rmSync(factorStatePath);
+  if (fs.existsSync(operatorStatePath)) fs.rmSync(operatorStatePath);
 }

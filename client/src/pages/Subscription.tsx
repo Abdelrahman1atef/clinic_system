@@ -107,6 +107,9 @@ export default function Subscription() {
       setData(result);
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      // 044 (audit FIN-01): a conflict means the subscription moved meanwhile — e.g. a payment already received was
+      // applied instead of opening the gateway — so the page reads it again.
+      if (isApiError(err) && err.status === 409) void load();
     } finally {
       setBusy(false);
     }

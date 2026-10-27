@@ -741,7 +741,18 @@ export default function Encounter() {
               </Button>
             )}
             {can('documents', 'upload') && encounter.status !== 'cancelled' && (
-              <FileTrigger name="visit-attach-document" size="sm" accept={ACCEPT} multiple onFiles={setAttachFiles}>
+              <FileTrigger
+                name="visit-attach-document"
+                size="sm"
+                accept={ACCEPT}
+                multiple
+                onFiles={(files) => {
+                  // 044 (found by the e2e run): the upload dialog lives in the Documents section — open it, or the dialog
+                  // would stay inside a hidden section and nothing would appear.
+                  setAttachFiles(files);
+                  selectPanel('documents');
+                }}
+              >
                 <Paperclip className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.attach_document')}
               </FileTrigger>

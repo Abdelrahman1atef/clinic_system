@@ -9,8 +9,13 @@ import {
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
+import { authenticateDisplay } from '../waiting-display/waiting-display.auth';
 
 const router = Router({ caseSensitive: true });
+
+// 044 (MVP v1.42 §8 rule 26; audit TEN-01): a hall screen's display link reads the calls feed — and nothing else. Any other
+// Authorization falls through (next('route')) to the staff routes below.
+router.get('/calls', authenticateDisplay, c.displayCalls);
 
 router.use(authenticate);
 

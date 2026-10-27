@@ -7,7 +7,7 @@
 // Receptionist created in step 2 are real users with real roles (proving RBAC provisioning works), and the
 // Doctor is the one who actually opens and runs the visit (steps 9-17), because only a provider may start one.
 // A fuller role-by-role walk is the owner's manual quickstart §22 pass (quickstart.md step 14), not this suite.
-import { test, expect } from './helpers/fixtures';
+import { test, expect, closeDialog } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
 import { communicationTick } from './helpers/cli';
 import path from 'node:path';
@@ -60,6 +60,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   let appointmentDateTime = '';
   let patientId = '';
   let encounterId = '';
+  let messagesBefore = 0;
 
   await test.step('0. sign in as the bootstrapped Owner', async () => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
@@ -127,14 +128,17 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // ahead is comfortably clear of that regardless. Working hours were set for every day in step 1, so
     // tomorrow has slots too. Computed from the dialog's own default (the app's notion of "today"), not this
     // process's clock, which could be in a different timezone from the browser/server.
+    // 044 (audit TST-01): two days ahead, not one — the 24-hour reminder (step 7) only goes to an appointment that already
+    // existed when the reminder fell due (MVP §13 rule 15, §21 #11), so a booking made less than 24 hours ahead never gets
+    // one; step 7 used to pass on the confirmation alone.
     const dateField = dialog.locator('input[name="date"]');
     const today = await dateField.inputValue();
-    const tomorrow = addDays(today, 1);
-    await dateField.fill(tomorrow);
+    const visitDay = addDays(today, 2);
+    await dateField.fill(visitDay);
     const slot = dialog.locator('[role="radio"]').first();
     await expect(slot).toBeVisible({ timeout: 15_000 });
     const slotLabel = (await slot.textContent())?.trim() ?? '9:00 AM';
-    appointmentDateTime = `${tomorrow}T${to24Hour(slotLabel)}:00+03:00`;
+    appointmentDateTime = `${visitDay}T${to24Hour(slotLabel)}:00+03:00`;
     await slot.click();
     await dialog.getByRole('button', { name: 'Book appointment' }).click();
     await expect(dialog).toBeHidden();
@@ -152,13 +156,18 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
     await page.goto(`/patients/${patientId}?tab=messages`);
     await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
+    messagesBefore = await page.getByTestId(/^message-/).count();
   });
 
   await test.step('7. the 24-hour reminder, via the communication tick', async () => {
+    // 044 (audit TST-01): a new message, not the confirmation already there.
     const apptTime = new Date(appointmentDateTime);
     communicationTick(new Date(apptTime.getTime() - 24 * 60 * 60 * 1000));
-    await page.reload();
-    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 30_000 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 10_000 });
+      expect(await page.getByTestId(/^message-/).count()).toBeGreaterThan(messagesBefore);
+    }).toPass({ timeout: 45_000 });
   });
 
   await test.step('8. check the patient in', async () => {
@@ -168,7 +177,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.getByRole('button', { name: 'Check in', exact: true }).click();
     // A page filter's hidden <option value="checked_in"> shares this text with the visible status badge.
     await expect(page.getByText('Checked in').and(page.locator(':visible')).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await closeDialog(page);
   });
 
   await test.step('switch to the Doctor to run the visit', async () => {
@@ -186,17 +195,26 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('10. record the chief complaint and notes', async () => {
     await page.locator('textarea[name="chief_complaint"]').fill('Sensitivity in the lower right molar.');
     await page.locator('textarea[name="clinical_notes"]').fill('No swelling observed. Mild sensitivity to cold.');
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/encounters/${encounterId}` && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Save notes' }).click();
+    expect((await saved).status()).toBe(200);
+    // 044 (audit TST-01): the notes are kept — read back after a reload.
+    await page.reload();
+    await expect(page.locator('textarea[name="chief_complaint"]')).toHaveValue('Sensitivity in the lower right molar.');
+    await expect(page.locator('textarea[name="clinical_notes"]')).toHaveValue('No swelling observed. Mild sensitivity to cold.');
   });
 
   await test.step('11. add a clinical finding', async () => {
+    await openPanel(page, encounterId, 'findings');
     await page.getByLabel('Search findings').fill('Mild sensitivity');
     await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
     await page.locator('button[type="submit"][form="finding-form"]').click();
-    await expect(page.getByText('Mild sensitivity').first()).toBeVisible();
+    // In the Diagnosis section — the (hidden) notes field holds the same words.
+    await expect(page.locator('#step-findings').getByText('Mild sensitivity').first()).toBeVisible();
   });
 
   await test.step('12. set a condition on a tooth in the chart', async () => {
+    await openPanel(page, encounterId, 'chart');
     await page.getByRole('button', { name: /^Tooth 30,/ }).click();
     // Exactly one tooth selected: the single-tooth panel offers "Add condition" (the two-or-more-teeth
     // SelectionCard's "Add condition to selected" is not shown).
@@ -214,6 +232,9 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
     await page.locator('button[type="submit"][form="plan-teeth-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    // 044 (audit TST-01): the plan exists and is linked to this visit — its section lists it.
+    await openPanel(page, encounterId, 'plan');
+    await expect(page.locator('#step-plan').getByText('Routine care plan').first()).toBeVisible();
   });
 
   await test.step('15. record a procedure for the visit', async () => {
@@ -221,6 +242,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // to come back from GET /treatment-plans?linkable=true, which this plan's freshly-created item did not in
     // this run — recording the procedure directly (Procedures → Add procedure) exercises the same billable-work
     // path (MVP §9 rule 6) without depending on that particular linking timing.
+    await openPanel(page, encounterId, 'procedures');
     await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
     await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
     await page.locator('button[type="submit"][form="procedure-form"]').click();
@@ -239,6 +261,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('16b. complete the visit', async () => {
+    await openPanel(page, encounterId, 'summary');
     // Two "Complete visit" buttons exist (the page header's and the Summary card's) — either does the same
     // action; the Summary one is unambiguous once scoped to its region.
     await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Complete visit' }).click();
@@ -289,7 +312,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.locator('input[name="amount"]').fill('50');
     await page.getByRole('button', { name: 'Save payment', exact: true }).click();
     await expect(page.getByTestId('payment-saved')).toBeVisible();
-    await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await closeDialog(page);
   });
 
   await test.step('20. the outstanding balance shows on the hub', async () => {
@@ -300,9 +323,17 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('21. send a payment reminder', async () => {
+    await page.goto(`/patients/${patientId}?tab=messages`);
+    await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 15_000 });
+    const before = await page.getByTestId(/^message-/).count();
     await page.goto(`/patients/${patientId}?tab=billing`);
     await page.getByRole('button', { name: 'Send payment reminder' }).click();
+    const sent = page.waitForResponse((r) => /\/api\/v1\/messages(\/send)?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    expect((await sent).status()).toBeLessThan(300);
+    // 044 (audit TST-01): the reminder is in the patient's message history.
+    await page.goto(`/patients/${patientId}?tab=messages`);
+    await expect(page.getByTestId(/^message-/)).toHaveCount(before + 1, { timeout: 15_000 });
   });
 
   await test.step('switch back to the Owner for the dashboard and audit log', async () => {
@@ -312,13 +343,28 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('22. the dashboard shows figures', async () => {
     await page.goto('/dashboard');
     await expect(page.getByTestId('clinic-dashboard')).toBeVisible();
+    // 044 (audit TST-01): today's takings include the 50 received in step 19, and the balance left is outstanding.
+    const glance = page.getByTestId('glance-summary');
+    await expect(glance).toContainText(/Today's revenue\s*SAR\s*50\.00/);
+    await expect(glance).toContainText(/Outstanding\s*SAR\s*[1-9]/);
   });
 
   await test.step('23. the audit log shows the actions', async () => {
     await page.goto('/admin/audit-logs');
     await expect(page.locator('table tbody tr').first()).toBeVisible();
+    // 044 (audit TST-01): the front desk's billing steps are there under their author.
+    await expect(page.locator('table tbody')).toContainText('Reem Nasser');
   });
 });
+
+/**
+ * The visit page shows one section at a time since the reception walk of 2026-10-19 (`?panel=`, MVP §9 rule 16 as
+ * amended) — a step opens its section first, as a person would from the section bar.
+ */
+async function openPanel(page: import('@playwright/test').Page, encounterId: string, panel: 'findings' | 'chart' | 'procedures' | 'plan' | 'summary') {
+  await page.goto(`/encounters/${encounterId}?panel=${panel}`);
+  await expect(page.locator(`#step-${panel}`)).toHaveAttribute('data-panel-open', 'true');
+}
 
 async function createUser(
   page: import('@playwright/test').Page,

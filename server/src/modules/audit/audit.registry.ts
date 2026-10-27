@@ -37,7 +37,8 @@ export interface AuditedResource {
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
-  { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false },
+  // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.
+  { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false, selfAudited: ['displays'] },
   {
     route: 'users',
     entityType: 'user',
@@ -206,6 +207,8 @@ export const ENTITY_TYPES = [
   ...new Set([
     ...AUDITED_RESOURCES.map((r) => r.entityType),
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
+    // 044 (MVP v1.42 §8 rule 26): hall-screen links.
+    'waiting_display',
     'message', 'communication_settings', 'marketing_consent', 'notification',
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
     // clinical-exchange services; on-screen report reads are not recorded.

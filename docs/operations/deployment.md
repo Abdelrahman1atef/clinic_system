@@ -91,6 +91,7 @@ file; the ones you must not leave blank in production:
 | `PUBLIC_CHALLENGE_SECRET` | 32+ random characters — signs the public site's bot check |
 | `SUPPORT_PHONE`/`SUPPORT_WHATSAPP`/`SUPPORT_EMAIL` | at least one, so the in-app Help guide and the support runbook have a contact — see `docs/operations/support.md` |
 | `BACKUP_AGE_RECIPIENT`/`BACKUP_REMOTE` | the backup's public key and off-site remote — see `docs/operations/backup-restore.md` |
+| `ALLOW_SANDBOX_EINVOICING` | **required** while the only e-invoicing provider is the sandbox (044): `true`, and every platform invoice prints as a test document — or real `SELLER_*` details and a real provider |
 | `BACKUP_HEARTBEAT_URL` | **required** (043): the external dead man's switch the hourly backup pings — the API refuses to start without it |
 | `SMTP_HOST` (+ `SMTP_*`) | without it password resets and invitations are logged and never sent (owner item P-4) |
 

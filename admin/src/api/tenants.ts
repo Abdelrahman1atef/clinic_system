@@ -196,6 +196,14 @@ export interface ChannelSetting {
   verified_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
+  /** 044 (audit MSG-01): only in the answer to saving a hand-connected WhatsApp number. */
+  webhook?: ChannelWebhook | null;
+}
+
+/** 044 (MVP v1.42 §25 P20): where a hand-connected number's own Meta app posts its webhooks. */
+export interface ChannelWebhook {
+  url: string;
+  verify_token: string;
 }
 
 export interface ChannelCredentialsInput {
@@ -211,6 +219,9 @@ export const channels = async (id: string): Promise<ChannelSetting[]> => (await 
 
 export const saveChannel = async (id: string, channel: ChannelName, input: ChannelCredentialsInput): Promise<ChannelSetting> =>
   (await api.put<ChannelSetting>(`/tenants/${id}/channels/${channel}`, input)).data;
+
+export const channelWebhook = async (id: string, channel: ChannelName): Promise<ChannelWebhook> =>
+  (await api.get<ChannelWebhook>(`/tenants/${id}/channels/${channel}/webhook`)).data;
 
 export const verifyChannel = async (id: string, channel: ChannelName): Promise<ChannelSetting> =>
   (await api.post<ChannelSetting>(`/tenants/${id}/channels/${channel}/verify`, {})).data;

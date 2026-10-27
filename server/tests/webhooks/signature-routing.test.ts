@@ -135,3 +135,68 @@ describe('an entry nobody owns', () => {
     expect(JSON.stringify(notes)).not.toContain(PHONE);
   });
 });
+
+/**
+ * 044 (MVP v1.42 §13 rule 22, §25 P23; audit 2026-10-25 MSG-02): numbers connected through Embedded Signup post to the shared
+ * address, signed with the platform's Meta app secret — and that address answered 404 unless a platform shared number was
+ * configured (WHATSAPP_PROVIDER=meta). It now works whenever META_APP_SECRET is set, with its own verify token.
+ */
+describe('the shared address without a platform shared number (MSG-02)', () => {
+  const VERIFY = 'meta-webhook-verify-token-0123456789';
+  beforeEach(() => {
+    Object.assign(env as unknown as Env, { WHATSAPP_PROVIDER: 'none', META_APP_SECRET: PLATFORM, META_WEBHOOK_VERIFY_TOKEN: VERIFY });
+  });
+  afterEach(() => {
+    Object.assign(env as unknown as Env, { META_WEBHOOK_VERIFY_TOKEN: undefined });
+  });
+
+  it('answers Meta\'s handshake with META_WEBHOOK_VERIFY_TOKEN', async () => {
+    const ok = await request(app).get('/api/v1/webhooks/whatsapp').query({ 'hub.mode': 'subscribe', 'hub.verify_token': VERIFY, 'hub.challenge': '777' });
+    expect(ok.status).toBe(200);
+    expect(ok.text).toBe('777');
+    expect((await request(app).get('/api/v1/webhooks/whatsapp').query({ 'hub.mode': 'subscribe', 'hub.verify_token': 'nope', 'hub.challenge': '777' })).status).toBe(403);
+  });
+
+  it('takes a STOP signed with the platform app secret for an Embedded Signup number', async () => {
+    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: orgB, channel: 'whatsapp' }, data: { connection: 'embedded_signup' } });
+    const res = await send('/api/v1/webhooks/whatsapp', payload('PN-B'), PLATFORM);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ opted_out: 1 });
+    expect(await marketing(patientB)).toBe(false);
+    expect(await marketing(patientA)).toBe(true);
+  });
+
+  it('still refuses an unsigned post or another secret', async () => {
+    expect((await send('/api/v1/webhooks/whatsapp', payload('PN-B'), null)).status).toBe(401);
+    expect((await send('/api/v1/webhooks/whatsapp', payload('PN-B'), OWN)).status).toBe(401);
+  });
+
+  it('answers 404 when neither a platform number nor META_APP_SECRET is configured', async () => {
+    Object.assign(env as unknown as Env, { META_APP_SECRET: undefined });
+    expect((await send('/api/v1/webhooks/whatsapp', payload('PN-B'), PLATFORM)).status).toBe(404);
+  });
+});
+
+/**
+ * 044 (audit MSG-06): a post to one clinic's own address acted on every clinic on the platform sender when the entry named the
+ * shared number (a clinic that moved from a manual number to the platform sender keeps its address). It acts on that clinic only.
+ */
+describe('a clinic\'s own address never reaches another clinic (MSG-06)', () => {
+  it('applies a report naming the shared number to the address\'s own clinic only', async () => {
+    Object.assign(env as unknown as Env, { WHATSAPP_PROVIDER: 'meta', WHATSAPP_PHONE_NUMBER_ID: 'PN-PLATFORM' });
+    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: orgA, channel: 'whatsapp' }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
+    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: orgB, channel: 'whatsapp' }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
+    const branchB = await prisma.branch.findFirstOrThrow({ where: { organization_id: orgB } });
+    const messageB = await prisma.message.create({
+      data: { branch_id: branchB.id, patient_id: patientB, template_type: 'general', channel: 'whatsapp', recipient: E164, body: 'Hi', status: 'sent', sent_at: new Date('2030-03-17T17:00:00Z'), attempts: 1, provider_message_id: 'wamid.B9' },
+    });
+    const report = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'W', changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'PN-PLATFORM' }, statuses: [{ id: 'wamid.B9', status: 'delivered', timestamp: '1900000000', recipient_id: PHONE }] } }] }],
+    };
+    const res = await send(`/api/v1/webhooks/whatsapp/${TOKEN}`, report, OWN);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ processed: 0 });
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: messageB.id } })).status).toBe('sent');
+  });
+});

@@ -33,7 +33,7 @@ export const LOG_EVENTS = {
   'process.unhandled_rejection': { level: 'error', fields: [], errors: true, description: 'Unhandled promise rejection', alert: 'obs-error-spike' },
   'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },
   'process.stopping': { level: 'info', fields: ['signal'], description: 'Shutdown signal received, closing connections' },
-  'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
+  'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct', 'queue_waiting_max'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
   // 043 (audit 2026-10-25 OPS-01): a readiness check answered 503 — the dependency names only, for obs-not-ready.
   'health.not_ready': { level: 'warn', fields: ['failing'], description: 'Readiness check failed', alert: 'obs-not-ready' },
   'drill.error': { level: 'error', fields: ['requested_by'], synthetic: true, description: 'Logging drill test error (harmless)' },
@@ -67,6 +67,12 @@ export const LOG_EVENTS = {
   // Audit 2026-10-19 (AUD-11/16): money that moved without its record — finance must look at the payment in the console.
   'billing.unapplied_payment': { level: 'error', fields: ['organization_id', 'payment_id'], errors: true, description: 'Payment that paid nothing could not be refunded' },
   'billing.refund_unrecorded': { level: 'error', fields: ['organization_id', 'payment_id', 'amount'], errors: true, description: 'Gateway refund made but not recorded' },
+  // 044 (audit FIN-01, FIN-02): a payment applied late, a charge without an answer, an upgrade paid after its period.
+  'billing.payment_reconciled': { level: 'info', fields: ['organization_id', 'payment_id'], description: 'Confirmed payment applied by the billing run' },
+  'billing.payment_outcome_unknown': { level: 'warn', fields: ['organization_id', 'payment_id'], errors: true, description: 'Card charge got no answer — resumed under the same key' },
+  'billing.upgrade_not_applied': { level: 'error', fields: ['organization_id', 'invoice_id', 'reason'], description: 'Upgrade paid but not applied (period ended, or the plan changed since) — finance decides' },
+  'billing.upgrade_unresumable': { level: 'error', fields: ['organization_id', 'payment_id', 'reason'], description: 'Upgrade charge without an answer that cannot be resumed (card replaced, period ended) — finance checks the gateway' },
+  'billing.payment_unattributed': { level: 'error', fields: ['organization_id', 'payment_id', 'invoice_id'], description: 'Payment on an invoice paid without a recorded payer and several candidates — finance decides' },
 } as const satisfies Record<string, LogEventDefinition>;
 
 export type LogEventName = keyof typeof LOG_EVENTS;

@@ -30,6 +30,13 @@ export const save = async (req: Request, res: Response) => {
   return successResponse(res, await service.saveCredentials(id, channel, req.body, currentAdmin(req).id), 'messages.channel_saved');
 };
 
+/** 044 (audit MSG-01): the webhook address of a manually connected number, shown again (channels:write, step-up). */
+export const whatsappWebhook = async (req: Request, res: Response) => {
+  const id = await orgOf(req, res);
+  if (channelOf(req) !== 'whatsapp') throw notFound('errors.channel_webhook_not_found');
+  return successResponse(res, await service.whatsappWebhook(id));
+};
+
 export const verify = async (req: Request, res: Response) => {
   const id = await orgOf(req, res);
   return successResponse(res, await service.verify(id, channelOf(req), currentAdmin(req).id), 'messages.channel_verified');

@@ -566,6 +566,59 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-23 | 039 payment-before-waiting-room (MVP v1.35 §8 rule 22, §12 rule 33, §15, §18, §20 note; the owner's missing story — the patient pays before the waiting room; migrations `20261023130000_appointment_status_awaiting_payment` (enum value on its own) and `20261023150000_checkin_payment` — `organizations.checkin_payment_required` (default true) / `checkin_payment_rule` (full_share / any_amount), `appointments.unpaid_admission_reason`; status *Awaiting payment*, the check-in gate seam `shared/checkin-payment.ts`, admission after payment or a zero-share issue, `POST /appointments/:id/admit-unpaid`, the Today board's *At the desk — awaiting payment*, Billing settings toggle + amount) | no — branch `039-payment-before-waiting-room` (based on `chore/final-walk` 0876d43), merge after review | server 108 files one by one on `clinic_system_039_test`: 2 994 passed, 14 failed — all in `cli/demo-clinic` / `demo-showcase`, the base branch's demo payment rounding (73cafc1), not 039; typecheck + lint clean; client 104 files / 992 tests (1 existing skip), typecheck, lint clean, build:check 265.2 / 267 KB (+1.1 over the base) |
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 | 2026-10-26 | 043 pilot-blockers (Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41; no migration: the backup image builds (per-Dockerfile allow-list) and `deploy.sh` stops without backups; dump + manifest from one snapshot; `restore.sh` onto a new server with guards, `--no-privileges`, `db-roles`, `rls-check` as `clinic_app`, documents from `--files`; libpq-safe database URLs (found here: `?schema=public` broke every backup); `rehearse-local.sh`; Express 5.3 / body-parser 2.4, multer 2.5, nodemailer 10.2; one tooth notation on screens and prints; medical notes as an alert; `BACKUP_HEARTBEAT_URL` required + backup / disk / readiness alert rules; `identity-check` through the bypass role; ten runbook fixes) | yes (2026-10-26, `git merge --no-ff`, f59e103 — on the owner's go) | server 321 processes / 7,949 tests (10 conditional skips), `npm audit --omit=dev` 0 high; clinic 300 files / 2,908 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 253, build:check 195.9 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; local backup → restore rehearsal passed |
+| 2026-10-27 | 044 launch-blockers (Wave 1 of the 2026-10-25 production readiness audit, MVP v1.42; migrations `20261026100000_platform_einvoice_provider`, `20261026110000_waiting_displays` (forced RLS), `20261026120000_platform_payment_applied` — all additive: hall-screen links for the waiting-hall TV, never a staff session (TEN-01); WhatsApp webhooks for hand-connected numbers (app secret required, address + verify token in the console) and for Embedded Signup numbers (shared route on with `META_APP_SECRET`), a number's route acts on its clinic only (MSG-01/02/06); a confirmed platform payment applied — never charged again — and an upgrade charge without an answer resumed under its own key (FIN-01/02); no *Tax invoice* from the e-invoicing sandbox in production (FIN-03); certificate / queue alerts and a paging webhook; a hardened CI workflow, still off; browser journeys + three bugs they found) | yes (2026-10-27, `git merge --no-ff` — on the owner's go) | server 336 processes / 7,718 tests (10 conditional skips; 8 units that timed out under memory pressure re-run alone: 21 / 21 green); clinic 302 files / 2,916 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK (3 additive migrations); e2e on the real built images: 10 passed (`specs/044-launch-blockers/evidence/e2e-run.txt`) |
+
+### 044 launch-blockers — hand-off (2026-10-27, MVP v1.42 — merged on the owner's go)
+
+Wave 1 of `docs/audits/2026-10-25-production-readiness/` (engineering part), branch `044-launch-blockers`. Spec / plan / tasks:
+`specs/044-launch-blockers/`. FIN-04 (three-decimal currencies, the owner's choice of full support) follows as feature 045.
+
+**Built and verified by the agent** (each finding has a test that fails on `master` and passes here)
+- **Hall TV (TEN-01)** — Branch settings → *Calling patients* → *Hall screens*: a TV gets its own link (shown once, at most five
+  live per branch); the link opens only the branch's calls of the day, never refreshes into a session and stops when the screen
+  is removed (`waiting_displays`, forced RLS, `Authorization: Display <key>`). No staff account needs to stay signed in on a TV.
+- **WhatsApp webhooks (MSG-01/02/06)** — a number connected by support needs its Meta app secret; the console shows its webhook
+  address and verify token after saving (and from *Webhook*, with a fresh code); *Verify* says when a number saved before 044
+  lacks the secret. The shared route works for Embedded Signup numbers whenever `META_APP_SECRET` is set (handshake
+  `META_WEBHOOK_VERIFY_TOKEN`; the four `META_*` are set together or the API refuses to start). A post to a number's own route
+  acts on that clinic only; a bad signature there is recorded in the console's webhook errors.
+- **Double charges (FIN-01/02)** — the invoice records the payment that paid it; an issued invoice is paid in the same
+  transaction as its payment. A payment the gateway confirmed but that never paid its invoice is applied by the redelivered
+  callback, the next charge, *Pay now* or a new checkout (409 *already received*) and by the billing run's new first step — or
+  refunded once. An upgrade charge without an answer answers 409 *not confirmed yet*, stays pending and is resumed under the same
+  key by the next click or the billing run; a late success applies the upgrade once (compare-and-set). An independent
+  review of this change found five edge paths, all fixed with tests (4a12296): a payer refunded when an older release
+  had paid the invoice without naming it (during a deploy or rollback), a new checkout starting on the wrong plan, an old
+  upgrade callback undoing a later plan change, a resume with a newly saved card, and paid invoices whose subscription
+  update a stop cut off. Left open: a checkout payment the gateway took but never confirmed (needs the real gateway driver).
+- **E-invoicing sandbox (FIN-03)** — production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true`, and a real
+  provider with placeholder seller data; documents record their provider; sandbox PDFs read *Test document — not a tax invoice*.
+- **Operations (OPS-01, REL-01)** — Grafana rules `obs-tls-failing`, `obs-queue-backlog`, an optional paging webhook
+  (`GRAFANA_ALERT_WEBHOOK_URL`); the CI workflow hardened (read-only token, pinned actions, the missing suites, the backup image and
+  the local rehearsal) — still switched off by the owner's decision.
+- **Browser journeys (TST-01)** — the suite had not run since 2026-10-20 and could not: since 031 the public site's default address
+  made Caddy redirect plain-HTTP `localhost`, so the e2e stack never became ready. Fixed in `compose.e2e.yaml`; the critical path
+  now really checks the 24-hour reminder (a booking under 24 hours ahead never gets one — the step had passed on the
+  confirmation alone), the notes, the plan, the reminder, the dashboard figures and the audit trail; new journeys for the front
+  desk (paid check-in, walk-in, let in unpaid, call, hall TV by link and its removal) and accounts (wrong code, recovery code
+  once, clinic chooser and switch); the 027–028 console, entitlement and support-session specs repaired and green.
+  **The first full run found three real bugs, fixed with tests:** the web image built the operator console against the clinic
+  API (`VITE_API_URL=/api/v1` for every app), so **no operator could sign in to a built console** — 043's candidate images have it
+  too; the visit header's *Attach document* opened nothing while another section was shown; the patient search never found a full
+  name ("Lina Saleh") — now matched word by word (§7 rule 14).
+
+**Gate** — the feature-log row (full local gate, 2026-10-27); e2e evidence in `specs/044-launch-blockers/evidence/e2e-run.txt`.
+
+**Not verified here** — a staging deploy and a staging e2e run, a real Meta app (webhook handshake, STOP from a phone), a real
+payment gateway (FIN-01/02 are proven against the sandbox's forced interleavings), alert delivery (drill K2), the hall TV on a real
+TV.
+
+**Small things seen, left for later** — `platform-bootstrap` accepts an e-mail the console's sign-in refuses (e.g. `x@y.e2e`); a
+transition answer can reopen the appointment dialog when it is closed before the answer arrives.
+
+**Owner** — merged on your go (2026-10-27); your follow-ups are in `docs/todo-later.md` *044 launch blockers follow-ups* (hall-screen links on the
+TV, app secret + webhook per hand-connected number, the `META_*` set, `ALLOW_SANDBOX_EINVOICING` while the provider is the sandbox,
+optional paging webhook) — and **rebuild the web image** before any deploy (the console fix is in it).
 
 ### 043 pilot-blockers — hand-off (2026-10-26, MVP v1.41 — merged f59e103)
 
@@ -610,6 +663,7 @@ One row per production deploy: the commit, the images built on the server from i
 
 | Date | Commit | Images (IMAGE ID) | Gate | Deployed by | Notes |
 |---|---|---|---|---|---|
+| 2026-10-27 | `044-launch-blockers` (candidate, not deployed) | e2e images built from the branch for the browser run (api / web `:e2e`), not the release — rebuild on the server from the merged commit | full local gate green (feature-log row), e2e 10 / 10 | — | **rebuild the web image**: 043's candidate web image built the operator console against the clinic API (no operator could sign in) — fixed in 044 (0e66baf) |
 | 2026-10-26 | `043-pilot-blockers` @ `67e219b` (candidate, not deployed) | local candidates — api `sha256:1ff7ce7d5d44`, backup `sha256:9199646bb870`, web `sha256:123e787b72a4` | full local gate green (`specs/043-pilot-blockers/quickstart.md`), `npm audit --omit=dev` 0 high, rehearsal passed | — | rebuild on the server after the merge with its `PUBLIC_*` values; one Playwright run on staging still owed (TST-01) |
 
 ### 039 payment-before-waiting-room — hand-off (2026-10-23, MVP v1.35)

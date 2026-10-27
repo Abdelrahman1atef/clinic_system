@@ -547,15 +547,16 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-REC-12: The Waiting-Hall Screen
 - **User Story:**
   > *As a receptionist in a bigger clinic, I want a screen in the waiting hall that shows the ticket being called, its doctor and room, so that patients know when to go in without anyone shouting names.*
-- **Permissions Required:** `appointments:read` (the account the hall's browser is signed in with); the branch's call mode set to *Table, sound and waiting-hall screen* (US-ADM-03)
-- **UI Route:** `/waiting-display` (from Branch settings → *Calling patients* → **Open the waiting-hall screen**)
+- **Permissions Required:** none on the TV *(v1.42)* — the screen opens with its **hall-screen link**, made by the Owner or an Admin (`branches:write`) in Branch settings; the branch's call mode set to *Table, sound and waiting-hall screen* (US-ADM-03)
+- **UI Route:** `/waiting-display#key=…` (Branch settings → *Calling patients* → **Hall screens** → **Add screen**)
 - **How to Do the Job (Step-by-Step):**
-  1. On the TV's browser, sign in with a staff account and open the waiting-hall screen.
+  1. The Owner or an Admin adds a screen in Branch settings (*Main hall*) and opens the link it shows on the TV's browser (or copies it there) — the link is shown only once. No one signs in on the TV.
   2. Press **Start** (browsers allow sound only after a click; the page also goes full screen).
   3. Leave it open: each time someone clicks **Call patient**, within seconds the screen shows the ticket number large with the doctor and room, moves the previous call to the list of the five before it, and chimes.
 - **Expected Outcome & System Side Effects:**
-  - The screen never shows a patient's name, file number or phone — only tickets, doctors and rooms.
+  - The screen never shows a patient's name, file number or phone — only tickets, doctors and rooms. *(v1.42)* Its link opens nothing else: no patient file, no appointment list.
   - When the branch is not on the screen mode, the page says the waiting-hall screen is off and who can turn it on.
+  - *(v1.42)* **Remove** in *Hall screens* stops that TV within seconds; it then says its link was removed.
 
 ---
 

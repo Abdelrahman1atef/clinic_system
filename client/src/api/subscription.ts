@@ -109,7 +109,15 @@ export interface PlatformInvoice {
   amount_paid: string;
   currency: string;
   paid_at: string | null;
-  einvoice: { type: 'standard' | 'simplified' | null; status: InvoiceRow['einvoice_status']; uuid: string | null; icv: string | null; qr: string | null };
+  einvoice: {
+    type: 'standard' | 'simplified' | null;
+    status: InvoiceRow['einvoice_status'];
+    uuid: string | null;
+    icv: string | null;
+    qr: string | null;
+    /** 044 (rule B18, audit FIN-03): issued through the sandbox provider — printed as a test document. */
+    sandbox?: boolean;
+  };
   credit_notes: { id: string; number: string; total: string; reason: string; created_at: string }[];
 }
 

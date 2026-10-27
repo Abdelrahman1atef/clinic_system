@@ -17,6 +17,8 @@ export const platformChannelRoutes = Router({ caseSensitive: true });
 
 platformChannelRoutes.get('/tenants/:id/channels', authenticatePlatform, requirePlatformPermission('tenants:read'), uuidParam('id'), validateRequest, controller.list);
 platformChannelRoutes.put('/tenants/:id/channels/:channel', authenticatePlatform, requirePlatformPermission('channels:write'), requireStepUp, validateSaveChannel, validateRequest, controller.save);
+// 044 (MVP v1.42 §25 P23; audit MSG-01): the address and verify token of a manually connected number — to the operator who connects it.
+platformChannelRoutes.get('/tenants/:id/channels/:channel/webhook', authenticatePlatform, requirePlatformPermission('channels:write'), requireStepUp, validateChannelParams, validateRequest, controller.whatsappWebhook);
 platformChannelRoutes.post('/tenants/:id/channels/:channel/verify', authenticatePlatform, requirePlatformPermission('channels:verify'), validateChannelParams, validateRequest, controller.verify);
 platformChannelRoutes.post('/tenants/:id/channels/:channel/disable', authenticatePlatform, requirePlatformPermission('channels:write'), requireStepUp, validateDisableChannel, validateRequest, controller.disable);
 platformChannelRoutes.post('/tenants/:id/channels/:channel/platform-default', authenticatePlatform, requirePlatformPermission('channels:write'), requireStepUp, validatePlatformDefault, validateRequest, controller.platformDefault);

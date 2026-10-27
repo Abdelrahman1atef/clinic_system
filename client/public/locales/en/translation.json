@@ -994,8 +994,26 @@
         "sound": "Every other open waiting room of the branch also plays a short chime.",
         "display": "Also a screen for a TV in the waiting hall: the called ticket, doctor and room — never patient names."
       },
-      "open_display": "Open the waiting-hall screen",
-      "saved": "Calling patients saved"
+      "saved": "Calling patients saved",
+      "screens": {
+        "title": "Hall screens",
+        "intro": "Each TV opens its own link — no one signs in on it, and it shows the calls only (ticket, doctor, room). Remove a screen to stop it.",
+        "name": "Screen name",
+        "add": "Add screen",
+        "created": "“{{name}}” is ready.",
+        "once": "Open this link on the TV now or copy it — it is shown only now.",
+        "link_for": "Link for {{name}}",
+        "copy": "Copy link",
+        "copied": "Link copied",
+        "copy_failed": "The link could not be copied — select it and copy it by hand.",
+        "open_here": "Open on this device",
+        "none": "No hall screen yet.",
+        "seen": "Last seen {{when}}",
+        "never_seen": "Not opened yet",
+        "remove": "Remove",
+        "remove_named": "Remove {{name}}",
+        "removed": "“{{name}}” removed — that TV stops within seconds."
+      }
     }
   },
   "rooms": {
@@ -3539,6 +3557,8 @@
     },
     "platform_invoice": {
       "title_standard": "Tax invoice",
+      "title_sandbox": "Test document — not a tax invoice",
+      "sandbox_notice": "Issued through the e-invoicing sandbox before ZATCA onboarding: it is not a tax invoice and was not cleared or reported to ZATCA.",
       "title_simplified": "Simplified tax invoice",
       "details": "Invoice details",
       "issue_date": "Issue date",
@@ -5742,6 +5762,10 @@
     "no_calls": "No patient has been called yet today.",
     "off": "The waiting-hall screen is off for this branch.",
     "off_hint": "The Owner or an Admin can turn it on in Branch settings → Calling patients.",
-    "offline": "Cannot reach the clinic server — trying again…"
+    "offline": "Cannot reach the clinic server — trying again…",
+    "no_link": "This screen opens with its link from Branch settings.",
+    "no_link_hint": "In the clinic app: Administration → Branch settings → Call mode → Hall screens → Add screen, then open the link on this TV.",
+    "revoked": "This screen's link was removed.",
+    "revoked_hint": "Ask the clinic's Owner or an Admin for a new link (Branch settings → Call mode → Hall screens)."
   }
 }

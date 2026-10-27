@@ -1,0 +1,13 @@
+# e2e run, 2026-10-27 — branch 044-launch-blockers (working tree before commit), npx playwright test (real built images)
+Running 10 tests using 1 worker
+  ✓   1 [critical-path] › critical-path.spec.ts:52:1 › the §22 critical path, 23 steps, in English (1.0m)
+  ✓   2 [arabic] › arabic.spec.ts:29:1 › the §22 critical path screens render right-to-left in Arabic with no untranslated text (45.7s)
+  ✓   3 [platform] › console.spec.ts:15:3 › operator console › first sign-in sets up the authenticator and lands on the overview (4.3s)
+  ✓   4 [platform] › console.spec.ts:20:3 › operator console › creates a clinic, suspends it, and the clinic app turns read-only; reactivating restores it (1.4m)
+  ✓   5 [platform] › entitlements.spec.ts:19:3 › entitlements follow the plan › a module the plan lacks is read-only with a notice (3.1s)
+  ✓   6 [platform] › entitlements.spec.ts:43:3 › entitlements follow the plan › a creation over the plan limit is refused with the limit and an upgrade hint (22.7s)
+  ✓   7 [platform] › support-session.spec.ts:8:1 › a read-only support session shows the banner, refuses a save, and the Owner ends it (32.8s)
+  ✓   8 [journeys] › account.spec.ts:13:3 › accounts › the second factor: a wrong code is refused, a recovery code works once (5.5s)
+  ✓   9 [journeys] › account.spec.ts:46:3 › accounts › one person in two clinics chooses one at sign-in and switches to the other (4.9s)
+  ✓  10 [journeys] › reception.spec.ts:42:1 › the front desk: paid before the waiting room, let in unpaid, called, shown on the hall TV (32.3s)
+  10 passed (5.6m)
