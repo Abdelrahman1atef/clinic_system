@@ -1,7 +1,13 @@
-import { registerAppointmentListener, type AppointmentEvent, type AppointmentEventKind } from '../../shared/appointment-events';
+import {
+  registerAppointmentListener,
+  registerBulkAppointmentListener,
+  type AppointmentEvent,
+  type AppointmentEventKind,
+  type BulkAppointmentEvent,
+} from '../../shared/appointment-events';
 import { registerMessageFailureListener, type MessageFailureEvent } from '../../shared/message-events';
 import * as notificationService from './notification.service';
-import { APPOINTMENT_KEYS, MESSAGE_FAILED_KEYS, appointmentUrl, patientMessagesUrl } from './notification.constants';
+import { APPOINTMENT_KEYS, BULK_KEYS, MESSAGE_FAILED_KEYS, appointmentUrl, patientMessagesUrl } from './notification.constants';
 
 /**
  * 023 US7 (MVP v1.18 §13 rule 23 (a) and (b), research R6/R11): the notifications created when something happens
@@ -63,6 +69,31 @@ export const onAppointmentEvent = async (event: AppointmentEvent): Promise<void>
 };
 
 /**
+ * 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go — one notice to the doctor whose day it was and,
+ * for a move to another doctor, one to that doctor; never to the user who made it.
+ */
+export const onBulkAppointmentEvent = async (event: BulkAppointmentEvent): Promise<void> => {
+  const user = await notificationService.userNames(event.actor_id);
+  if (!user) return;
+  const notices: { user_id: string; keys: { title_key: string; body_key: string }; date: string }[] =
+    event.action === 'cancel'
+      ? [{ user_id: event.from_provider_id, keys: BULK_KEYS.cancelled, date: event.date }]
+      : [
+          { user_id: event.from_provider_id, keys: BULK_KEYS.moved, date: event.date },
+          ...(event.to_provider_id !== event.from_provider_id ? [{ user_id: event.to_provider_id, keys: BULK_KEYS.received, date: event.target_date }] : []),
+        ];
+  for (const notice of notices.filter((n) => n.user_id !== event.actor_id)) {
+    await notificationService.create(notice.user_id, {
+      organization_id: event.organization_id,
+      type: 'appointment',
+      ...notice.keys,
+      params: { user, count: event.count, date: notice.date },
+      action_url: appointmentUrl(notice.date),
+    });
+  }
+};
+
+/**
  * Rule 23 (b): a manual message that finally failed → type `alert`, to its sender, linked to the patient's *Messages*
  * tab. One per message (`event_key`), however often the failure is reported.
  */
@@ -78,4 +109,5 @@ export const onMessageFailure = async (event: MessageFailureEvent): Promise<void
 };
 
 registerAppointmentListener(onAppointmentEvent);
+registerBulkAppointmentListener(onBulkAppointmentEvent);
 registerMessageFailureListener(onMessageFailure);

@@ -293,9 +293,12 @@ export const preview = async (input: ComposeInput, actor: Actor, now: Date = new
 };
 
 /** Rule 19 / D10 (research R12): 30 manual messages a minute per user, then 10 a day per patient (the local day). */
-export const checkRateLimits = async (user_id: string, patient_id: string, localDate: string, now: Date): Promise<void> => {
-  const user = await hit(userRateKey(user_id, now), USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS);
-  if (!user.allowed) throw new AppError(429, 'message.rate_limited_user');
+export const checkRateLimits = async (user_id: string, patient_id: string, localDate: string, now: Date, options: { perUser?: boolean } = {}): Promise<void> => {
+  // 046 (MVP v1.44 §8 rule 30): a bulk reschedule is one deliberate action — its messages skip the per-user minute limit.
+  if (options.perUser !== false) {
+    const user = await hit(userRateKey(user_id, now), USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS);
+    if (!user.allowed) throw new AppError(429, 'message.rate_limited_user');
+  }
   const patient = await hit(patientRateKey(patient_id, localDate), PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS);
   if (!patient.allowed) throw new AppError(429, 'message.rate_limited_patient');
 };
@@ -334,7 +337,7 @@ export const presentMessage = (m: messageRepository.MessageRow, withheld = false
  * template inactive or on another channel; 409 inactive patient, channel not set up, opted out; 422 recipient missing or
  * invalid, unfilled placeholder, subject, body too long; 429 rate limits (only a send that passed every other check counts).
  */
-export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta, now: Date = new Date()) => {
+export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta, now: Date = new Date(), options: { bulk?: boolean } = {}) => {
   if (!input.template_id && !(typeof input.body === 'string' && input.body.trim() !== '')) {
     throw refuse(422, 'message.template_or_body_required', 'body');
   }
@@ -356,7 +359,7 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
   if (c.rendered.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
   await assertMonthlyAllowance(actor.organization_id, channel, now);
 
-  await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now);
+  await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now, { perUser: !options.bulk });
 
   const row = await messageRepository.create({
     branch_id: c.branch.id,
@@ -896,3 +899,33 @@ export const queueAutomatic = (input: AutomaticInput, now: Date = new Date(), op
 /** 028: a campaign message is created as the organisation it names (row-level security). */
 export const queueCampaignMessage = (input: CampaignMessageInput, now: Date = new Date()): Promise<CampaignMessageResult> =>
   runAsOrganization(input.organization_id, () => queueCampaignMessageIn(input, now));
+
+/**
+ * 046 (MVP v1.44 §8 rule 30): one message to a patient on the clinic's first channel — WhatsApp, then SMS, then e-mail — that
+ * is available, allowed by their consent and has their contact, with the clinic's default template of that type and channel in
+ * their language. Sent as the actor's manual message (counted, audited, the per-patient limit applies); `false` when no channel
+ * could take it.
+ */
+export const sendFirstAvailable = async (
+  input: { patient_id: string; template_type: MessageTemplateType; custom_message?: string | null; related?: RelatedRef | null },
+  actor: Actor,
+  meta: RequestMeta,
+  now: Date = new Date()
+): Promise<boolean> => {
+  const patient = await messageRepository.findPatient(input.patient_id, actor.organization_id);
+  if (!patient) return false;
+  const language = languageOf(patient.preferred_language);
+  for (const channel of CHANNELS) {
+    if (!(await isChannelAvailable(actor.organization_id, channel))) continue;
+    const template = await templateService.findDefault(actor.organization_id, input.template_type, channel, language);
+    if (!template) continue;
+    try {
+      await send({ patient_id: patient.id, channel, template_id: template.id, custom_message: input.custom_message ?? null, related: input.related ?? null }, actor, meta, now, { bulk: true });
+      return true;
+    } catch (err) {
+      if (err instanceof AppError && err.status < 500) continue;
+      throw err;
+    }
+  }
+  return false;
+};

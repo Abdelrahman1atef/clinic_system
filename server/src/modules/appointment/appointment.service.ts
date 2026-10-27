@@ -1080,3 +1080,137 @@ export const reschedule = async (id: string, body: Record<string, unknown>, acto
     }
   );
 };
+
+// ---- a doctor's day in one go (046, MVP v1.44 §8 rule 30) ----------------------------------------------------------------
+
+export interface BulkRescheduleInput {
+  provider_id: string;
+  date: string;
+  appointment_ids: string[];
+  action: 'move' | 'cancel';
+  target_provider_id?: string | null;
+  target_date?: string | null;
+  reason?: string | null;
+  preview?: boolean;
+}
+
+export interface BulkRescheduleItem {
+  id: string;
+  result: 'moved' | 'cancelled' | 'skipped';
+  refusal?: string;
+  /** The appointment after the move or cancel (not in a preview) — whom to tell. */
+  appointment?: { id: string; patient_id: string };
+}
+
+const BULK_SELECTABLE: readonly AppointmentStatus[] = ['scheduled', 'confirmed'];
+const AUDIT_BULK = 'appointment.bulk_reschedule';
+
+/** The key of a refused move: a booking refusal (rule 1) or a clash, as the single move would answer it. */
+const refusalOf = (err: unknown): string | null => {
+  if (err instanceof repo.BookingConflict) return err.key;
+  if (err instanceof AppError && err.status < 500) {
+    const first = Array.isArray(err.details) ? (err.details[0] as { key?: string } | undefined) : undefined;
+    return first?.key ?? err.messageKey;
+  }
+  return null;
+};
+
+/**
+ * 046 (MVP v1.44 §8 rule 30; §21 Appointment 5 and 13): a doctor's open appointments of one day moved (to another doctor
+ * and / or day, same start and length) or cancelled in one go — full scope only. Each is checked, in the order of its time,
+ * as a booking of its new slot (rule 1, counting the appointments this run already moved) and never forced; a preview
+ * writes nothing. Each move or cancel is its own transaction and audited as the single action would be; a refusal never
+ * stops the others. Doctor notices and patient messages are the caller's (`appointment.bulk.ts`).
+ */
+export const bulkReschedule = async (input: BulkRescheduleInput, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
+  if (scope !== 'all') throw forbidden('errors.forbidden');
+  const targetProvider = input.target_provider_id ?? input.provider_id;
+  const targetDate = input.target_date ?? input.date;
+  if (input.action === 'move' && targetProvider === input.provider_id && targetDate === input.date) {
+    throw validationError([{ field: 'target_provider_id', key: 'appointment.bulk_same_target' }]);
+  }
+  const rows = await repo.findManyForBulk(input.appointment_ids, actor.organization_id);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const items: BulkRescheduleItem[] = [];
+  const open = [];
+  for (const id of input.appointment_ids) {
+    const row = byId.get(id);
+    if (!row || row.provider_id !== input.provider_id || isoDate(row.date) !== input.date || !BULK_SELECTABLE.includes(row.status)) {
+      items.push({ id, result: 'skipped', refusal: 'appointment.bulk_not_selectable' });
+    } else open.push(row);
+  }
+  open.sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+
+  // The slots this run already gave out (a preview writes none, so its later rows check against these).
+  const taken: availability.BookingRow[] = [];
+  const touched = new Set<string>();
+  for (const [n, row] of open.entries()) {
+    const note = `${AUDIT_BULK}:${n + 1}/${open.length}`;
+    try {
+      if (input.action === 'cancel') {
+        if (input.preview) {
+          items.push({ id: row.id, result: 'cancelled' });
+          continue;
+        }
+        const reason = (input.reason ?? '').trim();
+        const updated = await repo.updateFromStatus(row.id, row.status, { status: 'cancelled', cancellation_reason: reason, cancelled_by: actor.id }, null);
+        await recordBulk(actor, meta, row, note, { status: { before: row.status, after: 'cancelled' }, cancellation_reason: { before: null, after: reason } });
+        touched.add(`${row.branch_id}:${row.patient_id}`);
+        items.push({ id: row.id, result: 'cancelled', appointment: { id: updated.id, patient_id: updated.patient_id } });
+        continue;
+      }
+      const ctx = await loadContext(
+        { branch_id: row.branch_id, patient_id: row.patient_id, provider_id: targetProvider, room_id: row.room_id, service_id: row.service_id },
+        actor.organization_id
+      );
+      const candidate: Interval = { start: toMinutes(row.start_time), end: toMinutes(row.start_time) + row.duration };
+      await assertBookable(ctx, targetDate, candidate, row.id);
+      if (availability.clashes(taken, candidate)) throw new repo.BookingConflict('errors.provider_double_booked');
+      const clash = await conflictKey(ctx, targetDate, candidate, false, row.id);
+      if (clash) throw new repo.BookingConflict(clash);
+      if (input.preview) {
+        taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
+        items.push({ id: row.id, result: 'moved' });
+        continue;
+      }
+      const updated = await repo.updateLocked(
+        row.id,
+        row.updated_at,
+        { provider_id: targetProvider, date: parseDate(targetDate), ...(targetDate !== input.date ? { ticket_number: null } : {}) },
+        { provider_id: targetProvider, date: targetDate },
+        (tx) => conflictKey(ctx, targetDate, candidate, false, row.id, tx)
+      );
+      taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
+      const changes: Record<string, { before: unknown; after: unknown }> = {};
+      if (targetProvider !== row.provider_id) changes.provider_id = { before: row.provider_id, after: targetProvider };
+      if (targetDate !== input.date) changes.date = { before: input.date, after: targetDate };
+      await recordBulk(actor, meta, row, note, changes);
+      touched.add(`${row.branch_id}:${row.patient_id}`);
+      items.push({ id: row.id, result: 'moved', appointment: { id: updated.id, patient_id: updated.patient_id } });
+    } catch (err) {
+      const refusal = refusalOf(err);
+      if (!refusal) throw err;
+      items.push({ id: row.id, result: 'skipped', refusal });
+    }
+  }
+  for (const key of touched) {
+    const [branch_id, patient_id] = key.split(':');
+    await invalidate(actor.organization_id, branch_id, patient_id);
+  }
+  return { items, target_provider_id: targetProvider, target_date: targetDate };
+};
+
+/** One appointment of a bulk run, audited as the single update would be (who, what changed, `appointment.bulk_reschedule:n/m`). */
+const recordBulk = (actor: Actor, meta: RequestMeta, row: { id: string; branch_id: string }, description: string, changes: Record<string, { before: unknown; after: unknown }>) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: row.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'appointment',
+    entity_id: row.id,
+    description,
+    changes,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });

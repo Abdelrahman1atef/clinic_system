@@ -86,11 +86,16 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
       }
     });
 
-    it('goes straight to the waiting room when there is nothing to collect (fee 0) or for another day', async () => {
+    it('goes straight to the waiting room when there is nothing to collect (fee 0)', async () => {
       const free = await appointment({ providerId: ctx.otherDoctor.id });
       expect((await checkIn(free.id)).body.data.status).toBe('checked_in');
+    });
+
+    it('046 (MVP v1.44 §8 rule 28): another day is checked in only once confirmed — moved to today, paid first', async () => {
       const tomorrow = await appointment({ date: dayFromToday(1) });
-      expect((await checkIn(tomorrow.id)).body.data.status).toBe('checked_in');
+      expect((await checkIn(tomorrow.id)).status).toBe(409);
+      const early = await post(ctx.receptionist.token, `appointments/${tomorrow.id}/check-in`, { early: true });
+      expect(early.body.data.status).toBe('awaiting_payment');
     });
 
     it('goes straight to the waiting room when the check-in invoice was paid before the arrival', async () => {

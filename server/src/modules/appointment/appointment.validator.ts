@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, msg, optionalBoolean, optionalString, pagination, reasonText, timeString, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalBoolean, optionalString, pagination, reasonText, timeString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import {
   APPOINTMENT_PRIORITIES, APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, APPOINTMENT_TYPES, PUT_STATUSES, UNPAID_REASON_MAX, UNPAID_REASON_MIN,
 } from './appointment.constants';
@@ -17,6 +17,31 @@ export const validateAppointmentId = [uuidParam('id')];
 
 /** 046 (MVP v1.44 §8 rules 28–29): check-in on another day and no-show before its time need `{ early: true }`. */
 export const validateEarlyAction = [uuidParam('id'), optionalBoolean('early')];
+
+const BULK_ACTIONS = ['move', 'cancel'] as const;
+
+/** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go. */
+export const validateBulkReschedule = [
+  uuidBody('provider_id'),
+  isoDate('date', false),
+  uuidArray('appointment_ids'),
+  body('appointment_ids').isArray({ max: 100 }).withMessage(msg('validation.invalid_value', 'appointment_ids')),
+  enumIn('action', BULK_ACTIONS, false),
+  uuidBody('target_provider_id', true),
+  isoDate('target_date', true),
+  body('target_provider_id')
+    .custom((value, { req }) => req.body?.action !== 'move' || Boolean(value) || Boolean(req.body?.target_date))
+    .withMessage(msg('validation.required', 'target_provider_id')),
+  body('reason').if(body('action').equals('cancel')).custom((v) => typeof v === 'string').withMessage(msg('validation.required', 'reason')).bail(),
+  reasonText('reason', 3, 300).optional({ values: 'undefined' }),
+  body('reason').custom((v, { req }) => req.body?.action !== 'cancel' || (typeof v === 'string' && v.trim().length >= 3)).withMessage(msg('validation.required', 'reason')),
+  optionalBoolean('notify'),
+  optionalBoolean('preview'),
+  optionalString('message', 1000),
+  body('message')
+    .custom((v, { req }) => !(req.body?.notify === true && req.body?.action === 'cancel') || (typeof v === 'string' && v.trim() !== ''))
+    .withMessage(msg('validation.required', 'message')),
+];
 
 export const validateCreateAppointment = [
   uuidBody('branch_id', true),

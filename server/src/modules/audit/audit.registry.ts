@@ -88,7 +88,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // appointment-side read as a `visit_intake` read); reading the intake in a visit is a sensitive read of that visit.
   // 037 (MVP v1.33 §12 rule 28): POST /:id/invoice — the check-in invoice — is recorded by the invoice service.
   // Owner 2026-10-23 (MVP v1.37 §8 rule 23): POST /walk-in records its own create + check-in entries.
-  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake', 'invoice'], unaudited: ['walk-in'] },
+  // 046 (MVP v1.44 §8 rule 30): the bulk reschedule records each appointment it moves or cancels itself.
+  { route: 'appointments', entityType: 'appointment', model: 'appointment', sensitiveRead: false, selfAudited: ['intake', 'invoice'], unaudited: ['walk-in', 'bulk-reschedule'] },
   { route: 'waitlist', entityType: 'waitlist_entry', model: 'waitlistEntry', sensitiveRead: false },
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): POST /:id/no-charge (a waiver) is the generic update of the visit — the no-charge
   // columns before and after, note included; a reason billing sets or clears on completion is in the completion's own update entry

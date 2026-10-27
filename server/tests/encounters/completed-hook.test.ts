@@ -37,7 +37,7 @@ describe('encounters: onEncounterCompleted hook', () => {
     const appt = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time });
     expect(appt.status).toBe(201);
     await request(app).put(`/api/v1/appointments/${appt.body.data.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.body.data.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.body.data.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.body.data.id, chief_complaint: 'Cavity' });
     const id = created.body.data.id as string;
     const done = await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();

@@ -155,6 +155,9 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/appointments/:id/start' },
   { method: 'post', path: '/api/v1/appointments/:id/complete' },
   { method: 'post', path: '/api/v1/appointments/:id/no-show' },
+  // 046 (MVP v1.44 §8 rules 29–30): undo a no-show; a doctor's day moved or cancelled in one go.
+  { method: 'post', path: '/api/v1/appointments/:id/undo-no-show' },
+  { method: 'post', path: '/api/v1/appointments/bulk-reschedule' },
   { method: 'post', path: '/api/v1/appointments/:id/reschedule' },
   { method: 'post', path: '/api/v1/waitlist' },
   { method: 'get', path: '/api/v1/waitlist' },

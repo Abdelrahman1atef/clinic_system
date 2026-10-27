@@ -9,6 +9,7 @@ import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
+import { runBulkReschedule, type BulkRescheduleBody } from './appointment.bulk';
 
 const actorOf = (req: Request): appointmentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -72,6 +73,12 @@ export const checkIn = async (req: Request, res: Response) => {
   const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req), { early: req.body?.early === true, warnings });
   const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
   return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
+};
+
+/** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go (a preview first). */
+export const bulkReschedule = async (req: Request, res: Response) => {
+  const result = await runBulkReschedule(matchedData(req, { locations: ['body'] }) as BulkRescheduleBody, actorOf(req), scopeOf(req), requestMeta(req));
+  return successResponse(res, result, result.preview ? 'messages.appointments_bulk_preview' : 'messages.appointments_bulk_done');
 };
 
 /** 046 (MVP v1.44 §8 rule 29): *Undo no-show*. */

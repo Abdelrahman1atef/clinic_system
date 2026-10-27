@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { isoDate } from '../../src/shared/time';
 
 interface Item { id: string; result: 'moved' | 'cancelled' | 'skipped'; refusal?: string; message?: 'sent' | 'not_sent' }
@@ -51,6 +52,7 @@ describe('appointments: bulk reschedule of a doctor\'s day (§8 rule 30)', () =>
 
   beforeAll(async () => {
     await resetDb();
+    await startAudit();
     ctx = await seedOrgBranchAdmin();
     await loginAs(app);
     await seedBranchCalendar(ctx);
@@ -162,7 +164,8 @@ describe('appointments: bulk reschedule of a doctor\'s day (§8 rule 30)', () =>
   it('records each move in the audit trail as an appointment update', async () => {
     const day = await sickDay();
     await bulk({ provider_id: drA.id, date: monday, appointment_ids: [day[0].id], action: 'move', target_provider_id: drB.id });
-    const entry = await prisma.auditLog.findFirst({ where: { entity_type: 'appointment', entity_id: day[0].id, action: 'update', user_id: receptionId } });
-    expect(entry).not.toBeNull();
+    const entry = await waitForAudit({ entity_type: 'appointment', entity_id: day[0].id, action: 'update', user_id: receptionId });
+    expect(entry.description).toBe('appointment.bulk_reschedule:1/1');
+    expect(entry.changes).toMatchObject({ provider_id: { before: drA.id, after: drB.id } });
   });
 });

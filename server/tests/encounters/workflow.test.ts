@@ -22,7 +22,7 @@ describe('encounters: workflow', () => {
   const checkedIn = async (start_time: string) => {
     const appt = await book(start_time);
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     return appt;
   };
 

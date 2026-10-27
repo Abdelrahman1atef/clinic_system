@@ -3,7 +3,7 @@ import './appointment.summary';
 import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
-  validateAdmitUnpaid, validateAppointmentId, validateEarlyAction, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
+  validateAdmitUnpaid, validateAppointmentId, validateBulkReschedule, validateEarlyAction, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
   validateCalls, validateToday, validateUpdateAppointment, validateWalkInCheckIn,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -33,6 +33,8 @@ router.get('/', requirePermission('appointments', 'read'), validateListAppointme
 router.post('/', requirePermission('appointments', 'create'), validateCreateAppointment, validateRequest, c.createAppointment);
 // Owner 2026-10-23 (MVP v1.37 §8 rule 23): walk-in check-in — Appointments Update (its scope) and Create, like booking then checking in.
 router.post('/walk-in', requirePermissions(['appointments', 'update'], ['appointments', 'create']), validateWalkInCheckIn, validateRequest, c.walkInCheckIn);
+// 046 (MVP v1.44 §8 rule 30): a doctor's day in one go — Appointments Update with full scope (checked by the service).
+router.post('/bulk-reschedule', requirePermission('appointments', 'update'), validateBulkReschedule, validateRequest, c.bulkReschedule);
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);
 router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);

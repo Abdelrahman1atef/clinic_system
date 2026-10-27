@@ -127,6 +127,17 @@ const ROUTES: GuardedRoute[] = [
   // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — the probe appointment is checked in, so an allowed role
   // gets 409 (a doctor 404: another provider's appointment), never 403
   { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/admit-unpaid`, permission: 'appointments:update', body: () => ({ reason: 'matrix probe' }) },
+  // 046 (MVP v1.44 §8 rule 29): *Undo no-show* — the probe appointment is not a no-show, so an allowed role gets 409 (a doctor
+  // 404: another provider's appointment), never 403
+  { method: 'post', path: (c) => `/api/v1/appointments/${(c as MatrixCtx).appointmentId}/undo-no-show`, permission: 'appointments:update' },
+  // 046 (rule 30): a doctor's day in one go — Appointments Update with full scope: a doctor (own scope) is refused too
+  {
+    method: 'post',
+    path: () => '/api/v1/appointments/bulk-reschedule',
+    permission: 'appointments:update',
+    body: (c) => ({ provider_id: c.userId, date: '2030-01-07', appointment_ids: [(c as MatrixCtx).appointmentId], action: 'move', target_date: '2030-01-08', preview: true }),
+    allowed: (slug) => DEFAULT_ROLE_GRANTS[slug].some((g) => g.resource === 'appointments' && g.action === 'update' && g.scope === 'all'),
+  },
   // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — Appointments Update and Create (a role without the provider
   // flag gets 400 for its own id as the provider, never 403)
   { method: 'post', path: () => '/api/v1/appointments/walk-in', permission: ['appointments:update', 'appointments:create'], body: (c) => ({ patient_id: (c as MatrixCtx).patientId, provider_id: c.userId }) },

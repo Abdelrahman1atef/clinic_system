@@ -385,3 +385,13 @@ export const findBoardProviders = (organization_id: string, branch_id: string, i
     select: NAME_SELECT,
     orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
   });
+
+/** 046 (MVP v1.44 §8 rule 30): the appointments a bulk reschedule names, of this organisation only. */
+export const findManyForBulk = (ids: string[], organization_id: string) =>
+  prisma.appointment.findMany({
+    where: { id: { in: ids }, branch: { organization_id } },
+    select: {
+      id: true, branch_id: true, patient_id: true, provider_id: true, room_id: true, service_id: true, date: true, start_time: true, end_time: true,
+      duration: true, status: true, appointment_number: true, updated_at: true,
+    },
+  });
