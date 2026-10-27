@@ -16,9 +16,12 @@ same. Platform (SaaS) billing is out of scope (SAR).
   clamped 0–3), `toMinor(value, digits)`, `fromMinor(minor, digits)`, `formatAmount(value, digits)`, `hasAtMostDigits`.
   Client mirror `client/src/utils/currencyUnits.ts`; a parity fixture (`tests/fixtures/currency-units.json`, copied to
   the client) like 022's billing fixture.
-- **Organisation digits** — `organizationService.currencyDigits(organization_id)` (read through the existing Redis
-  read-through cache, invalidated where the currency changes — billing settings, organisation update). Services that
-  already load the organisation's currency use it directly.
+- **Organisation digits** — as built: `shared/currency-context.ts` registers a loader on the request context
+  (`setOrganizationLoader`); `authenticate`, the console's tenant scope and `runAsOrganization` (jobs, workers, CLIs) load
+  the digits once per request / unit of work from the organisation's currency, cached in Redis for five minutes under
+  `currencyKey(organization)`; `currencyChanged()` (Billing settings, organisation update) drops the cache and switches the
+  digits for the rest of that request. `clinicDigits()` / `toUnits` / `fromUnits` / `amount` / `zero` read them; in tests a
+  clinic context without loaded digits throws instead of rounding to two.
 - **Billing math** — `shared/billing-math.ts`'s arithmetic is unit-agnostic already (integers + `mulDivRound`); only
   `toCents` / `fromCents` assume 100. They become `toMinor` / `fromMinor` with `digits`; `toCents` / `fromCents` stay as
   `digits = 2` wrappers only where the platform needs them (none on clinic paths — an architecture test refuses them

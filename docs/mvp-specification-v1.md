@@ -3271,7 +3271,8 @@ desk before waiting for the doctor (§8 rule 22).
     are stored with three decimals (`numeric(13,3)`), computed in the currency's own minor units (rules 14–18 unchanged:
     shares and taxes round half-up to the currency's smallest unit — for a two-decimal currency exactly as before),
     answered as strings with the currency's digits ("12.345", "12.50"), and accepted with at most those digits — more is
-    refused with the field named (400), never truncated. Screens, PDFs, CSV exports, reports, the dashboard, segment
+    refused with the field named (the route's validation error — 422 on the billing routes), never truncated. A
+    currency change (rule 34, before the first issued invoice) applies to its own answer and the next request. Screens, PDFs, CSV exports, reports, the dashboard, segment
     filters and message placeholders show the currency's digits; money inputs step by its smallest unit. Platform (SaaS)
     billing stays SAR with two decimals (§25).
 

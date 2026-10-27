@@ -14,6 +14,11 @@ Legend — **OWNER / LEGAL / CLINICIAN / PROVIDER / ACCOUNTANT ACTION REQUIRED**
 > real-phone STOP walk remains. The waiting-hall screen opens with its own link, never a staff session (TEN-01), so the
 > *display* call mode no longer needs to be kept off in the pilot. Owner follow-ups: `docs/todo-later.md` *044 launch
 > blockers follow-ups*.
+>
+> **Status note, 2026-10-27 (feature 045, MVP v1.43)** — **F-6** answered by the owner on 2026-10-26: full three-decimal
+> support, not a sign-up restriction. 045 stores, computes, validates and shows KWD / BHD / OMR / JOD clinic money in fils
+> (§12 rule 36); sign the row once 045 is merged and a test clinic in one of those currencies has been walked
+> (`docs/todo-later.md` *045 three-decimal currencies*).
 
 ## 1. Legal and compliance (counsel)
 

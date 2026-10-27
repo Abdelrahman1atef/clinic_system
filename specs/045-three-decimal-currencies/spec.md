@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-27
 
-**Status**: In progress (AGENTS.md Lane 3 — H1 spec amendment, H4 money). Worked in its own worktree while 044's gate runs
+**Status**: Implemented on its branch, merge on the owner's go (AGENTS.md Lane 3 — H1 spec amendment, H4 money). Worked in its own worktree while 044's gate runs
 (owner, 2026-10-27: "make new worktree to finish other waves if not depend on each other"); the money paths it touches
 (clinic billing) are not the ones 044 changed (platform subscription billing, which stays SAR).
 
@@ -31,7 +31,8 @@ taxes round half-up to 0.001, and the totals add up exactly.
 
 **Acceptance**: the invoice's lines, shares, taxes, totals, paid amounts and balances are exact to 0.001 and identical on
 the server and in the clinic app's preview (the shared billing rules, parity-tested); an amount with a fourth decimal is
-refused (400, field error), never truncated.
+refused with the route's validation error (422 on the billing routes — 022's contract — 400 elsewhere), the
+field named, never truncated.
 
 ### US2 — Two-decimal clinics are unchanged (P1)
 A SAR, AED, QAR or EGP clinic behaves exactly as today: amounts are entered and shown with two decimals, a third decimal
@@ -53,7 +54,8 @@ decimals for a three-decimal currency and two otherwise; money inputs step by 0.
   currency the results are bit-for-bit those of today (the existing fixture), and a three-decimal fixture section proves
   the new cases; the client mirror follows line by line.
 - **FR-004** Every clinic money input accepts at most the currency's digits — a fourth decimal (or a third for a
-  two-decimal currency) answers 400 with the field named; platform money inputs keep two decimals.
+  two-decimal currency) is refused with the route's validation error (422 on the billing routes, 400 elsewhere), the
+  field named; platform money inputs keep two decimals.
 - **FR-005** Every clinic money amount in an API answer is a string with the currency's digits ("12.345", "12.50").
 - **FR-006** The clinic app formats money with the currency's digits (Intl currency style, Arabic and English digits as
   today), money inputs step by the currency's smallest unit, and the PDFs, CSV exports, reports, dashboard, segment
