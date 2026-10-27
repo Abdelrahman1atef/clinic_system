@@ -43,6 +43,8 @@ export const createOrganization = async (body: Record<string, unknown>) => {
   const id = crypto.randomUUID();
   return runAsOrganization(id, async () => {
     const organization = await organizationRepository.create({ ...data, id });
+    // 045 (§12 rule 36): the seeding below and the first requests use the new clinic's currency digits.
+    await currencyChanged(organization.id, organization.currency);
     await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type));
     await permissionService.provisionDefaultRoles(organization.id);
     await clinicalCatalogService.seedOrganization(organization.id);

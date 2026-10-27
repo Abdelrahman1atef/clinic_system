@@ -28,7 +28,7 @@ interface ServiceForm {
   description: string;
 }
 
-const emptyService: ServiceForm = { code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '0.00', duration: '30', vat_exempt: false, description: '' };
+const emptyService: ServiceForm = { code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '', duration: '30', vat_exempt: false, description: '' };
 
 interface CategoryForm {
   name: string;

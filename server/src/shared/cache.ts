@@ -35,6 +35,15 @@ export const remember = async <T>(
   return value;
 };
 
+/** Deletes one key (a cache failure is logged, never thrown). */
+export const forget = async (key: string): Promise<void> => {
+  try {
+    await redis.del(key);
+  } catch (err) {
+    logger.warn('Cache invalidation failed', { key, error: (err as Error).message });
+  }
+};
+
 /** Deletes every key starting with `prefix` (SCAN-based, safe on large keyspaces). */
 export const invalidatePrefix = async (prefix: string): Promise<void> => {
   try {

@@ -3266,13 +3266,15 @@ desk before waiting for the doctor (§8 rule 22).
     changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
 36. **Money precision** (*v1.43*, audit 2026-10-25 FIN-04; owner decision 2026-10-26 — full support): every clinic money
     amount carries the **minor digits of the clinic currency** — three for KWD, BHD, OMR and JOD (fils / baisa), two for
-    SAR, AED, QAR and EGP, the ISO / CLDR default (0–3) for any other code. Prices, provider and default fees, procedure
+    SAR, AED, QAR and EGP, the ISO / CLDR default clamped to 2–3 for any other code (a currency with fewer keeps two). Prices, provider and default fees, procedure
     and treatment-plan prices, invoice lines, shares, taxes, totals, payments, refunds, credit notes and insurer payments
     are stored with three decimals (`numeric(13,3)`), computed in the currency's own minor units (rules 14–18 unchanged:
     shares and taxes round half-up to the currency's smallest unit — for a two-decimal currency exactly as before),
     answered as strings with the currency's digits ("12.345", "12.50"), and accepted with at most those digits — more is
     refused with the field named (the route's validation error — 422 on the billing routes), never truncated. A
-    currency change (rule 34, before the first issued invoice) applies to its own answer and the next request. Screens, PDFs, CSV exports, reports, the dashboard, segment
+    currency change (rule 34, before the first issued invoice) applies to its own request — a fee saved with it is checked
+    in the new currency's digits — and to every later one. A **percentage** (an invoice discount in percent, rates) keeps
+    two decimals whatever the currency. Screens, PDFs, CSV exports, reports, the dashboard, segment
     filters and message placeholders show the currency's digits; money inputs step by its smallest unit. Platform (SaaS)
     billing stays SAR with two decimals (§25).
 

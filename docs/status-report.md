@@ -587,11 +587,22 @@ restriction. Built in its own worktree while 044's gate ran. Spec / plan / tasks
   own answer already shows the new digits (found while testing the cache: it showed two).
 - **Shown** — the clinic app's money inputs step by 0.001 or 0.01, `formatMoney`, the PDFs, reports and their CSV files,
   segment filters (*Outstanding balance* > 0.005) and message placeholders use the currency's digits.
+- **An independent review** of the branch found seven issues, fixed with tests: the credit-note PDF rounded its VAT to two
+  decimals; a clinic made by `bootstrap` cached "no currency" for five minutes (two decimals for a KWD clinic's first
+  set-up); a percentage discount took three decimals that billing then rounded (percentages keep two); a fee saved with a
+  currency change was checked in the old currency's digits, and cached report answers outlived the change (a change now
+  drops the clinic's cached answers); "12.500" typed as a procedure price was refused for a SAR clinic (sent as 12.5 now);
+  a console request read the clinic's currency before the operator was signed in; a currency with fewer than two digits
+  (JPY) would have lost decimals already stored (two at least now).
 
 **Gate** — the feature-log row.
 
 **Not verified here** — a browser walk of a KWD clinic (the owner's, `docs/todo-later.md` *045*); an accountant's view of
 half-up rounding per share at 0.001; cash rounding (5-fils coins) is out of scope.
+
+**Known limits** — a currency change (only before the first issued invoice) keeps prices already typed: fils typed before
+switching from KWD to SAR stay stored with three decimals until re-entered (re-pricing is needed anyway — a different
+currency); other signed-in screens pick up the new digits on their next load.
 
 **Owner** — merge on your go; then the walk and the F-6 signature (`docs/todo-later.md` *045 three-decimal currencies*).
 

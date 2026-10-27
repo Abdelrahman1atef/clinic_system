@@ -89,6 +89,18 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
       expect(tooPrecise.status).toBe(422);
     });
 
+    it('takes a fils fixed discount, but a percentage discount keeps two decimals', async () => {
+      const draft = (await post(ctx.accountant.token, 'invoices', { patient_id: await patient(), items: [{ description: 'Scaling', unit_price: '20.000' }] })).body.data as Invoice;
+      const put = (body: Record<string, unknown>) => request(app).put(`/api/v1/invoices/${draft.id}`).set(bearer(ctx.accountant.token)).send(body);
+      // 20.000 less 1.125 = 18.875; its 5 % tax 0.944 (the 1.000 of the undiscounted share, scaled).
+      expect((await put({ discount_type: 'fixed', discount_amount: '1.125' })).body.data).toMatchObject({ discount_amount: '1.125', patient_total: '19.819' });
+      const refused = await put({ discount_type: 'percentage', discount_amount: '12.345' });
+      expect(refused.status).toBe(422);
+      expect((refused.body.error as { field: string }[]).map((e) => e.field)).toContain('discount_amount');
+      // 12.5 % of 20.000 = 2.500 off; 17.500 + 5 % = 18.375.
+      expect((await put({ discount_type: 'percentage', discount_amount: '12.5' })).body.data).toMatchObject({ discount_type: 'percentage', patient_total: '18.375' });
+    });
+
     it('answers billing settings and fees in three decimals', async () => {
       const res = await request(app).put('/api/v1/billing-settings').set(bearer(ctx.ownerToken)).send({ default_new_consultation_fee: '7.250' });
       expect(res.status).toBe(200);

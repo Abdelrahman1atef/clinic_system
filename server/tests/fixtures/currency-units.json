@@ -11,7 +11,8 @@
     { "currency": "JOD", "expected": 3 },
     { "currency": "kwd", "expected": 3 },
     { "currency": "USD", "expected": 2 },
-    { "currency": "JPY", "expected": 0 },
+    { "currency": "JPY", "expected": 2 },
+    { "currency": "KRW", "expected": 2 },
     { "currency": "", "expected": 2 }
   ],
   "toMinor": [

@@ -25,6 +25,7 @@ import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTexta
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
+import { PERCENT_STEP } from '../utils/currencyUnits';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -355,7 +356,7 @@ export default function Invoice() {
           {Number(invoice.discount_amount) > 0 && (
             <DetailRow
               label={t('invoice.invoice_discount')}
-              value={invoice.discount_type === 'percentage' ? `${invoice.discount_amount} %` : money(invoice.discount_amount)}
+              value={invoice.discount_type === 'percentage' ? `${Number(invoice.discount_amount).toFixed(2)} %` : money(invoice.discount_amount)}
             />
           )}
           <DetailRow label={t('invoice.tax', { rate: invoice.vat_rate })} value={money(invoice.tax_amount)} />
@@ -605,7 +606,7 @@ export default function Invoice() {
               label={t('invoice.discount_amount')}
               type="number"
               min="0"
-              step={units.step}
+              step={details.discount_type === 'percentage' ? PERCENT_STEP : units.step}
               inputMode="decimal"
               value={details.discount_amount}
               error={fieldErrors.discount_amount}

@@ -212,15 +212,28 @@ const CLINIC_MONEY_MAX = 9999999999.999;
  */
 export const clinicMoney = (
   field: string,
-  { optional = true, nullable = false, max = CLINIC_MONEY_MAX, location = 'body' }: { optional?: boolean; nullable?: boolean; max?: number; location?: 'body' | 'query' } = {}
+  {
+    optional = true,
+    nullable = false,
+    max = CLINIC_MONEY_MAX,
+    location = 'body',
+    digits = () => clinicDigits(),
+  }: {
+    optional?: boolean;
+    nullable?: boolean;
+    max?: number;
+    location?: 'body' | 'query';
+    /** The digits to allow — the clinic currency's by default; Billing settings passes those of a currency it changes to. */
+    digits?: (body: Record<string, unknown> | undefined) => number;
+  } = {}
 ): ValidationChain => {
   const chain = location === 'query' ? query(field) : body(field);
   const present = nullable ? chain.optional({ values: 'undefined' }) : optional ? chain.optional({ values: 'null' }) : chain;
   return present
-    .custom((value) => {
+    .custom((value, { req }) => {
       if (nullable && value === null) return true;
       // The clinic currency's digits, loaded into the request context by `authenticate`.
-      if (!hasAtMostDigits(String(value ?? ''), clinicDigits()) || Number(value) > max) throw new Error('invalid');
+      if (!hasAtMostDigits(String(value ?? ''), digits(req.body as Record<string, unknown> | undefined)) || Number(value) > max) throw new Error('invalid');
       return true;
     })
     .withMessage(msg('validation.invalid_value', field))

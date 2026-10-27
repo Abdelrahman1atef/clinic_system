@@ -609,9 +609,13 @@ server/src/
                                      #   stays unit-agnostic (callers convert with toUnits); shared/money.ts follows the context; validation.ts
                                      #   clinicMoney (clinic routes) vs moneyBody (platform, two decimals); segment filters take { moneyDigits },
                                      #   segment SQL rounds to clinicDigits(); message placeholders format by currency. tests/architecture/money-digits.test.ts
-                                     #   refuses toCents / fromCents / '0.00' / toFixed(2) / numeric(1x,2) under the clinic money modules. Client:
+                                     #   refuses toCents / fromCents / '0.00' / toFixed(2) / numeric(1x,2) under the clinic money modules (client twin
+                                     #   client/src/test/money-digits.test.ts). A null currency (no row yet) is never cached (cache.ts forget);
+                                     #   currencyChanged drops all of the clinic's cached answers; console requests load digits in
+                                     #   authenticatePlatform; a percentage discount keeps two decimals (invoice.service). Client:
                                      #   hooks/useCurrency (currency, digits, step, zero, fixed), formatMoney by the currency's digits, every money
-                                     #   input step={units.step}, refundableOf(payment, digits), DescribeLookups.moneyDigits. Platform billing stays SAR.
+                                     #   input step={units.step} (PERCENT_STEP for a percentage), plainAmount for typed procedure amounts,
+                                     #   refundableOf(payment, digits), DescribeLookups.moneyDigits. Platform billing stays SAR.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

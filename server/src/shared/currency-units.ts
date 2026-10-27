@@ -1,7 +1,7 @@
 /**
  * 045 (MVP v1.43 §12 rule 36; audit 2026-10-25 FIN-04): a clinic's money carries its currency's minor digits — three for
- * KWD, BHD, OMR and JOD (fils / baisa), two for SAR, AED, QAR and EGP, the CLDR default (clamped 0–3) for any other ISO
- * code. Amounts are computed in the currency's own minor units (×10^digits) and written back with exactly its digits.
+ * KWD, BHD, OMR and JOD (fils / baisa), two for SAR, AED, QAR and EGP, the CLDR default for any other ISO code, clamped to
+ * 2–3 (a currency with fewer, e.g. JPY, keeps two: no clinic loses decimals it stored before 045). Amounts are computed in the currency's own minor units (×10^digits) and written back with exactly its digits.
  * Pure functions; the client mirrors this file in `client/src/utils/currencyUnits.ts`, both checked against
  * `tests/fixtures/currency-units.json`.
  */
@@ -16,7 +16,7 @@ export const minorDigits = (currency: string | null | undefined): number => {
   if (code in KNOWN_DIGITS) return KNOWN_DIGITS[code];
   try {
     const digits = new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
-    return Math.min(3, Math.max(0, digits));
+    return Math.min(3, Math.max(2, digits));
   } catch {
     return 2;
   }

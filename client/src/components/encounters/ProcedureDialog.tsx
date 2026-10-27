@@ -23,6 +23,7 @@ import { DENTAL_PROCEDURE_KINDS, type InitialTooth } from '../dental/work';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import DermSettingsSection from '../derm/DermSettingsSection';
 import { useCurrency } from '../../hooks/useCurrency';
+import { plainAmount } from '../../utils/currencyUnits';
 
 /** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
 const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
@@ -309,8 +310,9 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
         tooth_number: tooth,
         tooth_surface: validTooth && tooth != null ? (several ? surfacesOnTooth(tooth, draft.tooth_surface) : draft.tooth_surface) : [],
         quantity: Number(draft.quantity) || 1,
-        unit_price: draft.unit_price,
-        discount: draft.discount,
+        // 045 (§12 rule 36): "12.500" is 12.5 — trailing zeros are not digits the currency lacks.
+        unit_price: plainAmount(draft.unit_price),
+        discount: plainAmount(draft.discount),
         notes: draft.notes || undefined,
         // A planned item is one tooth's work: it links to the first procedure only.
         ...(first && canLinkPlan && plannedProcedureId !== initialPlannedProcedureId

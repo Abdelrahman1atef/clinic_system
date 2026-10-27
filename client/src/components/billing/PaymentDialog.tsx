@@ -14,6 +14,7 @@ import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
+import { PERCENT_STEP } from '../../utils/currencyUnits';
 
 export interface PaymentDialogProps {
   open: boolean;
@@ -262,7 +263,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
                       label={t('invoice.discount_amount')}
                       type="number"
                       min="0"
-                      step={units.step}
+                      step={discountType === 'percentage' ? PERCENT_STEP : units.step}
                       inputMode="decimal"
                       dir="ltr"
                       value={discount}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import fixture from '../fixtures/currency-units.json';
-import { fromMinor, hasAtMostDigits, minorDigits, moneyStep, toMinor, zeroAmount } from '../../utils/currencyUnits';
+import { fromMinor, hasAtMostDigits, minorDigits, moneyStep, plainAmount, toMinor, zeroAmount } from '../../utils/currencyUnits';
 
 const SERVER_FIXTURE = path.resolve(__dirname, '../../../../server/tests/fixtures/currency-units.json');
 
@@ -31,7 +31,16 @@ describe('currency units (client mirror)', () => {
   it('gives a money input its smallest step and a zero in the currency digits', () => {
     expect(moneyStep('SAR')).toBe('0.01');
     expect(moneyStep('KWD')).toBe('0.001');
-    expect(moneyStep('JPY')).toBe('1');
+    expect(moneyStep('JPY')).toBe('0.01');
     expect(zeroAmount(3)).toBe('0.000');
+  });
+
+  it('sends a typed amount as its plain value (trailing zeros and a bare point dropped, nothing rounded)', () => {
+    expect(plainAmount('12.500')).toBe('12.5');
+    expect(plainAmount('.5')).toBe('0.5');
+    expect(plainAmount('12.345')).toBe('12.345');
+    expect(plainAmount(' 100 ')).toBe('100');
+    expect(plainAmount('')).toBe('');
+    expect(plainAmount('abc')).toBe('abc');
   });
 });

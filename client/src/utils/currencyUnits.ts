@@ -1,8 +1,8 @@
 /**
  * Client mirror of `server/src/shared/currency-units.ts`, line by line (the server is the source of truth).
  * 045 (MVP v1.43 §12 rule 36; audit 2026-10-25 FIN-04): a clinic's money carries its currency's minor digits — three for
- * KWD, BHD, OMR and JOD (fils / baisa), two for SAR, AED, QAR and EGP, the CLDR default (clamped 0–3) for any other ISO
- * code. Both are checked against the shared fixture `currency-units.json`.
+ * KWD, BHD, OMR and JOD (fils / baisa), two for SAR, AED, QAR and EGP, the CLDR default for any other ISO code, clamped to
+ * 2–3 (a currency with fewer, e.g. JPY, keeps two: no clinic loses decimals it stored before 045). Both are checked against the shared fixture `currency-units.json`.
  */
 
 /** The operating countries' currencies, fixed here so server and browser agree. */
@@ -15,7 +15,7 @@ export const minorDigits = (currency: string | null | undefined): number => {
   if (code in KNOWN_DIGITS) return KNOWN_DIGITS[code];
   try {
     const digits = new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
-    return Math.min(3, Math.max(0, digits));
+    return Math.min(3, Math.max(2, digits));
   } catch {
     return 2;
   }
@@ -37,8 +37,22 @@ export const hasAtMostDigits = (value: number | string, digits: number): boolean
 /** An amount (number or decimal string) rounded half-up to the currency's digits and written with them. */
 export const formatAmount = (value: number | string, digits: number): string => fromMinor(toMinor(value, digits), digits);
 
-/** The `step` of a money input: the currency's smallest unit ("0.01", "0.001", "1"). Client only. */
+/** The `step` of a percentage input (a discount in percent, a rate) — two decimals whatever the currency. Client only. */
+export const PERCENT_STEP = '0.01';
+
+/** The `step` of a money input: the currency's smallest unit ("0.01", "0.001"). Client only. */
 export const moneyStep = (currency: string | null | undefined): string => {
   const digits = minorDigits(currency);
-  return digits === 0 ? '1' : (10 ** -digits).toFixed(digits);
+  return (10 ** -digits).toFixed(digits);
+};
+
+/**
+ * A typed amount sent as its plain value — "12.500" → "12.5", ".5" → "0.5" — so trailing zeros never count as digits the
+ * currency lacks; nothing is rounded ("12.345" stays, for the server to accept or name). Empty or non-numeric text is sent as
+ * typed. Client only.
+ */
+export const plainAmount = (value: string): string => {
+  const text = value.trim();
+  if (text === '' || !Number.isFinite(Number(text))) return text;
+  return String(Number(text));
 };

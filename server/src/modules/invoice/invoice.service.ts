@@ -23,6 +23,7 @@ import {
   BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, NOTHING_TO_BILL_REASON, VISIT_CANCELLED_REASON, canTransition, type BillingState, type NoChargeReason,
 } from './invoice.constants';
 import { fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { hasAtMostDigits } from '../../shared/currency-units';
 
 /**
  * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
@@ -1016,7 +1017,8 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
     if (data.discount_amount !== undefined && Number(data.discount_amount) > 0 && data.discount_type === undefined && !current.discount_type) data.discount_type = 'fixed';
     const type = data.discount_type !== undefined ? data.discount_type : current.discount_type;
     const amount = Number(data.discount_amount !== undefined ? data.discount_amount : current.discount_amount.toString());
-    if (type === 'percentage' && amount > 100) throw fieldError('discount_amount', 'validation.invalid_value');
+    // 045 (§12 rule 36): a percentage keeps two decimals whatever the currency (billing applies hundredths of a percent).
+    if (type === 'percentage' && (amount > 100 || !hasAtMostDigits(String(amount), 2))) throw fieldError('discount_amount', 'validation.invalid_value');
     const changed = (type ?? null) !== (current.discount_type ?? null) || toUnits(money(amount)) !== toUnits(current.discount_amount.toString());
     if (changed && !rights.discount) throw forbidden();
     if (changed && type && amount > 0 && settings.max_discount_pct !== null && !rights.aboveCap) {

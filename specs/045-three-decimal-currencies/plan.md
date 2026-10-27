@@ -13,7 +13,7 @@ same. Platform (SaaS) billing is out of scope (SAR).
 
 - **Minor digits** — `server/src/shared/currency-units.ts`: `minorDigits(currency)` (explicit table for the eight
   operating currencies, CLDR default via `Intl.NumberFormat(...).resolvedOptions().maximumFractionDigits` otherwise,
-  clamped 0–3), `toMinor(value, digits)`, `fromMinor(minor, digits)`, `formatAmount(value, digits)`, `hasAtMostDigits`.
+  clamped 2–3), `toMinor(value, digits)`, `fromMinor(minor, digits)`, `formatAmount(value, digits)`, `hasAtMostDigits`.
   Client mirror `client/src/utils/currencyUnits.ts`; a parity fixture (`tests/fixtures/currency-units.json`, copied to
   the client) like 022's billing fixture.
 - **Organisation digits** — as built: `shared/currency-context.ts` registers a loader on the request context

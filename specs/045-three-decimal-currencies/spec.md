@@ -46,7 +46,8 @@ decimals for a three-decimal currency and two otherwise; money inputs step by 0.
 ## Requirements
 
 - **FR-001** One table of minor digits per currency (`shared/currency-units.ts`, mirrored on the client): SAR / AED / QAR /
-  EGP 2, KWD / BHD / OMR / JOD 3; any other ISO currency takes its CLDR default (clamped 0–3). The organisation's currency
+  EGP 2, KWD / BHD / OMR / JOD 3; any other ISO currency takes its CLDR default clamped to 2–3 (a currency with fewer, e.g. JPY, keeps two — no clinic
+  loses decimals it stored before). A percentage (invoice discount in percent, rates) keeps two decimals. The organisation's currency
   (locked once it has billed — MVP v1.37 rule 34) fixes the digits of all its money.
 - **FR-002** Clinic money columns widen to `Decimal(13,3)` (an additive change: every stored value keeps its value; the
   integer part keeps at least its current range). Platform (SaaS) billing columns are untouched (SAR, two decimals).

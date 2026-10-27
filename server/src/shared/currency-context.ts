@@ -1,5 +1,5 @@
 import { logger } from '../config/logger';
-import { currencyKey, invalidatePrefix, remember } from './cache';
+import { cacheKey, currencyKey, forget, invalidatePrefix, remember } from './cache';
 import * as organizationRepository from '../modules/organization/organization.repository';
 import { currentContext, setOrganizationLoader } from './request-context';
 import { formatAmount, fromMinor, minorDigits, toMinor, zeroAmount } from './currency-units';
@@ -18,16 +18,20 @@ setOrganizationLoader(async (ctx) => {
   const organizationId = ctx.organizationId;
   if (!organizationId || ctx.currencyDigits !== undefined) return;
   // Cached like the tenant status — one read every few minutes, not one per request; a currency change drops it.
-  const currency = await remember(currencyKey(organizationId), CURRENCY_TTL_SECONDS, () => organizationRepository.findCurrency(organizationId));
+  const key = currencyKey(organizationId);
+  const currency = await remember(key, CURRENCY_TTL_SECONDS, () => organizationRepository.findCurrency(organizationId));
+  // No row yet (`createOrganization` runs as the organisation before inserting it): two for now, never cached.
+  if (currency === null) await forget(key);
   ctx.currencyDigits = minorDigits(currency);
 });
 
 /**
- * After a clinic's currency changes (Billing settings or the organisation): the next request reads the new code, and the
- * rest of this one — its own answer — already uses the new digits.
+ * After a clinic's currency is set or changes (a new organisation, Billing settings, the organisation): the next request
+ * reads the new code — every cached answer of the clinic (reports, dashboard, the code itself) is dropped, a rare event —
+ * and the rest of this one, its own answer included, already uses the new digits.
  */
 export const currencyChanged = async (organizationId: string, currency: string): Promise<void> => {
-  await invalidatePrefix(currencyKey(organizationId));
+  await invalidatePrefix(cacheKey(organizationId, ''));
   const ctx = currentContext();
   if (ctx?.organizationId === organizationId) ctx.currencyDigits = minorDigits(currency);
 };
