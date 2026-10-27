@@ -194,4 +194,22 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     const updated = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ middle_name: 'Khalid' });
     expect(updated.body.data.middle_name).toBe('Khalid');
   });
+
+  // 044 (found by the e2e reception journey): the front desk types a full name — "first last", in either order or with the
+  // Arabic name — into the walk-in, booking and waitlist pickers; every word must be found in one of the name fields.
+  it('finds a patient by a full name in the quick and the full search', async () => {
+    const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({
+      branch_id: ctx.branchId, first_name: 'Lina', last_name: 'Saleh', first_name_ar: 'لينا', last_name_ar: 'صالح', phone: '+966500000931', date_of_birth: '1992-05-04', gender: 'female',
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.data.id as string;
+    const quick = async (q: string) => (await request(app).get('/api/v1/patients/search').query({ q }).set(bearer(token))).body.data.map((p: { id: string }) => p.id);
+    expect(await quick('Lina Saleh')).toContain(id);
+    expect(await quick('saleh  lina')).toContain(id);
+    expect(await quick('لينا صالح')).toContain(id);
+    expect(await quick('Lina Nasser')).not.toContain(id);
+    const full = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ q: 'Lina Saleh' });
+    expect(full.status).toBe(200);
+    expect((full.body.data.items ?? full.body.data).map((p: { id: string }) => p.id)).toContain(id);
+  });
 });

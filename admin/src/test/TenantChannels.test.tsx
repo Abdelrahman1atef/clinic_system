@@ -20,6 +20,7 @@ const ROWS: ChannelSetting[] = [
   row({ channel: 'email', provider: 'smtp', status: 'connected', sender: 'clinic@example.com', credentials_hint: '…ab12' }),
 ];
 
+const WEBHOOK = { url: 'https://clinic.example.com/api/v1/webhooks/whatsapp/abc123', verify_token: 'abc123' };
 const view = (canWrite = true, canVerify = true) => renderPage(<TenantChannels tenantId="org-1" canWrite={canWrite} canVerify={canVerify} />);
 const cell = (channel: string) => within(screen.getByTestId(`channel-${channel}`));
 
@@ -56,6 +57,7 @@ describe('<TenantChannels>', () => {
 
   it('saves credentials write-only: password fields, the stored hint beside them, emptied afterwards', async () => {
     vi.mocked(tenantsApi.saveChannel).mockResolvedValue(row({ channel: 'whatsapp', status: 'not_connected', credentials_hint: '…9z9z', whatsapp_phone_number_id: 'pn-1' }));
+    vi.mocked(tenantsApi.channelWebhook).mockResolvedValue(WEBHOOK);
     view();
     await userEvent.click(await within(await screen.findByTestId('channel-whatsapp')).findByRole('button', { name: 'Set credentials' }));
     const dialog = screen.getByRole('dialog');
@@ -64,9 +66,10 @@ describe('<TenantChannels>', () => {
     expect(within(dialog).getByText(/Stored: …7f3a/)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText(/WhatsApp phone number ID/), 'pn-1');
     await userEvent.type(token, 'EAAG-new-token-9z9z');
+    await userEvent.type(within(dialog).getByLabelText(/App secret/), 'app-secret-55');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(tenantsApi.saveChannel).toHaveBeenCalledWith('org-1', 'whatsapp', expect.objectContaining({ provider: 'meta', whatsapp_phone_number_id: 'pn-1', credentials: { access_token: 'EAAG-new-token-9z9z' } }))
+      expect(tenantsApi.saveChannel).toHaveBeenCalledWith('org-1', 'whatsapp', expect.objectContaining({ provider: 'meta', whatsapp_phone_number_id: 'pn-1', credentials: { access_token: 'EAAG-new-token-9z9z', app_secret: 'app-secret-55' } }))
     );
     expect(await screen.findByText('…9z9z')).toBeInTheDocument();
     expect(screen.queryByText('EAAG-new-token-9z9z')).not.toBeInTheDocument();
@@ -79,8 +82,51 @@ describe('<TenantChannels>', () => {
     const dialog = screen.getByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/WhatsApp phone number ID/), 'pn-1');
     await userEvent.type(within(dialog).getByLabelText(/Access token/), 'x');
+    await userEvent.type(within(dialog).getByLabelText(/App secret/), 'y');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByText('This WhatsApp number is already connected to another clinic.')).toBeInTheDocument();
+  });
+
+  // 044 (MVP v1.42 §25 P20/P23; audit 2026-10-25 MSG-01): a hand-connected number's STOP replies and delivery reports need
+  // its app secret and its own webhook address in Meta's dashboard — required, and shown after saving.
+  it('requires the app secret of a WhatsApp number before saving', async () => {
+    view();
+    await userEvent.click(await within(await screen.findByTestId('channel-whatsapp')).findByRole('button', { name: 'Set credentials' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/WhatsApp phone number ID/), 'pn-1');
+    await userEvent.type(within(dialog).getByLabelText(/Access token/), 'x');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/app secret is required/i)).toBeInTheDocument();
+    expect(tenantsApi.saveChannel).not.toHaveBeenCalled();
+  });
+
+  it('shows the number\'s webhook address and verify token right after saving it', async () => {
+    vi.mocked(tenantsApi.saveChannel).mockResolvedValue({ ...row({ channel: 'whatsapp', connection: 'manual', credentials_hint: '…9z9z' }), webhook: WEBHOOK });
+    view();
+    await userEvent.click(await within(await screen.findByTestId('channel-whatsapp')).findByRole('button', { name: 'Set credentials' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/WhatsApp phone number ID/), 'pn-1');
+    await userEvent.type(within(dialog).getByLabelText(/Access token/), 'x');
+    await userEvent.type(within(dialog).getByLabelText(/App secret/), 'y');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const panel = await screen.findByRole('dialog', { name: 'Webhook of this number' });
+    expect(within(panel).getByLabelText('Callback URL')).toHaveValue(WEBHOOK.url);
+    expect(within(panel).getByLabelText('Verify token')).toHaveValue(WEBHOOK.verify_token);
+    expect(within(panel).getByText(/subscribe to messages/i)).toBeInTheDocument();
+  });
+
+  it('shows it again for a hand-connected number — to those who may change credentials only', async () => {
+    vi.mocked(tenantsApi.channelWebhook).mockResolvedValue(WEBHOOK);
+    view();
+    await userEvent.click(await within(await screen.findByTestId('channel-whatsapp')).findByRole('button', { name: 'Webhook' }));
+    await waitFor(() => expect(tenantsApi.channelWebhook).toHaveBeenCalledWith('org-1', 'whatsapp'));
+    expect(within(await screen.findByRole('dialog', { name: 'Webhook of this number' })).getByLabelText('Callback URL')).toHaveValue(WEBHOOK.url);
+  });
+
+  it('offers no webhook button to support or a viewer', async () => {
+    view(false, true);
+    await screen.findByTestId('channel-whatsapp');
+    expect(cell('whatsapp').queryByRole('button', { name: 'Webhook' })).not.toBeInTheDocument();
   });
 
   it('verifies and shows the new status', async () => {

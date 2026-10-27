@@ -3,7 +3,8 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as appointmentService from './appointment.service';
 import { todayBoard, todayStats, type TodayQuery } from './appointment.today';
-import { callsFeed, type CallsQuery } from './appointment.calls';
+import { callsFeed, displayCallsFeed, type CallsQuery } from './appointment.calls';
+import { currentDisplay } from '../waiting-display/waiting-display.auth';
 import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -112,6 +113,9 @@ export const nextAvailable = async (req: Request, res: Response) =>
 /** 021 research R10 — the Today board (MVP v1.16 §8 rule 18). */
 /** 041 (MVP v1.40 §8 rule 26): the calls feed — the waiting-hall screen and the boards' chime. */
 export const calls = async (req: Request, res: Response) => successResponse(res, await callsFeed(queryOf<CallsQuery>(req), actorOf(req), scopeOf(req)));
+
+/** 044 (MVP v1.42 §8 rule 26; audit TEN-01): the same feed for a hall screen's display link. */
+export const displayCalls = async (req: Request, res: Response) => successResponse(res, await displayCallsFeed(currentDisplay(req)));
 
 export const today = async (req: Request, res: Response) =>
   successResponse(res, await todayBoard(queryOf<TodayQuery>(req), actorOf(req), scopeOf(req)));

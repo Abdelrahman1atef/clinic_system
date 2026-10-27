@@ -1,9 +1,12 @@
 # 029 (FR-025, contracts/alerts.md): the owner's notification channel — e-mail to GRAFANA_ALERT_EMAILS through the
-# deployment's SMTP_* settings. Provisioned only when GRAFANA_ALERT_EMAILS is set (the entrypoint removes this file
-# and policies.yaml otherwise; the API overview dashboard then says "not configured").
+# deployment's SMTP_* settings. 044 (audit 2026-10-25 OPS-01): a second, optional channel — critical and security alerts
+# also posted to GRAFANA_ALERT_WEBHOOK_URL (an on-call / paging service or a chat webhook; e-mail alone is not a page).
+# The entrypoint removes the block of a channel that is not configured (the @…-start / @…-end markers), and this file
+# and policies.yaml when neither is (the API overview dashboard then says "not configured").
 apiVersion: 1
 
 contactPoints:
+  # @email-start
   - orgId: 1
     name: owner-email
     receivers:
@@ -13,3 +16,15 @@ contactPoints:
         settings:
           addresses: ${GRAFANA_ALERT_EMAILS}
           singleEmail: true
+  # @email-end
+  # @webhook-start
+  - orgId: 1
+    name: owner-webhook
+    receivers:
+      - uid: owner-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: ${GRAFANA_ALERT_WEBHOOK_URL}
+          httpMethod: POST
+  # @webhook-end

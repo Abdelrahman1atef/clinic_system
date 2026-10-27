@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Megaphone, Volume2 } from 'lucide-react';
-import * as appointmentsApi from '../api/appointments';
-import { useAuth } from '../context/AuthContext';
-import { localToday } from '../utils/date';
+import type { CallMode } from '../api/appointments';
+import * as waitingDisplayApi from '../api/waitingDisplay';
+import { isApiError } from '../api/client';
 import { namePair } from '../utils/names';
 import { useFormatTime } from '../utils/time';
 import { Alert, Button } from '../components/ui';
@@ -13,29 +14,64 @@ import { CALL_POLL_MS } from '../components/appointments/useCallWatcher';
 /** The latest call large, and this many before it. */
 const PREVIOUS = 5;
 
+const storedKey = (): string | null => {
+  try {
+    return localStorage.getItem(waitingDisplayApi.DISPLAY_KEY_STORAGE);
+  } catch {
+    return null;
+  }
+};
+
+const keepKey = (key: string | null) => {
+  try {
+    if (key) localStorage.setItem(waitingDisplayApi.DISPLAY_KEY_STORAGE, key);
+    else localStorage.removeItem(waitingDisplayApi.DISPLAY_KEY_STORAGE);
+  } catch {
+    // Private mode / blocked storage: the screen keeps working until it is reloaded.
+  }
+};
+
 /**
- * 041 (MVP v1.40 §8 rule 26; spec US5, FR-015–FR-017): the waiting-hall screen — a browser on a TV in the hall, signed in with a
- * staff account that may read appointments. The latest call large (ticket, doctor, room) and the five before it, **never a patient
- * name, file number or phone** (the feed has none). It polls every 5 s while visible and chimes on a new call once *Start* was
- * pressed (browsers allow sound only after a click). Without the branch's `display` mode it says the screen is off.
+ * 041 (MVP v1.40 §8 rule 26; spec US5, FR-015–FR-017): the waiting-hall screen — a browser on a TV in the hall. The latest call
+ * large (ticket, doctor, room) and the five before it, **never a patient name, file number or phone** (the feed has none). It
+ * polls every 5 s while visible and chimes on a new call once *Start* was pressed (browsers allow sound only after a click).
+ * Without the branch's `display` mode it says the screen is off.
+ *
+ * 044 (MVP v1.42; audit 2026-10-25 TEN-01): the TV no longer holds a staff session. It opens with the hall-screen link from
+ * Branch settings: the key in `#key=` is kept in this browser (and dropped from the address bar), and only the calls feed
+ * accepts it. A removed link stops the screen.
  */
 export default function WaitingDisplay() {
   const { t, i18n } = useTranslation();
-  const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const fmt = useFormatTime();
-  const [mode, setMode] = useState<appointmentsApi.CallMode | null>(null);
-  const [calls, setCalls] = useState<appointmentsApi.CallEntry[]>([]);
+  const [key, setKey] = useState<string | null>(() => {
+    const fromLink = new URLSearchParams(location.hash.replace(/^#/, '')).get('key');
+    if (fromLink) keepKey(fromLink);
+    return fromLink ?? storedKey();
+  });
+  const [revoked, setRevoked] = useState(false);
+  const [mode, setMode] = useState<CallMode | null>(null);
+  const [calls, setCalls] = useState<waitingDisplayApi.HallCall[]>([]);
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
   const latest = useRef<string | null | undefined>(undefined);
   const sound = useRef(false);
 
+  // The key never stays in the address bar (a screenshot or a shared tab would carry it).
   useEffect(() => {
+    if (location.hash) navigate(location.pathname, { replace: true });
+  }, [location.hash, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (!key) return;
     let stopped = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const poll = async () => {
-      if (document.visibilityState === 'hidden') return;
+      if (stopped || document.visibilityState === 'hidden') return;
       try {
-        const answer = await appointmentsApi.calls({ branch_id: user?.branch_id, date: localToday() });
+        const answer = await waitingDisplayApi.calls(key as string);
         if (stopped) return;
         setFailed(false);
         setMode(answer.call_mode);
@@ -44,17 +80,26 @@ export default function WaitingDisplay() {
         const known = latest.current;
         latest.current = newest;
         if (known !== undefined && newest !== null && newest !== known && sound.current) playChime();
-      } catch {
-        if (!stopped) setFailed(true);
+      } catch (err) {
+        if (stopped) return;
+        if (isApiError(err) && (err.status === 401 || err.status === 403)) {
+          stopped = true;
+          clearInterval(timer);
+          keepKey(null);
+          setKey(null);
+          setRevoked(true);
+          return;
+        }
+        setFailed(true);
       }
     };
     void poll();
-    const timer = setInterval(() => void poll(), CALL_POLL_MS);
+    timer = setInterval(() => void poll(), CALL_POLL_MS);
     return () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [user?.branch_id]);
+  }, [key]);
 
   const start = () => {
     unlockSound();
@@ -63,7 +108,7 @@ export default function WaitingDisplay() {
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
 
-  const doctor = (call: appointmentsApi.CallEntry) => namePair(call.provider.name, call.provider.name_ar, i18n.language).primary;
+  const doctor = (call: waitingDisplayApi.HallCall) => namePair(call.provider.name, call.provider.name_ar, i18n.language).primary;
   const timeOf = (iso: string) => fmt(new Date(iso).toTimeString().slice(0, 5));
   const [now, ...before] = calls;
 
@@ -74,7 +119,7 @@ export default function WaitingDisplay() {
           <Megaphone className="h-8 w-8 text-primary" aria-hidden="true" />
           {t('waiting_display.title')}
         </h1>
-        {!started && mode === 'display' && (
+        {!started && key && mode === 'display' && (
           <Button onClick={start}>
             <Volume2 className="h-5 w-5" aria-hidden="true" />
             {t('waiting_display.start')}
@@ -82,9 +127,21 @@ export default function WaitingDisplay() {
         )}
       </header>
 
+      {revoked ? (
+        <Alert variant="warning">
+          <p className="font-semibold">{t('waiting_display.revoked')}</p>
+          <p>{t('waiting_display.revoked_hint')}</p>
+        </Alert>
+      ) : !key ? (
+        <Alert variant="info">
+          <p className="font-semibold">{t('waiting_display.no_link')}</p>
+          <p>{t('waiting_display.no_link_hint')}</p>
+        </Alert>
+      ) : null}
+
       {failed && <Alert variant="error">{t('waiting_display.offline')}</Alert>}
 
-      {mode !== null && mode !== 'display' ? (
+      {!key ? null : mode !== null && mode !== 'display' ? (
         <Alert variant="info">
           <p className="font-semibold">{t('waiting_display.off')}</p>
           <p>{t('waiting_display.off_hint')}</p>

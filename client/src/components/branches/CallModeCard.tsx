@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink } from 'lucide-react';
 import * as branchesApi from '../../api/branches';
 import { isApiError } from '../../api/client';
 import { Card, SegmentedControl, useToast } from '../ui';
+import { HallScreens } from './HallScreens';
 
 type CallMode = NonNullable<branchesApi.Branch['call_mode']>;
 const MODES: readonly CallMode[] = ['table', 'sound', 'display'];
@@ -19,7 +18,8 @@ export interface CallModeCardProps {
 /**
  * 041 (MVP v1.40 §8 rule 26; owner decision 2026-10-24): how *Call patient* reaches the branch's waiting room — the Owner's
  * choice by the clinic's size: the mark on the board only (a doctor working alone), a chime on the other open boards, or the
- * chime and a waiting-hall screen. One click saves it.
+ * chime and a waiting-hall screen. One click saves it. 044 (MVP v1.42; audit TEN-01): with the hall screen, the Owner and
+ * Admins add the screens' links here — the TV opens its link without any staff sign-in.
  */
 export function CallModeCard({ branch, canWrite, onSaved }: CallModeCardProps) {
   const { t } = useTranslation();
@@ -53,12 +53,7 @@ export function CallModeCard({ branch, canWrite, onSaved }: CallModeCardProps) {
         onChange={(next) => void choose(next)}
       />
       <p className="mt-ds-2 text-sm text-text-secondary">{t(`branch_settings.calls.hints.${mode}`)}</p>
-      {mode === 'display' && (
-        <Link to="/waiting-display" target="_blank" rel="noopener" className="mt-ds-3 inline-flex items-center gap-ds-1 text-sm font-semibold text-primary hover:underline">
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          {t('branch_settings.calls.open_display')}
-        </Link>
-      )}
+      {mode === 'display' && canWrite && <HallScreens branchId={branch.id} />}
     </Card>
   );
 }

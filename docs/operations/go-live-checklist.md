@@ -98,6 +98,12 @@ after a push as an immediate fix-or-revert, not something to leave open.
 - [ ] The first platform owner signed in, saved the recovery codes, and a second owner exists (so one lost device never locks everyone out).
 - [ ] **WhatsApp for clinics**: becoming a Meta *Tech Provider* (app review, business verification) is a lead-time item — start it
   early. Until Embedded Signup is approved, support connects each clinic's number by hand (Channels tab → credentials → Verify).
+  044: the credentials need the number's Meta **app secret**; after saving, the console shows the number's webhook address and
+  verify token (again from *Webhook*) — enter both in that Meta app (WhatsApp → Configuration → Webhook) and subscribe to
+  `messages`, then send a STOP reply from a test phone and check the patient's marketing consent turned off.
+- [ ] **Embedded Signup numbers**: `META_APP_ID`, `META_APP_SECRET`, `META_EMBEDDED_SIGNUP_CONFIG_ID` and `META_WEBHOOK_VERIFY_TOKEN`
+  are all set (the API refuses to start with only some); the platform's Meta app webhook points at
+  `https://<app host>/api/v1/webhooks/whatsapp` with `META_WEBHOOK_VERIFY_TOKEN` and is subscribed to `messages`.
 - [ ] **Hosting region (decision D3) still blocks a second real clinic**: do not onboard another real organisation until the
   region question for patient data is settled (see section 1 of `deployment.md`).
 - [ ] The platform's own shared sender (`platform_default`) is used only for pilots: each production clinic has its own number.
@@ -131,7 +137,8 @@ Runbook: `docs/operations/billing.md`.
 - [ ] Payment gateway (decision D7): `PAYMENT_GATEWAY=none` until a real driver exists (card subscribing answers
   *online payment is not available*; bank transfer from the console still works).
 - [ ] ZATCA onboarding done and the real `EINVOICE_PROVIDER` switched on — or platform invoicing deliberately stays on
-  the sandbox for the pilot.
+  the sandbox for the pilot with `ALLOW_SANDBOX_EINVOICING=true` (044: production refuses the sandbox otherwise, and its
+  documents print as *Test document — not a tax invoice*).
 - [ ] `SELLER_NAME` / `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` hold the
   operator's real legal details (placeholders until D12).
 

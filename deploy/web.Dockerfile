@@ -17,8 +17,9 @@ COPY client client
 COPY admin admin
 COPY landing landing
 COPY packages packages
-# The API is always reached through the same origin's reverse proxy in every deployed environment (D1).
-ENV VITE_API_URL=/api/v1
+# The API is always reached through the same origin's reverse proxy in every deployed environment (D1) — named per build:
+# 044, the console's API is /api/v1/platform (a stage-wide /api/v1 sent its sign-in to a clinic route, 405 on the admin
+# host; server/tests/architecture/web-image.test.ts).
 # 031 (R18): the public site's addresses are baked into the static build — its canonical URLs, the trial links into the
 # app and the API it posts to (the app host's /api/public, CORS-allowed). The registry and plans come from a snapshot of
 # PUBLIC_API_URL taken at build time (the bundled fallback when it cannot be reached — rebuild after registry changes,
@@ -37,8 +38,8 @@ ENV PUBLIC_BRAND_NAME=$PUBLIC_BRAND_NAME PUBLIC_BRAND_NAME_AR=$PUBLIC_BRAND_NAME
 ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_API_URL=$PUBLIC_API_URL PUBLIC_SIGNUP_ENABLED=$PUBLIC_SIGNUP_ENABLED \
     PUBLIC_SUPPORT_PHONE=$PUBLIC_SUPPORT_PHONE PUBLIC_SUPPORT_WHATSAPP=$PUBLIC_SUPPORT_WHATSAPP PUBLIC_SUPPORT_EMAIL=$PUBLIC_SUPPORT_EMAIL \
     VITE_PUBLIC_SITE_URL=$PUBLIC_SITE_URL
-RUN npm run build -w client
-RUN npm run build -w admin
+RUN VITE_API_URL=/api/v1 npm run build -w client
+RUN VITE_API_URL=/api/v1/platform npm run build -w admin
 RUN npm run build -w landing
 
 ### ---- runtime --------------------------------------------------------------------------------------------------

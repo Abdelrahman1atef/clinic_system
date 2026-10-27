@@ -76,6 +76,8 @@ services:
       APP_ENV: ${APP_ENV:-production}
       LOG_DAILY_BUDGET_MB: ${LOG_DAILY_BUDGET_MB:-500}
       GRAFANA_ALERT_EMAILS: ${GRAFANA_ALERT_EMAILS:-}
+      # 044 (audit OPS-01): optional second channel — critical and security alerts posted to a paging / chat webhook.
+      GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:-}
       # FR-021 / Clarification 1: personal accounts only — no default password, no sign-up, no anonymous access;
       # every account the owner creates is a Viewer unless promoted.
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password

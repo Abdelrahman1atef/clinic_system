@@ -48,12 +48,15 @@ export const DELETE = [
   'TenantDomain',
   // 040 (MVP v1.36 §3 S9): the clinic's and its people's text suggestions — exported, and they leave with the clinic.
   'TextSuggestion',
+  // 044 (MVP v1.42 §8 rule 26): hall-screen links leave with the clinic; never exported (they hold key hashes).
+  'WaitingDisplay',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
 export const NOT_EXPORTED = [
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
+  'WaitingDisplay',
 ] as const;
 
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */

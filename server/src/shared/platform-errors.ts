@@ -38,10 +38,17 @@ const WEBHOOK_ERRORS_CAP = 100;
 
 /**
  * 027 (P23): a webhook entry that no organisation owns (an unknown number) — kept as a short note (no payload, no
- * patient data) in a capped list for the console's health view. Never fails the webhook.
+ * patient data) in a capped list for the console's health view. Never fails the webhook. 044 (audit MSG-01): a post to a
+ * clinic's own address whose signature does not match its app secret is noted too (`invalid_signature`, the organisation)
+ * — a wrong app secret used to fail silently.
  */
-export const recordWebhookError = (phone_number_id: string | null, at: Date = new Date()): void => {
-  const note = JSON.stringify({ at: at.toISOString(), reason: 'unknown_number', phone_number_id });
+export const recordWebhookError = (
+  phone_number_id: string | null,
+  at: Date = new Date(),
+  reason: 'unknown_number' | 'invalid_signature' = 'unknown_number',
+  organization_id: string | null = null,
+): void => {
+  const note = JSON.stringify({ at: at.toISOString(), reason, phone_number_id, ...(organization_id ? { organization_id } : {}) });
   redis
     .multi()
     .lpush(WEBHOOK_ERRORS_KEY, note)
@@ -50,7 +57,7 @@ export const recordWebhookError = (phone_number_id: string | null, at: Date = ne
     .catch((err: unknown) => logger.warn('Could not record a webhook error', { error: (err as Error).message }));
 };
 
-export const recentWebhookErrors = async (): Promise<Array<{ at: string; reason: string; phone_number_id: string | null }>> => {
+export const recentWebhookErrors = async (): Promise<Array<{ at: string; reason: string; phone_number_id: string | null; organization_id?: string }>> => {
   try {
     return (await redis.lrange(WEBHOOK_ERRORS_KEY, 0, WEBHOOK_ERRORS_CAP - 1)).map((n) => JSON.parse(n));
   } catch {

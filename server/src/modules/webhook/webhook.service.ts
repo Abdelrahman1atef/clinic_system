@@ -32,9 +32,13 @@ import {
  * that number (`consentService.optOutByWhatsApp`); anything else a patient writes is ignored.
  */
 
-/** 404 (as an unknown route) unless `WHATSAPP_PROVIDER=meta` — read at call time, so a test may switch it. */
+/**
+ * 404 (as an unknown route) unless a Meta app can sign for this address — the platform shared number
+ * (`WHATSAPP_PROVIDER=meta`) or, 044 (audit MSG-02), the platform's Meta app of Embedded Signup (`META_APP_SECRET`), whose
+ * numbers post here. Read at call time, so a test may switch it.
+ */
 export const assertEnabled = (): void => {
-  if (env.WHATSAPP_PROVIDER !== 'meta') throw notFound('errors.route_not_found');
+  if (env.WHATSAPP_PROVIDER !== 'meta' && !env.META_APP_SECRET) throw notFound('errors.route_not_found');
 };
 
 /** The handshake of a manually connected number: its endpoint token is also its verify token. */
@@ -59,10 +63,14 @@ export interface Verification {
   challenge: unknown;
 }
 
-/** `GET /webhooks/whatsapp`: the challenge to echo (as plain text) when the handshake is Meta's; 403 otherwise. */
+/**
+ * `GET /webhooks/whatsapp`: the challenge to echo (as plain text) when the handshake is Meta's; 403 otherwise. The token is
+ * the platform Meta app's (`META_WEBHOOK_VERIFY_TOKEN`, 044) or the platform shared number's (`WHATSAPP_VERIFY_TOKEN`).
+ */
 export const verify = ({ mode, token, challenge }: Verification): string => {
   const echo = typeof challenge === 'string' && challenge.length > 0 && challenge.length <= CHALLENGE_MAX;
-  if (mode !== VERIFY_MODE || !sameSecret(token, env.WHATSAPP_VERIFY_TOKEN) || !echo) throw forbidden('webhook.verification_failed');
+  const known = sameSecret(token, env.META_WEBHOOK_VERIFY_TOKEN) || sameSecret(token, env.WHATSAPP_VERIFY_TOKEN);
+  if (mode !== VERIFY_MODE || !known || !echo) throw forbidden('webhook.verification_failed');
   return challenge as string;
 };
 
@@ -266,12 +274,15 @@ export const receive = async (payload: unknown, now: Date = new Date(), onlyOrga
   let processed = 0;
   let opted_out = 0;
   for (const { phoneNumberId, change } of changesOf(payload)) {
-    const owner = await channelService.ownerOfNumber(phoneNumberId);
-    if (!owner || (onlyOrganizationId && !owner.organizationIds.includes(onlyOrganizationId))) {
+    const found = await channelService.ownerOfNumber(phoneNumberId);
+    if (!found || (onlyOrganizationId && !found.organizationIds.includes(onlyOrganizationId))) {
       logger.warn('WhatsApp webhook entry for an unknown number skipped', { phone_number_id: phoneNumberId });
       recordWebhookError(phoneNumberId);
       continue;
     }
+    // 044 (audit MSG-06): a post to a clinic's own address acts on that clinic only — never on every clinic of the shared
+    // number the entry names.
+    const owner = onlyOrganizationId ? { organizationIds: [onlyOrganizationId], shared: false } : found;
     const part = { entry: [{ changes: [change] }] };
     for (const report of reportsOf(part)) {
       for (const organizationId of owner.organizationIds) {

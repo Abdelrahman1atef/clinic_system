@@ -3,37 +3,23 @@
 // Needs the e2e stack (docker compose, see global-setup.ts); not run by unit-test jobs.
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
-import { CONSOLE_URL, bootstrapPlatformOwner, totpCode } from './helpers/console';
-
-const OPERATOR_EMAIL = 'operator@support.e2e';
-const OPERATOR_PASSWORD = 'Support-E2e-Pass1x';
+import { CONSOLE_URL, consoleSignIn, stepUpCode } from './helpers/console';
 
 test('a read-only support session shows the banner, refuses a save, and the Owner ends it', async ({ page, browser, bootstrapInfo }) => {
   test.setTimeout(240_000);
-  bootstrapPlatformOwner(OPERATOR_EMAIL, OPERATOR_PASSWORD);
-
-  // The operator signs in to the console (the first sign-in enrols the authenticator).
-  await page.goto(`${CONSOLE_URL}/sign-in`);
-  await page.locator('input[name="email"]').fill(OPERATOR_EMAIL);
-  await page.locator('input[name="password"]').fill(OPERATOR_PASSWORD);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  const secret = (await page.locator('span[dir="ltr"].font-data').first().innerText()).trim();
-  await page.locator('input[name="code"]').fill(totpCode(secret));
-  await page.getByRole('button', { name: 'Confirm and continue' }).click();
-  await page.getByLabel('I saved these codes').check();
-  await page.getByRole('button', { name: /continue/i }).click();
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  // The operator signs in to the console (044: the shared e2e operator — helpers/console.ts).
+  await consoleSignIn(page);
 
   // Start a read-only session on the bootstrapped clinic (the clinic's support access defaults to "allowed, with notice").
   await page.goto(`${CONSOLE_URL}/tenants`);
   await page.getByRole('link', { name: bootstrapInfo.orgName }).first().click();
   await page.getByRole('tab', { name: /Support/ }).click();
   await page.getByRole('button', { name: 'Start session' }).first().click();
-  await page.getByLabel('Choose a staff member').selectOption({ index: 1 });
+  await page.getByLabel('Act as').selectOption({ index: 1 });
   await page.getByLabel('Ticket reference').fill('E2E-1');
   await page.getByLabel(/Reason/).fill('Checking the e2e support flow');
   await page.getByRole('dialog').getByRole('button', { name: 'Start session' }).click();
-  await page.locator('input[name="code"]').fill(totpCode(secret, Date.now() + 30_000)); // step-up
+  await page.locator('input[name="code"]').fill(await stepUpCode(page)); // step-up
   await page.keyboard.press('Enter');
   await expect(page.getByText('The session started.')).toBeVisible();
 
@@ -42,14 +28,17 @@ test('a read-only support session shows the banner, refuses a save, and the Owne
   await expect(clinic.getByText(/Support session:/)).toBeVisible();
   await expect(clinic.getByText(/read-only/)).toBeVisible();
 
-  // A save is refused in a read-only session.
-  const refused = await clinic.evaluate(async () => {
-    const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
-    const token = (await refresh.json()).data.access_token as string;
-    const res = await fetch('/api/v1/patients', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' });
-    return res.status;
+  // A save is refused in a read-only session. 044: the support token lives in the tab's memory only (no cookie, no
+  // refresh) — the check reuses the bearer the app itself sends on its next request.
+  const bearer = new Promise<string>((resolve) => {
+    clinic.on('request', (r) => {
+      const header = r.headers()['authorization'];
+      if (header?.startsWith('Bearer ') && new URL(r.url()).pathname.startsWith('/api/v1/')) resolve(header);
+    });
   });
-  expect(refused).toBe(403);
+  await clinic.getByRole('link', { name: 'Patients', exact: true }).first().click();
+  const refused = await clinic.request.post(new URL('/api/v1/patients', clinic.url()).toString(), { headers: { Authorization: await bearer }, data: {} });
+  expect(refused.status()).toBe(403);
 
   // The clinic's Owner ends it from Support access.
   const owner = await (await browser.newContext()).newPage();

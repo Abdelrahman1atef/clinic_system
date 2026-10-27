@@ -252,6 +252,8 @@
     "payment_declined": "The payment was declined. Please try again or use another card.",
     "no_saved_card": "There is no saved card — please add a card first.",
     "nothing_to_pay": "There is no open invoice to pay.",
+    "payment_already_received": "A payment for this invoice was already received — it has been applied now, nothing more is charged.",
+    "payment_outcome_unknown": "The bank has not confirmed the upgrade payment yet. It is checked again automatically — try again in a few minutes; you will not be charged twice.",
     "platform_invoice_shared": "This invoice was already shared with the tax authority — issue a credit note instead.",
     "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
     "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",
@@ -320,7 +322,10 @@
     "derm_informed_before_result": "The patient cannot be told before the result",
     "derm_settings_invalid": "Some procedure settings are not valid",
     "derm_lesion_mismatch": "A treated lesion belongs to another patient",
-    "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm"
+    "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm",
+    "display_limit": "This branch already has five hall screens — remove one first.",
+    "display_not_found": "Hall screen not found",
+    "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand)."
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -547,7 +552,9 @@
     "derm_consent_saved": "Photo consent recorded",
     "derm_consent_withdrawn": "Photo consent withdrawn",
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
-    "patient_called": "Patient called"
+    "patient_called": "Patient called",
+    "display_created": "Hall screen added",
+    "display_removed": "Hall screen removed"
   },
   "validation": {
     "required": "{{field}} is required",

@@ -14,7 +14,12 @@
 # - `web`: plain HTTP on `:80` (Chromium treats `localhost` as a secure context, so the `Secure` session cookie
 #   still round-trips — R1/R24). The automatic-TLS block in `deploy/Caddyfile` only triggers for a host-bearing
 #   site address, which `:80` is not.
+#
+# - 044: the public site on plain HTTP too (`http://site.localhost`). Its default `localhost:8443` made Caddy add an
+#   automatic HTTP→HTTPS redirect for every `localhost` request on port 80 — the clinic app's `/health/ready` answered
+#   308 to https://localhost:8443 and the stack never became ready (broken since 031).
 services:
   web:
     environment:
       SITE_ADDRESS: ':80'
+      PUBLIC_SITE_ADDRESS: 'http://site.localhost'

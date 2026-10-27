@@ -57,7 +57,12 @@ export const startHeartbeat = (options: HeartbeatOptions = {}): (() => void) => 
     void readCounts()
       .catch(() => ({}))
       .then((queues) => {
-        logEvent('app.heartbeat', { uptime_s: Math.round((Date.now() - (startedAt ?? Date.now())) / 1000), queues, disk_free_pct: diskFreePct });
+        // 044 (audit OPS-01): the longest waiting queue, for obs-queue-backlog (the per-queue counts stay in `queues`).
+        const queue_waiting_max = Object.values(queues).reduce<number>((max, counts) => {
+          const waiting = (counts as { waiting?: unknown } | null)?.waiting;
+          return typeof waiting === 'number' && waiting > max ? waiting : max;
+        }, 0);
+        logEvent('app.heartbeat', { uptime_s: Math.round((Date.now() - (startedAt ?? Date.now())) / 1000), queues, disk_free_pct: diskFreePct, queue_waiting_max });
         refreshDisk();
       });
   }, interval);

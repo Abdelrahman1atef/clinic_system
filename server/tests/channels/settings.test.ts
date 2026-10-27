@@ -5,6 +5,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setu
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import * as channelService from '../../src/modules/channel/channel.service';
+import { seal } from '../../src/shared/secret-box';
 
 /**
  * 027 T074 (MVP v1.22 §25 P3–P4): the operator's channel settings — write-only credentials (sealed, only a hint comes
@@ -22,7 +23,8 @@ const post = (channel: string, rest: string, body: Record<string, unknown> = {},
 const row = (channel: string) => prisma.tenantChannelSetting.findUniqueOrThrow({ where: { organization_id_channel: { organization_id: ctx.organizationId, channel: channel as 'whatsapp' } } });
 
 const TOKEN = 'EAAG-super-secret-token-7f3a';
-const meta = (phone = '1000001') => ({ provider: 'meta', sender: 'Al Noor', whatsapp_business_account_id: 'waba-1', whatsapp_phone_number_id: phone, credentials: { access_token: TOKEN } });
+const APP_SECRET = 'clinic-meta-app-secret-55';
+const meta = (phone = '1000001') => ({ provider: 'meta', sender: 'Al Noor', whatsapp_business_account_id: 'waba-1', whatsapp_phone_number_id: phone, credentials: { access_token: TOKEN, app_secret: APP_SECRET } });
 
 const originals = { ...channelService.verifiers };
 
@@ -51,16 +53,17 @@ describe('saving credentials', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ channel: 'whatsapp', status: 'not_connected', connection: 'manual', credentials_hint: '…7f3a' });
     expect(JSON.stringify(res.body)).not.toContain(TOKEN);
+    expect(JSON.stringify(res.body)).not.toContain(APP_SECRET);
     const stored = await row('whatsapp');
     expect(JSON.stringify(stored.credentials)).not.toContain(TOKEN);
     expect(stored.endpoint_token).toMatch(/^[0-9a-f]{64}$/);
-    expect(channelService.credentialsOf(stored)).toEqual({ access_token: TOKEN });
+    expect(channelService.credentialsOf(stored)).toEqual({ access_token: TOKEN, app_secret: APP_SECRET });
   });
 
   it('keeps the webhook token when the credentials are replaced', async () => {
     await put('whatsapp', meta());
     const first = (await row('whatsapp')).endpoint_token;
-    await put('whatsapp', { ...meta(), credentials: { access_token: 'another-token-1234' } });
+    await put('whatsapp', { ...meta(), credentials: { access_token: 'another-token-1234', app_secret: APP_SECRET } });
     expect((await row('whatsapp')).endpoint_token).toBe(first);
   });
 
@@ -99,6 +102,56 @@ describe('saving credentials', () => {
     const res = await put('whatsapp', meta(), fresh);
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('step_up_required');
+  });
+});
+
+/**
+ * 044 (MVP v1.42 §13 rule 22, §25 P20/P23; audit 2026-10-25 MSG-01): a manually connected number's STOP replies and delivery
+ * reports came to an address nobody was ever shown, and without its optional app secret every post was refused — marketing
+ * went on after STOP. The app secret is required; the address and verify token are shown to the operator who connects it.
+ */
+describe('a manually connected WhatsApp number\'s webhook (MSG-01)', () => {
+  it('refuses a number without its app secret — nothing is stored', async () => {
+    const res = await put('whatsapp', { ...meta(), credentials: { access_token: TOKEN } });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('credentials.app_secret');
+    expect(await prisma.tenantChannelSetting.count({ where: { organization_id: ctx.organizationId, channel: 'whatsapp' } })).toBe(0);
+  });
+
+  it('answers the webhook address and verify token to the operator who saved it', async () => {
+    const res = await put('whatsapp', meta());
+    const token = (await row('whatsapp')).endpoint_token as string;
+    expect(res.body.data.webhook).toEqual({ url: expect.stringMatching(new RegExp(`/api/v1/webhooks/whatsapp/${token}$`)), verify_token: token });
+  });
+
+  it('shows it again only with channels:write and a fresh code', async () => {
+    await put('whatsapp', meta());
+    const token = (await row('whatsapp')).endpoint_token as string;
+    const again = await request(app).get(url('whatsapp', '/webhook')).set(platformBearer(owner.token));
+    expect(again.status).toBe(200);
+    expect(again.body.data).toEqual({ url: expect.stringContaining(token), verify_token: token });
+    expect((await request(app).get(url('whatsapp', '/webhook')).set(platformBearer(support.token))).status).toBe(403);
+    const fresh = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));
+    expect((await request(app).get(url('whatsapp', '/webhook')).set(platformBearer(fresh.token))).status).toBe(403);
+  });
+
+  it('never puts the token in the list or the clinic\'s view', async () => {
+    await put('whatsapp', meta());
+    const token = (await row('whatsapp')).endpoint_token as string;
+    const list = await request(app).get(`${PLATFORM_API}/tenants/${ctx.organizationId}/channels`).set(platformBearer(support.token));
+    expect(JSON.stringify(list.body)).not.toContain(token);
+    expect(JSON.stringify((await request(app).get('/api/v1/communication/channels').set(bearer(clinicToken))).body)).not.toContain(token);
+  });
+
+  it('refuses to verify a number saved before the app secret was required, saying why', async () => {
+    await put('whatsapp', meta());
+    const stored = await row('whatsapp');
+    const box = seal(JSON.stringify({ access_token: TOKEN }), `organization:${ctx.organizationId}:whatsapp:credentials`) as never;
+    await prisma.tenantChannelSetting.update({ where: { id: stored.id }, data: { credentials: box } });
+    channelService.verifiers.meta = async () => '+966 50 000 0001';
+    const res = await post('whatsapp', '/verify');
+    expect(res.status).toBe(422);
+    expect((await row('whatsapp')).last_error).toMatch(/app secret/i);
   });
 });
 

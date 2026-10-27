@@ -142,8 +142,9 @@ export function AppRoutes() {
       <Route path="/invite" element={<LazyPage><AcceptInvitation /></LazyPage>} />
       {/* 028 US8: outside the app shell - it trades the one-time code first and is the "session ended" screen after. */}
       <Route path="/support-session" element={<SupportSession />} />
-      {/* 041: the waiting-hall screen — signed in with Appointments Read, outside the app shell (a TV in the hall). */}
-      <Route path="/waiting-display" element={<ProtectedRoute><RequirePermission permission="appointments:read"><LazyPage><WaitingDisplay /></LazyPage></RequirePermission></ProtectedRoute>} />
+      {/* 041: the waiting-hall screen, outside the app shell (a TV in the hall). 044 (audit TEN-01): no staff session — it opens with
+          the branch's hall-screen link, whose key reads only the calls feed. */}
+      <Route path="/waiting-display" element={<LazyPage><WaitingDisplay /></LazyPage>} />
 
       <Route
         path="/"

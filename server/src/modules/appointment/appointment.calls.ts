@@ -18,22 +18,34 @@ export const CALLS_LIMIT = 20;
  * count and caller — with the branch's call mode. It reads **no patient field**: the waiting-hall screen shows it to everyone
  * in the room. A doctor's own scope narrows it to their own patients.
  */
+type CallRow = Awaited<ReturnType<typeof repo.findCalls>>[number];
+
+const hallEntry = (row: CallRow) => ({
+  appointment_id: row.id,
+  ticket_number: row.ticket_number,
+  called_at: row.called_at,
+  call_count: row.call_count,
+  provider: personRef(row.provider),
+  room: row.room ? { id: row.room.id, name: row.room.name } : null,
+});
+
 export const callsFeed = async (q: CallsQuery, actor: Actor, scope: Scope) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
   if (!branch) throw notFound('errors.branch_not_found');
   const date = q.date ?? nowInZone(branch.organization.timezone).date;
   const rows = await repo.findCalls(branch_id, actor.organization_id, parseDate(date), scope === 'own' ? actor.id : undefined, CALLS_LIMIT);
-  return {
-    call_mode: branch.call_mode,
-    calls: rows.map((row) => ({
-      appointment_id: row.id,
-      ticket_number: row.ticket_number,
-      called_at: row.called_at,
-      call_count: row.call_count,
-      called_by_id: row.called_by,
-      provider: personRef(row.provider),
-      room: row.room ? { id: row.room.id, name: row.room.name } : null,
-    })),
-  };
+  return { call_mode: branch.call_mode, calls: rows.map((row) => ({ ...hallEntry(row), called_by_id: row.called_by })) };
+};
+
+/**
+ * 044 (MVP v1.42 §8 rule 26; audit TEN-01): the feed a hall screen's display link reads — the link's own branch and the
+ * clinic's today only (the query cannot widen it), no caller, and no calls unless the branch's call mode is `display`.
+ */
+export const displayCallsFeed = async (display: { organization_id: string; branch_id: string }) => {
+  const branch = await repo.findBranchWithOrganization(display.branch_id, display.organization_id);
+  if (!branch) throw notFound('errors.branch_not_found');
+  const today = nowInZone(branch.organization.timezone).date;
+  const rows = branch.call_mode === 'display' ? await repo.findCalls(display.branch_id, display.organization_id, parseDate(today), undefined, CALLS_LIMIT) : [];
+  return { call_mode: branch.call_mode, calls: rows.map(hallEntry) };
 };

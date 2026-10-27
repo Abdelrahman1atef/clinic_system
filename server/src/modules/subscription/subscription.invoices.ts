@@ -156,6 +156,8 @@ export const issue = async (invoiceId: string, organization_id: string, now: Dat
               number: place.number, status: 'issued', issue_date: now, seller: seller as object, buyer: buyer as object,
               einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
               einvoice_hash: prepared.hash, einvoice_qr: prepared.qr,
+              // 044 (rule B18, audit FIN-03): a sandbox document prints as a test, never as a tax invoice.
+              einvoice_provider: einvoicingProvider().name,
             },
           }),
       };
@@ -258,7 +260,8 @@ export const creditNote = async (
             organization_id, invoice_id: invoice.id, number: place.number, subtotal: fromHalalas(subtotal), vat_amount: fromHalalas(vat),
             total: fromHalalas(input.total_halalas), reason: input.reason.slice(0, 300), payment_id: input.payment_id ?? null,
             einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
-            einvoice_hash: prepared.hash, einvoice_qr: prepared.qr, created_by_admin_id: input.admin_id ?? null, created_at: now,
+            einvoice_hash: prepared.hash, einvoice_qr: prepared.qr, einvoice_provider: einvoicingProvider().name,
+            created_by_admin_id: input.admin_id ?? null, created_at: now,
           },
         }),
     };

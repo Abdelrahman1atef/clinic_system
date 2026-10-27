@@ -793,6 +793,9 @@ describe('<Encounter>', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('intraoral.jpg')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText('Visit')).toBeNull();
+    // 044 (found by the e2e run): the upload dialog lives in the Documents section — picking files from the header opens
+    // that section, else the dialog stays inside a hidden one and nothing appears.
+    expect(document.getElementById('step-documents')).toHaveAttribute('data-panel-open', 'true');
   });
 
   // ---- 014 US6 (S009-4) — procedures in a series ------------------------------------------------------------

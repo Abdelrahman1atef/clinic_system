@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { env } from '../../config/env';
 import { badRequest, notFound, unauthorized } from '../../shared/errors';
 import * as channelService from '../channel/channel.service';
+import { recordWebhookError } from '../../shared/platform-errors';
 import { SIGNATURE_HEADER, SIGNATURE_PREFIX } from './webhook.constants';
 
 /**
@@ -51,7 +52,11 @@ export const verifyTenantSignature = async (req: Request, res: Response, next: N
     // Audit 2026-10-19 (A11a-4, §14 rule 20): a disabled channel keeps its credentials, so its posts are still checked and
     // handled — a patient's STOP reply (and a late delivery report) must not be lost because the clinic stopped sending.
     if (!setting) return next(notFound('errors.route_not_found'));
-    if (!signatureMatches(rawBodyOf(req), req.get(SIGNATURE_HEADER), credentials?.app_secret)) return next(unauthorized('webhook.invalid_signature'));
+    if (!signatureMatches(rawBodyOf(req), req.get(SIGNATURE_HEADER), credentials?.app_secret)) {
+      // 044 (audit MSG-01): noted for the console's health view — a wrong app secret no longer fails silently.
+      recordWebhookError(setting.whatsapp_phone_number_id, new Date(), 'invalid_signature', setting.organization_id);
+      return next(unauthorized('webhook.invalid_signature'));
+    }
     res.locals.webhookOrganizationId = setting.organization_id;
     return next();
   } catch (err) {

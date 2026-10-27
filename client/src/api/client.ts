@@ -439,25 +439,35 @@ export const PUBLIC_API_BASE_URL: string = API_BASE_URL.replace(/\/api\/v1\/?$/,
 /** No token, no refresh, no retries (every public call is a write or a one-off read); the same envelope handling. */
 export const publicApi = axios.create({ baseURL: PUBLIC_API_BASE_URL, withCredentials: true });
 
-publicApi.interceptors.request.use((config) => {
+const withLanguage = (config: InternalAxiosRequestConfig) => {
   config.headers.set('Accept-Language', i18n.language || 'en');
   return config;
-});
+};
 
-publicApi.interceptors.response.use(
-  (response: AxiosResponse) => {
-    if (isEnvelope(response.data) && 'data' in response.data) response.data = response.data.data;
-    return response;
-  },
-  (error: AxiosError<ErrorEnvelope>) => {
-    if (!error.response) return Promise.reject(new ApiError(0, i18n.t('errors.network')));
-    const body = error.response.data as ErrorEnvelope | undefined;
-    const status = error.response.status;
-    const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
-    const retryAfterHeader = error.response.headers?.['retry-after'];
-    const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
-    return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterHeader ? Number(retryAfterHeader) : undefined));
-  },
-);
+const unwrapEnvelope = (response: AxiosResponse) => {
+  if (isEnvelope(response.data) && 'data' in response.data) response.data = response.data.data;
+  return response;
+};
+
+const rejectAsApiError = (error: AxiosError<ErrorEnvelope>) => {
+  if (!error.response) return Promise.reject(new ApiError(0, i18n.t('errors.network')));
+  const body = error.response.data as ErrorEnvelope | undefined;
+  const status = error.response.status;
+  const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
+  const retryAfterHeader = error.response.headers?.['retry-after'];
+  const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
+  return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterHeader ? Number(retryAfterHeader) : undefined));
+};
+
+publicApi.interceptors.request.use(withLanguage);
+publicApi.interceptors.response.use(unwrapEnvelope, rejectAsApiError);
+
+// ---- 044 (MVP v1.42 §8 rule 26; audit TEN-01): the waiting-hall screen's display link ------------------------------------
+
+/** No cookie, no session token, no refresh: the TV sends only its display key (`Authorization: Display …`, api/waitingDisplay). */
+export const displayApi = axios.create({ baseURL: API_BASE_URL, withCredentials: false });
+
+displayApi.interceptors.request.use(withLanguage);
+displayApi.interceptors.response.use(unwrapEnvelope, rejectAsApiError);
 
 export default api;

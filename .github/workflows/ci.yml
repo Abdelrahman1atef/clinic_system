@@ -12,13 +12,21 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# 044 (audit 2026-10-25 REL-01 / SEC-10): the token is read-only unless a job asks for more (only `publish` writes
+# packages); every action is pinned to a commit (`# vN` = the tag it stood for when pinned) so a moved tag cannot change
+# what runs. The workflow itself stays switched off on GitHub (owner decision 2026-10-26) — it is the release gate the day
+# it is re-enabled (`gh workflow enable CI`); until then the local gate log in the Release record replaces it.
+# Guard: server/tests/architecture/ci-workflow.test.ts.
+permissions:
+  contents: read
+
 jobs:
   lint-types:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -94,8 +102,8 @@ jobs:
       S3_SECRET_ACCESS_KEY: minioadmin123
       S3_FORCE_PATH_STYLE: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -115,8 +123,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -130,8 +138,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -144,8 +152,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -172,11 +180,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
       SHADOW_DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations_shadow?schema=public
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # check-migration-safety.mjs (T061) diffs against origin/master; a shallow clone would not have it.
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -195,8 +203,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -219,8 +227,8 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -233,19 +241,26 @@ jobs:
         working-directory: server
       - run: npm ci
       - run: npm run build:check -w client
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
           file: server/Dockerfile
           push: false
           tags: clinic-api:ci
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: deploy/web.Dockerfile
           push: false
           tags: clinic-web:ci
+      # 044 (audit BKP-01 / BKP-05): the backup image is part of every release — it was unbuildable for weeks unseen.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/backup/Dockerfile
+          push: false
+          tags: clinic-backup:ci
 
   # 026 (US6, R24, FR-036, FR-037, T063–T064): the 23-step critical path (English) + the Arabic pass, in a real
   # browser against the built images. `e2e/global-setup.ts` builds and brings up its own throwaway
@@ -257,8 +272,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -269,7 +284,7 @@ jobs:
         working-directory: e2e
       - run: npx playwright test
         working-directory: e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: playwright-report
@@ -278,127 +293,33 @@ jobs:
             e2e/test-results
           retention-days: 14
 
-  # 026 (US6, R20, R23, FR-024–FR-028, T045–T047): the full backup → restore → verify round trip, on `master` and
-  # nightly (never on an ordinary PR — it is slow and a throwaway `age` key makes the "encrypted" part a formality
-  # anyway, it exercises the real pg_dump/age/rclone/pg_restore/verify-restore pipeline, not the encryption's
-  # secrecy).
+  # 026 (US6, R20, R23, FR-024–FR-028) / 044 (audit BKP-02, BKP-04): the backup → restore → verify round trip, on
+  # `master` and nightly — `deploy/backup/rehearse-local.sh`: the real backup image, production-shaped database URLs,
+  # rows written while backup.sh runs, a restore into a brand-new PostgreSQL cluster as its owner (roles re-created,
+  # rls-check as clinic_app, verify-restore with the documents copied back) and every restore refusal. A throwaway
+  # `age` key — it proves the pipeline, not the secrecy of the encryption.
   backup-restore:
     if: github.ref == 'refs/heads/master' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_PROJECT: clinic-backup-restore
     steps:
-      - uses: actions/checkout@v4
-      - name: Write a throwaway deploy/.env
-        run: |
-          cat > deploy/.env <<'EOF'
-          SITE_ADDRESS=localhost
-          IMAGE_TAG=ci
-          GHCR_OWNER=clinic
-          NODE_ENV=production
-          APP_ENV=production
-          PORT=5000
-          POSTGRES_DB=clinic_backup_restore
-          POSTGRES_USER=clinic
-          POSTGRES_PASSWORD=backup-restore-ci-password
-          # Audit 2026-10-19 (AUD-08): since 028 production refuses a role that bypasses row-level security — the API is
-          # clinic_app, cross-organisation work and the backup dump clinic_bypass, migrations the owner (created by migrate).
-          DATABASE_URL=postgresql://clinic_app:ci-drill-app-7f3c9a1e@postgres:5432/clinic_backup_restore?schema=public
-          DATABASE_BYPASS_URL=postgresql://clinic_bypass:ci-drill-bypass-2b8e6d4a@postgres:5432/clinic_backup_restore?schema=public
-          DATABASE_MIGRATION_URL=postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_backup_restore?schema=public
-          DB_APP_PASSWORD=ci-drill-app-7f3c9a1e
-          DB_BYPASS_PASSWORD=ci-drill-bypass-2b8e6d4a
-          REDIS_HOST=redis
-          REDIS_PORT=6379
-          REDIS_DB=0
-          REDIS_PASSWORD=backup-restore-ci-redis-password
-          # A known example value ("secret", "password", …) anywhere in a production key is refused at start-up.
-          JWT_SECRET=ci-drill-jwt-key-4f9a2c7e1b8d3a6f0e5c9b2a7d4f1e8c
-          PLATFORM_JWT_SECRET=ci-drill-platform-key-9d2e7b4c1f6a3e8d5b0c7a2f9e4d1b6c
-          PLATFORM_ALLOWED_IPS=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8
-          PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json
-          PLATFORM_MASTER_KEY_ID=k1
-          ADMIN_URL=http://admin.localhost
-          PUBLIC_CHALLENGE_SECRET=ci-drill-challenge-key-3a7e1c9f5b2d8e4a6c0f3b7d1e9a5c2f
-          CLIENT_URL=http://localhost
-          CORS_ORIGINS=http://localhost
-          COOKIE_SECURE=true
-          UPLOAD_DIR=/app/uploads
-          MAX_FILE_SIZE=20971520
-          STORAGE_DRIVER=local
-          WHATSAPP_PROVIDER=log
-          SMS_PROVIDER=log
-          EMAIL_PROVIDER=log
-          LOG_LEVEL=info
-          BACKUP_AGE_RECIPIENT=
-          BACKUP_REMOTE=/tmp/backup-remote
-          # 043: production refuses to start without one; the drill has no monitor, so the ping only logs a warning.
-          BACKUP_HEARTBEAT_URL=https://heartbeat.invalid/ci-drill
-          MINIO_ROOT_USER=clinic
-          MINIO_ROOT_PASSWORD=clinic-minio-password
-          EOF
-      - name: Write a throwaway platform master key
-        # 027: production refuses to start without PLATFORM_MASTER_KEY_FILE (mounted from deploy/secrets).
-        run: |
-          mkdir -p deploy/secrets
-          printf '{"keys":{"k1":"%s"}}' "$(openssl rand -base64 32)" > deploy/secrets/platform-master-key.json
-      - name: Bring up postgres, redis, migrate, api, backup
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            --profile local-services build api backup
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            --profile local-services up -d postgres redis migrate api backup
-      - name: Wait for the API to be ready
-        run: |
-          for _ in $(seq 1 60); do
-            if curl -fsS http://localhost:5000/health/ready >/dev/null 2>&1; then exit 0; fi
-            sleep 2
-          done
-          echo "api never became ready"; exit 1
-      - name: Seed a small demo (bootstrap)
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T api sh -c "printf '%s' 'Backup-Restore1' > /tmp/pw && OWNER_PASSWORD_FILE=/tmp/pw node dist/cli/bootstrap.js --org-name 'Backup Restore CI' --owner-email 'owner@backup-restore.ci'"
-      - name: Generate a throwaway age key pair
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T backup age-keygen -o /tmp/key.txt
-          PUBKEY=$(docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T backup age-keygen -y /tmp/key.txt)
-          echo "AGE_PUBKEY=$PUBKEY" >> "$GITHUB_ENV"
-      - name: Run backup.sh into a local rclone remote
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T -e BACKUP_AGE_RECIPIENT="$AGE_PUBKEY" -e BACKUP_REMOTE=/tmp/backup-remote backup /backup.sh
-      - name: Restore into a fresh database and verify
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T postgres psql -U clinic -d clinic_backup_restore -c "SELECT 1" postgres >/dev/null
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T postgres createdb -U clinic clinic_restored
-          DUMP=$(docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T backup sh -c "ls /tmp/backup-remote/hourly/*.dump.age | head -1")
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" \
-            exec -T backup /restore.sh "$(echo "$DUMP" | tr -d '\r')" --key /tmp/key.txt \
-            --target "postgresql://clinic:backup-restore-ci-password@postgres:5432/clinic_restored?schema=public"
-      - name: Tear down
-        if: always()
-        run: |
-          docker compose --env-file deploy/.env -f deploy/compose.yaml -p "$COMPOSE_PROJECT" --profile local-services down -v --remove-orphans || true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Backup → restore rehearsal
+        run: bash deploy/backup/rehearse-local.sh
 
   # 026 (US6, R21, FR-029, T065): publishes the images every other job just proved, tagged by commit sha — the
   # only images `deploy/scripts/deploy.sh`/`rollback.sh` ever point at.
   publish:
     if: github.ref == 'refs/heads/master'
-    needs: [lint-types, server-test, client-test, migrations, audit, build, e2e]
+    # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
+    needs: [lint-types, server-test, client-test, ui-test, admin-test, migrations, audit, build, e2e, backup-restore]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -407,7 +328,7 @@ jobs:
       - name: Release version
         id: version
         run: echo "app_version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
           file: server/Dockerfile
@@ -415,7 +336,7 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/clinic-api:${{ github.sha }}
           build-args: |
             APP_VERSION=${{ steps.version.outputs.app_version }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: deploy/web.Dockerfile

@@ -24,21 +24,30 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
   const set = (field: string) => (e: ChangeEvent<HTMLInputElement>) => setValues((v) => ({ ...v, [field]: e.target.value }));
   const text = (field: string) => values[field] ?? '';
 
   const close = () => {
     setValues({});
     setError(null);
+    setMissing(null);
     onClose();
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const provider = PROVIDER[channel];
+    // 044 (MVP v1.42 §25 P20; audit MSG-01): without the app secret the number's webhooks (STOP replies, delivery
+    // reports) cannot be checked — the server refuses it too.
+    if (provider === 'meta' && !text('app_secret').trim()) {
+      setMissing(t('channels.app_secret_required'));
+      return;
+    }
+    setMissing(null);
     const credentials: Record<string, string | number> =
       provider === 'meta'
-        ? { access_token: text('access_token'), ...(text('app_secret') ? { app_secret: text('app_secret') } : {}) }
+        ? { access_token: text('access_token'), app_secret: text('app_secret') }
         : provider === 'http'
           ? { api_url: text('api_url'), api_key: text('api_key') }
           : { host: text('host'), port: Number(text('port') || 587), ...(text('user') ? { user: text('user') } : {}), ...(text('password') ? { password: text('password') } : {}) };
@@ -83,7 +92,7 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
             <Input name="phone_number_id" required dir="ltr" label={t('channels.phone_number_id')} value={text('phone_number_id')} onChange={set('phone_number_id')} />
             <Input name="waba_id" dir="ltr" label={t('channels.waba_id')} value={text('waba_id')} onChange={set('waba_id')} />
             <Input type="password" name="access_token" required dir="ltr" label={t('channels.access_token')} hint={secretHint} value={text('access_token')} onChange={set('access_token')} autoComplete="new-password" />
-            <Input type="password" name="app_secret" dir="ltr" label={t('channels.app_secret')} hint={t('channels.app_secret_hint')} value={text('app_secret')} onChange={set('app_secret')} autoComplete="new-password" />
+            <Input type="password" name="app_secret" required dir="ltr" label={t('channels.app_secret')} hint={t('channels.app_secret_hint')} error={missing ?? undefined} value={text('app_secret')} onChange={set('app_secret')} autoComplete="new-password" />
           </>
         )}
         {channel === 'sms' && (
