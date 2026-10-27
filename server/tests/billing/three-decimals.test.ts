@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { currencyKey, invalidatePrefix } from '../../src/shared/cache';
 
 interface Item { patient_share: string; insurer_share: string; patient_tax: string; insurer_tax: string; unit_price: string; total: string }
 interface Invoice {
@@ -37,7 +38,11 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
     expect(res.status).toBe(200);
     return id;
   };
-  const useCurrency = (currency: string, vat_rate: number) => prisma.organization.update({ where: { id: ctx.organizationId }, data: { currency, vat_rate } });
+  const useCurrency = async (currency: string, vat_rate: number) => {
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { currency, vat_rate } });
+    // Written straight to the database: drop the cached currency code as a real currency change does.
+    await invalidatePrefix(currencyKey(ctx.organizationId));
+  };
 
   beforeAll(async () => {
     await resetDb();

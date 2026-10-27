@@ -13,6 +13,7 @@ import * as communicationService from '../communication/communication.service';
 import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as specialtyService from '../specialty/specialty.service';
 import { assertCurrencyChangeable } from '../billing-settings/billing-settings.service';
+import { currencyChanged } from '../../shared/currency-context';
 
 /**
  * 021 (MVP v1.16 §5): `logo` stays the stored key (the audit diff of a replacement shows it); `logo_url` is where any
@@ -68,7 +69,10 @@ export const updateOrganization = async (id: string, body: Record<string, unknow
   // MVP v1.37 §12 rule 34: the same currency lock as Billing settings.
   await assertCurrencyChangeable(current.id, current.currency, body.currency);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
-  return serialize(await organizationRepository.update(id, data));
+  const updated = await organizationRepository.update(id, data);
+  // 045 (§12 rule 36): the cached currency digits follow the change at once.
+  if (updated.currency !== current.currency) await currencyChanged(id, updated.currency);
+  return serialize(updated);
 };
 
 /**

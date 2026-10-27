@@ -1,4 +1,5 @@
 import { logger } from '../config/logger';
+import { currencyKey, invalidatePrefix, remember } from './cache';
 import * as organizationRepository from '../modules/organization/organization.repository';
 import { currentContext, setOrganizationLoader } from './request-context';
 import { formatAmount, fromMinor, minorDigits, toMinor, zeroAmount } from './currency-units';
@@ -11,9 +12,25 @@ import { formatAmount, fromMinor, minorDigits, toMinor, zeroAmount } from './cur
  * The pure rules (`shared/billing-math.ts`, `shared/currency-units.ts`) keep explicit digits; platform (SaaS) billing never
  * uses these (SAR, `shared/subscription-math.ts`).
  */
+const CURRENCY_TTL_SECONDS = 300;
+
 setOrganizationLoader(async (ctx) => {
-  if (ctx.organizationId && ctx.currencyDigits === undefined) ctx.currencyDigits = minorDigits(await organizationRepository.findCurrency(ctx.organizationId));
+  const organizationId = ctx.organizationId;
+  if (!organizationId || ctx.currencyDigits !== undefined) return;
+  // Cached like the tenant status — one read every few minutes, not one per request; a currency change drops it.
+  const currency = await remember(currencyKey(organizationId), CURRENCY_TTL_SECONDS, () => organizationRepository.findCurrency(organizationId));
+  ctx.currencyDigits = minorDigits(currency);
 });
+
+/**
+ * After a clinic's currency changes (Billing settings or the organisation): the next request reads the new code, and the
+ * rest of this one — its own answer — already uses the new digits.
+ */
+export const currencyChanged = async (organizationId: string, currency: string): Promise<void> => {
+  await invalidatePrefix(currencyKey(organizationId));
+  const ctx = currentContext();
+  if (ctx?.organizationId === organizationId) ctx.currencyDigits = minorDigits(currency);
+};
 
 let warned = false;
 

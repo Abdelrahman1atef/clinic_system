@@ -1,4 +1,5 @@
 import { AppError, notFound } from '../../shared/errors';
+import { currencyChanged } from '../../shared/currency-context';
 import { money } from '../../shared/money';
 import * as auditService from '../audit/audit.service';
 import * as repo from './billing-settings.repository';
@@ -96,6 +97,8 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   // 037: the maximum discount may be cleared (`null` = no cap).
   if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
   const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
+  // 045 (§12 rule 36): a new currency's digits apply to this answer and every later request at once.
+  if (after.currency !== before.currency) await currencyChanged(actor.organization_id, after.currency);
   // Every save is recorded, a confirming one too (`changes` null): the onboarding checklist counts a recorded save
   // (MVP §26 G22) — an Owner who reviewed the defaults and pressed *Save* has done that step.
   await auditService.record({
