@@ -31,6 +31,6 @@
       `api/payments.ts`, `InsurerPaymentDialog`, prints `InvoiceReport` / `CreditNoteReport`
 
 ## Phase 5: Polish
-- [ ] T015 Full local gate (server, clinic, console, kit, site; lint, types, builds, migration checks)
-- [ ] T016 Docs: phases, specs/README, status report, CLAUDE.md, todo-later (F-6 answered), audit sign-off note
+- [X] T015 Full local gate (server, clinic, console, kit, site; lint, types, builds, migration checks)
+- [X] T016 Docs: phases, specs/README, status report, CLAUDE.md, todo-later (F-6 answered), audit sign-off note
 - [ ] T017 Report to the owner — merge after 044, on "merge"
