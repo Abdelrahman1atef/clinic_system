@@ -59,10 +59,10 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
   const typed = minInput.trim();
   const minInvalid = typed !== '' && !isMinimum(typed, units.digits);
   useEffect(() => {
-    if (typed !== '' && !isMinimum(typed, units.digits)) return;
+    if (minInvalid) return;
     const timer = setTimeout(() => setMinBalance(typed), MIN_BALANCE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, minInvalid]);
 
   // A new branch or minimum starts again at page 1 (derived from the list it pages — no effect).
   const listKey = `${filters.branch_id ?? ''}|${minBalance}`;

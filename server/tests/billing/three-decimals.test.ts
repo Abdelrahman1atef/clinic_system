@@ -54,7 +54,7 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
       expect(ok.status).toBe(201);
       expect(ok.body.data.default_price).toBe('12.345');
       const refused = await post(ctx.ownerToken, 'services', { name: 'Too precise', default_price: '12.3456' });
-      expect(refused.status).toBe(400);
+      expect(refused.status).toBe(422);
       expect((refused.body.error as { field: string }[]).map((e) => e.field)).toContain('default_price');
     });
 
@@ -81,7 +81,7 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
       expect(credit.body.data).toMatchObject({ patient_amount: '1.155', patient_tax: '0.055', invoice: { patient_balance: '8.225' } });
       expect(await read(draft.id)).toMatchObject({ patient_paid: '1.120', credit_patient: '1.155', patient_balance: '8.225' });
       const tooPrecise = await post(ctx.accountant.token, `invoices/${draft.id}/payments`, { amount: '1.0005', payment_method: 'cash' });
-      expect(tooPrecise.status).toBe(400);
+      expect(tooPrecise.status).toBe(422);
     });
 
     it('answers billing settings and fees in three decimals', async () => {
@@ -99,7 +99,7 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
       expect(ok.status).toBe(201);
       expect(ok.body.data.default_price).toBe('12.34');
       const refused = await post(ctx.ownerToken, 'services', { name: 'Three decimals', default_price: '12.345' });
-      expect(refused.status).toBe(400);
+      expect(refused.status).toBe(422);
       const inv = (await post(ctx.accountant.token, 'invoices', { patient_id: await insured(), items: [{ description: 'Crown', unit_price: '100' }] })).body.data as Invoice;
       expect(inv).toMatchObject({ subtotal: '100.00', tax_amount: '15.00', total: '115.00', patient_total: '23.00', insurer_total: '92.00' });
     });

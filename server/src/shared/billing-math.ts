@@ -1,7 +1,9 @@
 /**
- * 022 research R1 (MVP v1.17 §12 rules 14-18): every billing amount is computed here in integer CENTS, so shares
- * and taxes add up exactly (SC-002). Pure functions, no I/O. The client mirrors this file line by line in
- * `client/src/components/billing/math.ts`; both are checked against `tests/fixtures/billing-reference.json`.
+ * 022 research R1 (MVP v1.17 §12 rules 14-18): every billing amount is computed here in integer MINOR UNITS, so shares
+ * and taxes add up exactly (SC-002). 045 (MVP v1.43 §12 rule 36): the unit is the clinic currency's own — halalas, or fils
+ * for KWD / BHD / OMR / JOD — converted by `toUnits` / `fromUnits` (shared/currency-context) before and after. Pure
+ * functions, no I/O. The client mirrors this file line by line in `client/src/components/billing/math.ts`; both are
+ * checked against `tests/fixtures/billing-reference.json`.
  *
  * Percentages arrive as ordinary numbers (12.5 = 12.5 %) and are held as hundredths of a percent internally.
  */
@@ -11,7 +13,7 @@ export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other
 export type InvoiceStatusValue = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
 export type VisitCategoryValue = 'new_consultation' | 'follow_up';
 
-/** Decimal money (number or "12.50") to integer cents. */
+/** Decimal money (number or "12.50") to integer cents — two-decimal only (the reference fixture); clinic code uses `toUnits`. */
 export const toCents = (value: number | string): number => Math.round(Number(value) * 100);
 
 /** Integer cents to a 2-decimal string ("12.50"). */
