@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.42 (1.42 — 2026-10-26, feature 044 (launch blockers, production readiness audit 2026-10-25
+> **Document Version:** 1.44 (1.44 — 2026-10-27, feature 046 (reception and visit decisions, production readiness audit
+> 2026-10-25 Wave 2 — CLN-03, CLN-12, CLN-14; owner decisions 2026-10-27): §8 rules 28–31 — an early (or late) arrival is
+> checked in after a warning and moves to today, paid before the visit; a no-show before its time asks first and can be
+> undone (the count lowered); a doctor's day moved or cancelled in bulk with the patients told; a date move clears the
+> ticket (rule 24); §9 rule 25 — reopening a completed visit leaves its appointment Completed and marks the visit *Edited
+> after completion*; §18, §21 Appointment 5 and 11–13. Version 1.43 is feature 045, three-decimal currencies.)
+> (1.42 — 2026-10-26, feature 044 (launch blockers, production readiness audit 2026-10-25
 > Wave 1): §8 rule 26 — the waiting-hall screen opens with a hall-screen link (`WaitingDisplay`, Branches Write), never a
 > staff session (TEN-01); §13 rule 22 and §25 rules P20 / P23 — a manually connected WhatsApp number needs its app
 > secret and gets its own webhook address and verify token, the shared webhook route is on whenever `META_APP_SECRET`
@@ -1454,6 +1460,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
+| early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
 | updated_at         | Timestamp | Auto                 |                                     |
@@ -1524,7 +1531,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | In-progress | Completed; Checked-in (*v1.16*, only when its encounter is cancelled — rule 15) |
 | Completed   | — (terminal state)                        |
 | Cancelled   | Scheduled (re-book)                       |
-| No-show     | Scheduled (re-book)                       |
+| No-show     | Scheduled (re-book; *v1.44*: *Undo no-show* keeps its date and time — rule 29) |
 
 ### Business Rules
 
@@ -1712,6 +1719,48 @@ Also in v1.40: §5 Branch `call_mode` (`table` | `sound` | `display`, default `t
 (scope applies), the calls feed Appointments Read (*v1.42*: or a hall-screen link), hall-screen links Branches Write,
 `fee_payments` Payments Read.
 
+### Reception Decisions Amendment (*v1.44*, feature 046)
+
+Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the owner's decisions of 2026-10-27.
+
+28. **Check-in on another day.** A check-in (`POST /appointments/:id/check-in`) of an appointment whose date is not the
+    organisation's today answers 409 `appointment.not_today` (the booked date named) unless the request says
+    `{ early: true }` — the desk has warned that the visit moves to today and must be paid first. Then, in the arrival's
+    own update, the appointment **moves to today**: `date` today, `start_time` the current minute (capped like a walk-in,
+    rule 23), `end_time` from its duration, room cleared, `early_from_date` the date it was booked for; its old slot is
+    free again. No booking check of rule 1 applies (the patient is at the desk); an overlap with the provider's other
+    bookings today answers only the warning `appointment.early_overlap`. The provider is told of the move (§13 rule 23
+    (a)). Payment is **mandatory** for it: rule 22 applies whatever the clinic's *payment before the waiting room* setting
+    — with today's fee of the patient with that provider above 0 it goes to Awaiting payment — and *Let in without
+    payment* is refused (409 `appointment.early_payment_required`); the visit can be started only once it is paid (§9
+    rule 2). With nothing to pay it is checked in directly. Its ticket is today's (rule 31).
+29. **No-show before its time, and undoing one.** Marking No-show (`POST /:id/no-show`) before the appointment's start
+    (organisation time) answers 409 `appointment.no_show_early` (date and time named) unless the request says `{ early:
+    true }` — the desk has confirmed a warning. A no-show can be undone: `POST /appointments/:id/undo-no-show`
+    (Appointments Update with its scope) moves No-show → Scheduled keeping its date and time (no booking check — it only
+    reverses a mark), clears who marked it, and lowers the patient's `no_show_count` by one (never below 0) in the same
+    transaction; the re-book of rule 17 (`PUT` to Scheduled) lowers it too. Audited as an appointment update. The
+    count's flag (§21 Appointment 4) therefore follows real no-shows only.
+30. **A doctor's day moved in one go.** When a provider cannot work (§21 Appointment 5),
+    `POST /appointments/bulk-reschedule` (Appointments Update with full scope; Messages Send too when the patients are
+    told) takes `provider_id`, `date`, `appointment_ids` (1–100 of that provider and day, Scheduled or Confirmed — others
+    are skipped as `not_selectable`), `action` `move` (with `target_provider_id` and / or `target_date`, at least one
+    different; each appointment keeps its start time and duration) or `cancel` (with `reason`, 3–300), `notify`, and for a
+    cancel notice `message` (1–1000), and `preview`. Each appointment is checked, in the order of its time, as a booking of
+    its new slot (rule 1: past time, holiday, working hours, day off, clash — counting the appointments this run already
+    moved) and is never forced; *preview* writes nothing and answers what would happen. Applying moves each one **in
+    place** (same appointment, rule 31 for its ticket) or cancels it with the reason, each in its own transaction — one
+    refusal never stops the others — and answers per appointment `moved` / `cancelled` / `skipped` (with the refusal key)
+    and the totals. Each is audited as the single action would be. The original and the target provider get one notice
+    each for the run (not one per appointment). With `notify`, each patient gets one message on the clinic's first channel
+    that is available, allowed by their consent and has their contact (WhatsApp, then SMS, then e-mail): the clinic's
+    default *appointment confirmation* template in their language for a moved appointment (its new day, time and
+    doctor), the *general* template with the given text for a cancelled one; a patient who cannot be reached is counted,
+    the move or cancel stands. The day view offers *Reschedule day* in each doctor's column to users allowed to do it.
+31. **A date move clears the ticket** (amends rule 24): moving an appointment to another day — an update, an early
+    check-in (rule 28) or a bulk move (rule 30) — clears its `ticket_number`; its next arrival gets the new day's number.
+    A number is still never given twice for a branch and day.
+
 ### Calendar Views
 
 - **Daily View**: All appointments for a specific date, grouped by provider or room.
@@ -1733,11 +1782,13 @@ GET    /api/v1/appointments/:id                     # Get appointment details
 PUT    /api/v1/appointments/:id                     # Update appointment
 DELETE /api/v1/appointments/:id                     # Cancel appointment
 
-POST   /api/v1/appointments/:id/check-in            # Check in patient (v1.35: → Awaiting payment while the consultation is due — rule 22)
+POST   /api/v1/appointments/:id/check-in            # Check in patient (v1.35: → Awaiting payment while the consultation is due — rule 22; v1.44: { early } on another day — rule 28)
 POST   /api/v1/appointments/:id/admit-unpaid        # v1.35 — let an Awaiting-payment patient in without payment, { reason } (rule 22)
 POST   /api/v1/appointments/:id/start               # Start encounter
 POST   /api/v1/appointments/:id/complete             # Complete appointment
-POST   /api/v1/appointments/:id/no-show              # Mark as no-show
+POST   /api/v1/appointments/:id/no-show              # Mark as no-show (v1.44: { early } before its time — rule 29)
+POST   /api/v1/appointments/:id/undo-no-show         # v1.44 — No-show → Scheduled, the count lowered (rule 29)
+POST   /api/v1/appointments/bulk-reschedule          # v1.44 — move or cancel a doctor's day, preview first (rule 30)
 POST   /api/v1/appointments/:id/reschedule           # Reschedule
 
 GET    /api/v1/appointments/calendar                 # Calendar view data (v1.7: + availability — rule 12)
@@ -1787,6 +1838,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | visit_category     | Enum      | new_consultation/follow_up | *v1.16* — fixed when the encounter is created (rule 23) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
+| reopened_at / reopened_by | Timestamp / UUID | Optional | *v1.44* — the latest reopen of a completed visit (rule 25) |
 | no_charge_reason   | Enum      | free_follow_up/covered_by_plan/waived (opt.) | *v1.17* (2026-10-08) — why a completed visit has no invoice (§12 rule 27); written by billing, never by the encounter module |
 | no_charge_note     | Text      | Optional, max 500; required with `waived` | *v1.17* — the waiver's reason |
 | no_charge_by / no_charge_at | UUID / Timestamp | Optional | *v1.17* — who set the reason (the completing provider for a system reason) and when |
@@ -2058,6 +2110,12 @@ Appointment → Completed
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
+25. *v1.44* (audit CLN-12, owner decision 2026-10-27) — **Reopening a completed visit leaves its appointment
+    Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope) moves only the encounter
+    back to In-progress and records `reopened_at` / `reopened_by` (the latest reopen); completing it again sets its end
+    time and leaves the appointment as it is (rule 4 applies to the first completion). The visit page, the visit lists and
+    the patient timeline mark such a visit **Edited after completion** with who reopened it and when (the audit log keeps
+    every reopen).
 
 ### API Endpoints
 
@@ -2067,6 +2125,7 @@ GET    /api/v1/encounters                           # List encounters
 GET    /api/v1/encounters/:id                        # Get encounter details
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter
+POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope; v1.44: appointment untouched — rule 25)
 PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up fields, also after completion (rule 20)
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 22)
 PUT    /api/v1/encounters/:id/case                   # v1.16 — set / clear Treatment finished (rule 24)
@@ -4223,7 +4282,9 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | Any (pre-complete) -> Cancelled / No-show                     |
 |                | *v1.16*: In-progress -> Checked-in (its encounter cancelled, §8 rule 15) |
 |                | *v1.35*: Scheduled / Confirmed -> Awaiting payment -> Checked-in (paid per §12 rule 33, or let in with a reason); Awaiting payment -> Cancelled / No-show (§8 rule 22) |
+|                | *v1.44*: No-show -> Scheduled (*Undo no-show*, §8 rule 29); Completed stays Completed when its encounter is reopened (§9 rule 25) |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
+|                | Completed -> In-progress (reopen, full scope — §9 rule 9; *v1.44*: appointment untouched, rule 25) |
 | Periodontal Exam | Draft -> Completed -> (Draft, Owner/Admin reopen) (*v1.12*)  |
 | Periodontal Assessment | Suggested -> Confirmed; Confirmed -> Suggested when its exam is reopened (*v1.16*, §10 rule P19) |
 | Clinical Import | Previewed -> Applied / Discarded (*v1.16*, §10 X4)            |
@@ -4602,12 +4663,15 @@ migrations/
 | 2 | Booking on a holiday | Block — holidays override working hours |
 | 3 | Booking outside working hours | Block |
 | 4 | Patient no-shows 3+ times | Flag patient, show warning to receptionist |
-| 5 | Provider calls in sick (day-of) | Bulk reschedule option for all their appointments |
+| 5 | Provider calls in sick (day-of) | Bulk reschedule option for all their appointments (*v1.44*: §8 rule 30 — move to another doctor or day, or cancel, the patients told; the ones that do not fit stay for the desk) |
 | 6 | Walk-in patient (no appointment) | Allow creating encounter without appointment |
 | 7 | Appointment in the past | Prevent new bookings in the past |
 | 8 | Concurrent edit conflict | Optimistic locking via `updated_at` versioning |
 | 9 | *v1.35* — Patient arrives and cannot pay the consultation | Awaiting payment (§8 rule 22); the desk lets them in with a reason, or marks them No-show if they leave |
 | 10 | *v1.35* — Payment and let-in at the same moment | The first move wins; the payment is kept either way, the second move changes nothing |
+| 11 | *v1.44* — Patient arrives on another day than booked | After a warning the appointment moves to today and is paid before the visit (§8 rule 28) |
+| 12 | *v1.44* — No-show marked by mistake | *Undo no-show*; the patient's count is lowered again (§8 rule 29) |
+| 13 | *v1.44* — A bulk move that does not fit (clash, day off, holiday) | That appointment is skipped with the reason; the others move (§8 rule 30) |
 
 ### Encounter
 
