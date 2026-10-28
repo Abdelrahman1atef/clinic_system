@@ -445,6 +445,8 @@ describe('<Encounter> — 052: send the bill while the visit is open', () => {
     vi.mocked(invoicesApi.visitBilling).mockResolvedValue(billing({ can_bill_insurance: true }));
     await switchLanguage('ar');
     renderServices(sender);
+    // The page loads first (the services step appears once the visit is read).
+    await waitFor(() => expect(document.getElementById('step-procedures')).not.toBeNull());
     expect(await services().findByRole('button', { name: 'إرسال فاتورة التأمين' })).toBeInTheDocument();
     expect(services().getByRole('button', { name: 'إرسال فاتورة نقدية' })).toBeInTheDocument();
   });
