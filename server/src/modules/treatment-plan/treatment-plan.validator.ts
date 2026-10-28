@@ -1,6 +1,6 @@
 import { body, query } from 'express-validator';
 import {
-  enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
+  clinicMoney, enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { ACKNOWLEDGMENT_METHODS, DENTAL_KINDS, ITEM_STATUSES, PLAN_STATUSES } from './treatment-plan.constants';
@@ -12,8 +12,8 @@ const isoDate = (field: string, optional: boolean) => {
     .withMessage(msg('validation.invalid_date', field));
 };
 
-const optionalMoney = (field: string) =>
-  body(field).optional({ values: 'null' }).isFloat({ min: 0 }).withMessage(msg('validation.invalid_value', field)).toFloat();
+/** 045 (§12 rule 36): a plan price in the clinic currency's digits — more is refused, never rounded away. */
+const optionalMoney = (field: string) => clinicMoney(field);
 
 const toothNumberBody = (field = 'tooth_number') =>
   body(field)

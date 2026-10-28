@@ -1,7 +1,7 @@
 import type { MessageRelatedType, MessageTrigger } from '@prisma/client';
 import { logger } from '../../config/logger';
 import { isChannelAvailable } from '../channel/channel.driver';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { remember } from '../../shared/cache';
 import { addDays, dateInZone, isoDate, parseDate, startOfDayInZone, toMinutes, zonedDateTime } from '../../shared/time';
 import * as followUpService from '../follow-up/follow-up.service';
@@ -17,6 +17,7 @@ import {
   CONFIRMATION_LOOKBACK_MINUTES, CONFIRMATION_UNTIL_MINUTES, ISSUED_SENDING_MINUTES, MINUTES_PER_DAY, REMINDED_STATUSES, REMINDER_DAYS_AHEAD,
   REMINDER_TIMING, TRIGGERS, TRIGGER_FEATURE, TRIGGER_TEMPLATE_TYPE, AUTOMATIONS_ALL, dedupKey,
 } from './communication.constants';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 023 US2 / US6 (MVP v1.18 §13 rules 14–17, research R4/R5): the automatic messages. `runTick(now)` is run every minute
@@ -163,7 +164,7 @@ const overdueInvoices = async (org: TickOrganization, automation: AutomationRow)
     patient_id,
     dedup_key: dedupKey('invoice_overdue', patient_id, org.today),
     related: invoices.length === 1 ? { type: 'invoice' as const, id: invoices[0].id } : null,
-    invoice_amount: fromCents(invoices.reduce((sum, i) => sum + toCents(i.patient_balance.toString()), 0)),
+    invoice_amount: fromUnits(invoices.reduce((sum, i) => sum + toUnits(i.patient_balance.toString()), 0)),
   }));
 };
 

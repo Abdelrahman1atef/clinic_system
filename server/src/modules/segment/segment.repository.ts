@@ -6,6 +6,7 @@ import { PERSON_SELECT } from '../../shared/person';
 import type { SegmentCondition, SegmentFilter, SegmentScalar } from '../../shared/segment-filters';
 import { ACTIVE_PATIENT_STATUS, COMPLETED_VISIT_STATUS, OPEN_PLAN_STATUSES, UPCOMING_APPOINTMENT_STATUSES } from './segment.constants';
 import type { ExportRow } from './segment.export';
+import { amount as clinicAmount, clinicDigits } from '../../shared/currency-context';
 
 /**
  * 024 research R3 (MVP v1.19 §14 rules 7, 10, 11): a validated filter compiled into ONE parameterised SQL query over the
@@ -64,7 +65,8 @@ const compare = (expr: Prisma.Sql, op: string, value: unknown, cast: (v: Segment
   return Prisma.sql`${expr} ${COMPARISON[op]} ${cast(value as SegmentScalar)}`;
 };
 
-const amount = (v: SegmentScalar) => Prisma.sql`${Number(v).toFixed(2)}::numeric`;
+// 045 (§12 rule 36): a money value of a condition in the clinic currency's digits.
+const amount = (v: SegmentScalar) => Prisma.sql`${clinicAmount(Number(v))}::numeric`;
 const day = (v: SegmentScalar) => Prisma.sql`${v}::date`;
 
 /** Date fields: a day comparison, a range, or a number of days before today (local days — rule 7). */
@@ -163,7 +165,7 @@ export interface MatchedPatientRow {
 const ROW_COLUMNS = (ctx: EvaluationContext) => Prisma.sql`p.id, p.patient_number, p.first_name, p.middle_name, p.last_name,
   p.first_name_ar, p.middle_name_ar, p.last_name_ar, p.gender::text AS gender, ${age(ctx)}::int AS age, p.phone, p.city,
   to_char(p.last_visit_date, 'YYYY-MM-DD') AS last_visit_date, ${totalVisits}::int AS total_visits,
-  ${outstanding}::numeric(12, 2)::text AS outstanding_balance, ${marketingOptIn} AS marketing_opt_in`;
+  round(${outstanding}::numeric, ${clinicDigits()}::int)::text AS outstanding_balance, ${marketingOptIn} AS marketing_opt_in`;
 
 export const countMatching = async (filter: SegmentFilter, ctx: EvaluationContext): Promise<number> => {
   const [row] = await prisma.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT count(*)::int AS count ${FROM} WHERE ${whereOf(filter, ctx)}`);
@@ -215,7 +217,7 @@ export const findExportRows = (filter: SegmentFilter, ctx: EvaluationContext, ma
     p.whatsapp_number, p.email, p.city, p.country, p.nationality::text AS nationality, p.preferred_language, p.tags,
     p.referral_source::text AS referral_source, to_char(${registrationDay(ctx)}, 'YYYY-MM-DD') AS registration_date,
     to_char(p.last_visit_date, 'YYYY-MM-DD') AS last_visit_date, ${totalVisits}::int AS total_visits,
-    ${outstanding}::numeric(12, 2)::text AS outstanding_balance,
+    round(${outstanding}::numeric, ${clinicDigits()}::int)::text AS outstanding_balance,
     COALESCE(mc.whatsapp_opt_in, ${DEFAULT_CONSENT.whatsapp_opt_in}) AS whatsapp_opt_in,
     COALESCE(mc.sms_opt_in, ${DEFAULT_CONSENT.sms_opt_in}) AS sms_opt_in,
     COALESCE(mc.email_opt_in, ${DEFAULT_CONSENT.email_opt_in}) AS email_opt_in,

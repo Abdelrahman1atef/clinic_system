@@ -5,6 +5,7 @@ import * as repo from './service.repository';
 import { DEFAULT_SERVICES, type ServiceSeed } from './service.seed';
 import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
+import { amount } from '../../shared/currency-context';
 
 export interface Actor {
   branch_id: string;
@@ -22,7 +23,7 @@ export const present = (s: ServiceRow) => ({
   description: s.description,
   specialty: s.specialty,
   duration: s.duration,
-  default_price: Number(s.default_price).toFixed(2),
+  default_price: amount(s.default_price),
   status: s.status,
   line_kind: s.line_kind,
   vat_exempt: s.vat_exempt,

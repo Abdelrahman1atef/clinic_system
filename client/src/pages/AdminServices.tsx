@@ -11,6 +11,7 @@ import {
   Alert, Badge, Button, FilterBar, FilterBarItem, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell,
   TableEmpty, TableHead, TableHeaderCell, TableRow, Textarea, Toggle, useToast,
 } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 type Tab = 'services' | 'categories';
 const LINE_KINDS: servicesApi.ServiceLineKind[] = ['procedure', 'medication', 'other'];
@@ -27,7 +28,7 @@ interface ServiceForm {
   description: string;
 }
 
-const emptyService: ServiceForm = { code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '0.00', duration: '30', vat_exempt: false, description: '' };
+const emptyService: ServiceForm = { code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '', duration: '30', vat_exempt: false, description: '' };
 
 interface CategoryForm {
   name: string;
@@ -44,6 +45,7 @@ const emptyCategory: CategoryForm = { name: '', name_ar: '', sort_order: '0' };
  */
 export default function AdminServices() {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const { user } = useAuth();
   const { can } = usePermissions();
   const canWrite = can('services', 'write');
@@ -57,7 +59,7 @@ export default function AdminServices() {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [editing, setEditing] = useState<servicesApi.Service | 'new' | null>(null);
-  const [form, setForm] = useState<ServiceForm>(emptyService);
+  const [form, setForm] = useState<ServiceForm>({ ...emptyService, default_price: units.zero });
   const [editingCategory, setEditingCategory] = useState<servicesApi.ServiceCategory | 'new' | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm>(emptyCategory);
   const [saving, setSaving] = useState(false);
@@ -96,7 +98,7 @@ export default function AdminServices() {
 
   const openNew = () => {
     reset();
-    setForm({ ...emptyService, category_id: categoryFilter });
+    setForm({ ...emptyService, default_price: units.zero, category_id: categoryFilter });
     setEditing('new');
   };
   const openEdit = (s: servicesApi.Service) => {
@@ -366,7 +368,7 @@ export default function AdminServices() {
           <Input name="name" label={t('services.name_en')} required maxLength={255} value={form.name} error={fieldErrors.name} onChange={(e) => set('name', e.target.value)} />
           <Input name="name_ar" label={t('services.name_ar')} dir="rtl" maxLength={255} value={form.name_ar} error={fieldErrors.name_ar} onChange={(e) => set('name_ar', e.target.value)} />
           <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-3">
-            <Input name="default_price" label={t('services.price')} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_price} error={fieldErrors.default_price} onChange={(e) => set('default_price', e.target.value)} />
+            <Input name="default_price" label={t('services.price')} type="number" min="0" step={units.step} inputMode="decimal" value={form.default_price} error={fieldErrors.default_price} onChange={(e) => set('default_price', e.target.value)} />
             <Input name="duration" label={t('services.duration')} type="number" min="1" step="1" value={form.duration} error={fieldErrors.duration} onChange={(e) => set('duration', e.target.value)} />
             <Select
               name="line_kind"

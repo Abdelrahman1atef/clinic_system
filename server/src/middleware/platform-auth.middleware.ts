@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { PlatformRole } from '@prisma/client';
 import { errorResponse } from '../utils/response';
 import { logger } from '../config/logger';
-import { setContextOperator } from '../shared/request-context';
+import { loadOrganizationContext, setContextOperator } from '../shared/request-context';
 import * as platformAuthService from '../modules/platform-auth/platform-auth.service';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
 
@@ -40,6 +40,8 @@ export const authenticatePlatform = async (req: PlatformRequest, res: Response, 
     req.platformAdmin = { id: admin.id, name: admin.name, email: admin.email, role: admin.role, sid: claims.sid };
     // 029 (R5): every later line of this request carries `operator_id`.
     setContextOperator(admin.id);
+    // 045 (§12 rule 36): under /tenants/:id, a clinic amount is in that clinic's currency digits — read once signed in.
+    await loadOrganizationContext();
     return next();
   } catch (err) {
     logger.warn('Platform authentication could not complete', { error: (err as Error).message });

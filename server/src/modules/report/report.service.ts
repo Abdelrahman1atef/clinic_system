@@ -1,5 +1,5 @@
 import { AppError, forbidden, notFound } from '../../shared/errors';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { dashboardPrefix, remember, reportKey } from '../../shared/cache';
 import { dateInZone } from '../../shared/time';
 import { comparisonPeriod, defaultGrouping, validatePeriod, type GroupBy, type Range } from '../../shared/report-periods';
@@ -12,9 +12,10 @@ import { appointmentsAnswer, noShowsAnswer, type PracticeInput } from './report.
 import { patientsAnswer } from './report.patients';
 import { buildCsv } from './report.csv';
 import {
-  CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
+  CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE_UNITS, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
   csvLimits, reportClock, type CsvReport, type ReportKey, type ReportScope, type ServiceGroup,
 } from './report.constants';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 025 (MVP v1.20 §15 *Reporting Amendment*; research R1, R5, R7, R8): the shared behaviour of every `/reports` route —
@@ -426,7 +427,7 @@ export const getOutstanding = async (query: ReportQuery, actor: Actor, scope: Re
   assertAllowed('outstanding', scope, query, actor);
   const context = await organizationContext(actor.organization_id);
   const branch_id = query.branch_id ? await branchOf(query.branch_id, actor) : null;
-  const min_cents = toCents(query.min_balance ?? DEFAULT_MIN_BALANCE);
+  const min_cents = query.min_balance === undefined || query.min_balance === null ? DEFAULT_MIN_BALANCE_UNITS : toUnits(query.min_balance);
   if (query.format === 'csv') {
     const everything = await outstandingAnswer({ organization_id: actor.organization_id, branch_id, today: context.today, min_cents, skip: 0, take: csvLimits.maxRows + 1 });
     assertCsvRows(everything.items.length);
@@ -438,7 +439,7 @@ export const getOutstanding = async (query: ReportQuery, actor: Actor, scope: Re
     'outstanding',
     scope,
     actor,
-    { branch_id, min_balance: fromCents(min_cents), skip, take, today: context.today },
+    { branch_id, min_balance: fromUnits(min_cents), skip, take, today: context.today },
     async () => ({
       scope,
       currency: context.currency,

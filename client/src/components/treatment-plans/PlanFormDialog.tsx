@@ -7,6 +7,7 @@ import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Input, Modal, Select, useToast } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface PlanFormDialogProps {
   open: boolean;
@@ -27,6 +28,7 @@ export interface PlanFormDialogProps {
 /** T025 — create a draft plan (optionally from a visit) or edit an existing plan's header fields. */
 export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, onSaved, pricesLocked = false, providerLocked = false }: PlanFormDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const navigate = useNavigate();
   const toast = useToast();
   const form = useFieldErrors();
@@ -120,7 +122,7 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
             name="total_discount"
             dir="ltr"
             min={0}
-            step="0.01"
+            step={units.step}
             label={t('treatment_plan.totals.discount')}
             value={draft.total_discount}
             disabled={pricesLocked}

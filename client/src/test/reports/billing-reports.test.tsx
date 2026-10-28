@@ -110,6 +110,18 @@ describe('billing reports', () => {
     expect(lines.map((l) => l.label)).toContain('VAT (15.00 %)');
   });
 
+  it('045: a fils credit note prints its VAT to the fils (§12 rule 36)', async () => {
+    await switchLanguage('en');
+    const lines = creditNoteLines({
+      note: { credit_number: 'CN-2026-00002', reason: 'Dropped', patient_amount: '1.155', insurer_amount: '0.000', patient_tax: '0.075', insurer_tax: '0.000' },
+      invoice: { invoice_number: 'INV-2026-00002', currency: 'KWD', vat_rate: '5.00' },
+      language: 'en',
+      t: translate,
+    });
+    const vat = lines.find((l) => l.label === 'VAT (5.00 %)');
+    expect(vat?.value).toContain('0.075');
+  });
+
   it('the invoice PDF names a consultation line in the document language from the visit category', async () => {
     await switchLanguage('ar');
     const inv = {

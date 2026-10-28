@@ -4,6 +4,7 @@ import { AppError } from '../../shared/errors';
 import { filterErrorField, validateFilter } from '../../shared/segment-filters';
 import { msg, optionalString, pagination, requiredString, uuidParam } from '../../shared/validation';
 import { DESCRIPTION_MAX, NAME_MAX } from './segment.constants';
+import { clinicDigits } from '../../shared/currency-context';
 
 /**
  * 024 contracts/endpoints.md *Filter* (MVP v1.19 §14 rule 8): `filters` goes through `shared/segment-filters.ts`
@@ -17,7 +18,7 @@ import { DESCRIPTION_MAX, NAME_MAX } from './segment.constants';
 export const checkFilters = (required: boolean) => (req: Request, _res: Response, next: NextFunction) => {
   const payload = (req.body ?? {}) as Record<string, unknown>;
   if (!required && payload.filters === undefined) return next();
-  const result = validateFilter(payload.filters);
+  const result = validateFilter(payload.filters, { moneyDigits: clinicDigits() });
   if (!result.ok) {
     return next(
       new AppError(

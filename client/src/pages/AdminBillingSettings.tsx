@@ -11,6 +11,7 @@ import {
   Alert, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
   TableRow, Toggle, useToast,
 } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 interface SettingsForm {
   vat_rate: string;
@@ -54,6 +55,7 @@ const feeInput = (value: string) => (value.trim() === '' ? null : value.trim());
  */
 export default function AdminBillingSettings() {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const { user, updateUser } = useAuth();
   const toast = useToast();
   const [settings, setSettings] = useState<settingsApi.BillingSettings | null>(null);
@@ -155,8 +157,8 @@ export default function AdminBillingSettings() {
                 <Input name="vat_rate" label={t('billingSettings.vat_rate')} type="number" min="0" max="100" step="0.01" inputMode="decimal" value={form.vat_rate} error={fieldErrors.vat_rate} onChange={(e) => set('vat_rate', e.target.value)} />
                 <Input name="payment_terms_days" label={t('billingSettings.payment_terms_days')} type="number" min="0" max="365" step="1" hint={t('billingSettings.payment_terms_hint')} value={form.payment_terms_days} error={fieldErrors.payment_terms_days} onChange={(e) => set('payment_terms_days', e.target.value)} />
                 <Input name="max_discount_pct" label={t('billingSettings.max_discount_pct')} type="number" min="0" max="100" step="0.01" dir="ltr" hint={t('billingSettings.max_discount_hint')} value={form.max_discount_pct} error={fieldErrors.max_discount_pct} onChange={(e) => set('max_discount_pct', e.target.value)} />
-                <Input name="default_new_consultation_fee" label={`${t('billingSettings.default_new_fee')} (${currency})`} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_new_consultation_fee} error={fieldErrors.default_new_consultation_fee} onChange={(e) => set('default_new_consultation_fee', e.target.value)} />
-                <Input name="default_follow_up_fee" label={`${t('billingSettings.default_follow_up_fee')} (${currency})`} type="number" min="0" step="0.01" inputMode="decimal" value={form.default_follow_up_fee} error={fieldErrors.default_follow_up_fee} onChange={(e) => set('default_follow_up_fee', e.target.value)} />
+                <Input name="default_new_consultation_fee" label={`${t('billingSettings.default_new_fee')} (${currency})`} type="number" min="0" step={units.step} inputMode="decimal" value={form.default_new_consultation_fee} error={fieldErrors.default_new_consultation_fee} onChange={(e) => set('default_new_consultation_fee', e.target.value)} />
+                <Input name="default_follow_up_fee" label={`${t('billingSettings.default_follow_up_fee')} (${currency})`} type="number" min="0" step={units.step} inputMode="decimal" value={form.default_follow_up_fee} error={fieldErrors.default_follow_up_fee} onChange={(e) => set('default_follow_up_fee', e.target.value)} />
               </div>
               <div>
                 <Toggle name="vat_exempt_citizens" label={t('billingSettings.vat_exempt_citizens')} checked={form.vat_exempt_citizens} onChange={(v) => set('vat_exempt_citizens', v)} />
@@ -234,7 +236,7 @@ export default function AdminBillingSettings() {
                             <Input
                               name={`new-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.new_fee'), name })}
-                              type="number" min="0" step="0.01" inputMode="decimal"
+                              type="number" min="0" step={units.step} inputMode="decimal"
                               placeholder={t('billingSettings.default_is', { amount: formatMoney(settings.default_new_consultation_fee, currency, i18n.language) })}
                               value={f.new_consultation_fee}
                               onChange={(e) => setFee(p.id, 'new_consultation_fee', e.target.value)}
@@ -244,7 +246,7 @@ export default function AdminBillingSettings() {
                             <Input
                               name={`follow-up-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.follow_up_fee'), name })}
-                              type="number" min="0" step="0.01" inputMode="decimal"
+                              type="number" min="0" step={units.step} inputMode="decimal"
                               placeholder={t('billingSettings.default_is', { amount: formatMoney(settings.default_follow_up_fee, currency, i18n.language) })}
                               value={f.follow_up_fee}
                               onChange={(e) => setFee(p.id, 'follow_up_fee', e.target.value)}

@@ -35,6 +35,15 @@ export const remember = async <T>(
   return value;
 };
 
+/** Deletes one key (a cache failure is logged, never thrown). */
+export const forget = async (key: string): Promise<void> => {
+  try {
+    await redis.del(key);
+  } catch (err) {
+    logger.warn('Cache invalidation failed', { key, error: (err as Error).message });
+  }
+};
+
 /** Deletes every key starting with `prefix` (SCAN-based, safe on large keyspaces). */
 export const invalidatePrefix = async (prefix: string): Promise<void> => {
   try {
@@ -107,6 +116,9 @@ export const reportKey = (organizationId: string, ...parts: Array<string | numbe
   cacheKey(organizationId, 'rpt', ...parts);
 
 /** 027: a platform read cached across organisations (the console's overview and list) — the "organisation" slot is `platform`. */
+/** 045 (MVP v1.43 §12 rule 36): the clinic's currency code, read for its minor digits on every request. */
+export const currencyKey = (organizationId: string): string => cacheKey(organizationId, 'currency');
+
 export const platformKey = (...parts: Array<string | number>): string => cacheKey('platform', ...parts);
 
 /** Every platform read cached by `platformKey` — cleared when a clinic's status, profile or plan changes. */

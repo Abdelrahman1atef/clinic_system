@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, moneyBody, msg, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import { INSURER_PAYMENT_METHODS } from './insurer-payment.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
@@ -10,7 +10,7 @@ export const validateReceivables = [uuidParam('id')];
 /** `POST /insurer-payments`: the company, an amount above zero, the method and the allocations (none = on account). */
 export const validateCreateInsurerPayment = [
   uuidBody('insurance_company_id'),
-  moneyBody('amount', false),
+  clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   enumIn('method', INSURER_PAYMENT_METHODS, false),
   body('payment_date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'payment_date')),
@@ -18,7 +18,7 @@ export const validateCreateInsurerPayment = [
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
   body('allocations').optional({ values: 'null' }).isArray({ max: 200 }).withMessage(msg('validation.invalid_value', 'allocations')),
   body('allocations.*.invoice_id').isUUID().withMessage(msg('validation.invalid_uuid', 'allocations')),
-  moneyBody('allocations.*.amount', false),
+  clinicMoney('allocations.*.amount', { optional: false }),
   body('allocations.*.amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'allocations')),
 ];
 

@@ -1,6 +1,6 @@
 import { logger } from '../../config/logger';
 import { AppError, forbidden, notFound } from '../../shared/errors';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { personRef } from '../../shared/person';
 import { addDays, dateInZone, isoDate, nowInZone, parseDate, startOfDayInZone } from '../../shared/time';
 import { JOB_STATUSES } from '../../shared/tenant-status';
@@ -10,6 +10,7 @@ import * as repo from './billing.repository';
 import { asOrganization } from '../../shared/jobs';
 import { branchInScope } from '../branch/branch.service';
 import { runAsOrganization } from '../../shared/request-context';
+import { amount, fromUnits, toUnits, zero } from '../../shared/currency-context';
 
 /**
  * 022 US9-US10 (MVP v1.17 §12 rule 23): overdue marking (lazily on reads and by the hourly job), the daily cash summary and a
@@ -59,7 +60,7 @@ interface Bucket {
   refunded: number;
 }
 const net = (b: Bucket) => b.received - b.refunded;
-const figures = (b: Bucket) => ({ received: fromCents(b.received), refunded: fromCents(b.refunded), net: fromCents(net(b)) });
+const figures = (b: Bucket) => ({ received: fromUnits(b.received), refunded: fromUnits(b.refunded), net: fromUnits(net(b)) });
 
 /** `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). */
 export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor) => {
@@ -74,7 +75,7 @@ export const cashSummary = async (query: { date?: string; branch_id?: string }, 
     id: r.id,
     payment_number: r.payment_number,
     kind: r.kind,
-    amount: r.amount.toFixed(2),
+    amount: amount(r.amount),
     payment_method: r.payment_method,
     reference_number: r.reference_number,
     refund_reason: r.refund_reason,
@@ -84,7 +85,7 @@ export const cashSummary = async (query: { date?: string; branch_id?: string }, 
   });
 
   for (const r of rows) {
-    const cents = toCents(r.amount.toString());
+    const cents = toUnits(r.amount.toString());
     const key = r.kind === 'refund' ? 'refunded' : 'received';
     const m = byMethod.get(r.payment_method) ?? { received: 0, refunded: 0 };
     m[key] += cents;
@@ -103,9 +104,9 @@ export const cashSummary = async (query: { date?: string; branch_id?: string }, 
     by_receiver: [...byReceiver.values()].map((b) => ({ receiver: b.receiver, ...figures(b) })),
     payments: rows.filter((r) => r.kind !== 'refund').map(present),
     refunds: rows.filter((r) => r.kind === 'refund').map(present),
-    total_received: fromCents(total.received),
-    total_refunded: fromCents(total.refunded),
-    net: fromCents(net(total)),
+    total_received: fromUnits(total.received),
+    total_refunded: fromUnits(total.refunded),
+    net: fromUnits(net(total)),
   };
 };
 
@@ -123,8 +124,8 @@ const emptyIncome = (providers: Parameters<typeof personRef>[0][], from: string,
   from,
   to,
   currency,
-  billed: '0.00',
-  collected: '0.00',
+  billed: zero(),
+  collected: zero(),
   by_day: [],
   by_service: [],
 });
@@ -169,7 +170,7 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
   for (const inv of billedRows) {
     const d = dateInZone(inv.issued_at as Date, timezone);
     if (d < from || d > to) continue;
-    const cents = toCents(inv.total.toString());
+    const cents = toUnits(inv.total.toString());
     billed += cents;
     day(d).billed += cents;
     for (const item of inv.items) {
@@ -177,12 +178,12 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
       const key = category ? `c:${category}` : (item.service_id ?? `d:${item.description}`);
       const s = services.get(key) ?? { description: item.description, quantity: 0, amount: 0, visit_category: category };
       s.quantity += item.quantity;
-      s.amount += toCents(item.total.toString());
+      s.amount += toUnits(item.total.toString());
       services.set(key, s);
     }
   }
   for (const p of paymentRows) {
-    const cents = toCents(p.amount.toString()) * (p.kind === 'refund' ? -1 : 1);
+    const cents = toUnits(p.amount.toString()) * (p.kind === 'refund' ? -1 : 1);
     collected += cents;
     day(isoDate(p.payment_date)).collected += cents;
   }
@@ -194,10 +195,10 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
     from,
     to,
     currency,
-    billed: fromCents(billed),
-    collected: fromCents(collected),
-    by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, billed: fromCents(v.billed), collected: fromCents(v.collected) })),
-    by_service: [...services.values()].sort((a, b) => b.amount - a.amount || a.description.localeCompare(b.description)).map((s) => ({ ...s, amount: fromCents(s.amount) })),
+    billed: fromUnits(billed),
+    collected: fromUnits(collected),
+    by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, billed: fromUnits(v.billed), collected: fromUnits(v.collected) })),
+    by_service: [...services.values()].sort((a, b) => b.amount - a.amount || a.description.localeCompare(b.description)).map((s) => ({ ...s, amount: fromUnits(s.amount) })),
   };
 };
 
@@ -239,7 +240,7 @@ const presentVisit = (state: VisitListState) => (r: repo.VisitRow) => {
     note: state === 'stale_draft' ? null : r.no_charge_note,
     no_charge_by: state === 'no_charge' && r.no_charge_setter ? personRef(r.no_charge_setter) : null,
     no_charge_at: state === 'no_charge' ? r.no_charge_at : null,
-    invoice: invoice ? { id: invoice.id, invoice_number: invoice.invoice_number, status: invoice.status, created_at: invoice.created_at, total: invoice.total.toFixed(2) } : null,
+    invoice: invoice ? { id: invoice.id, invoice_number: invoice.invoice_number, status: invoice.status, created_at: invoice.created_at, total: amount(invoice.total) } : null,
   };
 };
 
