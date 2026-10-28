@@ -1077,7 +1077,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
       (another branch → 404 `errors.branch_not_found`, as another clinic's).
     - **Actions** on a record of another branch — a check-in or other transition, an edit, a cancel, a call, a visit
       write, an invoice, payment, refund or credit note, a plan write, a bulk reschedule — answer 404 ("not one of
-      yours"); what they create (a booking, a walk-in, a visit, an invoice, a plan) is in the active branch.
+      yours"); what they create (a booking, a walk-in, a visit, a plan) is in the active branch; a manual or plan
+      invoice is filed in the patient's branch when they work there, else in the active branch.
     - The **patient file stays clinic-wide**: the patient list and search (no home-branch filter), the patient hub,
       summary and timeline, the patient's appointments, visits, documents, invoices, payments and messages, and any
       single record read by id — every branch.
