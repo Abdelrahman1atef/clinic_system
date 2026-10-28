@@ -126,7 +126,8 @@ describe('setup_readiness data step (§5 SR9)', () => {
 
     // a: a recorded save, then a later issued invoice — the save is the earlier one.
     await prisma.auditLog.create({
-      data: { organization_id: a.organizationId, action: 'update', entity_type: 'billing_settings', entity_id: a.organizationId, description: 'billing settings saved', created_at: saved },
+      // An audit row always names its actor (audit_logs_actor_check).
+      data: { organization_id: a.organizationId, user_id: a.userId, action: 'update', entity_type: 'billing_settings', entity_id: a.organizationId, description: 'billing settings saved', created_at: saved },
     });
     const staffA = await staffAndPatient(a, 'alpha', 1);
     await invoiceOf(a, staffA, { status: 'issued', issued_at: new Date('2026-03-01T09:00:00.000Z'), number: 'INV-2026-00001' });
