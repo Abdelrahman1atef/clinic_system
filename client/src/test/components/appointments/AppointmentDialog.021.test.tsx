@@ -136,7 +136,8 @@ describe('<AppointmentDialog> (021)', () => {
     renderDialog(appt({ status: 'checked_in', encounter: null }));
     await screen.findByRole('dialog');
     expect(screen.queryByText(/^Visit ENC/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open visit' })).toBeNull();
+    // 051 (§8 rule 27): one *Open visit* starts the visit too, so a checked-in arrival offers exactly one — the action, no visit line.
+    expect(screen.getAllByRole('button', { name: 'Open visit' })).toHaveLength(1);
   });
 
   it('refuses *Complete* while the visit is open, with the reason and a link to the visit', async () => {
