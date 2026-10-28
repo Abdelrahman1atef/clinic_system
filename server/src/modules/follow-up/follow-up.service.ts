@@ -66,7 +66,9 @@ export const list = async (q: ListQuery, actor: Actor, scope: Scope): Promise<Fo
   const filtered = (q.not_booked ? mine.filter((row) => row.booking === null) : mine).sort(byDateThenName);
   const skip = q.skip ?? 0;
   const take = q.take ?? DEFAULT_TAKE;
-  return { items: filtered.slice(skip, skip + take), total: filtered.length, skip, take };
+  // The branch only filters; the row answered keeps its documented keys (FollowUpRow).
+  const items = filtered.slice(skip, skip + take).map(({ branch_id: _branch, ...row }) => row);
+  return { items, total: filtered.length, skip, take };
 };
 
 /**
