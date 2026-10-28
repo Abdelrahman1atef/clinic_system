@@ -29,6 +29,12 @@ import { fromUnits, toUnits, zero } from '../../shared/currency-context';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
 /**
+ * 047 (MVP v1.45 §6 rule 35): a manual or plan invoice is filed in the patient's branch, as before, when the member works
+ * there; otherwise in the member's active branch (the desk that issues it).
+ */
+const invoiceBranch = (patientBranch: string, actor: { branch_id: string }): string => (worksIn(patientBranch) ? patientBranch : actor.branch_id);
+
+/**
  * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
  * by visit category, completed procedures at their snapshots), by hand, or later from a treatment plan; its lines are
  * priced against a coverage and tax snapshot taken on the visit day and re-priced on every change. Issuing freezes it
@@ -970,7 +976,7 @@ export const createManual = async (body: { patient_id: string; items?: ItemInput
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const invoice = await persistDraft(
     // 047 (MVP v1.45 §6 rule 35): made in the member's active branch (was the patient's home branch — the same in a one-branch clinic).
-    { organization_id: actor.organization_id, branch_id: actor.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: null, invoice_date: day, created_by: actor.id, notes: body.notes ?? null },
+    { organization_id: actor.organization_id, branch_id: invoiceBranch(patient.branch_id, actor), patient_id: patient.id, encounter_id: null, treatment_plan_id: null, invoice_date: day, created_by: actor.id, notes: body.notes ?? null },
     snapshot,
     async () => lines
   );
@@ -1956,7 +1962,7 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
   };
 
   const invoice = await persistDraft(
-    { organization_id: actor.organization_id, branch_id: actor.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
+    { organization_id: actor.organization_id, branch_id: invoiceBranch(patient.branch_id, actor), patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
     snapshot,
     build
   );
