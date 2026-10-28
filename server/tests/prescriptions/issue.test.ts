@@ -6,7 +6,7 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { yearlySequenceName } from '../../src/shared/sequence';
 import { CODE_ALPHABET } from '../../src/modules/prescription/prescription.constants';
-import { API, createDraft, createVisit, draftWith, drugOf, issue, seedRxContext, today, type RxContext } from './fixtures';
+import { API, createDraft, createVisit, draftWith, drugOf, issue, seedRxContext, today, type RxContext, endRunningCourses } from './fixtures';
 
 /**
  * 053 (MVP v1.51 §28 RX3, RX7, RX8, §21 Prescriptions 1, 9, 15): issuing — the licensed provider only, the yearly number and
@@ -20,6 +20,8 @@ describe('issuing a prescription', () => {
     ctx = await seedRxContext(app);
     await startAudit();
   });
+  // Each case starts with no running course of the shared patient (RX9 duplicate-course warning).
+  beforeEach(() => endRunningCourses(ctx));
   afterAll(disconnectDb);
 
   it('numbers it RX-YYYY-NNNNN (the clinic\'s year), gives it a code and copies what the print needs', async () => {
@@ -50,7 +52,8 @@ describe('issuing a prescription', () => {
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const loser = a.status === 409 ? a : b;
     expect([msg('prescription.stale_update'), msg('prescription.not_draft')]).toContain(loser.body.message);
-    // No number was taken by the losing tab: the next prescription follows on.
+    // No number was taken by the losing tab: the next prescription follows on (the winner's course ended first — RX9).
+    await endRunningCourses(ctx);
     const { draft: next } = await draftWith(app, ctx, 'paracetamol-500-tablet');
     const issued = await issue(app, ctx.doctorToken, next.id);
     const winner = a.status === 200 ? a : b;

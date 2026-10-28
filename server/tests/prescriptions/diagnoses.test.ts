@@ -3,7 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { msg } from '../setup/i18n';
-import { API, addDiagnosis, createDraft, createVisit, drugOf, issue, seedRxContext, type RxContext } from './fixtures';
+import { API, addDiagnosis, createDraft, createVisit, drugOf, issue, seedRxContext, type RxContext, endRunningCourses } from './fixtures';
 
 /**
  * 053 (MVP v1.51 §28 RX5, §21 Prescriptions 3, 7): the diagnoses a prescription names — the visit's confirmed primary ones by
@@ -19,6 +19,8 @@ describe('prescription diagnoses', () => {
     ctx = await seedRxContext(app);
     drugId = (await drugOf(ctx.organizationId, 'amoxicillin-500-capsule')).id;
   });
+  // Each case starts with no running course of the shared patient (RX9 duplicate-course warning).
+  beforeEach(() => endRunningCourses(ctx));
   afterAll(disconnectDb);
 
   it('links the visit\'s confirmed primary diagnoses by default, with their code and names', async () => {

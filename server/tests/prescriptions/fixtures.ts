@@ -146,6 +146,13 @@ export const draftWith = async (app: Express, ctx: RxContext, slug = 'amoxicilli
 const clinicDay = (instant: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 export const today = () => clinicDay(new Date());
 
+/**
+ * Ends the shared patient's running courses (an earlier case's issued prescriptions), so a case issues without the RX9
+ * duplicate-course warning that a second course of the same class correctly raises.
+ */
+export const endRunningCourses = (ctx: RxContext) =>
+  prisma.prescription.updateMany({ where: { organization_id: ctx.organizationId, patient_id: ctx.patientId, status: 'issued' }, data: { status: 'cancelled', cancelled_at: new Date(), cancel_reason: 'test: course ended' } });
+
 /** `YYYY-MM-DD` plus `days` calendar days. */
 export const dayPlus = (day: string, days: number) => {
   const date = new Date(`${day}T00:00:00.000Z`);

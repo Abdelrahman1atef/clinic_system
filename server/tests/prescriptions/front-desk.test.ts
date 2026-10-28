@@ -127,7 +127,9 @@ describe('the front desk: today\'s prescriptions, printed and sent', () => {
       .post(`${API}/messages/send`)
       .set(bearer(ctx.receptionistToken))
       .send({ patient_id: ctx.patientId, channel: 'sms', body: 'Your prescription', related: { type: 'prescription', id: prescription.id } });
-    expect(res.status).toBe(400);
+    // The message routes answer a refused field with 422 (023 contract, validateRequestWith(422)).
+    expect(res.status).toBe(422);
+    expect(res.body.error).toEqual([expect.objectContaining({ field: 'related.type' })]);
   });
 
   it('answers 404 for a visit\'s prescription when the Receptionist opens an unknown id, and the visit list stays closed to her', async () => {

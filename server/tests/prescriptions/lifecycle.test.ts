@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
-import { API, createDraft, createVisit, draftWith, drugOf, issue, seedRxContext, type RxContext } from './fixtures';
+import { API, createDraft, createVisit, draftWith, drugOf, issue, seedRxContext, type RxContext, endRunningCourses } from './fixtures';
 
 /**
  * 053 (MVP v1.51 §28 RX8, §18 state machine, §21 Prescriptions 2): draft → issued → cancelled, draft → discarded and nothing else;
@@ -21,6 +21,8 @@ describe('prescription lifecycle', () => {
     ctx = await seedRxContext(app);
     await startAudit();
   });
+  // Each case starts with no running course of the shared patient (RX9 duplicate-course warning).
+  beforeEach(() => endRunningCourses(ctx));
   afterAll(disconnectDb);
 
   it('cancels an issued prescription with a reason of 3–300 characters; its number is kept and never reused', async () => {
