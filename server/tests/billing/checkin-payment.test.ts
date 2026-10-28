@@ -208,7 +208,8 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
 
     it('the patient may still leave: no-show and cancel are allowed', async () => {
       const gone = await atTheDesk();
-      const noShow = await post(ctx.receptionist.token, `appointments/${gone.id}/no-show`);
+      // 046 (§8 rule 29): before its booked time a no-show is confirmed (`early`) — the test runs at any hour.
+      const noShow = await post(ctx.receptionist.token, `appointments/${gone.id}/no-show`, { early: true });
       expect(noShow.status).toBe(200);
       expect(noShow.body.data.status).toBe('no_show');
       const left = await atTheDesk();
