@@ -390,8 +390,11 @@ export interface ProvisionInput {
     name: string; name_ar?: string | null; slug: string; type: OrganizationType; country: string; currency: string; timezone: string; locale: 'ar' | 'en';
   };
   branch: { name: string; code: string; country: string; phone?: string | null; city?: string | null };
-  /** `temporary_password` (v1.39 §25 rule P61): a first-time password the console hands over instead of the e-mailed link. */
-  owner: { first_name: string; last_name: string; email: string; phone?: string | null; temporary_password?: string | null };
+  /**
+   * `temporary_password` (v1.39 §25 rule P61): a first-time password the console hands over instead of the e-mailed link.
+   * `is_provider` (049, MVP v1.47 §5 SR8, §25 P15): the Owner also treats patients — created with *Is provider*.
+   */
+  owner: { first_name: string; last_name: string; email: string; phone?: string | null; temporary_password?: string | null; is_provider?: boolean | null };
   /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
   trial?: boolean;
   plan_id?: string;
@@ -474,6 +477,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
           first_name: input.owner.first_name.trim(),
           last_name: input.owner.last_name.trim(),
           ...(input.owner.phone ? { phone: input.owner.phone } : {}),
+          // 049 (MVP v1.47 §5 SR8): "Do you also treat patients?" — a solo doctor-owner books and starts visits at once.
+          ...(input.owner.is_provider === true ? { is_provider: true } : {}),
           // Console: unusable until the Owner follows the set-password link (a random value nobody holds) — or, v1.39, the
           // first-time password the operator hands over. Sign-up (031): the password the Owner chose, hashed at sign-up.
           password_hash: options.ownerPasswordHash ?? (await bcrypt.hash(temporaryPassword ?? crypto.randomBytes(32).toString('hex'), 10)),

@@ -58,6 +58,9 @@ export const LOG_EVENTS = {
   'message.dispatch.failed': { level: 'warn', fields: ['message_id', 'channel', 'will_retry'], errors: true, description: 'Patient message send attempt failed', alert: 'obs-dependency-failing' },
   'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent' },
   'client.error': { level: 'warn', fields: ['route', 'error_class', 'client_version'], description: 'Client error reported' },
+  // 049 (MVP v1.47 §5 SR4): an action that waits for a setup step (a consultation fee, the billing settings) — the step and
+  // the route pattern only, never the provider, patient or clinic the answer names.
+  'setup.action_refused': { level: 'info', fields: ['item', 'route'], description: 'Action refused until a setup step is done' },
   // 032 (MVP v1.27 §25 part 3): subscription billing — ids and outcomes only, never card details or names.
   'billing.subscription_paid': { level: 'info', fields: ['organization_id', 'subscription_id', 'first'], description: 'Subscription payment confirmed' },
   'billing.payment_failed': { level: 'warn', fields: ['organization_id', 'subscription_id', 'decline', 'retry'], description: 'Subscription charge failed (dunning)' },

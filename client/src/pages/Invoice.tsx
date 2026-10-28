@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Ban, Banknote, BellRing, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
-import { isApiError } from '../api/client';
+import { isApiError, isSetupRefusal } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -84,7 +84,8 @@ export default function Invoice() {
       toast.show({ variant: 'success', message: success });
       await load();
     } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      // 049 (MVP v1.47 §5 SR4): an issue refused for setup has its own toast (with *Fix it*).
+      if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(null);
     }

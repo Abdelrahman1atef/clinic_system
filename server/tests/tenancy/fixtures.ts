@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import type { Express } from 'express';
 import { prisma } from '../setup/db';
-import { ADMIN_PASSWORD, loginAs, provisionRoles, type SeededContext } from '../setup/auth';
+import { ADMIN_PASSWORD, loginAs, provisionRoles, setUpBilling, type SeededContext } from '../setup/auth';
 
 export interface Tenant extends SeededContext {
   /** The owner's bearer token (the owner is a provider too). */
@@ -10,10 +10,10 @@ export interface Tenant extends SeededContext {
 
 /**
  * One organisation with one main branch, the six system roles and an active owner who is also a provider —
- * `seedOrgBranchAdmin` for any number of tenants (its fixed e-mail allows only one).
+ * `seedOrgBranchAdmin` for any number of tenants (its fixed e-mail allows only one) — 049: set up for billing as it is.
  */
 export const seedTenant = async (app: Express, label: string): Promise<Tenant> => {
-  const organization = await prisma.organization.create({ data: { name: `${label} Clinic` } });
+  const organization = await prisma.organization.create({ data: { name: `${label} Clinic`, ...setUpBilling() } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: `${label} Main`, code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(organization.id);
   const email = `owner-${label.toLowerCase()}@test.clinic`;

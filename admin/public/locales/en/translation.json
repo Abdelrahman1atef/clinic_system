@@ -531,6 +531,8 @@
     "first_name": "First name",
     "last_name": "Last name",
     "email": "E-mail",
+    "owner_is_provider": "The owner also treats patients",
+    "owner_is_provider_hint": "The Owner is created as a provider, so they can be booked and start visits at once. Their consultation fees are asked on the clinic's Finish setup list.",
     "submit": "Create clinic",
     "done": "Clinic created — the Owner was e-mailed a link",
     "from_lead": "Creating a clinic from the lead {{name}}. It will be linked to the lead.",

@@ -55,10 +55,18 @@ export const provisionRoles = async (organizationId: string): Promise<Record<Sys
   return roles;
 };
 
-/** Creates one organisation, branch, the six system roles and an active owner user. */
-export const seedOrgBranchAdmin = async (): Promise<SeededContext> => {
+/**
+ * 049 (MVP v1.47 §5 SR2–SR3): what makes a clinic the shared helpers create *set up* for billing — both default consultation
+ * fees chosen (0, free) and the billing settings confirmed — so suites that do not test setup readiness are never refused for
+ * it. A clinic made by the product starts unset (the provisioning tests prove it); `seedOrgBranchAdmin({ setup: false })`
+ * gives a test that unset clinic.
+ */
+export const setUpBilling = () => ({ default_new_consultation_fee: 0, default_follow_up_fee: 0, billing_confirmed_at: new Date() });
+
+/** Creates one organisation, branch, the six system roles and an active owner user (049: set up unless `setup: false`). */
+export const seedOrgBranchAdmin = async ({ setup = true }: { setup?: boolean } = {}): Promise<SeededContext> => {
   const organization = await prisma.organization.create({
-    data: { name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000' },
+    data: { name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000', ...(setup ? setUpBilling() : {}) },
   });
   const branch = await prisma.branch.create({
     data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true },

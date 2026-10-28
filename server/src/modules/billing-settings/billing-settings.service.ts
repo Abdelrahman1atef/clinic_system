@@ -20,12 +20,15 @@ export interface RequestMeta {
 type Settings = NonNullable<Awaited<ReturnType<typeof repo.findSettings>>>;
 type FeeUser = NonNullable<Awaited<ReturnType<typeof repo.findUser>>>;
 
+const feeOrNull = (v: { toString(): string } | null) => (v === null ? null : money(v.toString()));
+
 const settingsOf = (o: Settings) => ({
   // Percentages keep two decimals whatever the currency (045: `money` follows the clinic currency's digits).
   vat_rate: Number(o.vat_rate.toString()).toFixed(2),
   vat_exempt_citizens: o.vat_exempt_citizens,
-  default_new_consultation_fee: money(o.default_new_consultation_fee.toString()),
-  default_follow_up_fee: money(o.default_follow_up_fee.toString()),
+  // 049 (MVP v1.47 §5 SR2): `null` = not chosen yet (a new clinic); "0.00" = free, chosen on purpose.
+  default_new_consultation_fee: feeOrNull(o.default_new_consultation_fee),
+  default_follow_up_fee: feeOrNull(o.default_follow_up_fee),
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
   max_discount_pct: o.max_discount_pct === null ? null : Number(o.max_discount_pct.toString()).toFixed(2),
@@ -34,9 +37,9 @@ const settingsOf = (o: Settings) => ({
   checkin_payment_rule: o.checkin_payment_rule,
   currency: o.currency,
   tax_id: o.tax_id,
+  // 049 (§5 SR3): the first save of these settings — invoices are issued only once it is set (§12 rule 17).
+  billing_confirmed_at: o.billing_confirmed_at ? o.billing_confirmed_at.toISOString() : null,
 });
-
-const feeOrNull = (v: { toString(): string } | null) => (v === null ? null : money(v.toString()));
 
 const feesOf = (u: FeeUser) => ({
   id: u.id,
@@ -87,7 +90,11 @@ export const assertCurrencyChangeable = async (organization_id: string, current:
   }
 };
 
-/** `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. */
+/**
+ * `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. 049 (MVP
+ * v1.47 §5 SR2–SR3): a default fee sent empty (`null`) stays as it is — a choice is never un-made — and the first save, a confirming
+ * one too, stamps `billing_confirmed_at` (in the same audit entry); later saves keep it.
+ */
 export const updateSettings = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
   const before = await repo.findSettings(actor.organization_id);
   if (!before) throw notFound('errors.not_found');
@@ -96,11 +103,12 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
   // 037: the maximum discount may be cleared (`null` = no cap).
   if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
+  if (!before.billing_confirmed_at) data.billing_confirmed_at = new Date();
   const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
   // 045 (§12 rule 36): a new currency's digits apply to this answer and every later request at once.
   if (after.currency !== before.currency) await currencyChanged(actor.organization_id, after.currency);
-  // Every save is recorded, a confirming one too (`changes` null): the onboarding checklist counts a recorded save
-  // (MVP §26 G22) — an Owner who reviewed the defaults and pressed *Save* has done that step.
+  // Every save is recorded, a confirming one too (`changes` null once confirmed): the first one carries `billing_confirmed_at`,
+  // which the *Finish setup* list reads (MVP v1.47 §5 SR1) — an Owner who reviewed the defaults and pressed *Save* has done it.
   await auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,

@@ -178,14 +178,16 @@ export const forEncounter = async (encounterId: string): Promise<Invoice> => (aw
 /**
  * Owner 2026-10-24 (MVP v1.38 §12 rule 35): where a visit's consultation stands — on the appointment's check-in invoice, on the visit's
  * own invoice, on neither although one exists (its line was removed), not charged (rule 27), no fee for its category, or to bill when
- * the visit is completed.
+ * the visit is completed. 049 (MVP v1.47 §12 rule 35): `fee_not_set` — the category's fee was never chosen (the consultation is
+ * undecided; the visit's invoice is not issued until it is).
  */
-export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_invoice' | 'no_charge' | 'no_fee' | 'pending';
+export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_invoice' | 'no_charge' | 'no_fee' | 'fee_not_set' | 'pending';
 
 /** The consultation as one of the visit's services: its rule-14 fee, the amount it is (or will be) billed at and the invoice that bills it. */
 export interface VisitConsultation {
   visit_category: 'new_consultation' | 'follow_up';
-  fee: string;
+  /** 049: `null` = not set. */
+  fee: string | null;
   amount: string;
   state: ConsultationState;
   /** A draft has no number yet. */

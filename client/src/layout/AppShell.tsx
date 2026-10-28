@@ -10,6 +10,8 @@ import ConnectionBanner from './ConnectionBanner';
 import TenantStatusBanner from './TenantStatusBanner';
 import AnnouncementBanner from './AnnouncementBanner';
 import EntitlementRefusal from './EntitlementRefusal';
+import SetupBanner from './SetupBanner';
+import SetupRefusal from './SetupRefusal';
 import SupportSessionBanner from './SupportSessionBanner';
 import { useAuth } from '../context/AuthContext';
 
@@ -42,8 +44,11 @@ export default function AppShell() {
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
       <ConnectionBanner />
       <TenantStatusBanner />
+      {/* 049 (MVP v1.47 §5 SR4, SR7): the clinic is not ready yet — the bar, and the toast of an action refused for it. */}
+      <SetupBanner />
       <AnnouncementBanner />
       <EntitlementRefusal />
+      <SetupRefusal />
       <div className="flex min-h-0 flex-1">
         <Sidebar collapsed={collapsed} wide={wide} drawerOpen={drawerOpen && !wide} onDrawerClose={() => setDrawerOpen(false)} />
         <main id="app-main" className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">

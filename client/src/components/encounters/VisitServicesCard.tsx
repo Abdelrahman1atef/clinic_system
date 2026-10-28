@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { usePermissions } from '../../hooks/usePermissions';
 import { FileText, Plus, XCircle } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
 import type { VisitConsultation } from '../../api/invoices';
@@ -230,6 +232,8 @@ const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
   not_on_invoice: 'warning',
   no_charge: 'neutral',
   no_fee: 'neutral',
+  // 049 (MVP v1.47 §12 rule 35): the category's fee was never chosen — the consultation is undecided.
+  fee_not_set: 'warning',
   pending: 'secondary',
 };
 
@@ -239,6 +243,7 @@ const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
  */
 function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }: { consultation: VisitConsultation; editable: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void }) {
   const { t } = useTranslation();
+  const { can } = usePermissions();
   const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
   const label =
     c.state === 'no_charge' && c.no_charge_reason
@@ -258,6 +263,12 @@ function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }
       <TableCell>
         <span className="flex flex-wrap items-center gap-ds-2">
           <Badge variant={tone}>{label}</Badge>
+          {/* 049 (§5 SR4): who may set fees goes straight to them; the issue of this visit's invoice waits for it (§12 rule 17). */}
+          {c.state === 'fee_not_set' && can('services', 'write') && (
+            <Link to="/admin/billing" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
+              {t('setup.set_fee')}
+            </Link>
+          )}
           {c.invoice && onOpenInvoice && (
             <Button variant="ghost" size="sm" className="h-auto p-0 underline-offset-2 hover:underline" onClick={() => onOpenInvoice(c.invoice!.id)}>
               {c.invoice.invoice_number ? <span dir="ltr">{c.invoice.invoice_number}</span> : t('encounter.consultation.open_draft')}

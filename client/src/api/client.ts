@@ -83,6 +83,27 @@ export const TENANT_READ_ONLY_EVENT = 'tenant:read-only';
 export const ENTITLEMENT_REFUSED_EVENT = 'entitlement:refused';
 /** 028 (§25 P36): the API refused a creating call because the plan's limit is reached (the toast names the limit and who to ask). */
 export const PLAN_LIMIT_REACHED_EVENT = 'plan-limit:reached';
+/**
+ * 049 (MVP v1.47 §5 SR4): the API refused an action that waits for a setup step (a consultation fee not set, the billing settings
+ * not confirmed) — one toast says so and offers the screen that fixes it (`layout/SetupRefusal.tsx`).
+ */
+export const SETUP_REQUIRED_EVENT = 'setup:required';
+
+/** 049: what a `setup_required` refusal carries — the step, the provider it is about and the screen that fixes it. */
+export interface SetupRefusalDetails {
+  code: 'setup_required';
+  item: 'consultation_fees' | 'billing';
+  provider_id?: string;
+  path: string;
+}
+
+/** 049: a refusal the setup toast already shows (with its *Fix it*) — the caller need not show one of its own. */
+export const isSetupRefusal = (err: unknown): err is ApiError & { details: SetupRefusalDetails } =>
+  err instanceof ApiError &&
+  err.status === 409 &&
+  !!err.details &&
+  typeof err.details === 'object' &&
+  (err.details as { code?: unknown }).code === 'setup_required';
 
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
@@ -433,6 +454,10 @@ api.interceptors.response.use(
       // 028 (§25 P36): the plan's limit is reached — the toast says which limit, how many are allowed and used, and who to ask.
       if (status === 403 && detailsRecord?.code === 'plan_limit_reached') {
         window.dispatchEvent(new CustomEvent(PLAN_LIMIT_REACHED_EVENT, { detail: { message, ...detailsRecord, background: isBackgroundCall(config?.url, config?.method) } }));
+      }
+      // 049 (MVP v1.47 §5 SR4): a setup step is missing — the toast names it and, for who may fix it, offers its screen.
+      if (status === 409 && detailsRecord?.code === 'setup_required') {
+        window.dispatchEvent(new CustomEvent(SETUP_REQUIRED_EVENT, { detail: { message, ...detailsRecord } }));
       }
       return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
     }

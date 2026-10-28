@@ -1,5 +1,6 @@
-import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
+import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvider } from '../../shared/errors';
 import * as permissionService from '../permission/permission.service';
+import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
 import {
@@ -87,6 +88,32 @@ const settingsOrThrow = async (organization_id: string, tx?: repo.Tx): Promise<B
   return settings;
 };
 
+type Decimalish = { toString(): string } | null | undefined;
+
+/** A provider's own fees as billing reads them (a provider who cannot be resolved has none). */
+type ProviderFees = { new_consultation_fee: Decimalish; follow_up_fee: Decimalish } | null | undefined;
+
+/**
+ * Rule 14 in one place (049, MVP v1.47 §5 SR2): the provider's own fee for the category, else the clinic default, in minor units —
+ * `null` when neither was ever chosen (*not set*, never read as 0).
+ */
+const feeFor = (provider: ProviderFees, category: VisitCategoryValue, settings: Pick<BillingSettings, 'default_new_consultation_fee' | 'default_follow_up_fee'>): number | null => {
+  const units = (v: Decimalish) => (v === null || v === undefined ? null : toUnits(v.toString()));
+  return consultationFee({
+    provider: { new_consultation_fee: units(provider?.new_consultation_fee), follow_up_fee: units(provider?.follow_up_fee) },
+    category,
+    settings: { default_new_consultation_fee: units(settings.default_new_consultation_fee), default_follow_up_fee: units(settings.default_follow_up_fee) },
+  });
+};
+
+/** The provider a `setup_required` refusal names. */
+const setupProviderOf = (id: string, p: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null }): SetupProvider => ({
+  id, first_name: p.first_name, last_name: p.last_name, first_name_ar: p.first_name_ar, last_name_ar: p.last_name_ar,
+});
+
+/** 049 (MVP v1.47 §5 SR4): fee refusals at the desk only in a clinic entitled to billing — without it nothing is collected there. */
+const billingEntitled = (organization_id: string) => entitlementService.hasModule(organization_id, 'core.billing');
+
 /** Rule 15 and 16: the coverage in force on `day` and the tax terms — frozen on the invoice. */
 const snapshotOn = async (patient: { id: string; branch_id: string; nationality: string | null }, organization_id: string, day: string, settings: BillingSettings): Promise<Snapshot> => {
   const [coverage, country] = await Promise.all([coverageService.coverageOn(patient.id, organization_id, day), repo.branchCountry(patient.branch_id)]);
@@ -121,25 +148,22 @@ interface VisitLines {
   billedElsewhere: number;
   /** 037 (MVP v1.33 §12 rule 29): the live check-in invoice of the visit's appointment — it bills the consultation. */
   checkIn: { id: string; status: string } | null;
+  /** 049 (MVP v1.47 §12 rule 14): the consultation is undecided — its fee was never chosen and no check-in invoice bills it. */
+  feeUnset: boolean;
 }
 
 /**
- * Rule 14: the consultation line (none when the fee is 0) and the visit's completed procedures not yet on another invoice —
- * directly, or through a plan invoice of their planned item or of any item it was amended from. Runs inside the caller's
- * transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
+ * Rule 14: the consultation line (none when the fee is 0 or — 049 — not set) and the visit's completed procedures not yet on
+ * another invoice — directly, or through a plan invoice of their planned item or of any item it was amended from. Runs inside the
+ * caller's transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
  */
 const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, exceptInvoiceId?: string, tx?: repo.Tx): Promise<VisitLines> => {
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
-  const fee = consultationFee({
-    provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
-    category: enc.visit_category,
-    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
-  });
+  const fee = feeFor(enc.provider, enc.visit_category, settings);
   const lines: NewLine[] = [];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
   const live = enc.appointment_id ? await repo.findLiveByAppointment(enc.appointment_id, tx) : null;
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  if (fee > 0 && !checkIn) {
+  if (fee !== null && fee > 0 && !checkIn) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
       quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
@@ -162,7 +186,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn };
+  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn };
 };
 
 /**
@@ -175,8 +199,11 @@ const isBillable = (lines: Pick<NewLine, 'unit_price' | 'quantity'>[]) => lines.
 /**
  * Rule 27 (R2): the system reason of a visit with nothing to bill — `covered_by_plan` when it had completed procedures and every one
  * is already on another live invoice, `free_follow_up` for a follow-up at a fee of 0, none otherwise (the visit is *Not invoiced*).
+ * 049 (MVP v1.47 §12 rule 27): a consultation whose fee was never chosen is undecided, not free — no reason, so the visit stays
+ * *Not invoiced* until the fee is chosen and its invoice made.
  */
 const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoChargeReason | null => {
+  if (built.feeUnset) return null;
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (enc.visit_category === 'follow_up') return 'free_follow_up';
   return null;
@@ -361,8 +388,9 @@ export const invoiceForEncounter = async (encounterId: string, actor: Actor, met
 /**
  * Where a visit's consultation stands: on the appointment's check-in invoice, on the visit's own invoice, on neither although one
  * exists (its line was removed by hand), not charged (rule 27's reason), no fee for the category, or still to bill (rule 14 at completion).
+ * 049 (MVP v1.47 §12 rule 35): `fee_not_set` — the category's fee was never chosen, so the consultation is undecided.
  */
-export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_invoice' | 'no_charge' | 'no_fee' | 'pending';
+export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_invoice' | 'no_charge' | 'no_fee' | 'fee_not_set' | 'pending';
 
 /**
  * `GET /encounters/:encounterId/consultation` (owner 2026-10-24, MVP v1.38 §12 rule 35): the consultation as one of the visit's
@@ -374,22 +402,20 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc || (scope === 'summary' && enc.provider_id !== actor.id)) throw notFound('errors.encounter_not_found');
   const settings = await settingsOrThrow(actor.organization_id);
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
-  const fee = consultationFee({
-    provider: { new_consultation_fee: cents(enc.provider.new_consultation_fee), follow_up_fee: cents(enc.provider.follow_up_fee) },
-    category: enc.visit_category,
-    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
-  });
+  const fee = feeFor(enc.provider, enc.visit_category, settings);
   const [checkIn, visitInvoice] = await Promise.all([enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id) : null, repo.findLiveByEncounter(enc.id)]);
   const billing = checkIn ?? visitInvoice;
   const line = billing ? await repo.findConsultationLine(billing.id) : null;
+  // 049 (rule 35): a fee never chosen leaves the consultation undecided — unless it is billed somewhere or the visit was waived.
+  const undecided = fee === null && !line && !checkIn && !enc.no_charge_reason;
   const state: ConsultationState = line
     ? checkIn ? 'check_in_invoice' : 'visit_invoice'
-    : billing ? 'not_on_invoice' : enc.no_charge_reason ? 'no_charge' : fee > 0 ? 'pending' : 'no_fee';
+    : undecided ? 'fee_not_set' : billing ? 'not_on_invoice' : enc.no_charge_reason ? 'no_charge' : fee !== null && fee > 0 ? 'pending' : 'no_fee';
   return {
     visit_category: enc.visit_category,
-    fee: fromUnits(fee),
-    amount: line ? moneyOf(line.total) : state === 'pending' ? fromUnits(fee) : zero(),
+    // 049: `null` = not set (the visit's services list shows *Fee not set* with the link to the provider's fees).
+    fee: fee === null ? null : fromUnits(fee),
+    amount: line ? moneyOf(line.total) : state === 'pending' && fee !== null ? fromUnits(fee) : zero(),
     state,
     invoice: billing ? { id: billing.id, invoice_number: billing.invoice_number, status: billing.status } : null,
     no_charge_reason: enc.no_charge_reason,
@@ -403,18 +429,13 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
 
 /**
  * Rule 14 for an appointment: the visit category (the visit's fixed one once it started, else the rule's answer for the day) and
- * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for.
+ * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for. 049: `null`
+ * when that fee was never chosen.
  */
 const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
   const visit = apt.encounters[0] ?? null;
   const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
-  const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
-  const fee = consultationFee({
-    provider: { new_consultation_fee: cents(apt.provider.new_consultation_fee), follow_up_fee: cents(apt.provider.follow_up_fee) },
-    category,
-    settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
-  });
-  return { category, fee };
+  return { category, fee: feeFor(apt.provider, category, settings) };
 };
 
 /**
@@ -441,6 +462,8 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   if (visit && (await repo.visitHasConsultation(visit.id))) throw conflict('invoice.visit_already_invoiced');
 
   const { category, fee } = await checkInFee(apt, settings, day, actor);
+  // 049 (MVP v1.47 §12 rule 28, §5 SR5 c): a fee never chosen is refused with the link to it; a chosen 0 has nothing to collect.
+  if (fee === null) throw setupRequired('consultation_fees', setupProviderOf(apt.provider_id, apt.provider));
   if (fee <= 0) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
 
   const patient = await requireActivePatient(apt.patient_id, actor.organization_id);
@@ -480,7 +503,8 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * The appointment module's check-in gate (registered in `invoice.hooks.ts`): a check-in waits at the desk when the clinic requires
  * payment first, the appointment is dated today (the check-in invoice is for today only — rule 28), its live check-in invoice does
  * not satisfy the clinic's rule yet and the consultation fee of its visit category is above 0. An appointment whose provider or
- * patient can no longer be resolved has no fee to wait for.
+ * patient can no longer be resolved has no fee to wait for. 049 (MVP v1.47 §8 rule 22, §5 SR5 a): a fee never chosen is refused
+ * with `setup_required` before anything is written — the desk cannot tell whether to collect.
  */
 export const checkInPaymentDue = async ({ appointment_id, actor, force = false }: CheckInPaymentQuery): Promise<boolean> => {
   const settings = await settingsOrThrow(actor.organization_id);
@@ -493,36 +517,58 @@ export const checkInPaymentDue = async ({ appointment_id, actor, force = false }
   if (!force && isoDate(apt.date) !== day) return false;
   const live = await repo.findLiveByAppointment(apt.id);
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
+  let fee: number | null;
   try {
-    return (await checkInFee(apt, settings, day, actor)).fee > 0;
+    ({ fee } = await checkInFee(apt, settings, day, actor));
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return false;
     throw error;
   }
+  if (fee === null) {
+    if (await billingEntitled(actor.organization_id)) throw setupRequired('consultation_fees', setupProviderOf(apt.provider_id, apt.provider));
+    return false;
+  }
+  return fee > 0;
+};
+
+/**
+ * Today's consultation fee of a walk-in of this patient with this provider (the visit category's — rule 14), while the clinic
+ * collects first; `undefined` when nothing is collected first or the provider or patient cannot be resolved. 049: a fee never
+ * chosen is refused with `setup_required` (§5 SR5 a–b) in a clinic entitled to billing.
+ */
+const walkInFee = async ({ patient_id, provider_id, actor }: WalkInVisitQuery): Promise<number | undefined> => {
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (!settings.checkin_payment_required) return undefined;
+  const [provider] = await repo.findProviderFees([provider_id], actor.organization_id);
+  if (!provider) return undefined;
+  let fee: number | null;
+  try {
+    const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
+    fee = feeFor(provider, category, settings);
+  } catch (error) {
+    if (error instanceof AppError && error.status === 404) return undefined;
+    throw error;
+  }
+  if (fee === null) {
+    if (await billingEntitled(actor.organization_id)) throw setupRequired('consultation_fees', setupProviderOf(provider.id, provider));
+    return undefined;
+  }
+  return fee;
 };
 
 /**
  * Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit must pass the desk while the clinic collects first and
- * today's consultation of this patient with this provider (the visit category's fee — rule 14) is above 0.
+ * today's consultation of this patient with this provider (the visit category's fee — rule 14) is above 0. 049 (MVP v1.47 §8
+ * rule 23): a fee never chosen is refused with `setup_required` (it was let through as 0).
  */
-export const walkInVisitPaymentDue = async ({ patient_id, provider_id, actor }: WalkInVisitQuery): Promise<boolean> => {
-  const settings = await settingsOrThrow(actor.organization_id);
-  if (!settings.checkin_payment_required) return false;
-  const [provider] = await repo.findProviderFees([provider_id], actor.organization_id);
-  if (!provider) return false;
-  try {
-    const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
-    const cents = (v: { toString(): string } | null) => (v === null ? null : toUnits(v.toString()));
-    const fee = consultationFee({
-      provider: { new_consultation_fee: cents(provider.new_consultation_fee), follow_up_fee: cents(provider.follow_up_fee) },
-      category,
-      settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
-    });
-    return fee > 0;
-  } catch (error) {
-    if (error instanceof AppError && error.status === 404) return false;
-    throw error;
-  }
+export const walkInVisitPaymentDue = async (query: WalkInVisitQuery): Promise<boolean> => ((await walkInFee(query)) ?? 0) > 0;
+
+/**
+ * 049 (MVP v1.47 §8 rule 23, §5 SR5 a): the desk's walk-in check-in asks before its appointment is made — a fee never chosen while
+ * the clinic collects first is refused with `setup_required`, so no walk-in appointment is left behind.
+ */
+export const assertWalkInFeeSet = async (query: WalkInVisitQuery): Promise<void> => {
+  await walkInFee(query);
 };
 
 /**
@@ -1177,8 +1223,23 @@ export const cancelDraftOfCancelledVisit = async (encounterId: string, actor: Ac
 // ---- issue and cancel ----------------------------------------------------------------------------------------------
 
 /**
+ * 049 (MVP v1.47 §12 rules 14 and 17): a visit's invoice is not issued while its consultation is undecided — the category's fee was
+ * never chosen, no check-in invoice bills it and the invoice holds no consultation line. Once the fee is chosen, *Refresh* adds the
+ * line. Inside the issue's transaction.
+ */
+const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encounterId: string, organization_id: string, settings: BillingSettings) => {
+  const enc = await repo.findEncounter(encounterId, organization_id, tx);
+  if (!enc || feeFor(enc.provider, enc.visit_category, settings) !== null) return;
+  if (enc.appointment_id && (await repo.findLiveByAppointment(enc.appointment_id, tx))) return;
+  if ((await repo.findItems(tx, invoiceId)).some((i) => i.line_kind === 'consultation')) return;
+  throw setupRequired('consultation_fees', setupProviderOf(enc.provider_id, enc.provider));
+};
+
+/**
  * `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. 039 (rule 33): a
  * check-in invoice issued with nothing for the patient to pay (copay 0 %, a 100 % discount) admits its Awaiting-payment patient.
+ * 049 (MVP v1.47 §12 rule 17, §5 SR5 d): refused with `setup_required` until the billing settings were saved once (the first issue
+ * locks the currency for good — rule 34), and for a visit's invoice whose consultation is undecided.
  */
 export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta = NO_META) => {
   const settings = await settingsOrThrow(actor.organization_id);
@@ -1188,8 +1249,10 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (!canTransition('issue', locked.status)) throw conflict('invoice.invalid_transition');
+    if (!settings.billing_confirmed_at) throw setupRequired('billing');
     const invoice = await repo.findPlain(tx, id);
     if (invoice.encounter_id && (await repo.encounterStatus(tx, invoice.encounter_id)) === 'cancelled') throw conflict('invoice.encounter_cancelled');
+    if (invoice.encounter_id) await assertConsultationDecided(tx, id, invoice.encounter_id, actor.organization_id, settings);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
     const today = dateInZone(now, settings.timezone);
@@ -1322,27 +1385,40 @@ export const todayInvoices = async (encounterIds: string[]) => {
   return new Map(rows.map((r) => [r.encounter_id as string, { id: r.id, status: r.status, patient_balance: moneyOf(r.patient_balance) }]));
 };
 
-/**
- * 037 (MVP v1.33 §8 rule 21): the consultation fee of each board card — rule 14 for the card's category and provider — which decides
- * whether the card offers *Check in and pay* (`"0.00"` = nothing to collect).
- */
-export const todayConsultationFees = async (cards: { id: string; provider_id: string }[], categories: Map<string, { visit_category: VisitCategoryValue }>, organization_id: string) => {
-  if (cards.length === 0) return new Map<string, string>();
+/** Rule 14 for each board card (its category and provider), in minor units — `null` = not set (049) — with the settings read. */
+const boardFees = async (cards: { id: string; provider_id: string }[], categories: Map<string, { visit_category: VisitCategoryValue }>, organization_id: string) => {
   const [settings, providers] = await Promise.all([settingsOrThrow(organization_id), repo.findProviderFees([...new Set(cards.map((c) => c.provider_id))], organization_id)]);
   const feesOf = new Map(providers.map((p) => [p.id, p]));
-  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
-  const out = new Map<string, string>();
+  const fees = new Map<string, number | null>();
   for (const card of cards) {
     const category = categories.get(card.id)?.visit_category;
-    if (!category) continue;
-    const provider = feesOf.get(card.provider_id);
-    const fee = consultationFee({
-      provider: { new_consultation_fee: cents(provider?.new_consultation_fee), follow_up_fee: cents(provider?.follow_up_fee) },
-      category,
-      settings: { default_new_consultation_fee: toUnits(settings.default_new_consultation_fee.toString()), default_follow_up_fee: toUnits(settings.default_follow_up_fee.toString()) },
-    });
-    out.set(card.id, fromUnits(fee));
+    if (category) fees.set(card.id, feeFor(feesOf.get(card.provider_id), category, settings));
   }
+  return { settings, fees };
+};
+
+/**
+ * 037 (MVP v1.33 §8 rule 21): the consultation fee of each board card — rule 14 for the card's category and provider — which decides
+ * whether the card offers *Check in and pay* (`"0.00"` = nothing to collect; 049: `null` = not set, see `fee_missing`).
+ */
+export const todayConsultationFees = async (cards: { id: string; provider_id: string }[], categories: Map<string, { visit_category: VisitCategoryValue }>, organization_id: string) => {
+  const out = new Map<string, string | null>();
+  if (cards.length === 0) return out;
+  const { fees } = await boardFees(cards, categories, organization_id);
+  for (const [id, fee] of fees) out.set(id, fee === null ? null : fromUnits(fee));
+  return out;
+};
+
+/**
+ * 049 (MVP v1.47 §8 rule 22, §5 SR5 a): `true` on each board card whose provider has no fee chosen for its category while the clinic
+ * collects first — its check-in would be refused with `setup_required`, so the card says why instead of offering *Check in*.
+ */
+export const todayFeesMissing = async (cards: { id: string; provider_id: string }[], categories: Map<string, { visit_category: VisitCategoryValue }>, organization_id: string) => {
+  const out = new Map<string, boolean>();
+  if (cards.length === 0) return out;
+  const { settings, fees } = await boardFees(cards, categories, organization_id);
+  if (!settings.checkin_payment_required || !(await billingEntitled(organization_id))) return out;
+  for (const [id, fee] of fees) out.set(id, fee === null);
   return out;
 };
 

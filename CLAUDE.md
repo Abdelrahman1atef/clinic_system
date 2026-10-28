@@ -656,6 +656,27 @@ server/src/
                                      #   findBranchOfOrg selects organization.timezone, RowCheckOptions.today, previewImport(input, actor, now). Arabic:
                                      #   «غرفة الانتظار» → «قائمة الانتظار» (topbar.queue_title «قائمة انتظار اليوم»), server waitlist messages «قائمة انتظار
                                      #   الحجز»; guards tests/locales/waiting-terms.test.ts + client test/locales.waiting-terms.test.ts.
+  # 049 (setup readiness — owner request and decisions 2026-10-28, D1 = A; MVP v1.47 §5 *Setup Readiness Amendment* SR1–SR9 — see
+                                     #   specs/049-setup-readiness/): migration 20261029100000_setup_readiness (organizations default fees NULLable, no
+                                     #   default — NULL = not set, 0 = free; + billing_confirmed_at; pending_signups.owner_is_provider; per-organisation
+                                     #   data step: default 0 → NULL, confirmation = earliest billing_settings audit row / issued invoice / payment;
+                                     #   rollback prisma/rollback/20261029100000_setup_readiness.sql). billing-math consultationFee → number | null
+                                     #   (client mirror + fixture); invoice.service feeFor (the one rule-14 read), setupRequired (shared/errors.ts: 409
+                                     #   { code: 'setup_required', item: consultation_fees | billing, provider_id?, path }, message setup.* naming the
+                                     #   provider; utils/response logs setup.action_refused) thrown by checkInPaymentDue, walkInVisitPaymentDue,
+                                     #   assertWalkInFeeSet (new seam in shared/checkin-payment.ts, called by appointment.service walkInCheckIn before
+                                     #   createLocked), invoiceForAppointment and issueInvoice (billing_confirmed_at; assertConsultationDecided) —
+                                     #   only with core.billing; encounterLines feeUnset → no free_follow_up; ConsultationState fee_not_set; Today
+                                     #   card field fee_missing + consultation_fee null; billing-settings first save stamps billing_confirmed_at, empty
+                                     #   defaults never sent / cleared, invited providers listed. onboarding: items provider / consultation_fees /
+                                     #   billing / hours (required, with blocks + missing) then recommended; ready; hidden only while ready; every
+                                     #   clinic. Provisioning: owner.is_provider (console validator + TenantCreate checkbox), signup owner_is_provider,
+                                     #   bootstrap --owner-is-provider. Client: components/setup/{setupSignal,useSetupState}, layout/{SetupBanner,
+                                     #   SetupRefusal} in AppShell, api/client SETUP_REQUIRED_EVENT + isSetupRefusal, OnboardingChecklist (Finish
+                                     #   setup, *I treat patients myself*), AdminBillingSettings Not set / ?provider=, useTodayActions *Fee not set*
+                                     #   + *Set the fee*, WalkInCheckInDialog notice, VisitServicesCard fee_not_set, Signup question, Help
+                                     #   finish_setup. Tests: the shared test clinic is set up (tests/setup/auth.ts setUpBilling;
+                                     #   seedOrgBranchAdmin({ setup: false }) for the unset one).
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

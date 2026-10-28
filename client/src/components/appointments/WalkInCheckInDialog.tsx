@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as appointmentsApi from '../../api/appointments';
 import type * as invoicesApi from '../../api/invoices';
 import type * as patientsApi from '../../api/patients';
 import * as providersApi from '../../api/providers';
-import { isApiError } from '../../api/client';
+import { isApiError, isSetupRefusal } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
@@ -59,6 +60,11 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const offerCollect = mayCollect && fee !== null && Number(fee) > 0;
   // 039 (MVP v1.35 §8 rule 22): payment before the waiting room — the fee is then not optional (the check-in waits at the desk).
   const collectRequired = offerCollect && feeOf.key === feeKey && feeOf.required;
+  // 049 (MVP v1.47 §8 rule 23, §5 SR5): the doctor's fee is not set while the clinic collects first — the check-in would be refused
+  // (before any appointment is made), so the dialog says so, with *Set the fee* for who may, and keeps *Check in* off.
+  const feeMissing = !!feeKey && feeOf.key === feeKey && feeOf.fee === null && feeOf.required;
+  const chosenProvider = providers.find((p) => p.id === providerId);
+  const providerLabel = chosenProvider ? providersApi.providerName(chosenProvider, i18n.language) : '';
 
   useEffect(() => {
     if (!open) return;
@@ -118,7 +124,9 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       onDone(checkedIn);
       if (invoice) onPay?.(invoice);
     } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*); the dialog shows the notice below again.
+      if (isSetupRefusal(err)) setFeeOf({ key: feeKey, fee: null, required: true });
+      else setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
       setBusy(false);
     }
@@ -133,7 +141,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button isLoading={busy} disabled={!providerId || !patient} onClick={submit}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
+          <Button isLoading={busy} disabled={!providerId || !patient || feeMissing} onClick={submit}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
         </>
       }
     >
@@ -150,6 +158,18 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
           placeholder={providers.length > 1 ? t('patient_profile.walk_in_checkin.choose_provider') : undefined}
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />
+        {feeMissing && (
+          <Alert variant="warning">
+            <span>{t('setup.fee_missing_walk_in', { name: providerLabel })}</span>
+            {can('services', 'write') ? (
+              <Link to={`/admin/billing?provider=${providerId}`} className="ms-ds-2 font-semibold underline">
+                {t('setup.set_fee')}
+              </Link>
+            ) : (
+              <span className="ms-ds-1">{t('setup.ask_manager')}</span>
+            )}
+          </Alert>
+        )}
         {fee !== null && Number(fee) > 0 && (
           <p className="text-md text-text" data-testid="walk-in-fee">
             {t('patient_profile.walk_in_checkin.fee', { amount: formatMoney(fee, user?.organization?.currency ?? 'SAR', i18n.language) })}

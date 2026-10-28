@@ -208,7 +208,8 @@ const ENCOUNTER_SELECT = {
   no_charge_note: true,
   no_charge_by: true,
   no_charge_at: true,
-  provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true } },
+  // 049 (MVP v1.47 §5 SR4): the names too — a fee not set is refused naming the provider.
+  provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   procedures: {
     where: { status: 'completed' as const },
     orderBy: [{ performed_at: 'asc' as const }, { id: 'asc' as const }],
@@ -230,20 +231,23 @@ export const findAppointment = (id: string, organization_id: string) =>
     where: { id, branch: { organization_id } },
     select: {
       id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
-      provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true } },
+      provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
       encounters: { where: { status: { not: 'cancelled' } }, select: { id: true, visit_category: true, status: true }, take: 1 },
     },
   });
 
 export type BillingAppointment = NonNullable<Awaited<ReturnType<typeof findAppointment>>>;
 
-/** 037 (MVP v1.33 §8 rule 21): the fees of these providers — the Today board's `consultation_fee`. */
+/** 037 (MVP v1.33 §8 rule 21): the fees of these providers — the Today board's `consultation_fee`; 049: with their names. */
 export const findProviderFees = (ids: string[], organization_id: string) =>
-  prisma.user.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, new_consultation_fee: true, follow_up_fee: true } });
+  prisma.user.findMany({
+    where: { id: { in: ids }, organization_id },
+    select: { id: true, new_consultation_fee: true, follow_up_fee: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
+  });
 
-/** The visit as billing reads it; `null` when it is not one of the organisation's. */
-export const findEncounter = (id: string, organization_id: string) =>
-  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: ENCOUNTER_SELECT });
+/** The visit as billing reads it; `null` when it is not one of the organisation's. 049: inside the issue's transaction too. */
+export const findEncounter = (id: string, organization_id: string, tx?: Tx) =>
+  (tx ?? prisma).encounter.findFirst({ where: { id, branch: { organization_id } }, select: ENCOUNTER_SELECT });
 
 /** MVP v1.17 §12 rule 27: the no-charge columns of a visit, as billing writes and returns them. */
 export const NO_CHARGE_SELECT = { id: true, encounter_number: true, status: true, no_charge_reason: true, no_charge_note: true, no_charge_by: true, no_charge_at: true } as const;
@@ -302,6 +306,8 @@ export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = pri
       vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, timezone: true, max_discount_pct: true,
       // 039 (MVP v1.35 §12 rule 33): payment before the waiting room.
       checkin_payment_required: true, checkin_payment_rule: true,
+      // 049 (MVP v1.47 §5 SR3): no invoice is issued before the billing settings were saved once.
+      billing_confirmed_at: true,
     },
   });
 

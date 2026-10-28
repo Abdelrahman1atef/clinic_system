@@ -503,8 +503,11 @@ model Organization {
   /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
   vat_rate                     Decimal            @default(15) @db.Decimal(5, 2)
   vat_exempt_citizens          Boolean            @default(true)
-  default_new_consultation_fee Decimal            @default(0) @db.Decimal(13, 3)
-  default_follow_up_fee        Decimal            @default(0) @db.Decimal(13, 3)
+  /// 049 (MVP v1.47 §5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
+  default_new_consultation_fee Decimal?           @db.Decimal(13, 3)
+  default_follow_up_fee        Decimal?           @db.Decimal(13, 3)
+  /// 049 (§5 SR3): the first save of the billing settings — invoices are issued only once it is set (§12 rule 17).
+  billing_confirmed_at         DateTime?
   payment_terms_days           Int                @default(0) @db.SmallInt
   /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
   max_discount_pct             Decimal?           @db.Decimal(5, 2)
@@ -3593,23 +3596,25 @@ model DemoRequest {
 /// Platform-level (no organisation): a sign-up waiting for its e-mail link. The password is a bcrypt hash; the token is
 /// stored as its SHA-256. One per e-mail — a new sign-up replaces it. Removed when verified or by the daily job once expired.
 model PendingSignup {
-  id               String   @id @default(uuid()) @db.Uuid
-  email_normalized String   @unique @db.VarChar(255)
-  clinic_name      String   @db.VarChar(150)
-  clinic_name_ar   String?  @db.VarChar(150)
-  owner_first_name String   @db.VarChar(100)
-  owner_last_name  String   @db.VarChar(100)
-  phone_e164       String   @db.VarChar(20)
-  country          String   @db.VarChar(2)
-  city             String   @db.VarChar(100)
-  specialty_id     String   @db.Uuid
-  password_hash    String   @db.VarChar(100)
-  terms_version    String   @db.VarChar(40)
-  language         String   @db.VarChar(2)
-  attribution      Json     @default("{}")
-  token_hash       String   @unique @db.VarChar(64)
-  expires_at       DateTime
-  created_at       DateTime @default(now())
+  id                String   @id @default(uuid()) @db.Uuid
+  email_normalized  String   @unique @db.VarChar(255)
+  clinic_name       String   @db.VarChar(150)
+  clinic_name_ar    String?  @db.VarChar(150)
+  owner_first_name  String   @db.VarChar(100)
+  owner_last_name   String   @db.VarChar(100)
+  phone_e164        String   @db.VarChar(20)
+  country           String   @db.VarChar(2)
+  city              String   @db.VarChar(100)
+  specialty_id      String   @db.Uuid
+  password_hash     String   @db.VarChar(100)
+  terms_version     String   @db.VarChar(40)
+  language          String   @db.VarChar(2)
+  attribution       Json     @default("{}")
+  token_hash        String   @unique @db.VarChar(64)
+  expires_at        DateTime
+  created_at        DateTime @default(now())
+  /// 049 (MVP v1.47 §5 SR8, §26 G21): "Do you also treat patients?" — the Owner is created a provider when true.
+  owner_is_provider Boolean  @default(false)
 
   specialty Specialty @relation(fields: [specialty_id], references: [id])
 

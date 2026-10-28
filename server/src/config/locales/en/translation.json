@@ -1653,5 +1653,9 @@
   },
   "billing_settings": {
     "currency_locked": "The currency cannot be changed after the first issued invoice or payment — the amounts already recorded are in the current currency."
+  },
+  "setup": {
+    "consultation_fee_not_set": "{{name}}'s consultation fee is not set yet — choose it in Billing settings first (0 means free).",
+    "billing_not_confirmed": "Review the billing settings and press Save first — invoices cannot be issued before."
   }
 }

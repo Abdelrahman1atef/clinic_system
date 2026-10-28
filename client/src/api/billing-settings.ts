@@ -18,8 +18,11 @@ export type CheckinPaymentRule = 'full_share' | 'any_amount';
 export interface BillingSettings {
   vat_rate: string;
   vat_exempt_citizens: boolean;
-  default_new_consultation_fee: string;
-  default_follow_up_fee: string;
+  /** 049 (MVP v1.47 §5 SR2): `null` = not chosen yet; "0.00" = free, chosen on purpose. */
+  default_new_consultation_fee: string | null;
+  default_follow_up_fee: string | null;
+  /** 049 (§5 SR3): the first save of these settings — `null` until then (no invoice can be issued before). */
+  billing_confirmed_at?: string | null;
   payment_terms_days: number;
   /** 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount in percent (`null` = no cap). */
   max_discount_pct: string | null;
@@ -33,7 +36,7 @@ export interface BillingSettings {
   tax_id: string | null;
   /** The caller's branch country (the citizen exemption compares with it). */
   country: string | null;
-  /** Only for a caller with Services Write; absent otherwise. */
+  /** Only for a caller with Services Write; absent otherwise (049: invited providers too). */
   providers?: ProviderFees[];
 }
 

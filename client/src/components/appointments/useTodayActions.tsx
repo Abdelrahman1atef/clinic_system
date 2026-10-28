@@ -6,7 +6,7 @@ import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as invoicesApi from '../../api/invoices';
 import { intakeApi, type Intake } from '../../api/intake';
-import { isApiError } from '../../api/client';
+import { isApiError, isSetupRefusal } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
@@ -92,8 +92,12 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   const writable = !readOnly;
   const mayUpdate = writable && can('appointments', 'update') && (own || canFully('appointments', 'update'));
+  // 049 (MVP v1.47 §8 rule 22, §5 SR5): the doctor's fee for this visit is not set while the clinic collects first — the check-in
+  // would be refused, so the card says why instead of offering it; who may set fees gets *Set the fee* (their row in Billing settings).
+  const feeMissing = card.fee_missing === true && isToday && appointmentsApi.offersCheckIn(status);
+  const showSetFee = writable && feeMissing && can('services', 'write');
   // 039 (MVP v1.35 §8 rule 22): never on a patient paying at the desk — the payment or *Let in without payment* admits them.
-  const showCheckIn = mayUpdate && isToday && appointmentsApi.offersCheckIn(status);
+  const showCheckIn = mayUpdate && isToday && appointmentsApi.offersCheckIn(status) && !feeMissing;
   const showNoShow = mayUpdate && appointmentsApi.canTransition(status, 'no_show');
   const showIntake = writable && canRecordOnAppointment(can, { status, date: boardDate }, today);
   // §9 rule 8: only providers open visits — their own patients, or any with full appointment access.
@@ -150,7 +154,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     try {
       await fn();
     } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*) — and the board reads the fees again.
+      if (isSetupRefusal(err)) onChanged();
+      else toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       running.current = false;
       setBusy(null);
@@ -250,6 +256,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     ...(showCall ? [entry('call', t('waiting.actions.call'), Megaphone, () => void callPatient(), 'secondary', true)] : []),
     ...(showCheckInPay ? [entry('check_in_pay', t('today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
     ...(showCheckIn ? [entry('check_in', t('appointments.actions.check_in'), LogIn, () => void checkIn(), showCheckInPay ? 'secondary' : 'primary', true)] : []),
+    ...(showSetFee ? [entry('set_fee', t('setup.set_fee'), Banknote, () => navigate(`/admin/billing?provider=${card.provider.id}`), 'secondary', true)] : []),
     ...(showCheckInTakePay && checkInInvoice ? [entry('checkin_take_pay', t('payment.take'), Banknote, () => setPayingId(checkInInvoice.id), 'primary', true)] : []),
     ...(showDeskPay ? [entry('desk_pay', t('payment.take'), Banknote, () => void takeDeskPayment(), 'primary', true)] : []),
     ...(showLetIn ? [entry('let_in', t('appointments.admit_unpaid.action'), DoorOpen, () => setAdmitting(true), 'secondary', false)] : []),
@@ -330,6 +337,13 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     name,
     actions,
     dialogs,
-    chips: { invoice: invoiceChip, billing: chip, planInvoiceId: billing?.plan_invoice_id ?? null, checkIn: checkInChip },
+    chips: {
+      invoice: invoiceChip,
+      billing: chip,
+      planInvoiceId: billing?.plan_invoice_id ?? null,
+      checkIn: checkInChip,
+      // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
+      feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+    },
   };
 }

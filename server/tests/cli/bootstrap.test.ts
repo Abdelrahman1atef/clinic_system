@@ -78,4 +78,22 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
   it('accepts a strong, non-well-known password', () => {
     expect(() => assertStrongOwnerPassword('Tr0ub4dor&3xyz', 'owner@bootstrap-test.clinic')).not.toThrow();
   });
+
+  // 049 (MVP v1.47 §5 SR2, SR8): `--owner-is-provider` makes the Owner a provider; the clinic starts not set up for billing.
+  it('reads --owner-is-provider (off unless given)', () => {
+    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test']).ownerIsProvider).toBe(false);
+    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--owner-is-provider']).ownerIsProvider).toBe(true);
+  });
+
+  it('creates the Owner a provider when asked; the clinic\'s default fees start not set and billing unconfirmed', async () => {
+    const result = await runBootstrap({ ...ARGS, ownerIsProvider: true }, 'Tr0ub4dor-Strong!');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } })).is_provider).toBe(true);
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: result.organization.id } });
+    expect(org).toMatchObject({ default_new_consultation_fee: null, default_follow_up_fee: null, billing_confirmed_at: null });
+  });
+
+  it('creates the Owner without *Is provider* by default', async () => {
+    const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } })).is_provider).toBe(false);
+  });
 });

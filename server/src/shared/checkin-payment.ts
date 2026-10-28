@@ -48,3 +48,19 @@ export const registerWalkInVisitGate = (next: WalkInVisitGate) => {
 };
 
 export const walkInVisitPaymentDue = (query: WalkInVisitQuery): Promise<boolean> => (walkInGate ? walkInGate(query) : Promise.resolve(false));
+
+/**
+ * 049 (MVP v1.47 §8 rule 23, §5 SR5 a): the desk's walk-in check-in asks billing before its appointment is made — a consultation
+ * fee never chosen while the clinic collects first is refused there (`setup_required`), so no walk-in appointment is left behind.
+ * The gates above refuse the same way at check-in and at a doctor's walk-in visit. Billing registers it (`invoice.hooks.ts`);
+ * with nothing registered nothing is refused.
+ */
+export type WalkInFeeCheck = (query: WalkInVisitQuery) => Promise<void>;
+
+let walkInFeeCheck: WalkInFeeCheck | null = null;
+
+export const registerWalkInFeeCheck = (next: WalkInFeeCheck) => {
+  walkInFeeCheck = next;
+};
+
+export const assertWalkInFeeSet = (query: WalkInVisitQuery): Promise<void> => (walkInFeeCheck ? walkInFeeCheck(query) : Promise.resolve());

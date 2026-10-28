@@ -107,6 +107,21 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(page.getByText('Dental Cleaning').first()).toBeVisible();
   });
 
+  // 049 (MVP v1.47 §5 SR2–SR4, §22 step 0 note): the bootstrapped clinic starts not ready — its default consultation fees are not
+  // set and its billing settings unconfirmed, so the check-in of step 8 and the issue of step 18 would be refused with
+  // `setup_required`. The *Finish setup* bar says so; the Owner chooses the fees (0 = free, as this journey always had) and saves.
+  await test.step('3b. finish setup: choose the consultation fees and confirm the billing settings', async () => {
+    await page.goto('/admin/billing');
+    await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
+    await page.locator('input[name="default_new_consultation_fee"]').fill('0');
+    await page.locator('input[name="default_follow_up_fee"]').fill('0');
+    const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
+    await page.locator('#billing-settings-form').locator('button[type="submit"]').click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByText(/invoices cannot be issued before/)).toHaveCount(0);
+  });
+
   await test.step('4. register a new patient', async () => {
     await page.goto('/patients/new');
     await page.locator('input[name="first_name"]').fill(patientName.first);
@@ -176,7 +191,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
     await page.getByRole('button', { name: 'Check in', exact: true }).click();
     // 046 (MVP v1.44 §8 rule 28): the visit was booked two days ahead (step 5) — the desk confirms the early arrival and the
-    // appointment moves to today (no fee in this clinic, so straight to the waiting room).
+    // appointment moves to today (the fees were chosen 0 in step 3b — free, so straight to the waiting room).
     const confirm = page.getByRole('dialog', { name: 'Please confirm' });
     await confirm.getByRole('button', { name: 'Check in today' }).click();
     // A page filter's hidden <option value="checked_in"> shares this text with the visible status badge.

@@ -93,6 +93,27 @@ describe('POST /api/public/signup/verify', () => {
     expect(res.body.data).not.toHaveProperty('token');
   });
 
+  // 049 (MVP v1.47 §5 SR2, SR8; §26 G21): "Do you also treat patients?" — kept on the pending sign-up, then the Owner is created a
+  // provider; the new clinic starts with its default fees not set and its billing settings unconfirmed (its *Finish setup* list).
+  it('creates the Owner a provider when they said they treat patients, and the clinic starts not set up', async () => {
+    const token = await signUpAndGetToken({ email: 'solo@clinic.test', clinic_name: 'Solo Doctor', owner_is_provider: true });
+    expect((await prisma.pendingSignup.findUniqueOrThrow({ where: { email_normalized: 'solo@clinic.test' } })).owner_is_provider).toBe(true);
+    expect((await request(app).post(`${API}/signup/verify`).send({ token })).status).toBe(200);
+    expect((await prisma.user.findFirstOrThrow({ where: { email: 'solo@clinic.test' } })).is_provider).toBe(true);
+    const org = await prisma.organization.findFirstOrThrow({ where: { name: 'Solo Doctor' } });
+    expect(org).toMatchObject({ default_new_consultation_fee: null, default_follow_up_fee: null, billing_confirmed_at: null });
+  });
+
+  it('creates the Owner without *Is provider* when they said no (or an older page did not ask), and refuses a non-yes/no answer', async () => {
+    const no = await signUpAndGetToken({ email: 'manager@clinic.test', clinic_name: 'Managed Clinic', owner_is_provider: false });
+    expect((await request(app).post(`${API}/signup/verify`).send({ token: no })).status).toBe(200);
+    expect((await prisma.user.findFirstOrThrow({ where: { email: 'manager@clinic.test' } })).is_provider).toBe(false);
+
+    const refused = await request(app).post(`${API}/signup`).send({ ...body({ email: 'maybe@clinic.test', clinic_name: 'Maybe Clinic', owner_is_provider: 'yes' }), pow: await freshPow(app) });
+    expect(refused.status).toBe(400);
+    expect((refused.body.error as { field: string }[]).map((e) => e.field)).toContain('owner_is_provider');
+  });
+
   it('makes a non-dental specialty a general clinic', async () => {
     await prisma.specialty.update({ where: { slug: 'dermatology' }, data: { status: 'partial' } });
     const token = await signUpAndGetToken({ email: 'skin@clinic.test', clinic_name: 'Skin Care', specialty: 'dermatology' });

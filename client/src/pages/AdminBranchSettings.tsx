@@ -11,6 +11,7 @@ import { localToday, dateLocale } from '../utils/date';
 import { nextInSeries } from '../utils/series';
 import { TimeRange } from '../components/TimeRange';
 import { CallModeCard } from '../components/branches/CallModeCard';
+import { notifySetupChanged } from '../components/setup/setupSignal';
 import {
   Alert,
   Badge,
@@ -156,6 +157,8 @@ export default function AdminBranchSettings() {
     try {
       const params = await action();
       toast.show({ variant: 'success', message: t(successKey, params ?? {}) });
+      // 049 (MVP v1.47 §5 SR7): branches and their hours are steps of the *Finish setup* list — its views read it again.
+      notifySetupChanged();
       return true;
     } catch (err) {
       onError?.(err);

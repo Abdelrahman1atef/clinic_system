@@ -111,6 +111,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             )}
             {chips.billing && !chips.planInvoiceId && <Badge variant={chips.billing.variant}>{chips.billing.label}</Badge>}
             {chips.checkIn && <Badge variant={chips.checkIn.variant}>{chips.checkIn.label}</Badge>}
+            {chips.feeMissing && <Badge variant={chips.feeMissing.variant}>{chips.feeMissing.label}</Badge>}
             {calledAt && (
               <Badge variant="warning">
                 <Megaphone className="h-3 w-3" aria-hidden="true" />

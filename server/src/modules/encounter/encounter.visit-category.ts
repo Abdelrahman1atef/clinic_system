@@ -53,16 +53,17 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   });
   // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
   const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
-  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
+  const units = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
   const fee = consultationFee({
-    provider: { new_consultation_fee: cents(fees.provider?.new_consultation_fee), follow_up_fee: cents(fees.provider?.follow_up_fee) },
+    provider: { new_consultation_fee: units(fees.provider?.new_consultation_fee), follow_up_fee: units(fees.provider?.follow_up_fee) },
     category: answer.category,
-    settings: { default_new_consultation_fee: cents(fees.organization?.default_new_consultation_fee) ?? 0, default_follow_up_fee: cents(fees.organization?.default_follow_up_fee) ?? 0 },
+    settings: { default_new_consultation_fee: units(fees.organization?.default_new_consultation_fee), default_follow_up_fee: units(fees.organization?.default_follow_up_fee) },
   });
   return {
     ...answer,
     window_days: settings.follow_up_window_days,
-    consultation_fee: fromUnits(fee),
+    // 049 (MVP v1.47 §5 SR2): `null` = not set — the walk-in dialog says so (with the link) instead of offering *Check in*.
+    consultation_fee: fee === null ? null : fromUnits(fee),
     // 039 (MVP v1.35 §8 rule 22): with a fee above 0 the walk-in's payment is then not optional (the check-in waits at the desk).
     checkin_payment_required: fees.organization?.checkin_payment_required ?? false,
   };

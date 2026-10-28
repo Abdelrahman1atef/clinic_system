@@ -44,6 +44,8 @@ export interface SignupInput {
   accept_terms: boolean;
   language: 'ar' | 'en';
   attribution?: Record<string, unknown>;
+  /** 049 (MVP v1.47 §5 SR8, §26 G21): "Do you also treat patients?" — the Owner is created a provider. */
+  owner_is_provider?: boolean;
 }
 
 export const signup = async (input: SignupInput, pow: PowSolution | null): Promise<{ status: 'check_email' | 'sign_in_instead' }> =>

@@ -136,6 +136,32 @@ describe('<WalkInCheckInDialog> — 037', () => {
     expect(appointmentsApi.checkInInvoice).not.toHaveBeenCalled();
   });
 
+  // 049 (MVP v1.47 §8 rule 23, §5 SR5): a fee not set while the clinic collects first — said, with the way to fix it, and no Check in.
+  it('says the doctor\'s fee is not set and keeps Check in off, with *Set the fee* for who may set fees', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
+      category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: null, checkin_payment_required: true,
+    });
+    const manager = grants(['invoices:create', 'payments:create', 'services:write']);
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: manager as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    expect(await screen.findByText(/Dina Doctor's consultation fee is not set/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set the fee' })).toHaveAttribute('href', '/admin/billing?provider=d1');
+    expect(screen.getByRole('button', { name: 'Check in' })).toBeDisabled();
+    expect(appointmentsApi.walkIn).not.toHaveBeenCalled();
+  });
+
+  it('tells a receptionist who cannot set fees to ask an owner or an admin', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
+      category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: null, checkin_payment_required: true,
+    });
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    expect(await screen.findByText('Ask an owner or an admin to set it.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set the fee' })).not.toBeInTheDocument();
+  });
+
   it('starts with the patient search when no patient is given', async () => {
     const user = userEvent.setup();
     renderPage(<WalkInCheckInDialog open onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });

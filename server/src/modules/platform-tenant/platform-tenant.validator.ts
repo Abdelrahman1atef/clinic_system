@@ -63,6 +63,8 @@ export const validateCreateTenant = [
   text('owner.first_name', 100, true),
   text('owner.last_name', 100, true),
   body('owner.email').isEmail().withMessage(msg('validation.invalid_email', 'owner.email')).isLength({ max: 255 }),
+  // 049 (MVP v1.47 §5 SR8, §25 P15): "The owner also treats patients" — a strict yes / no.
+  body('owner.is_provider').optional({ values: 'null' }).isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'owner.is_provider')),
   // Owner 2026-10-24 (MVP v1.39 §25 rule P61): a first-time password instead of the e-mailed link — rule 7 strength, never a
   // well-known one; the Owner must choose their own at the first sign-in (§6 rule 34).
   strongPassword('owner.temporary_password', true),
