@@ -50,6 +50,7 @@
    - [US-DOC-15: Biopsies Until the Patient Is Told](#us-doc-15-biopsies-until-the-patient-is-told)
    - [US-DOC-16: Dermatology Procedures, Settings and Courses](#us-doc-16-dermatology-procedures-settings-and-courses)
    - [US-DOC-17: Recording Periodontal Microbiology Samples](#us-doc-17-recording-periodontal-microbiology-samples)
+   - [US-DOC-18: Writing and Printing a Prescription](#us-doc-18-writing-and-printing-a-prescription)
 6. [Persona 4: Accountant / Billing Specialist](#6-persona-4-accountant--billing-specialist)
    - [US-ACC-01: Unbilled Visits Inspection & Invoice Generation](#us-acc-01-unbilled-visits-inspection--invoice-generation)
    - [US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits](#us-acc-02-invoice-adjustments-discounts--insurance-splits)
@@ -74,6 +75,7 @@
    - [US-ADM-13: Inviting Someone Who Already Has an Account](#us-adm-13-inviting-someone-who-already-has-an-account)
    - [US-ADM-14: Staff Who Also Work in Another Clinic](#us-adm-14-staff-who-also-work-in-another-clinic)
    - [US-ADM-15: Managing the Clinic's Text Suggestions](#us-adm-15-managing-the-clinics-text-suggestions)
+   - [US-ADM-16: Keeping the Clinic's Drug List](#us-adm-16-keeping-the-clinics-drug-list)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
@@ -1029,6 +1031,26 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 > Gap (final walk 2026-10-23): §10 rule P23 lists editing and (soft) deleting a sample (`PUT` / `DELETE /microbiology-samples/:id`), but the card offers neither — a wrong sample cannot be corrected or removed on screen.
 
+### US-DOC-18: Writing and Printing a Prescription
+- **User Story:**
+  > *As a Doctor, I want to write a prescription inside the visit, see safety warnings for this patient and print a bilingual A5 prescription, so that the patient leaves with clear, checked instructions.*
+- **Permissions Required:** `prescriptions:read` (to see), `prescriptions:write` (to write — a Doctor on the visits they provide), `prescriptions:print` (to print); issuing also needs **Provider** status and a **licence number** on your staff details. Module `core.prescriptions` (every plan).
+- **UI Route:** `/encounters/:id?panel=prescription` (the visit's **Prescription** section, right after **Diagnosis**)
+- **How to Do the Job (Step-by-Step):**
+  1. In **Diagnosis**, click **Prescribe** on a diagnosis row — the **Prescription** section opens with that diagnosis linked (or open the section from the section buttons).
+  2. Click **Add a drug**: the clinic's most used drugs are listed; pick one, or type a name to search (Arabic, English or a brand name). A name not on the list can be added as a *typed drug* (it is not checked).
+  3. The line is filled with the drug's usual dose, frequency, days, quantity and directions (in the print language first). Change what you need; **When needed** asks for its reason; **Do not substitute** prints on the line.
+  4. Read **Safety warnings** (allergy, cross-allergy, the patient's medicines, conditions, pregnancy text, two drugs of one class or a running course, daily maximum, age). Info and caution need nothing.
+  5. Click **Issue and print**. With a **High** warning the button reads **Issue anyway** — type an optional reason and click it; your acknowledgement is recorded.
+  6. The prescription gets its number `RX-YYYY-NNNNN` and opens the A5 print (Arabic or English by the patient's language, the generic names in Latin, a QR of the number and the verification code). **Print** reprints it; the menu saves the PDF or files it in the patient's documents (category *Prescription*).
+  7. A wrong prescription: **Correct** (while the visit is open or on the day it was closed) cancels it and opens a copy as a draft; **Cancel prescription** asks for a reason (3–300 characters).
+- **Expected Outcome & System Side Effects:**
+  - Several prescriptions per visit, each numbered on its own at issue; an issued prescription never changes — a reprint of a cancelled one says *CANCELLED*.
+  - Prescriptions are written only while the visit is open or on the day it was closed; afterwards the section is read-only.
+  - Without a licence number the draft can be saved but not issued (the section says where the licence is added).
+  - The section shows its count and a tick once one is issued; the visit **Summary** lists them; **Next steps** offers **Print prescription**; the patient's timeline shows issued and cancelled prescriptions.
+  - Controlled drugs are never offered (the national platform is used for them). Every draft, issue, acknowledgement, cancel and correction is in the audit log.
+
 ---
 
 ## 6. Persona 4: Accountant / Billing Specialist
@@ -1462,6 +1484,21 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - A new clinic starts with a bilingual starter set (6–8 sentences per kind of field and language); a sentence you edit, switch off or delete is never brought back by an update.
   - Everyone's personal suggestions (US-ALL-11) stay private and are not listed here.
   - Every add, edit, reorder, switch and delete is in the audit log (*Text suggestion*).
+
+### US-ADM-16: Keeping the Clinic's Drug List
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to keep the list of drugs our doctors prescribe from, with their usual doses and safety details, so that prescribing is quick and the warnings are right.*
+- **Permissions Required:** `drug_catalog:write` (Owner, Admin)
+- **UI Route:** `/admin/drugs` (**Administration → Drug list**)
+- **How to Do the Job (Step-by-Step):**
+  1. Search the list or filter **Active** / **Switched off** / **All**. A dental clinic starts with about 30 *Starter* drugs.
+  2. **Add drug**: generic name (English) and Arabic name, brand names (search only, never printed), form, strength (and mg per unit for the dose checks), route, the **Usual dose** (dose, unit, frequency, days, directions in both languages), **Adult maximum a day**, **Minimum age**, **In pregnancy**, **Safety classes**.
+  3. **Edit**: a *Starter* drug keeps its generic name, form, strength and route; its usual dose, directions and limits can be changed.
+  4. **Switch off** takes a drug out of the prescribers' list (it is never deleted; issued prescriptions keep their copy); **Switch on** brings it back.
+- **Expected Outcome & System Side Effects:**
+  - The starter list, its doses and the safety checks are a draft until a clinician of the clinic reviews them (notice on the page).
+  - A controlled drug is never offered to prescribers. Every add, edit and switch is in the audit log.
+  - The licence numbers printed on prescriptions are edited in **Administration → Users** (staff details: licence, specialty) and **Administration → Organisation** (the clinic's licence and the paper size A5 / A4).
 
 ---
 

@@ -143,6 +143,8 @@ export interface VisitReportSource {
   plan: ReportLine[];
   followUp: ReportLine[];
   complaint?: string;
+  /** 053 (MVP v1.51 §9 rule 21): the visit's issued prescriptions, one line per drug. */
+  prescriptions?: ReportLine[];
 }
 
 export interface VisitReportSections {
@@ -151,6 +153,7 @@ export interface VisitReportSections {
   procedures?: ReportLine[];
   plan?: ReportLine[];
   followUp?: ReportLine[];
+  prescriptions?: ReportLine[];
 }
 
 export const buildVisitReportSections = (source: VisitReportSource, can: PermissionCheck): VisitReportSections =>
@@ -161,6 +164,7 @@ export const buildVisitReportSections = (source: VisitReportSource, can: Permiss
       procedures: { permission: ['dental_chart', 'read'], data: source.procedures },
       plan: { permission: ['treatment_plans', 'read'], data: source.plan },
       followUp: { permission: ['encounters', 'read'], data: source.followUp },
+      ...(source.prescriptions ? { prescriptions: { permission: ['prescriptions', 'read'] as const, data: source.prescriptions } } : {}),
     },
     can
   );

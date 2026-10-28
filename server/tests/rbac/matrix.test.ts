@@ -68,6 +68,8 @@ type MatrixCtx = SeededContext & {
   dermConsentId: string;
   /** 040: one clinic-wide text suggestion for the edit and delete probes. */
   textSuggestionId: string;
+  /** 053: one draft prescription of the fixture visit (read and edit probes). */
+  prescriptionId: string;
 };
 
 /** 023 US3 (research R10): the branch's message log needs Messages Read in full — the doctor's summary scope is refused. */
@@ -414,6 +416,34 @@ const ROUTES: GuardedRoute[] = [
   },
   { method: 'delete', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}/photos/${randomUUID()}`, permission: 'derm_chart:write' },
   { method: 'delete', path: (c) => `/api/v1/derm-lesions/${(c as MatrixCtx).lesionId}`, permission: 'derm_chart:write' },
+  // 053 (MVP v1.51 §20 *Prescriptions*, *Drug Catalog*): read and print for the clinical roles, write for Owner/Admin and the
+  // Doctor (a) — the fixture visit is the Owner's, so an allowed Doctor gets 404 (not one of theirs), never 403. Issue, cancel and
+  // correct probe an unknown id (404): issuing needs a licence, which would answer its own 403 (RX3).
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/prescriptions`, permission: 'prescriptions:read' },
+  { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/prescriptions`, permission: 'prescriptions:write', body: () => ({ items: [] }) },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/prescriptions`, permission: 'prescriptions:read' },
+  { method: 'get', path: (c) => `/api/v1/prescriptions/${(c as MatrixCtx).prescriptionId}`, permission: 'prescriptions:read' },
+  {
+    method: 'put',
+    path: (c) => `/api/v1/prescriptions/${(c as MatrixCtx).prescriptionId}`,
+    permission: 'prescriptions:write',
+    body: () => ({ expected_updated_at: '2030-01-01T00:00:00.000Z', notes: 'probe' }),
+  },
+  { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/issue`, permission: 'prescriptions:write', body: () => ({ acknowledged: [] }) },
+  { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/cancel`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/correct`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'delete', path: () => `/api/v1/prescriptions/${randomUUID()}`, permission: 'prescriptions:write' },
+  { method: 'get', path: () => '/api/v1/drug-catalog', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
+  { method: 'get', path: () => '/api/v1/drug-catalog?all=true&status=all', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
+  {
+    method: 'post',
+    path: () => '/api/v1/drug-catalog',
+    permission: 'drug_catalog:write',
+    body: () => ({ generic_name: `Probe drug ${Math.random().toString(36).slice(2, 6)}`, form: 'tablet', route: 'oral', strength: '10 mg' }),
+  },
+  { method: 'put', path: () => `/api/v1/drug-catalog/${randomUUID()}`, permission: 'drug_catalog:write', body: () => ({ default_dose: 1 }) },
+  { method: 'post', path: () => `/api/v1/drug-catalog/${randomUUID()}/activate`, permission: 'drug_catalog:write' },
+  { method: 'post', path: () => `/api/v1/drug-catalog/${randomUUID()}/deactivate`, permission: 'drug_catalog:write' },
   // 021 US15 (MVP v1.16 §10 rule P24): microbiology samples — Owner/Admin/Doctor/Assistant read+write.
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`, permission: 'microbiology:read' },
   {
@@ -579,7 +609,7 @@ describe('spec §20 permission matrix', () => {
       data: { branch_id: seeded.branchId, patient_number: 'P-MATRIX', first_name: 'Probe', last_name: 'Patient', phone: '+966500009999' },
     });
     const custom = await prisma.role.create({ data: { organization_id: seeded.organizationId, name: 'Probe', slug: 'probe' } });
-    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '', lesionId: '', dermBiopsyId: '', dermConsentId: '', textSuggestionId: '' };
+    ctx = { ...seeded, patientId: patient.id, customRoleId: custom.id, encounterId: '', diagnosisId: '', procedureId: '', dentalChartId: '', toothId: '', conditionId: '', serviceId: '', planId: '', phaseId: '', itemId: '', presentedPlanId: '', documentId: '', catalogItemId: '', perioExamId: '', appointmentId: '', insuranceCompanyId: '', microbiologySampleId: '', serviceCategoryId: '', invoiceId: '', invoiceItemId: '', paymentId: '', messageTemplateId: '', failedMessageId: '', segmentId: '', throwAwaySegmentId: '', campaignId: '', patientImportId: '', lesionId: '', dermBiopsyId: '', dermConsentId: '', textSuggestionId: '', prescriptionId: '' };
     const userIds = {} as Record<SystemRoleSlug, string>;
     for (const slug of SYSTEM_ROLE_SLUGS) {
       const created = await createUserWithRoles(app, ctx, [slug]);
@@ -613,6 +643,15 @@ describe('spec §20 permission matrix', () => {
     ctx.encounterId = encounter.id;
     ctx.diagnosisId = diagnosis.id;
     ctx.procedureId = procedure.id;
+    // 053 — one draft prescription of the fixture visit.
+    ctx.prescriptionId = (
+      await prisma.prescription.create({
+        data: {
+          organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: patient.id, encounter_id: encounter.id, prescriber_id: ctx.userId,
+          created_by: ctx.userId,
+        },
+      })
+    ).id;
 
     const dentalChart = await prisma.dentalChart.create({ data: { patient_id: patient.id, chart_type: 'adult' } });
     const tooth = await prisma.toothRecord.create({ data: { dental_chart_id: dentalChart.id, tooth_number: 14 } });
@@ -846,6 +885,12 @@ describe('spec §20 permission matrix', () => {
     expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);
+    // 053 (§20 v1.51): prescriptions — read and print for Owner, Admin, Doctor, Assistant (the Receptionist's print is phase 1b);
+    // write for Owner, Admin and the Doctor (a); the drug list for Owner and Admin.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'read'))).toEqual(['all', 'all', 'all', 'all', null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'write'))).toEqual(['all', 'all', 'own', null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'print'))).toEqual(['all', 'all', 'all', 'all', null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'drug_catalog', 'write'))).toEqual(['all', 'all', null, null, null, null]);
   });
 
   // The DELETE probe soft-deletes the patient; run it last so the read/update probes see an active record.

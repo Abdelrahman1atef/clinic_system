@@ -42,6 +42,8 @@ const STATUS_NAMESPACE: Record<string, string> = {
   audit: 'audit.actions',
   document: 'documents.categories',
   perio_exam: 'perio.exam.status',
+  // 053 (MVP v1.51 §28 RX20): issued / cancelled prescriptions.
+  prescription: 'prescriptions.statuses',
 };
 
 export interface TimelineTabProps {

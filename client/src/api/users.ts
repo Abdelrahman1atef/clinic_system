@@ -20,6 +20,8 @@ export interface User {
   branch_ids?: string[];
   is_provider: boolean;
   specialty?: string | null;
+  /** 053 (MVP v1.51 §6, §28 RX3): a provider's licence number — issuing a prescription needs it. */
+  license_number?: string | null;
   /** 031: `invited` until the person accepts the e-mailed link. */
   status: 'active' | 'inactive' | 'suspended' | 'invited';
   created_at: string;
@@ -49,6 +51,9 @@ export interface CreateUserInput {
   /** 021 US18: optional staff details (409 when the number is taken, 422 for a room of another branch). */
   employee_number?: string | null;
   default_room_id?: string | null;
+  /** 053 (MVP v1.51 §6): a provider's specialty and licence number, printed on prescriptions. */
+  specialty?: string | null;
+  license_number?: string | null;
 }
 
 export const list = async (): Promise<User[]> => (await api.get<User[]>('/users')).data;

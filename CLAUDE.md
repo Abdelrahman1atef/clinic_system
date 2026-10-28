@@ -761,6 +761,35 @@ server/src/
                                      #   Invoice.tsx *Bill as* SegmentedControl + billed-as-cash line + *Received by*; BillingTab *Received by*;
                                      #   useTodayActions sentBill (*Bill sent — …*, Open invoice, Take payment on an In-progress card); AdminOrg *Free
                                      #   follow-ups in the window*; help topic complete_visit.
+  # 053 (prescriptions, phase 1a — clinic feedback and owner decisions 2026-10-28; MVP v1.51 §28 RX1–RX13, RX15, RX20, RX22,
+                                     #   §3 S1, §5, §6, §7 r8, §9 r16 / r21, §16 r15, §19, §20, §21 Prescriptions — see specs/053-prescriptions/;
+                                     #   phase 1b = T025–T041, rules marked *(1b)*): migrations 20261029140000_prescriptions_enum (TextSuggestionContext
+                                     #   += prescription_instructions / prescription_notes) + 20261029150000_prescriptions (9 enums, organizations.
+                                     #   prescription_paper_size a5 / a4, tables drug_catalog_items / prescriptions / prescription_items /
+                                     #   prescription_diagnoses — forced RLS, tenant-tables DELETE, state CHECKs (draft = no number / code / issued_at);
+                                     #   data steps: pairs, per-organisation grants (Owner / Admin all four, Doctor read + write own + print, Assistant
+                                     #   read + print), plans += core.prescriptions, feature_flags row; tests/migrations/prescriptions-grants.test.ts).
+                                     #   Module core.prescriptions (records) = prescriptions read / write / print + drug_catalog write. shared/dose.ts
+                                     #   (quantityFor, courseEnd, dailyMg) + shared/prescription-safety.ts (published table: allergy groups + cross,
+                                     #   condition / medication terms, INTERACTIONS, CONDITION_RULES; evaluate → { key, severity, item, rule, params },
+                                     #   highKeys / unacknowledged) — client mirrors components/prescriptions/{dose,safety}.ts, fixtures
+                                     #   tests/fixtures/{dose,prescription-safety}-reference.json (+ client copy). shared/specialty-seeders.ts takes
+                                     #   several seeders per slug (deduped per run). modules/drug-catalog (GET /drug-catalog: prescriptions:write or
+                                     #   drug_catalog:write — most used 180 days on focus, `all=true&status=` the admin list; POST / PUT / activate /
+                                     #   deactivate drug_catalog:write; seeded identity → 422 drug_catalog.identity_locked; drug-catalog.seed.ts 30
+                                     #   `dental:<slug>` entries, one seeder per DENTAL_SPECIALTY_SLUGS). modules/prescription (encounterPrescriptionRoutes
+                                     #   /encounters/:encounterId/prescriptions — list { prescriptions, window_open, issuer, letterhead } + create;
+                                     #   patientPrescriptionRoutes; prescriptionRoutes /prescriptions GET / PUT (expected_updated_at) / DELETE draft /
+                                     #   issue (CAS + nextSequenceTx + Crockford code + snapshots; 409 warnings_unacknowledged { warnings, missing };
+                                     #   403 license_required) / cancel / correct; prescription.hooks onEncounterCancelled discards drafts;
+                                     #   prescription.timeline type `prescription`); intake latestWeightForPatient; support-session deny rows; audit
+                                     #   registry prescriptions (sensitiveRead, nested under encounters) + drug-catalog; report kind `prescription`.
+                                     #   Client: api/{prescriptions,drug-catalog}.ts; components/prescriptions/ (PrescriptionPanel lazy in Encounter.tsx
+                                     #   panel `prescription` after `diagnosis`, PrescriptionEditor, ItemRow, DrugCombobox, DiagnosisChips,
+                                     #   SafetyWarnings, IssuedCard, CancelDialog, labels / lines / print); reports/PrescriptionReport.tsx + reports/qr.ts;
+                                     #   ReportDocument `size` (A4 / A5) + `watermark`; ReportMenu `category`; FindingRow *Prescribe*; NextStepsPanel
+                                     #   *Print prescription*; VisitSummaryCard row; VisitReport section; pages/AdminDrugs (/admin/drugs); licence +
+                                     #   specialty in UserDetailsDialog, clinic licence + paper size in AdminOrg; help topics prescriptions / manage_drugs.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

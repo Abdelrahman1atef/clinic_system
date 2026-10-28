@@ -561,6 +561,14 @@
     "derm_settings_saved": "تم حفظ إعدادات الإجراء",
     "derm_consent_saved": "تم تسجيل موافقة التصوير",
     "derm_consent_withdrawn": "سُحبت موافقة التصوير",
+    "prescription_saved": "تم حفظ الوصفة",
+    "prescription_discarded": "تم حذف مسودة الوصفة",
+    "prescription_issued": "تم إصدار الوصفة",
+    "prescription_cancelled": "تم إلغاء الوصفة",
+    "prescription_corrected": "أُلغيت الوصفة وفُتحت نسخة مصححة منها",
+    "drug_saved": "تم حفظ الدواء",
+    "drug_activated": "تم تفعيل الدواء",
+    "drug_deactivated": "تم إيقاف الدواء",
     "password_change_required": "اختر كلمة مرور خاصة بك للمتابعة — كلمة المرور المؤقتة تعمل مرة واحدة فقط.",
     "patient_called": "تم استدعاء المريض",
     "display_created": "تمت إضافة شاشة الصالة",
@@ -820,7 +828,26 @@
     "previous_file_number": "رقم الملف السابق",
     "registration_date": "تاريخ التسجيل",
     "checkin_payment_required": "الدفع قبل الدخول إلى قائمة الانتظار",
-    "checkin_payment_rule": "المبلغ المستحق عند الوصول"
+    "checkin_payment_rule": "المبلغ المستحق عند الوصول",
+    "generic_name": "الاسم العلمي",
+    "generic_name_ar": "الاسم بالعربية",
+    "brand_names": "الأسماء التجارية",
+    "strength": "التركيز",
+    "dose": "الجرعة",
+    "dose_unit": "وحدة الجرعة",
+    "frequency": "عدد المرات",
+    "duration_days": "عدد الأيام",
+    "prn_reason": "عند اللزوم لـ",
+    "items": "الأدوية",
+    "drug_catalog_item_id": "الدواء",
+    "diagnosis_ids": "التشخيصات",
+    "expected_updated_at": "النسخة",
+    "payment_route": "طريقة الدفع",
+    "print_language": "لغة الطباعة",
+    "ack_reason": "السبب",
+    "safety_classes": "فئات السلامة",
+    "default_duration_days": "الأيام المعتادة",
+    "prescription_paper_size": "ورق الوصفة"
   },
   "timeline": {
     "document": "تم رفع مستند: {{title}}"
@@ -1579,6 +1606,28 @@
     "storage_bytes": "الملفات والصور المخزّنة"
   },
   "upgrade_hint": "لتغيير خطتك، تواصل مع الدعم: {{contact}}.",
+  "prescription": {
+    "not_found": "الوصفة غير موجودة",
+    "visit_closed": "تُكتب الوصفات والزيارة مفتوحة، أو في يوم إغلاقها",
+    "license_required": "يتطلب الإصدار رقم ترخيصك — يضيفه المسؤول من الإدارة ← المستخدمون ← بيانات الموظف",
+    "not_draft": "هذه الوصفة صادرة ولا يمكن تعديلها — ألغها أو صححها",
+    "not_issued": "لا يمكن إلغاء أو تصحيح إلا وصفة صادرة",
+    "stale_update": "عدّل شخص آخر هذه الوصفة — أعد التحميل وحاول مرة أخرى",
+    "warnings_unacknowledged": "راجع تنبيهات السلامة واختر «إصدار رغم التنبيه» لإصدار هذه الوصفة",
+    "no_items": "أضف دواءً واحدًا على الأقل قبل الإصدار",
+    "drug_unavailable": "أحد أدوية هذه الوصفة موقوف أو خاضع للرقابة — احذفه أولًا",
+    "patient_inactive": "لا تُصدر الوصفات لمريض غير نشط أو متوفى",
+    "diagnosis_not_in_visit": "لا يمكن ربط إلا التشخيصات المسجلة في هذه الزيارة",
+    "too_many_items": "تحتوي الوصفة على {{max}} أدوية على الأكثر",
+    "controlled_drug": "تُوصف الأدوية الخاضعة للرقابة عبر المنصة الوطنية، لا هنا",
+    "drug_inactive": "هذا الدواء موقوف في قائمة العيادة",
+    "duration_required": "أدخل عدد الأيام (أو اختر جرعة واحدة)",
+    "prn_reason_required": "اذكر متى يُستخدم الدواء"
+  },
+  "drug_catalog": {
+    "not_found": "الدواء غير موجود",
+    "identity_locked": "يحتفظ الدواء المبدئي باسمه العلمي وشكله وتركيزه وطريقة إعطائه — أضف دواءً جديدًا بدلًا من ذلك"
+  },
   "modules": {
     "core": {
       "patients": {
@@ -1604,6 +1653,9 @@
       },
       "plans": {
         "name": "الخطط العلاجية"
+      },
+      "prescriptions": {
+        "name": "الوصفات الطبية"
       },
       "billing": {
         "name": "الفوترة والمدفوعات",

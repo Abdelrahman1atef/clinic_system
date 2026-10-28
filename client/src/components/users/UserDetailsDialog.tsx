@@ -28,6 +28,9 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
   const toast = useToast();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [employeeNumber, setEmployeeNumber] = useState('');
+  // 053 (MVP v1.51 §6, §28 RX3): a provider's specialty and licence number — printed on prescriptions; issuing needs the licence.
+  const [specialty, setSpecialty] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
   const [roomId, setRoomId] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,8 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
   useEffect(() => {
     reset();
     setEmployeeNumber(user?.employee_number ?? '');
+    setSpecialty(user?.specialty ?? '');
+    setLicenseNumber(user?.license_number ?? '');
     setRoomId(user?.default_room_id ?? '');
     setDefaultBranch(user?.branch_id ?? '');
     setMemberBranches(user?.branch_ids ?? (user?.branch_id ? [user.branch_id] : []));
@@ -75,9 +80,11 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
     e.preventDefault();
     reset();
     setPhotoError(undefined);
-    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id' | 'branch_id' | 'branch_ids'>> = {};
+    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id' | 'branch_id' | 'branch_ids' | 'specialty' | 'license_number'>> = {};
     const number = employeeNumber.trim();
     if (number !== (user.employee_number ?? '')) patch.employee_number = number || null;
+    if (specialty.trim() !== (user.specialty ?? '')) patch.specialty = specialty.trim() || null;
+    if (licenseNumber.trim() !== (user.license_number ?? '')) patch.license_number = licenseNumber.trim() || null;
     if (roomId !== (user.default_room_id ?? '')) patch.default_room_id = roomId || null;
     const before = [...(user.branch_ids ?? (user.branch_id ? [user.branch_id] : []))].sort().join(',');
     if ([...memberBranches].sort().join(',') !== before) patch.branch_ids = memberBranches;
@@ -144,6 +151,30 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
             onChange={(e) => {
               setRoomId(e.target.value);
               clearField('default_room_id');
+            }}
+          />
+          <Input
+            name="specialty"
+            maxLength={100}
+            label={t('users.specialty')}
+            value={specialty}
+            error={fieldErrors.specialty}
+            onChange={(e) => {
+              setSpecialty(e.target.value);
+              clearField('specialty');
+            }}
+          />
+          <Input
+            name="license_number"
+            dir="ltr"
+            maxLength={50}
+            label={t('users.license_number')}
+            hint={user.is_provider ? t('users.license_hint') : undefined}
+            value={licenseNumber}
+            error={fieldErrors.license_number}
+            onChange={(e) => {
+              setLicenseNumber(e.target.value);
+              clearField('license_number');
             }}
           />
         </div>

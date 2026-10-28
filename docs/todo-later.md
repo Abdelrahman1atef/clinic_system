@@ -182,6 +182,32 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 053 prescriptions, phase 1a (owner — clinic feedback and your decisions of 2026-10-28)
+
+Written on `053-prescriptions` (MVP v1.51 §28), stacked on 052, uncommitted; the local gate has not been run — run it
+(`docs/status-report.md` *053* hand-off), then merge on your go after 052. Phase 1b (sets, repeat, child dosing, *Recent
+prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send) is next (tasks T025–T041).
+
+- [ ] **Clinical review before release (blocking for real patients)** — a named clinician (dentist or clinical pharmacist)
+  reviews and signs off: the 30 seeded drugs (`server/src/modules/drug-catalog/drug-catalog.seed.ts` — strengths, default
+  dose / frequency / days, Arabic and English directions, adult daily maximum, minimum age, pregnancy advice, safety
+  classes), the safety table (`server/src/shared/prescription-safety.ts` — allergy groups and cross-reactions, condition and
+  medicine terms in Arabic and English, interactions, condition rules, severities) and the quantity rule
+  (`server/src/shared/dose.ts`). Until then keep the module off with the console's global flag `core.prescriptions`
+  (*Feature flags*), or on for your own clinic only with a per-clinic override.
+- [ ] **Print fields per country** — confirm with the clinician what a Saudi (MOH / SCFHS) and an Egyptian prescription
+  must carry beyond the A5 layout (clinic licence, prescriber licence, national ID line, stamp box, validity days); the print
+  is `client/src/reports/PrescriptionReport.tsx`.
+- [ ] **Packaging and price** — the module is on every plan (owner decision); decide whether a later plan change moves it.
+- [ ] **Licences** — add your licence number (Administration → Users → staff details) and the clinic's licence and paper
+  size (Administration → Organisation) before the first issue; issuing without a licence is refused.
+- [ ] **e2e journey (T021)** — `e2e/prescription.spec.ts` (one drug, a high warning acknowledged, printed; Arabic print) is
+  not written yet; the critical path keeps its 23 steps.
+- [ ] **Walk with the dentist** (`specs/053-prescriptions/quickstart.md`): open a visit → *Prescribe* on a diagnosis → pick
+  a most-used drug → *Issue and print* (3 clicks after the section); a patient with a penicillin allergy → *Issue anyway* with
+  a reason (then *Admin → Audit log*); *Correct* and *Cancel*; the Arabic A5 print and its QR; *Administration → Drug
+  list* add / edit / switch off; the timeline entry.
+
 ## 052 bill hand-off (owner — the dentist's feedback of 2026-10-27 items 1–3; your decisions of 2026-10-28)
 
 Written on `052-bill-handoff` (MVP v1.50), stacked on 051, uncommitted; the local gate has not been run — run it, then merge

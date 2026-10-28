@@ -332,6 +332,29 @@
       ],
       "related": ["record_diagnosis", "record_procedures"]
     },
+    "prescriptions": {
+      "title": "Write and print a prescription",
+      "summary": "In an open visit (or on the day it was closed) the doctor writes prescriptions from the clinic's drug list, sees safety warnings against the patient's allergies, conditions and medicines, and prints a bilingual A5 prescription.",
+      "steps": [
+        "In the visit, open Prescription (after Diagnosis) — or choose Prescribe on a diagnosis to link it.",
+        "Pick a drug: the clinic's ten most used show when you click the box; type to search English or Arabic names and brands. Its usual dose, frequency, days and directions fill in — change what you need.",
+        "Read the warnings. A high one (an allergy, a dangerous combination, a dose above the maximum) changes the button to Issue anyway: issuing then records that you saw it, with an optional reason.",
+        "Choose Issue and print: the prescription gets its number (RX-year-number) and opens in the print dialog. Print, Save PDF or Save to documents later from its card.",
+        "To change an issued prescription, choose Correct (it is cancelled and a copy opens as a draft) or Cancel with a reason. Issuing needs your licence number in Administration → Users → staff details."
+      ],
+      "related": ["record_diagnosis", "manage_drugs"]
+    },
+    "manage_drugs": {
+      "title": "Keep the clinic's drug list",
+      "summary": "Owners and Admins keep the drugs doctors prescribe from: a starter dental list is added for you, and you can add drugs, change their usual dose and limits, and switch them off.",
+      "steps": [
+        "Open Administration → Drug list.",
+        "Search, or choose Add drug: the generic (scientific) name in English, the form, strength and route, then the usual dose, frequency, days and directions in both languages.",
+        "Tick the drug's safety classes (for example penicillin or NSAID) and its adult daily maximum in mg — the warnings use them.",
+        "Switch a drug off instead of deleting it; issued prescriptions keep what they printed. A starter drug keeps its name, form, strength and route. Controlled drugs are never offered to prescribers."
+      ],
+      "related": ["prescriptions"]
+    },
     "report_a_problem": {
       "title": "Report a problem",
       "summary": "When something goes wrong, a short reference number helps support find exactly what happened.",

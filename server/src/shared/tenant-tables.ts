@@ -52,6 +52,8 @@ export const DELETE = [
   'WaitingDisplay',
   // 047 (MVP v1.45 §6 rule 35): the branches each member works in — exported with the staff, leave with the clinic.
   'UserBranch',
+  // 053 (MVP v1.51 §28 RX22): the drug list and prescriptions — exported, and they leave with the clinic.
+  'DrugCatalogItem', 'Prescription', 'PrescriptionItem', 'PrescriptionDiagnosis',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

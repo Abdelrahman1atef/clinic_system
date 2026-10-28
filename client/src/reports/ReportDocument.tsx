@@ -39,7 +39,16 @@ export const styles = StyleSheet.create({
   cellLabel: { flex: 2 },
   cellRtl: { textAlign: 'right' as const },
   tableNote: { fontSize: 8, color: '#555555', marginTop: 3 },
+  // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.
+  pageA5: { fontFamily: FONT_FAMILY, fontSize: 9, padding: 20 },
+  watermark: {
+    position: 'absolute' as const, top: '42%', left: 0, right: 0, textAlign: 'center' as const, fontSize: 54, fontWeight: 700, color: '#b00020',
+    opacity: 0.18, transform: 'rotate(-30deg)',
+  },
 });
+
+/** 053: the paper sizes a report prints on (A4 unless a document chooses A5 — the prescription by the clinic's setting). */
+export type ReportPaperSize = 'A4' | 'A5';
 
 export interface ReportTableProps {
   title: string;
@@ -113,6 +122,10 @@ export interface ReportDocumentProps {
   organization?: ReportOrganizationHeader | null;
   /** Audit 2026-10-25 CLN-06: reports that show teeth name the notation they use, under the patient line. */
   notation?: string;
+  /** 053 (MVP v1.51 §28 RX15): A4 by default; A5 for the prescription unless the clinic prints it on A4. */
+  size?: ReportPaperSize;
+  /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
+  watermark?: string;
   children: React.ReactNode;
 }
 
@@ -121,10 +134,15 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
   return `${patient.first_name} ${patient.last_name}`.trim();
 };
 
-/** Shared page shell for every report: patient header, interface direction, Cairo font (R27). */
-export const ReportDocument = ({ title, patient, rtl, organization, notation, children }: ReportDocumentProps) => (
+/** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
+export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, children }: ReportDocumentProps) => (
   <Document>
-    <Page size="A4" style={rtl ? [styles.page, styles.pageRtl] : styles.page}>
+    <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
+      {watermark && (
+        <Text fixed style={styles.watermark}>
+          {watermark}
+        </Text>
+      )}
       {organization && (
         <View style={rtl ? styles.orgHeaderRtl : styles.orgHeader}>
           {organization.logo && <Image src={organization.logo} style={styles.orgLogo} />}

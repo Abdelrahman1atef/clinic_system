@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Receipt, RefreshCw, RotateCcw, ScanFace, Send, Smile, Stethoscope,
-  Syringe, XCircle,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Pill, Receipt, RefreshCw, RotateCcw, ScanFace, Send, Smile,
+  Stethoscope, Syringe, XCircle,
 } from 'lucide-react';
+import { prescriptionsApi, type VisitPrescriptions } from '../api/prescriptions';
+import { doseLine, drugLine } from '../components/prescriptions/labels';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as patientsApi from '../api/patients';
@@ -71,13 +73,15 @@ const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chie
 // Owner 2026-10-23: *Earlier visits* is a section of the bar too (first — the patient's history before this visit's work).
 // 051 (MVP v1.49 §9 rule 16): *Visits* (every visit, this one too) and one *Diagnosis* section — intake, complaint, signs and
 // symptoms, notes, diagnoses — in place of *Complaint and notes* and *Diagnosis* (findings).
-type PanelId = StepId | 'history' | 'skin' | 'perio' | 'documents';
-const PANEL_ORDER: readonly PanelId[] = ['history', 'diagnosis', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
+// 053 (MVP v1.51 §9 rule 16, §28): *Prescription* right after *Diagnosis* — count = prescriptions not cancelled, marked once one is issued.
+type PanelId = StepId | 'history' | 'prescription' | 'skin' | 'perio' | 'documents';
+const PANEL_ORDER: readonly PanelId[] = ['history', 'diagnosis', 'prescription', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
 /** 051: the former sections' addresses (`?panel=complaint`, `?panel=findings`) open *Diagnosis*. */
 const PANEL_ALIASES: Readonly<Record<string, PanelId>> = { complaint: 'diagnosis', findings: 'diagnosis' };
 const PANEL_ICONS: Record<PanelId, ReactNode> = {
   history: <History className="h-5 w-5" />,
   diagnosis: <ClipboardCheck className="h-5 w-5" />,
+  prescription: <Pill className="h-5 w-5" />,
   procedures: <Syringe className="h-5 w-5" />,
   chart: <Smile className="h-5 w-5" />,
   skin: <ScanFace className="h-5 w-5" />,
@@ -88,6 +92,8 @@ const PANEL_ICONS: Record<PanelId, ReactNode> = {
 };
 /** 038: the skin record is its own chunk — dental clinics never download it. */
 const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
+/** 053 (SC-007): the prescription editor is its own chunk too (the PDF is lazier still — only when printed). */
+const PrescriptionPanel = lazy(() => import('../components/prescriptions/PrescriptionPanel'));
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const panelOf = (value: string | null): PanelId | null => (isPanelId(value) ? value : value ? (PANEL_ALIASES[value] ?? null) : null);
 /** 051: the *Diagnosis* section's two finding cards. */
@@ -125,6 +131,12 @@ export default function Encounter() {
   // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
   const { hasModule } = useEntitlements();
   const canSkin = can('derm_chart', 'read') && hasModule('derm.chart');
+  // 053 (MVP v1.51 §28 RX1): the *Prescription* section with Prescriptions Read — in a clinic holding the module, or for a visit
+  // that already has prescriptions (records stay readable when the module is off).
+  const canReadPrescriptions = can('prescriptions', 'read');
+  const prescriptionsEntitled = hasModule('core.prescriptions');
+  const [rx, setRx] = useState<VisitPrescriptions | null>(null);
+  const [prescribeFor, setPrescribeFor] = useState<{ diagnosisId: string; nonce: number } | null>(null);
   const toast = useToast();
   const form = useFieldErrors();
 
@@ -349,6 +361,23 @@ export default function Encounter() {
   }, [id, canReadInvoices, visitCancelled, encounter?.status, procedureKey, noChargeNow, visitInvoiceId, completionInvoiceId, billingVersion]);
 
   const canChart = can('dental_chart', 'read');
+
+  // 053 (MVP v1.51 §28.3): the visit's prescriptions — read once with the visit (the section's mark and count, the summary line,
+  // *Print prescription* in Next steps) and again when the visit's state changes.
+  useEffect(() => {
+    if (!id || !canReadPrescriptions) {
+      setRx(null);
+      return;
+    }
+    let live = true;
+    prescriptionsApi
+      .forVisit(id)
+      .then((data) => live && setRx(data))
+      .catch(() => live && setRx(null));
+    return () => {
+      live = false;
+    };
+  }, [id, canReadPrescriptions, encounter?.status]);
 
   if (loading) {
     return (
@@ -609,6 +638,23 @@ export default function Encounter() {
   const followUpOpen = followUp.follow_up_needed && !(upcoming && isFollowUpBooked(upcoming));
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
+  // 053 (§9 rule 16, §28): the prescriptions not cancelled; the mark once one is issued (many visits need none — no warning).
+  const livePrescriptions = (rx?.prescriptions ?? []).filter((p) => p.status !== 'cancelled');
+  const issuedPrescriptions = (rx?.prescriptions ?? []).filter((p) => p.status === 'issued');
+  const showPrescriptions = canReadPrescriptions && (prescriptionsEntitled || (rx?.prescriptions.length ?? 0) > 0);
+  // RX2–RX3: writing needs Prescriptions Write (own visits for a doctor — the server says 404 otherwise) and the module.
+  const canWritePrescriptions = can('prescriptions', 'write') && prescriptionsEntitled;
+  const canPrintPrescriptions = can('prescriptions', 'print') && prescriptionsEntitled;
+  const latestIssued = issuedPrescriptions[issuedPrescriptions.length - 1];
+  const printLatestPrescription = () => {
+    if (!latestIssued || !rx) return;
+    void import('../components/prescriptions/print').then(({ printPrescription }) => printPrescription(latestIssued, rx.letterhead));
+  };
+  /** *Prescribe* on a diagnosis row (§9 rule 16): the *Prescription* section opens with that diagnosis linked. */
+  const prescribe = (diagnosisId: string) => {
+    setPrescribeFor({ diagnosisId, nonce: Date.now() });
+    goToStep('prescription');
+  };
   // 051 (MVP v1.49 §9 rule 26): does this visit have a diagnosis yet, and does the clinic require one on every new service?
   const hasDiagnosis = encounter.diagnoses.some((d) => d.kind === 'diagnosis');
   const needsDiagnosis = diagnosisLinks.required;
@@ -719,6 +765,8 @@ export default function Encounter() {
     followUp: followUp.follow_up_needed
       ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]
       : [],
+    // 053 (MVP v1.51 §9 rule 21): the visit summary lists its issued prescriptions.
+    prescriptions: issuedPrescriptions.flatMap((p) => p.items.map((item) => ({ label: `${p.number ?? ''} · ${drugLine(item, t)}`, value: doseLine(item, t) }))),
   };
   const visitReportMenu = (
     <ReportMenu
@@ -765,11 +813,12 @@ export default function Encounter() {
     history: historyCount,
     // 051 (§9 rule 16): the section's mark needs a diagnosis; its count is every finding.
     diagnosis: encounter.diagnoses.length,
+    prescription: livePrescriptions.length,
     procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
     perio: linkedExams.length,
     documents: documents.length,
   };
-  const stepDone = new Map(steps.map((step) => [step.id as PanelId, step.done]));
+  const stepDone = new Map<PanelId, boolean>([...steps.map((step) => [step.id as PanelId, step.done] as const), ['prescription', issuedPrescriptions.length > 0]]);
   // Final walk 2026-10-23: an assistant reads only her own visits, so the list was always empty for her — shown to
   // full readers and providers only.
   const showHistory = canFully('encounters', 'read') || isProvider;
@@ -779,6 +828,7 @@ export default function Encounter() {
     if (id === 'plan') return canReadPlans;
     if (id === 'perio') return canReadPerio;
     if (id === 'skin') return canSkin;
+    if (id === 'prescription') return showPrescriptions;
     if (id === 'documents') return can('documents', 'read') || can('documents', 'upload');
     return true;
   }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
@@ -895,6 +945,7 @@ export default function Encounter() {
           onOpenInvoice={canReadInvoices && invoiceTarget ? openInvoice : undefined}
           onCreateInvoice={canCreateInvoice && notInvoiced ? () => void createInvoice() : undefined}
           noCharge={!!noChargeReason}
+          onPrintPrescription={canPrintPrescriptions && latestIssued ? printLatestPrescription : undefined}
           reportMenu={visitReportMenu}
           onDismiss={() => setCompletedId(null)}
           busy={busy}
@@ -1047,8 +1098,32 @@ export default function Encounter() {
               onChronicSaved={refreshAlerts}
               onChartChanged={() => setChartVersion((v) => v + 1)}
               chartKey={teeth}
+              onPrescribe={showPrescriptions && canWritePrescriptions && (rx?.window_open ?? isOpen) ? (finding) => prescribe(finding.id) : undefined}
             />
           </section>
+
+          {/* 053 (MVP v1.51 §9 rule 16, §28): the visit's prescriptions — drafted, issued and printed here (3 clicks, SC-001). */}
+          {showPrescriptions && (
+            <section {...sectionProps('prescription')}>
+              {activePanel === 'prescription' &&
+                (rx ? (
+                  <Suspense fallback={<Skeleton variant="block" />}>
+                    <PrescriptionPanel
+                      encounterId={encounter.id}
+                      findings={encounter.diagnoses}
+                      data={rx}
+                      onChange={setRx}
+                      prescribeFor={prescribeFor}
+                      onPrescribeHandled={() => setPrescribeFor(null)}
+                      canWrite={canWritePrescriptions}
+                      canPrint={canPrintPrescriptions}
+                    />
+                  </Suspense>
+                ) : (
+                  <Skeleton variant="block" />
+                ))}
+            </section>
+          )}
 
           {canChart ? (
             <section {...sectionProps('chart')}>
@@ -1162,6 +1237,7 @@ export default function Encounter() {
               plans={plans}
               documents={documents}
               perioExams={canReadPerio ? linkedExams : undefined}
+              prescriptions={showPrescriptions ? (rx?.prescriptions ?? []) : undefined}
               intake={intake}
               notesDirty={notesDirty}
               followUp={followUp}

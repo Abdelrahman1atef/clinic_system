@@ -43,6 +43,10 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'upload_xray', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
   { id: 'complete_visit', roles: ['doctor', 'owner', 'admin'], screens: [] },
 
+  // 053 (MVP v1.51 §28): prescribing in the visit (the visit's own screen opens *Record the diagnosis* first) and the drug list.
+  { id: 'prescriptions', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
+  { id: 'manage_drugs', roles: ['owner', 'admin'], screens: ['admin/drugs'] },
+
   { id: 'record_intake', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
   { id: 'record_symptoms_signs', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
 

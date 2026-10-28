@@ -1,0 +1,32 @@
+{
+  "_about": "053 (MVP v1.51 §28 RX6, RX9): the dose arithmetic's reference cases, run by server/src/shared/dose.ts and its client mirror (an identical copy lives in client/src/test/fixtures).",
+  "times_per_day": { "once_daily": 1, "bid": 2, "tid": 3, "qid": 4, "q4h": 6, "q6h": 4, "q8h": 3, "q12h": 2, "at_bedtime": 1, "stat": 1 },
+  "quantity": [
+    { "name": "capsules three times a day for five days", "input": { "dose": 1, "dose_unit": "capsule", "frequency": "tid", "duration_days": 5, "form": "capsule" }, "expected": { "quantity": 15, "unit": "capsule" } },
+    { "name": "tablets every eight hours for three days", "input": { "dose": 1, "dose_unit": "tablet", "frequency": "q8h", "duration_days": 3, "form": "tablet" }, "expected": { "quantity": 9, "unit": "tablet" } },
+    { "name": "half a tablet rounds the total up", "input": { "dose": 0.5, "dose_unit": "tablet", "frequency": "bid", "duration_days": 3, "form": "tablet" }, "expected": { "quantity": 3, "unit": "tablet" } },
+    { "name": "a suspension in mL", "input": { "dose": 5, "dose_unit": "ml", "frequency": "tid", "duration_days": 7, "form": "suspension" }, "expected": { "quantity": 105, "unit": "ml" } },
+    { "name": "a mouthwash in mL", "input": { "dose": 15, "dose_unit": "ml", "frequency": "bid", "duration_days": 7, "form": "mouthwash" }, "expected": { "quantity": 210, "unit": "ml" } },
+    { "name": "a gel is one tube", "input": { "dose": 1, "dose_unit": "application", "frequency": "qid", "duration_days": 5, "form": "gel" }, "expected": { "quantity": 1, "unit": "tube" } },
+    { "name": "drops are one bottle", "input": { "dose": 2, "dose_unit": "drop", "frequency": "tid", "duration_days": 5, "form": "drops" }, "expected": { "quantity": 1, "unit": "bottle" } },
+    { "name": "a single (stat) dose needs no duration", "input": { "dose": 2, "dose_unit": "tablet", "frequency": "stat", "duration_days": null, "form": "tablet" }, "expected": { "quantity": 2, "unit": "tablet" } },
+    { "name": "lozenges are counted", "input": { "dose": 1, "dose_unit": "lozenge", "frequency": "q4h", "duration_days": 2, "form": "lozenge" }, "expected": { "quantity": 12, "unit": "other" } },
+    { "name": "no duration, no quantity", "input": { "dose": 1, "dose_unit": "tablet", "frequency": "tid", "duration_days": null, "form": "tablet" }, "expected": null },
+    { "name": "a dose in mg of a tablet cannot be counted", "input": { "dose": 500, "dose_unit": "mg", "frequency": "tid", "duration_days": 5, "form": "tablet" }, "expected": null }
+  ],
+  "daily_mg": [
+    { "name": "one 500 mg capsule three times a day", "input": { "dose": 1, "dose_unit": "capsule", "frequency": "tid", "strength_mg": 500, "strength_per_ml": null }, "expected": 1500 },
+    { "name": "400 mg three times a day", "input": { "dose": 400, "dose_unit": "mg", "frequency": "tid", "strength_mg": 400, "strength_per_ml": null }, "expected": 1200 },
+    { "name": "5 mL of 250 mg/5 mL three times a day", "input": { "dose": 5, "dose_unit": "ml", "frequency": "tid", "strength_mg": 250, "strength_per_ml": 5 }, "expected": 750 },
+    { "name": "1 g twice a day", "input": { "dose": 1, "dose_unit": "g", "frequency": "bid", "strength_mg": null, "strength_per_ml": null }, "expected": 2000 },
+    { "name": "half a 500 mg tablet four times a day", "input": { "dose": 0.5, "dose_unit": "tablet", "frequency": "qid", "strength_mg": 500, "strength_per_ml": null }, "expected": 1000 },
+    { "name": "a mouthwash has no mg", "input": { "dose": 15, "dose_unit": "ml", "frequency": "bid", "strength_mg": null, "strength_per_ml": null }, "expected": null },
+    { "name": "a tablet without a strength", "input": { "dose": 1, "dose_unit": "tablet", "frequency": "bid", "strength_mg": null, "strength_per_ml": null }, "expected": null }
+  ],
+  "course_end": [
+    { "name": "five days from the 28th", "input": { "issued_on": "2026-10-28", "frequency": "tid", "duration_days": 5 }, "expected": "2026-11-01" },
+    { "name": "a stat dose ends the same day", "input": { "issued_on": "2026-10-28", "frequency": "stat", "duration_days": null }, "expected": "2026-10-28" },
+    { "name": "no duration, no course", "input": { "issued_on": "2026-10-28", "frequency": "bid", "duration_days": null }, "expected": null },
+    { "name": "across the new year", "input": { "issued_on": "2026-12-30", "frequency": "once_daily", "duration_days": 5 }, "expected": "2027-01-03" }
+  ]
+}

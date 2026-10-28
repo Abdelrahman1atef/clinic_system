@@ -696,6 +696,9 @@
       "plans": {
         "name": "Treatment plans"
       },
+      "prescriptions": {
+        "name": "Prescriptions"
+      },
       "billing": {
         "name": "Billing",
         "insurance": {

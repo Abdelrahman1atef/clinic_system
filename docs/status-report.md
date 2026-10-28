@@ -575,6 +575,55 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-28 | 050 reception-money (the dentist's feedback of 2026-10-27, G2; the owner's answers D1–D6 of 2026-10-28, Lane 3 — H1 §20, H5 data step; MVP v1.48 §12 rules 22, 25, 37, §20; migration `20261029110000_reception_money` — index `payments (organization_id, received_by, created_at)`, permission `income:read` and a per-organisation data step (system Owner / Admin / Accountant all, Doctor own; custom roles reading invoices at the matching scope; system Receptionist `payments:read` all → own) with a rollback script: the front desk never reads the doctors' income or the insurers' money (API 403), its payment lists are its own, *My collections* + the hand-over slip) | no — branch `050-reception-money` (stacked on 049), merge on the owner's go after 049 | GATE050 |
 | 2026-10-28 | 051 doctor-visit-flow (clinic feedback of 2026-10-27, G3 points 1–8; the owner's answers of 2026-10-28, Lane 3 — H1 new rules, field and setting; MVP v1.49 §5, §8 rules 18 and 27, §9 rules 8, 10, 16, 21, 26–27, §19, §20, §21 Encounter 5–11, §22; migration `20261029120000_doctor_visit_flow` — `procedures.diagnosis_id` (FK → diagnoses, SET NULL, index) and `organizations.services_need_diagnosis` (default false), additive, no data step: *Open visit* / *Close visit*, the doctor's *Open* / *Closed visits* waiting room, one *Diagnosis* section, services linked to a diagnosis (required by the setting), one procedure per tooth, *Tooth* / *Linked to*, *Visits* with an upload per visit) | no — branch `051-doctor-visit-flow` (stacked on 050), merge on the owner's go after 050 | GATE051 |
 | 2026-10-28 | 052 bill-handoff (the dentist's feedback of 2026-10-27 items 1–3; the owner's decisions of 2026-10-28, Lane 3 — H1 new rules, field, permission; H4 coverage snapshot, invoices per visit, consultation fee; H8 closes A8-2; MVP v1.50 §5, §8 rules 21 / 27, §9 rules 9, 21, 23, 28, §12 rules 13, 14, 16, 19, 27, 29, 35, 38–39, §15, §19, §20, §21 Encounter 2, Clinic Workspace 12–15, Billing 24–31, §22; migration `20261029130000_bill_handoff` — enum `InvoiceBillAs` + `invoices.bill_as` (default coverage), the live index replaced by "one draft per visit" + a plain index, `organizations.free_follow_ups` (NULL, CHECK 1–20, no default — existing clinics keep no limit, new clinics get 1 from the application), permission `invoices:send` with a per-organisation data step (system Owner / Admin all, Doctor own) and a rollback script: *Send insurance / cash bill* on an open visit, the supplementary invoice, free follow-ups, *Collected by* / *Received by*, no cancel of a billed visit) | no — branch `052-bill-handoff` (stacked on 051), uncommitted; merge on the owner's go after 051 | GATE052 |
+| 2026-10-28 | 053 prescriptions, phase 1a (clinic feedback and the owner's decisions of 2026-10-28, phase 1 — pharmacy sending is phase 2; MVP v1.51 new §28 RX1–RX13, RX15, RX20 (timeline), RX22, §3 S1, §5, §6, §7 rule 8, §9 rules 16 and 21, §16 rule 15, §19, §20, §21 Prescriptions, §22, §23, §25; migrations `20261029140000_prescriptions_enum` (two text-suggestion contexts, on their own) and `20261029150000_prescriptions` — nine enums, `organizations.prescription_paper_size` (default a5), tables `drug_catalog_items` / `prescriptions` / `prescription_items` / `prescription_diagnoses` with state CHECKs and forced RLS, data steps: permission pairs, per-organisation grants (Owner / Admin all four, Doctor read + write own + print, Assistant read + print), `core.prescriptions` on every plan, the global flag row: the visit's *Prescription* section and *Prescribe* on diagnoses, the drug catalogue with 30 dental generics, numbered immutable prescriptions, safety warnings with a recorded *Issue anyway*, the A5 bilingual print with a QR, licences on staff and clinic) | no — branch `053-prescriptions` (stacked on 052), uncommitted; phase 1b (T025–T041) next; merge on the owner's go after 052 | GATE053 |
+
+### 053 prescriptions (phase 1a) — hand-off (2026-10-28, MVP v1.51 — on its branch, uncommitted, not merged)
+
+Clinic feedback and the owner's decisions of 2026-10-28 (spec / plan / research / data model / amendment / tasks:
+`specs/053-prescriptions/`). Stacked on 052. Phase 1a = tasks T001–T024 (US1–US4); phase 1b (sets, repeat, child dosing,
+*Recent prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send — T025–T041) is next and
+untouched. §28 was free (§27 was the last numbered section).
+
+**Server** — `shared/dose.ts` (frequencies, `quantityFor`, `courseEnd`, daily mg) and `shared/prescription-safety.ts` (the
+published rule table and `evaluate`), both mirrored in `client/src/components/prescriptions/{dose,safety}.ts` and tested
+against one fixture each (`tests/fixtures/{dose,prescription-safety}-reference.json`, an identical copy in the client).
+`modules/drug-catalog` (search with the 10 most used of 180 days on focus, the administration list `?all=true`, create /
+edit / (de)activate, seeded identity locked; `drug-catalog.seed.ts` registers one seeder per dental slug — the specialty
+seeder seam now takes several seeders per slug and runs each once a run). `modules/prescription` (three routers mounted in
+`app.ts` before `/patients` and `/encounters`; draft create / edit with `expected_updated_at` / discard; issue =
+compare-and-set + `nextSequenceTx('prescription:<year>')` + Crockford code + snapshots in one transaction; cancel, *Correct*
+(self-audited new draft); `onEncounterCancelled` discards drafts; timeline type `prescription`; the letterhead travels with
+the visit list and `GET /prescriptions/:id` so a doctor without Organization Read prints). Support-session deny rows,
+tenant-tables DELETE for the four tables, audit registry entries, report kind `prescription`, intake
+`latestWeightForPatient`, `organizations.prescription_paper_size`, 13 bilingual text-suggestion starters.
+
+**Client** — `api/{prescriptions,drug-catalog}.ts`; `components/prescriptions/` (PrescriptionPanel lazy in the visit after
+*Diagnosis*, PrescriptionEditor (the draft is created on the first drug, saved with *Save draft* or before issue), ItemRow, DrugCombobox, DiagnosisChips, SafetyWarnings, IssuedCard,
+CancelDialog, labels / lines / print); `reports/PrescriptionReport.tsx` (A5 / A4, RTL in Arabic, Latin generic names,
+CANCELLED mark) and `reports/qr.ts` (shared with PlatformInvoiceReport); `ReportDocument` `size` + `watermark` (the LTR A4
+page style unchanged), `ReportMenu` `category`; *Prescribe* on diagnosis rows, *Print prescription* in Next steps, the summary
+row, the visit report section; `pages/AdminDrugs.tsx` (`/admin/drugs`, Drug Catalog Write, Administration nav); licence and
+specialty in `UserDetailsDialog`, clinic licence and paper size in `AdminOrg`; help topics `prescriptions` / `manage_drugs`.
+
+**Gate** — GATE053: **not run** (the agent had no test runner — the machine had < 0.5 GB free and another worktree's gate
+was running). New tests: server `tests/shared/{dose,prescription-safety}.test.ts`,
+`tests/prescriptions/{draft,issue,diagnoses,read,safety,lifecycle}.test.ts`, `tests/drug-catalog/{catalog,seed}.test.ts`,
+`tests/migrations/prescriptions-grants.test.ts`; changed `tests/{architecture/modules,architecture/auth-matrix,architecture/tenant-tables,rbac/matrix}.test.ts`,
+`tests/setup/db.ts` (plan keys); client `test/components/prescriptions/{safety,dose,lines,ItemRow,PrescriptionPanel}.test.ts(x)`,
+`test/components/encounters/FindingRow.prescribe.test.tsx`, `test/reports/PrescriptionReport.test.tsx`,
+`test/pages/{Encounter.prescription,AdminDrugs,AdminOrg.prescription}.test.tsx`,
+`test/components/users/UserDetailsDialog.license.test.tsx`. Run first: `npx prisma generate` (new models and enums), `npm run typecheck`
+in both workspaces, then the folders shared / prescriptions / drug-catalog / migrations / architecture / rbac / audit /
+encounters / intake / text-suggestions / platform, the client shards, `build:check`, `node scripts/check-migration-safety.mjs`.
+
+**Not verified here** — every test run, typecheck, lint, build, `prisma generate` / `migrate`; the 390 px / 1366 px checks; the
+browser walks (quickstart scenarios in `specs/053-prescriptions/quickstart.md`); e2e has no prescription journey yet (T021 —
+`docs/todo-later.md` *053*).
+
+**Owner** — run the gate, then merge after 052 on your go; have a named clinician review the drug list, doses and the safety
+table (`docs/todo-later.md` *053*) — until then the console's global flag `core.prescriptions` can keep the module off; add
+your licence number (Administration → Users → staff details) and the clinic's licence (Administration → Organisation) before
+issuing.
 
 ### 052 bill-handoff — hand-off (2026-10-28, MVP v1.50 — on its branch, uncommitted, not merged)
 

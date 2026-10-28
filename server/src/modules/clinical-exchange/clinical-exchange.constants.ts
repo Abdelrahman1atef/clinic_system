@@ -7,6 +7,8 @@ export const REPORT_KINDS = [
   'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement', 'business_report',
   // 038 (MVP v1.34 §27.3 DM10): the dermatology lesion summary and the photo consent form.
   'skin_summary', 'photo_consent',
+  // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
+  'prescription',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
@@ -65,4 +67,6 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   // 038: both dermatology prints need Dermatology Read.
   skin_summary: { resource: 'derm_chart', action: 'read' },
   photo_consent: { resource: 'derm_chart', action: 'read' },
+  // 053: printing, saving or re-printing a prescription needs Prescriptions Print.
+  prescription: { resource: 'prescriptions', action: 'print' },
 };

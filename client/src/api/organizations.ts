@@ -28,7 +28,13 @@ export interface Organization {
    * consultation; `null` = no limit (a clinic from before v1.50 until its Owner chooses).
    */
   free_follow_ups?: number | null;
+  /** 053 (MVP v1.51 §5, §28 RX15): the clinic's licence number printed on prescriptions, and the paper they print on. */
+  license_number?: string | null;
+  prescription_paper_size?: 'a5' | 'a4';
 }
+
+/** 053: the prescription paper sizes. */
+export const PRESCRIPTION_PAPER_SIZES = ['a5', 'a4'] as const;
 
 /** FR-122: the follow-up window's limits (the server and the database check them too). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
@@ -48,7 +54,7 @@ export const update = async (
     Pick<
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
-      | 'services_need_diagnosis' | 'free_follow_ups'
+      | 'services_need_diagnosis' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;

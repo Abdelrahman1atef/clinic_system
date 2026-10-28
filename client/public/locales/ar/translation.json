@@ -219,7 +219,15 @@
     "voice_dictation_enabled": "السماح بالإدخال الصوتي",
     "voice_dictation_hint": "يتيح لأي مستخدم تفعيل الإدخال الصوتي في مخطط اللثة. قد يرسل بعض المتصفحات الصوت إلى الشركة المصنّعة للمتصفح للتعرّف على الكلام. معطّل افتراضيًا؛ إيقافه يخفي الإدخال الصوتي عن الجميع.",
     "services_need_diagnosis": "الخدمات تحتاج إلى تشخيص",
-    "services_need_diagnosis_hint": "لا تُحفظ خدمة جديدة في الزيارة حتى تُربط بتشخيص للمريض — من تلك الزيارة أو من زيارة سابقة. وتبقى الخدمات المسجّلة قبل ذلك كما هي. معطّل افتراضيًا."
+    "services_need_diagnosis_hint": "لا تُحفظ خدمة جديدة في الزيارة حتى تُربط بتشخيص للمريض — من تلك الزيارة أو من زيارة سابقة. وتبقى الخدمات المسجّلة قبل ذلك كما هي. معطّل افتراضيًا.",
+    "license_number": "رقم ترخيص العيادة",
+    "license_number_hint": "يُطبع في رأس كل وصفة طبية.",
+    "prescription_paper_size": "ورق الوصفة",
+    "prescription_paper_size_hint": "مقاس A5 هو دفتر الوصفات المعتاد؛ اختر A4 إذا كانت العيادة تطبع الوصفات على صفحات كاملة.",
+    "paper": {
+      "a5": "A5",
+      "a4": "A4"
+    }
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -558,6 +566,9 @@
     "roles_saved": "تم تحديث الأدوار",
     "no_roles": "بدون أدوار",
     "employee_number": "الرقم الوظيفي",
+    "specialty": "التخصص",
+    "license_number": "رقم الترخيص",
+    "license_hint": "يحتاجه مقدم الخدمة لإصدار الوصفات، ويُطبع مع اسمه.",
     "default_room": "الغرفة الافتراضية",
     "branches": "الفروع",
     "branches_hint": "الفروع التي يعمل فيها هذا المستخدم. المالك والمدير والمحاسب يعملون في كل الفروع.",
@@ -682,6 +693,7 @@
     "treatment_plans": "خطط العلاج",
     "clinical_catalog": "الفهرس السريري",
     "text_suggestions": "النصوص المقترحة",
+    "drug_catalog": "قائمة الأدوية",
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
     "clinical_export": "تصدير البيانات السريرية",
@@ -880,7 +892,9 @@
     "tenant_data": "بيانات العيادة",
     "data_requests": "طلبات البيانات",
     "domains": "العنوان والنطاقات",
-    "derm_chart": "مخطط الجلدية"
+    "derm_chart": "مخطط الجلدية",
+    "prescriptions": "الوصفات الطبية",
+    "drug_catalog": "قائمة الأدوية"
   },
   "actions": {
     "read": "قراءة",
@@ -903,7 +917,8 @@
     "delete_confirm": "تأكيد الحذف",
     "discount": "الخصم",
     "observe": "الملاحظة والتصوير",
-    "access_all": "العمل في كل الفروع"
+    "access_all": "العمل في كل الفروع",
+    "print": "طباعة"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -1442,6 +1457,7 @@
     "panels": {
       "label": "أقسام الزيارة",
       "diagnosis": "التشخيص",
+      "prescription": "الوصفة",
       "procedures": "الخدمات",
       "chart": "شيت الأسنان",
       "perio": "شيت اللثة",
@@ -2177,7 +2193,9 @@
     "derm_observation": "فحص الآفة رقم {{number}} في {{date}} (الصور: {{photos}})",
     "derm_biopsy_taken": "أخذ خزعة من الآفة رقم {{number}} في {{date}}",
     "derm_biopsy_resulted": "نتيجة خزعة الآفة رقم {{number}}: {{diagnosis_ar}}",
-    "derm_biopsy_cancelled": "إلغاء خزعة الآفة رقم {{number}}"
+    "derm_biopsy_cancelled": "إلغاء خزعة الآفة رقم {{number}}",
+    "prescription_issued": "إصدار الوصفة {{number}}: {{drugs}}",
+    "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})"
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -2634,7 +2652,9 @@
       "derm_notes": "ملاحظات الجلد",
       "document_notes": "أوصاف المستندات",
       "message_text": "نص الرسالة",
-      "billing_notes": "ملاحظات الفوترة وأسبابها"
+      "billing_notes": "ملاحظات الفوترة وأسبابها",
+      "prescription_instructions": "إرشادات الوصفة",
+      "prescription_notes": "ملاحظات الوصفة"
     },
     "admin": {
       "title": "النصوص المقترحة",
@@ -3232,7 +3252,8 @@
         "encounter": "الزيارات",
         "treatment_plan": "الخطط",
         "perio_exam": "فحوصات دواعم السن",
-        "document": "المستندات"
+        "document": "المستندات",
+        "prescription": "الوصفات"
       }
     }
   },
@@ -3381,7 +3402,8 @@
       "print": "طباعة ملخص الزيارة",
       "dismiss": "إخفاء الخطوات التالية",
       "open_invoice": "فتح الفاتورة",
-      "create_invoice": "إنشاء فاتورة"
+      "create_invoice": "إنشاء فاتورة",
+      "print_prescription": "طباعة الوصفة"
     },
     "back": {
       "patient": "العودة إلى المريض",
@@ -3449,7 +3471,8 @@
       "findings": "النتائج السريرية",
       "procedures": "الإجراءات",
       "plan": "خطة العلاج",
-      "follow_up": "المتابعة"
+      "follow_up": "المتابعة",
+      "prescriptions": "الوصفات"
     },
     "stability": {
       "title": "تقرير الاستقرار",
@@ -5257,6 +5280,9 @@
       "plans": {
         "name": "خطط العلاج"
       },
+      "prescriptions": {
+        "name": "الوصفات الطبية"
+      },
       "billing": {
         "name": "الفوترة",
         "insurance": {
@@ -5748,6 +5774,299 @@
     },
     "complete_confirm": "تحديد هذا الطلب كمكتمل؟ يُغلق الطلب المكتمل نهائيًا — لا يمكن إعادة فتحه أو تغييره أو تمديده.",
     "complete_yes": "نعم، تحديد كمكتمل"
+  },
+  "prescriptions": {
+    "prescribe": "وصف علاج",
+    "panel": {
+      "add_drug": "إضافة دواء",
+      "search_drug": "الأكثر استخدامًا في العيادة — أو اكتب اسمًا",
+      "typed_option": "إضافة «{{name}}» كدواء مكتوب يدويًا",
+      "no_match": "لا يوجد دواء مطابق في قائمة العيادة",
+      "controlled_hint": "تُوصف الأدوية الخاضعة للرقابة عبر المنصة الوطنية، لا هنا.",
+      "warnings_title": "تنبيهات السلامة",
+      "ack_reason": "سبب الإصدار رغم التنبيه (اختياري)",
+      "ack_hint": "«إصدار رغم التنبيه» يسجل أنك اطلعت على التنبيهات المرتفعة، مع هذا السبب.",
+      "payment_route": "طريقة الدفع",
+      "print_language": "لغة الطباعة",
+      "notes": "ملاحظات على الوصفة",
+      "discard": "حذف المسودة",
+      "save_draft": "حفظ المسودة",
+      "issue_anyway": "إصدار رغم التنبيه",
+      "issue_and_print": "إصدار وطباعة",
+      "issue": "إصدار",
+      "issued_toast": "تم إصدار الوصفة {{number}}",
+      "max_lines": "تحتوي الوصفة على {{max}} أدوية على الأكثر",
+      "allergies": "الحساسية",
+      "allergies_none": "غير مسجلة",
+      "draft_title": "مسودة وصفة",
+      "new_prescription": "وصفة جديدة",
+      "license_hint": "يتطلب الإصدار رقم ترخيصك — اطلب من المسؤول إضافته من الإدارة ← المستخدمون ← بيانات الموظف. يمكنك حفظ المسودة حتى ذلك الحين.",
+      "not_provider": "يصدر الوصفات مقدم الخدمة فقط — يمكنك تجهيز المسودة.",
+      "diagnoses": "التشخيصات على الوصفة",
+      "no_diagnoses": "لم يُسجل تشخيص في هذه الزيارة بعد.",
+      "window_closed": "الزيارة مغلقة — وصفاتها للقراءة فقط. تُكتب الوصفات والزيارة مفتوحة أو في يوم إغلاقها.",
+      "empty": "لا توجد وصفة في هذه الزيارة",
+      "visit_cancelled": "الزيارة ملغاة",
+      "cancelled_because": "أُلغيت: {{reason}}",
+      "print": "طباعة",
+      "more": "حفظ",
+      "correct": "تصحيح",
+      "cancel": "إلغاء الوصفة",
+      "corrected_toast": "أُلغيت الوصفة {{number}} — النسخة المصححة مفتوحة كمسودة",
+      "cancelled_toast": "أُلغيت الوصفة {{number}}"
+    },
+    "item": {
+      "typed": "دواء مكتوب يدويًا — لم يُفحص",
+      "remove": "حذف الدواء {{position}}",
+      "generic_name": "الاسم العلمي",
+      "form": "الشكل",
+      "strength": "التركيز",
+      "route": "طريقة الإعطاء",
+      "choose": "اختر…",
+      "dose": "الجرعة",
+      "dose_unit": "الوحدة",
+      "frequency": "عدد المرات",
+      "duration_days": "الأيام",
+      "quantity": "الكمية",
+      "quantity_unit": "وحدة الكمية",
+      "prn": "عند اللزوم",
+      "prn_reason": "عند اللزوم لـ",
+      "substitution_allowed": "يسمح بالبديل",
+      "instructions_en": "الإرشادات (بالإنجليزية)",
+      "instructions_ar": "الإرشادات (بالعربية)",
+      "days_zero": "{{count}} يوم",
+      "days_one": "يوم واحد",
+      "days_two": "يومان",
+      "days_few": "{{count}} أيام",
+      "days_many": "{{count}} يومًا",
+      "days_other": "{{count}} يوم",
+      "when_needed": "عند اللزوم: {{reason}}"
+    },
+    "forms": {
+      "tablet": "قرص",
+      "capsule": "كبسولة",
+      "suspension": "معلق",
+      "syrup": "شراب",
+      "solution": "محلول",
+      "mouthwash": "غسول فم",
+      "gel": "جل",
+      "paste": "معجون",
+      "ointment": "مرهم",
+      "cream": "كريم",
+      "drops": "قطرات",
+      "lozenge": "أقراص استحلاب",
+      "spray": "بخاخ",
+      "other": "أخرى"
+    },
+    "routes": {
+      "oral": "عن طريق الفم",
+      "oromucosal": "داخل الفم",
+      "topical": "على الجلد",
+      "sublingual": "تحت اللسان",
+      "other": "أخرى"
+    },
+    "units": {
+      "mg": "ملغ",
+      "g": "غ",
+      "ml": "مل",
+      "tablet": "قرص",
+      "capsule": "كبسولة",
+      "drop": "قطرة",
+      "application": "دهان",
+      "puff": "بخة",
+      "lozenge": "قرص استحلاب",
+      "sachet": "كيس",
+      "other": "وحدة"
+    },
+    "quantity_units": {
+      "tablet": "أقراص",
+      "capsule": "كبسولات",
+      "ml": "مل",
+      "bottle": "زجاجة",
+      "tube": "أنبوب",
+      "pack": "علبة",
+      "sachet": "أكياس",
+      "other": "وحدات"
+    },
+    "frequencies": {
+      "once_daily": "مرة يوميًا",
+      "bid": "مرتين يوميًا",
+      "tid": "ثلاث مرات يوميًا",
+      "qid": "أربع مرات يوميًا",
+      "q4h": "كل ٤ ساعات",
+      "q6h": "كل ٦ ساعات",
+      "q8h": "كل ٨ ساعات",
+      "q12h": "كل ١٢ ساعة",
+      "at_bedtime": "قبل النوم",
+      "stat": "جرعة واحدة"
+    },
+    "payment_routes": {
+      "cash": "نقدًا",
+      "insurance": "التأمين"
+    },
+    "languages": {
+      "ar": "العربية",
+      "en": "الإنجليزية"
+    },
+    "statuses": {
+      "draft": "مسودة",
+      "issued": "صادرة",
+      "cancelled": "ملغاة"
+    },
+    "severities": {
+      "info": "ملاحظة",
+      "caution": "تنبيه",
+      "high": "مرتفع"
+    },
+    "classes": {
+      "penicillin": "البنسلينات",
+      "beta_lactam": "بيتا لاكتام",
+      "cephalosporin": "السيفالوسبورينات",
+      "macrolide": "الماكروليدات",
+      "lincosamide": "اللينكوزاميدات",
+      "nitroimidazole": "النيتروإيميدازولات",
+      "tetracycline": "التتراسيكلينات",
+      "nsaid": "مضادات الالتهاب غير الستيرويدية",
+      "paracetamol": "الباراسيتامول",
+      "azole": "مضادات الفطريات الآزولية",
+      "antiviral": "مضادات الفيروسات",
+      "chlorhexidine": "الكلورهيكسيدين",
+      "corticosteroid": "الكورتيكوستيرويدات",
+      "local_anaesthetic": "المخدرات الموضعية",
+      "fluoride": "الفلورايد"
+    },
+    "warnings": {
+      "allergy_class": "{{drug}} — حساسية المريض «{{with}}» تشمل {{class}}.",
+      "allergy_cross": "{{drug}} — تفاعل متصالب محتمل مع الحساسية «{{with}}» ({{class}}).",
+      "interaction": "{{drug}} يتداخل مع دواء المريض «{{with}}».",
+      "condition": "{{drug}} — الحذر مع حالة المريض «{{with}}».",
+      "pregnancy": "{{drug}} أثناء الحمل («{{with}}»).",
+      "breastfeeding": "{{drug}} أثناء الرضاعة («{{with}}»).",
+      "duplicate_class": "{{drug}} و{{with}} كلاهما من {{class}}.",
+      "duplicate_course": "{{drug}} — المريض ما زال يتناول {{with}} ({{class}}، {{number}}) حتى {{until}}.",
+      "max_daily": "{{drug}}: {{daily}} ملغ يوميًا أعلى من الحد الأقصى للبالغ {{max}} ملغ.",
+      "max_unknown": "{{drug}}: لا يوجد حد أقصى للبالغ في قائمة العيادة — لم تُفحص الجرعة.",
+      "min_age": "{{drug}} لا يُعطى لمن هم دون {{min}} سنة.",
+      "not_checked": "{{drug}} مكتوب يدويًا — لم يُفحص مقابل حساسية المريض وأدويته.",
+      "no_allergies": "لا توجد حساسية مسجلة لهذا المريض — اسأل قبل الوصف.",
+      "heart_valve": "لدى المريض «{{with}}» — فكّر في الوقاية حسب الإرشادات.",
+      "insurance_no_diagnosis": "تحتاج وصفة التأمين إلى تشخيص — اربط تشخيصًا أو اختر الدفع نقدًا.",
+      "insurance_card_expired": "انتهت صلاحية بطاقة تأمين المريض — قد ترفضها الصيدلية؛ فكّر في الدفع نقدًا."
+    },
+    "cancel": {
+      "title": "إلغاء الوصفة {{number}}",
+      "correct_title": "تصحيح الوصفة {{number}}",
+      "confirm": "إلغاء الوصفة",
+      "correct_confirm": "إلغاء وفتح نسخة",
+      "hint": "تبقى الوصفة في ملف المريض بحالة ملغاة، ولا يُستخدم رقمها مرة أخرى. تُطبع عند إعادة طباعتها مع كلمة «ملغاة».",
+      "correct_hint": "تُلغى الوصفة وتُفتح نسخة منها كمسودة لتعديلها وإصدارها من جديد برقم جديد.",
+      "reason": "السبب",
+      "reason_length": "اكتب سببًا من {{min}} إلى {{max}} حرفًا"
+    },
+    "report": {
+      "title": "وصفة طبية",
+      "number": "الرقم",
+      "date": "التاريخ",
+      "branch": "الفرع",
+      "details": "البيانات",
+      "patient": "المريض",
+      "age": "العمر",
+      "age_years_zero": "{{count}} سنة",
+      "age_years_one": "سنة واحدة",
+      "age_years_two": "سنتان",
+      "age_years_few": "{{count}} سنوات",
+      "age_years_many": "{{count}} سنة",
+      "age_years_other": "{{count}} سنة",
+      "age_months_zero": "{{count}} شهر",
+      "age_months_one": "شهر واحد",
+      "age_months_two": "شهران",
+      "age_months_few": "{{count}} أشهر",
+      "age_months_many": "{{count}} شهرًا",
+      "age_months_other": "{{count}} شهر",
+      "gender": "الجنس",
+      "genders": {
+        "male": "ذكر",
+        "female": "أنثى",
+        "other": "آخر"
+      },
+      "id": "رقم الهوية",
+      "weight": "الوزن",
+      "weight_value": "{{kg}} كغ ({{date}})",
+      "insurance": "التأمين",
+      "insurer": "شركة التأمين",
+      "member_number": "رقم العضوية",
+      "policy": "الوثيقة",
+      "card_expiry": "انتهاء البطاقة",
+      "diagnoses": "التشخيص (ICD-10)",
+      "allergies": "الحساسية",
+      "allergies_none": "غير مسجلة",
+      "items": "الأدوية",
+      "do_not_substitute": "لا يُستبدل",
+      "notes": "ملاحظات",
+      "prescriber": "الطبيب الواصف",
+      "prescriber_name": "الاسم",
+      "specialty": "التخصص",
+      "license": "الترخيص",
+      "clinic_license": "الترخيص",
+      "signature": "التوقيع",
+      "stamp": "الختم",
+      "cancelled": "ملغاة"
+    },
+    "summary": {
+      "row": "الوصفات",
+      "drugs_zero": "لا أدوية",
+      "drugs_one": "دواء واحد",
+      "drugs_two": "دواءان",
+      "drugs_few": "{{count}} أدوية",
+      "drugs_many": "{{count}} دواءً",
+      "drugs_other": "{{count}} دواء"
+    },
+    "admin": {
+      "title": "قائمة الأدوية",
+      "total_zero": "لا أدوية",
+      "total_one": "دواء واحد",
+      "total_two": "دواءان",
+      "total_few": "{{count}} أدوية",
+      "total_many": "{{count}} دواءً",
+      "total_other": "{{count}} دواء",
+      "add": "إضافة دواء",
+      "edit": "تعديل الدواء",
+      "search": "البحث في قائمة الأدوية",
+      "saved": "تم حفظ الدواء",
+      "empty": "لا يوجد دواء مطابق",
+      "review_notice": "القائمة المبدئية وجرعاتها وفحوص السلامة مسودة حتى يراجعها طبيب من العيادة.",
+      "status": {
+        "active": "مفعّل",
+        "inactive": "موقوف",
+        "all": "الكل"
+      },
+      "generic_name": "الاسم العلمي (بالإنجليزية)",
+      "generic_name_ar": "الاسم بالعربية",
+      "brand_names": "الأسماء التجارية",
+      "brand_names_hint": "تفصل بينها فواصل — للبحث فقط ولا تُطبع.",
+      "strength_mg": "ملغ في الوحدة",
+      "strength_mg_hint": "عدد الملغ في القرص أو الكبسولة، أو في الحجم أدناه للسوائل — لفحوص الجرعة.",
+      "strength_per_ml": "لكل مل (للسوائل)",
+      "default_regimen": "الجرعة المعتادة",
+      "max_daily": "الحد الأقصى اليومي للبالغ (ملغ)",
+      "min_age": "أقل عمر (سنوات)",
+      "pregnancy": "أثناء الحمل",
+      "pregnancy_values": {
+        "none": "بلا تنبيه",
+        "caution": "بحذر",
+        "avoid": "يُتجنب"
+      },
+      "classes": "فئات السلامة",
+      "classes_hint": "تقارن التنبيهات هذه الفئات بحساسية المريض وأمراضه وأدويته والأدوية الأخرى.",
+      "controlled": "خاضع للرقابة",
+      "controlled_label": "دواء خاضع للرقابة (لا يُعرض على الأطباء أبدًا)",
+      "starter": "مبدئي",
+      "clinic": "أضافته العيادة",
+      "starter_hint": "يحتفظ الدواء المبدئي باسمه العلمي وشكله وتركيزه وطريقة إعطائه؛ عدّل جرعته المعتادة وإرشاداته وحدوده، أو أوقفه.",
+      "regimen": "الجرعة المعتادة",
+      "deactivate": "إيقاف",
+      "activate": "تفعيل"
+    }
   },
   "derm": {
     "none": "لا شيء",

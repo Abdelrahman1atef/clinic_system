@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
-import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS } from './organization.constants';
+import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS, PRESCRIPTION_PAPER_SIZES } from './organization.constants';
 import { currencyBody } from '../billing-settings/billing-settings.validator';
 
 export const validateOrganizationId = [uuidParam('id')];
@@ -43,6 +43,8 @@ const OPTIONAL_FIELDS = [
   body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
   // 051 (MVP v1.49 §5, §9 rule 26): services need a diagnosis — off by default, the Owner's choice.
   body('services_need_diagnosis').optional().isBoolean().withMessage(msg('validation.invalid_value', 'services_need_diagnosis')).toBoolean(),
+  // 053 (MVP v1.51 §5, §28 RX15): A5 by default, A4 when the clinic prints on A4.
+  enumIn('prescription_paper_size', PRESCRIPTION_PAPER_SIZES),
 ];
 
 export const validateUpdateOrganization = [

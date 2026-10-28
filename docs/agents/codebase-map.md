@@ -36,7 +36,8 @@ Root npm workspaces: `client`, `admin`, `landing`, `packages/*`. `server/` and `
   - bell alerts — `modules/user/user.alerts.ts`;
   - Today card fields — `modules/appointment/appointment.today.ts` (`registerTodayCardField`, e.g. `invoice.hooks.ts`);
   - events — `shared/appointment-events.ts`, `shared/message-events.ts`;
-  - specialty starter content — `shared/specialty-seeders.ts` (`registerSpecialtySeeder`);
+  - specialty starter content — `shared/specialty-seeders.ts` (`registerSpecialtySeeder`; several seeders may share a
+    slug since 053 — `derm.seed.ts`, `drug-catalog.seed.ts` per dental slug);
   - daily lifecycle — `modules/lifecycle` (`registerLifecycleStep`, imported only by `server.ts` and
     `cli/lifecycle-tick.ts`);
   - report events (print / PDF records) — `/api/v1/report-events` in `clinical-exchange`.
@@ -52,8 +53,14 @@ Root npm workspaces: `client`, `admin`, `landing`, `packages/*`. `server/` and `
 - **Rules mirrored on the client** (change both sides, keep the fixture green): `shared/billing-math.ts`,
   `shared/money.ts`, `shared/coverage.ts`, `shared/visit-category.ts`, `shared/intake.ts`, `shared/perio.ts`,
   `shared/message-placeholders.ts`, `shared/report-periods.ts`, `shared/segment-filters.ts`, `shared/arabic.ts`,
-  `shared/teeth.ts` — fixtures in `server/tests/fixtures/*-reference.json` (billing, intake, perio, perio-assessment,
-  dental-rules, visit-category, countries, report-periods, segment filters, placeholders).
+  `shared/teeth.ts`, `shared/dose.ts` + `shared/prescription-safety.ts` (053, mirrors in
+  `client/src/components/prescriptions/`) — fixtures in `server/tests/fixtures/*-reference.json` (billing, intake,
+  perio, perio-assessment, dental-rules, visit-category, countries, report-periods, segment filters, placeholders, dose,
+  prescription-safety).
+- **Prescriptions (053)** — `modules/prescription` (three routers: `/encounters/:encounterId/prescriptions`,
+  `/patients/:patientId/prescriptions`, `/prescriptions`; `prescription.hooks.ts` on visit cancel, `prescription.timeline.ts`)
+  and `modules/drug-catalog` (`/drug-catalog`, `drug-catalog.seed.ts`); client `components/prescriptions/`,
+  `reports/PrescriptionReport.tsx`, `pages/AdminDrugs.tsx`.
 - **Logging** — `config/logger.ts`, `shared/log/events.ts` (`logEvent`), `shared/redact.ts`.
 - **Jobs and CLIs** — `shared/queue.ts` (BullMQ), `src/cli/*-tick.ts --at <ISO>` run one tick of a scheduler;
   `src/cli/{bootstrap,demo-clinic,platform-bootstrap,db-roles,rls-check,identity-check}.ts`.

@@ -13,7 +13,8 @@ export interface AuditedResource {
     | 'waitlistEntry' | 'encounter' | 'diagnosis' | 'procedure' | 'dentalChart' | 'toothRecord' | 'toothCondition'
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
-    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion';
+    | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
+    | 'prescription' | 'drugCatalogItem';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -76,7 +77,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     selfAudited: ['coverage', 'clinical-export', 'clinical-imports', 'consent'],
     // Audit 2026-10-19 (A3-3, spec §17): the hub reads the patient through `/summary` (the record plus its clinical
     // parts), so opening a patient's file is recorded like `GET /patients/:id`.
-    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary', 'skin'],
+    // 053 (MVP v1.51 §28): the patient's prescriptions list is a read of the patient too.
+    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary', 'skin', 'prescriptions'],
     // 038 (MVP v1.34 §27.4): POST /:id/lesions and /:id/photo-consents create a dermatology lesion / photo consent;
     // GET /:id/skin (the skin record) is a read of the patient.
     nested: { lesions: 'derm-lesions', 'photo-consents': 'derm-photo-consents' },
@@ -96,7 +98,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // (the completion response carries the columns as they now stand).
   // 052 (MVP v1.50 §12 rule 38): POST /:id/bill (*Send bill*) is recorded by the invoice service — the draft's create (with its route)
   // or update (header and lines before and after), or a read of the invoice it answers with; never an update of the visit.
-  { route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice', 'bill'] },
+  // 053 (MVP v1.51 §28): POST /:id/prescriptions creates a `prescription` (nested); the visit's list is not recorded.
+  {
+    route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice', 'bill'],
+    nested: { prescriptions: 'prescriptions' },
+  },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   // 038: PUT /:id/derm-settings is recorded by the dermatology service as a `derm_procedure_settings` create / update.
   { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false, selfAudited: ['derm-settings'] },
@@ -147,6 +153,15 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'derm-photo-consents', entityType: 'derm_photo_consent', model: 'dermPhotoConsent', sensitiveRead: false },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
   { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  // 053 (MVP v1.51 §28 RX7–RX10, §17): a prescription is a sensitive read; PUT (a draft's lines and links, in the snapshot),
+  // issue (number, snapshots, the warnings shown and acknowledged with the reason), cancel and correct are updates with a
+  // before-snapshot; DELETE discards a draft (soft). *Correct*'s new draft and the drafts a cancelled visit discards are
+  // recorded by the prescription service. The drug list: add = create, edit / (de)activate = update; never deleted.
+  {
+    route: 'prescriptions', entityType: 'prescription', model: 'prescription', sensitiveRead: true, softDelete: true,
+    include: { items: { orderBy: { position: 'asc' } }, diagnoses: { select: { diagnosis_id: true, code: true, name: true } } },
+  },
+  { route: 'drug-catalog', entityType: 'drug_catalog_item', model: 'drugCatalogItem', sensitiveRead: false },
   // 040 (MVP v1.36 §3 S9): add = create, edit / reorder / (de)activate = update with a before-snapshot, DELETE = soft
   // delete (`deleted_at` in the diff); `GET /manage` is a list and never recorded.
   { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true },

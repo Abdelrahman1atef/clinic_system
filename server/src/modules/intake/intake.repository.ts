@@ -31,6 +31,10 @@ export const findAppointmentIdsWithIntake = async (appointmentIds: readonly stri
 export const latestForPatient = (patient_id: string) =>
   prisma.visitIntake.findFirst({ where: { patient_id }, orderBy: { created_at: 'desc' }, include: INTAKE_INCLUDE });
 
+/** 053 (MVP v1.51 §28 RX7): the patient's most recent recorded weight and when it was recorded. */
+export const latestWeightForPatient = (patient_id: string) =>
+  prisma.visitIntake.findFirst({ where: { patient_id, weight: { not: null } }, orderBy: { updated_at: 'desc' }, select: { weight: true, updated_at: true } });
+
 /**
  * First save. Answers `null` when another request created the row for the same parent a moment earlier (the
  * unique index refused this one) — the caller then replaces that row instead.

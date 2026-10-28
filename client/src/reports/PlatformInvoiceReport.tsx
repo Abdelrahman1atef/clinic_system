@@ -1,6 +1,7 @@
 import { Path, Svg, Text, View } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
+import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
 import { formatMoney } from '../utils/money';
 import { dateLocale } from '../utils/date';
@@ -12,11 +13,6 @@ export interface PlatformInvoiceReportProps {
   rtl: boolean;
   language: string;
   t: Translate;
-}
-
-interface QrPath {
-  d: string;
-  size: number;
 }
 
 const partyLines = (party: Party, rtl: boolean, t: Translate) =>
@@ -98,19 +94,6 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
   );
 };
 
-/** The QR code's dark modules as one vector path (the e-invoice QR text is base64 TLV made by the server). */
-const qrPathOf = async (value: string | null): Promise<QrPath | null> => {
-  if (!value) return null;
-  const qrcode = (await import('qrcode-generator')).default;
-  const qr = qrcode(0, 'M');
-  qr.addData(value);
-  qr.make();
-  const count = qr.getModuleCount();
-  const margin = 2;
-  let d = '';
-  for (let r = 0; r < count; r += 1) for (let c = 0; c < count; c += 1) if (qr.isDark(r, c)) d += `M${c + margin} ${r + margin}h1v1h-1z`;
-  return { d, size: count + margin * 2 };
-};
-
+/** The e-invoice QR text is base64 TLV made by the server; `reports/qr.ts` draws it as vector modules. */
 export const buildPlatformInvoiceBlob = async (props: PlatformInvoiceReportProps) =>
   renderPdfBlob(<PlatformInvoiceReport {...props} qr={await qrPathOf(props.invoice.einvoice.qr)} />);
