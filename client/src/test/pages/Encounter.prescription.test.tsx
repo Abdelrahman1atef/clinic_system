@@ -126,8 +126,10 @@ describe('<Encounter> — prescriptions', () => {
     vi.mocked(prescriptionsApi.create).mockResolvedValue(prescription({ diagnoses: [{ diagnosis_id: 'd1', code: 'K04.7', name: 'Periapical abscess', name_ar: null, removed: false }] }));
     renderEncounter();
     await user.click(await screen.findByRole('button', { name: 'Prescribe' }));
-    expect(await screen.findByTestId('prescription-panel')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('Add a drug'));
+    const panel = await screen.findByTestId('prescription-panel');
+    // The new prescription opens with that diagnosis linked (its chip pressed) — wait for it before typing.
+    await waitFor(() => expect(within(panel).getAllByTestId('rx-diagnosis-chip').some((c) => c.getAttribute('aria-pressed') === 'true')).toBe(true));
+    await user.type(within(panel).getByLabelText('Add a drug'), 'Amox');
     await user.click(await screen.findByRole('option', { name: /Amoxicillin 500 mg/ }));
     await waitFor(() => expect(prescriptionsApi.create).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_ids: ['d1'] })));
   });
