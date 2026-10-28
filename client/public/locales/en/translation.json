@@ -2191,6 +2191,10 @@
     "inline_phase_label": "Next phase"
   },
   "ui": {
+    "input": {
+      "show_password": "Show password",
+      "hide_password": "Hide password"
+    },
     "file_picker": {
       "choose": "Choose files",
       "drop_here": "or drop files here",

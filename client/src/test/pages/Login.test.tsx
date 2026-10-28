@@ -31,6 +31,18 @@ describe('<Login>', () => {
     expect(localStorage.getItem('refresh_token')).toBeNull();
   });
 
+  it('shows the typed password on request and hides it again', async () => {
+    renderAnonymous(<Login />, '/login');
+    const field = screen.getByLabelText(/^Password/);
+    await userEvent.type(field, 'Password123');
+    expect(field).toHaveAttribute('type', 'password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field).toHaveAttribute('type', 'text');
+    expect(field).toHaveValue('Password123');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field).toHaveAttribute('type', 'password');
+  });
+
   it('links to the forgot-password page', () => {
     renderAnonymous(<Login />, '/login');
     expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');
