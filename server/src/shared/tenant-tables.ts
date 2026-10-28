@@ -54,6 +54,8 @@ export const DELETE = [
   'UserBranch',
   // 053 (MVP v1.51 §28 RX22): the drug list and prescriptions — exported, and they leave with the clinic.
   'DrugCatalogItem', 'Prescription', 'PrescriptionItem', 'PrescriptionDiagnosis',
+  // 053 phase 1b (RX18, RX22): the favourite prescription sets (personal and clinic-wide) — clinic configuration, exported.
+  'PrescriptionSet',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

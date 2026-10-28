@@ -128,12 +128,24 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     }
   });
 
+  it('words the counts added by 053 phase 1b with plural forms (MVP v1.51 §28 RX16–RX20)', () => {
+    for (const base of ['today.prescription_ready', 'prescriptions.sets.skipped', 'prescriptions.sets.save_hint', 'prescriptions.on_course.more']) {
+      expect(arCatalogue.families.get(base), base).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
+      expect(enCatalogue.families.get(base), base).toEqual(new Set(['one', 'other']));
+    }
+    for (const rule of ['allergy_unknown', 'pregnancy_confirm', 'pregnancy_flag', 'breastfeeding_flag', 'weight_missing', 'weight_stale', 'paed_dose_range', 'paed_daily_max', 'paed_single_max']) {
+      expect(arCatalogue.plain.has(`prescriptions.warnings.${rule}`), rule).toBe(true);
+      expect(enCatalogue.plain.has(`prescriptions.warnings.${rule}`), rule).toBe(true);
+    }
+  });
+
   it('labels every message status, channel, template type, trigger and skip/fail reason of 023 in both languages', () => {
     const groups: Record<string, string[]> = {
       'messages.statuses': ['queued', 'sent', 'delivered', 'read', 'failed', 'skipped'],
       'messages.channels': ['whatsapp', 'sms', 'email'],
-      // 024: + the marketing type and the two campaign skip reasons.
-      'messages.types': ['appointment_reminder', 'appointment_confirmation', 'follow_up', 'payment_reminder', 'general', 'report', 'marketing'],
+      // 024: + the marketing type and the two campaign skip reasons. 053 phase 1b (MVP v1.51 §28 RX17): + the prescription type.
+      'messages.types': ['appointment_reminder', 'appointment_confirmation', 'follow_up', 'payment_reminder', 'general', 'report', 'marketing', 'prescription'],
+      'messages.placeholders': ['prescription_number', 'prescription_lines', 'verify_code'],
       'messages.reasons': [
         'opted_out', 'no_recipient', 'no_template', 'patient_inactive', 'invalid_recipient', 'provider', 'channel_unavailable', 'marketing_opted_out', 'campaign_cancelled',
       ],

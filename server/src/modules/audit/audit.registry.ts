@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -157,11 +157,17 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // issue (number, snapshots, the warnings shown and acknowledged with the reason), cancel and correct are updates with a
   // before-snapshot; DELETE discards a draft (soft). *Correct*'s new draft and the drafts a cancelled visit discards are
   // recorded by the prescription service. The drug list: add = create, edit / (de)activate = update; never deleted.
+  // Phase 1b (RX17): POST /:id/send is recorded by the message service (a `message` create related to the prescription — where it
+  // went, never its text); POST /:id/send/preview is a read (two sub-segments: never matched).
   {
     route: 'prescriptions', entityType: 'prescription', model: 'prescription', sensitiveRead: true, softDelete: true,
     include: { items: { orderBy: { position: 'asc' } }, diagnoses: { select: { diagnosis_id: true, code: true, name: true } } },
+    selfAudited: ['send'],
   },
   { route: 'drug-catalog', entityType: 'drug_catalog_item', model: 'drugCatalogItem', sensitiveRead: false },
+  // 053 phase 1b (RX18): favourite sets — add = create, edit = update with a before-snapshot, DELETE = soft delete (`deleted_at`
+  // in the diff); `GET /manage` and the visit's list are reads, never recorded.
+  { route: 'prescription-sets', entityType: 'prescription_set', model: 'prescriptionSet', sensitiveRead: false, softDelete: true },
   // 040 (MVP v1.36 §3 S9): add = create, edit / reorder / (de)activate = update with a before-snapshot, DELETE = soft
   // delete (`deleted_at` in the diff); `GET /manage` is a list and never recorded.
   { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true },

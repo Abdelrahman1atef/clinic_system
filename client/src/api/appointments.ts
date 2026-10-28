@@ -374,6 +374,11 @@ export interface TodayCard {
   checked_in_by?: StaffRef | null;
   /** 041 (rule 25): each payment of the check-in invoice with its recorder — Payments Read holders only (`null` otherwise). */
   fee_payments?: FeePayment[] | null;
+  /**
+   * 053 phase 1b (MVP v1.51 §28 RX16): the visit's issued prescriptions — *Prescription ready* with *Print* and *Send* (Prescriptions
+   * Print holders; the Receptionist sees today's cards only; `null` otherwise or when there is none).
+   */
+  prescriptions_ready?: { id: string; number: string | null }[] | null;
 }
 
 /** 041: a staff member as the board names them. */

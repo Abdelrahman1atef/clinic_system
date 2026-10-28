@@ -575,14 +575,80 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-28 | 050 reception-money (the dentist's feedback of 2026-10-27, G2; the owner's answers D1–D6 of 2026-10-28, Lane 3 — H1 §20, H5 data step; MVP v1.48 §12 rules 22, 25, 37, §20; migration `20261029110000_reception_money` — index `payments (organization_id, received_by, created_at)`, permission `income:read` and a per-organisation data step (system Owner / Admin / Accountant all, Doctor own; custom roles reading invoices at the matching scope; system Receptionist `payments:read` all → own) with a rollback script: the front desk never reads the doctors' income or the insurers' money (API 403), its payment lists are its own, *My collections* + the hand-over slip) | no — branch `050-reception-money` (stacked on 049), merge on the owner's go after 049 | GATE050 |
 | 2026-10-28 | 051 doctor-visit-flow (clinic feedback of 2026-10-27, G3 points 1–8; the owner's answers of 2026-10-28, Lane 3 — H1 new rules, field and setting; MVP v1.49 §5, §8 rules 18 and 27, §9 rules 8, 10, 16, 21, 26–27, §19, §20, §21 Encounter 5–11, §22; migration `20261029120000_doctor_visit_flow` — `procedures.diagnosis_id` (FK → diagnoses, SET NULL, index) and `organizations.services_need_diagnosis` (default false), additive, no data step: *Open visit* / *Close visit*, the doctor's *Open* / *Closed visits* waiting room, one *Diagnosis* section, services linked to a diagnosis (required by the setting), one procedure per tooth, *Tooth* / *Linked to*, *Visits* with an upload per visit) | no — branch `051-doctor-visit-flow` (stacked on 050), merge on the owner's go after 050 | GATE051 |
 | 2026-10-28 | 052 bill-handoff (the dentist's feedback of 2026-10-27 items 1–3; the owner's decisions of 2026-10-28, Lane 3 — H1 new rules, field, permission; H4 coverage snapshot, invoices per visit, consultation fee; H8 closes A8-2; MVP v1.50 §5, §8 rules 21 / 27, §9 rules 9, 21, 23, 28, §12 rules 13, 14, 16, 19, 27, 29, 35, 38–39, §15, §19, §20, §21 Encounter 2, Clinic Workspace 12–15, Billing 24–31, §22; migration `20261029130000_bill_handoff` — enum `InvoiceBillAs` + `invoices.bill_as` (default coverage), the live index replaced by "one draft per visit" + a plain index, `organizations.free_follow_ups` (NULL, CHECK 1–20, no default — existing clinics keep no limit, new clinics get 1 from the application), permission `invoices:send` with a per-organisation data step (system Owner / Admin all, Doctor own) and a rollback script: *Send insurance / cash bill* on an open visit, the supplementary invoice, free follow-ups, *Collected by* / *Received by*, no cancel of a billed visit) | no — branch `052-bill-handoff` (stacked on 051), uncommitted; merge on the owner's go after 051 | GATE052 |
-| 2026-10-28 | 053 prescriptions, phase 1a (clinic feedback and the owner's decisions of 2026-10-28, phase 1 — pharmacy sending is phase 2; MVP v1.51 new §28 RX1–RX13, RX15, RX20 (timeline), RX22, §3 S1, §5, §6, §7 rule 8, §9 rules 16 and 21, §16 rule 15, §19, §20, §21 Prescriptions, §22, §23, §25; migrations `20261029140000_prescriptions_enum` (two text-suggestion contexts, on their own) and `20261029150000_prescriptions` — nine enums, `organizations.prescription_paper_size` (default a5), tables `drug_catalog_items` / `prescriptions` / `prescription_items` / `prescription_diagnoses` with state CHECKs and forced RLS, data steps: permission pairs, per-organisation grants (Owner / Admin all four, Doctor read + write own + print, Assistant read + print), `core.prescriptions` on every plan, the global flag row: the visit's *Prescription* section and *Prescribe* on diagnoses, the drug catalogue with 30 dental generics, numbered immutable prescriptions, safety warnings with a recorded *Issue anyway*, the A5 bilingual print with a QR, licences on staff and clinic) | no — branch `053-prescriptions` (stacked on 052), uncommitted; phase 1b (T025–T041) next; merge on the owner's go after 052 | GATE053 |
+| 2026-10-28 | 053 prescriptions, phase 1a (clinic feedback and the owner's decisions of 2026-10-28, phase 1 — pharmacy sending is phase 2; MVP v1.51 new §28 RX1–RX13, RX15, RX20 (timeline), RX22, §3 S1, §5, §6, §7 rule 8, §9 rules 16 and 21, §16 rule 15, §19, §20, §21 Prescriptions, §22, §23, §25; migrations `20261029140000_prescriptions_enum` (two text-suggestion contexts, on their own) and `20261029150000_prescriptions` — nine enums, `organizations.prescription_paper_size` (default a5), tables `drug_catalog_items` / `prescriptions` / `prescription_items` / `prescription_diagnoses` with state CHECKs and forced RLS, data steps: permission pairs, per-organisation grants (Owner / Admin all four, Doctor read + write own + print, Assistant read + print), `core.prescriptions` on every plan, the global flag row: the visit's *Prescription* section and *Prescribe* on diagnoses, the drug catalogue with 30 dental generics, numbered immutable prescriptions, safety warnings with a recorded *Issue anyway*, the A5 bilingual print with a QR, licences on staff and clinic) | no — branch `053-prescriptions` (stacked on 052), committed there (4057cd7a); merge on the owner's go after 052, with phase 1b | GATE053 |
+| 2026-10-28 | 053 prescriptions, phase 1b — prescribing speed (the same feedback and decisions; MVP v1.51 §28 RX14, RX16–RX21 built as written — a 1.51 addition, no rule changed — §7, §9 rules 16 / 21, §13, §19, §20 note (g), §21 Prescriptions 6, 13, 16–19, §25; migrations `20261029160000_prescriptions_speed_enum` (`MessageTemplateType` / `MessageRelatedType` += `prescription`, on their own) and `20261029170000_prescriptions_speed` — enums `AllergyStatus` / `PregnancyStatus`, `patients.allergy_status` (default unknown) + `pregnancy_status` / `_on` / `pregnancy_due_on` (CHECK), `prescriptions.allergy_status_snapshot`, table `prescription_sets` (CHECKs, forced RLS), data step per organisation: allergy status `listed` where allergies exist, the system Receptionist's Prescriptions Print: favourite sets (chips, *Save as my set*, six dental starters, *Administration → Prescription sets*), repeat, child dosing from the intake weight, *Recent prescriptions* and *On course*, *No known allergies* and the pregnancy flag, the Receptionist's *Prescription ready* with *Print* / *Send*, *Send to patient* as one line of text) | no — branch `053-prescriptions`, uncommitted on top of 1a; merge on the owner's go after 052 | GATE053 |
 
-### 053 prescriptions (phase 1a) — hand-off (2026-10-28, MVP v1.51 — on its branch, uncommitted, not merged)
+### 053 prescriptions (phase 1b) — hand-off (2026-10-28, MVP v1.51 1.51 addition — on its branch, uncommitted, not merged)
+
+Tasks T025–T041 of `specs/053-prescriptions/tasks.md` (US5–US9), on top of the committed phase 1a (4057cd7a). The *(1b)*
+rules of §28 are built as written; §28 records the details as built (*Built in phase 1b* notes) — no new version, no
+earlier rule changed.
+
+**Server** — migrations `20261029160000_prescriptions_speed_enum` and `20261029170000_prescriptions_speed` (above;
+`-- rollback-safe` on both); `schema.prisma` in step. `shared/dose.ts` + child dosing (`isChild`, `weightFresh`,
+`defaultMgPerKg`, `doseFromWeight`), `shared/prescription-safety.ts` + `allergy_unknown` (replaces the 1a info
+`no_allergies`), the dated pregnancy flag and `pregnancy_confirm`, `weight_missing` / `weight_stale`, `paed_dose_range` /
+`paed_daily_max` / `paed_single_max`; `shared/message-placeholders.ts` + type `prescription`, `prescription_number`,
+`prescription_lines`, `verify_code`, `formatPrescriptionLines` (one line, " ؛ "); all three mirrored in the client against
+their fixtures. `modules/prescription-set` (five files + constants + `prescription-set.seed.ts` — six `dental:<slug>` sets on
+the dental specialty seeders; `/prescription-sets` list for the visit, `/manage`, create / edit / soft delete; personal ≤ 50,
+another's 404, clinic-wide Drug Catalog Write). `modules/prescription`: new draft from `set_id` / `repeat_of` (one source,
+`skipped` lines, a child's lines dosed again from the intake weight), `dosing` and `on_course` on the visit list, item
+`limits` / `mg_per_kg`, `allergy_status_snapshot` at issue, the Receptionist's reach (Print without Read: issued, today's
+visit, her branches — else 404), `POST /:id/send` + `/send/preview` through `messageService` (default `prescription` template
+of the channel in the print language; 409 `prescription.no_template`), `prescription.summary.ts` (summary key
+`prescriptions` — `recent`, `on_course`, `open_visit`) and `prescription.today.ts` (Today field `prescriptions_ready`).
+`modules/message`: related type `prescription` (`findPatientPrescription`, the prescriber as `doctor_name`), the manual
+routes refuse it (`MANUAL_RELATED_TYPES`); `message-template.seed.ts` six `prescription` templates. `modules/patient`:
+`allergy_status` and the pregnancy flag (`patient.rules.ts` `resolveAllergyStatus` / `checkPregnancy`; 422 for the
+conflicts, 400 for a day after today); patient import sets `listed`. `drug-catalog` `findBySeedKeys`; `config/permissions.ts`
+Receptionist Print; support-session deny row `/prescription-sets`; tenant-tables `PrescriptionSet` DELETE; audit registry
+`prescription-sets` (soft delete) and `send` self-audited; `app.ts` `/api/v1/prescription-sets`; server locales (en + ar).
+
+**Client** — `api/prescription-sets.ts` (new); `api/prescriptions.ts` (send, preview, `set_id` / `repeat_of`, `dosing`,
+`on_course`, `limits`, `allergy_status_snapshot`), `api/patients.ts` (allergy status, pregnancy fields, summary key),
+`api/appointments.ts` (`prescriptions_ready`); `components/prescriptions/` new `SetChips`, `SaveSetDialog`, `ChildDoseHint`,
+`SendDialog`, `RecentPrescriptionsCard`, `OnCourseChip` and changes to the editor, panel, line, labels (allergies line by
+status, the flag's warnings), `IssuedCard` (*Send*) and `PrescriptionReport` (allergies line from the snapshot);
+`pages/AdminPrescriptionSets.tsx` (lazy `/admin/prescription-sets`, Drug Catalog Write, Administration nav); Today —
+`useTodayActions` chip *Prescription ready* with *Print prescription* / *Send prescription* (TodayCard and the waiting table
+through the shared actions) and `AppointmentDialog`; patients — `PatientForm` *No known allergies* and the pregnancy flag with
+its days (female only), `form-values.ts`, the hub header's *No known allergies* and *On course* chips, `OverviewTab`
+*Recent prescriptions*, `PatientStrip` `onCourse`; `Encounter.tsx` (strip chip, *Record weight* → the intake card, reload on
+an intake save); `NextStepsPanel` *Send to patient*; `SendMessageDialog` leaves `prescription` templates out; message type
+and placeholder labels; help topics `prescriptions` (updated) and `prescription_sets` (new); en + ar for every string.
+
+**Gate** — GATE053 (1a + 1b together): **not run** (the agent had no test runner — under 0.5 GB free and another worktree's
+gate running; nothing was compiled, `prisma generate` was not run). New server tests: `tests/prescription-sets/{sets,apply}.test.ts`,
+`tests/prescriptions/{child-dosing,repeat-summary,front-desk}.test.ts` (+ `fixtures.ts` helpers — the visit's day is now
+the clinic's), `tests/patients/{allergy-pregnancy,allergy-rules}.test.ts`, `tests/migrations/prescriptions-speed.test.ts`;
+changed `tests/shared/dose.test.ts`, the dose / safety / placeholder fixtures (+ client copies),
+`tests/communication/{placeholders,seed}.test.ts`, `tests/rbac/matrix.test.ts`, `tests/architecture/{auth-matrix,tenant-tables}.test.ts`,
+`tests/support-sessions/read-only.test.ts`, `tests/prescriptions/safety.test.ts` (`allergy_unknown`),
+`tests/migrations/prescriptions-grants.test.ts` (the 1a step without the Receptionist). Client: the mirrors' tests (dose,
+safety, placeholders) and the new component / page tests (SetChips, SaveSetDialog, ChildDoseHint, SendDialog,
+RecentPrescriptionsCard / OnCourseChip, AdminPrescriptionSets, the Today chip, the patient form's allergy status). Run
+first: `npx prisma generate`, `npm run typecheck` in both workspaces, then the server folders shared / prescriptions /
+prescription-sets / drug-catalog / patients / communication (per file) / migrations (per file) / architecture / rbac /
+support-sessions / appointments, the client shards, `build:check`, `node scripts/check-migration-safety.mjs`.
+
+**Not verified here** — every test run, typecheck, lint, build, `prisma generate` / `migrate`; the 390 px / 1366 px checks;
+the walks (`specs/053-prescriptions/quickstart.md` 1b scenarios); the e2e journeys (T039 — not written,
+`docs/todo-later.md` *053*).
+
+**Owner** — test by hand: a set printed in 3 clicks from an open visit (panel → chip → *Issue and print*); a weighed child
+(e.g. 20 kg, amoxicillin 250 mg/5 mL → 12 mL; no weight → *Record weight*); *Repeat* from the hub's *Recent prescriptions*;
+the Receptionist prints and sends today's prescription from the Today board in 2 clicks (and gets nothing for yesterday's);
+*No known allergies* and the pregnancy flag on the patient form; get Meta to approve the WhatsApp `prescription` templates
+(until then WhatsApp reaches the patient only inside the 24-hour window — SMS and e-mail work); have the clinician review the
+six starter sets and the child-dosing ranges (`docs/todo-later.md` *053*).
+
+### 053 prescriptions (phase 1a) — hand-off (2026-10-28, MVP v1.51 — on its branch, committed 4057cd7a, not merged)
 
 Clinic feedback and the owner's decisions of 2026-10-28 (spec / plan / research / data model / amendment / tasks:
 `specs/053-prescriptions/`). Stacked on 052. Phase 1a = tasks T001–T024 (US1–US4); phase 1b (sets, repeat, child dosing,
-*Recent prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send — T025–T041) is next and
-untouched. §28 was free (§27 was the last numbered section).
+*Recent prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send — T025–T041) was built
+next, on top (hand-off above). §28 was free (§27 was the last numbered section).
 
 **Server** — `shared/dose.ts` (frequencies, `quantityFor`, `courseEnd`, daily mg) and `shared/prescription-safety.ts` (the
 published rule table and `evaluate`), both mirrored in `client/src/components/prescriptions/{dose,safety}.ts` and tested

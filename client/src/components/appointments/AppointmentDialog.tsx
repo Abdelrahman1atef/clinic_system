@@ -21,6 +21,7 @@ import { IncompleteBadge } from '../patients/IncompleteBadge';
 import { PaymentDialog } from '../billing/PaymentDialog';
 import { TimeRange } from '../TimeRange';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
+import { PrescriptionReadyActions } from '../prescriptions/PrescriptionReadyActions';
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
@@ -40,6 +41,11 @@ export interface AppointmentDialogProps {
    * caller. Without it the current page's own `from` is kept (the visit page's appointment link).
    */
   from?: string;
+  /**
+   * 053 phase 1b (MVP v1.51 §28 RX16): the visit's issued prescriptions the reader may print — from the Today card
+   * (`prescriptions_ready`); *Prescription ready* with *Print* and *Send*.
+   */
+  prescriptionsReady?: readonly { id: string; number: string | null }[] | null;
 }
 
 type Mode = 'view' | 'cancel' | 'reschedule';
@@ -54,7 +60,7 @@ const isPast = (a: appointmentsApi.Appointment, now = new Date()) => {
 };
 
 /** Spec §8 state machine from the UI: each action is one endpoint; cancel needs a reason; reschedule links the new booking. */
-export function AppointmentDialog({ appointment, onClose, onChanged, from }: AppointmentDialogProps) {
+export function AppointmentDialog({ appointment, onClose, onChanged, from, prescriptionsReady }: AppointmentDialogProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
@@ -416,6 +422,9 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
 
         {/* 020 (MVP v1.15 §9 rule 18): the intake the appointment carries — the front desk's only way to it. */}
         <AppointmentIntakeSection appointment={a} />
+
+        {/* 053 phase 1b (MVP v1.51 §28 RX16–RX17): the front desk hands over the visit's prescription — print or send. */}
+        {mode === 'view' && prescriptionsReady && prescriptionsReady.length > 0 && <PrescriptionReadyActions ready={prescriptionsReady} />}
 
         {mode === 'view' && actions}
 

@@ -46,10 +46,19 @@ const DOCTOR = { select: { id: true, ...NAMES } } as const;
 const APPOINTMENT_SELECT = { id: true, branch_id: true, date: true, start_time: true, status: true, provider: DOCTOR } satisfies Prisma.AppointmentSelect;
 const ENCOUNTER_SELECT = { id: true, branch_id: true, follow_up_needed: true, follow_up_date: true, status: true, provider: DOCTOR } satisfies Prisma.EncounterSelect;
 const INVOICE_SELECT = { id: true, branch_id: true, patient_total: true, patient_balance: true, status: true } satisfies Prisma.InvoiceSelect;
+/** 053 phase 1b (§28 RX17): what a prescription's message says — its number, code, lines and prescriber. */
+const PRESCRIPTION_SELECT = {
+  id: true, branch_id: true, number: true, verification_code: true, status: true, prescriber: DOCTOR,
+  items: {
+    select: { generic_name: true, strength: true, dose: true, dose_unit: true, frequency: true, duration_days: true, prn: true },
+    orderBy: { position: 'asc' as const },
+  },
+} satisfies Prisma.PrescriptionSelect;
 
 export type AppointmentRow = Prisma.AppointmentGetPayload<{ select: typeof APPOINTMENT_SELECT }>;
 export type EncounterRow = Prisma.EncounterGetPayload<{ select: typeof ENCOUNTER_SELECT }>;
 export type InvoiceRow = Prisma.InvoiceGetPayload<{ select: typeof INVOICE_SELECT }>;
+export type PrescriptionRow = Prisma.PrescriptionGetPayload<{ select: typeof PRESCRIPTION_SELECT }>;
 
 /** A related record must be the patient's (contracts/endpoints.md: 404 otherwise). */
 export const findPatientAppointment = (id: string, patient_id: string) =>
@@ -60,6 +69,10 @@ export const findPatientEncounter = (id: string, patient_id: string) =>
 
 export const findPatientInvoice = (id: string, patient_id: string, organization_id: string) =>
   prisma.invoice.findFirst({ where: { id, patient_id, organization_id }, select: INVOICE_SELECT });
+
+/** 053 phase 1b (§28 RX17): an issued prescription of the patient (a draft or a cancelled one is never sent — 404). */
+export const findPatientPrescription = (id: string, patient_id: string, organization_id: string) =>
+  prisma.prescription.findFirst({ where: { id, patient_id, organization_id, status: 'issued', deleted_at: null }, select: PRESCRIPTION_SELECT });
 
 /** The patient's scheduled or confirmed appointments from a calendar day on, earliest first (the "next appointment"). */
 export const findUpcomingAppointments = (patient_id: string, from: Date, take = 5) =>

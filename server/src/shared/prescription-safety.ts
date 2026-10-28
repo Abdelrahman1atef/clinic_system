@@ -5,6 +5,9 @@ import { foldSearchText } from './arabic';
  * `client/src/components/prescriptions/safety.ts` and pinned by `tests/fixtures/prescription-safety-reference.json`
  * (both sides run it). It only ever **warns** (D5): a *high* warning needs one recorded *Issue anyway*; *caution* and *info*
  * need nothing. Refusals (controlled or inactive entries, no items, an inactive patient) are the service's, never here.
+ * Phase 1b adds the allergy status (RX21: *unknown* → caution), the dated pregnancy flag (stale after 42 weeks → info) and the
+ * child's weight checks (RX14: no or old weight → caution; mg/kg outside the entry's range, above its daily maximum or a dose
+ * above the adult single dose → high).
  *
  * The patient's lists are free text, usually "English / العربية" pairs (`medical-options.ts`): an entry matches a group
  * when one of the group's terms occurs in it, both folded (`foldSearchText` — case, alef forms, ta marbuta, diacritics).
@@ -23,9 +26,19 @@ export type Severity = (typeof SEVERITIES)[number];
 
 export type PregnancyAdvice = 'none' | 'caution' | 'avoid';
 
+/**
+ * `no_allergies` was phase 1a's info on an empty list (no "none known" then); phase 1b reads the allergy status instead
+ * (`allergy_unknown`) — the rule stays named for prescriptions issued before it.
+ */
 export type WarningRule =
   | 'allergy_class' | 'allergy_cross' | 'interaction' | 'condition' | 'pregnancy' | 'breastfeeding' | 'duplicate_class' | 'duplicate_course'
-  | 'max_daily' | 'max_unknown' | 'min_age' | 'not_checked' | 'no_allergies' | 'heart_valve' | 'insurance_no_diagnosis' | 'insurance_card_expired';
+  | 'max_daily' | 'max_unknown' | 'min_age' | 'not_checked' | 'no_allergies' | 'heart_valve' | 'insurance_no_diagnosis' | 'insurance_card_expired'
+  | 'allergy_unknown' | 'pregnancy_confirm' | 'weight_missing' | 'weight_stale' | 'paed_dose_range' | 'paed_daily_max' | 'paed_single_max';
+
+/** §7 Patient.allergy_status (RX21). */
+export type AllergyStatus = 'unknown' | 'none_known' | 'listed';
+/** §7 Patient.pregnancy_status (RX21). */
+export type PregnancyFlag = 'pregnant' | 'breastfeeding';
 
 export interface SafetyItem {
   /** The line's position in the prescription (1–10). */
@@ -36,9 +49,16 @@ export interface SafetyItem {
   free_text: boolean;
   /** The daily total in mg (`shared/dose.ts dailyMg`), or `null` when the strength does not tell it. */
   daily_mg: number | null;
+  /** Phase 1b: mg in one dose (`shared/dose.ts mgPerDose`), or `null` when the strength does not tell it. */
+  single_mg: number | null;
   max_daily_mg_adult: number | null;
   min_age_years: number | null;
   pregnancy: PregnancyAdvice;
+  /** Phase 1b (RX14): the entry's paediatric limits — mg/kg a dose (range), mg/kg a day, the adult single dose in mg. */
+  paed_mg_per_kg_dose_min: number | null;
+  paed_mg_per_kg_dose_max: number | null;
+  paed_max_mg_per_kg_day: number | null;
+  paed_max_single_mg: number | null;
 }
 
 /** An issued, not cancelled course of the patient still running today (RX9). */
@@ -63,6 +83,14 @@ export interface SafetyInput {
   diagnosis_count: number;
   /** Insurance route: the coverage card expired before today. */
   coverage_expired: boolean;
+  /** Phase 1b (RX21): what the patient said about allergies — an empty list is only "none" when `none_known`. */
+  allergy_status: AllergyStatus;
+  /** Phase 1b (RX21): the dated flag of a female patient, and how many days ago it was recorded (`null` = no date). */
+  pregnancy_status: PregnancyFlag | null;
+  pregnancy_recorded_days: number | null;
+  /** Phase 1b (RX14): the latest intake weight in kg and its age in days (`null` = none recorded). */
+  weight_kg: number | null;
+  weight_age_days: number | null;
 }
 
 export interface Warning {
@@ -80,6 +108,10 @@ export interface Warning {
 export const ADULT_FROM_YEARS = 12;
 /** No tetracycline under this age (tooth staining). */
 export const TETRACYCLINE_MIN_YEARS = 8;
+/** Phase 1b (RX21): a pregnancy flag recorded longer ago than 42 weeks is ignored (info "confirm"). */
+export const PREGNANCY_FLAG_MAX_DAYS = 42 * 7;
+/** Phase 1b (RX14): a child's weight older than this is not dosed by (caution "record weight"). */
+export const WEIGHT_MAX_AGE_DAYS = 30;
 
 // ---- term tables (draft content — clinician review pending) ----------------------------------------------------------
 
@@ -212,9 +244,20 @@ export const evaluate = (input: SafetyInput): Warning[] => {
     if (!found.has(warning.key)) found.set(warning.key, warning);
   };
   const conditionEntry = (id: ConditionId) => entryNaming(input.chronic_conditions, FOLDED_CONDITIONS[id]);
-  const pregnant = conditionEntry('pregnancy');
-  const breastfeeding = conditionEntry('breastfeeding');
+  // Pregnancy and breastfeeding: the chronic-condition text (1a), or the dated flag (1b) — a pregnancy flag older than 42 weeks
+  // is ignored and said once ("confirm").
+  const flagStale = input.pregnancy_status === 'pregnant' && input.pregnancy_recorded_days !== null && input.pregnancy_recorded_days > PREGNANCY_FLAG_MAX_DAYS;
+  const pregnantEntry = conditionEntry('pregnancy');
+  const breastfeedingEntry = conditionEntry('breastfeeding');
+  const pregnant = pregnantEntry !== undefined || (input.pregnancy_status === 'pregnant' && !flagStale);
+  const breastfeeding = breastfeedingEntry !== undefined || input.pregnancy_status === 'breastfeeding';
+  /** The text entry named in the warning, or the flag when only the flag tells it. */
+  const pregnancyParams = (entry: string | undefined, flag: PregnancyFlag): Record<string, string> => (entry !== undefined ? { with: entry } : { with: '', flag });
   const adult = input.age_years === null || input.age_years >= ADULT_FROM_YEARS;
+  // RX14: a child (under 12) is dosed by weight — the intake weight of the last 30 days.
+  const child = !adult;
+  const weight = input.weight_kg !== null && input.weight_kg > 0 && input.weight_age_days !== null && input.weight_age_days <= WEIGHT_MAX_AGE_DAYS ? input.weight_kg : null;
+  const byWeight = (item: SafetyItem) => item.paed_mg_per_kg_dose_min !== null || item.paed_mg_per_kg_dose_max !== null;
 
   input.items.forEach((item, index) => {
     const pos = item.position;
@@ -256,13 +299,13 @@ export const evaluate = (input: SafetyInput): Warning[] => {
       if (entry) add({ key: `condition:${pos}:${rule.condition}`, severity: rule.severity, item: pos, rule: 'condition', params: { drug, class: hit, with: entry } });
     }
 
-    // Pregnancy and breastfeeding (the chronic-condition text; phase 1b adds the dated flag).
+    // Pregnancy and breastfeeding (the chronic-condition text, or the dated flag of phase 1b).
     if (pregnant && (classes.includes('tetracycline') || item.pregnancy !== 'none')) {
       const severity: Severity = classes.includes('tetracycline') || item.pregnancy === 'avoid' ? 'high' : 'caution';
-      add({ key: `pregnancy:${pos}`, severity, item: pos, rule: 'pregnancy', params: { drug, with: pregnant } });
+      add({ key: `pregnancy:${pos}`, severity, item: pos, rule: 'pregnancy', params: { drug, ...pregnancyParams(pregnantEntry, 'pregnant') } });
     }
     if (breastfeeding && item.pregnancy === 'avoid') {
-      add({ key: `breastfeeding:${pos}`, severity: 'caution', item: pos, rule: 'breastfeeding', params: { drug, with: breastfeeding } });
+      add({ key: `breastfeeding:${pos}`, severity: 'caution', item: pos, rule: 'breastfeeding', params: { drug, ...pregnancyParams(breastfeedingEntry, 'breastfeeding') } });
     }
 
     // Age: the entry's minimum, and no tetracycline under 8.
@@ -280,6 +323,32 @@ export const evaluate = (input: SafetyInput): Warning[] => {
           params: { drug, daily: formatNumber(item.daily_mg), max: formatNumber(item.max_daily_mg_adult) },
         });
       }
+    }
+
+    // RX14: a child's dose — never above the adult single dose; with a recent weight, mg/kg inside the entry's range and its
+    // daily maximum (without one, the whole prescription says so once, below).
+    if (child && item.single_mg !== null && item.paed_max_single_mg !== null && item.single_mg > item.paed_max_single_mg) {
+      add({
+        key: `paed_single_max:${pos}`, severity: 'high', item: pos, rule: 'paed_single_max',
+        params: { drug, mg: formatNumber(item.single_mg), max: formatNumber(item.paed_max_single_mg) },
+      });
+    }
+    if (child && weight !== null && byWeight(item) && item.single_mg !== null) {
+      const perKg = item.single_mg / weight;
+      const min = item.paed_mg_per_kg_dose_min;
+      const max = item.paed_mg_per_kg_dose_max;
+      if ((min !== null && perKg < min) || (max !== null && perKg > max)) {
+        add({
+          key: `paed_dose_range:${pos}`, severity: 'high', item: pos, rule: 'paed_dose_range',
+          params: { drug, mg_per_kg: formatNumber(perKg), min: min === null ? '' : formatNumber(min), max: max === null ? '' : formatNumber(max) },
+        });
+      }
+    }
+    if (child && weight !== null && item.daily_mg !== null && item.paed_max_mg_per_kg_day !== null && item.daily_mg / weight > item.paed_max_mg_per_kg_day) {
+      add({
+        key: `paed_daily_max:${pos}`, severity: 'high', item: pos, rule: 'paed_daily_max',
+        params: { drug, mg_per_kg: formatNumber(item.daily_mg / weight), max: formatNumber(item.paed_max_mg_per_kg_day) },
+      });
     }
 
     // Duplicates: an earlier line of the same class, then a course still running.
@@ -301,8 +370,16 @@ export const evaluate = (input: SafetyInput): Warning[] => {
 
   const valve = conditionEntry('heart_valve');
   if (valve) add({ key: 'heart_valve', severity: 'info', item: null, rule: 'heart_valve', params: { with: valve } });
-  // Before phase 1b there is no "none known": an empty list is said once.
-  if (input.allergies.length === 0) add({ key: 'no_allergies', severity: 'info', item: null, rule: 'no_allergies', params: {} });
+  // RX21: an empty list means "none" only when the patient said so (`none_known`); otherwise nobody asked yet.
+  if (input.allergies.length === 0 && input.allergy_status !== 'none_known') {
+    add({ key: 'allergy_unknown', severity: 'caution', item: null, rule: 'allergy_unknown', params: {} });
+  }
+  if (flagStale) add({ key: 'pregnancy_confirm', severity: 'info', item: null, rule: 'pregnancy_confirm', params: { days: String(input.pregnancy_recorded_days) } });
+  // RX14: a child with a weight-dosed line and no weight of the last 30 days — *Record weight*.
+  if (child && input.items.some((item) => !item.free_text && byWeight(item)) && weight === null) {
+    if (input.weight_kg === null || input.weight_age_days === null) add({ key: 'weight_missing', severity: 'caution', item: null, rule: 'weight_missing', params: {} });
+    else add({ key: 'weight_stale', severity: 'caution', item: null, rule: 'weight_stale', params: { days: String(input.weight_age_days) } });
+  }
   if (input.payment_route === 'insurance') {
     if (input.diagnosis_count === 0) add({ key: 'insurance_no_diagnosis', severity: 'caution', item: null, rule: 'insurance_no_diagnosis', params: {} });
     if (input.coverage_expired) add({ key: 'insurance_card_expired', severity: 'caution', item: null, rule: 'insurance_card_expired', params: {} });

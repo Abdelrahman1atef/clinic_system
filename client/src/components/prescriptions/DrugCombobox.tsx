@@ -6,7 +6,7 @@ export interface DrugComboboxProps {
   /** A catalogue entry was picked (RX6: its defaults fill the line). */
   onPick: (drug: Drug) => void;
   /** *Add "…" as a typed drug* — a line typed by hand (checked by nobody: info "not checked"). */
-  onTyped: (name: string) => void;
+  onTyped?: (name: string) => void;
   disabled?: boolean;
 }
 
@@ -36,7 +36,7 @@ export function DrugCombobox({ onPick, onTyped, disabled }: DrugComboboxProps) {
           </span>
         )}
         onSelect={onPick}
-        footer={(query) => (query.trim() ? { label: t('prescriptions.panel.typed_option', { name: query.trim() }), onSelect: () => onTyped(query.trim()) } : null)}
+        footer={(query) => (onTyped && query.trim() ? { label: t('prescriptions.panel.typed_option', { name: query.trim() }), onSelect: () => onTyped(query.trim()) } : null)}
         emptyLabel={t('prescriptions.panel.no_match')}
       />
       <p className="text-sm text-text-secondary">{t('prescriptions.panel.controlled_hint')}</p>

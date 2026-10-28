@@ -74,6 +74,10 @@ export const findById = (id: string, organization_id: string) => prisma.drugCata
 export const findMany = (organization_id: string, ids: readonly string[]) =>
   ids.length === 0 ? Promise.resolve([] as DrugRow[]) : prisma.drugCatalogItem.findMany({ where: { organization_id, id: { in: [...ids] } }, select: DRUG_SELECT });
 
+/** 053 phase 1b (RX18): the entries of these seed keys (any state) — a seeded set names its drugs by seed key. */
+export const findManyBySeedKeys = (organization_id: string, keys: readonly string[]) =>
+  keys.length === 0 ? Promise.resolve([] as DrugRow[]) : prisma.drugCatalogItem.findMany({ where: { organization_id, seed_key: { in: [...keys] } }, select: DRUG_SELECT });
+
 /** RX11: the generic names of the controlled entries (a typed name equal to one, folded, is refused). */
 export const controlledNames = async (organization_id: string): Promise<string[]> =>
   (await prisma.drugCatalogItem.findMany({ where: { organization_id, controlled: true }, select: { generic_name: true } })).map((r) => r.generic_name);

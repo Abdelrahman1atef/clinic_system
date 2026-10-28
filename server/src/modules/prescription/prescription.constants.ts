@@ -37,11 +37,23 @@ export const COURSE_LOOKBACK_DAYS = MAX_DURATION_DAYS + 1;
 /** RX7: a weight recorded within this many days is copied onto the prescription. */
 export const WEIGHT_MAX_AGE_DAYS = 30;
 
-/** What a line may carry (mass-assignment guard). */
+/** What a line may carry (mass-assignment guard). Phase 1b: `mg_per_kg` (a child's weight dose, RX14). */
 export const ITEM_FIELDS = [
   'drug_catalog_item_id', 'generic_name', 'generic_name_ar', 'form', 'strength', 'route', 'dose', 'dose_unit', 'frequency', 'prn', 'prn_reason',
-  'duration_days', 'quantity', 'quantity_unit', 'instructions_en', 'instructions_ar', 'substitution_allowed', 'indication',
+  'duration_days', 'quantity', 'quantity_unit', 'instructions_en', 'instructions_ar', 'substitution_allowed', 'indication', 'mg_per_kg',
 ] as const;
 
 /** The audit entity of a prescription (the drafts a cancelled visit discards and *Correct*'s new draft are recorded by the service). */
 export const PRESCRIPTION_ENTITY = 'prescription';
+
+// ---- phase 1b -----------------------------------------------------------------------------------------------------------
+
+/** RX14: the largest mg/kg a line may carry (a typing guard; the entry's range is the warning). */
+export const MAX_MG_PER_KG = 1000;
+/** RX20: the hub's *Recent prescriptions* card shows the last three. */
+export const RECENT_COUNT = 3;
+/** RX17: the channels a prescription is sent on (§13); WhatsApp when the request names none. */
+export const SEND_CHANNELS = Object.values($Enums.MessageChannel) as readonly $Enums.MessageChannel[];
+export const DEFAULT_SEND_CHANNEL: $Enums.MessageChannel = 'whatsapp';
+/** RX17: the template type of a prescription's message. */
+export const PRESCRIPTION_TEMPLATE_TYPE: $Enums.MessageTemplateType = 'prescription';

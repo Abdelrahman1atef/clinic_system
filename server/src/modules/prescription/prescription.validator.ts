@@ -2,8 +2,8 @@ import { body } from 'express-validator';
 import { enumIn, msg, optionalString, reasonText, uuidParam } from '../../shared/validation';
 import { DOSE_FREQUENCIES, DOSE_UNITS, DRUG_FORMS, DRUG_ROUTES } from '../drug-catalog/drug-catalog.constants';
 import {
-  ACK_REASON_MAX, INDICATION_MAX, INSTRUCTIONS_MAX, MAX_DIAGNOSES, MAX_DOSE, MAX_DURATION_DAYS, MAX_ITEMS, NOTES_MAX, PAYMENT_ROUTES, PRINT_LANGUAGES,
-  PRN_REASON_MAX, QUANTITY_UNITS, REASON_MAX, REASON_MIN,
+  ACK_REASON_MAX, INDICATION_MAX, INSTRUCTIONS_MAX, MAX_DIAGNOSES, MAX_DOSE, MAX_DURATION_DAYS, MAX_ITEMS, MAX_MG_PER_KG, NOTES_MAX, PAYMENT_ROUTES,
+  PRINT_LANGUAGES, PRN_REASON_MAX, QUANTITY_UNITS, REASON_MAX, REASON_MIN, SEND_CHANNELS,
 } from './prescription.constants';
 
 /**
@@ -45,6 +45,8 @@ const ITEMS = [
   itemString('instructions_ar', INSTRUCTIONS_MAX),
   body('items.*.substitution_allowed').optional().isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'substitution_allowed')),
   itemString('indication', INDICATION_MAX),
+  // Phase 1b (RX14): a child's weight dose in mg/kg.
+  itemPositive('mg_per_kg', MAX_MG_PER_KG),
 ];
 
 const HEADER = [
@@ -59,7 +61,26 @@ export const validateEncounterId = [uuidParam('encounterId')];
 export const validatePatientId = [uuidParam('patientId')];
 export const validateId = [uuidParam('id')];
 
-export const validateCreate = [uuidParam('encounterId'), ...ITEMS, ...HEADER];
+/**
+ * Phase 1b (RX18, RX19): a new draft comes from its lines, a set (`set_id`) or an earlier prescription (`repeat_of`) — one of
+ * them only.
+ */
+const SOURCE = [
+  body('set_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'set_id')),
+  body('repeat_of').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'repeat_of')),
+  body('set_id')
+    .custom((_value, { req }) => {
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const given = [b.set_id, b.repeat_of].filter((x) => x !== undefined && x !== null).length + (Array.isArray(b.items) && b.items.length > 0 ? 1 : 0);
+      return given <= 1;
+    })
+    .withMessage(msg('prescription.one_source', 'set_id')),
+];
+
+export const validateCreate = [uuidParam('encounterId'), ...ITEMS, ...HEADER, ...SOURCE];
+
+/** Phase 1b (RX17): the channel to send on (WhatsApp when none is named). */
+export const validateSend = [uuidParam('id'), enumIn('channel', SEND_CHANNELS)];
 
 export const validateUpdate = [
   uuidParam('id'),

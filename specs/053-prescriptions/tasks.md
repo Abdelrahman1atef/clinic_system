@@ -88,50 +88,87 @@ process (§3). **Two merge units**: Phase 1a (T001–T024) merges first; Phase 1
 
 ## PHASE 1b — prescribing speed (US5–US9)
 
-- [ ] T025 *(phase 1b — next)* Schema + `<ts>_prescriptions_speed_enum` (`MessageTemplateType`, `MessageRelatedType` += `prescription`) +
+*As built (2026-10-28): written on the same branch on top of the committed 1a (4057cd7a), not after a merge; the tests were
+written first but not run — "red → green" below means "written", the gate (T041) checks it.*
+
+- [X] T025 Schema + `<ts>_prescriptions_speed_enum` (`MessageTemplateType`, `MessageRelatedType` += `prescription`) +
   `<ts+1>_prescriptions_speed` (`prescription_sets`, patient columns, `allergy_status` backfill `-- rollback-safe`,
-  Receptionist print grant); `permissions.ts`; tenant-tables; grants test extended red → green
-- [ ] T026 *(phase 1b — next)* [P] Red → green fixtures + mirrors: paediatric, pregnancy, allergy-status cases, `doseFromWeight`;
-  `message-placeholders-reference.json` (type `prescription`, three placeholders)
+  Receptionist print grant); `permissions.ts`; tenant-tables; grants test extended red → green — *as built:
+  `20261029160000_prescriptions_speed_enum` + `20261029170000_prescriptions_speed` (also `prescriptions.allergy_status_snapshot`,
+  CHECKs, one DATA STEP per organisation for the backfill and the grant); `schema.prisma` `AllergyStatus`, `PregnancyStatus`,
+  `PrescriptionSet`; `config/{permissions,support-session}.ts`; `shared/tenant-tables.ts`; `audit.registry.ts`
+  (`prescription-sets` soft delete, prescriptions `selfAudited: ['send']`); new `tests/migrations/prescriptions-speed.test.ts`,
+  `prescriptions-grants.test.ts` now expects the 1a step without the Receptionist*
+- [X] T026 [P] Red → green fixtures + mirrors: paediatric, pregnancy, allergy-status cases, `doseFromWeight`;
+  `message-placeholders-reference.json` (type `prescription`, three placeholders) — *as built: `shared/dose.ts` `isChild`,
+  `weightFresh`, `defaultMgPerKg`, `doseFromWeight`; `shared/prescription-safety.ts` `allergy_unknown` (replaces
+  `no_allergies`), `pregnancy_confirm`, `weight_missing` / `weight_stale`, `paed_dose_range` / `paed_daily_max` /
+  `paed_single_max`; `shared/message-placeholders.ts` + `formatPrescriptionLines`; the three client mirrors; the fixtures
+  (+ client copies) and `tests/shared/dose.test.ts`, `tests/communication/placeholders.test.ts` and their client twins*
 
 **US5 — Favourite sets (P1)**
-- [ ] T027 *(phase 1b — next)* [US5] Red `server/tests/prescription-sets/*.test.ts`: personal (owner only, another's 404, ≤ 50) vs clinic-wide
+- [X] T027 [US5] Red `server/tests/prescription-sets/*.test.ts`: personal (owner only, another's 404, ≤ 50) vs clinic-wide
   (`drug_catalog:write`), ≤ 10 items, diagnosis-code order, draft from `set_id` (inactive / controlled skipped with a
-  note), six seeded insert-only, soft delete, audit
-- [ ] T028 *(phase 1b — next)* [US5] `modules/prescription-set/` five files + seed; create-from-set in `prescription.service` → green
-- [ ] T029 *(phase 1b — next)* [US5] Client `SetChips`, `SaveSetDialog`, `pages/AdminPrescriptionSets.tsx` (lazy route, nav) + tests
+  note), six seeded insert-only, soft delete, audit — *as built: `tests/prescription-sets/{sets,apply}.test.ts`*
+- [X] T028 [US5] `modules/prescription-set/` five files + seed; create-from-set in `prescription.service` → green — *as built:
+  routes / controller / service / repository / validator / constants + `prescription-set.seed.ts` (six `dental:<slug>` sets on
+  the dental specialty seeders); `drug-catalog` `findBySeedKeys`; `POST /encounters/:id/prescriptions` `set_id` (one
+  source, `skipped`); `app.ts` `/api/v1/prescription-sets`*
+- [X] T029 [US5] Client `SetChips`, `SaveSetDialog`, `pages/AdminPrescriptionSets.tsx` (lazy route, nav) + tests — *as built:
+  `api/prescription-sets.ts`; the chips above the drug picker in `PrescriptionEditor`, *Save as my set*; help topic
+  `prescription_sets`; tests `PrescriptionPanel.test.tsx` (phase 1b block), `pages/AdminPrescriptionSets.test.tsx`,
+  `lines.test.ts` (`setItemOfLine`)*
 
 **US6 — Child dosing (P1)**
-- [ ] T030 *(phase 1b — next)* [US6] Red: under 12 → child mode; intake weight ≤ 30 days used + snapshotted; older / none → caution; mg/kg out
-  of range → high; mL rounded to 0.5, capped at the adult single dose
-- [ ] T031 *(phase 1b — next)* [US6] Service + client `ChildDoseHint` in ItemRow, *Record weight* → intake dialog → green
+- [X] T030 [US6] Red: under 12 → child mode; intake weight ≤ 30 days used + snapshotted; older / none → caution; mg/kg out
+  of range → high; mL rounded to 0.5, capped at the adult single dose — *as built: `tests/prescriptions/child-dosing.test.ts`
+  (+ `fixtures.ts` `childPatient`, `recordWeight`; the visit's day is now the clinic's day)*
+- [X] T031 [US6] Service + client `ChildDoseHint` in ItemRow, *Record weight* → intake dialog → green — *as built: the visit
+  list's `dosing`, item `limits` / `mg_per_kg`, `childDoseOf` for set and repeat lines; *Record weight* goes to the visit's
+  intake card (`Encounter.tsx`), which reloads the list on save; tests `ChildDoseHint.test.tsx`, `lines.test.ts`
+  (`weightDoseOf`, `lineOfDrug` with a weighed child)*
 
 **US7 — Repeat, hub card, on-course chip (P2)**
-- [ ] T032 *(phase 1b — next)* [US7] Red: `repeat_of` (same patient, open visit, checks re-run, doses recomputed, no diagnoses copied); summary
-  key `prescriptions` (last three, running courses); two-organisation 404
-- [ ] T033 *(phase 1b — next)* [US7] `prescription.summary.ts` + repeat → green; client `RecentPrescriptionsCard` (OverviewTab), `OnCourseChip`
-  (PatientHubHeader, PatientStrip); `hubTabs.ts` unchanged; tests
+- [X] T032 [US7] Red: `repeat_of` (same patient, open visit, checks re-run, doses recomputed, no diagnoses copied); summary
+  key `prescriptions` (last three, running courses); two-organisation 404 — *as built: `tests/prescriptions/repeat-summary.test.ts`*
+- [X] T033 [US7] `prescription.summary.ts` + repeat → green; client `RecentPrescriptionsCard` (OverviewTab), `OnCourseChip`
+  (PatientHubHeader, PatientStrip); `hubTabs.ts` unchanged; tests — *as built: the summary answers `{ recent, on_course,
+  open_visit }`; the visit list's `on_course` feeds the strip; tests `RecentPrescriptionsCard.test.tsx` (+ `OnCourseChip`)*
 
 **US8 — Hand-over: print and send (P1)**
-- [ ] T034 *(phase 1b — next)* [US8] Red: Receptionist print = issued + today + own branches (draft / yesterday / other branch 404); Today field
+- [X] T034 [US8] Red: Receptionist print = issued + today + own branches (draft / yesterday / other branch 404); Today field
   `prescriptions_ready`; send needs print + `messages:send` (assistant 403), issued only, consent / contact, lines joined
-  " ؛ " without newlines, related `prescription`, audit; support session refused
-- [ ] T035 *(phase 1b — next)* [US8] `prescription.today.ts` (`registerTodayCardField`), send, `message-placeholders.ts` + client mirror,
-  `message-template.seed.ts` set → green
-- [ ] T036 *(phase 1b — next)* [US8] Client chip *Prescription ready* (`useTodayActions`, TodayCard, WaitingTable, AppointmentDialog),
-  `SendDialog`, *Send to patient* in Next steps + tests
+  " ؛ " without newlines, related `prescription`, audit; support session refused — *as built:
+  `tests/prescriptions/front-desk.test.ts`, `tests/support-sessions/read-only.test.ts` (deny rows), `tests/rbac/matrix.test.ts`,
+  `tests/architecture/auth-matrix.test.ts`*
+- [X] T035 [US8] `prescription.today.ts` (`registerTodayCardField`), send, `message-placeholders.ts` + client mirror,
+  `message-template.seed.ts` set → green — *as built: `POST /prescriptions/:id/send` + `/send/preview` through
+  `messageService` (related type `prescription`, `findPatientPrescription`; manual routes refuse it — `MANUAL_RELATED_TYPES`);
+  six seeded templates (`tests/communication/seed.test.ts`)*
+- [X] T036 [US8] Client chip *Prescription ready* (`useTodayActions`, TodayCard, WaitingTable, AppointmentDialog),
+  `SendDialog`, *Send to patient* in Next steps + tests — *as built: `SendMessageDialog` leaves `prescription` templates out;
+  tests `SendDialog.test.tsx`, `appointments/useTodayActions.053.test.tsx`, `locales.test.ts` (type, placeholders, plurals)*
 
 **US9 — Allergy status and pregnancy flag (P2)**
-- [ ] T037 *(phase 1b — next)* [US9] Red: allergy added → `listed`; `none_known` with allergies 422; cleared → `unknown`; pregnancy fields female
-  only, dates not in the future; checks use them; 42-week stale → info; print snapshot
-- [ ] T038 *(phase 1b — next)* [US9] `modules/patient` validator / service / constants + safety wiring → green; client `PatientForm`,
-  `form-values.ts`, `medical-options.ts`, hub "No known allergies" chip, panel allergies line + tests
+- [X] T037 [US9] Red: allergy added → `listed`; `none_known` with allergies 422; cleared → `unknown`; pregnancy fields female
+  only, dates not in the future; checks use them; 42-week stale → info; print snapshot — *as built:
+  `tests/patients/{allergy-pregnancy,allergy-rules}.test.ts`; `tests/prescriptions/safety.test.ts` (`allergy_unknown`)*
+- [X] T038 [US9] `modules/patient` validator / service / constants + safety wiring → green; client `PatientForm`,
+  `form-values.ts`, `medical-options.ts`, hub "No known allergies" chip, panel allergies line + tests — *as built:
+  `patient.rules.ts` `resolveAllergyStatus`, `checkPregnancy`; `patient-import.queue.ts` sets `listed`;
+  `prescriptions.allergy_status_snapshot` at issue; the print's allergies line from the snapshot; a `null` status (the box
+  unticked) is `unknown` again; tests `patients/PatientForm.allergy-pregnancy.test.tsx`, `reports/PrescriptionReport.test.tsx`*
 
 **Polish 1b**
-- [ ] T039 *(phase 1b — next)* e2e: a set printed in 3 clicks; the receptionist prints and sends from Today (`e2e/prescription.spec.ts`)
-- [ ] T040 *(phase 1b — next)* Docs: `phases.md` tick 1b; status report; todo-later (WhatsApp template approval, seeded sets review); CLAUDE.md
-  block; user stories (receptionist); help topics
-- [ ] T041 *(phase 1b — next)* Gate (T023 + prescription-sets, patients, communication per file, appointments); walk; owner "merge"; push
+- [ ] T039 e2e: a set printed in 3 clicks; the receptionist prints and sends from Today (`e2e/prescription.spec.ts`) —
+  *not written in this pass (needs the built stack; `docs/todo-later.md` *053*)*
+- [X] T040 Docs: `phases.md` tick 1b; status report; todo-later (WhatsApp template approval, seeded sets review); CLAUDE.md
+  block; user stories (receptionist); help topics — *as built: also `docs/mvp-specification-v1.md` (a 1.51 addition — *Built in
+  phase 1b* notes in §7, §9, §13, §19, §20, §21, §22, §25, §28), `specs/README.md` row 053, `docs/agents/codebase-map.md`,
+  `docs/user-stories-and-workflows{,.ar}.md` (US-REC-14, US-DOC-19, US-ADM-17, the patient form)*
+- [ ] T041 Gate (T023 + prescription-sets, patients, communication per file, appointments); walk; owner "merge"; push —
+  *not run (agent had no test runner: under 0.5 GB free, another worktree's gate running; nothing was compiled)*
 
 **Dependencies**: T001–T003 → T004–T008 → US1 → US2 → US3; US4 after T008 (its seed with T010). 1b after 1a is merged:
-T025–T026 → US5 → US6; US7, US8, US9 each after T026. [P] tasks touch different files.
+T025–T026 → US5 → US6; US7, US8, US9 each after T026. [P] tasks touch different files. *As built: 1b was written on top of
+the committed 1a before any merge; the two merge together after the gate.*

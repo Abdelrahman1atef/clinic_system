@@ -63,9 +63,11 @@ describe('prescriptions migration', () => {
     return out;
   };
 
+  // Phase 1b gave the Receptionist Prescriptions Print in config/permissions.ts and in its own migration (`…_prescriptions_speed`,
+  // tests/migrations/prescriptions-speed.test.ts) — this 1a data step grants everything else.
   const expected = () =>
     Object.fromEntries(
-      SYSTEM_ROLE_SLUGS.map((slug) => [
+      SYSTEM_ROLE_SLUGS.filter((slug) => slug !== 'receptionist').map((slug) => [
         slug,
         DEFAULT_ROLE_GRANTS[slug].filter((g) => g.resource === 'prescriptions' || g.resource === 'drug_catalog').map((g) => `${g.resource}:${g.action}:${g.scope}`).sort(),
       ] as const).filter(([, grants]) => grants.length > 0),

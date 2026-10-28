@@ -1,4 +1,4 @@
-# Quickstart: validate prescriptions, phase 1a (053)
+# Quickstart: validate prescriptions, phases 1a and 1b (053)
 
 ## Prerequisites
 
@@ -52,7 +52,40 @@
 10. **Module off** — console → *Feature flags* → `core.prescriptions` off: the visit's section is read-only with the *not
     in your plan* refusal on writes; reads and prints still work.
 
-## Gate (T023) — not run
+## Phase 1b — check the data steps
+
+1. `SELECT allergy_status, count(*) FROM patients GROUP BY 1` → patients with allergies `listed`, the rest `unknown`.
+2. The 1a role query above → the system Receptionist now holds `prescriptions:print`.
+3. `SELECT seed_key FROM prescription_sets WHERE owner_user_id IS NULL` → six `dental:*` sets for a dental clinic;
+   `SELECT type, channel, language FROM message_templates WHERE type = 'prescription'` → six templates; restarting the API
+   adds none. `node dist/cli/rls-check.js` → `prescription_sets` covered.
+
+## Phase 1b — scenarios
+
+11. **A set in three clicks (US5, SC-001)** — a visit with diagnosis K04.7 → *Prescription*: the chips show *Dental
+    abscess* and *Dental abscess — penicillin allergy* first → click *Dental abscess* (amoxicillin + ibuprofen, the
+    diagnosis linked) → *Issue and print*. Switch off chlorhexidine in *Drug list* and use *After extraction* → a notice
+    names the skipped drug. *Save as my set* on a draft → it shows among the chips for you only.
+12. **Child dosing (US6)** — a 6-year-old with an intake weight of 20 kg today → amoxicillin 250 mg/5 mL: the hint reads
+    30 mg/kg = 600 mg → **12 mL**; *Use weight dose*; issue → the print shows the weight and its day. A child never
+    weighed → caution *record weight* → *Record weight* opens the intake; save 15 kg → the hint follows. 12 mL for a
+    15 kg child → high *outside the range*. *Child — after extraction* for a 13 kg child → 8 mL paracetamol, 6.5 mL
+    ibuprofen.
+13. **Repeat, hub card, on course (US7)** — the patient hub → *Overview* → *Recent prescriptions* (last three, *Print*);
+    with an open visit, *Repeat* → a draft there with the same drugs, checked again (a running course of the same class
+    warns), no diagnosis copied. The hub header and the visit strip show *On course: Amoxicillin until <date>*; the
+    patient's medicines are unchanged.
+14. **Front desk (US8, SC-006)** — as the Receptionist on *Today*: the finished visit's card shows *Prescription ready* →
+    *Print prescription* (A5 opens) or *Send prescription* → SMS → *Send* (2 clicks); the message is in the patient's
+    *Messages* with the number, the drugs on one line joined by " ؛ " and the code. Yesterday's prescription, a draft or
+    another branch's is not reachable (open `/prescriptions/<id>` → *not found*). As the Assistant: *Print* yes, *Send*
+    refused. WhatsApp outside the 24-hour window needs the approved template (owner).
+15. **Allergy status and pregnancy (US9)** — the patient form: tick *No known allergies* → the prescription's allergy
+    caution is gone and the print says *None known*; add an allergy with it ticked → refused; clear the list → *not
+    recorded* again. A female patient marked *Pregnant* → ibuprofen high; move the recorded day 300 days back → only an
+    info asking to confirm. A male patient → the flag is not offered (the API refuses it).
+
+## Gate (T023 + T041) — not run
 
 Not run: the implementing agent had no test runner (the machine had under 0.5 GB free and another worktree's gate was
 running). Run in this order and record the numbers here:
@@ -62,8 +95,8 @@ running). Run in this order and record the numbers here:
 | Prisma client | `cd server && npx prisma generate` | not run |
 | Types | `npm run typecheck` (server, client, admin) | not run |
 | Lint | `npm run lint` (server, client, admin) | not run |
-| Server tests | folders shared, prescriptions, drug-catalog, migrations (per file), architecture, rbac, audit, isolation, entitlements, support-sessions, encounters, intake, organizations, users, text-suggestions, platform | not run |
+| Server tests | folders shared, prescriptions, prescription-sets, drug-catalog, patients, communication (per file), migrations (per file), architecture, rbac, audit, isolation, entitlements, support-sessions, appointments, encounters, intake, organizations, users, text-suggestions, platform | not run |
 | Client tests | 4 vitest shards | not run |
 | Build | `npm run build:check` (client), admin build | not run |
 | Migrations | `node scripts/check-migration-safety.mjs`, drift check | not run |
-| Walk | scenarios 1–10 above, English and Arabic, 390 px and 1366 px | not done |
+| Walk | scenarios 1–15 above, English and Arabic, 390 px and 1366 px | not done |

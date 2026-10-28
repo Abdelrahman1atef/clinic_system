@@ -36,6 +36,8 @@ export default function Today() {
   const [providerId, setProviderId] = useState(() => (branchWide && isProvider && user ? user.id : ''));
   const board = useTodayBoard({ date, providerId: branchWide && providerId ? providerId : undefined });
   const [selected, setSelected] = useState<appointmentsApi.Appointment | null>(null);
+  // 053 phase 1b (RX16): the opened card's issued prescriptions (*Prescription ready* in the dialog).
+  const [selectedRx, setSelectedRx] = useState<appointmentsApi.TodayCard['prescriptions_ready']>(null);
 
   const providerOptions = useMemo(() => {
     const listed = board.data?.providers ?? [];
@@ -47,6 +49,7 @@ export default function Today() {
   const openAppointment = async (card: appointmentsApi.TodayCard) => {
     try {
       setSelected(await appointmentsApi.get(card.appointment.id));
+      setSelectedRx(card.prescriptions_ready ?? null);
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
@@ -125,6 +128,7 @@ export default function Today() {
           <AppointmentDialog
             appointment={selected}
             from="today"
+            prescriptionsReady={selectedRx}
             onClose={() => setSelected(null)}
             onChanged={(appointment) => {
               setSelected(appointment);

@@ -3,18 +3,23 @@ import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound, validationError, type FieldFailure } from '../../shared/errors';
 import { foldSearchText } from '../../shared/arabic';
 import { addDays, dateInZone, daysBetween, isoDate, parseDate } from '../../shared/time';
-import { courseEnd, dailyMg, quantityFor } from '../../shared/dose';
+import { courseEnd, dailyMg, defaultMgPerKg, doseFromWeight, dosedByWeight, isChild, mgPerDose, quantityFor, weightFresh } from '../../shared/dose';
 import { evaluate, highKeys, unacknowledged, type RunningCourse, type SafetyItem, type Warning } from '../../shared/prescription-safety';
 import { padSequence, yearlySequenceName } from '../../shared/sequence';
 import * as auditService from '../audit/audit.service';
+import { worksIn } from '../branch/branch.service';
 import * as encounterService from '../encounter/encounter.service';
 import * as intakeService from '../intake/intake.service';
 import * as drugCatalogService from '../drug-catalog/drug-catalog.service';
 import type { DrugRow } from '../drug-catalog/drug-catalog.repository';
+import * as messageService from '../message/message.service';
+import * as templateService from '../message-template/message-template.service';
+import * as prescriptionSetService from '../prescription-set/prescription-set.service';
+import type { SkippedLine } from '../prescription-set/prescription-set.service';
 import * as repo from './prescription.repository';
 import {
-  ACK_REASON_MAX, CODE_ALPHABET, CODE_LENGTH, COURSE_LOOKBACK_DAYS, MAX_DIAGNOSES, MAX_ITEMS, NUMBER_PREFIX, NUMBER_WIDTH, PRESCRIPTION_ENTITY, SEQUENCE_BASE,
-  WEIGHT_MAX_AGE_DAYS,
+  ACK_REASON_MAX, CODE_ALPHABET, CODE_LENGTH, COURSE_LOOKBACK_DAYS, DEFAULT_SEND_CHANNEL, MAX_DIAGNOSES, MAX_ITEMS, NUMBER_PREFIX, NUMBER_WIDTH,
+  PRESCRIPTION_ENTITY, PRESCRIPTION_TEMPLATE_TYPE, SEND_CHANNELS, SEQUENCE_BASE,
 } from './prescription.constants';
 
 /**
@@ -23,6 +28,9 @@ import {
  * the window (RX2), who may write and issue (RX3), the lines and their snapshots (RX6), the diagnoses (RX5), issue with its
  * number, code and snapshots (RX7), immutability, cancel and *Correct* (RX8), the warnings and their acknowledgement (RX9–RX10)
  * and the outright refusals (RX11). The generic audit middleware records the plain writes and the sensitive read.
+ * Phase 1b: a draft from a set (RX18) or a repeat (RX19), child dosing from the intake weight (RX14), the front desk's reach of
+ * today's issued prescriptions (RX16), sending one to the patient through the message service (RX17), the allergy status and
+ * pregnancy flag in the checks (RX21), and the patient's running courses for the *On course* chip (RX20).
  */
 
 export interface Actor {
@@ -86,7 +94,23 @@ const assertWindow = (visit: VisitWindow, timeZone: string) => {
 
 // ---- presenters ---------------------------------------------------------------------------------------------------------
 
-const toItem = (item: repo.PrescriptionRow['items'][number]) => ({
+/**
+ * Phase 1b (RX14): what a draft line's child-dose hint computes with — the entry's strength and paediatric limits (`null` for a
+ * typed line, an entry not loaded, or an issued prescription).
+ */
+const limitsOf = (entry: DrugRow | undefined) =>
+  entry
+    ? {
+        strength_mg: num(entry.strength_mg),
+        strength_per_ml: num(entry.strength_per_ml),
+        paed_mg_per_kg_dose_min: num(entry.paed_mg_per_kg_dose_min),
+        paed_mg_per_kg_dose_max: num(entry.paed_mg_per_kg_dose_max),
+        paed_max_mg_per_kg_day: num(entry.paed_max_mg_per_kg_day),
+        paed_max_single_mg: num(entry.paed_max_single_mg),
+      }
+    : null;
+
+const toItem = (item: repo.PrescriptionRow['items'][number], catalog?: Map<string, DrugRow>) => ({
   id: item.id,
   position: item.position,
   drug_catalog_item_id: item.drug_catalog_item_id,
@@ -109,6 +133,7 @@ const toItem = (item: repo.PrescriptionRow['items'][number]) => ({
   instructions_ar: item.instructions_ar,
   substitution_allowed: item.substitution_allowed,
   indication: item.indication,
+  limits: catalog && item.drug_catalog_item_id ? limitsOf(catalog.get(item.drug_catalog_item_id)) : null,
 });
 
 /** RX5: a draft shows the live links only; an issued prescription keeps its copies (a removed finding is marked). */
@@ -117,7 +142,7 @@ const diagnosesOf = (row: repo.PrescriptionRow) =>
     .filter((d) => row.status !== 'draft' || d.diagnosis.deleted_at === null)
     .map((d) => ({ diagnosis_id: d.diagnosis_id, code: d.code, name: d.name, name_ar: d.name_ar, removed: d.diagnosis.deleted_at !== null }));
 
-export const toPrescription = (row: repo.PrescriptionRow, extra: { warnings?: Warning[]; in_window?: boolean | null } = {}) => ({
+export const toPrescription = (row: repo.PrescriptionRow, extra: { warnings?: Warning[]; in_window?: boolean | null; catalog?: Map<string, DrugRow> } = {}) => ({
   id: row.id,
   encounter_id: row.encounter_id,
   encounter_number: row.encounter.encounter_number,
@@ -138,6 +163,8 @@ export const toPrescription = (row: repo.PrescriptionRow, extra: { warnings?: Wa
   weight_kg: num(row.weight_kg),
   weight_on: row.weight_on ? isoDate(row.weight_on) : null,
   allergies_snapshot: row.allergies_snapshot,
+  /** Phase 1b (RX21): the allergy status at issue — the print says "None known" / "Not recorded" (`null` before 1b). */
+  allergy_status_snapshot: row.allergy_status_snapshot,
   prescriber: nameOf(row.prescriber),
   prescriber_snapshot: row.prescriber_snapshot,
   print_language: row.print_language,
@@ -145,7 +172,7 @@ export const toPrescription = (row: repo.PrescriptionRow, extra: { warnings?: Wa
   safety_acknowledgements: row.safety_acknowledgements,
   /** §21 Prescriptions 2: an issued prescription of a visit cancelled later stays, marked. */
   visit_cancelled: row.encounter.status === 'cancelled',
-  items: row.items.map(toItem),
+  items: row.items.map((item) => toItem(item, row.status === 'draft' ? extra.catalog : undefined)),
   diagnoses: diagnosesOf(row),
   /** RX9: every draft answer carries the current warnings; issued and cancelled ones keep what was shown in `safety_acknowledgements`. */
   warnings: row.status === 'draft' ? (extra.warnings ?? []) : [],
@@ -168,6 +195,26 @@ export const ageOn = (dateOfBirth: Date | null, today: string): { years: number;
   return { years: Math.floor(months / 12), months };
 };
 
+/**
+ * Phase 1b (RX14): how a child is dosed in this visit — the age, whether that is a child (under 12), the latest intake weight with
+ * its day, how old it is and whether it is recent enough (30 days) to dose by.
+ */
+export interface Dosing {
+  age_years: number | null;
+  child: boolean;
+  weight_kg: number | null;
+  weight_on: string | null;
+  weight_age_days: number | null;
+  weight_fresh: boolean;
+}
+
+export const dosingOf = (dateOfBirth: Date | null, weight: { weight_kg: number; recorded_at: Date } | null, today: string, timeZone: string): Dosing => {
+  const age = ageOn(dateOfBirth, today)?.years ?? null;
+  const weightOn = weight ? dateInZone(weight.recorded_at, timeZone) : null;
+  const ageDays = weightOn ? daysBetween(weightOn, today) : null;
+  return { age_years: age, child: isChild(age), weight_kg: weight?.weight_kg ?? null, weight_on: weightOn, weight_age_days: ageDays, weight_fresh: weightFresh(ageDays) };
+};
+
 interface Context {
   timeZone: string;
   today: string;
@@ -175,10 +222,12 @@ interface Context {
   coverage: repo.CoverageRow | null;
   courses: RunningCourse[];
   catalog: Map<string, DrugRow>;
+  /** Phase 1b (RX14): the age and the intake weight. */
+  dosing: Dosing;
 }
 
-/** RX9: the patient's issued courses still running today (`issued_at` + the line's days ≥ today). */
-const runningCourses = async (patientId: string, organizationId: string, timeZone: string, today: string): Promise<RunningCourse[]> => {
+/** RX9: the patient's issued courses still running today (`issued_at` + the line's days ≥ today); RX20: the *On course* chip. */
+export const runningCourses = async (patientId: string, organizationId: string, timeZone: string, today: string): Promise<RunningCourse[]> => {
   const since = parseDate(addDays(today, -COURSE_LOOKBACK_DAYS));
   const rows = await repo.findIssuedSince(patientId, organizationId, since);
   return rows.flatMap((p) =>
@@ -192,14 +241,15 @@ const runningCourses = async (patientId: string, organizationId: string, timeZon
 const contextFor = async (patientId: string, organizationId: string, catalogIds: readonly string[], timeZone?: string): Promise<Context> => {
   const tz = timeZone ?? (await repo.findTimezone(organizationId));
   const today = dateInZone(new Date(), tz);
-  const [patient, coverage, courses, catalog] = await Promise.all([
+  const [patient, coverage, courses, catalog, weight] = await Promise.all([
     repo.findPatient(patientId, organizationId),
     repo.findCurrentCoverage(patientId, organizationId),
     runningCourses(patientId, organizationId, tz, today),
     drugCatalogService.findByIds(organizationId, catalogIds),
+    intakeService.latestWeightForPatient(patientId),
   ]);
   if (!patient) throw notFound('errors.patient_not_found');
-  return { timeZone: tz, today, patient, coverage, courses, catalog };
+  return { timeZone: tz, today, patient, coverage, courses, catalog, dosing: dosingOf(patient.date_of_birth, weight, today, tz) };
 };
 
 const coverageExpired = (ctx: Context) =>
@@ -208,35 +258,42 @@ const coverageExpired = (ctx: Context) =>
 const safetyItemOf = (item: repo.PrescriptionRow['items'][number], catalog: Map<string, DrugRow>): SafetyItem => {
   const entry = item.drug_catalog_item_id ? catalog.get(item.drug_catalog_item_id) : undefined;
   const freeText = !item.drug_catalog_item_id;
+  const strength = { strength_mg: num(entry?.strength_mg), strength_per_ml: num(entry?.strength_per_ml) };
   return {
     position: item.position,
     generic_name: item.generic_name,
     safety_classes: item.safety_classes,
     free_text: freeText,
-    daily_mg: freeText
-      ? null
-      : dailyMg({
-          dose: Number(item.dose), dose_unit: item.dose_unit, frequency: item.frequency,
-          strength_mg: num(entry?.strength_mg), strength_per_ml: num(entry?.strength_per_ml),
-        }),
+    daily_mg: freeText ? null : dailyMg({ dose: Number(item.dose), dose_unit: item.dose_unit, frequency: item.frequency, ...strength }),
+    // Phase 1b (RX14): one dose in mg and the entry's paediatric limits — the child's checks.
+    single_mg: freeText ? null : mgPerDose({ dose: Number(item.dose), dose_unit: item.dose_unit, ...strength }),
     max_daily_mg_adult: num(entry?.max_daily_mg_adult),
     min_age_years: num(entry?.min_age_years),
     pregnancy: entry?.pregnancy ?? 'none',
+    paed_mg_per_kg_dose_min: num(entry?.paed_mg_per_kg_dose_min),
+    paed_mg_per_kg_dose_max: num(entry?.paed_mg_per_kg_dose_max),
+    paed_max_mg_per_kg_day: num(entry?.paed_max_mg_per_kg_day),
+    paed_max_single_mg: num(entry?.paed_max_single_mg),
   };
 };
 
-/** RX9: the warnings of one draft in its patient's context. */
+/** RX9: the warnings of one draft in its patient's context (phase 1b: the allergy status, the pregnancy flag, the weight). */
 const warningsOf = (row: repo.PrescriptionRow, ctx: Context): Warning[] =>
   evaluate({
     allergies: ctx.patient.allergies,
     chronic_conditions: ctx.patient.chronic_conditions,
     current_medications: ctx.patient.current_medications,
-    age_years: ageOn(ctx.patient.date_of_birth, ctx.today)?.years ?? null,
+    age_years: ctx.dosing.age_years,
     items: row.items.map((item) => safetyItemOf(item, ctx.catalog)),
     running_courses: ctx.courses,
     payment_route: row.payment_route,
     diagnosis_count: row.diagnoses.filter((d) => d.diagnosis.deleted_at === null).length,
     coverage_expired: coverageExpired(ctx),
+    allergy_status: ctx.patient.allergy_status,
+    pregnancy_status: ctx.patient.pregnancy_status,
+    pregnancy_recorded_days: ctx.patient.pregnancy_status_on ? daysBetween(isoDate(ctx.patient.pregnancy_status_on), ctx.today) : null,
+    weight_kg: ctx.dosing.weight_kg,
+    weight_age_days: ctx.dosing.weight_age_days,
   });
 
 const catalogIdsOf = (rows: readonly repo.PrescriptionRow[]) =>
@@ -246,7 +303,7 @@ const catalogIdsOf = (rows: readonly repo.PrescriptionRow[]) =>
 const presentDraft = async (row: repo.PrescriptionRow, organizationId: string, inWindow: boolean | null = null) => {
   if (row.status !== 'draft') return toPrescription(row, { in_window: inWindow });
   const ctx = await contextFor(row.patient_id, organizationId, catalogIdsOf([row]));
-  return toPrescription(row, { warnings: warningsOf(row, ctx), in_window: inWindow });
+  return toPrescription(row, { warnings: warningsOf(row, ctx), in_window: inWindow, catalog: ctx.catalog });
 };
 
 // ---- guards -------------------------------------------------------------------------------------------------------------
@@ -272,9 +329,10 @@ const visitForWrite = (encounterId: string, actor: Actor, scope: Scope) => encou
  * RX6: the lines of a draft from the request — a catalogue entry (active, not controlled; its name, form, strength, route and
  * classes copied, its defaults used for what the request leaves out) or a typed drug (name and form; never a controlled
  * entry's name, RX11). Every line needs a dose, a unit and a frequency; days unless `stat`; a reason with PRN. The quantity
- * defaults to `quantityFor`.
+ * defaults to `quantityFor`. Phase 1b (RX14): with `dosing` (a set or a repeat for a child weighed in the last 30 days), a
+ * catalogue line with a mg/kg range is dosed by weight — its mg/kg (or the entry's starting one), mL rounded to 0.5, capped.
  */
-const buildItems = async (inputs: unknown, organizationId: string): Promise<repo.ItemData[]> => {
+const buildItems = async (inputs: unknown, organizationId: string, dosing: Dosing | null = null): Promise<repo.ItemData[]> => {
   const list = (Array.isArray(inputs) ? inputs : []) as Record<string, unknown>[];
   if (list.length > MAX_ITEMS) throw validationError([{ field: 'items', key: 'prescription.too_many_items', params: { max: MAX_ITEMS } }]);
   const ids = list.flatMap((i) => (typeof i.drug_catalog_item_id === 'string' && i.drug_catalog_item_id !== '' ? [i.drug_catalog_item_id] : []));
@@ -304,9 +362,17 @@ const buildItems = async (inputs: unknown, organizationId: string): Promise<repo
     else if (!entry && controlled.has(foldSearchText(genericName))) failures.push({ field: at('generic_name'), key: 'prescription.controlled_drug' });
     if (!form) failures.push({ field: at('form'), key: 'validation.required' });
 
-    const dose = typeof input.dose === 'number' ? input.dose : entry?.default_dose != null ? Number(entry.default_dose) : null;
-    const doseUnit = (input.dose_unit as $Enums.DoseUnit | undefined) ?? entry?.dose_unit ?? null;
+    let dose = typeof input.dose === 'number' ? input.dose : entry?.default_dose != null ? Number(entry.default_dose) : null;
+    let doseUnit = (input.dose_unit as $Enums.DoseUnit | undefined) ?? entry?.dose_unit ?? null;
     const frequency = (input.frequency as $Enums.DoseFrequency | undefined) ?? entry?.default_frequency ?? null;
+    let mgPerKg = typeof input.mg_per_kg === 'number' ? input.mg_per_kg : null;
+    // RX14: a child's line from a set or a repeat is dosed again from today's weight.
+    const childDose = entry && frequency && dosing ? childDoseOf(entry, frequency, mgPerKg, dosing) : null;
+    if (childDose) {
+      dose = childDose.dose;
+      doseUnit = childDose.dose_unit;
+      mgPerKg = childDose.mg_per_kg;
+    }
     const duration = 'duration_days' in input ? ((input.duration_days as number | null) ?? null) : (entry?.default_duration_days ?? null);
     const prn = input.prn === true;
     const prnReason = prn ? text(input.prn_reason) : null;
@@ -318,8 +384,9 @@ const buildItems = async (inputs: unknown, organizationId: string): Promise<repo
     if (!genericName || !form || dose === null || !doseUnit || !frequency) return null;
 
     const computed = quantityFor({ dose, dose_unit: doseUnit, frequency, duration_days: duration, form });
-    const quantity = typeof input.quantity === 'number' ? input.quantity : (computed?.quantity ?? null);
-    const quantityUnit = (input.quantity_unit as $Enums.QuantityUnit | undefined) ?? (quantity !== null ? (computed?.unit ?? 'other') : null);
+    // A weight dose changes the volume: the quantity follows it (a quantity sent with the old dose is not kept).
+    const quantity = typeof input.quantity === 'number' && !childDose ? input.quantity : (computed?.quantity ?? null);
+    const quantityUnit = ((childDose ? undefined : (input.quantity_unit as $Enums.QuantityUnit | undefined)) ?? (quantity !== null ? (computed?.unit ?? 'other') : null));
     const instructions = (field: 'instructions_en' | 'instructions_ar', fallback: string | null | undefined) =>
       field in input ? text(input[field]) : (fallback ?? null);
 
@@ -340,6 +407,7 @@ const buildItems = async (inputs: unknown, organizationId: string): Promise<repo
       duration_days: duration,
       quantity,
       quantity_unit: quantityUnit,
+      mg_per_kg: mgPerKg,
       instructions_en: instructions('instructions_en', entry?.default_instructions_en),
       instructions_ar: instructions('instructions_ar', entry?.default_instructions_ar),
       substitution_allowed: input.substitution_allowed !== false,
@@ -348,6 +416,27 @@ const buildItems = async (inputs: unknown, organizationId: string): Promise<repo
   });
   if (failures.length > 0) throw validationError(failures);
   return items as repo.ItemData[];
+};
+
+/**
+ * RX14: a child's dose of a catalogue entry with a mg/kg range — the line's mg/kg, else the entry's starting one; `null` for an
+ * adult, without a weight of the last 30 days, or for an entry dosed otherwise (the warnings then say so).
+ */
+const childDoseOf = (entry: DrugRow, frequency: $Enums.DoseFrequency, mgPerKg: number | null, dosing: Dosing) => {
+  const limits = {
+    paed_mg_per_kg_dose_min: num(entry.paed_mg_per_kg_dose_min),
+    paed_mg_per_kg_dose_max: num(entry.paed_mg_per_kg_dose_max),
+    paed_max_mg_per_kg_day: num(entry.paed_max_mg_per_kg_day),
+    paed_max_single_mg: num(entry.paed_max_single_mg),
+  };
+  if (!dosing.child || !dosing.weight_fresh || dosing.weight_kg === null || !dosedByWeight(limits)) return null;
+  const perKg = mgPerKg ?? defaultMgPerKg(limits, frequency);
+  if (perKg === null) return null;
+  const dose = doseFromWeight({
+    weight_kg: dosing.weight_kg, mg_per_kg: perKg, form: entry.form, strength_mg: num(entry.strength_mg), strength_per_ml: num(entry.strength_per_ml),
+    max_single_mg: limits.paed_max_single_mg,
+  });
+  return dose ? { dose: dose.dose, dose_unit: dose.dose_unit as $Enums.DoseUnit, mg_per_kg: perKg } : null;
 };
 
 /**
@@ -400,12 +489,17 @@ export const listForEncounter = async (encounterId: string, actor: Actor, access
   ]);
   const inWindow = windowOpen(visit, timeZone);
   const drafts = rows.filter((r) => r.status === 'draft');
-  const ctx = drafts.length > 0 ? await contextFor(visit.patient_id, actor.organization_id, catalogIdsOf(drafts), timeZone) : null;
+  // Phase 1b: one context always — the drafts' warnings, the child's dosing (RX14) and the running courses (RX20, the strip's chip).
+  const ctx = await contextFor(visit.patient_id, actor.organization_id, catalogIdsOf(drafts), timeZone);
   return {
-    prescriptions: rows.map((row) => toPrescription(row, { warnings: ctx && row.status === 'draft' ? warningsOf(row, ctx) : [], in_window: inWindow })),
+    prescriptions: rows.map((row) => toPrescription(row, { warnings: row.status === 'draft' ? warningsOf(row, ctx) : [], in_window: inWindow, catalog: ctx.catalog })),
     window_open: inWindow,
     issuer: { is_provider: !!user?.is_provider, has_license: !!user?.license_number?.trim() },
     letterhead,
+    /** RX14: how a child is dosed in this visit (the editor's hint and *Record weight*). */
+    dosing: ctx.dosing,
+    /** RX20: the patient's courses still running — the visit strip's *On course* chip. */
+    on_course: ctx.courses.map(({ number, generic_name, ends_on }) => ({ number, generic_name, ends_on })),
   };
 };
 
@@ -416,16 +510,69 @@ export const listForPatient = async (patientId: string, actor: Actor) => {
   return (await repo.listByPatient(patientId, actor.organization_id, 200)).map((row) => toPrescription(row));
 };
 
-/** `GET /prescriptions/:id` — a sensitive read (the audit middleware records it); with the print's letterhead. */
-export const getOne = async (id: string, actor: Actor) => {
+/**
+ * RX16: Prescriptions Print without Read (the Receptionist) reaches only an **issued** prescription of a visit dated today (the
+ * organisation's day) in one of her branches — a draft, another day's or another branch's answers 404, never revealed.
+ */
+const assertPrintReach = (row: repo.PrescriptionRow, timeZone: string, now: Date = new Date()) => {
+  if (row.status !== 'issued' || isoDate(row.encounter.encounter_date) !== dateInZone(now, timeZone) || !worksIn(row.branch_id)) {
+    throw notFound('prescription.not_found');
+  }
+};
+
+/**
+ * `GET /prescriptions/:id` — a sensitive read (the audit middleware records it); with the print's letterhead. `full` = the caller
+ * holds Prescriptions Read; without it (Print only, RX16) the reach is today's issued prescriptions of the member's branches.
+ */
+export const getOne = async (id: string, actor: Actor, full = true) => {
   const row = await loadPrescription(id, actor);
+  if (!full) assertPrintReach(row, await repo.findTimezone(actor.organization_id));
   const [view, letterhead] = await Promise.all([presentDraft(row, actor.organization_id), letterheadOf(actor.organization_id, row.branch_id, row.patient_id)]);
   return { ...view, letterhead };
 };
 
 // ---- drafts (RX2–RX6) ---------------------------------------------------------------------------------------------------
 
-/** `POST /encounters/:id/prescriptions` — a new draft in a visit inside the window (RX4: several per visit). */
+/** A line of an earlier prescription as a request line (RX19: the catalogue entry by id — copied again — or the typed drug). */
+const inputOfItem = (item: repo.PrescriptionRow['items'][number]): Record<string, unknown> => {
+  const regimen = {
+    dose: Number(item.dose), dose_unit: item.dose_unit, frequency: item.frequency, prn: item.prn, prn_reason: item.prn_reason, duration_days: item.duration_days,
+    mg_per_kg: num(item.mg_per_kg), instructions_en: item.instructions_en, instructions_ar: item.instructions_ar, substitution_allowed: item.substitution_allowed,
+    indication: item.indication,
+  };
+  return item.drug_catalog_item_id
+    ? { drug_catalog_item_id: item.drug_catalog_item_id, ...regimen }
+    : { generic_name: item.generic_name, generic_name_ar: item.generic_name_ar, form: item.form, strength: item.strength, route: item.route, ...regimen };
+};
+
+/**
+ * RX19: the lines a repeat copies — an issued or cancelled prescription of the same patient (404 otherwise, 422 for another
+ * patient's); a catalogue entry now deactivated, controlled or gone is skipped with a note (RX11 refuses it on a prescription).
+ */
+const linesOfRepeat = async (repeatOf: string, patientId: string, organizationId: string) => {
+  const source = await repo.findById(repeatOf, organizationId);
+  if (!source || source.status === 'draft') throw notFound('prescription.not_found');
+  if (source.patient_id !== patientId) {
+    throw new AppError(422, 'prescription.repeat_other_patient', [{ field: 'repeat_of', key: 'prescription.repeat_other_patient' }]);
+  }
+  const catalog = await drugCatalogService.findByIds(organizationId, source.items.flatMap((i) => (i.drug_catalog_item_id ? [i.drug_catalog_item_id] : [])));
+  const inputs: Record<string, unknown>[] = [];
+  const skipped: SkippedLine[] = [];
+  for (const item of source.items) {
+    const entry = item.drug_catalog_item_id ? catalog.get(item.drug_catalog_item_id) : undefined;
+    const reason = !item.drug_catalog_item_id ? null : !entry ? 'missing' : entry.controlled ? 'controlled' : !entry.is_active ? 'inactive' : null;
+    if (reason) skipped.push({ position: item.position, generic_name: item.generic_name, reason });
+    else inputs.push(inputOfItem(item));
+  }
+  return { inputs, skipped };
+};
+
+/**
+ * `POST /encounters/:id/prescriptions` — a new draft in a visit inside the window (RX4: several per visit): from the request's
+ * lines, or (phase 1b) from a set (`set_id`, RX18) or an earlier prescription (`repeat_of`, RX19). A set's or a repeat's lines are
+ * checked again and a child's doses recomputed from the intake weight (RX14); diagnoses are never copied (the visit's confirmed
+ * primary ones are linked). The answer lists the lines that were skipped (`skipped`).
+ */
 export const createDraft = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   refuseSupportSession(actor);
   const visit = await visitForWrite(encounterId, actor, scope);
@@ -433,8 +580,23 @@ export const createDraft = async (encounterId: string, body: Record<string, unkn
   assertWindow(visit, timeZone);
   const patient = await repo.findPatient(visit.patient_id, actor.organization_id);
   assertActivePatient(patient);
+
+  let inputs: unknown = body.items;
+  let skipped: SkippedLine[] = [];
+  let dosing: Dosing | null = null;
+  if (typeof body.set_id === 'string' || typeof body.repeat_of === 'string') {
+    const source =
+      typeof body.set_id === 'string'
+        ? await prescriptionSetService.itemsForDraft(body.set_id, actor)
+        : await linesOfRepeat(body.repeat_of as string, visit.patient_id, actor.organization_id);
+    inputs = source.inputs;
+    skipped = source.skipped;
+    const today = dateInZone(new Date(), timeZone);
+    dosing = dosingOf(patient!.date_of_birth, await intakeService.latestWeightForPatient(visit.patient_id), today, timeZone);
+  }
+
   const [items, diagnoses, coverage] = await Promise.all([
-    buildItems(body.items, actor.organization_id),
+    buildItems(inputs, actor.organization_id, dosing),
     linkDiagnoses(visit.id, actor.organization_id, body.diagnosis_ids),
     repo.findCurrentCoverage(visit.patient_id, actor.organization_id),
   ]);
@@ -454,7 +616,7 @@ export const createDraft = async (encounterId: string, body: Record<string, unkn
     items,
     diagnoses,
   );
-  return presentDraft(row, actor.organization_id, true);
+  return { ...(await presentDraft(row, actor.organization_id, true)), skipped };
 };
 
 /** `PUT /prescriptions/:id` — a draft's edit at the version the editor saw (`expected_updated_at`; 409 `stale_update` otherwise). */
@@ -545,9 +707,8 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
 
   const issuedAt = new Date();
   const age = ageOn(ctx.patient.date_of_birth, ctx.today);
-  const weight = await intakeService.latestWeightForPatient(row.patient_id);
-  const weightOn = weight ? dateInZone(weight.recorded_at, timeZone) : null;
-  const recentWeight = weight && weightOn && daysBetween(weightOn, ctx.today) <= WEIGHT_MAX_AGE_DAYS ? weight : null;
+  // RX7 / RX14: the weight of the last 30 days is copied with its day (the print shows it when the dose was weight-based).
+  const recentWeight = ctx.dosing.weight_fresh && ctx.dosing.weight_kg !== null && ctx.dosing.weight_on ? { kg: ctx.dosing.weight_kg, on: ctx.dosing.weight_on } : null;
   const high = highKeys(warnings);
   const reason = text(body.ack_reason)?.slice(0, ACK_REASON_MAX) ?? null;
   const expected = typeof body.expected_updated_at === 'string' ? new Date(body.expected_updated_at) : null;
@@ -565,9 +726,10 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
           verification_code: verificationCode(),
           prescriber_id: actor.id,
           patient_age_months: age?.months ?? null,
-          weight_kg: recentWeight ? recentWeight.weight_kg : null,
-          weight_on: recentWeight && weightOn ? parseDate(weightOn) : null,
+          weight_kg: recentWeight ? recentWeight.kg : null,
+          weight_on: recentWeight ? parseDate(recentWeight.on) : null,
           allergies_snapshot: [...ctx.patient.allergies],
+          allergy_status_snapshot: ctx.patient.allergy_status,
           coverage_snapshot: row.payment_route === 'insurance' ? (coverageSnapshotOf(ctx.coverage) ?? undefined) : undefined,
           prescriber_snapshot: {
             id: user.id,
@@ -675,6 +837,55 @@ export const correct = async (id: string, body: Record<string, unknown>, actor: 
     user_agent: meta.user_agent,
   });
   return { cancelled: toPrescription(result.cancelled), draft: await presentDraft(result.draft, actor.organization_id, true) };
+};
+
+// ---- send to the patient (phase 1b, RX17) -------------------------------------------------------------------------------
+
+/**
+ * RX16–RX17: the prescription a send names and how — issued only (a draft or a cancelled one: 409 for a full reader; a print-only
+ * reader's reach is RX16's, 404 otherwise), on the channel asked for (WhatsApp by default), with the clinic's default
+ * `prescription` template of that channel in the prescription's language (else the other language; `null` when there is none).
+ */
+const sendTarget = async (id: string, body: Record<string, unknown>, actor: Actor, full: boolean) => {
+  const row = await loadPrescription(id, actor);
+  if (!full) assertPrintReach(row, await repo.findTimezone(actor.organization_id));
+  else if (row.status !== 'issued') throw conflict('prescription.not_issued');
+  const channel = SEND_CHANNELS.includes(body.channel as $Enums.MessageChannel) ? (body.channel as $Enums.MessageChannel) : DEFAULT_SEND_CHANNEL;
+  const template = await templateService.findDefault(actor.organization_id, PRESCRIPTION_TEMPLATE_TYPE, channel, row.print_language === 'en' ? 'en' : 'ar');
+  return { row, channel, template };
+};
+
+const composeOf = (row: repo.PrescriptionRow, channel: $Enums.MessageChannel, templateId: string | null): messageService.ComposeInput => ({
+  patient_id: row.patient_id,
+  channel,
+  template_id: templateId,
+  // Without a template the preview still answers the channels' states (the dialog offers another channel).
+  ...(templateId ? {} : { body: '' }),
+  related: { type: 'prescription', id: row.id },
+});
+
+/**
+ * `POST /prescriptions/:id/send/preview` `{ channel? }` (Prescriptions Print + Messages Send) — the text as the patient will read
+ * it, its recipient and every channel's state (consent, contact, set up), as the message preview answers; `template_missing` when
+ * the clinic has no `prescription` template on that channel.
+ */
+export const sendPreview = async (id: string, body: Record<string, unknown>, actor: Actor, full: boolean) => {
+  const { row, channel, template } = await sendTarget(id, body, actor, full);
+  const preview = await messageService.preview(composeOf(row, channel, template?.id ?? null), actor);
+  return { ...preview, template_missing: !template, prescription: { id: row.id, number: row.number } };
+};
+
+/**
+ * `POST /prescriptions/:id/send` `{ channel? }` (Prescriptions Print + Messages Send) — RX17: through the §13 manual send (consent,
+ * contact, channel, the clinic's limits; a `message` row related to the prescription, audited by the message service — where it
+ * went, never its text). The lines are one line of text joined by " ؛ " (a WhatsApp template parameter holds no line break). Never
+ * in a support session (RX22); 409 `prescription.no_template` without a template on the channel.
+ */
+export const send = async (id: string, body: Record<string, unknown>, actor: Actor, full: boolean, meta: RequestMeta = NO_META) => {
+  refuseSupportSession(actor);
+  const { row, channel, template } = await sendTarget(id, body, actor, full);
+  if (!template) throw new AppError(409, 'prescription.no_template', undefined, { channel });
+  return messageService.send(composeOf(row, channel, template.id), actor, meta);
 };
 
 // ---- the visit was cancelled (§21 Prescriptions 2) ----------------------------------------------------------------------

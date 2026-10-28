@@ -182,11 +182,12 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
-## 053 prescriptions, phase 1a (owner — clinic feedback and your decisions of 2026-10-28)
+## 053 prescriptions, phases 1a and 1b (owner — clinic feedback and your decisions of 2026-10-28)
 
-Written on `053-prescriptions` (MVP v1.51 §28), stacked on 052, uncommitted; the local gate has not been run — run it
-(`docs/status-report.md` *053* hand-off), then merge on your go after 052. Phase 1b (sets, repeat, child dosing, *Recent
-prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send) is next (tasks T025–T041).
+Written on `053-prescriptions` (MVP v1.51 §28), stacked on 052 — phase 1a committed there (4057cd7a), phase 1b (sets,
+repeat, child dosing, *Recent prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send —
+tasks T025–T041) uncommitted on top; the local gate has not been run — run it (`docs/status-report.md` *053* hand-offs),
+then merge on your go after 052.
 
 - [ ] **Clinical review before release (blocking for real patients)** — a named clinician (dentist or clinical pharmacist)
   reviews and signs off: the 30 seeded drugs (`server/src/modules/drug-catalog/drug-catalog.seed.ts` — strengths, default
@@ -207,6 +208,30 @@ prescriptions* / *On course*, allergy status and pregnancy, the front desk's pri
   a most-used drug → *Issue and print* (3 clicks after the section); a patient with a penicillin allergy → *Issue anyway* with
   a reason (then *Admin → Audit log*); *Correct* and *Cancel*; the Arabic A5 print and its QR; *Administration → Drug
   list* add / edit / switch off; the timeline entry.
+
+Phase 1b:
+
+- [ ] **Clinical review of the sets and the child doses (blocking for real patients, with the review above)** — the six
+  starter sets (`server/src/modules/prescription-set/prescription-set.seed.ts`: *After extraction*, *Dental abscess*,
+  *Dental abscess — penicillin allergy*, *Pericoronitis*, *Dry socket*, *Child — after extraction*), their drugs and their
+  ICD-10 codes (K04.6, K04.7, K05.5 for the abscess sets, K10.3 for dry socket; *Pericoronitis* has no code until the
+  reviewer names one); the paediatric mg/kg ranges, daily maxima and single-dose caps of the seeded suspensions and the
+  starting-dose rule (`defaultMgPerKg` in `server/src/shared/dose.ts`: the top of the per-dose range, never above the
+  daily maximum spread over the day's doses — the reviewer may prefer the middle of the range); the child warnings
+  (`weight_missing` / `weight_stale` after 30 days, `paed_dose_range`, `paed_daily_max`, `paed_single_max`).
+- [ ] **Pregnancy flag rule** — the clinician confirms that a *Pregnant* flag older than 42 weeks (294 days) should be ignored
+  with a "confirm" note, and that *Breastfeeding* has no expiry (`server/src/shared/prescription-safety.ts`).
+- [ ] **WhatsApp template approval (owner action)** — six `prescription` templates are seeded (WhatsApp, SMS, e-mail ×
+  Arabic, English; Administration → Communication → Templates). A WhatsApp message outside the 24-hour customer window needs
+  a template approved by Meta: submit the WhatsApp ones from your Meta Business account (body as seeded — `{{prescription_lines}}`
+  is one line, never a line break), then enter the approved name in each template's *WhatsApp template name*. Until then
+  *Send to patient* on WhatsApp reaches only a patient who wrote to the clinic in the last 24 hours — use SMS (or e-mail).
+- [ ] **e2e journeys (T039)** — `e2e/prescription.spec.ts`: a set printed in 3 clicks; the Receptionist prints and sends
+  from the Today board — not written yet (needs the built stack).
+- [ ] **Walk the 1b scenarios** (`specs/053-prescriptions/quickstart.md`): a set from the chips (3 clicks); *Save as my set*;
+  a child weighed today (20 kg, amoxicillin 250 mg/5 mL → 12 mL) and one never weighed (*Record weight*); *Repeat* from the
+  hub; the Receptionist's *Prescription ready* → *Print* / *Send* (2 clicks) and nothing for yesterday's; *No known
+  allergies* and the pregnancy flag on the patient form; *Administration → Prescription sets*.
 
 ## 052 bill hand-off (owner — the dentist's feedback of 2026-10-27 items 1–3; your decisions of 2026-10-28)
 

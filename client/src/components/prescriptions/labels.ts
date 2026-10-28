@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
-import type { PrescriptionItem, PrintLanguage } from '../../api/prescriptions';
-import type { Warning } from './safety';
+import type { PrescriptionItem, PrintLanguage, SkippedLine } from '../../api/prescriptions';
+import type { AllergyStatus, Warning } from './safety';
 
 /**
  * 053 (MVP v1.51 §28): how a prescription line and a warning read — on screen in the reader's language, on the print in the
@@ -34,12 +34,26 @@ export const doseLine = (
 export const directionsOf = (item: Pick<PrescriptionItem, 'instructions_en' | 'instructions_ar'>, language: PrintLanguage): string | null =>
   (language === 'ar' ? item.instructions_ar || item.instructions_en : item.instructions_en || item.instructions_ar) || null;
 
-/** One warning as a sentence: the rule's text with the drug, the class (translated) and the patient's entry. */
+/**
+ * One warning as a sentence: the rule's text with the drug, the class (translated) and the patient's entry. Phase 1b (RX21): a
+ * pregnancy or breastfeeding warning raised by the dated flag (no condition text to quote) has its own wording (`<rule>_flag`).
+ */
 export const warningText = (warning: Warning, t: TFunction): string =>
-  t(`prescriptions.warnings.${warning.rule}`, {
+  t(`prescriptions.warnings.${warning.rule}${warning.params.flag ? '_flag' : ''}`, {
     ...warning.params,
     class: warning.params.class ? t(`prescriptions.classes.${warning.params.class}`) : '',
   });
 
-/** The allergies line of the panel and the print: the list, or "Not recorded" (phase 1b adds "None known"). */
-export const allergiesLine = (allergies: readonly string[], t: TFunction): string => (allergies.length > 0 ? allergies.join(' · ') : t('prescriptions.panel.allergies_none'));
+/**
+ * The allergies line of the panel and the print: the list, or — phase 1b (RX21) — "None known" when the patient said so, else
+ * "Not recorded".
+ */
+export const allergiesLine = (allergies: readonly string[], t: TFunction, status?: AllergyStatus | null): string =>
+  allergies.length > 0 ? allergies.join(' · ') : t(status === 'none_known' ? 'prescriptions.panel.allergies_none_known' : 'prescriptions.panel.allergies_none');
+
+/** Phase 1b (RX18, RX19): the lines of a set or a repeat that could not go on the new draft, as one sentence. */
+export const skippedText = (skipped: readonly SkippedLine[], t: TFunction): string =>
+  t('prescriptions.sets.skipped', {
+    count: skipped.length,
+    drugs: skipped.map((s) => `${s.generic_name} (${t(`prescriptions.sets.skip_reasons.${s.reason}`)})`).join(', '),
+  });

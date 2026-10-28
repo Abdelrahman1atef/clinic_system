@@ -112,6 +112,24 @@ const MARKETING: Texts = {
   },
 };
 
+/**
+ * 053 phase 1b (MVP v1.51 §28 RX17): an issued prescription sent as text — its number, the drug lines on one line (joined by
+ * " ؛ "; a WhatsApp template parameter holds no line break), the verification code and the prescriber. No attachment or link.
+ * On WhatsApp outside the 24-hour window the clinic needs Meta to approve the template first (owner item, docs/todo-later.md).
+ */
+const PRESCRIPTION: Texts = {
+  en: {
+    name: 'Prescription',
+    subject: 'Your prescription {{prescription_number}} — {{clinic_name}}',
+    body: 'Hello {{patient_first_name}}, your prescription {{prescription_number}} from {{doctor_name}} at {{clinic_name}}: {{prescription_lines}}. Verification code: {{verify_code}}.',
+  },
+  ar: {
+    name: 'الوصفة الطبية',
+    subject: 'وصفتك الطبية {{prescription_number}} — {{clinic_name}}',
+    body: 'مرحباً {{patient_first_name}}، وصفتك الطبية {{prescription_number}} من {{doctor_name}} في {{clinic_name}}: {{prescription_lines}}. رمز التحقق: {{verify_code}}.',
+  },
+};
+
 /** An e-mail opens with the full name and closes with the clinic; the WhatsApp and SMS texts are the short wording. */
 const EMAIL_BODY: Record<'ar' | 'en', (body: string) => string> = {
   en: (body) => `${body.replace('Hello {{patient_first_name}},', 'Dear {{patient_name}},')}\n\nKind regards,\n{{clinic_name}}`,
@@ -125,6 +143,8 @@ const SETS: { type: MessageTemplateType; channels: MessageChannel[]; texts: Text
   { type: 'payment_reminder', channels: ['whatsapp', 'sms', 'email'], texts: PAYMENT },
   { type: 'general', channels: ['whatsapp', 'sms', 'email'], texts: GENERAL },
   { type: 'marketing', channels: ['whatsapp', 'sms', 'email'], texts: MARKETING },
+  // 053 phase 1b (RX17): six prescription templates (WhatsApp, SMS, e-mail × Arabic, English).
+  { type: 'prescription', channels: ['whatsapp', 'sms', 'email'], texts: PRESCRIPTION },
 ];
 
 export const MESSAGE_TEMPLATE_SEED: readonly TemplateSeed[] = SETS.flatMap(({ type, channels, texts }) =>

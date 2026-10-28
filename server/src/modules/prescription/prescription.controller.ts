@@ -40,7 +40,20 @@ export const createDraft = async (req: Request, res: Response) =>
 export const listForPatient = async (req: Request, res: Response) =>
   successResponse(res, await service.listForPatient(req.params.patientId as string, actorOf(req)));
 
-export const getOne = async (req: Request, res: Response) => successResponse(res, await service.getOne(req.params.id as string, actorOf(req)));
+/** Phase 1b (RX16): whether the caller holds Prescriptions Read — without it (Print only) the reach is today's issued ones. */
+const readsFully = async (req: Request): Promise<boolean> =>
+  ((await permissionService.effectivePermissions(currentUser(req).id)) ?? []).some((p) => p.resource === 'prescriptions' && p.action === 'read');
+
+export const getOne = async (req: Request, res: Response) =>
+  successResponse(res, await service.getOne(req.params.id as string, actorOf(req), await readsFully(req)));
+
+/** Phase 1b (RX17): the text as the patient will read it, and every channel's state. */
+export const sendPreview = async (req: Request, res: Response) =>
+  successResponse(res, await service.sendPreview(req.params.id as string, bodyOf(req), actorOf(req), await readsFully(req)));
+
+/** Phase 1b (RX17): the prescription sent to the patient as text (a queued message). */
+export const send = async (req: Request, res: Response) =>
+  createdResponse(res, await service.send(req.params.id as string, bodyOf(req), actorOf(req), await readsFully(req), metaOf(req)), 'messages.prescription_sent');
 
 export const updateDraft = async (req: Request, res: Response) =>
   successResponse(res, await service.updateDraft(req.params.id as string, bodyOf(req), actorOf(req), writeScopeOf(req)), 'messages.prescription_saved');

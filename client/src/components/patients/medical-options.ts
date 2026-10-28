@@ -27,3 +27,10 @@ export const MEDICATION_OPTIONS = [
 ];
 
 export const TAG_OPTIONS = [pair('VIP', 'مميز'), pair('Anxious', 'قلق'), pair('Special needs', 'احتياجات خاصة'), pair('Elderly', 'كبير السن'), pair('Orthodontic', 'تقويم'), pair('Insurance', 'تأمين')];
+
+/**
+ * 053 phase 1b (MVP v1.51 §7, §28 RX21): the dated pregnancy flag of a female patient — the prescription checks read it (a
+ * pregnancy recorded more than 42 weeks ago asks to be confirmed). The chronic-condition entry "Pregnancy / حمل" above stays
+ * for clinics that record it there; the flag is the structured answer.
+ */
+export const PREGNANCY_STATUSES = ['pregnant', 'breastfeeding'] as const;

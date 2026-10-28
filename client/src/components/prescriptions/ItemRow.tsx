@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
-import { DRUG_ROUTES } from '../../api/prescriptions';
+import { DRUG_ROUTES, type Dosing } from '../../api/prescriptions';
 import { DOSE_FREQUENCIES, DOSE_UNITS, DRUG_FORMS, QUANTITY_UNITS } from './dose';
 import { changeLine, type LineDraft } from './lines';
 import { Badge, Button, Checkbox, Input, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
+import { ChildDoseHint } from './ChildDoseHint';
 
 export interface ItemRowProps {
   line: LineDraft;
@@ -16,15 +17,19 @@ export interface ItemRowProps {
   errors?: Record<string, string>;
   onChange: (line: LineDraft) => void;
   onRemove: () => void;
+  /** Phase 1b (RX14): the visit's child dosing (age, weight) — a child's weight-dosed line shows its hint. */
+  dosing?: Dosing | null;
+  /** Phase 1b (RX14): *Record weight* — the visit's intake. */
+  onRecordWeight?: () => void;
 }
 
 /**
  * 053 (MVP v1.51 §28 RX6): one line of a draft — the drug (Latin generic name, strength, form; a typed drug's name, form and
  * strength are fields), dose and unit, how often, days (none for a single dose), when needed with its reason, the quantity
  * (following the regimen until changed), directions in both languages with the clinic's ready sentences (040), and *Allow
- * substitution*.
+ * substitution*. Phase 1b (RX14): a child's line dosed by weight carries the weight-dose hint.
  */
-export function ItemRow({ line, position, language, disabled, errors = {}, onChange, onRemove }: ItemRowProps) {
+export function ItemRow({ line, position, language, disabled, errors = {}, onChange, onRemove, dosing, onRecordWeight }: ItemRowProps) {
   const { t } = useTranslation();
   const set = (patch: Partial<LineDraft>) => onChange(changeLine(line, patch));
   const id = (field: string) => `rx-${line.key}-${field}`;
@@ -138,6 +143,8 @@ export function ItemRow({ line, position, language, disabled, errors = {}, onCha
           onChange={(e) => set({ quantity_unit: e.target.value as LineDraft['quantity_unit'] })}
         />
       </div>
+
+      {dosing && <ChildDoseHint line={line} dosing={dosing} disabled={disabled} onApply={set} onRecordWeight={onRecordWeight} />}
 
       <div className="flex flex-wrap items-end gap-ds-4">
         <Checkbox name={id('prn')} label={t('prescriptions.item.prn')} checked={line.prn} disabled={disabled} onChange={(e) => set({ prn: e.target.checked })} />

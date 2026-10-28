@@ -11,6 +11,7 @@ import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../.
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
+import { isoDate, parseDate } from '../../shared/time';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
 import { buildToothHistory, toothHistoryKinds, type ToothHistoryViewer } from './patient.tooth-history';
@@ -157,6 +158,69 @@ const assertBirthDateNotAfterToday = async (data: Record<string, unknown>, organ
   if (failure) throw validationError([{ field: 'date_of_birth', key: failure.key }]);
 };
 
+/** What the allergy-status and pregnancy rules read of a stored patient (`null` on registration). */
+interface StoredClinicalFlags {
+  allergies: string[];
+  allergy_status: $Enums.AllergyStatus;
+  gender: $Enums.Gender | null;
+  pregnancy_status: $Enums.PregnancyStatus | null;
+  pregnancy_status_on: Date | null;
+  pregnancy_due_on: Date | null;
+}
+
+const dayOf = (value: unknown): string | null => (value instanceof Date ? isoDate(value) : typeof value === 'string' && value !== '' ? value.slice(0, 10) : null);
+
+/**
+ * 053 phase 1b (MVP v1.51 §7, §28 RX21): the allergy status follows the list — `listed` whenever allergies exist (*No known
+ * allergies* sent with allergies: 422), `none_known` only when asked for with an empty list, `unknown` otherwise (clearing the
+ * list returns to it). The pregnancy flag is for female patients only, recorded on the clinic's today unless a day is given
+ * (never after today), with a due date for *Pregnant* only; clearing the flag clears its dates, and a patient whose gender
+ * changes away from female loses it. Writes the reconciled columns into `data`.
+ */
+const applyClinicalFlags = async (data: Record<string, unknown>, existing: StoredClinicalFlags | null, organization_id: string, now: Date) => {
+  const allergiesSent = 'allergies' in data;
+  const statusSent = 'allergy_status' in data;
+  if (!existing || allergiesSent || statusSent) {
+    const allergies = ((allergiesSent ? data.allergies : existing?.allergies) as string[] | null | undefined) ?? [];
+    // A `null` status (the form's *No known allergies* unticked) is "not asked" again — `unknown`, or `listed` with allergies.
+    const requested = statusSent ? ((data.allergy_status as rules.AllergyStatusValue | null) ?? 'unknown') : undefined;
+    const status = rules.resolveAllergyStatus(allergies, requested, existing?.allergy_status);
+    if (status === null) {
+      throw new AppError(422, 'patient.allergies_none_known_conflict', [{ field: 'allergy_status', key: 'patient.allergies_none_known_conflict' }]);
+    }
+    data.allergy_status = status;
+  }
+
+  const gender = ('gender' in data ? (data.gender as string | null) : existing?.gender) ?? null;
+  const pregnancySent = 'pregnancy_status' in data || 'pregnancy_status_on' in data || 'pregnancy_due_on' in data;
+  const clear = () => {
+    data.pregnancy_status = null;
+    data.pregnancy_status_on = null;
+    data.pregnancy_due_on = null;
+  };
+  if (!pregnancySent) {
+    if (existing?.pregnancy_status && gender !== 'female') clear();
+    return;
+  }
+  const status = (('pregnancy_status' in data ? data.pregnancy_status : existing?.pregnancy_status) as rules.PregnancyStatusValue | null | undefined) ?? null;
+  if (status === null) {
+    clear();
+    return;
+  }
+  const today = await organizationToday(organization_id, now);
+  // The same flag kept: its dates stay unless new ones are sent; a new flag starts today without a due date.
+  const sameFlag = existing?.pregnancy_status === status;
+  const on = 'pregnancy_status_on' in data ? dayOf(data.pregnancy_status_on) : sameFlag ? dayOf(existing?.pregnancy_status_on) : null;
+  const sentDue = 'pregnancy_due_on' in data ? dayOf(data.pregnancy_due_on) : undefined;
+  const due = sentDue !== undefined ? sentDue : sameFlag && status === 'pregnant' ? dayOf(existing?.pregnancy_due_on) : null;
+  const failure = rules.checkPregnancy(gender, { status, on, due }, today);
+  // A day after today is a field error (400, as the date of birth); the other rules are refusals of the request (422).
+  if (failure) throw failure.key === 'validation.future_date' ? validationError([failure]) : new AppError(422, failure.key, [failure]);
+  data.pregnancy_status = status;
+  data.pregnancy_status_on = parseDate(on ?? today);
+  data.pregnancy_due_on = due ? parseDate(due) : null;
+};
+
 // ---- CRUD --------------------------------------------------------------------------------------
 
 export const createPatient = async (body: Record<string, unknown>, created_by: string, organization_id: string, now = new Date()) => {
@@ -166,6 +230,7 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   if (!branch || branch.organization_id !== organization_id) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
   await assertBirthDateNotAfterToday(data as Record<string, unknown>, organization_id, now);
   assertEmergencyContactForMinor(data as Record<string, unknown>);
+  await applyClinicalFlags(data as Record<string, unknown>, null, organization_id, now);
   const patient_number = await nextPatientNumber(data.branch_id);
   const phone_normalized = canonicalPhone(data.phone, branch.country);
   // 021 US21 (§7 rule 14, R36): the secondary and WhatsApp numbers get their own canonical forms, like `phone`'s.
@@ -214,6 +279,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   checkNationality(data);
   await assertBirthDateNotAfterToday(data as Record<string, unknown>, organization_id, now);
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
+  await applyClinicalFlags(data as Record<string, unknown>, existing, organization_id, now);
   if (typeof data.phone === 'string' || typeof data.phone_secondary === 'string' || typeof data.whatsapp_number === 'string') {
     const country = await countryOfBranch(existing.branch_id);
     if (typeof data.phone === 'string') data.phone_normalized = canonicalPhone(data.phone, country);

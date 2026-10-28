@@ -89,6 +89,8 @@ const AdminClinicalCatalog = lazy(() => import('./pages/AdminClinicalCatalog'));
 const AdminTextSuggestions = lazy(() => import('./pages/AdminTextSuggestions'));
 // 053 (MVP v1.51 §28 RX13): the clinic's drug list — Drug Catalog Write (Owner, Admin).
 const AdminDrugs = lazy(() => import('./pages/AdminDrugs'));
+// 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
+const AdminPrescriptionSets = lazy(() => import('./pages/AdminPrescriptionSets'));
 const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
 // 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
@@ -190,6 +192,7 @@ export function AppRoutes() {
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><LazyPage><AdminClinicalCatalog /></LazyPage></RequirePermission>} />
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />
         <Route path="admin/drugs" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminDrugs /></LazyPage></RequirePermission>} />
+        <Route path="admin/prescription-sets" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminPrescriptionSets /></LazyPage></RequirePermission>} />
         {/* 021 US14 (clinical_exchange): cohort export — Owner/Admin only. */}
         <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><LazyPage><AdminClinicalExport /></LazyPage></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />

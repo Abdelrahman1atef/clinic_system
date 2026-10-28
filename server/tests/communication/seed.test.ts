@@ -16,6 +16,8 @@ const SEEDED: Record<string, string[]> = {
   general: ['whatsapp', 'sms', 'email'],
   // 024 T008 (MVP v1.19 §14 rule 13): six default marketing templates for campaigns.
   marketing: ['whatsapp', 'sms', 'email'],
+  // 053 phase 1b (MVP v1.51 §28 RX17): six prescription templates (sent from an issued prescription).
+  prescription: ['whatsapp', 'sms', 'email'],
 };
 const SEED_KEYS = Object.entries(SEEDED).flatMap(([type, channels]) => channels.flatMap((channel) => ['ar', 'en'].map((language) => `${type}.${channel}.${language}`))).sort();
 
@@ -86,6 +88,15 @@ describe('communication seeding', () => {
     }
     for (const lang of ['ar', 'en']) expect(templates.find((t) => t.seed_key === `marketing.email.${lang}`)?.subject).toBe('{{clinic_name}}');
     expect(body('marketing.sms.ar')).toMatch(/[؀-ۿ]/);
+    // 053 phase 1b (RX17): the prescription defaults carry its number, lines, code and prescriber — one line each (the lines
+    // value itself never holds a line break; the WhatsApp and SMS bodies hold none either).
+    for (const channel of SEEDED.prescription) {
+      for (const lang of ['ar', 'en']) {
+        for (const p of ['prescription_number', 'prescription_lines', 'verify_code', 'doctor_name']) expect(body(`prescription.${channel}.${lang}`)).toContain(`{{${p}}}`);
+        if (channel !== 'email') expect(body(`prescription.${channel}.${lang}`)).not.toMatch(/\n/);
+      }
+    }
+    expect(body('prescription.whatsapp.ar')).toMatch(/[؀-ۿ]/);
     // The Arabic wording is Arabic.
     expect(body('appointment_reminder.whatsapp.ar')).toMatch(/[؀-ۿ]/);
     expect(body('appointment_reminder.whatsapp.en')).not.toMatch(/[؀-ۿ]/);

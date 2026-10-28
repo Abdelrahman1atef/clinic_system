@@ -340,9 +340,12 @@
         "Pick a drug: the clinic's ten most used show when you click the box; type to search English or Arabic names and brands. Its usual dose, frequency, days and directions fill in — change what you need.",
         "Read the warnings. A high one (an allergy, a dangerous combination, a dose above the maximum) changes the button to Issue anyway: issuing then records that you saw it, with an optional reason.",
         "Choose Issue and print: the prescription gets its number (RX-year-number) and opens in the print dialog. Print, Save PDF or Save to documents later from its card.",
-        "To change an issued prescription, choose Correct (it is cancelled and a copy opens as a draft) or Cancel with a reason. Issuing needs your licence number in Administration → Users → staff details."
+        "To change an issued prescription, choose Correct (it is cancelled and a copy opens as a draft) or Cancel with a reason. Issuing needs your licence number in Administration → Users → staff details.",
+        "Faster: a set chip above the drug box fills the whole prescription (the sets for this visit's diagnosis come first). Save as my set keeps a prescription's drugs for next time.",
+        "For a child under 12 the doctor doses by weight: the intake weight of the last 30 days shows on each line with the dose it gives (Use weight dose); without a recent weight choose Record weight.",
+        "Send to patient sends an issued prescription as a text message (WhatsApp, SMS or e-mail). From the patient's file, Recent prescriptions offers Print and Repeat."
       ],
-      "related": ["record_diagnosis", "manage_drugs"]
+      "related": ["record_diagnosis", "manage_drugs", "prescription_sets"]
     },
     "manage_drugs": {
       "title": "Keep the clinic's drug list",
@@ -352,6 +355,27 @@
         "Search, or choose Add drug: the generic (scientific) name in English, the form, strength and route, then the usual dose, frequency, days and directions in both languages.",
         "Tick the drug's safety classes (for example penicillin or NSAID) and its adult daily maximum in mg — the warnings use them.",
         "Switch a drug off instead of deleting it; issued prescriptions keep what they printed. A starter drug keeps its name, form, strength and route. Controlled drugs are never offered to prescribers."
+      ],
+      "related": ["prescriptions", "prescription_sets"]
+    },
+    "prescription_sets": {
+      "title": "Keep prescription sets",
+      "summary": "A set is a ready prescription (for example after an extraction or for a dental abscess): one click in the visit fills all its drugs. Doctors keep their own; Owners and Admins keep the clinic's.",
+      "steps": [
+        "In a visit's Prescription, write the drugs once and choose Save as my set: give it a name and the diagnosis codes it is for.",
+        "Owners and Admins: open Administration → Prescription sets to add, change, switch off or delete the clinic's sets. Six starter sets of a dental clinic are drafts until a clinician of the clinic reviews them.",
+        "In the next visit the sets that match the visit's diagnosis show first; a drug that has been switched off since is left out with a note."
+      ],
+      "related": ["prescriptions", "manage_drugs"]
+    },
+    "hand_over_prescription": {
+      "title": "Hand the prescription over at the desk",
+      "summary": "When the doctor has issued a prescription in today's visit, the Today board shows Prescription ready on the patient's card — print it or send it to the patient.",
+      "steps": [
+        "On Today, find the card or row marked Prescription ready.",
+        "Choose Print prescription: it opens in the print dialog.",
+        "Or choose Send prescription: the dialog picks the first channel the patient can receive on and shows the text; choose Send.",
+        "Only today's issued prescriptions of your branches are offered; a draft or another day's prescription stays with the doctor."
       ],
       "related": ["prescriptions"]
     },

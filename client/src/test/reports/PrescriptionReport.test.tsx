@@ -70,6 +70,8 @@ describe('PrescriptionReport', () => {
     expect(qrTextOf(issued())).toBe('RX-2026-00001 · ABCD2345');
     expect(body).toContain('RX-2026-00001 · ABCD2345');
     expect(text(render({ allergies_snapshot: [] }))).toContain('Not recorded');
+    // 053 phase 1b (RX21): the patient said "no known allergies" when it was issued.
+    expect(text(render({ allergies_snapshot: [], allergy_status_snapshot: 'none_known' }))).toContain('None known');
   });
 
   it('says Do not substitute and the PRN reason on the line', () => {

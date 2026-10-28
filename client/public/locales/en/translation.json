@@ -283,6 +283,21 @@
         "passport": "Passport",
         "border_number": "Border number"
       }
+    },
+    "allergy_status": {
+      "none_known": "No known allergies",
+      "unknown": "Not recorded",
+      "hint": "Tick when the patient says they have no allergies — prescriptions then stop asking. An allergy added later replaces it."
+    },
+    "pregnancy": {
+      "label": "Pregnancy or breastfeeding",
+      "statuses": {
+        "pregnant": "Pregnant",
+        "breastfeeding": "Breastfeeding"
+      },
+      "recorded_on": "Recorded on",
+      "recorded_on_hint": "Prescriptions ask to confirm it again after 42 weeks.",
+      "due_on": "Due date"
     }
   },
   "patient_profile": {
@@ -682,6 +697,7 @@
     "clinical_catalog": "Clinical catalogue",
     "text_suggestions": "Text suggestions",
     "drug_catalog": "Drug list",
+    "prescription_sets": "Prescription sets",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "clinical_export": "Clinical data export",
@@ -804,7 +820,8 @@
       "payment_reminder": "Payment reminder",
       "general": "General",
       "report": "Report",
-      "marketing": "Marketing"
+      "marketing": "Marketing",
+      "prescription": "Prescription"
     },
     "reasons": {
       "opted_out": "The patient has opted out of these messages",
@@ -831,7 +848,10 @@
       "invoice_amount": "Invoice amount",
       "outstanding_balance": "Outstanding balance",
       "follow_up_date": "Follow-up date",
-      "custom_message": "Your text"
+      "custom_message": "Your text",
+      "prescription_number": "Prescription number",
+      "prescription_lines": "Prescription medicines",
+      "verify_code": "Verification code"
     },
     "sample": {
       "patient_name": "Sara Ahmed Al-Qahtani",
@@ -3269,8 +3289,12 @@
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
       "check_in_and_pay": "Check in and pay",
-      "close_visit": "Close visit"
+      "close_visit": "Close visit",
+      "print_prescription": "Print prescription",
+      "send_prescription": "Send prescription"
     },
+    "prescription_ready_one": "Prescription ready",
+    "prescription_ready_other": "{{count}} prescriptions ready",
     "invoice_chip": "Invoice: {{status}}",
     "bill_sent_chip": "Bill sent — {{status}}",
     "checkin_chip": {
@@ -3363,7 +3387,8 @@
       "dismiss": "Dismiss next steps",
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
-      "print_prescription": "Print prescription"
+      "print_prescription": "Print prescription",
+      "send_prescription": "Send prescription"
     },
     "back": {
       "patient": "Back to patient",
@@ -5634,6 +5659,7 @@
       "max_lines": "A prescription holds at most {{max}} drugs",
       "allergies": "Allergies",
       "allergies_none": "Not recorded",
+      "allergies_none_known": "None known",
       "draft_title": "Draft prescription",
       "new_prescription": "New prescription",
       "license_hint": "Issuing needs your licence number — ask an administrator to add it in Administration → Users → staff details. You can save the draft meanwhile.",
@@ -5781,9 +5807,91 @@
       "min_age": "{{drug}} is not for patients under {{min}} years.",
       "not_checked": "{{drug}} is typed by hand — it was not checked against the patient's allergies and medicines.",
       "no_allergies": "No allergies are recorded for this patient — ask before prescribing.",
+      "allergy_unknown": "The patient's allergies are not recorded — ask, then record them or tick \"No known allergies\" in the patient's details.",
+      "pregnancy_flag": "{{drug}} — the patient is recorded as pregnant.",
+      "breastfeeding_flag": "{{drug}} — the patient is recorded as breastfeeding.",
+      "pregnancy_confirm": "The pregnancy was recorded {{days}} days ago — confirm it is still current.",
+      "weight_missing": "No weight recorded in the last 30 days — child doses by weight were not checked. Record the weight first.",
+      "weight_stale": "The last weight is {{days}} days old — record today's weight to check the child doses.",
+      "paed_dose_range": "{{drug}}: {{mg_per_kg}} mg/kg a dose is outside the child range of {{min}}–{{max}} mg/kg.",
+      "paed_daily_max": "{{drug}}: {{mg_per_kg}} mg/kg a day is above the child maximum of {{max}} mg/kg a day.",
+      "paed_single_max": "{{drug}}: {{mg}} mg in one dose is above the child maximum of {{max}} mg.",
       "heart_valve": "The patient has \"{{with}}\" — consider prophylaxis according to the guideline.",
       "insurance_no_diagnosis": "An insurance prescription needs a diagnosis — link one, or choose cash.",
       "insurance_card_expired": "The patient's insurance card has expired — the pharmacy may refuse it; consider cash."
+    },
+    "child": {
+      "no_weight": "Child: no weight in the last 30 days",
+      "old_weight": "Child: the last weight is {{days}} days old",
+      "record_weight": "Record weight",
+      "mg_per_kg": "mg per kg a dose",
+      "weight": "Weight {{kg}} kg ({{date}})",
+      "dose": "{{mg}} mg = {{dose}} {{unit}} a dose",
+      "capped": "capped at the child maximum",
+      "use_dose": "Use weight dose"
+    },
+    "sets": {
+      "title": "Sets",
+      "use": "Use set {{name}}: {{drugs}}",
+      "skipped_one": "Not added: {{drugs}}",
+      "skipped_other": "{{count}} drugs not added: {{drugs}}",
+      "skip_reasons": {
+        "inactive": "switched off",
+        "controlled": "controlled",
+        "missing": "no longer in the list"
+      },
+      "save_as_mine": "Save as my set",
+      "save_title": "Save as a prescription set",
+      "save_hint_one": "The drug of this prescription, with its dose and directions, is kept for next time.",
+      "save_hint_other": "The {{count}} drugs of this prescription, with their doses and directions, are kept for next time.",
+      "name": "Name",
+      "name_ar": "Arabic name",
+      "codes": "Diagnosis codes",
+      "codes_hint": "ICD-10 codes separated by commas — a visit with one of them shows this set first (K04 matches K04.7).",
+      "scope": "Who sees it",
+      "scopes": {
+        "personal": "Only me",
+        "clinic": "Every prescriber of the clinic"
+      },
+      "save": "Save set",
+      "saved": "Prescription set saved",
+      "name_required": "Give the set a name",
+      "admin_title": "Prescription sets",
+      "admin_subtitle": "Ready prescriptions filled in one click in the visit — the clinic's sets and each prescriber's own",
+      "add": "Add set",
+      "edit": "Edit set",
+      "review_notice": "The starter sets, their doses and directions are a draft until a clinician of the clinic reviews them.",
+      "empty": "No prescription set yet",
+      "drugs": "Drugs",
+      "delete": "Delete",
+      "deleted": "Prescription set deleted",
+      "delete_title": "Delete the set",
+      "delete_confirm": "Delete the set \"{{name}}\"? Prescriptions already written from it are not changed.",
+      "delete_named": "Delete set {{name}}",
+      "mg_per_kg_hint": "For children under 12 — the dose is worked out from the weight. Leave empty for a fixed dose."
+    },
+    "send": {
+      "action": "Send to patient",
+      "title": "Send prescription {{number}}",
+      "channel": "Channel",
+      "send": "Send",
+      "sent": "Prescription {{number}} sent",
+      "to": "To",
+      "hint": "The prescription goes as text through the clinic's channel, with its number and verification code.",
+      "no_template": "No active prescription template in the patient's language — add one in Administration → Communication.",
+      "patient_inactive": "The patient is inactive or deceased"
+    },
+    "on_course": {
+      "label": "On {{drug}} until {{date}}",
+      "one": "{{drug}} until {{date}}",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more"
+    },
+    "recent": {
+      "title": "Recent prescriptions",
+      "empty": "No prescription issued yet",
+      "repeat": "Repeat",
+      "repeat_in": "Repeat prescription {{number}} in visit {{visit}}"
     },
     "cancel": {
       "title": "Cancel prescription {{number}}",
@@ -5824,6 +5932,7 @@
       "diagnoses": "Diagnosis (ICD-10)",
       "allergies": "Allergies",
       "allergies_none": "Not recorded",
+      "allergies_none_known": "None known",
       "items": "Medicines",
       "do_not_substitute": "Do not substitute",
       "notes": "Notes",

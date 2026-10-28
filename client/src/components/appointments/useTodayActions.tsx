@@ -2,13 +2,14 @@ import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, LogIn, Megaphone, Receipt, Stethoscope, User, UserX, type LucideIcon,
+  Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, LogIn, Megaphone, Printer, Receipt, Send, Stethoscope, User, UserX, type LucideIcon,
 } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
 import * as patientsApi from '../../api/patients';
 import * as invoicesApi from '../../api/invoices';
 import { intakeApi, type Intake } from '../../api/intake';
+import { prescriptionsApi } from '../../api/prescriptions';
 import { isApiError, isSetupRefusal } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -27,6 +28,8 @@ const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 // 041: the payment and intake dialogs open on demand — their own chunks keep the first download within its budget.
 const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
 const IntakeDialog = lazy(() => import('../intake/IntakeDialog'));
+// 053 phase 1b (RX17): *Send prescription* from the board — its own chunk too.
+const PrescriptionSendDialog = lazy(() => import('../prescriptions/SendDialog'));
 
 /** One action a Today card offers — the card draws it as a button, the waiting-room table (041) as an icon. */
 export interface TodayAction {
@@ -87,6 +90,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [confirmNoShow, setConfirmNoShow] = useState(false);
   // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row waits for the doctor's confirmation, as on the visit page.
   const [confirmClose, setConfirmClose] = useState(false);
+  // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
+  const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
 
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
@@ -164,6 +169,12 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       : ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status) && Number(checkInInvoice.patient_balance ?? 0) > 0);
   // 041: the paid consultation fee's receipt (the check-in invoice, where it is printed) — the table's counterpart of the chip.
   const showReceipt = canReadInvoices && checkInInvoice?.status === 'paid' && !sameAsVisitInvoice;
+  // 053 phase 1b (MVP v1.51 §28 RX16–RX17, SC-006): the visit's issued prescriptions — *Prescription ready* with *Print* (each, in
+  // order) and *Send* (the latest; Messages Send too). The server already narrowed the list to what the reader may print.
+  const readyRx = card.prescriptions_ready ?? [];
+  const latestRx = readyRx[readyRx.length - 1] ?? null;
+  const showRxPrint = readyRx.length > 0 && can('prescriptions', 'print');
+  const showRxSend = writable && showRxPrint && !!latestRx && can('messages', 'send');
 
   const act = async (key: string, fn: () => Promise<void>) => {
     if (running.current) return;
@@ -266,6 +277,16 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       navigate(invoicePath((await invoicesApi.forEncounter(encounter.id)).id));
     });
 
+  // 053 phase 1b (RX16): each issued prescription of the visit to the print dialog (the PDF code loads only now).
+  const printPrescriptions = () =>
+    act('rx_print', async () => {
+      const { printPrescription } = await import('../prescriptions/print');
+      for (const ready of readyRx) {
+        const { letterhead, ...rx } = await prescriptionsApi.get(ready.id);
+        await printPrescription(rx, letterhead);
+      }
+    });
+
   const bookFollowUp = () =>
     act('follow_up', async () => {
       const patient = await patientsApi.get(card.patient.id);
@@ -295,6 +316,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     ...(showPay ? [entry('pay', payDraft ? t('payment.take') : t('payment.record'), Banknote, () => setPayingId(card.invoice!.id), 'primary', true)] : []),
     ...(showCreateInvoice ? [entry('create_invoice', t('today.actions.create_invoice'), Receipt, () => void createInvoice(), 'primary', false)] : []),
     ...(showFollowUp ? [entry('follow_up', t('today.actions.book_follow_up'), CalendarPlus, () => void bookFollowUp(), 'secondary', false)] : []),
+    ...(showRxPrint ? [entry('rx_print', t('today.actions.print_prescription'), Printer, () => void printPrescriptions(), 'secondary', true)] : []),
+    ...(showRxSend && latestRx ? [entry('rx_send', t('today.actions.send_prescription'), Send, () => setSendingRx(latestRx), 'secondary', true)] : []),
     ...(showReceipt && checkInInvoice ? [entry('receipt', t('waiting.actions.receipt'), Receipt, () => navigate(invoicePath(checkInInvoice.id)), 'ghost', true, true)] : []),
     ...(can('patients', 'read') ? [entry('patient', t('today.actions.open_patient'), User, () => navigate(`/patients/${card.patient.id}`), 'ghost', true)] : []),
   ];
@@ -371,6 +394,11 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
           />
         </Suspense>
       )}
+      {sendingRx && (
+        <Suspense fallback={null}>
+          <PrescriptionSendDialog open prescription={sendingRx} onClose={() => setSendingRx(null)} />
+        </Suspense>
+      )}
       {intake.open && (
         <Suspense fallback={null}>
           <IntakeDialog
@@ -400,6 +428,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+      // 053 phase 1b (RX16): *Prescription ready* (how many when several).
+      prescription: showRxPrint ? ({ label: t('today.prescription_ready', { count: readyRx.length }), variant: 'success' } satisfies TodayChip) : null,
     },
   };
 }

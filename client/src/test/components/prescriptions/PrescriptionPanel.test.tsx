@@ -9,14 +9,18 @@ import { printPrescription } from '../../../components/prescriptions/print';
 import { ToastProvider } from '../../../components/ui/Toast';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
-import { makeApiError } from '../../mocks/api';
-import { amoxicillin, issued, prescription, visitData } from './fixtures';
+import { adminUser, makeApiError } from '../../mocks/api';
+import { prescriptionSetsApi } from '../../../api/prescription-sets';
+import { amoxicillin, issued, prescription, prescriptionSet, visitData } from './fixtures';
 
 vi.mock('../../../api/prescriptions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/prescriptions')>();
   return {
     ...actual,
-    prescriptionsApi: { forVisit: vi.fn(), forPatient: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), discard: vi.fn(), issue: vi.fn(), cancel: vi.fn(), correct: vi.fn() },
+    prescriptionsApi: {
+      forVisit: vi.fn(), forPatient: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), discard: vi.fn(), issue: vi.fn(), cancel: vi.fn(), correct: vi.fn(),
+      sendPreview: vi.fn(), send: vi.fn(),
+    },
   };
 });
 vi.mock('../../../api/drug-catalog', async (importOriginal) => {
@@ -28,6 +32,11 @@ vi.mock('../../../components/prescriptions/print', () => ({
   prescriptionPdf: vi.fn(async () => new Blob()),
   prescriptionFileName: () => 'prescription.pdf',
 }));
+// Phase 1b (RX18): the panel reads the reader's sets for the chips — none here.
+vi.mock('../../../api/prescription-sets', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/prescription-sets')>();
+  return { ...actual, prescriptionSetsApi: { forVisit: vi.fn(async () => []), manage: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() } };
+});
 
 const findings = [{ id: 'd1', kind: 'diagnosis', code: 'K04.7', name: 'Periapical abscess', name_ar: 'خراج ذروي' }];
 
@@ -135,5 +144,63 @@ describe('<PrescriptionPanel>', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel prescription' }));
     await waitFor(() => expect(prescriptionsApi.cancel).toHaveBeenCalledWith('rx2', 'Wrong drug'));
     await waitFor(() => expect(onChange).toHaveBeenCalled());
+  });
+});
+
+/** 053 phase 1b (MVP v1.51 §28 RX17, RX18, SC-001): sets on a new prescription, *Save as my set*, *Send to patient*. */
+describe('<PrescriptionPanel> — phase 1b', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.clearAllMocks();
+    vi.mocked(drugCatalogApi.mostUsed).mockResolvedValue([amoxicillin]);
+    vi.mocked(prescriptionSetsApi.forVisit).mockResolvedValue([prescriptionSet()]);
+  });
+
+  it('fills a new draft from a set chip in one click and says the lines it could not add (RX18)', async () => {
+    vi.mocked(prescriptionsApi.create).mockResolvedValue({ ...prescription({ id: 'rx5' }), skipped: [{ position: 2, generic_name: 'Metronidazole', reason: 'inactive' }] });
+    renderPage(<Harness initial={visitData()} />);
+    await waitFor(() => expect(prescriptionSetsApi.forVisit).toHaveBeenCalledWith('e1'));
+    const chips = await screen.findByTestId('set-chips');
+    await userEvent.click(within(chips).getByRole('button', { name: 'Use set Dental abscess: Amoxicillin 500 mg' }));
+    await waitFor(() => expect(prescriptionsApi.create).toHaveBeenCalledWith('e1', { set_id: 'set1' }));
+    expect(await screen.findByText('Not added: Metronidazole (switched off)')).toBeInTheDocument();
+    // The draft is open with the set's drug; the chips are only for a new prescription.
+    expect(await screen.findByText('Draft prescription')).toBeInTheDocument();
+    expect(screen.queryByTestId('set-chips')).not.toBeInTheDocument();
+  });
+
+  it('saves the draft\'s drugs as my set, asks for a name first, and reads the chips again (RX18)', async () => {
+    vi.mocked(prescriptionSetsApi.create).mockResolvedValue(prescriptionSet({ id: 'set9', scope: 'personal', name: 'My abscess' }));
+    renderPage(<Harness initial={visitData({ prescriptions: [prescription()] })} />);
+    await userEvent.click(await screen.findByTestId('save-as-set'));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByTestId('save-set'));
+    expect(await within(dialog).findByText('Give the set a name')).toBeInTheDocument();
+    expect(prescriptionSetsApi.create).not.toHaveBeenCalled();
+    // Without Drug Catalog Write it is the doctor's own set — no choice of who sees it.
+    expect(within(dialog).queryByText('Who sees it')).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'My abscess');
+    await userEvent.click(within(dialog).getByTestId('save-set'));
+    await waitFor(() =>
+      expect(prescriptionSetsApi.create).toHaveBeenCalledWith({
+        scope: 'personal', name: 'My abscess', name_ar: null, diagnosis_codes: [],
+        items: [expect.objectContaining({ drug_catalog_item_id: 'drug-amox', dose: 1, dose_unit: 'capsule', frequency: 'tid', duration_days: 5 })],
+      }),
+    );
+    expect(vi.mocked(prescriptionSetsApi.create).mock.calls[0][0].items![0]).not.toHaveProperty('quantity');
+    await waitFor(() => expect(prescriptionSetsApi.forVisit).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers Send to patient on an issued prescription only with Messages Send (RX17)', async () => {
+    vi.mocked(prescriptionsApi.sendPreview).mockRejectedValue(makeApiError(503, 'Unavailable'));
+    const { unmount } = renderPage(<Harness initial={visitData({ prescriptions: [issued()] })} />);
+    expect(within(await screen.findByTestId('issued-prescription')).queryByTestId('send-to-patient')).not.toBeInTheDocument();
+    unmount();
+
+    const sender = { ...adminUser, permissions: [...adminUser.permissions, 'messages:send'], scopes: { ...adminUser.scopes, 'messages:send': 'all' } };
+    renderPage(<Harness initial={visitData({ prescriptions: [issued()] })} />, { user: sender });
+    await userEvent.click(within(await screen.findByTestId('issued-prescription')).getByTestId('send-to-patient'));
+    expect(await screen.findByRole('dialog', { name: 'Send prescription RX-2026-00001' })).toBeInTheDocument();
+    await waitFor(() => expect(prescriptionsApi.sendPreview).toHaveBeenCalledWith('rx2', 'whatsapp'));
   });
 });

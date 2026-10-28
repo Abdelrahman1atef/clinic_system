@@ -31,6 +31,15 @@ export interface PatientFormValues {
   national_id: string;
   /** '' = not given. */
   national_id_type: patientsApi.NationalIdType | '';
+  /**
+   * 053 phase 1b (MVP v1.51 §7, §28 RX21): `none_known` = *No known allergies* (an empty list only); '' = the server keeps the
+   * status with the list (`listed` / `unknown`).
+   */
+  allergy_status: 'none_known' | '';
+  /** 053 phase 1b (RX21): a female patient's flag ('' = none), the day it was recorded and the expected due date (`YYYY-MM-DD`). */
+  pregnancy_status: patientsApi.PregnancyStatus | '';
+  pregnancy_status_on: string;
+  pregnancy_due_on: string;
 }
 
 export const EMPTY_PATIENT_FORM: PatientFormValues = {
@@ -55,6 +64,10 @@ export const EMPTY_PATIENT_FORM: PatientFormValues = {
   last_name_ar: '',
   national_id: '',
   national_id_type: '',
+  allergy_status: '',
+  pregnancy_status: '',
+  pregnancy_status_on: '',
+  pregnancy_due_on: '',
 };
 
 const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications', 'tags'] as const;
@@ -98,6 +111,10 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   last_name_ar: p.last_name_ar ?? '',
   national_id: p.national_id ?? '',
   national_id_type: p.national_id_type ?? '',
+  allergy_status: p.allergy_status === 'none_known' ? 'none_known' : '',
+  pregnancy_status: p.pregnancy_status ?? '',
+  pregnancy_status_on: p.pregnancy_status_on ? p.pregnancy_status_on.slice(0, 10) : '',
+  pregnancy_due_on: p.pregnancy_due_on ? p.pregnancy_due_on.slice(0, 10) : '',
 });
 
 /** Registration payload: blanks are left out (the patient simply has no value), lists are split. */
@@ -124,6 +141,15 @@ export const toCreateInput = (v: PatientFormValues, branch_id: string): patients
   last_name_ar: v.last_name_ar || undefined,
   national_id: v.national_id || undefined,
   national_id_type: v.national_id_type || undefined,
+  // 053 phase 1b (RX21): *No known allergies* only with an empty list; the pregnancy flag for a female patient only.
+  allergy_status: v.allergy_status === 'none_known' && splitList(v.allergies).length === 0 ? 'none_known' : undefined,
+  ...(v.gender === 'female' && v.pregnancy_status
+    ? {
+        pregnancy_status: v.pregnancy_status,
+        pregnancy_status_on: v.pregnancy_status_on || undefined,
+        pregnancy_due_on: v.pregnancy_status === 'pregnant' ? v.pregnancy_due_on || undefined : undefined,
+      }
+    : {}),
 });
 
 /**

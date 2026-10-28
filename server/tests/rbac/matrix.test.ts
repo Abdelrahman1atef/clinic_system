@@ -422,7 +422,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/prescriptions`, permission: 'prescriptions:read' },
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/prescriptions`, permission: 'prescriptions:write', body: () => ({ items: [] }) },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/prescriptions`, permission: 'prescriptions:read' },
-  { method: 'get', path: (c) => `/api/v1/prescriptions/${(c as MatrixCtx).prescriptionId}`, permission: 'prescriptions:read' },
+  // Phase 1b (RX16): Prescriptions Print opens one too — the Receptionist reaches today's issued ones only (the probe is a draft:
+  // 404, never 403).
+  { method: 'get', path: (c) => `/api/v1/prescriptions/${(c as MatrixCtx).prescriptionId}`, permission: ['prescriptions:read', 'prescriptions:print'], any: true },
   {
     method: 'put',
     path: (c) => `/api/v1/prescriptions/${(c as MatrixCtx).prescriptionId}`,
@@ -444,6 +446,21 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: () => `/api/v1/drug-catalog/${randomUUID()}`, permission: 'drug_catalog:write', body: () => ({ default_dose: 1 }) },
   { method: 'post', path: () => `/api/v1/drug-catalog/${randomUUID()}/activate`, permission: 'drug_catalog:write' },
   { method: 'post', path: () => `/api/v1/drug-catalog/${randomUUID()}/deactivate`, permission: 'drug_catalog:write' },
+  // 053 phase 1b (§20 v1.51, RX17): sending needs Prescriptions Print and Messages Send (the Assistant prints but cannot send) — an
+  // unknown id: 404 for the allowed. RX18: sets — a prescriber's own (Prescriptions Write) or the clinic's (Drug Catalog Write).
+  { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/send`, permission: ['prescriptions:print', 'messages:send'], body: () => ({ channel: 'sms' }) },
+  { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/send/preview`, permission: ['prescriptions:print', 'messages:send'], body: () => ({ channel: 'sms' }) },
+  { method: 'get', path: (c) => `/api/v1/prescription-sets?encounter_id=${(c as MatrixCtx).encounterId}`, permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
+  { method: 'get', path: () => '/api/v1/prescription-sets/manage', permission: 'drug_catalog:write' },
+  {
+    method: 'post',
+    path: () => '/api/v1/prescription-sets',
+    permission: ['prescriptions:write', 'drug_catalog:write'],
+    any: true,
+    body: () => ({ name: `Probe set ${Math.random().toString(36).slice(2, 6)}`, items: [{ generic_name: 'Probe rinse', form: 'mouthwash', dose: 10, dose_unit: 'ml', frequency: 'bid', duration_days: 3 }] }),
+  },
+  { method: 'put', path: () => `/api/v1/prescription-sets/${randomUUID()}`, permission: ['prescriptions:write', 'drug_catalog:write'], any: true, body: () => ({ name: 'Probe' }) },
+  { method: 'delete', path: () => `/api/v1/prescription-sets/${randomUUID()}`, permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
   // 021 US15 (MVP v1.16 §10 rule P24): microbiology samples — Owner/Admin/Doctor/Assistant read+write.
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/microbiology-samples`, permission: 'microbiology:read' },
   {
@@ -885,11 +902,12 @@ describe('spec §20 permission matrix', () => {
     expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);
-    // 053 (§20 v1.51): prescriptions — read and print for Owner, Admin, Doctor, Assistant (the Receptionist's print is phase 1b);
-    // write for Owner, Admin and the Doctor (a); the drug list for Owner and Admin.
+    // 053 (§20 v1.51): prescriptions — read for Owner, Admin, Doctor, Assistant; print for them and (phase 1b, note (f)) the
+    // Receptionist — today's issued ones of her branches, narrowed by the service; write for Owner, Admin and the Doctor (a); the
+    // drug list (and the clinic-wide sets) for Owner and Admin.
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'read'))).toEqual(['all', 'all', 'all', 'all', null, null]);
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'write'))).toEqual(['all', 'all', 'own', null, null, null]);
-    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'print'))).toEqual(['all', 'all', 'all', 'all', null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'prescriptions', 'print'))).toEqual(['all', 'all', 'all', 'all', 'all', null]);
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'drug_catalog', 'write'))).toEqual(['all', 'all', null, null, null, null]);
   });
 

@@ -46,6 +46,9 @@ export const HELP_TOPICS: HelpTopic[] = [
   // 053 (MVP v1.51 §28): prescribing in the visit (the visit's own screen opens *Record the diagnosis* first) and the drug list.
   { id: 'prescriptions', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
   { id: 'manage_drugs', roles: ['owner', 'admin'], screens: ['admin/drugs'] },
+  // 053 phase 1b (§28 RX16–RX18): the clinic's prescription sets, and the front desk's hand-over of today's prescription.
+  { id: 'prescription_sets', roles: ['owner', 'admin', 'doctor'], screens: ['admin/prescription-sets'] },
+  { id: 'hand_over_prescription', roles: ['receptionist', 'owner', 'admin'], screens: ['today'] },
 
   { id: 'record_intake', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
   { id: 'record_symptoms_signs', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },

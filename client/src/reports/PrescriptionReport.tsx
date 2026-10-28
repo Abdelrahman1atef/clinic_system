@@ -99,7 +99,12 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       />
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{both('prescriptions.report.allergies')}</Text>
-        <Text>{rx.allergies_snapshot.length > 0 ? rx.allergies_snapshot.join(' · ') : t('prescriptions.report.allergies_none')}</Text>
+        {/* 053 phase 1b (RX15, RX21): the list, "None known" (the patient said so at issue) or "Not recorded". */}
+        <Text>
+          {rx.allergies_snapshot.length > 0
+            ? rx.allergies_snapshot.join(' · ')
+            : t(rx.allergy_status_snapshot === 'none_known' ? 'prescriptions.report.allergies_none_known' : 'prescriptions.report.allergies_none')}
+        </Text>
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>

@@ -467,6 +467,8 @@ model Organization {
   prescriptions             Prescription[]
   prescription_items        PrescriptionItem[]
   prescription_diagnoses    PrescriptionDiagnosis[]
+  /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
+  prescription_sets         PrescriptionSet[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -730,6 +732,9 @@ model User {
   prescriptions_created     Prescription[]    @relation("PrescriptionCreatedBy")
   prescriptions_cancelled   Prescription[]    @relation("PrescriptionCancelledBy")
   drug_catalog_items_created DrugCatalogItem[] @relation("DrugCatalogItemCreatedBy")
+  /// 053 phase 1b (RX18): the user's own prescription sets, and the sets they created.
+  prescription_sets_owned   PrescriptionSet[] @relation("PrescriptionSetOwner")
+  prescription_sets_created PrescriptionSet[] @relation("PrescriptionSetCreatedBy")
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -1051,6 +1056,14 @@ model Patient {
   referred_by_patient_id     String?         @db.Uuid
   medical_notes              String?         @db.Text
   allergies                  String[]
+  /// 053 phase 1b (MVP v1.51 §7, §28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so,
+  /// `unknown` otherwise (clearing the list returns to it). Backfilled by the prescriptions_speed migration.
+  allergy_status             AllergyStatus   @default(unknown)
+  /// 053 phase 1b (RX21): offered for female patients — pregnant or breastfeeding, with the day it was recorded and an
+  /// optional due date; a pregnancy recorded more than 42 weeks ago is ignored by the checks (info "confirm").
+  pregnancy_status           PregnancyStatus?
+  pregnancy_status_on        DateTime?       @db.Date
+  pregnancy_due_on           DateTime?       @db.Date
   chronic_conditions         String[]
   current_medications        String[]
   tags                       String[]
@@ -2576,6 +2589,9 @@ enum MessageTemplateType {
   report
   /// 024 (MVP v1.19 §14 rule 13): used only by campaigns — common placeholders only.
   marketing
+  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): an issued prescription sent to the patient as text (own migration —
+  /// `20261029160000_prescriptions_speed_enum`).
+  prescription
 }
 
 enum MessageChannel {
@@ -2608,6 +2624,8 @@ enum MessageRelatedType {
   appointment
   invoice
   encounter
+  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): the prescription a message carries (sent from the prescription only).
+  prescription
 }
 
 enum NotificationType {
@@ -4829,6 +4847,8 @@ model Prescription {
   weight_kg               Decimal?                 @db.Decimal(5, 2)
   weight_on               DateTime?                @db.Date
   allergies_snapshot      String[]                 @default([])
+  /// Phase 1b (RX7, RX21): the patient's allergy status at issue (`null` on prescriptions issued before 1b).
+  allergy_status_snapshot AllergyStatus?
   prescriber_snapshot     Json?
   print_language          String                   @default("ar") @db.VarChar(2)
   notes                   String?                  @db.VarChar(500)
@@ -4920,4 +4940,49 @@ model PrescriptionDiagnosis {
   @@index([organization_id])
   @@index([diagnosis_id])
   @@map("prescription_diagnoses")
+}
+
+// ---- 053 phase 1b (MVP v1.51 §28 RX14, RX18, RX21): prescribing speed ---------------------------------------------------
+
+/// §7 Patient.allergy_status (RX21).
+enum AllergyStatus {
+  unknown
+  none_known
+  listed
+}
+
+/// §7 Patient.pregnancy_status (RX21) — female patients only.
+enum PregnancyStatus {
+  pregnant
+  breastfeeding
+}
+
+/// §28 PrescriptionSet (RX18) — a favourite prescription: personal (`owner_user_id`, its owner only, ≤ 50 each) or clinic-wide
+/// (no owner, Drug Catalog Write). `items` holds 1–10 validated lines (`{ drug_seed_key | drug_catalog_item_id | generic_name +
+/// form, dose, dose_unit, frequency, duration_days, prn, prn_reason, mg_per_kg, instructions_en, instructions_ar }`); a seeded
+/// clinic-wide set (`seed_key`) is inserted once, never overwritten. Sets whose `diagnosis_codes` match the visit's come first.
+model PrescriptionSet {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  owner_user_id   String?   @db.Uuid
+  name            String?   @db.VarChar(80)
+  name_ar         String?   @db.VarChar(80)
+  diagnosis_codes String[]  @default([])
+  items           Json
+  seed_key        String?   @db.VarChar(80)
+  position        Int       @default(0)
+  is_active       Boolean   @default(true)
+  created_by      String?   @db.Uuid
+  deleted_at      DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  /// A personal set goes with its person (as a personal text suggestion, 040 S6).
+  owner        User?        @relation("PrescriptionSetOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  creator      User?        @relation("PrescriptionSetCreatedBy", fields: [created_by], references: [id])
+
+  @@unique([organization_id, seed_key])
+  @@index([organization_id, owner_user_id, is_active])
+  @@map("prescription_sets")
 }

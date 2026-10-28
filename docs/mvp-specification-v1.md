@@ -15,7 +15,14 @@
 > `prescription`; §9 rule 16 *Prescription* section, rule 21 next steps; §13 template type `prescription` and three
 > placeholders, related type `prescription` *(1b)*; §16 report kind `prescription`; §19 tables and indexes; §20
 > *Prescriptions* and *Drug Catalog* rows, note (f); §21 *Prescriptions* edge cases; §22 step; §23 note; §25 export /
-> deletion classes.)
+> deletion classes. **1.51 addition (phase 1b, 2026-10-28)** — no new version: the rules marked *(1b)* are now built as
+> written and no existing rule changes; §28 records the details as built — `POST /prescriptions/:id/send/preview`, one
+> source per new draft (`items` | `set_id` | `repeat_of`) with a `skipped` list, the visit list's `dosing` and
+> `on_course`, the child-dosing functions of `shared/dose.ts`, the safety rules `allergy_unknown` (replacing the info
+> `no_allergies`), `pregnancy_confirm`, `weight_missing` / `weight_stale`, `paed_dose_range` / `paed_daily_max` /
+> `paed_single_max`, `formatPrescriptionLines`, six seeded sets and six seeded `prescription` templates, the Today field
+> `prescriptions_ready`, the hub summary `{ recent, on_course, open_visit }`, the allergy-status and pregnancy rules with
+> their refusals; migrations `20261029160000_prescriptions_speed_enum` and `20261029170000_prescriptions_speed`.)
 > (1.50 — 2026-10-28, feature 052 (bill hand-off; the dentist's feedback of 2026-10-27 items
 > 1–3, owner decisions 2026-10-28): §12 rule 38 — *Send insurance bill* / *Send cash bill* (`POST /encounters/:id/bill`,
 > new **Invoices Send**: Owner, Admin, Doctor own visits) prepares the visit's draft while the visit stays open, the desk
@@ -1315,6 +1322,10 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | referred_by_patient_id | UUID      | FK → Patient (self)  | If referred by another patient     |
 | medical_notes          | Text      | Optional             | General medical notes              |
 | allergies              | Text[]    | Optional             | List of allergies                  |
+| allergy_status         | Enum      | unknown / none_known / listed, Default: unknown | *v1.51 (1b)* — `listed` whenever allergies exist; *No known allergies* only with an empty list (else 422); clearing the list returns to `unknown`; backfilled `listed` for existing patients with allergies (§28 RX21) |
+| pregnancy_status       | Enum      | pregnant / breastfeeding, Optional | *v1.51 (1b)* — female patients only (else 422); clearing it clears its dates; a gender change away from female clears it (§28 RX21) |
+| pregnancy_status_on    | Date      | Optional             | *v1.51 (1b)* — the day the flag was recorded (the clinic's today by default; never after today) |
+| pregnancy_due_on       | Date      | Optional             | *v1.51 (1b)* — *Pregnant* only; not before `pregnancy_status_on` |
 | chronic_conditions     | Text[]    | Optional             | List of chronic conditions         |
 | current_medications    | Text[]    | Optional             | List of current medications        |
 | tags                   | String[]  | Optional             | Patient tags for segmentation      |
@@ -1408,7 +1419,9 @@ Patient Hub
    *(1b)* the summary key `prescriptions` (last three, running courses — Prescriptions Read) feeds the *Overview* card
    *Recent prescriptions* and the *On course* chip; the hub keeps its tabs (no new tab). *(1b)* Patient gains
    `allergy_status` (unknown / none_known / listed), `pregnancy_status` (pregnant / breastfeeding), `pregnancy_status_on`
-   and `pregnancy_due_on` (§28 RX21).
+   and `pregnancy_due_on` (§28 RX21). *Built in phase 1b*: the summary key answers `{ recent, on_course, open_visit }`
+   (`null` for a patient with no prescription); the hub header shows *No known allergies* when the patient said so; the
+   patient form offers *No known allergies* and, for a female patient, the pregnancy flag with its days.
 9. *v1.16* — **Tabs**: a tab whose data the caller may not read is not offered; a link to it opens *Overview*.
    A tab's data is read only when the tab is first opened. Billing items (balance, payments, invoices) are not
    shown until §12 is implemented.
@@ -2224,7 +2237,10 @@ Appointment → Completed
       Its count is the prescriptions not cancelled; it is marked when one is issued; it raises no summary warning (many
       visits need none). Each diagnosis row of *Diagnosis* offers *Prescribe* (Prescriptions Write, open visit) that opens
       this section with that diagnosis linked — section, drug, *Issue and print* = 3 clicks. The *Summary* lists the
-      visit's prescriptions as a row (number and drug count), never a warning.
+      visit's prescriptions as a row (number and drug count), never a warning. *(1b, built)*: set chips above the drug
+      picker (the sets naming the visit's diagnoses first — section, chip, *Issue and print* = 3 clicks), *Save as my set*
+      on a draft, a child's weight-dose hint on each line with *Use weight dose* and *Record weight* (§28 RX14), *Send* on an
+      issued prescription; the patient strip shows *On course: <drug> until <date>* (§28 RX20).
     - **Completion marks**:
 
       | Step | Marked when |
@@ -2302,7 +2318,8 @@ Appointment → Completed
     on the bill, "Services not on the bill: n" with *Send again* (the route already sent). *Close visit* (rule 8) stays
     where it is and ends the visit.
     *v1.51* (§28): *Print prescription* when the visit has an issued prescription (Prescriptions Print) and *(1b)* *Send
-    to patient*; the visit summary report lists the issued prescriptions (number, drugs).
+    to patient* (built in phase 1b — Prescriptions Print + Messages Send, §28 RX17); the visit summary report lists the
+    issued prescriptions (number, drugs).
 22. *v1.16* — **Chart-derived suggestions**: for an In-progress encounter, `GET /encounters/:id/finding-suggestions`
     lists coded findings derived from the dental chart for teeth with a condition linked to the encounter or a tooth
     procedure in it, using the published rule table (§10 rule 21). Each suggestion names the rule, the tooth and an
@@ -3846,7 +3863,12 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     template (insert-only: a clinic's edits are never overwritten). Making a template the default clears the previous
     default of its type, channel and language; deactivating a default leaves none (automation then skips, rule 17).
     *v1.51 (1b)* (§28 RX17): `MessageTemplate.type` += `prescription` with `prescription_number`, `prescription_lines`,
-    `verify_code` and `doctor_name`; `Message.related_entity_type` += `prescription`; seeded bilingual templates.
+    `verify_code` and `doctor_name`; `Message.related_entity_type` += `prescription`; seeded bilingual templates. *Built in
+    phase 1b*: six seeded `prescription` templates (WhatsApp, SMS, e-mail × Arabic, English — `seed_key`
+    `prescription.<channel>.<language>`, insert-only at boot as the others); the placeholders are fifteen; the manual
+    routes (`/messages/preview`, `/messages/send`) refuse `related.type = prescription` (400) — a prescription is sent from
+    the prescription only; `prescription_lines` comes from `formatPrescriptionLines` (`shared/message-placeholders.ts`,
+    mirrored in the client, fixture parity).
 11. **Rendering**: placeholders are filled when the message is created, from the patient, the branch, the
     organisation and the related record — dates and times in the branch time zone, in the template's language,
     amounts in the organisation's currency. `invoice_amount` is the related invoice's patient share, or, for a
@@ -4829,7 +4851,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | prescription_items | (prescription_id, position) | Unique (*v1.51*) |
 | prescription_items | (drug_catalog_item_id, created_at) — the catalogue's most used (§28 RX13) | B-Tree (*v1.51*) |
 | prescription_diagnoses | (prescription_id, diagnosis_id) | Unique (*v1.51*) |
-| prescription_sets | (organization_id, seed_key) where set | Unique (*v1.51*, 1b) |
+| prescription_sets | (organization_id, seed_key) — NULLs distinct = only set keys collide | Unique (*v1.51*, 1b) |
 | prescription_sets | (organization_id, owner_user_id, is_active) | B-Tree (*v1.51*, 1b) |
 
 *v1.47* (feature 049, §5 SR2–SR9): `organizations.default_new_consultation_fee` / `default_follow_up_fee` nullable without a
@@ -4854,7 +4876,16 @@ P57–P60) and class DELETE in the tenant tables (§25 L-rules); enums `DrugForm
 `prescription_notes`, on its own — an added enum value cannot be used in the transaction that adds it) and
 `20261029150000_prescriptions` with the data steps: permission pairs, grants per organisation (§20), `core.prescriptions`
 on every plan, the global feature-flag row. *(1b)*: `patients.allergy_status` / `pregnancy_*`,
-`prescriptions.allergy_status_snapshot`, `prescription_sets`.
+`prescriptions.allergy_status_snapshot`, `prescription_sets`. *Built in phase 1b*: migrations
+`20261029160000_prescriptions_speed_enum` (`MessageTemplateType` += `prescription`, `MessageRelatedType` +=
+`prescription`, on their own — `-- rollback-safe: enum values added`) and `20261029170000_prescriptions_speed` — enums
+`AllergyStatus`, `PregnancyStatus`; `patients.allergy_status` (NOT NULL, default `unknown`), `pregnancy_status`,
+`pregnancy_status_on`, `pregnancy_due_on` (DATE) with a CHECK (the dates only with a status);
+`prescriptions.allergy_status_snapshot`; table `prescription_sets` (owner FK cascade, creator FK set null, the two indexes
+above, CHECKs: a name in one language at least, `items` a JSON array of 1–10, at most 20 diagnosis codes; forced
+row-level security `tenant_isolation`); one DATA STEP per organisation under its own policies: `allergy_status = 'listed'`
+where allergies exist and the status is `unknown`, and the system Receptionist's Prescriptions Print (§20 note (g))
+(`-- rollback-safe: additive column, backfill only`).
 
 ### Migrations
 
@@ -4917,7 +4948,7 @@ migrations/
 | Text Suggestions  | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Prescriptions     | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Prescriptions     | Write (draft, issue, cancel, correct, repeat, personal sets) | ✅ | ✅ | ✅ (a) | ❌ | ❌ | ❌ |
-| Prescriptions     | Print (issued only: print, save, send) | ✅ | ✅ | ✅ | ✅ | ✅ (g) *(1b)* | ❌ |
+| Prescriptions     | Print (issued only: print, save, send) | ✅ | ✅ | ✅ | ✅ | ✅ (g) *(1b, built)* | ❌ |
 | Drug Catalog      | Write (catalogue, clinic-wide sets) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Perio Chart       | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Perio Chart       | Write  | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
@@ -5109,7 +5140,11 @@ migrations/
   Issuing also needs a provider with a licence number (§28 RX3); sending *(1b)* also needs Messages Send. The drug list
   is read with Prescriptions Write or Drug Catalog Write. (g) = *v1.51 (1b)*: issued prescriptions of today's visits in
   the member's branches (§28 RX16). Existing organisations' system roles receive the defaults once (the migration's data
-  step); custom roles receive none. Support sessions read only (§25 P49).
+  step); custom roles receive none. Support sessions read only (§25 P49). *Built in phase 1b*: the Receptionist's grant is
+  `all` in the role editor and narrowed by the service (Print without Read = RX16's reach, 404 outside it); her grant is
+  given to existing organisations by the `…_prescriptions_speed` data step. The Assistant prints (Print) but does not
+  send (no Messages Send — 403). Personal sets need Prescriptions Write (their owner only); clinic-wide sets Drug Catalog
+  Write.
 
 ---
 
@@ -5463,16 +5498,20 @@ migrations/
 | 3 | A linked diagnosis is removed | Dropped from a draft; an issued prescription keeps the copied code and names |
 | 4 | A catalogue entry is edited or deactivated | Issued items unchanged; a draft with a deactivated entry cannot be issued |
 | 5 | The patient is inactive or deceased | Creating and issuing refused; earlier prescriptions stay readable and printable |
-| 6 | The child's weight is older than 30 days or missing *(1b)* | Caution with *Record weight*; issuing stays possible |
+| 6 | The child's weight is older than 30 days or missing *(1b, built)* | Caution (`weight_missing` / `weight_stale`) with *Record weight*; issuing stays possible; nothing is copied as the prescription's weight |
 | 7 | Insurance route with an expired card or no diagnosis | Caution; cash suggested |
 | 8 | An Admin reopens the visit the next day | RX2 applies again while it is In-progress |
 | 9 | The provider has no licence number | Drafts allowed; issue 403 `prescription.license_required` |
 | 10 | A support session | Reads only; create, issue, cancel, correct, discard and send refused |
 | 11 | Module not entitled (plan or global flag off) | Reads answer; writes 403 `errors.module_not_entitled` |
 | 12 | Member outside the visit's branch | 404 for every write (§6 rule 35) |
-| 13 | Receptionist opens yesterday's or a draft prescription *(1b)* | 404 |
+| 13 | Receptionist opens yesterday's or a draft prescription *(1b, built)* | 404 (a cancelled one and another branch's too) |
 | 14 | A typed (free-text) drug | Allowed with info "not checked"; refused when its name matches a controlled entry |
 | 15 | Year change between draft and issue | The number takes the year of `issued_at` |
+| 16 | A set or an earlier prescription names an entry deactivated, made controlled or gone since *(1b)* | That line is skipped and named in the answer's `skipped`; the other lines make the draft |
+| 17 | *Repeat* of another patient's prescription *(1b)* | 422 `prescription.repeat_other_patient`; a draft or an unknown id 404 |
+| 18 | The clinic has no `prescription` template on the chosen channel *(1b)* | Send 409 `prescription.no_template`; the preview says `template_missing` and the dialog offers another channel |
+| 19 | A pregnancy recorded more than 42 weeks ago *(1b)* | Ignored by the checks; info `pregnancy_confirm` asks to confirm it |
 
 ---
 
@@ -5534,7 +5573,7 @@ prescription is listed on the visit summary and the patient timeline. The step n
 | Reports            | Daily dashboard, revenue/appointment/patient reports   |
 | Documents          | Upload, view, download, categorize                     |
 | Audit              | All write operations logged, viewable by admin         |
-| Prescriptions      | *v1.51*: draft, issue (numbered, safety warnings acknowledged), print A5 bilingual with a QR, cancel and correct; drug catalogue upkeep |
+| Prescriptions      | *v1.51*: draft, issue (numbered, safety warnings acknowledged), print A5 bilingual with a QR, cancel and correct; drug catalogue upkeep; *(1b)* a set printed in 3 clicks, a child dosed from the intake weight, a repeat from the hub, the Receptionist prints and sends today's prescription from the Today board in 2 clicks |
 
 ### Pilot Acceptance (*v1.21*)
 
@@ -6205,7 +6244,7 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   refused (403 `errors.support_session_forbidden`): password, user, role and permission changes; second factors;
   channel connection; *Support access* approval and setting; file and data exports (CSV, FHIR, cohort, segment, report
   and audit exports, patient import); campaigns. *v1.51* (§28 RX22): every prescription write (create, edit, discard,
-  issue, cancel, correct; *(1b)* send) — a support session reads prescriptions only.
+  issue, cancel, correct; *(1b)* send, and every prescription-set write) — a support session reads prescriptions only.
 - **P50** — Every request of a session — reads included — writes a clinic audit entry (§17 rule 9) and a platform
   audit entry (`support_session.request`, method and route pattern, no data). Start, approval, decline and end are
   recorded in both logs.
@@ -6501,8 +6540,8 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
   second-factor secrets and recovery codes, sealed channel credentials, payment tokens, token hashes) and operator-side
   records (platform audit, leads, revenue movements, limit and feature overrides). A test classifies every table with an
   organisation as exported or excluded. *v1.51*: the prescription tables (`drug_catalog_items`, `prescriptions`,
-  `prescription_items`, `prescription_diagnoses`; *(1b)* `prescription_sets`) are exported and deleted with the clinic
-  (class DELETE).
+  `prescription_items`, `prescription_diagnoses`; *(1b)* `prescription_sets` — built, `PrescriptionSet` in the tenant
+  tables' DELETE class) are exported and deleted with the clinic (class DELETE).
 - **L2** — **Who exports.** Owners request exports in the clinic app (Tenant Data *Export*); platform owners request one
   from the console after step-up. Only one export is queued or preparing per organisation; an Owner may request three in
   24 hours. Exports are allowed in every status (cancelled: Owners).
@@ -6920,7 +6959,9 @@ No core table gains a dermatology column: a specialty keeps its data in its own 
 e-prescription platforms, insurance claims and controlled drugs stay out (§23). The rule content (drug list, sets, the
 safety table, doses) ships for review by a named clinician before release (owner item, `docs/todo-later.md` *053*); the
 platform can pause the module with its global flag until then. Rules marked *(1b)* are built by the feature's phase 1b;
-phase 1a (drafts, issue, safety, print, catalogue, the visit section, licences) is the rest.
+phase 1a (drafts, issue, safety, print, catalogue, the visit section, licences) is the rest. *1.51 addition (phase 1b,
+2026-10-28)*: the *(1b)* rules are built as written; the sentences marked *Built in phase 1b* record how (no earlier rule
+changes).
 
 ### 28.1 Module and entities
 
@@ -6934,7 +6975,7 @@ phase 1a (drafts, issue, safety, print, catalogue, the visit section, licences) 
 | `Prescription` | branch, patient, visit (required), prescriber, `status` (draft / issued / cancelled), `number`, `verification_code`, `issued_at`, cancel fields, `supersedes_id`, `payment_route` (cash / insurance), `coverage_snapshot`, `patient_age_months`, `weight_kg` / `weight_on`, `allergies_snapshot`, `allergy_status_snapshot` *(1b)*, `prescriber_snapshot`, `print_language`, `notes`, `safety_acknowledgements`, `deleted_at` (drafts) |
 | `PrescriptionItem` | `position` (1–10), catalogue entry (optional) + snapshots (generic names, form, strength, route, classes), `dose` + `dose_unit`, `frequency` (once_daily, bid, tid, qid, q4h, q6h, q8h, q12h, at_bedtime, stat), `prn` + `prn_reason`, `duration_days` (1–90), `quantity` + `quantity_unit`, `mg_per_kg`, directions EN / AR, `substitution_allowed`, `indication` |
 | `PrescriptionDiagnosis` | prescription, visit finding (kind diagnosis), snapshot `code`, `name`, `name_ar` |
-| `PrescriptionSet` *(1b)* | owner user (none = clinic-wide), `name` / `name_ar`, `diagnosis_codes`, `items` (1–10, validated), `seed_key`, `position`, `is_active`, soft delete |
+| `PrescriptionSet` *(1b)* | owner user (none = clinic-wide), `name` / `name_ar` (one at least), `diagnosis_codes` (≤ 20), `items` (1–10, validated JSON lines — a catalogue entry by `drug_catalog_item_id` or `drug_seed_key`, or a typed drug by name and form; with `dose`, `dose_unit`, `frequency`, `duration_days`, `prn` / `prn_reason`, `mg_per_kg`, directions EN / AR — what a line leaves out comes from the entry's defaults), `seed_key`, `position`, `is_active`, `created_by`, soft delete |
 
 Database CHECKs: a draft has no number, verification code or `issued_at`; an issued or cancelled prescription has all
 three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `duration_days` 1–90.
@@ -6980,7 +7021,15 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
   class, or a class the patient is already on a running course of → high; a daily total above the adult maximum, an age
   under the entry's minimum → high; an entry with no adult maximum → info; unknown allergy status → caution *(1b)* (before
   1b: an empty list → info); a typed drug → info "not checked"; an expired card on the insurance route → caution (cash
-  suggested).
+  suggested). *Built in phase 1b* (the fixture `prescription-safety-reference.json` holds a case for each): `allergy_unknown`
+  — an empty list whose status is not `none_known` → caution (replaces the 1a info `no_allergies`, kept as a rule name for
+  prescriptions issued before); the dated pregnancy flag or the chronic-condition text both make a pregnancy (the warning
+  names the text entry, or the flag); a *Pregnant* flag recorded more than 42 weeks (294 days) ago is ignored and
+  `pregnancy_confirm` (info) asks to confirm it (breastfeeding has no expiry); for a child (RX14) — `weight_missing` /
+  `weight_stale` (caution, once, when a line is dosed by weight and no weight of the last 30 days is known),
+  `paed_dose_range` (one dose's mg/kg outside the entry's range), `paed_daily_max` (the day's mg/kg above the entry's daily
+  maximum) and `paed_single_max` (one dose above the adult single dose) → high; the adult daily maximum is checked from 12
+  years (and for an unknown age).
 - **RX10** — **Acknowledgement**: issuing with a high warning needs its key in `acknowledged` (one *Issue anyway* click;
   an optional reason ≤ 300) — else 409 `prescription.warnings_unacknowledged` with the current list and the missing keys.
   Caution and info need nothing. What was shown, what was acknowledged and the reason are stored and audited.
@@ -6998,7 +7047,17 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
 - **RX14** — **Child dosing** *(1b)*: a patient under 12 years at the visit date is dosed by weight: the latest intake
   weight (§9 rule 17) of the last 30 days is used and copied (older or none → caution with *Record weight*); `doseFromWeight`
   gives mg from mg/kg, shown in mL for liquids rounded to 0.5 mL and capped at the adult single dose; a mg/kg dose outside
-  the entry's range or above its daily maximum → high.
+  the entry's range or above its daily maximum → high. *Built in phase 1b* (`shared/dose.ts`, mirrored in the client,
+  fixture `dose-reference.json`): `isChild` (whole years at the visit date under 12; an unknown age is never a child),
+  `weightFresh` (recorded at most 30 days ago), `defaultMgPerKg` (the top of the entry's per-dose range, never above its
+  daily maximum spread over the day's doses — review pending), `doseFromWeight` (mg = weight × mg/kg, capped at
+  `paed_max_single_mg`; a liquid with a known strength in mL rounded to 0.5, never above the cap after rounding, never below
+  0.5 mL; anything else in mg). The server doses again the catalogue lines of a set or a repeat for a child weighed in the
+  last 30 days (the line's mg/kg, else the starting one; the quantity follows); for a drug picked by hand the editor's hint
+  offers *Use weight dose*. `GET /encounters/:id/prescriptions` answers `dosing` `{ age_years, child, weight_kg, weight_on,
+  weight_age_days, weight_fresh }`; a draft's lines carry `mg_per_kg` and `limits` (`strength_mg`, `strength_per_ml` and
+  the four paediatric limits of the entry). *Record weight* takes the doctor to the visit's intake card. The weight and its
+  day are copied at issue only when recent.
 - **RX15** — **Print** (§16 report documents, light): A5, or A4 by `Organization.prescription_paper_size`; headings in
   both languages, the page direction of `print_language` (the patient's preferred language unless changed); letterhead
   (logo, clinic names, clinic licence, branch address and phone); "℞ Prescription / وصفة طبية", number and date; patient
@@ -7010,26 +7069,73 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
   with the visit's prescription list and a single prescription's answer, so a doctor without Organization Read can print.
 - **RX16** — **Front desk** *(1b)*: Prescriptions Print without Read (the Receptionist) reaches only **issued**
   prescriptions of visits dated today in her branches (else 404); the Today card, waiting table and appointment dialog show
-  *Prescription ready* with *Print* and *Send*. The Assistant reads and prints.
+  *Prescription ready* with *Print* and *Send*. The Assistant reads and prints. *Built in phase 1b*: `GET
+  /prescriptions/:id` needs Prescriptions Read or Print; without Read the prescription must be `issued`, its visit's
+  `encounter_date` the organisation's today and its branch one the member works in (§6 rule 35) — else 404, never revealed (a
+  draft, a cancelled one, yesterday's, another branch's). The Today card field `prescriptions_ready` (`[{ id, number }]` of
+  the card's visit's issued prescriptions, or `null`) is filled for Prescriptions Print holders only — without Read for
+  today's cards only. *Print* and *Send* on the chip are two clicks from the board (SC-006).
 - **RX17** — **Send to the patient** *(1b)*: through §13 manual messages (Prescriptions Print + Messages Send; issued
   only; consent, contact, channel and limits as §13; a message row related to the prescription; audited). Template type
   `prescription` with `prescription_number`, `prescription_lines` (one line, items joined by " ؛ " — WhatsApp template
   parameters allow no line breaks), `verify_code` and `doctor_name`; seeded bilingual templates. No attachment or link.
+  *Built in phase 1b*: `POST /prescriptions/:id/send` `{ channel? }` (WhatsApp when none is named) takes the clinic's
+  default `prescription` template of that channel in the prescription's print language (else the other language) — none:
+  409 `prescription.no_template`; a full reader sending a draft or a cancelled prescription gets 409
+  `prescription.not_issued` (a print-only reader RX16's 404); then the §13 manual send (consent, recipient, the monthly
+  allowance and rate limits; a queued `message` with `related_entity_type = prescription`, `template_type =
+  prescription`, the rendered parameters for an approved WhatsApp template) — recorded by the message service as a
+  `message` create (where it went, never the text); never in a support session. `POST /prescriptions/:id/send/preview` (the
+  same permissions) answers the §13 preview (text, recipient, each channel's consent, contact and set-up) plus
+  `template_missing`. `prescription_lines` = `formatPrescriptionLines` — "Amoxicillin 500 mg: 1 capsule three times a day
+  for 5 days" / "Amoxicillin 500 mg: 1 كبسولة ثلاث مرات يوميًا لمدة 5 أيام" (Latin generic names and digits; "when needed" /
+  "عند اللزوم" for a PRN line; no days for a single dose), every run of white space one space, lines joined by " ؛ ". The
+  WhatsApp template's approval by Meta is the clinic's (owner item); until then WhatsApp reaches the patient only inside
+  the 24-hour window — SMS and e-mail need none.
 - **RX18** — **Sets** *(1b)*: personal (its owner, Prescriptions Write, ≤ 50 each) or clinic-wide (Drug Catalog Write);
   ≤ 10 items; sets whose `diagnosis_codes` match the visit's codes come first, then personal, then clinic-wide. Creating a
   prescription from a set copies its items; inactive or controlled entries are skipped with a note. Six clinic-wide starter
-  sets are seeded insert-only with the dental list.
+  sets are seeded insert-only with the dental list. *Built in phase 1b*: a set's code matches when the visit's diagnosis
+  code starts with it (`K04` matches `K04.7`); another member's personal set answers 404 (never revealed), a clinic-wide
+  write without Drug Catalog Write 403, a 51st personal set 422 `prescription_set.personal_limit`; a set's lines must name
+  entries of the clinic's list (never a controlled one) or a typed drug with its form and regimen (400 otherwise). `POST
+  /encounters/:id/prescriptions` takes one source — `items`, `set_id` or `repeat_of` (400 `prescription.one_source`); a set
+  that is not the caller's or the clinic's, or switched off, answers 404 `prescription_set.not_found`; the answer lists the
+  lines left out in `skipped` (`{ position, generic_name, reason: inactive | controlled | missing }`). The six starter sets
+  (`seed_key` `dental:<slug>`, review pending): *After extraction* (ibuprofen, paracetamol, chlorhexidine 0.12 %), *Dental
+  abscess* (amoxicillin, ibuprofen — K04.6, K04.7, K05.5), *Dental abscess — penicillin allergy* (metronidazole,
+  paracetamol — the same codes), *Pericoronitis* (metronidazole, chlorhexidine 0.2 %, ibuprofen — no code until the review
+  names one), *Dry socket* (ibuprofen, paracetamol, chlorhexidine 0.12 % — K10.3), *Child — after extraction* (paracetamol
+  120 mg/5 mL at 15 mg/kg, ibuprofen 100 mg/5 mL at 10 mg/kg), inserted through the same dental specialty seeders. The
+  editor's chips: matching first, one click makes the draft (panel → chip → *Issue and print* = 3 clicks, SC-001); *Save as
+  my set* keeps a draft's lines as a personal set; Administration → *Prescription sets* keeps the clinic's.
 - **RX19** — **Repeat** *(1b)*: a new draft in an open visit (RX2) of the same patient copies the items of an earlier
-  prescription; checks run again, child doses are recomputed, diagnoses are not copied.
+  prescription; checks run again, child doses are recomputed, diagnoses are not copied. *Built in phase 1b*: `repeat_of`
+  names an issued or cancelled prescription (a draft or an unknown id 404; another patient's 422
+  `prescription.repeat_other_patient`); the lines are copied without their quantity (worked out again), a catalogue entry
+  switched off, made controlled or gone since is skipped with a note; the new visit's confirmed primary diagnoses are linked
+  as for any new draft.
 - **RX20** — **Patient hub**: the timeline lists issued and cancelled prescriptions (type `prescription`); *(1b)* the
   summary key `prescriptions` (last three, running courses) feeds the *Overview* card *Recent prescriptions* (*Print*,
   *Repeat* when the reader has an open visit with the patient) and the *On course: <drug> until <date>* chip of the hub
-  header and the visit strip; nothing is written into `current_medications`.
+  header and the visit strip; nothing is written into `current_medications`. *Built in phase 1b*: the key answers `{
+  recent (the last three issued or cancelled, with the prescriber and the drugs), on_course ([{ number, generic_name,
+  ends_on }]), open_visit }` — `open_visit` is the newest In-progress visit of the patient the reader may prescribe in (a
+  Doctor's own visits; any in the member's branches for Owner and Admin; `null` without Prescriptions Write); `null` for a
+  patient with no prescription. A course runs through its last day (`issued_at`'s day + days − 1). The visit list answers
+  `on_course` too (the visit strip's chip).
 - **RX21** — **Allergy status and pregnancy** *(1b)*: `Patient.allergy_status` is `unknown`, `none_known` or `listed`
   (listed whenever allergies exist; `none_known` with allergies → 422; clearing the list returns to `unknown`); existing
   patients with allergies become `listed`. `pregnancy_status` (pregnant / breastfeeding) with `pregnancy_status_on` and an
   optional `pregnancy_due_on`, offered for female patients; a pregnancy recorded more than 42 weeks ago is ignored with an
-  info "confirm".
+  info "confirm". *Built in phase 1b* (`patient.rules.ts` `resolveAllergyStatus`, `checkPregnancy`): 422
+  `patient.allergies_none_known_conflict`; an untouched `none_known` stays across other edits; a patient import sets
+  `listed` for imported allergies. The pregnancy flag: female patients only (422 `patient.pregnancy_female_only`); a new
+  flag is recorded on the clinic's today unless a day is given, never after today (400 `validation.future_date`); a due
+  date for *Pregnant* only (422 `patient.due_date_pregnant_only`) and not before the recorded day (422
+  `patient.due_before_recorded`); clearing the flag clears its dates; a gender changed away from female clears it. The
+  allergy status is copied at issue (`allergy_status_snapshot`); the print's allergies line says "None known" (none_known),
+  "Not recorded" (unknown, or a prescription issued before 1b without allergies) or the list.
 - **RX22** — **Lifecycle and support**: the tables are exported with the clinic and deleted with it (§25 L-rules, class
   DELETE); the clinical FHIR export does not include prescriptions in this version. Support sessions may read but never
   create, issue, cancel, correct, discard or send a prescription (§25 P49 deny list).
@@ -7040,15 +7146,16 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
 |---|---|
 | `GET /drug-catalog?q=` (most used when empty; `all=true&status=` pages the whole list — inactive rows only for `drug_catalog:write`) | `prescriptions:write` or `drug_catalog:write` |
 | `POST /drug-catalog` · `PUT /drug-catalog/:id` · `POST /drug-catalog/:id/activate` · `/deactivate` | `drug_catalog:write` |
-| `GET /encounters/:encounterId/prescriptions` (the visit must be readable; answers `prescriptions`, `window_open`, `issuer`, `letterhead`) | `prescriptions:read` |
-| `POST /encounters/:encounterId/prescriptions` — items, or `set_id` *(1b)*, or `repeat_of` *(1b)* | `prescriptions:write` |
+| `GET /encounters/:encounterId/prescriptions` (the visit must be readable; answers `prescriptions`, `window_open`, `issuer`, `letterhead`; *(1b)* `dosing`, `on_course`) | `prescriptions:read` |
+| `POST /encounters/:encounterId/prescriptions` — items, or `set_id` *(1b)*, or `repeat_of` *(1b)* — one source only (400 `prescription.one_source`); *(1b)* the answer's `skipped` | `prescriptions:write` |
 | `GET /patients/:patientId/prescriptions` (issued and cancelled) | `prescriptions:read` |
 | `GET /prescriptions/:id` | `prescriptions:read`, or `prescriptions:print` within RX16 *(1b)* |
 | `PUT /prescriptions/:id` (`expected_updated_at`) · `DELETE /prescriptions/:id` — drafts | `prescriptions:write` |
 | `POST /prescriptions/:id/issue` `{ acknowledged[], ack_reason? }` · `/cancel` `{ reason }` · `/correct` `{ reason }` | `prescriptions:write` |
-| `POST /prescriptions/:id/send` `{ channel? }` *(1b)* | `prescriptions:print` + `messages:send` |
-| `GET /prescription-sets?encounter_id=` · `POST` · `PUT /:id` · `DELETE /:id` *(1b)* | `prescriptions:write` (own) / `drug_catalog:write` (clinic-wide) |
-| `GET /prescription-sets/manage` *(1b)* | `drug_catalog:write` |
+| `POST /prescriptions/:id/send` `{ channel? }` *(1b)* — 201 with the queued message | `prescriptions:print` + `messages:send` |
+| `POST /prescriptions/:id/send/preview` `{ channel? }` *(1b)* — the §13 preview + `template_missing`; never recorded | `prescriptions:print` + `messages:send` |
+| `GET /prescription-sets?encounter_id=` · `POST` (`scope` personal / clinic) · `PUT /:id` · `DELETE /:id` (soft) *(1b)* | `prescriptions:write` (own) / `drug_catalog:write` (clinic-wide) — the service tells them apart |
+| `GET /prescription-sets/manage` *(1b)* (the clinic-wide sets, switched-off ones too) | `drug_catalog:write` |
 
 ### 28.4 Permissions (§20 rows)
 
@@ -7056,7 +7163,7 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
 |---|---|---|---|---|---|---|
 | `prescriptions:read` | ✓ | ✓ | ✓ | ✓ | — | — |
 | `prescriptions:write` (draft, issue, cancel, correct, repeat, personal sets) | ✓ | ✓ | ✓ own | — | — | — |
-| `prescriptions:print` (issued only: print, save, send) | ✓ | ✓ | ✓ | ✓ | ✓ (§20 note (g)) *(1b)* | — |
+| `prescriptions:print` (issued only: print, save, send) | ✓ | ✓ | ✓ | ✓ | ✓ (§20 note (g)) *(1b, built)* | — |
 | `drug_catalog:write` (catalogue, clinic-wide sets) | ✓ | ✓ | — | — | — | — |
 
 ---

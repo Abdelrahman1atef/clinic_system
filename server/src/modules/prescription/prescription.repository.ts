@@ -17,7 +17,8 @@ export const PRESCRIPTION_INCLUDE = {
   prescriber: { select: NAME_SELECT },
   canceller: { select: NAME_SELECT },
   superseded_by: { select: { id: true, status: true, deleted_at: true } },
-  encounter: { select: { id: true, status: true, encounter_number: true } },
+  // Phase 1b (RX16): the visit's day — what the Receptionist's print reach is measured by.
+  encounter: { select: { id: true, status: true, encounter_number: true, encounter_date: true } },
 } satisfies Prisma.PrescriptionInclude;
 export type PrescriptionRow = Prisma.PrescriptionGetPayload<{ include: typeof PRESCRIPTION_INCLUDE }>;
 
@@ -29,12 +30,13 @@ export type DiagnosisLink = { diagnosis_id: string; code: string | null; name: s
 export const findTimezone = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'UTC';
 
-/** What the checks and the snapshots read of the patient (RX7, RX9, RX11). */
+/** What the checks and the snapshots read of the patient (RX7, RX9, RX11; phase 1b: the allergy status and pregnancy flag, RX21). */
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({
     where: { id, organization_id },
     select: {
       id: true, status: true, date_of_birth: true, gender: true, preferred_language: true, allergies: true, chronic_conditions: true, current_medications: true,
+      allergy_status: true, pregnancy_status: true, pregnancy_status_on: true,
     },
   });
 export type PatientRow = NonNullable<Awaited<ReturnType<typeof findPatient>>>;
@@ -69,7 +71,7 @@ export const findLetterhead = (organization_id: string, branch_id: string, patie
       where: { id: patient_id, organization_id },
       select: {
         id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, date_of_birth: true, gender: true,
-        national_id: true, national_id_type: true, allergies: true,
+        national_id: true, national_id_type: true, allergies: true, allergy_status: true,
       },
     }),
   ]);
@@ -105,6 +107,46 @@ export const listByPatient = (patient_id: string, organization_id: string, take:
     orderBy: [{ issued_at: 'desc' }, { id: 'desc' }],
     take,
   });
+
+// ---- phase 1b ---------------------------------------------------------------------------------------------------------
+
+/**
+ * RX20 (the hub's *Recent prescriptions*): the patient's last issued or cancelled prescriptions with what the card shows — the
+ * number, state, day, visit, prescriber and drugs.
+ */
+export const recentForPatient = (patient_id: string, organization_id: string, take: number) =>
+  prisma.prescription.findMany({
+    where: { patient_id, organization_id, deleted_at: null, status: { in: ['issued', 'cancelled'] } },
+    select: {
+      id: true, number: true, status: true, issued_at: true, encounter_id: true, branch_id: true,
+      prescriber: { select: NAME_SELECT },
+      items: { select: { generic_name: true, strength: true, form: true }, orderBy: { position: 'asc' } },
+    },
+    orderBy: [{ issued_at: 'desc' }, { id: 'desc' }],
+    take,
+  });
+
+/** RX20 *Repeat*: the patient's in-progress visits (the reader's own first when `provider_id` is given). */
+export const openVisitsOfPatient = (patient_id: string, organization_id: string, provider_id: string | null) =>
+  prisma.encounter.findMany({
+    where: { patient_id, organization_id, status: 'in_progress', ...(provider_id ? { provider_id } : {}) },
+    select: { id: true, branch_id: true, encounter_number: true, provider_id: true },
+    orderBy: { start_time: 'desc' },
+    take: 5,
+  });
+
+/**
+ * RX16 / the Today chip *Prescription ready*: the issued prescriptions of these visits (the board's cards), oldest first — what
+ * the front desk prints and sends.
+ */
+export const issuedForEncounters = (encounter_ids: readonly string[], organization_id: string) =>
+  encounter_ids.length === 0
+    ? Promise.resolve([] as { id: string; number: string | null; encounter_id: string; issued_at: Date | null }[])
+    : prisma.prescription.findMany({
+        where: { encounter_id: { in: [...encounter_ids] }, organization_id, status: 'issued', deleted_at: null },
+        select: { id: true, number: true, encounter_id: true, issued_at: true },
+        orderBy: [{ issued_at: 'asc' }, { id: 'asc' }],
+      });
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
 

@@ -63,7 +63,7 @@ Indexes: (`organization_id`, `is_active`); GIN (`search_text` gin_trgm_ops).
 | `coverage_snapshot` | jsonb | at issue when insurance: insurer name/name_ar, member_number, policy, card_expiry |
 | `patient_age_months` | int | at issue |
 | `weight_kg`, `weight_on` | numeric(5,2), date | at issue when a weight was used (1b) or known |
-| `allergies_snapshot`, `allergy_status_snapshot` | text[], AllergyStatus | at issue (the status from 1b; null before). *As built in 1a: only `allergies_snapshot`; the `allergy_status_snapshot` column arrives with the 1b `AllergyStatus` enum.* |
+| `allergies_snapshot`, `allergy_status_snapshot` | text[], AllergyStatus | at issue (the status from 1b; null before). *As built in 1a: only `allergies_snapshot`; the `allergy_status_snapshot` column arrived with the 1b `AllergyStatus` enum (`…_prescriptions_speed`, nullable — null on prescriptions issued before).* |
 | `prescriber_snapshot` | jsonb | at issue: name, name_ar, specialty, license_number |
 | `print_language` | varchar(2) | ar / en, default the patient's `preferred_language` |
 | `notes` | varchar(500) | optional, printed |
@@ -104,21 +104,23 @@ is dropped from drafts at read and issue; an issued prescription keeps its snaps
 
 | Column | Type | Rules |
 |---|---|---|
-| `owner_user_id` | uuid FK users | null = clinic-wide (Drug Catalog Write); else personal (its owner only) |
-| `name` / `name_ar` | varchar(80) | at least one |
-| `diagnosis_codes` | text[] | ≤ 20 ICD-10 codes — sets matching the visit's codes first |
-| `items` | jsonb | 1–10 `{ drug_seed_key | drug_catalog_item_id | free generic, dose, dose_unit, frequency, duration_days, prn, prn_reason, mg_per_kg, instructions_en, instructions_ar }`, validated |
-| `seed_key` | varchar(80) | seeded clinic-wide sets; UNIQUE (`organization_id`, `seed_key`) WHERE NOT NULL |
-| `position` | int | order; `is_active` bool; `deleted_at` soft delete; `created_by` |
+| `owner_user_id` | uuid FK users (ON DELETE CASCADE) | null = clinic-wide (Drug Catalog Write); else personal (its owner only) |
+| `name` / `name_ar` | varchar(80), both nullable | at least one — CHECK `prescription_sets_name_check` |
+| `diagnosis_codes` | text[] | ≤ 20 ICD-10 codes (upper case, each once, ≤ 32 characters) — CHECK; a set matches when the visit's code starts with one (`K04` ⊂ `K04.7`) |
+| `items` | jsonb | 1–10 lines — CHECK `jsonb_typeof = 'array'` and length 1–10. A line: `drug_seed_key` (seeded sets) or `drug_catalog_item_id` (clinic sets), or a typed drug `generic_name`, `generic_name_ar`, `form`, `strength`, `route`; then only what it sets of `dose`, `dose_unit`, `frequency`, `duration_days`, `prn` + `prn_reason`, `mg_per_kg`, `instructions_en`, `instructions_ar` (the rest comes from the entry's defaults when the set is used). Validated by the service (entries of the clinic, never controlled; a typed line with its form and regimen) |
+| `seed_key` | varchar(80) | seeded clinic-wide sets `dental:<slug>`; UNIQUE (`organization_id`, `seed_key`) (NULLs distinct) |
+| `position` | int, default 0 | order; `is_active` bool; `deleted_at` soft delete; `created_by` uuid FK users (ON DELETE SET NULL) |
 
-Index: (`organization_id`, `owner_user_id`, `is_active`). Personal sets ≤ 50 per user.
+Index: (`organization_id`, `owner_user_id`, `is_active`). Personal sets ≤ 50 per user (422 `prescription_set.personal_limit`).
+Forced RLS `tenant_isolation`; tenant-tables DELETE (exported).
 
 ## Changes to existing tables
 
 - `organizations.prescription_paper_size` PrescriptionPaperSize default `a5` (1a, Organization Write).
 - `patients.allergy_status` AllergyStatus NOT NULL default `unknown`; data step `listed` where `cardinality(allergies) > 0`
   (1b, `-- rollback-safe: additive column, backfill only`).
-- `patients.pregnancy_status` PregnancyStatus null, `pregnancy_status_on` date, `pregnancy_due_on` date (1b).
+- `patients.pregnancy_status` PregnancyStatus null, `pregnancy_status_on` date, `pregnancy_due_on` date (1b); CHECK
+  `patients_pregnancy_dates_check` — the dates only with a status.
 - Data rows: `permissions` / `role_permissions` (1a: Owner, Admin, Doctor, Assistant; 1b: Receptionist print);
   `plans.module_keys` += `core.prescriptions`; `feature_flags` row `core.prescriptions` enabled.
 
@@ -132,3 +134,18 @@ Index: (`organization_id`, `owner_user_id`, `is_active`). Personal sets ≤ 50 p
   an issued or cancelled row has all three, a cancelled row has its reason and time), ENABLE + FORCE RLS with
   `tenant_isolation` on all four, and the data steps (permission pairs, per-organisation grants under
   `set_config('app.organization_id')`, plans, the flag row).
+
+## Migrations as built (1b)
+
+- `20261029160000_prescriptions_speed_enum` — `MessageTemplateType` += `prescription`, `MessageRelatedType` +=
+  `prescription` (`-- rollback-safe: enum values added`; on its own — the next migration and the application use them).
+- `20261029170000_prescriptions_speed` — enums `AllergyStatus` (unknown, none_known, listed) and `PregnancyStatus`
+  (pregnant, breastfeeding); `patients.allergy_status` (NOT NULL default `unknown`), `pregnancy_status`,
+  `pregnancy_status_on`, `pregnancy_due_on` + CHECK; `prescriptions.allergy_status_snapshot`; table `prescription_sets`
+  (FKs organisation RESTRICT, owner CASCADE, creator SET NULL; unique (`organization_id`, `seed_key`); index
+  (`organization_id`, `owner_user_id`, `is_active`); CHECKs name / items 1–10 / ≤ 20 codes; ENABLE + FORCE RLS
+  `tenant_isolation`); one DATA STEP per organisation under `set_config('app.organization_id')`: `allergy_status =
+  'listed'` where allergies exist and the status is still `unknown` (a `none_known` is never touched), and the system
+  Receptionist's `prescriptions:print` (`all`; the service narrows it, §28 RX16) — idempotent (`-- rollback-safe:
+  additive column, backfill only`). The six starter sets and the six `prescription` message templates are inserted by the
+  application (insert-only), never here.

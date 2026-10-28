@@ -1,7 +1,7 @@
 import { body, query } from 'express-validator';
 import { msg, pagination, uuidParam } from '../../shared/validation';
 import { BODY_LIMITS, SUBJECT_LIMIT } from '../../shared/message-placeholders';
-import { MESSAGE_CHANNELS, MESSAGE_STATUS_VALUES, RELATED_TYPES, TEMPLATE_TYPES } from './message.constants';
+import { MANUAL_RELATED_TYPES, MESSAGE_CHANNELS, MESSAGE_STATUS_VALUES, TEMPLATE_TYPES } from './message.constants';
 
 /**
  * 023 contracts/endpoints.md *Messages*: the shapes of a preview / send body. What depends on the stored records —
@@ -44,10 +44,11 @@ export const validateComposeMessage = [
     .optional({ values: 'null' })
     .custom((value) => !!value && typeof value === 'object' && !Array.isArray(value))
     .withMessage(msg('validation.invalid_value', 'related')),
+  // 053 phase 1b (§28 RX17): a prescription is sent from the prescription only.
   body('related.type')
     .if(relatedSent())
-    .isIn(RELATED_TYPES as string[])
-    .withMessage(msg('validation.invalid_value', 'related_type', { values: RELATED_TYPES.join(', ') })),
+    .isIn(MANUAL_RELATED_TYPES as string[])
+    .withMessage(msg('validation.invalid_value', 'related_type', { values: MANUAL_RELATED_TYPES.join(', ') })),
   body('related.id').if(relatedSent()).isUUID().withMessage(msg('validation.invalid_uuid', 'related_id')),
 ];
 

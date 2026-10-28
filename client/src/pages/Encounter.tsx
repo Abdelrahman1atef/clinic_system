@@ -94,6 +94,8 @@ const PANEL_ICONS: Record<PanelId, ReactNode> = {
 const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
 /** 053 (SC-007): the prescription editor is its own chunk too (the PDF is lazier still — only when printed). */
 const PrescriptionPanel = lazy(() => import('../components/prescriptions/PrescriptionPanel'));
+/** 053 phase 1b (RX17): *Send to patient* from Next steps — opened rarely, its own chunk. */
+const PrescriptionSendDialog = lazy(() => import('../components/prescriptions/SendDialog'));
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const panelOf = (value: string | null): PanelId | null => (isPanelId(value) ? value : value ? (PANEL_ALIASES[value] ?? null) : null);
 /** 051: the *Diagnosis* section's two finding cards. */
@@ -137,6 +139,8 @@ export default function Encounter() {
   const prescriptionsEntitled = hasModule('core.prescriptions');
   const [rx, setRx] = useState<VisitPrescriptions | null>(null);
   const [prescribeFor, setPrescribeFor] = useState<{ diagnosisId: string; nonce: number } | null>(null);
+  // 053 phase 1b (RX17): the issued prescription *Send to patient* (Next steps) is open on.
+  const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
   const toast = useToast();
   const form = useFieldErrors();
 
@@ -363,7 +367,9 @@ export default function Encounter() {
   const canChart = can('dental_chart', 'read');
 
   // 053 (MVP v1.51 §28.3): the visit's prescriptions — read once with the visit (the section's mark and count, the summary line,
-  // *Print prescription* in Next steps) and again when the visit's state changes.
+  // *Print prescription* in Next steps) and again when the visit's state changes. Phase 1b (RX14): and when the intake's weight is
+  // saved (*Record weight* — a child's dose follows it).
+  const intakeWeightKey = intake ? `${intake.weight ?? ''}@${intake.updated_at}` : '';
   useEffect(() => {
     if (!id || !canReadPrescriptions) {
       setRx(null);
@@ -377,7 +383,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [id, canReadPrescriptions, encounter?.status]);
+  }, [id, canReadPrescriptions, encounter?.status, intakeWeightKey]);
 
   if (loading) {
     return (
@@ -935,6 +941,7 @@ export default function Encounter() {
         onOpenAppointment={canReadAppointments ? openAppointment : undefined}
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
         badges={categoryBadge}
+        onCourse={rx?.on_course}
       />
       </div>
 
@@ -946,11 +953,19 @@ export default function Encounter() {
           onCreateInvoice={canCreateInvoice && notInvoiced ? () => void createInvoice() : undefined}
           noCharge={!!noChargeReason}
           onPrintPrescription={canPrintPrescriptions && latestIssued ? printLatestPrescription : undefined}
+          onSendPrescription={
+            canPrintPrescriptions && can('messages', 'send') && latestIssued ? () => setSendingRx({ id: latestIssued.id, number: latestIssued.number }) : undefined
+          }
           reportMenu={visitReportMenu}
           onDismiss={() => setCompletedId(null)}
           busy={busy}
           invoiceBusy={invoiceBusy}
         />
+      )}
+      {sendingRx && (
+        <Suspense fallback={null}>
+          <PrescriptionSendDialog open prescription={sendingRx} onClose={() => setSendingRx(null)} />
+        </Suspense>
       )}
 
       {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
@@ -1117,6 +1132,7 @@ export default function Encounter() {
                       onPrescribeHandled={() => setPrescribeFor(null)}
                       canWrite={canWritePrescriptions}
                       canPrint={canPrintPrescriptions}
+                      onRecordWeight={canRecordInVisit(can, encounter) ? () => goToStep('diagnosis') : undefined}
                     />
                   </Suspense>
                 ) : (

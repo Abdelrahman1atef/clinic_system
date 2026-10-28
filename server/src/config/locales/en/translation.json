@@ -569,6 +569,9 @@
     "drug_saved": "Drug saved",
     "drug_activated": "Drug switched on",
     "drug_deactivated": "Drug switched off",
+    "prescription_sent": "Prescription sent to the patient",
+    "prescription_set_saved": "Prescription set saved",
+    "prescription_set_deleted": "Prescription set deleted",
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
     "patient_called": "Patient called",
     "display_created": "Hall screen added",
@@ -1026,7 +1029,11 @@
   },
   "patient": {
     "nationality_unknown": "Choose the nationality from the country list",
-    "photo_missing": "The patient has no photo"
+    "photo_missing": "The patient has no photo",
+    "allergies_none_known_conflict": "\"No known allergies\" cannot go with allergies on the list — remove them first",
+    "pregnancy_female_only": "Pregnancy and breastfeeding are recorded for female patients only",
+    "due_date_pregnant_only": "A due date goes with \"Pregnant\" only",
+    "due_before_recorded": "The due date cannot be before the day the pregnancy was recorded"
   },
   "patient_import": {
     "empty": "The file has no rows",
@@ -1614,7 +1621,16 @@
     "controlled_drug": "Controlled drugs are prescribed through the national platform, not here",
     "drug_inactive": "This drug is switched off in the clinic's list",
     "duration_required": "Enter the number of days (or choose a single dose)",
-    "prn_reason_required": "Say when the drug is needed"
+    "prn_reason_required": "Say when the drug is needed",
+    "repeat_other_patient": "Only a prescription of this patient can be repeated in this visit",
+    "one_source": "Start a prescription from its drugs, a set or an earlier prescription — one of them",
+    "no_template": "The clinic has no prescription message on this channel — add one in Administration → Communication, or choose another channel"
+  },
+  "prescription_set": {
+    "not_found": "Prescription set not found",
+    "items_count": "A set holds 1 to {{max}} drugs",
+    "personal_limit": "You can keep at most {{max}} sets of your own — delete one first",
+    "name_required": "Give the set a name"
   },
   "drug_catalog": {
     "not_found": "Drug not found",

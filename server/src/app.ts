@@ -58,6 +58,7 @@ import { patientMicrobiologyRoutes, microbiologyRoutes } from './modules/microbi
 import { dermBiopsyRoutes, dermConsentRoutes, dermLesionRoutes, patientLesionRoutes, patientPhotoConsentRoutes, patientSkinRoutes, procedureDermRoutes } from './modules/derm/derm.routes';
 import drugCatalogRoutes from './modules/drug-catalog/drug-catalog.routes';
 import { encounterPrescriptionRoutes, patientPrescriptionRoutes, prescriptionRoutes } from './modules/prescription/prescription.routes';
+import prescriptionSetRoutes from './modules/prescription-set/prescription-set.routes';
 import messageTemplateRoutes from './modules/message-template/message-template.routes';
 import channelRoutes from './modules/channel/channel.routes';
 import communicationSettingsRoutes from './modules/communication/communication.routes';
@@ -242,6 +243,8 @@ app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 // 053 (MVP v1.51 §28.3): prescriptions (read, edit a draft, issue, cancel, correct) and the clinic's drug list.
 app.use('/api/v1/prescriptions', prescriptionRoutes);
 app.use('/api/v1/drug-catalog', drugCatalogRoutes);
+// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets (personal and clinic-wide).
+app.use('/api/v1/prescription-sets', prescriptionSetRoutes);
 // 040 (MVP v1.36 §3 *Text Suggestions Amendment*): ready sentences for the long text fields (Text Suggestions Read / Write).
 app.use('/api/v1/text-suggestions', textSuggestionRoutes);
 app.use('/api/v1/follow-ups', followUpRoutes);

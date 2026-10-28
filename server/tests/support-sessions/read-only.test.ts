@@ -338,6 +338,10 @@ describe('the deny list', () => {
     ['GET', '/support-access'],
     ['POST', '/auth/change-password'],
     ['GET', '/users/me/factor'],
+    // 053 (MVP v1.51 §28 RX22): a prescription is never issued nor sent, and no set kept, by support.
+    ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/issue'],
+    ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/send'],
+    ['POST', '/prescription-sets'],
   ])('refuses %s %s in any session with support_session_forbidden', async (method, path) => {
     const { token } = await enter();
     const res = await request(app)[method.toLowerCase() as 'get'](`${API}${path}`).set(bearer(token)).send({});

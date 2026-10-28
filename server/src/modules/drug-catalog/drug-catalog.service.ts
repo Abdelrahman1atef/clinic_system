@@ -97,6 +97,10 @@ export const controlledFoldedNames = async (organization_id: string): Promise<Se
   new Set((await repo.controlledNames(organization_id)).map((name) => foldSearchText(name)));
 
 /** The writable columns of a body, cleaned (`''` → null, brands deduplicated). */
+/** 053 phase 1b (RX18): the entries of these seed keys by seed key (any state — the caller checks them). */
+export const findBySeedKeys = async (organization_id: string, keys: readonly string[]) =>
+  new Map((await repo.findManyBySeedKeys(organization_id, [...new Set(keys)])).map((row) => [row.seed_key as string, row]));
+
 const dataOf = (body: Record<string, unknown>): Record<string, unknown> => {
   const data = pick(body, DRUG_FIELDS) as Record<string, unknown>;
   for (const key of ['generic_name_ar', 'atc_code', 'default_instructions_en', 'default_instructions_ar'] as const) if (key in data) data[key] = text(data[key]);

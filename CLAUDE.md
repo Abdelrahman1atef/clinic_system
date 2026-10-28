@@ -790,6 +790,35 @@ server/src/
                                      #   ReportDocument `size` (A4 / A5) + `watermark`; ReportMenu `category`; FindingRow *Prescribe*; NextStepsPanel
                                      #   *Print prescription*; VisitSummaryCard row; VisitReport section; pages/AdminDrugs (/admin/drugs); licence +
                                      #   specialty in UserDetailsDialog, clinic licence + paper size in AdminOrg; help topics prescriptions / manage_drugs.
+                                     #   PHASE 1b (prescribing speed — §28 RX14, RX16–RX21 built as written, a 1.51 addition; T025–T041): migrations
+                                     #   20261029160000_prescriptions_speed_enum (MessageTemplateType / MessageRelatedType += prescription) +
+                                     #   20261029170000_prescriptions_speed (enums AllergyStatus / PregnancyStatus; patients.allergy_status default
+                                     #   unknown + pregnancy_status / _on / pregnancy_due_on + CHECK; prescriptions.allergy_status_snapshot; table
+                                     #   prescription_sets — owner_user_id null = clinic-wide, items JSON 1–10, CHECKs, forced RLS; data step per
+                                     #   organisation: backfill `listed`, system Receptionist prescriptions:print — tests/migrations/prescriptions-speed).
+                                     #   shared/dose.ts + isChild (<12) / weightFresh (≤30 days) / defaultMgPerKg / doseFromWeight (mL to 0.5, capped at
+                                     #   paed_max_single_mg); prescription-safety.ts + allergy_unknown (replaces no_allergies), pregnancy flag +
+                                     #   pregnancy_confirm (> 294 days), weight_missing / weight_stale, paed_dose_range / paed_daily_max / paed_single_max;
+                                     #   message-placeholders.ts + type prescription, prescription_number / prescription_lines / verify_code,
+                                     #   formatPrescriptionLines (one line, " ؛ ") — all mirrored, fixtures extended. modules/prescription-set (five
+                                     #   files + constants + prescription-set.seed.ts — six `dental:<slug>` sets on the dental specialty seeders;
+                                     #   GET /prescription-sets?encounter_id= (matching codes first, then personal, then clinic) / GET /manage
+                                     #   (drug_catalog:write) / POST (scope personal | clinic) / PUT / DELETE soft; personal ≤ 50, another's 404;
+                                     #   itemsForDraft skips inactive / controlled / missing). modules/prescription: POST draft `set_id` | `repeat_of`
+                                     #   (one source; `skipped`; childDoseOf re-doses a child's set / repeat lines), visit list + `dosing` + `on_course`,
+                                     #   item `limits` + `mg_per_kg`, GET /:id read OR print (print-only = issued + today's visit + worksIn, else 404),
+                                     #   POST /:id/send + /send/preview (prescriptions:print + messages:send → messageService with the default
+                                     #   `prescription` template; 409 no_template), prescription.summary.ts (summary key `prescriptions` { recent,
+                                     #   on_course, open_visit }), prescription.today.ts (Today field `prescriptions_ready`). message module: related
+                                     #   type prescription (findPatientPrescription; doctor_name = prescriber), manual routes refuse it
+                                     #   (MANUAL_RELATED_TYPES); message-template.seed.ts six prescription templates. patient: allergy_status +
+                                     #   pregnancy fields (patient.rules resolveAllergyStatus / checkPregnancy; 422 conflicts), patient import → listed.
+                                     #   Client: api/prescription-sets.ts; components/prescriptions/{SetChips,SaveSetDialog,ChildDoseHint,SendDialog,
+                                     #   RecentPrescriptionsCard,OnCourseChip}; pages/AdminPrescriptionSets (/admin/prescription-sets); Today chip
+                                     #   *Prescription ready* (useTodayActions — TodayCard / WaitingTable, AppointmentDialog); PatientForm *No known
+                                     #   allergies* + pregnancy flag; hub header chips, OverviewTab card, PatientStrip `onCourse`; NextStepsPanel *Send to
+                                     #   patient*; help topic prescription_sets. Tests: server tests/prescription-sets/{sets,apply},
+                                     #   tests/prescriptions/{child-dosing,repeat-summary,front-desk}, tests/patients/{allergy-pregnancy,allergy-rules}.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

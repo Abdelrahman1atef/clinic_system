@@ -3,7 +3,8 @@ import {
   enumIn, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import {
-  BLOOD_TYPE_LITERALS, GENDERS, NATIONAL_ID_TYPES, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, TOOTH_HISTORY_KINDS,
+  ALLERGY_STATUSES, BLOOD_TYPE_LITERALS, GENDERS, NATIONAL_ID_TYPES, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, PREGNANCY_STATUSES, REFERRAL_SOURCES,
+  TOOTH_HISTORY_KINDS,
 } from './patient.constants';
 import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 import { isValidToothNumber } from '../../shared/teeth';
@@ -65,6 +66,20 @@ const optionalFields = [
   optionalStringArray('tags'),
   // 026 (D21, FR-048): the clinic's old file number — trimmed, ≤ 50 (`patient.rules.ts` `checkOptionalString`).
   optionalString('previous_file_number', 50),
+  // 053 phase 1b (MVP v1.51 §7, §28 RX21): the allergy status (the service reconciles it with the list — 422 for *No known
+  // allergies* with allergies) and the pregnancy flag (female patients; the day it was recorded is not after the clinic's today,
+  // checked exactly by the service — `patient.rules.ts` `checkPregnancy`).
+  enumIn('allergy_status', ALLERGY_STATUSES),
+  enumIn('pregnancy_status', PREGNANCY_STATUSES),
+  body('pregnancy_status_on')
+    .optional({ values: 'null' })
+    .isISO8601()
+    .withMessage(msg('validation.invalid_date', 'pregnancy_status_on'))
+    .bail()
+    .custom(notAfterUtcTomorrow)
+    .withMessage(msg('validation.future_date', 'pregnancy_status_on'))
+    .toDate(),
+  body('pregnancy_due_on').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'pregnancy_due_on')).toDate(),
 ];
 
 export const validatePatientId = [uuidParam('id')];

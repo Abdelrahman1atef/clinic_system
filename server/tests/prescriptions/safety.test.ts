@@ -75,13 +75,14 @@ describe('prescription safety warnings', () => {
     expect(later.warnings.map((w) => `${w.severity}|${w.key}`)).toContain('high|duplicate_course:1:nsaid');
   });
 
-  it('says once that no allergies are recorded (info) and that a typed drug is not checked', async () => {
+  // Phase 1b (RX21): an empty list is "nobody asked yet" (caution) until the patient says "No known allergies".
+  it('says once that the allergies were never asked (caution, status unknown) and that a typed drug is not checked', async () => {
     const patient = await patientWith({}, 'NOALLERGY');
     const visit = await createVisit(ctx, { patient_id: patient.id });
     const res = await createDraft(app, ctx.doctorToken, visit.id, {
       items: [{ generic_name: 'Herbal rinse', form: 'mouthwash', dose: 10, dose_unit: 'ml', frequency: 'bid', duration_days: 3 }],
     });
-    expect(res.body.data.warnings.map((w: { key: string; severity: string }) => `${w.severity}|${w.key}`)).toEqual(['info|no_allergies', 'info|not_checked:1']);
+    expect(res.body.data.warnings.map((w: { key: string; severity: string }) => `${w.severity}|${w.key}`)).toEqual(['caution|allergy_unknown', 'info|not_checked:1']);
   });
 
   it('refuses outright: no lines, an entry switched off or made controlled since, an inactive patient (RX11)', async () => {

@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
 import { isApiError } from '../../api/client';
+import { prescriptionSetsApi, type PrescriptionSet } from '../../api/prescription-sets';
 import { prescriptionsApi, type Prescription, type VisitPrescriptions } from '../../api/prescriptions';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, EmptyState, useToast } from '../ui';
 import { CancelDialog } from './CancelDialog';
 import type { VisitDiagnosis } from './DiagnosisChips';
 import { IssuedCard } from './IssuedCard';
 import { PrescriptionEditor } from './PrescriptionEditor';
+import { SendDialog } from './SendDialog';
 
 export interface PrescriptionPanelProps {
   encounterId: string;
@@ -23,6 +26,8 @@ export interface PrescriptionPanelProps {
   canWrite: boolean;
   /** Prescriptions Print. */
   canPrint: boolean;
+  /** Phase 1b (RX14): *Record weight* — the visit's intake card (the page reads the prescriptions again once it is saved). */
+  onRecordWeight?: () => void;
 }
 
 /** Puts `p` in the list (replacing the row with its id) or drops a discarded draft. */
@@ -35,16 +40,37 @@ const withRow = (data: VisitPrescriptions, p: Prescription): VisitPrescriptions 
  * 053 (MVP v1.51 §28, §9 rule 16): the visit's *Prescription* section — right after *Diagnosis*. Several prescriptions per visit
  * (RX4): each draft is an editor, issued and cancelled ones are cards (print, cancel, correct). While the visit takes them (RX2)
  * and the reader may write, a fresh editor waits for the first drug. A closed visit's prescriptions are read-only.
+ * Phase 1b: the reader's sets as chips on the fresh editor (RX18), the child's dosing on each line (RX14), *Send to patient* on an
+ * issued card (RX17, Prescriptions Print + Messages Send).
  */
-export function PrescriptionPanel({ encounterId, findings, data, onChange, prescribeFor, onPrescribeHandled, canWrite, canPrint }: PrescriptionPanelProps) {
+export function PrescriptionPanel({ encounterId, findings, data, onChange, prescribeFor, onPrescribeHandled, canWrite, canPrint, onRecordWeight }: PrescriptionPanelProps) {
   const { t } = useTranslation();
   const toast = useToast();
+  const { can } = usePermissions();
   const [dialog, setDialog] = useState<{ prescription: Prescription; mode: 'cancel' | 'correct' } | null>(null);
+  const [sending, setSending] = useState<Prescription | null>(null);
   const [linkFor, setLinkFor] = useState<{ ids: string[]; nonce: number } | null>(null);
+  const [sets, setSets] = useState<PrescriptionSet[]>([]);
+  const [setsVersion, setSetsVersion] = useState(0);
   const diagnoses = findings.filter((f) => f.kind === 'diagnosis');
   const writable = canWrite && data.window_open;
   const drafts = data.prescriptions.filter((p) => p.status === 'draft');
   const done = data.prescriptions.filter((p) => p.status !== 'draft');
+  const canSend = canPrint && can('messages', 'send');
+
+  // RX18: the reader's sets in this visit's order (the ones naming its diagnoses first) — read again after *Save as my set*.
+  const diagnosisKey = diagnoses.map((d) => d.code ?? d.id).join('|');
+  useEffect(() => {
+    if (!writable) return;
+    let live = true;
+    prescriptionSetsApi
+      .forVisit(encounterId)
+      .then((list) => live && setSets(list))
+      .catch(() => live && setSets([]));
+    return () => {
+      live = false;
+    };
+  }, [writable, encounterId, setsVersion, diagnosisKey]);
 
   // *Prescribe* on a diagnosis row: a draft gets the diagnosis linked; with none, a new editor starts with it.
   useEffect(() => {
@@ -69,12 +95,18 @@ export function PrescriptionPanel({ encounterId, findings, data, onChange, presc
     encounterId,
     visitDiagnoses: diagnoses,
     allergies: data.letterhead.patient?.allergies ?? [],
+    allergyStatus: data.letterhead.patient?.allergy_status ?? null,
     letterhead: data.letterhead,
     issuer: data.issuer,
     canPrint,
     onSaved: (p: Prescription) => onChange(withRow(data, p)),
     onIssued: (p: Prescription) => onChange(withRow(data, p)),
     onDiscarded: (id: string) => onChange({ ...data, prescriptions: data.prescriptions.filter((p) => p.id !== id) }),
+    dosing: data.dosing,
+    onRecordWeight,
+    sets,
+    onSetSaved: () => setSetsVersion((v) => v + 1),
+    canKeepClinicWide: can('drug_catalog', 'write'),
   };
 
   return (
@@ -104,6 +136,7 @@ export function PrescriptionPanel({ encounterId, findings, data, onChange, presc
             windowOpen={data.window_open}
             onCancel={(prescription) => setDialog({ prescription, mode: 'cancel' })}
             onCorrect={(prescription) => setDialog({ prescription, mode: 'correct' })}
+            onSend={canSend ? (prescription) => setSending(prescription) : undefined}
           />
         ))}
 
@@ -118,6 +151,7 @@ export function PrescriptionPanel({ encounterId, findings, data, onChange, presc
           toast.show({ variant: 'success', message: t(draft ? 'prescriptions.panel.corrected_toast' : 'prescriptions.panel.cancelled_toast', { number: cancelled.number }) });
         }}
       />
+      {sending && <SendDialog open prescription={{ id: sending.id, number: sending.number }} onClose={() => setSending(null)} />}
     </div>
   );
 }

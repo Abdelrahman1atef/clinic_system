@@ -104,12 +104,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
   // 053 (MVP v1.51 §28, §20 note (f)): prescriptions — read clinic-wide (the lists are per patient and per visit), written by the
-  // Doctor on the visits they provide (a), printed by the clinical roles; the Receptionist's print of today's issued prescriptions
-  // (RX16) comes with phase 1b. The clinic's drug list — Owner and Admin. Existing organisations get these grants from the
-  // prescriptions migration's data step.
+  // Doctor on the visits they provide (a), printed by the clinical roles; phase 1b (RX16): the Receptionist prints and sends the
+  // issued prescriptions of today's visits in her branches (Print without Read — narrowed by the prescription service). The clinic's
+  // drug list and clinic-wide sets — Owner and Admin. Existing organisations get these grants from the prescriptions migrations'
+  // data steps (the Receptionist's from `…_prescriptions_speed`).
   row('prescriptions', 'read',                    true,  true,  true,       true,      false,     false),
   row('prescriptions', 'write',                   true,  true,  'own',      false,     false,     false),
-  row('prescriptions', 'print',                   true,  true,  true,       true,      false,     false),
+  row('prescriptions', 'print',                   true,  true,  true,       true,      true,      false),
   row('drug_catalog', 'write',                    true,  true,  false,      false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
   row('services', 'write',                        true,  true,  false,      false,     false,     false),

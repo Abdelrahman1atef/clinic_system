@@ -1,5 +1,5 @@
 {
-  "_about": "053 (MVP v1.51 §28 RX6, RX9): the dose arithmetic's reference cases, run by server/src/shared/dose.ts and its client mirror (an identical copy lives in client/src/test/fixtures).",
+  "_about": "053 (MVP v1.51 §28 RX6, RX9, RX14): the dose arithmetic's reference cases, run by server/src/shared/dose.ts and its client mirror (an identical copy lives in client/src/test/fixtures). Phase 1b adds child dosing: is_child, default_mg_per_kg and dose_from_weight (the paediatric ranges are placeholders the named clinician confirms).",
   "times_per_day": { "once_daily": 1, "bid": 2, "tid": 3, "qid": 4, "q4h": 6, "q6h": 4, "q8h": 3, "q12h": 2, "at_bedtime": 1, "stat": 1 },
   "quantity": [
     { "name": "capsules three times a day for five days", "input": { "dose": 1, "dose_unit": "capsule", "frequency": "tid", "duration_days": 5, "form": "capsule" }, "expected": { "quantity": 15, "unit": "capsule" } },
@@ -28,5 +28,74 @@
     { "name": "a stat dose ends the same day", "input": { "issued_on": "2026-10-28", "frequency": "stat", "duration_days": null }, "expected": "2026-10-28" },
     { "name": "no duration, no course", "input": { "issued_on": "2026-10-28", "frequency": "bid", "duration_days": null }, "expected": null },
     { "name": "across the new year", "input": { "issued_on": "2026-12-30", "frequency": "once_daily", "duration_days": 5 }, "expected": "2027-01-03" }
+  ],
+  "is_child": [
+    { "name": "eleven years is a child", "age_years": 11, "expected": true },
+    { "name": "twelve years is not", "age_years": 12, "expected": false },
+    { "name": "an unknown age is never guessed", "age_years": null, "expected": false }
+  ],
+  "default_mg_per_kg": [
+    {
+      "name": "amoxicillin three times a day: the top of the range (30 × 3 = the daily 90)",
+      "input": { "limits": { "paed_mg_per_kg_dose_min": 10, "paed_mg_per_kg_dose_max": 30, "paed_max_mg_per_kg_day": 90, "paed_max_single_mg": 1000 }, "frequency": "tid" },
+      "expected": 30
+    },
+    {
+      "name": "paracetamol four times a day: the top equals the daily maximum spread (60 / 4)",
+      "input": { "limits": { "paed_mg_per_kg_dose_min": 10, "paed_mg_per_kg_dose_max": 15, "paed_max_mg_per_kg_day": 60, "paed_max_single_mg": 1000 }, "frequency": "qid" },
+      "expected": 15
+    },
+    {
+      "name": "a daily maximum below the range's top over the day limits it (60 / 3 = 20)",
+      "input": { "limits": { "paed_mg_per_kg_dose_min": 10, "paed_mg_per_kg_dose_max": 30, "paed_max_mg_per_kg_day": 60, "paed_max_single_mg": 1000 }, "frequency": "tid" },
+      "expected": 20
+    },
+    {
+      "name": "only a minimum: it is used",
+      "input": { "limits": { "paed_mg_per_kg_dose_min": 5, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null }, "frequency": "bid" },
+      "expected": 5
+    },
+    {
+      "name": "no range: no weight dose",
+      "input": { "limits": { "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null }, "frequency": "tid" },
+      "expected": null
+    }
+  ],
+  "dose_from_weight": [
+    {
+      "name": "20 kg × 30 mg/kg of 250 mg/5 mL = 12 mL (600 mg)",
+      "input": { "weight_kg": 20, "mg_per_kg": 30, "form": "suspension", "strength_mg": 250, "strength_per_ml": 5, "max_single_mg": 1000 },
+      "expected": { "mg": 600, "dose": 12, "dose_unit": "ml", "capped": false }
+    },
+    {
+      "name": "rounded to the half millilitre (7.8 → 8 mL)",
+      "input": { "weight_kg": 13, "mg_per_kg": 30, "form": "suspension", "strength_mg": 250, "strength_per_ml": 5, "max_single_mg": 1000 },
+      "expected": { "mg": 400, "dose": 8, "dose_unit": "ml", "capped": false }
+    },
+    {
+      "name": "capped at the adult single dose",
+      "input": { "weight_kg": 40, "mg_per_kg": 30, "form": "suspension", "strength_mg": 250, "strength_per_ml": 5, "max_single_mg": 1000 },
+      "expected": { "mg": 1000, "dose": 20, "dose_unit": "ml", "capped": true }
+    },
+    {
+      "name": "rounding never passes the cap (10.75 mL → 10.5 mL)",
+      "input": { "weight_kg": 20, "mg_per_kg": 30, "form": "suspension", "strength_mg": 200, "strength_per_ml": 5, "max_single_mg": 430 },
+      "expected": { "mg": 420, "dose": 10.5, "dose_unit": "ml", "capped": true }
+    },
+    {
+      "name": "never below half a millilitre",
+      "input": { "weight_kg": 2, "mg_per_kg": 5, "form": "suspension", "strength_mg": 250, "strength_per_ml": 5, "max_single_mg": 1000 },
+      "expected": { "mg": 25, "dose": 0.5, "dose_unit": "ml", "capped": false }
+    },
+    {
+      "name": "a tablet is dosed in mg",
+      "input": { "weight_kg": 20, "mg_per_kg": 10, "form": "tablet", "strength_mg": 400, "strength_per_ml": null, "max_single_mg": 400 },
+      "expected": { "mg": 200, "dose": 200, "dose_unit": "mg", "capped": false }
+    },
+    {
+      "name": "no weight, no dose",
+      "input": { "weight_kg": 0, "mg_per_kg": 30, "form": "suspension", "strength_mg": 250, "strength_per_ml": 5, "max_single_mg": 1000 },
+      "expected": null
+    }
   ]
 }

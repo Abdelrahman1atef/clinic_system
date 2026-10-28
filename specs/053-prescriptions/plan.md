@@ -141,6 +141,14 @@ client/src/components/{appointments/{useTodayActions,TodayCard,WaitingTable,Appo
   patients/{PatientForm,form-values,PatientStrip,medical-options}, patients/hub/{OverviewTab,PatientHubHeader}}.tsx
 ```
 
+*As built (phase 1b, 2026-10-28)*: also `server/src/modules/prescription/prescription.{summary,today}.ts`, `POST
+/prescriptions/:id/send/preview` beside the send, `modules/prescription-set/prescription-set.constants.ts`,
+`modules/patient/patient.rules.ts` (`resolveAllergyStatus`, `checkPregnancy`), `modules/patient-import/patient-import.queue.ts`
+(imported allergies → `listed`), `modules/message/{message.repository,message.render,message.validator,message.constants}.ts`
+(related type `prescription`; the manual routes refuse it), `modules/drug-catalog` `findBySeedKeys`; the client adds
+`api/prescription-sets.ts` and `components/patients/PatientStrip.tsx` `onCourse`. 1b was
+written on top of the committed 1a before any merge (the two merge together).
+
 **Structure Decision**: the existing layout; two new server modules (+ a third in 1b) and one client folder, reached
 through existing seams (seeders, clinical hooks, timeline, summary, Today fields, report events, messages).
 

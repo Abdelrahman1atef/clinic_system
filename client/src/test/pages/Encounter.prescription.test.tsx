@@ -45,6 +45,11 @@ vi.mock('../../api/drug-catalog', async (importOriginal) => ({
   drugCatalogApi: { search: vi.fn(), mostUsed: vi.fn(), list: vi.fn(), create: vi.fn(), update: vi.fn(), activate: vi.fn(), deactivate: vi.fn() },
 }));
 vi.mock('../../components/prescriptions/print', () => ({ printPrescription: vi.fn(async () => undefined), prescriptionPdf: vi.fn(), prescriptionFileName: () => 'rx.pdf' }));
+// Phase 1b (RX18): the panel reads the reader's sets for the chips — none here.
+vi.mock('../../api/prescription-sets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/prescription-sets')>()),
+  prescriptionSetsApi: { forVisit: vi.fn(async () => []), manage: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() },
+}));
 
 const PRESCRIBER = ['prescriptions:read', 'prescriptions:write', 'prescriptions:print'];
 const prescriber = {

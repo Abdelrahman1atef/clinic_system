@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Ban, Printer, RotateCcw } from 'lucide-react';
+import { Ban, Printer, RotateCcw, Send } from 'lucide-react';
 import type { Letterhead, Prescription } from '../../api/prescriptions';
 import { ReportMenu } from '../reports/ReportMenu';
 import { Badge, Button, Card } from '../ui';
@@ -17,6 +17,8 @@ export interface IssuedCardProps {
   windowOpen: boolean;
   onCancel: (prescription: Prescription) => void;
   onCorrect: (prescription: Prescription) => void;
+  /** Phase 1b (RX17): *Send to patient* — given only to Prescriptions Print + Messages Send holders. */
+  onSend?: (prescription: Prescription) => void;
 }
 
 /**
@@ -24,7 +26,7 @@ export interface IssuedCardProps {
  * A5 PDF straight to the print dialog), the print menu (*Save PDF*, *Save to documents* in category `prescription`), *Cancel*
  * and *Correct*. A cancelled one says so (and reprints under CANCELLED); one of a visit cancelled later is marked.
  */
-export function IssuedCard({ prescription: rx, letterhead, canPrint, canWrite, windowOpen, onCancel, onCorrect }: IssuedCardProps) {
+export function IssuedCard({ prescription: rx, letterhead, canPrint, canWrite, windowOpen, onCancel, onCorrect, onSend }: IssuedCardProps) {
   const { t, i18n } = useTranslation();
   const arabic = i18n.language.startsWith('ar');
   const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(dateLocale(i18n.language)) : '';
@@ -56,6 +58,13 @@ export function IssuedCard({ prescription: rx, letterhead, canPrint, canWrite, w
           <Button size="sm" onClick={() => void printPrescription(rx, letterhead)}>
             <Printer className="h-4 w-4" aria-hidden="true" />
             {t('prescriptions.panel.print')}
+          </Button>
+        )}
+        {/* Phase 1b (RX17): the issued prescription as text on the clinic's channel. */}
+        {onSend && issued && (
+          <Button size="sm" variant="secondary" onClick={() => onSend(rx)} data-testid="send-to-patient">
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {t('prescriptions.send.action')}
           </Button>
         )}
         {canPrint && rx.status !== 'draft' && (
