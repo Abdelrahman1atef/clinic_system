@@ -46,7 +46,8 @@ describe('<BranchSwitcher>', () => {
   afterEach(() => setActiveBranchHeader(null));
 
   it('is not shown to someone who works in one branch', () => {
-    renderPage(<BranchSwitcher />, { user: { ...adminUser, branches: [{ id: MAIN, name: 'Main', name_ar: null, is_main: true }] } });
+    const oneBranch: AuthUser = { ...adminUser, branches: [{ id: MAIN, name: 'Main', name_ar: null, is_main: true }] };
+    renderPage(<BranchSwitcher />, { user: oneBranch as typeof adminUser });
     expect(screen.queryByRole('combobox', { name: 'Branch' })).toBeNull();
   });
 
@@ -57,7 +58,7 @@ describe('<BranchSwitcher>', () => {
         <BranchSwitcher />
         <ActiveBranch />
       </>,
-      { user: twoBranches }
+      { user: twoBranches as typeof adminUser }
     );
     expect(await sentBranch()).toBeNull();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Branch' }), NORTH);
