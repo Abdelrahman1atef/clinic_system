@@ -411,7 +411,8 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
   // 021 research R7 (MVP v1.16 §8 rule 15): its in-progress appointment returns to checked-in in the same transaction.
   const appointmentId = existing.appointment_id;
   const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, (tx) =>
-    appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx) : Promise.resolve(null)
+    // 046 (§9 rule 25): a reopened visit's appointment stayed Completed — it returns to Checked-in with the cancel.
+    appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx, { fromCompleted: existing.reopened_at !== null }) : Promise.resolve(null)
   );
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);
