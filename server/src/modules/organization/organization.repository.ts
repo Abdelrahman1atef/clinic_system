@@ -5,6 +5,10 @@ export const create = (data: Prisma.OrganizationCreateInput) => prisma.organizat
 
 export const findById = (id: string) => prisma.organization.findUnique({ where: { id } });
 
+/** 045 (MVP v1.43 §12 rule 36): the organisation's currency — its money's minor digits follow it. */
+export const findCurrency = async (id: string): Promise<string | null> =>
+  (await prisma.organization.findUnique({ where: { id }, select: { currency: true } }))?.currency ?? null;
+
 /** 026 (`bootstrap`): finds an organisation by its exact name — the CLI's only way to identify one before it has an id. */
 export const findByName = (name: string) => prisma.organization.findFirst({ where: { name } });
 

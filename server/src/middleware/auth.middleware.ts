@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
-import { setContextActor, setContextBranchAccess, setContextSupportSession } from '../shared/request-context';
+import { loadOrganizationContext, setContextActor, setContextBranchAccess, setContextSupportSession } from '../shared/request-context';
 import { revokedBefore } from '../modules/auth/auth.repository';
 import { tenantRefusal } from './tenant-status.middleware';
 import { supportRefusal } from './support-session.middleware';
@@ -74,6 +74,12 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
   req.user = user;
   setContextActor(user.organization_id, user.id);
+  // 045 (MVP v1.43 §12 rule 36): the clinic currency's digits, for every money amount this request writes or answers.
+  try {
+    await loadOrganizationContext();
+  } catch {
+    return errorResponse(res, 503, 'errors.service_unavailable');
+  }
 
   // 047 (MVP v1.45 §6 rule 35): the member's branches, read now, and the active one (the header's switcher, else the default).
   try {

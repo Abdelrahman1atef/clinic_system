@@ -16,6 +16,7 @@ import PickOnChartButton from '../dental/picker/PickOnChartButton';
 import ToothPickerPanel from '../dental/picker/ToothPickerPanel';
 import { TEETH, isValidToothNumber, surfacesFor, surfacesOnTooth, toothLabel } from '../dental/teeth';
 import { DENTAL_PROCEDURE_KINDS } from '../dental/work';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface PlannedProcedureDialogProps {
   open: boolean;
@@ -55,6 +56,7 @@ const changedItemFields = (item: treatmentPlansApi.PlannedProcedureView, input: 
 /** T025 — add or edit a planned procedure: service picker, tooth/surfaces, kind, pricing. */
 export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOfBirth, item, pricesLocked = false, contentLocked = false, onClose, onSaved }: PlannedProcedureDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const form = useFieldErrors();
   const [labelMode] = useToothLabelMode();
   const [saving, setSaving] = useState(false);
@@ -137,9 +139,10 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
   const finalPrice = useMemo(() => {
     const estimated = Number(draft.estimated_price) || 0;
     const discount = Number(draft.discount) || 0;
-    return Math.max(estimated - discount, 0).toFixed(2);
-  }, [draft.estimated_price, draft.discount]);
-  const grandPrice = (Number(finalPrice) * Math.max(chosenTeeth.length, 1)).toFixed(2);
+    return units.fixed(Math.max(estimated - discount, 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.estimated_price, draft.discount, units.digits]);
+  const grandPrice = units.fixed(Number(finalPrice) * Math.max(chosenTeeth.length, 1));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -263,12 +266,12 @@ export function PlannedProcedureDialog({ open, phaseId, patientId, patientDateOf
             {patientId && <PickOnChartButton disabled={contentLocked} onClick={() => setPicking(true)} />}
           </div>
           <Input
-            type="number" name="estimated_price" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
+            type="number" name="estimated_price" dir="ltr" min={0} step={units.step} disabled={pricesLocked}
             label={t('encounter.procedure.unit_price')} value={draft.estimated_price} error={form.fieldErrors.estimated_price}
             onChange={(e) => setDraft({ ...draft, estimated_price: e.target.value })}
           />
           <Input
-            type="number" name="discount" dir="ltr" min={0} step="0.01" disabled={pricesLocked}
+            type="number" name="discount" dir="ltr" min={0} step={units.step} disabled={pricesLocked}
             label={t('treatment_plan.dialog.discount')} value={draft.discount} error={form.fieldErrors.discount}
             onChange={(e) => setDraft({ ...draft, discount: e.target.value })}
           />

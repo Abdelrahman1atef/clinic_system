@@ -8,8 +8,9 @@
  * Dates, times and amounts are formatted by hand (month and weekday tables), not with `Intl`, so the server and the
  * browser always produce the same text whatever their ICU version: Gregorian calendar, Latin digits, the template's
  * language (`Thursday, 8 October 2026` / `الخميس، 8 أكتوبر 2026`), 12-hour times (`10:30 AM` / `10:30 ص`), amounts with
- * thousands separators and two decimals followed by the currency (`1,250.00 SAR` / `1,250.00 ريال`).
+ * thousands separators and the currency's digits followed by the currency (`1,250.00 SAR`, `12.345 KWD` / `1,250.00 ريال`).
  */
+import { minorDigits } from '../../utils/currencyUnits';
 
 /** §13: the twelve placeholders a template body may contain, written `{{name}}`. */
 export const PLACEHOLDERS = [
@@ -173,15 +174,20 @@ export const currencyName = (currency: string, lang: MessageLanguage): string =>
   return lang === 'ar' ? (CURRENCY_AR[code] ?? code) : code;
 };
 
-/** Rule 11: an amount (number or decimal string) as `1,250.00 SAR` / `1,250.00 ريال` — two decimals, Latin digits. */
+/**
+ * Rule 11: an amount (number or decimal string) as `1,250.00 SAR` / `1,250.00 ريال`, Latin digits. 045 (MVP v1.43 §12
+ * rule 36): with the currency's own digits — `12.345 KWD` / `12.345 دينار`.
+ */
 export const formatAmount = (amount: number | string, currency: string, lang: MessageLanguage): string => {
+  const digits = minorDigits(currency);
+  const factor = 10 ** digits;
   const value = Number(amount);
-  const cents = Number.isFinite(value) ? Math.round(value * 100) : 0;
-  const sign = cents < 0 ? '-' : '';
-  const abs = Math.abs(cents);
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const fraction = String(abs % 100).padStart(2, '0');
-  return `${sign}${whole}.${fraction} ${currencyName(currency, lang)}`;
+  const units = Number.isFinite(value) ? Math.round(value * factor) : 0;
+  const sign = units < 0 ? '-' : '';
+  const abs = Math.abs(units);
+  const whole = String(Math.floor(abs / factor)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const fraction = digits > 0 ? `.${String(abs % factor).padStart(digits, '0')}` : '';
+  return `${sign}${whole}${fraction} ${currencyName(currency, lang)}`;
 };
 
 // ---------------------------------------------------------------------------------------------------------------

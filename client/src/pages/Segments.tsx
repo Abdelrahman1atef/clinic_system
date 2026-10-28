@@ -13,6 +13,7 @@ import {
   Alert, Button, EmptyState, FilterBar, FilterBarItem, Input, Modal, PageHeader, Pagination, Skeleton, Table, TableActions, TableBody, TableCard,
   TableCell, TableHead, TableHeaderCell, TableRow, buttonClassName, useToast,
 } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 const TAKE = 25;
 const SEARCH_DELAY_MS = 300;
@@ -25,6 +26,7 @@ const SEARCH_DELAY_MS = 300;
  */
 export default function Segments() {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const toast = useToast();
   const { can } = usePermissions();
   const canWrite = can('segmentation', 'write');
@@ -180,7 +182,7 @@ export default function Segments() {
                           </Link>
                           {segment.description && <div className="max-w-md truncate text-sm text-text-secondary">{segment.description}</div>}
                         </TableCell>
-                        <TableCell className="max-w-md text-sm">{describeFilter(segment.filters, t, i18n.language, { branches })}</TableCell>
+                        <TableCell className="max-w-md text-sm">{describeFilter(segment.filters, t, i18n.language, { branches, moneyDigits: units.digits })}</TableCell>
                         <TableCell>
                           <div className="font-medium tabular-nums">{t('segments.patients_count', { count: segment.patient_count })}</div>
                           <div className="text-sm text-text-secondary">

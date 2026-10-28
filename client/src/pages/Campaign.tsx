@@ -16,6 +16,7 @@ import {
 } from '../components/campaigns/campaignStatus';
 import { useDateTime } from '../components/campaigns/useDateTime';
 import { Alert, Button, Card, DetailCard, DetailRow, Modal, PageHeader, Skeleton, StatCard, StatsGrid, buttonClassName, useToast } from '../components/ui';
+import { useCurrency } from '../hooks/useCurrency';
 
 /** contracts/ui.md: the page reloads every 15 seconds while the campaign is scheduled or sending (I35). */
 export const POLL_MS = 15_000;
@@ -30,6 +31,7 @@ export const POLL_MS = 15_000;
 export default function Campaign() {
   const { id = '' } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const toast = useToast();
   const when = useDateTime();
   const { can } = usePermissions();
@@ -216,7 +218,7 @@ export default function Campaign() {
               </span>
             }
           />
-          <DetailRow label={t('campaigns.page.conditions')} value={describeFilter(campaign.filters, t, i18n.language, { branches })} full />
+          <DetailRow label={t('campaigns.page.conditions')} value={describeFilter(campaign.filters, t, i18n.language, { branches, moneyDigits: units.digits })} full />
           <DetailRow label={t('campaigns.page.scheduled_at')} value={<span dir="ltr">{when(campaign.scheduled_at)}</span>} />
           <DetailRow label={t('campaigns.page.started_at')} value={<span dir="ltr">{when(campaign.started_at)}</span>} />
           {campaign.completed_at && <DetailRow label={t('campaigns.page.completed_at')} value={<span dir="ltr">{when(campaign.completed_at)}</span>} />}

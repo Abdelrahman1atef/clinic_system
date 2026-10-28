@@ -1,5 +1,5 @@
 import { query, type ValidationChain } from 'express-validator';
-import { msg, pagination } from '../../shared/validation';
+import { clinicMoney, msg, pagination } from '../../shared/validation';
 import { CSV_PARTS, GROUP_BY, SERVICE_GROUPS, type CsvReport } from './report.constants';
 
 /**
@@ -61,13 +61,8 @@ const fresh = (): ValidationChain =>
 /** `format=csv` sends the table named by `part` as a file (rule 15); without it the answer is JSON. */
 const csv = (report: CsvReport): ValidationChain[] => [oneOf('format', ['csv']), oneOf('part', CSV_PARTS[report])];
 
-/** `min_balance` (rule 11): money ≥ 0 with at most two decimals. */
-const minBalance = (): ValidationChain =>
-  query('min_balance')
-    .optional({ values: 'null' })
-    .matches(/^\d{1,10}(\.\d{1,2})?$/)
-    .withMessage(msg('validation.invalid_value', 'min_balance'))
-    .toFloat();
+/** `min_balance` (rule 11): money ≥ 0 with at most the clinic currency's digits (045, §12 rule 36). */
+const minBalance = (): ValidationChain => clinicMoney('min_balance', { location: 'query' });
 
 const period = (): ValidationChain[] => [dateQuery('from'), dateQuery('to')];
 

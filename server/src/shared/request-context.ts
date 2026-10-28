@@ -21,6 +21,8 @@ export interface RequestContext {
    * default) and the ones they may work in (`all` with `branches:access_all`). Absent in jobs and command-line tools.
    */
   branchAccess?: BranchAccess;
+  /** 045 (MVP v1.43 §12 rule 36): the minor digits of the organisation's currency, loaded once with the organisation. */
+  currencyDigits?: number;
 }
 
 /** 047 (MVP v1.45 §6 rule 35). */
@@ -28,6 +30,23 @@ export interface BranchAccess {
   active: string;
   allowed: 'all' | readonly string[];
 }
+
+/**
+ * 045: what the context learns once its organisation is known (the currency's minor digits) — set by
+ * `shared/currency-context.ts` on import, so a module that formats clinic money always has it loaded. A seam, because the
+ * database client itself reads this file.
+ */
+type OrganizationLoader = (ctx: RequestContext) => Promise<void>;
+let organizationLoader: OrganizationLoader | null = null;
+export const setOrganizationLoader = (loader: OrganizationLoader): void => {
+  organizationLoader = loader;
+};
+
+/** Loads what belongs to the current context's organisation (after `setContextActor`). */
+export const loadOrganizationContext = async (): Promise<void> => {
+  const ctx = storage.getStore();
+  if (ctx?.organizationId && organizationLoader) await organizationLoader(ctx);
+};
 
 const storage = new AsyncLocalStorage<RequestContext>();
 
@@ -67,6 +86,7 @@ export const currentBranchAccess = (): BranchAccess | undefined => storage.getSt
 export const setContextActor = (organizationId?: string, userId?: string): void => {
   const ctx = storage.getStore();
   if (!ctx) return;
+  if (organizationId && organizationId !== ctx.organizationId) delete ctx.currencyDigits; // 045: another clinic's currency
   if (organizationId) ctx.organizationId = organizationId;
   if (userId) ctx.userId = userId;
 };
@@ -81,10 +101,13 @@ export const runAsOrganization = <T>(organizationId: string, fn: () => T | Promi
   const current = storage.getStore();
   // `await` inside the scope matters: a Prisma query is a lazy thenable that only runs when awaited, so returning it
   // from `fn` would execute it after the scope has ended — without the organisation.
-  return storage.run(
-    { ...current, requestId: current?.requestId ?? newReference(), organizationId },
-    async () => await fn()
-  );
+  // 045: the currency digits travel only with their own organisation; the loader fills them for a new one.
+  const ctx: RequestContext = { ...current, requestId: current?.requestId ?? newReference(), organizationId };
+  if (current?.organizationId !== organizationId) delete ctx.currencyDigits;
+  return storage.run(ctx, async () => {
+    if (organizationLoader) await organizationLoader(ctx);
+    return await fn();
+  });
 };
 
 /** 029 (R5): binds the platform operator once `authenticatePlatform` has verified the token. */

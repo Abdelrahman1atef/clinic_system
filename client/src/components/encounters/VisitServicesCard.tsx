@@ -9,6 +9,7 @@ import { isApiError } from '../../api/client';
 import {
   Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../ui';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface VisitServicesCardProps {
   procedures: encountersApi.Procedure[];
@@ -43,6 +44,7 @@ export function VisitServicesCard({
   procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice,
 }: VisitServicesCardProps) {
   const { t } = useTranslation();
+  const units = useCurrency();
   const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
@@ -51,10 +53,7 @@ export function VisitServicesCard({
   const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled') : [];
   const chosen = selectable.filter((p) => selected.has(p.id));
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
-  const total = procedures
-    .filter((p) => p.status !== 'cancelled')
-    .reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0)
-    .toFixed(2);
+  const total = units.fixed(procedures.filter((p) => p.status !== 'cancelled').reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0));
   const rows = procedures.length + (consultation ? 1 : 0);
 
   // A service cancelled elsewhere (its dialog) or a visit that closed drops out of the selection.

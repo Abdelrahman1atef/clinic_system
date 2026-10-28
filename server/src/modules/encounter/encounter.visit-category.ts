@@ -9,10 +9,11 @@
 import { notFound } from '../../shared/errors';
 import { addDays, nowInZone, parseDate } from '../../shared/time';
 import { visitCategoryFor, type VisitCategory } from '../../shared/visit-category';
-import { consultationFee, fromCents, toCents } from '../../shared/billing-math';
+import { consultationFee } from '../../shared/billing-math';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as repo from './encounter.repository';
 import { categorySettings, type Actor, type Scope } from './encounter.service';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 export interface VisitCategoryQuery {
   patient_id: string;
@@ -52,7 +53,7 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   });
   // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
   const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
-  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toCents(v.toString()));
+  const cents = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
   const fee = consultationFee({
     provider: { new_consultation_fee: cents(fees.provider?.new_consultation_fee), follow_up_fee: cents(fees.provider?.follow_up_fee) },
     category: answer.category,
@@ -61,7 +62,7 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   return {
     ...answer,
     window_days: settings.follow_up_window_days,
-    consultation_fee: fromCents(fee),
+    consultation_fee: fromUnits(fee),
     // 039 (MVP v1.35 §8 rule 22): with a fee above 0 the walk-in's payment is then not optional (the check-in waits at the desk).
     checkin_payment_required: fees.organization?.checkin_payment_required ?? false,
   };

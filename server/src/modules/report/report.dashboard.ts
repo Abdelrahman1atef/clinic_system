@@ -1,9 +1,10 @@
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { rate } from '../../shared/report-periods';
 import { fromMinutes, zonedDateTime } from '../../shared/time';
 import { todayStats } from '../appointment/appointment.today';
 import * as repo from './report.repository';
 import { UPCOMING_WINDOW_MINUTES, type ReportScope } from './report.constants';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 025 US1 (MVP v1.20 §15 *Reporting Amendment* rule 1; research R4, R14): the day's figures of a branch. The appointment
@@ -25,7 +26,7 @@ export interface DashboardInput {
   actor: { id: string; organization_id: string; branch_id: string };
 }
 
-const cents = (value: string | null | undefined) => toCents(value ?? '0');
+const cents = (value: string | null | undefined) => toUnits(value ?? '0');
 
 /** Σ payments − Σ refunds of a set of rows, in cents. */
 const patientNet = (rows: repo.PaymentRow[]) => rows.reduce((sum, r) => sum + (r.kind === 'refund' ? -1 : 1) * cents(r.amount), 0);
@@ -84,11 +85,11 @@ const moneyFigures = async (input: DashboardInput) => {
   const netBilled = sumOf(billed, (r) => r.billed) - sumOf(credits, (r) => r.amount);
   const collected = patientNet(monthPayments) + sumOf(monthInsurers, (r) => r.amount);
   return {
-    revenue_today: { total: fromCents(patients + insurers), patients: fromCents(patients), insurers: own ? null : fromCents(insurers) },
-    outstanding: fromCents(cents(balances.outstanding)),
-    overdue: fromCents(cents(balances.overdue)),
-    insurers_owe: insurersOwe === null ? null : fromCents(cents(insurersOwe)),
-    month_to_date: { from: month.from, to: month.to, net_billed: fromCents(netBilled), collected: fromCents(collected), collection_ratio: rate(collected, netBilled) },
+    revenue_today: { total: fromUnits(patients + insurers), patients: fromUnits(patients), insurers: own ? null : fromUnits(insurers) },
+    outstanding: fromUnits(cents(balances.outstanding)),
+    overdue: fromUnits(cents(balances.overdue)),
+    insurers_owe: insurersOwe === null ? null : fromUnits(cents(insurersOwe)),
+    month_to_date: { from: month.from, to: month.to, net_billed: fromUnits(netBilled), collected: fromUnits(collected), collection_ratio: rate(collected, netBilled) },
   };
 };
 

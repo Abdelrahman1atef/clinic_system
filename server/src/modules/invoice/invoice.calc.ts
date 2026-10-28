@@ -1,4 +1,5 @@
-import { fromCents, invoiceTotals, lineNet, lineShares, toCents, type CoverageInput, type FileTypeValue, type LineKindValue, type LineShares } from '../../shared/billing-math';
+import { invoiceTotals, lineNet, lineShares, type CoverageInput, type FileTypeValue, type LineKindValue, type LineShares } from '../../shared/billing-math';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 022 research R1/R5: the glue between stored invoice rows and the pure cents math of `shared/billing-math.ts` — no I/O.
@@ -48,40 +49,40 @@ export const coverageOf = (h: PricingHeader): CoverageInput => ({
 /** One line priced: its net, the patient and insurer shares and the tax of each, in cents. */
 export const priceLine = (line: LineInput, header: PricingHeader): LineShares =>
   lineShares(
-    { net: lineNet(toCents(line.unit_price.toString()), line.quantity, toCents(line.discount.toString())), line_kind: line.line_kind, vat_exempt: line.vat_exempt },
+    { net: lineNet(toUnits(line.unit_price.toString()), line.quantity, toUnits(line.discount.toString())), line_kind: line.line_kind, vat_exempt: line.vat_exempt },
     coverageOf(header),
     { rate: Number(header.vat_rate.toString()), citizen_exempt: header.vat_exempt_reason === 'citizen' }
   );
 
 /** The line's stored columns (money strings) for a priced line. */
 export const lineColumns = (s: LineShares) => ({
-  total: fromCents(s.net),
-  patient_share: fromCents(s.patient_share),
-  insurer_share: fromCents(s.insurer_share),
-  patient_tax: fromCents(s.patient_tax),
-  insurer_tax: fromCents(s.insurer_tax),
+  total: fromUnits(s.net),
+  patient_share: fromUnits(s.patient_share),
+  insurer_share: fromUnits(s.insurer_share),
+  patient_tax: fromUnits(s.patient_tax),
+  insurer_tax: fromUnits(s.insurer_tax),
 });
 
 /** The invoice's stored totals for its priced lines (v1.0 names `paid_amount` / `balance` kept in step). */
 export const totalColumns = (lines: LineShares[], header: PricingHeader, settled: Settled) => {
   const discount =
     header.discount_type && Number(header.discount_amount.toString()) > 0
-      ? { type: header.discount_type, amount: header.discount_type === 'fixed' ? toCents(header.discount_amount.toString()) : Number(header.discount_amount.toString()) }
+      ? { type: header.discount_type, amount: header.discount_type === 'fixed' ? toUnits(header.discount_amount.toString()) : Number(header.discount_amount.toString()) }
       : null;
   const totals = invoiceTotals(lines, discount, {
-    patient_paid: toCents(settled.patient_paid.toString()),
-    insurer_paid: toCents(settled.insurer_paid.toString()),
-    credit_patient: toCents(settled.credit_patient.toString()),
-    credit_insurer: toCents(settled.credit_insurer.toString()),
+    patient_paid: toUnits(settled.patient_paid.toString()),
+    insurer_paid: toUnits(settled.insurer_paid.toString()),
+    credit_patient: toUnits(settled.credit_patient.toString()),
+    credit_insurer: toUnits(settled.credit_insurer.toString()),
   });
   return {
-    subtotal: fromCents(totals.subtotal),
-    tax_amount: fromCents(totals.tax_amount),
-    total: fromCents(totals.total),
-    patient_total: fromCents(totals.patient_total),
-    insurer_total: fromCents(totals.insurer_total),
-    patient_balance: fromCents(totals.patient_balance),
-    insurer_balance: fromCents(totals.insurer_balance),
-    balance: fromCents(totals.patient_balance),
+    subtotal: fromUnits(totals.subtotal),
+    tax_amount: fromUnits(totals.tax_amount),
+    total: fromUnits(totals.total),
+    patient_total: fromUnits(totals.patient_total),
+    insurer_total: fromUnits(totals.insurer_total),
+    patient_balance: fromUnits(totals.patient_balance),
+    insurer_balance: fromUnits(totals.insurer_balance),
+    balance: fromUnits(totals.patient_balance),
   };
 };

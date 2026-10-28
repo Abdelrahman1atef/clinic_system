@@ -269,7 +269,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                     <TableCell><span dir="ltr">{c.created_at.slice(0, 10)}</span></TableCell>
                     <TableCell><span dir="ltr">{c.invoice_number ?? '—'}</span></TableCell>
                     <TableCell>{c.reason}</TableCell>
-                    <TableCell>{`− ${money((Number(c.patient_amount) + Number(c.insurer_amount)).toFixed(2))}`}</TableCell>
+                    <TableCell>{`− ${money(String(Number(c.patient_amount) + Number(c.insurer_amount)))}`}</TableCell>
                     <TableCell>
                       <TableActions>
                         <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: c.invoice_number ?? '' })} onClick={() => navigate(invoicePath(c.invoice_id))}>

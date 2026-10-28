@@ -1,11 +1,12 @@
 import { CsvNumber, csvNumber, toCsv } from '../../shared/csv';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { AGE_BUCKETS } from '../../shared/report-periods';
 import type { byDoctorAnswer, byServiceAnswer, revenueAnswer } from './report.revenue';
 import { APPOINTMENT_STATUSES, type appointmentsAnswer, type noShowsAnswer } from './report.appointments';
 import type { patientsAnswer } from './report.patients';
 import type { outstandingAnswer } from './report.outstanding';
 import type { CsvReport } from './report.constants';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 025 US7 (MVP v1.20 §15 rule 15; contracts/endpoints.md CSV parts and columns; research R8): one table of a report
@@ -285,7 +286,7 @@ const outstandingTable = (data: OutstandingData, ctx: CsvContext): Table => {
     invoices: data.items.reduce((sum, item) => sum + item.invoices, 0),
     outstanding: amount(data.totals.outstanding),
     ...bucketCells(data.totals.buckets),
-    credit_due: amount(fromCents(data.items.reduce((sum, item) => sum + toCents(item.credit_due), 0))),
+    credit_due: amount(fromUnits(data.items.reduce((sum, item) => sum + toUnits(item.credit_due), 0))),
   });
   return { headers, rows };
 };

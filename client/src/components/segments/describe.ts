@@ -13,6 +13,8 @@ export type Translate = (key: string, options?: Record<string, unknown>) => stri
 export interface DescribeLookups {
   /** The organisation's branches (`GET /segments/options`), for branch conditions. */
   branches?: readonly { id: string; name: string; name_ar: string | null }[];
+  /** 045 (MVP v1.43 §12 rule 36): the clinic currency's digits for a money value (two when absent). */
+  moneyDigits?: number;
 }
 
 const isArabic = (language: string) => language.startsWith('ar');
@@ -40,7 +42,7 @@ export const valueLabel = (field: SegmentCondition['field'], value: SegmentScala
       return isArabic(language) && branch.name_ar ? branch.name_ar : branch.name;
     }
     case 'outstanding_balance':
-      return Number(value).toFixed(2);
+      return Number(value).toFixed(lookups.moneyDigits ?? 2);
     case 'marketing_opt_in':
     case 'has_upcoming_appointment':
     case 'has_open_treatment_plan':
