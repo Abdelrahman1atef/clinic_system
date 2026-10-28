@@ -569,6 +569,41 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-27 | 044 launch-blockers (Wave 1 of the 2026-10-25 production readiness audit, MVP v1.42; migrations `20261026100000_platform_einvoice_provider`, `20261026110000_waiting_displays` (forced RLS), `20261026120000_platform_payment_applied` — all additive: hall-screen links for the waiting-hall TV, never a staff session (TEN-01); WhatsApp webhooks for hand-connected numbers (app secret required, address + verify token in the console) and for Embedded Signup numbers (shared route on with `META_APP_SECRET`), a number's route acts on its clinic only (MSG-01/02/06); a confirmed platform payment applied — never charged again — and an upgrade charge without an answer resumed under its own key (FIN-01/02); no *Tax invoice* from the e-invoicing sandbox in production (FIN-03); certificate / queue alerts and a paging webhook; a hardened CI workflow, still off; browser journeys + three bugs they found) | yes (2026-10-27, `git merge --no-ff` — on the owner's go) | server 336 processes / 7,718 tests (10 conditional skips; 8 units that timed out under memory pressure re-run alone: 21 / 21 green); clinic 302 files / 2,916 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK (3 additive migrations); e2e on the real built images: 10 passed (`specs/044-launch-blockers/evidence/e2e-run.txt`) |
 | 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | no — branch `046-reception-visit-decisions`, merge on the owner's go | GATE046 |
 | 2026-10-27 | 047 branch-access (audit 2026-10-25 Wave 2 TEN-02; the owner's answers of 2026-10-27; MVP v1.45 §6 rule 35; migration `20261027210000_branch_access` — additive: `user_branches` under forced RLS filled with every member's default branch, permission `branches:access_all` granted to Owner / Admin / Accountant) | no — branch `047-branch-access` (stacked on 046), merge on the owner's go after 046 | GATE047 |
+| 2026-10-28 | 048 registration-polish (the clinic's feedback of 2026-10-27, G1; the owner's answers D1–D4 of 2026-10-28; MVP v1.46 §7 rows and rules 12 / 15, §8 rule 18, §21 Patient 6–7; no migration: kit `PersonFigure` — the man / woman figure on the gender buttons and as the picture of a patient without a photo; a date of birth never after the clinic's today — `max` on both forms, refused before sending, the server on the organisation's own day for create / update / import (the UTC-midnight bug); Arabic «قائمة الانتظار» / «قائمة انتظار الحجز», server messages included; quick registration gender required) | no — branch `048-registration-polish` (stacked on 047), merge on the owner's go after 047 | GATE048 |
+
+### 048 registration-polish — hand-off (2026-10-28, MVP v1.46 — on its branch, not merged)
+
+The clinic's feedback of 2026-10-27 (brief `feedback-briefs-2026-10-28/g1-registration-labels.md`, points 1–3), the owner's
+answers of 2026-10-28 (D1 = B, D2 = C, D3 = none, D4 = A). Spec / plan / research / tasks: `specs/048-registration-polish/`.
+Stacked on 047 — merge 046 and 047 first.
+
+**Written by the agent** (tests first; none run yet — the gate is the owner's next step, see *Gate*)
+- **Gender figure** — the kit exports `PersonFigure` (the two figures `Avatar` already drew); `components/patients/gender.tsx`
+  `genderOptions(t)` puts it before *Male* / *Female* on the registration and edit form and the booking dialog's quick
+  registration (the radio names stay "Male" / «ذكر»). `ImageAvatar` now keeps `gender`, so a male or female patient without
+  a photo (or while it loads, or when it cannot be read) shows the figure on the hub header (full and condensed), the
+  header search, the dashboard search and the pre-visit card; the form's photo box follows the gender as it is picked.
+  Initials stay for `other`, no gender, and staff. Gallery: *PersonFigure* section and gender avatars.
+- **Date of birth** — `max` = today on both birth-date fields (the browser calendar stays); a later date typed by hand is
+  refused under the field (`add_patient.dob_future`) before any request. Server: `checkDateOfBirth(value, field, required,
+  today)` compares the calendar day with the organisation's today (`organizationToday(org, now)`, its `timezone`); create and
+  update assert it (`validation.future_date`, 400 on the field), the validator keeps only a coarse UTC-tomorrow bound, and an
+  import preview works out the clinic's today once for the date of birth and the registration date. Today's date is now
+  accepted at 00:30 in Riyadh (it was refused until 03:00). No lower limit.
+- **Arabic names** — 13 client values and the top-bar title («قائمة انتظار اليوم») move from «غرفة الانتظار» to «قائمة
+  الانتظار» («قبل الدخول إلى قائمة الانتظار» for the check-in payment); 6 server queue messages likewise; the 5 server
+  waitlist messages now say «قائمة انتظار الحجز». English unchanged. User stories EN / AR and the Help topic updated.
+- **Quick registration** — Gender carries the required mark and a second click keeps the choice.
+
+**Gate** — the feature-log row (GATE048: not run by the writing agent, which had no test runner; tests to see red on 047
+first: `server/tests/patients/{rules,birth-date-clinic-day}.test.ts`, `server/tests/patient-imports/rows.unit.test.ts`,
+`server/tests/locales/waiting-terms.test.ts`, `packages/ui/test/AvatarGender.test.tsx`, `client/src/test/locales.waiting-terms.test.ts`,
+`client/src/test/components/{ImageAvatar,patients/PatientForm.registration,patients/QuickPatientDialog,patients/PreVisitPanel,patients/PatientSearchBox.filters,patients/hub/PatientHubHeader.people}.test.tsx`,
+`client/src/test/layout/HeaderPatientSearch.test.tsx`, `client/src/test/pages/AdminBillingSettings.test.tsx`).
+
+**Not verified here** — every test run, typecheck, lint and build; the Arabic browser walk (`docs/todo-later.md` *048*).
+
+**Owner** — run the gate, then merge after 047, on your go; the Arabic walk.
 
 ### 047 branch-access — hand-off (2026-10-27, MVP v1.45 — on its branch, not merged)
 

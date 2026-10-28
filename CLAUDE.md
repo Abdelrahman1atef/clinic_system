@@ -624,6 +624,19 @@ server/src/
                                      #   replaces the old one). Client: context/activeBranch.ts (withActiveBranch on login/restore, chooseActiveBranch, localStorage
                                      #   `clinic.active_branch:<user>`), api/client setActiveBranchHeader, layout/BranchSwitcher (TopHeader, ≥ 2 branches), AppShell
                                      #   keys the page by the active branch, UserDetailsDialog *Branches* + *Default branch*, PatientsList without a branch filter.
+  # 048 (registration polish — the clinic's feedback of 2026-10-27, MVP v1.46 §7 rows + rules 12 / 15, §8 rule 18, §21 Patient 6–7 —
+                                     #   see specs/048-registration-polish/; no migration): kit PersonFigure({ gender: 'male' | 'female' }) exported from
+                                     #   Avatar.tsx (gallery section); client components/patients/gender.tsx GENDERS + genderOptions(t) (figure icon on the
+                                     #   SegmentedControl options of PatientForm and QuickPatientDialog — the latter `required`, no allowDeselect); ImageAvatar
+                                     #   keeps `gender` (figure without / while loading / unreadable photo), passed by PatientHubHeader (full + condensed),
+                                     #   PatientCard, PatientSearchBox, HeaderPatientSearch and PhotoPicker `gender` (PatientForm values.gender); staff pass none.
+                                     #   Birth date: `max={localToday()}` + form-values isAfterToday → add_patient.dob_future before any request. Server:
+                                     #   patient.rules checkDateOfBirth(value, field, required, today) compares isoDate(date) with the clinic's day;
+                                     #   patient.coverage.service organizationToday(org, now = new Date()); patient.service assertBirthDateNotAfterToday in
+                                     #   createPatient / updatePatient (trailing `now`); the validator keeps a coarse notAfterUtcTomorrow; import:
+                                     #   findBranchOfOrg selects organization.timezone, RowCheckOptions.today, previewImport(input, actor, now). Arabic:
+                                     #   «غرفة الانتظار» → «قائمة الانتظار» (topbar.queue_title «قائمة انتظار اليوم»), server waitlist messages «قائمة انتظار
+                                     #   الحجز»; guards tests/locales/waiting-terms.test.ts + client test/locales.waiting-terms.test.ts.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

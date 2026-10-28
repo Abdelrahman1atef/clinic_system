@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../../api/patients';
+import { ApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { localToday } from '../../utils/date';
 import { Alert, Badge, Button, Input, Modal, SegmentedControl } from '../ui';
-import { EMPTY_PATIENT_FORM, prefillFromQuery, toCreateInput, type PatientFormValues } from './form-values';
+import { EMPTY_PATIENT_FORM, isAfterToday, prefillFromQuery, toCreateInput, type PatientFormValues } from './form-values';
+import { genderOptions } from './gender';
 
 export interface QuickPatientDialogProps {
   open: boolean;
@@ -16,7 +19,6 @@ export interface QuickPatientDialogProps {
 }
 
 const DUPLICATE_DEBOUNCE_MS = 500;
-const GENDERS = ['male', 'female'] as const;
 
 /**
  * 015 R11 (S008-2): register a walk-in from inside the booking dialog — the five fields the front desk has at hand,
@@ -75,6 +77,11 @@ export default function QuickPatientDialog({ open, onClose, query = '', onCreate
     e.preventDefault();
     e.stopPropagation();
     form.reset();
+    // 048 (MVP v1.46 §7 `date_of_birth` row): a typed date after today is refused on the field before anything is sent.
+    if (isAfterToday(values.date_of_birth)) {
+      form.setFromError(new ApiError(400, t('errors.validation_failed'), { date_of_birth: t('add_patient.dob_future') }));
+      return;
+    }
     setSaving(true);
     try {
       onCreated(await patientsApi.create(toCreateInput(values, user?.branch_id ?? '')));
@@ -124,15 +131,17 @@ export default function QuickPatientDialog({ open, onClose, query = '', onCreate
           <Input required label={t('add_patient.first_name')} name="first_name" value={values.first_name} error={form.fieldErrors.first_name} onChange={(e) => setField('first_name', e.target.value)} />
           <Input required label={t('add_patient.last_name')} name="last_name" value={values.last_name} error={form.fieldErrors.last_name} onChange={(e) => setField('last_name', e.target.value)} />
           <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={form.fieldErrors.phone} onChange={(e) => setField('phone', e.target.value)} />
-          <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" value={values.date_of_birth} error={form.fieldErrors.date_of_birth} onChange={(e) => setField('date_of_birth', e.target.value)} />
+          {/* 048 (MVP v1.46 §7, owner decision D2): the browser's calendar, offering no day after today. */}
+          <Input required type="date" label={t('add_patient.dob')} name="date_of_birth" max={localToday()} value={values.date_of_birth} error={form.fieldErrors.date_of_birth} onChange={(e) => setField('date_of_birth', e.target.value)} />
+          {/* 048: required to register (the server's rule, MVP v1.14) — marked so, and a second click keeps the choice. */}
           <SegmentedControl
             label={t('add_patient.gender')}
             name="gender"
+            required
             value={values.gender || null}
             error={form.fieldErrors.gender}
-            allowDeselect
             onChange={(value) => setField('gender', value ?? '')}
-            options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
+            options={genderOptions(t)}
           />
         </div>
       </form>

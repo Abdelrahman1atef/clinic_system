@@ -201,7 +201,7 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
               return (
                 <li key={patient.id} className="flex items-center gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-2">
                   <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-ds-3 px-ds-2 py-ds-1 text-start font-normal" onClick={() => onSelect(patient)}>
-                    <ImageAvatar size="md" name={name} src={patient.photo_url} />
+                    <ImageAvatar size="md" name={name} gender={patient.gender} src={patient.photo_url} />
                     <span className="min-w-0">
                       <span className="flex items-baseline gap-ds-2">
                         <span className="block truncate font-semibold text-text">{name}</span>

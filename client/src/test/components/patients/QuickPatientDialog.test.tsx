@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import QuickPatientDialog from '../../../components/patients/QuickPatientDialog';
 import { prefillFromQuery } from '../../../components/patients/form-values';
 import * as patientsApi from '../../../api/patients';
+import { addDays, localToday } from '../../../utils/date';
 import { renderPage } from '../../render';
 import { makeApiError } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -50,6 +51,32 @@ describe('<QuickPatientDialog> (015 R11)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Use this patient' }, { timeout: 3000 }));
     expect(patientsApi.duplicates).toHaveBeenCalledWith({ phone: '0500001234', first_name: 'Nora', last_name: 'Nasser' });
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'p5' }));
+    expect(patientsApi.create).not.toHaveBeenCalled();
+  });
+
+  // 048 (MVP v1.46 §7 `gender` / `date_of_birth` rows; owner decisions D1, D2 and the quick-registration point).
+  it('marks the gender required with a figure on each option, and a second click keeps the choice', async () => {
+    renderDialog('Nora Nasser');
+    const gender = await screen.findByRole('radiogroup', { name: 'Gender' });
+    expect(gender).toHaveAttribute('aria-required', 'true');
+    const male = within(gender).getByRole('radio', { name: 'Male' });
+    expect(male.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(gender).getByRole('radio', { name: 'Female' }).querySelector('svg')).not.toBeNull();
+    await userEvent.click(male);
+    await userEvent.click(male);
+    expect(male).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('offers no day after today and refuses a future date of birth before sending anything', async () => {
+    renderDialog('Nora Nasser');
+    const dob = await screen.findByLabelText(/Date of Birth/);
+    expect(dob).toHaveAttribute('max', localToday());
+    await userEvent.type(screen.getByLabelText(/^Phone/), '0500001234');
+    await userEvent.click(screen.getByRole('radio', { name: 'Female' }));
+    fireEvent.change(dob, { target: { value: addDays(localToday(), 1) } });
+    await userEvent.click(screen.getByRole('button', { name: 'Register patient' }));
+    expect(await screen.findByText('Date of birth cannot be after today')).toBeInTheDocument();
+    await waitFor(() => expect(dob).toHaveFocus());
     expect(patientsApi.create).not.toHaveBeenCalled();
   });
 

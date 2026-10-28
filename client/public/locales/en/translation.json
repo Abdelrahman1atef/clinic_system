@@ -633,6 +633,7 @@
     "phone": "Phone",
     "email": "Email",
     "dob": "Date of Birth",
+    "dob_future": "Date of birth cannot be after today",
     "gender": "Gender",
     "male": "Male",
     "female": "Female",

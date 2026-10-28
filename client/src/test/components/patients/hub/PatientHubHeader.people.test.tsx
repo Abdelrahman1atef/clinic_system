@@ -42,13 +42,38 @@ describe('<PatientHubHeader> — patient card fields', () => {
     expect(screen.getByRole('button', { name: 'File type: Cash' })).toBeInTheDocument();
   });
 
-  it('shows the initials without a photo and the Arabic country name in Arabic', async () => {
+  it('shows the initials without a photo when no gender is recorded, and the Arabic country name in Arabic', async () => {
     await switchLanguage('ar');
-    renderHeader({ ...PATIENT, photo_url: null, nationality: 'EG' });
+    renderHeader({ ...PATIENT, photo_url: null, gender: null, nationality: 'EG' });
     expect(screen.getByRole('img', { name: 'سارة علي' })).toHaveTextContent('سع');
     expect(screen.getByText('مصر')).toBeInTheDocument();
     expect(imagesApi.fetchImage).not.toHaveBeenCalled();
     await switchLanguage('en');
+  });
+
+  // 048 (MVP v1.46 §7 rule 12): the 021 hub had dropped the figure the profile showed since 1a9d0da.
+  it('shows the woman figure for a female patient without a photo, in the full and the condensed header', () => {
+    const { unmount } = renderHeader({ ...PATIENT, photo_url: null });
+    const full = screen.getByRole('img', { name: 'Sara Ali' });
+    expect(full.querySelector('svg')).not.toBeNull();
+    expect(full.textContent).toBe('');
+    unmount();
+
+    renderPage(
+      <PatientHubHeader
+        summary={summaryFor({ patient: { ...PATIENT, photo_url: null, gender: 'male', first_name: 'Omar', first_name_ar: 'عمر' }, coverage: null })}
+        actions={[]}
+        condensed
+        onOpenAppointment={vi.fn()}
+        onOpenPerio={vi.fn()}
+        onOpenCoverage={vi.fn()}
+      />,
+      { route: '/patients/p1', path: '/patients/:id' }
+    );
+    const condensed = screen.getByRole('img', { name: 'Omar Ali' });
+    expect(condensed.querySelector('svg')).not.toBeNull();
+    expect(condensed.textContent).toBe('');
+    expect(imagesApi.fetchImage).not.toHaveBeenCalled();
   });
 
   // Smoke walk 1: the Arabic name floated to the far end of the name column (a whole line set right to left).

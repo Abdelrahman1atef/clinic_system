@@ -11,6 +11,7 @@
 import { GENDERS, BLOOD_TYPE_LITERALS, PREFERRED_LANGUAGES, REFERRAL_SOURCES, type BloodTypeLiteral } from './patient.constants';
 import { isCountryCode } from '../../shared/countries';
 import { canonicalPhone } from '../../shared/phone';
+import { isoDate } from '../../shared/time';
 
 export interface RuleFailure {
   key: string;
@@ -84,14 +85,19 @@ export const checkReferralSource = (value: unknown, field = 'referral_source'): 
   return null;
 };
 
-/** A date of birth: a valid ISO date not in the future. `required`: missing/empty fails too (registration). */
-export const checkDateOfBirth = (value: unknown, field = 'date_of_birth', required = true): RuleFailure | null => {
+/**
+ * A date of birth (or an import's registration date): a valid ISO date not after `today`. `required`: missing/empty fails
+ * too (registration). 048 (MVP v1.46 §7 `date_of_birth` row, §21 Patient 6): `today` is the clinic's calendar day
+ * (`YYYY-MM-DD`, its organisation's time zone) and the date is read as its calendar day, as stored — comparing UTC
+ * midnight with the clock refused today's date until 03:00 in Riyadh. No lower limit (owner decision D3).
+ */
+export const checkDateOfBirth = (value: unknown, field: string, required: boolean, today: string): RuleFailure | null => {
   if (value === undefined || value === null || value === '') {
     return required ? { key: 'validation.required', params: { field } } : null;
   }
   const date = value instanceof Date ? value : new Date(value as string);
   if (Number.isNaN(date.getTime())) return { key: 'validation.invalid_date', params: { field } };
-  if (date.getTime() > Date.now()) return { key: 'validation.future_date', params: { field } };
+  if (isoDate(date) > today) return { key: 'validation.future_date', params: { field } };
   return null;
 };
 

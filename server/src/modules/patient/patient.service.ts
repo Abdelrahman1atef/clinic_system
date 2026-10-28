@@ -5,6 +5,7 @@ import { imageUrl, readImage, removeImage, storeImage } from '../../shared/image
 import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as rules from './patient.rules';
+import { organizationToday } from './patient.coverage.service';
 import { invalidateDashboard, invalidatePrefix, remember, patientProfileKey, patientPrefix, patientSearchPrefix, patientSearchKey } from '../../shared/cache';
 import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
@@ -145,13 +146,25 @@ const assertEmergencyContactForMinor = (data: Record<string, unknown>, existing?
   if (failures.length) throw validationError(failures);
 };
 
+/**
+ * 048 (MVP v1.46 §7 `date_of_birth` row, §21 Patient 6): a date of birth sent with the write is never after the clinic's
+ * today — its own calendar day in the organisation's time zone, so today's date is accepted at any hour (the validator
+ * only bounds it coarsely). 400 `validation.future_date` on the field, as the validator answers.
+ */
+const assertBirthDateNotAfterToday = async (data: Record<string, unknown>, organization_id: string, now: Date) => {
+  if (data.date_of_birth === undefined || data.date_of_birth === null) return;
+  const failure = rules.checkDateOfBirth(data.date_of_birth, 'date_of_birth', false, await organizationToday(organization_id, now));
+  if (failure) throw validationError([{ field: 'date_of_birth', key: failure.key }]);
+};
+
 // ---- CRUD --------------------------------------------------------------------------------------
 
-export const createPatient = async (body: Record<string, unknown>, created_by: string, organization_id: string) => {
+export const createPatient = async (body: Record<string, unknown>, created_by: string, organization_id: string, now = new Date()) => {
   const data = toDb(pick(body, PATIENT_CREATE_FIELDS)) as Prisma.PatientUncheckedCreateInput;
   checkNationality(data);
   const branch = await patientRepository.findOrganizationOfBranch(data.branch_id);
   if (!branch || branch.organization_id !== organization_id) throw validationError([{ field: 'branch_id', key: 'errors.branch_not_found' }]);
+  await assertBirthDateNotAfterToday(data as Record<string, unknown>, organization_id, now);
   assertEmergencyContactForMinor(data as Record<string, unknown>);
   const patient_number = await nextPatientNumber(data.branch_id);
   const phone_normalized = canonicalPhone(data.phone, branch.country);
@@ -194,11 +207,12 @@ export const getPatientById = async (id: string, organization_id: string) => {
   return remember(patientProfileKey(organization_id, id), PROFILE_TTL, load);
 };
 
-export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id: string) => {
+export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id: string, now = new Date()) => {
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
   checkNationality(data);
+  await assertBirthDateNotAfterToday(data as Record<string, unknown>, organization_id, now);
   assertEmergencyContactForMinor(data as Record<string, unknown>, existing);
   if (typeof data.phone === 'string' || typeof data.phone_secondary === 'string' || typeof data.whatsapp_number === 'string') {
     const country = await countryOfBranch(existing.branch_id);

@@ -27,6 +27,7 @@ import {
   Modal,
   PageHeader,
   Pagination,
+  PersonFigure,
   Popover,
   ProgressBar,
   SegmentedControl,
@@ -72,7 +73,7 @@ export const COMPONENTS = [
   'AvatarCell', 'TableActions', 'TableEmpty', 'TableCard', 'FilterBar', 'FilterBarItem', 'Modal', 'Pagination', 'Avatar',
   'Timeline', 'TimelineItem', 'DetailCard', 'DetailRow', 'ToastProvider', 'useToast', 'EmptyState', 'Skeleton',
   'FilePicker', 'SegmentedControl', 'Chip', 'FileTrigger', 'TimeField', 'Combobox', 'ChipListInput', 'StepBar',
-  'Tabs', 'TabPanel', 'Popover', 'BarChart', 'ProgressBar', 'ThemeChoiceControl',
+  'Tabs', 'TabPanel', 'Popover', 'BarChart', 'ProgressBar', 'ThemeChoiceControl', 'PersonFigure',
 ] as const;
 
 const GALLERY_TABS = ['overview', 'plans', 'chart', 'documents', 'timeline'] as const;
@@ -585,6 +586,30 @@ export default function Gallery() {
           <Avatar name="Sara Ali" size="md" />
           <Avatar name="Sara Ali" size="lg" />
           <Avatar name="Sara Ali" size="xl" shape="rounded" />
+        </Row>
+        {/* 048 (MVP v1.46 §7 rule 12): a male / female patient without a photo shows the figure; other → initials. */}
+        <Row caption="gender">
+          <Avatar name="Omar Ali" size="md" gender="male" />
+          <Avatar name="Sara Ali" size="md" gender="female" />
+          <Avatar name="Sami Noor" size="md" gender="other" />
+          <Avatar name="Omar Ali" size="lg" gender="male" />
+          <Avatar name="Sara Ali" size="lg" gender="female" />
+        </Row>
+      </Section>
+
+      <Section name="PersonFigure">
+        <Row caption="gender">
+          <span className="inline-flex items-center gap-ds-1 text-primary">
+            <PersonFigure gender="male" className="h-5 w-5" />
+            <PersonFigure gender="female" className="h-5 w-5" />
+          </span>
+          <SegmentedControl
+            name="g-gender"
+            label={t('add_patient.gender')}
+            value={null}
+            onChange={() => {}}
+            options={(['male', 'female'] as const).map((g) => ({ value: g, label: t(`add_patient.${g}`), icon: <PersonFigure gender={g} className="h-5 w-5" /> }))}
+          />
         </Row>
       </Section>
 

@@ -54,7 +54,8 @@ describe('patient-import rows (pure)', () => {
   });
 
   describe('checkRowValues', () => {
-    const opts = { country: 'SA' };
+    // 048 (MVP v1.46 §7 rule 15): the clinic's today, worked out once per preview in its time zone.
+    const opts = { country: 'SA', today: '2099-01-01' };
 
     it('passes a complete, valid row as ready and complete', () => {
       const result = checkRowValues({ first_name: 'John', last_name: 'Smith', phone: '+966500000001', date_of_birth: '1990-04-02', gender: 'male' }, opts);
@@ -72,6 +73,15 @@ describe('patient-import rows (pure)', () => {
     it('refuses a future date of birth', () => {
       const result = checkRowValues({ first_name: 'John', last_name: 'Smith', phone: '+966500000001', date_of_birth: '2999-01-01' }, opts);
       expect(result.reasons.some((r) => r.key === 'validation.future_date')).toBe(true);
+    });
+
+    it("048: accepts a date of birth and a registration date of the clinic's today, refuses the day after", () => {
+      const row = { first_name: 'John', last_name: 'Smith', phone: '+966500000001', gender: 'male' };
+      expect(checkRowValues({ ...row, date_of_birth: '2099-01-01', registration_date: '2099-01-01' }, opts).reasons).toEqual([]);
+      const dob = checkRowValues({ ...row, date_of_birth: '2099-01-02' }, opts);
+      expect(dob.reasons).toEqual([{ key: 'validation.future_date', params: { field: 'date_of_birth' } }]);
+      const registered = checkRowValues({ ...row, date_of_birth: '1990-04-02', registration_date: '2099-01-02' }, opts);
+      expect(registered.reasons).toEqual([{ key: 'validation.future_date', params: { field: 'registration_date' } }]);
     });
 
     it('refuses an unknown gender value', () => {

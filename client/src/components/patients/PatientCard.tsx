@@ -20,9 +20,9 @@ export interface PatientCardProps {
 }
 
 /**
- * 021 US18 (FR-114; MVP v1.16 §8 rule 19): who the patient is — photo (initials when none), name in English and Arabic,
- * file number, nationality, national ID, gender, age with the date of birth, and mobile — and, for a reader of invoices
- * (022 US5, FR-114), the debt.
+ * 021 US18 (FR-114; MVP v1.16 §8 rule 19): who the patient is — photo (048, MVP v1.46 §7 rule 12: the gender figure when
+ * none, initials without a gender), name in English and Arabic, file number, nationality, national ID, gender, age with
+ * the date of birth, and mobile — and, for a reader of invoices (022 US5, FR-114), the debt.
  */
 export function PatientCard({ patient, actions, balance }: PatientCardProps) {
   const { t, i18n } = useTranslation();
@@ -39,7 +39,7 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
   return (
     <Card title={title} aria-label={title} className="min-w-0">
       <div className="mb-ds-4 flex items-center gap-ds-3">
-        <ImageAvatar size="lg" name={names.primary} src={patient.photo_url} />
+        <ImageAvatar size="lg" name={names.primary} gender={patient.gender} src={patient.photo_url} />
         <div className="min-w-0">
           <p className="flex items-center gap-ds-2 truncate text-lg font-semibold text-text">
             {names.primary}

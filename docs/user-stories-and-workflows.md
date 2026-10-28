@@ -306,8 +306,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - **First Name**, *Second name* and **Last Name** in English, as on the passport.
      - *First name (Arabic)*, *Middle name (Arabic)* and *Last name (Arabic)*, as on the national ID (optional). Each screen shows the name in the reader's language when it is filled, the other one otherwise.
      - **Phone** (automatically normalized to E.164 based on clinic country code, e.g., `+20 10...` or `+966 5...`).
-     - **Date of Birth** or **Age** (calculates age in real-time).
-     - **Gender** (`male`, `female`).
+     - **Date of Birth** or **Age** (calculates age in real-time). *(v1.46)* The calendar offers no day after today; a later date typed by hand is refused under the field (*Date of birth cannot be after today*) before anything is sent. "Today" is the clinic's own day, so a newborn registered just after midnight is accepted.
+     - **Gender** (`male`, `female`) — *(v1.46)* each button shows a man or woman figure beside its word, and until a photo is added the *Photo* box shows the same figure (the hub header, the searches and the pre-visit card too). In the booking dialog's short form the gender is marked required, and clicking the chosen button again keeps it.
      - *ID number* and *ID type* — *National ID*, *Iqama*, *Passport* or *Border number* (both optional at registration; an insurance file needs them, see step 6).
   3. Enter medical risk flags:
      - **Allergies** (e.g., *Penicillin*, *Latex*, *NSAIDs*).
@@ -539,7 +539,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   4. To look at another day (e.g. a patient who came yesterday and returns today), use **Previous day** / the date field / **Next day** in the *Waiting room* header; **Today** brings today back. Another day is for looking up only — its cards open the pre-visit panel, the visit, the invoice or the patient file, but offer no check-in, intake, visit start or payment. The day's figures above stay on today (2026-10-22, tester's notes N11/N19).
   5. From any page, the **Waiting room** button in the top bar opens *Today's waiting room*, with **Open the Today board**.
 - **Expected Outcome & System Side Effects:**
-  - *Waiting room* (Arabic «غرفة الانتظار») always means patients in the building; *Appointment waitlist* («قائمة انتظار الحجز») always means patients waiting for an appointment.
+  - *Waiting room* (Arabic «قائمة الانتظار» since v1.46, the clinic's wording of 2026-10-27) always means patients in the building; *Appointment waitlist* («قائمة انتظار الحجز», server messages included) always means patients waiting for an appointment.
   - The sidebar shows a single *Dashboard* entry, which stays highlighted on every workspace tab.
 
 ---

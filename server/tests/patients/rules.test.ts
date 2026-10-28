@@ -68,12 +68,22 @@ describe('patient.rules (R31)', () => {
     it('refuses an unknown literal', () => expect(checkReferralSource('not-a-source')?.key).toBe('validation.invalid_value'));
   });
 
+  // 048 (MVP v1.46 §7 `date_of_birth` row): compared with the clinic's own day (`today`), never the server's clock.
   describe('checkDateOfBirth', () => {
-    it('accepts a valid past date', () => expect(checkDateOfBirth('1990-01-01')).toBeNull());
-    it('refuses a future date', () => expect(checkDateOfBirth('2999-01-01')?.key).toBe('validation.future_date'));
-    it('refuses an invalid date', () => expect(checkDateOfBirth('not-a-date')?.key).toBe('validation.invalid_date'));
-    it('required by default — missing fails', () => expect(checkDateOfBirth(undefined)?.key).toBe('validation.required'));
-    it('not required — missing passes (import incomplete rows, D21)', () => expect(checkDateOfBirth(undefined, 'date_of_birth', false)).toBeNull());
+    const today = '2099-01-01';
+    it('accepts a valid past date', () => expect(checkDateOfBirth('1990-01-01', 'date_of_birth', true, today)).toBeNull());
+    it("accepts the clinic's today itself", () => {
+      expect(checkDateOfBirth('2099-01-01', 'date_of_birth', true, today)).toBeNull();
+      expect(checkDateOfBirth(new Date('2099-01-01T00:00:00.000Z'), 'date_of_birth', true, today)).toBeNull();
+    });
+    it("refuses the day after the clinic's today", () => {
+      expect(checkDateOfBirth('2099-01-02', 'date_of_birth', true, today)).toEqual({ key: 'validation.future_date', params: { field: 'date_of_birth' } });
+      expect(checkDateOfBirth('2099-01-02T00:00:00.000Z', 'date_of_birth', true, today)?.key).toBe('validation.future_date');
+    });
+    it('has no lower limit (D3)', () => expect(checkDateOfBirth('1890-01-01', 'date_of_birth', true, today)).toBeNull());
+    it('refuses an invalid date', () => expect(checkDateOfBirth('not-a-date', 'date_of_birth', true, today)?.key).toBe('validation.invalid_date'));
+    it('required — missing fails', () => expect(checkDateOfBirth(undefined, 'date_of_birth', true, today)?.key).toBe('validation.required'));
+    it('not required — missing passes (import incomplete rows, D21)', () => expect(checkDateOfBirth(undefined, 'date_of_birth', false, today)).toBeNull());
   });
 
   describe('checkPhoneFormat', () => {

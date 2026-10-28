@@ -231,12 +231,15 @@ describe('<PreVisitPanel>', () => {
     expect(screen.queryByRole('region', { name: 'Treating doctor' })).toBeNull();
   });
 
-  it('shows the initials when the patient has no photo, and reads in Arabic', async () => {
+  // 048 (MVP v1.46 §7 rule 12): a female patient without a photo shows the woman figure, where the initials were.
+  it('shows the woman figure when the patient has no photo, and reads in Arabic', async () => {
     vi.mocked(patientsApi.get).mockResolvedValue({ ...PATIENT, photo_url: null });
     await switchLanguage('ar');
     renderPanel({ card: { ...CARD, provider: { ...CARD.provider, photo_url: null } } });
     const patient = await waitFor(() => region('المريض'));
-    expect(await within(patient).findByRole('img', { name: 'سارة علي' })).toHaveTextContent('سع');
+    const avatar = await within(patient).findByRole('img', { name: 'سارة علي' });
+    expect(avatar.querySelector('svg')).not.toBeNull();
+    expect(avatar.textContent).toBe('');
     // Smoke walk 1: the Arabic name first in Arabic, the English one under it.
     expect(within(patient).getAllByText(/^(سارة علي|Sara Ali)$/).map((el) => el.textContent)).toEqual(['سارة علي', 'Sara Ali']);
     expect(valueOf(patient, 'الجنسية')).toHaveTextContent('الأردن');
