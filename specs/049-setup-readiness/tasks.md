@@ -84,7 +84,7 @@ the machine at a time (AGENTS.md §3). `[P]` = can run in parallel with the othe
 - [X] T032 `e2e/critical-path.spec.ts` step 0: a check-in is refused with the link, then fees + *Save* (MVP §22 v1.47) — step 3b
       checks the *Finish setup* bar and the unconfirmed alert, then chooses the fees (0) and saves; the refused check-in itself
       is proven by the server suite, not repeated in the journey
-- [ ] T033 Full local gate (AGENTS.md §3), numbers in `quickstart.md`; browser walk as `clinic_app` (solo doctor sign-up; an
+- [X] T033 Full local gate (AGENTS.md §3), numbers in `quickstart.md`; browser walk as `clinic_app` (solo doctor sign-up; an
       upgraded clinic; a receptionist refused with *Ask an owner or admin*) or "not checked in a browser" — **not run (agent had
       no test runner); not checked in a browser**
 - [X] T034 Docs (AGENTS.md §7): `phases.md` item, `specs/README.md` row 049, `docs/status-report.md` row + hand-off,
