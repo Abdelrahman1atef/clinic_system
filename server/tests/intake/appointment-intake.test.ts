@@ -223,7 +223,8 @@ describe('PUT / GET /appointments/:appointmentId/intake', () => {
     it('still returns the intake after a no-show, and a new appointment of the same patient starts without one', async () => {
       const appointment = await createAppointment(ctx, { status: 'confirmed' });
       await putAppointmentIntake(app, ctx.receptionistToken, appointment.id, { pulse: 67 });
-      const noShow = await request(app).post(`/api/v1/appointments/${appointment.id}/no-show`).set(bearer(ctx.receptionistToken)).send({});
+      // 046 (§8 rule 29): a no-show before the booked time is confirmed (`early`) — the test runs at any hour.
+      const noShow = await request(app).post(`/api/v1/appointments/${appointment.id}/no-show`).set(bearer(ctx.receptionistToken)).send({ early: true });
       expect(noShow.status).toBe(200);
       expect((await getAppointmentIntake(app, ctx.receptionistToken, appointment.id)).body.data).toMatchObject({ pulse: 67 });
 
