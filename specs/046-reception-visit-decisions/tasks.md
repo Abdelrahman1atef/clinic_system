@@ -29,6 +29,6 @@ time on this machine.
       CalendarGrid *Reschedule day* + BulkRescheduleDialog; en + ar
 
 ## Phase 6: Polish
-- [ ] T014 Full local gate (server, clinic, console, kit, site; lint, types, builds, migration checks)
-- [ ] T015 Docs: phases, specs/README, status report, CLAUDE.md, todo-later
+- [X] T014 Full local gate (server, clinic, console, kit, site; lint, types, builds, migration checks)
+- [X] T015 Docs: phases, specs/README, status report, CLAUDE.md, todo-later
 - [ ] T016 Report to the owner — merge on "merge"
