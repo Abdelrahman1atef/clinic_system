@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { CalendarDays, ChevronDown } from 'lucide-react';
 import type { TodayCard as TodayCardData, TodayData } from '../../api/appointments';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Button, EmptyState, cn } from '../ui';
 import { rowCategoryOf } from '../encounters/visitCategory';
 import { VisitCategoryLegend } from '../encounters/VisitCategoryBadge';
 import { TodayCard } from './TodayCard';
-import { TODAY_GROUPS, cardPatientName, cardProviderName, groupOf, type TodayGroup } from './todayGroups';
+import { TODAY_GROUPS, cardPatientName, cardProviderName, groupOf, isDoctorBoard, type TodayGroup } from './todayGroups';
 
 export interface TodayBoardProps {
   data: TodayData;
@@ -49,10 +50,16 @@ interface GroupListProps {
 /** The open groups and the folded no-show / cancelled one, for one provider or for the whole board. */
 function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, readOnly, groups = TODAY_GROUPS }: GroupListProps) {
   const { t } = useTranslation();
+  const { isProvider, canFully } = usePermissions();
   const [unfolded, setUnfolded] = useState(false);
+  const [doneUnfolded, setDoneUnfolded] = useState(false);
   const foldId = useId();
+  const doneFoldId = useId();
   const byGroup = (group: TodayGroup) => cards.filter((c) => groupOf(c.appointment.status) === group);
   const closed = groups.includes('closed') ? byGroup('closed') : [];
+  // 051 (MVP v1.49 §8 rule 18): the doctor's board keeps *Done* behind *Show closed visits (n)*, as it keeps no-shows.
+  const foldDone = isDoctorBoard(isProvider, canFully('appointments', 'read')) && groups.includes('done');
+  const done = foldDone ? byGroup('done') : [];
   const renderCards = (list: TodayCardData[]) => (
     <div className="space-y-ds-2">
       {list.map((card) => (
@@ -63,7 +70,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
 
   return (
     <div className="space-y-ds-4">
-      {OPEN_GROUPS.filter((group) => groups.includes(group)).map((group) => {
+      {OPEN_GROUPS.filter((group) => groups.includes(group) && !(foldDone && group === 'done')).map((group) => {
         const list = byGroup(group);
         if (list.length === 0 && !shownWhenEmpty(group)) return null;
         return (
@@ -76,6 +83,19 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
           </div>
         );
       })}
+      {done.length > 0 && (
+        <div className="space-y-ds-2">
+          <Button variant="ghost" size="sm" aria-expanded={doneUnfolded} aria-controls={doneFoldId} onClick={() => setDoneUnfolded((v) => !v)}>
+            <ChevronDown className={cn('h-4 w-4 transition-transform', doneUnfolded && 'rotate-180')} aria-hidden="true" />
+            {t('today.closed_visits_toggle', { count: done.length })}
+          </Button>
+          {doneUnfolded && (
+            <div id={doneFoldId} role="group" aria-label={t('today.groups.done')}>
+              {renderCards(done)}
+            </div>
+          )}
+        </div>
+      )}
       {closed.length > 0 && (
         <div className="space-y-ds-2">
           <Button variant="ghost" size="sm" aria-expanded={unfolded} aria-controls={foldId} onClick={() => setUnfolded((v) => !v)}>

@@ -196,6 +196,8 @@ export const validateProcedure = [
   clinicMoney('discount'),
   uuidBody('treatment_plan_id', true),
   uuidBody('planned_procedure_id', true),
+  // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats; null clears it (refused by the service when required).
+  uuidBody('diagnosis_id', true),
   optionalString('notes', 2000),
 ];
 

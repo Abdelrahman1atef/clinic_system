@@ -218,10 +218,11 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   };
   const actions = (
     <div className="flex flex-wrap gap-ds-2">
+      {/* 051 (MVP v1.49 §8 rule 27): one label — *Open visit* starts the visit or resumes its open one. */}
       {showStartVisit && (
         <Button size="sm" isLoading={startingVisit} onClick={startVisit}>
           <Stethoscope className="h-4 w-4" aria-hidden="true" />
-          {t('appointments.actions.start_visit')}
+          {t('appointments.actions.open_visit')}
         </Button>
       )}
       {canUpdate && allows('confirmed') && (

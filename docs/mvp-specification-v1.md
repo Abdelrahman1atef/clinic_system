@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.48 (1.48 — 2026-10-28, feature 050 (reception money; the dentist's feedback of 2026-10-27, owner
+> **Document Version:** 1.49 (1.49 — 2026-10-28, feature 051 (doctor's visit flow; clinic feedback 2026-10-27, owner
+> decisions 2026-10-28): §8 rules 18 and 27 — *Open visit* starts, resumes or opens a visit (a completed one read-only),
+> *Close visit* completes it from the page or the doctor's row, a doctor's waiting room opens on *Open* with *Closed visits
+> (n)* and folds *Done* behind *Show closed visits (n)*; §9 rule 16 — one *Diagnosis* section (intake, complaint, signs and
+> symptoms, notes, diagnoses), *Visits* lists every visit the reader may see with an upload per visit (drift fixed: no
+> two-row fold since 2026-10-23); rules 8, 10, 21 — *Close visit* names the completion; new rules 26 (a service linked to a
+> diagnosis of the patient, required by `Organization.services_need_diagnosis`) and 27 (one procedure per tooth, quantity
+> 1); §5 the setting; §9 Procedure `diagnosis_id`; §19 index; §20 note; §21 Encounter 5–11; §22 steps 9, 11, 14, 16.)
+> (1.48 — 2026-10-28, feature 050 (reception money; the dentist's feedback of 2026-10-27, owner
 > decisions 2026-10-28 D1–D6): §20 new row **Income — Read** (Owner, Admin, Accountant; Doctor (a) own; never the
 > Receptionist or the Assistant) covering provider income, insurer receivables and the insurer-payment list; Payments Read
 > for the Receptionist becomes (a) — the payments and refunds the user recorded, in the work lists only (a patient's or an
@@ -676,6 +684,7 @@ erDiagram
 | onboarding_hidden_at | Timestamp | Optional           | *v1.26* — the Owner/Admin hid the onboarding checklist (§26 G22) |
 | billing_confirmed_at | Timestamp | Optional           | *v1.47* — the first save of the billing settings (§12 rule 12; §5 SR3) — no invoice is issued before it |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
+| services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
 | updated_at         | Timestamp | Auto                 | Last update timestamp              |
@@ -830,7 +839,7 @@ doctor who is also its Owner and Admin, and one receptionist.
 ```
 # v1.22: POST /api/v1/organizations is removed — organisations are created from the platform (§25)
 GET    /api/v1/organizations/:id                  # Get organization
-PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days)
+PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis)
 POST   /api/v1/organizations/:id/logo             # v1.16 — upload the logo (JPEG/PNG ≤ 2 MB; Organization Write)
 GET    /api/v1/organizations/:id/logo             # v1.16 — the logo image (any signed-in member)
 
@@ -1699,7 +1708,9 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     of every user with Appointments Read; others keep the dashboard (§15). It refreshes at least once a minute and
     on demand (its title is a refresh button). Each card also carries the visit category (§9 rule 23 — the fixed
     category once the encounter started, else the rule's answer for that day), the follow-ups since the last new
-    consultation, and a coverage summary (file type, company, expired / expiring).
+    consultation, and a coverage summary (file type, company, expired / expiring). *v1.49*: for a doctor (a provider whose
+    Appointments Read is their own, §20 (a)) the *Done* group is folded behind *Show closed visits (n)*, as *No-show /
+    Cancelled* is; other users (reception, the Owner, the Admin) see it open.
 19. *v1.16* — **Clinic dashboard**: the top row shows the user's card (photo, name, role; for providers also
     `employee_number`, default room and specialty), today's statistics (`GET /appointments/today/stats`: booked,
     awaiting payment (*v1.35*), waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
@@ -1757,7 +1768,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       opens the payment dialog), *Let in without payment* (a reason, then *Let in*) and *No-show*; the appointment dialog
       offers the same two actions. *Check in and pay* and the walk-in check-in end in the payment dialog; while payment is
       due the walk-in's *Take the consultation fee now* is ticked and cannot be cleared (the visit-category answer carries
-      `checkin_payment_required`). A doctor sees the card and its chip, without *Start visit*.
+      `checkin_payment_required`). A doctor sees the card and its chip, without *Start visit* (*v1.49*: *Open visit*).
 23. *v1.37 (owner decision 2026-10-23)* — **Walk-in check-in is never refused by the clock**: the patient is at the desk,
     so `POST /appointments/walk-in` (`patient_id`, `provider_id`, optional `chief_complaint` and `type`, default *new*;
     Appointments Update with its scope and Appointments Create) books the clinic's current minute (organisation time zone)
@@ -1817,9 +1828,15 @@ payment readers only.
     branch is inactive or the clinic is cancelled or deleted. The page keeps the key in its browser and drops it from the
     address bar.
 27. **The waiting room as a table.** The clinic dashboard's waiting room (rule 18) shows the day's **arrived** patients
-    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts:
+    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts
+    (*v1.49*: a doctor's table opens on *Open* — Awaiting payment, Waiting, In chair — beside *Closed visits (n)* (Done) and
+    *All*; other users keep *All* and the per-status filters):
     *Ticket*; *Actions* — icon buttons with a visible label on hover and focus and an accessible name, shown by permission
-    and state: *Call* (Checked-in), *Start visit* / *Open visit*, *Take payment* (a check-in invoice still to pay, rule 22)
+    and state: *Call* (Checked-in), *Open visit* (*v1.49*: one action — starts the visit of a Checked-in appointment or
+    resumes its open one (providers, §9 rule 8), opens an In-progress visit, opens a completed visit read-only (Encounters
+    Read with its scope); never while Awaiting payment (rule 22) or on a cancelled visit), *Close visit* (*v1.49*: an
+    In-progress visit, providers with Encounters Update and its scope — §9 rule 8 —, after a confirmation; the §9
+    completion, refused for an empty visit), *Take payment* (a check-in invoice still to pay, rule 22)
     or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
     *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
     follow-up, emergency — §9 rule 23); *Arrived* (date and time of this arrival); *Waiting* (minutes since arrival, or in
@@ -2024,6 +2041,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | provider_id        | UUID      | FK → User            | Who performed it                   |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | If part of a treatment plan   |
 | planned_procedure_id | UUID   | FK → PlannedProcedure (opt.) | Links to planned procedure |
+| diagnosis_id       | UUID      | FK → Diagnosis (opt.) | *v1.49* — the diagnosis the service treats (rule 26); kept when the diagnosis's visit is later cancelled |
 | name               | String    | Required             | Procedure name                     |
 | description        | Text      | Optional             | Additional details                 |
 | tooth_number       | Integer   | Optional             | For dental procedures              |
@@ -2069,15 +2087,11 @@ one decimal) is computed for display and never stored.
 ```
 Appointment (Checked-in)
         ↓
-Create Encounter (status: in_progress)
+Create Encounter (status: in_progress) — v1.49: *Open visit*
         ↓
-Record Chief Complaint
+Diagnosis section (v1.49): intake, chief complaint, signs and symptoms, clinical / examination notes, diagnoses
         ↓
-Add Clinical / Examination Notes
-        ↓
-Record Diagnoses
-        ↓
-Perform Procedures (updates Dental Chart if dental)
+Perform Procedures, each linked to a diagnosis (v1.49, rule 26) (updates Dental Chart if dental)
         ↓
 Update Treatment Plan (if applicable)
         ↓
@@ -2085,7 +2099,7 @@ Attach Documents (X-rays, photos)
         ↓
 Set Follow-up (if needed)
         ↓
-Complete Encounter (status: completed)
+Close visit — complete the encounter (status: completed)
         ↓
 Appointment → Completed
 ```
@@ -2109,9 +2123,10 @@ Appointment → Completed
 7. Procedures linked to a Treatment Plan should update the `PlannedProcedure` status to "completed".
 8. Only providers (users with `is_provider = true`) can create/complete encounters. *v1.47*: an Owner who treats patients
    marks themselves a provider in one click from the setup list (*I treat patients myself*, §5 SR7), or is created one
-   (§5 SR8).
+   (§5 SR8). *v1.49*: *Open visit* creates one, *Close visit* completes one — on the page or the provider's waiting-room
+   row (§8 rule 27). *Close visit* is not *Treatment finished* (rule 24): the case stays open.
 9. A completed encounter cannot be edited unless by an Admin (with audit trail).
-10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit*, and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
+10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
     confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
@@ -2141,26 +2156,34 @@ Appointment → Completed
 16. *v1.11* — **Guided encounter**: the encounter page presents the flow as steps — *Complaint*, *Findings*,
     *Chart*, *Procedures*, *Plan*, *Summary* — in a sticky step bar. A click scrolls to the step, and the step on
     screen is marked current.
-    *Revised 2026-10-19 (owner's reception walk)*: the page opens with the patient card and a short visit card (date,
-    file type = visit category, provider, appointment, the visit's actions) side by side, the patient's earlier visits
-    under them, then one large button per section — *Complaint and notes*, *Diagnosis* (findings), *Services*
-    (procedures), *Dental chart*, *Periodontal chart*, *Treatment plan*, *Documents*, *Summary* — each showing its
-    completion mark or count. One section is shown at a time (kept in the address as `?panel=`; an open visit starts on
-    *Complaint*, a finished one on *Summary*); switching keeps unsaved drafts. The marks below are unchanged.
-    *v1.33 (feature 037, owner decision D1)*: the earlier visits show the two most recent rows with *Show more* (up to
-    five, as before); the eight section buttons stay.
+    *Revised 2026-10-19, 2026-10-23 and v1.49 (feature 051)*: the page opens with the patient card and a short visit card
+    (date, file type = visit category, provider, appointment, the visit's actions) side by side, then one button per
+    section, in this order: *Visits*, *Diagnosis*, *Services* (procedures), *Dental chart*, *Skin* (§27), *Periodontal
+    chart*, *Treatment plan*, *Documents*, *Summary* — each with its completion mark or count; sections the user may not
+    read are left out. One section is shown at a time (kept in the address as `?panel=`; the former `complaint` and
+    `findings` open *Diagnosis*); an open visit starts on *Diagnosis*, a finished one on *Summary*; switching keeps unsaved
+    drafts. (The v1.33 fold of the earlier visits to two rows is gone since 2026-10-23: they are their own section.)
+    - **Visits**: every visit of the patient the reader may see (Encounters Read with its scope, §20 (a)) — this visit
+      first, marked *This visit*, then the rest by date, 20 a page with *Show more*; each row opens its visit and, for
+      Documents Upload holders on a visit that is not cancelled, offers *Add photo or X-ray* (file picker → the upload
+      dialog with that visit and category X-ray, §16), without leaving the visit on screen. Shown to providers and full
+      Encounters readers. The count is all rows.
+    - **Diagnosis**: the intake (rule 17), the chief complaint, *Signs and symptoms* (symptom and sign findings), the
+      clinical and examination notes with one *Save notes* (the complaint and both notes), and *Diagnosis* (diagnosis and
+      chronic-condition findings, with the chart-derived suggestions of rule 22). Assistants write signs and symptoms
+      only (rule 14).
     - **Completion marks**:
 
       | Step | Marked when |
       |---|---|
-      | Complaint | Saved complaint or notes |
-      | Findings | At least one finding |
+      | Diagnosis | At least one finding of kind diagnosis (*v1.49*; its count: all findings) |
       | Chart | A condition linked to the encounter, a tooth procedure, or *Mark chart reviewed* in the page session (not stored) |
       | Procedures | At least one non-cancelled procedure |
       | Plan | A plan created from, or a planned item recorded in, the encounter |
       | Summary | Completed |
 
-    - Steps never block *Complete visit*. Only the empty-encounter rule applies.
+    - Steps never block *Close visit* (*v1.49*; was *Complete visit*). Only the empty-encounter rule applies; creating a
+      service may need a diagnosis (rule 26).
     - **Chart**: the dental chart is shown inline (always open) with its full behaviour. On an open encounter,
       *Treat* and planning work without leaving the page, and the chart refreshes in place after saves that change
       it.
@@ -2213,7 +2236,7 @@ Appointment → Completed
     a completed encounter (`PUT /encounters/:id/follow-up`, Encounters Update with its scope); nothing else is
     reopened. The change is audited. Booking a follow-up from the encounter carries patient, provider, date, type
     follow_up and the follow-up notes into the booking.
-21. *v1.16* — **Next steps**: after *Complete visit* the encounter page offers *Book follow-up* (when needed and not
+21. *v1.16* — **Next steps**: after *Complete visit* (*v1.49*: *Close visit*) the encounter page offers *Book follow-up* (when needed and not
     booked), *Back to Today*, *Print visit summary* and, once §12 is implemented, *Create invoice*.
     *v1.17 (2026-10-08)*: *Open invoice* only when a draft exists; a visit completed with no charge (§12 rule 27) shows
     no invoice button but the hint "Did a procedure? Add it before leaving."; a visit left *not invoiced* offers *Create
@@ -2245,15 +2268,44 @@ Appointment → Completed
     (§12 rule 13) still returns its appointment to Checked-in, as §8 rule 15 does. The visit page, the visit lists and
     the patient timeline mark such a visit **Edited after completion** with who reopened it and when (the audit log keeps
     every reopen).
+26. *v1.49* (feature 051, owner decisions 2026-10-28 D4–D6) — **A service names its diagnosis.** A procedure may carry
+    `diagnosis_id`: a finding of kind **diagnosis**, not removed, of the same patient, from a visit that is not cancelled —
+    this visit or an earlier one (a later stage of earlier work keeps its first diagnosis) — and, for a caller whose
+    Encounters scope is own records, from this visit or one of their own visits; anything else is refused
+    (`errors.diagnosis_link_invalid`, field `diagnosis_id`). A chronic condition is history, not a reason: it is not linkable.
+    - With `Organization.services_need_diagnosis` (§5) on, a new procedure without a link is refused
+      (`errors.procedure_diagnosis_required`); an edit may change the link but not clear it; cancelling is always allowed;
+      services recorded before the setting was turned on keep no link.
+    - With it off, the link is offered and pre-picked, never required.
+    - The service form pre-picks the diagnosis whose teeth include the service's (first) tooth — this visit's before an
+      earlier visit's —, else the visit's only diagnosis, else the only one offered; with none on this visit it reminds the
+      user, opens *Diagnosis* or records one in place (catalogue search or free text) and picks it. Every per-tooth
+      procedure of one entry (rule 27) carries the same link.
+    - A diagnosis linked to a non-cancelled procedure cannot be removed (409 `errors.diagnosis_linked_to_service`, naming
+      the services); once they are cancelled it can (the cancelled procedures keep the link as history). The *Services*
+      section reminds while the visit has no diagnosis (a warning when the setting is on).
+    - `GET /encounters/:id` carries `services_need_diagnosis` and, for an In-progress visit, `earlier_diagnoses` (the
+      patient's linkable diagnoses of other visits within the reader's Encounters Read scope — an assistant reading an open
+      branch visit gets none —, newest first, at most 50: id, code, names, teeth, visit id / number / date); each procedure
+      carries its `diagnosis` (id, code, names, visit). The *Services* list shows it as *Linked to* (with *Earlier visit*
+      when it comes from another visit). Doctors hold no Organization Read, so the setting rides on the visit.
+27. *v1.49* (feature 051, owner decision D8) — **Quantity follows the teeth.** A service recorded on several teeth is
+    saved as one procedure per tooth, each of quantity 1; the form shows *Quantity: N (one per tooth)* and the total N × the
+    per-tooth total. The API refuses a new procedure with a tooth and a quantity above 1 (`errors.quantity_per_tooth`, field
+    `quantity`), and an edit that raises a toothed procedure above 1 or sets a tooth on one above 1. Work spanning teeth
+    (§10 rule 15 `covered_teeth` kinds) and services without a tooth keep a free quantity. Rows recorded before v1.49 keep
+    theirs (an edit that keeps both is accepted). The *Services* list shows each row's tooth with its surfaces in the
+    reader's notation (§10 *v1.41* note), the covered teeth of spanning work, or "—", and the *Cancel selected* list names
+    the tooth beside each service.
 
 ### API Endpoints
 
 ```
 POST   /api/v1/encounters                          # Create encounter
 GET    /api/v1/encounters                           # List encounters
-GET    /api/v1/encounters/:id                        # Get encounter details
+GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26)
 PUT    /api/v1/encounters/:id                        # Update encounter
-POST   /api/v1/encounters/:id/complete               # Complete encounter
+POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)
 POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope; v1.44: appointment untouched — rule 25)
 PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up fields, also after completion (rule 20)
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 22)
@@ -2271,9 +2323,9 @@ PUT    /api/v1/clinical-catalog/:id                   # Edit an entry (seeded: A
 POST   /api/v1/clinical-catalog/:id/deactivate        # Hide from search                                       (v1.10)
 POST   /api/v1/clinical-catalog/:id/activate          # Show again                                              (v1.10)
 
-POST   /api/v1/encounters/:id/procedures              # Add procedure
+POST   /api/v1/encounters/:id/procedures              # Add procedure (v1.49: + diagnosis_id — rule 26; quantity rule 27)
 GET    /api/v1/encounters/:id/procedures               # List procedures
-PUT    /api/v1/procedures/:id                          # Update procedure
+PUT    /api/v1/procedures/:id                          # Update procedure (v1.49: + diagnosis_id — rule 26; quantity rule 27)
 
 GET    /api/v1/appointments/:id/intake                # The appointment's intake, or none            (v1.15)
 PUT    /api/v1/appointments/:id/intake                # Record or replace it                          (v1.15)
@@ -4523,6 +4575,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | clinical_catalog_items | (organization_id, kind, is_active)       | B-Tree (*v1.10*) |
 | clinical_catalog_items | (search_text)                            | GIN trigram (*v1.10*) |
 | diagnoses       | (catalog_item_id, created_at)                  | B-Tree (*v1.10*) |
+| procedures      | (diagnosis_id)                                 | B-Tree (*v1.49*) |
 | perio_exams     | (patient_id, exam_date)                        | B-Tree (*v1.12*) |
 | perio_exams     | (encounter_id)                                 | B-Tree (*v1.12*) |
 | perio_tooth_readings | (perio_exam_id, tooth_number)             | Unique (*v1.12*) |
@@ -4841,6 +4894,11 @@ migrations/
     receives (a). Every custom role holding Invoices Read receives Income Read at the matching scope (`all` → all,
     narrower → (a)). The system Receptionist's Payments Read becomes (a) where it is still `all`. Custom roles keep
     their Payments Read — the Owner reviews them in *Roles*.
+- *v1.49* (feature 051, §8 rules 18 and 27, §9 rules 16, 26–27): no new permission and no new route. *Open visit* on a
+  completed visit needs Encounters Read with its scope; *Close visit* on the waiting-room row is Encounters Update with its
+  scope, providers only (§9 rule 8); linking a service to a diagnosis is part of the procedure write (Encounters Update with
+  its scope), and the diagnoses offered follow Encounters Read (a); the *Services need a diagnosis* setting is Organization
+  Write (Owner) and is audited as an organisation update; *Add photo or X-ray* on a *Visits* row is Documents Upload (§16).
 
 ---
 
@@ -4911,6 +4969,13 @@ migrations/
 | 2 | Edit completed encounter | Only Admin can reopen; all changes audited |
 | 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
 | 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
+| 5 | *v1.49* — Removing a diagnosis a service is linked to | Refused, naming the services; allowed once they are cancelled (§9 rule 26) |
+| 6 | *v1.49* — Continuing earlier work (root canal stage 2) | The service links the earlier visit's diagnosis (§9 rule 26) |
+| 7 | *v1.49* — *Services need a diagnosis* turned on with older unlinked services | They stay; an edit may not clear a link; a cancel is free |
+| 8 | *v1.49* — Another doctor's earlier diagnosis (own-scope doctor) | Not offered and refused; the doctor records one on this visit |
+| 9 | *v1.49* — A linked diagnosis's visit cancelled later | The link stays; that diagnosis is not offered or accepted for new links |
+| 10 | *v1.49* — One service on several teeth | One procedure per tooth, quantity 1 each; spanning work keeps its quantity (§9 rule 27) |
+| 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Open* |
 
 ### Dental Chart (*v1.9*)
 
@@ -5183,14 +5248,14 @@ The following end-to-end workflow must work without errors:
 6. System sends WhatsApp confirmation (or logs it)
 7. System sends WhatsApp reminder 24h before
 8. Patient arrives -> Receptionist checks them in
-9. Doctor opens the encounter
+9. Doctor opens the encounter (*Open visit*)
 10. Doctor records chief complaint, examination notes
-11. Doctor adds diagnosis
+11. Doctor adds a diagnosis (the *Diagnosis* section)
 12. Doctor views/updates dental chart
 13. Doctor creates/updates treatment plan
-14. Doctor performs procedures (linked to treatment plan)
+14. Doctor performs procedures (linked to the treatment plan and to a diagnosis)
 15. Doctor attaches X-ray document
-16. Doctor completes encounter
+16. Doctor closes the encounter (*Close visit*)
 17. Doctor sets follow-up appointment
 18. Receptionist creates invoice from encounter/treatment plan
 19. Patient makes partial payment
@@ -5213,7 +5278,7 @@ chooses the fees (0 = free) and saves *Billing settings* once; the 23 steps then
 | Users & Auth       | Can login, logout, RBAC enforced, password reset       |
 | Patients           | CRUD, search, timeline view, duplicate detection       |
 | Appointments       | Book, confirm, check-in, complete, cancel, no-show, calendar views |
-| Encounters         | Create, add notes/diagnoses/procedures, complete       |
+| Encounters         | Create (*Open visit*), add notes/diagnoses/procedures linked to a diagnosis, close (*Close visit*) |
 | Dental             | View/update dental chart, tooth conditions, procedures |
 | Treatment Plans    | Create phases, plan procedures, track completion       |
 | Billing            | Create invoices, record payments, track balances       |

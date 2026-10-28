@@ -24,6 +24,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import DermSettingsSection from '../derm/DermSettingsSection';
 import { useCurrency } from '../../hooks/useCurrency';
 import { plainAmount } from '../../utils/currencyUnits';
+import { DiagnosisPicker, autoPickDiagnosis } from './DiagnosisPicker';
 
 /** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
 const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
@@ -48,10 +49,26 @@ export interface ProcedureDialogProps {
   initialTooth?: InitialTooth | null;
   /** 022 US7 (§21 Billing 5): the cancelled procedure is on an issued invoice — the user chose *Create credit note*. */
   onCreateCreditNote?: (procedureId: string) => void;
+  /** 051 (MVP v1.49 §9 rule 26): this visit's findings — its diagnoses are offered for *For diagnosis* first. */
+  diagnoses?: encountersApi.Diagnosis[];
+  /** 051: the patient's diagnoses of other visits the reader may link (the visit detail's `earlier_diagnoses`). */
+  earlierDiagnoses?: encountersApi.EarlierDiagnosis[];
+  /** 051: the clinic's *Services need a diagnosis* — a new service is not saved without a link. */
+  diagnosisRequired?: boolean;
+  /** 051: a diagnosis recorded from the dialog — the page adds it to the visit's findings. */
+  onDiagnosisAdded?: (diagnosis: encountersApi.Diagnosis) => void;
+  /** 051: *Open Diagnosis* — the page closes the dialog and opens the visit's *Diagnosis* section. */
+  onOpenDiagnosis?: () => void;
 }
 
+const NO_DIAGNOSES: encountersApi.Diagnosis[] = [];
+const NO_EARLIER: encountersApi.EarlierDiagnosis[] = [];
+
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
-export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote }: ProcedureDialogProps) {
+export function ProcedureDialog({
+  open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote,
+  diagnoses = NO_DIAGNOSES, earlierDiagnoses = NO_EARLIER, diagnosisRequired = false, onDiagnosisAdded, onOpenDiagnosis,
+}: ProcedureDialogProps) {
   const { t } = useTranslation();
   const units = useCurrency();
   const { can } = usePermissions();
@@ -82,6 +99,10 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   });
   // Owner 2026-10-23: the teeth a failed multi-tooth save had already recorded (they leave the field).
   const [savedSome, setSavedSome] = useState<number[]>([]);
+  // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — pre-picked until the user chooses one themselves.
+  const [diagnosisId, setDiagnosisId] = useState('');
+  const [diagnosisTouched, setDiagnosisTouched] = useState(false);
+  const visitDiagnoses = useMemo(() => diagnoses.filter((d) => d.kind === 'diagnosis'), [diagnoses]);
   // FR-038: free-text material recorded before 021 on another kind — shown as recorded and kept.
   const legacyMaterial = procedure?.dental && procedure.dental.kind !== 'other' ? (procedure.dental.material ?? '') : '';
 
@@ -147,6 +168,8 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
           }
     );
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
+    setDiagnosisId(procedure?.diagnosis_id ?? '');
+    setDiagnosisTouched(!!procedure);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open, resetKey]);
 
@@ -240,13 +263,28 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
   const toggleResolveCondition = (id: string) =>
     setDraft((d) => ({ ...d, resolves_condition_ids: d.resolves_condition_ids.includes(id) ? d.resolves_condition_ids.filter((x) => x !== id) : [...d.resolves_condition_ids, id] }));
 
+  // 051 (MVP v1.49 §9 rule 27): a service on teeth is one procedure per tooth, each of quantity 1 — the box reads "N (one per
+  // tooth)". Work spanning teeth and services without a tooth keep a free quantity; a row recorded before v1.49 with a tooth
+  // and a quantity above 1 keeps its box (the server refuses only raising it).
+  const spanningKind = isSpanning(draft.kind);
+  const olderMultiple = !!procedure && procedure.tooth_number != null && procedure.quantity > 1;
+  const quantityPerTooth = validTooth && !spanningKind && !olderMultiple;
+  const quantity = quantityPerTooth ? 1 : Number(draft.quantity) || 1;
+
   const total = useMemo(() => {
-    const subtotal = (Number(draft.unit_price) || 0) * (Number(draft.quantity) || 0);
+    const subtotal = (Number(draft.unit_price) || 0) * quantity;
     const discount = Number(draft.discount) || 0;
     return units.fixed(Math.max(subtotal - discount, 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.unit_price, draft.quantity, draft.discount, units.digits]);
+  }, [draft.unit_price, quantity, draft.discount, units.digits]);
   const grandTotal = units.fixed(Number(total) * Math.max(chosenTeeth.length, 1));
+
+  // 051 (§9 rule 26): pre-pick the diagnosis of the first tooth (else the visit's only one) — zero clicks on the usual path.
+  const firstTooth = validTooth ? toothNumber : null;
+  useEffect(() => {
+    if (!open || procedure || diagnosisTouched) return;
+    setDiagnosisId(autoPickDiagnosis(visitDiagnoses, earlierDiagnoses, firstTooth));
+  }, [open, procedure, diagnosisTouched, visitDiagnoses, earlierDiagnoses, firstTooth]);
 
   const pickService = (id: string) => {
     const service = services.find((s) => s.id === id);
@@ -296,6 +334,12 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
       form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
       return;
     }
+    // 051 (§9 rule 26): with the clinic's setting on, a new service (or one that had a link) needs its diagnosis — said here,
+    // before any request (the API refuses it too).
+    if (diagnosisRequired && !diagnosisId && (!procedure || !!procedure.diagnosis_id)) {
+      form.setFromError(new ApiError(400, t('errors.validation_failed'), { diagnosis_id: t('encounter.procedure.diagnosis_required') }));
+      return;
+    }
     setSaving(true);
     setSavedSome([]);
     // Always sent with a tooth: the server keeps stored dental fields when `dental` is absent (research R27).
@@ -309,7 +353,16 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
         description: draft.description || undefined,
         tooth_number: tooth,
         tooth_surface: validTooth && tooth != null ? (several ? surfacesOnTooth(tooth, draft.tooth_surface) : draft.tooth_surface) : [],
-        quantity: Number(draft.quantity) || 1,
+        // 051 (§9 rule 27): one per tooth — every per-tooth save is quantity 1.
+        quantity,
+        // 051 (§9 rule 26): every tooth's service names the same diagnosis; an edit sends the link only when it changed.
+        ...(procedure
+          ? diagnosisId !== (procedure.diagnosis_id ?? '')
+            ? { diagnosis_id: diagnosisId || null }
+            : {}
+          : diagnosisId
+            ? { diagnosis_id: diagnosisId }
+            : {}),
         // 045 (§12 rule 36): "12.500" is 12.5 — trailing zeros are not digits the currency lacks.
         unit_price: plainAmount(draft.unit_price),
         discount: plainAmount(draft.discount),
@@ -512,10 +565,39 @@ export function ProcedureDialog({ open, encounterId, patientId, patientDateOfBir
             canWrite={can('derm_chart', 'write')}
           />
         )}
+        {/* 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — pre-picked, required when the clinic says so. */}
+        <DiagnosisPicker
+          encounterId={encounterId}
+          visitDiagnoses={visitDiagnoses}
+          earlierDiagnoses={earlierDiagnoses}
+          current={procedure?.diagnosis ?? null}
+          value={diagnosisId}
+          onChange={(id) => {
+            setDiagnosisId(id);
+            setDiagnosisTouched(true);
+            form.clearField('diagnosis_id');
+          }}
+          required={diagnosisRequired}
+          error={form.fieldErrors.diagnosis_id}
+          canAdd={can('encounters', 'update')}
+          onAdded={(diagnosis) => onDiagnosisAdded?.(diagnosis)}
+          onOpenDiagnosis={onOpenDiagnosis}
+        />
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
-          <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
+          {quantityPerTooth ? (
+            <Input
+              name="quantity"
+              readOnly
+              label={t('encounter.procedure.quantity')}
+              hint={t('encounter.procedure.quantity_per_tooth_hint')}
+              value={t('encounter.procedure.quantity_per_tooth', { count: chosenTeeth.length })}
+              error={form.fieldErrors.quantity}
+            />
+          ) : (
+            <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
+          )}
           <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
           <div className="flex items-end gap-ds-2">
             <div className="min-w-0 flex-1">

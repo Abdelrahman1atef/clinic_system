@@ -21,6 +21,8 @@ export interface Organization {
   voice_dictation_enabled?: boolean;
   /** 028 (§6 rule 22): the Owner requires a second factor of every staff member. */
   mfa_required_for_all?: boolean;
+  /** 051 (MVP v1.49 §5, §9 rule 26): off by default; on, every new service is linked to a diagnosis of the patient. */
+  services_need_diagnosis?: boolean;
 }
 
 /** FR-122: the follow-up window's limits (the server and the database check them too). */
@@ -35,7 +37,11 @@ export const get = async (id: string): Promise<Organization> => (await api.get<O
 export const update = async (
   id: string,
   input: Partial<
-    Pick<Organization, 'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'>
+    Pick<
+      Organization,
+      'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
+      | 'services_need_diagnosis'
+    >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;
 

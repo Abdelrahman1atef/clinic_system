@@ -697,6 +697,30 @@ server/src/
                                      #   reports/CollectionsSlipReport (signature blocks), CashSummary *By receiver* links, income:read in MyIncome,
                                      #   Invoices (doctor filter), MyCard, FinanceDashboard, TodayAtAGlance, OutstandingTab, RevenueTab; help topic
                                      #   my_collections.
+  # 051 (doctor's visit flow — clinic feedback 2026-10-27 G3, owner decisions 2026-10-28; MVP v1.49 §5, §8 rules 18 / 27, §9
+                                     #   rules 8, 10, 16, 21, 26–27, §19, §20, §21 Encounter 5–11 — see specs/051-doctor-visit-flow/): migration
+                                     #   20261029120000_doctor_visit_flow (procedures.diagnosis_id FK → diagnoses SET NULL + index;
+                                     #   organizations.services_need_diagnosis default false; additive). encounter: PROCEDURE_CREATE_FIELDS +
+                                     #   diagnosis_id, LINKABLE_DIAGNOSIS_KINDS ['diagnosis'], MAX_EARLIER_DIAGNOSES 50; service assertDiagnosisLink
+                                     #   (kind diagnosis, same patient, live, visit not cancelled, own scope → this visit or the caller's; 400 field
+                                     #   diagnosis_id errors.diagnosis_link_invalid), errors.procedure_diagnosis_required when the setting is on (an
+                                     #   edit may change, not clear; status-only cancel free), errors.quantity_per_tooth (field quantity: a toothed
+                                     #   non-COVERED_TEETH_KINDS procedure above 1 on create, raised or newly toothed on edit), removeDiagnosis → 409
+                                     #   errors.diagnosis_linked_to_service { services }; getEncounterDetail + services_need_diagnosis,
+                                     #   earlier_diagnoses (in progress, reader's scope, assistant []); repository findLinkableDiagnosis,
+                                     #   findEarlierDiagnoses, findLiveProceduresLinkedTo, procedures include `diagnosis`. organization: the setting in
+                                     #   ORGANIZATION_UPDATABLE_FIELDS + validator. Demo CLIs link their services. Client: useTodayActions one
+                                     #   `open_visit` (start / open / read-only, never awaiting payment) + `close_visit` (Modal confirm →
+                                     #   encountersApi.complete); todayGroups isDoctorBoard (provider + own Appointments Read) → WaitingTable *Open* /
+                                     #   *Closed visits* / *All*, TodayBoard *Show closed visits (n)*; Encounter.tsx sections history, diagnosis,
+                                     #   procedures, chart, skin, perio, plan, documents, summary (aliases complaint / findings → diagnosis; the
+                                     #   Diagnosis section = intake, complaint, EncounterFindingsCard `kinds` signs, notes, `kinds` diagnoses), Services
+                                     #   reminder, diagnosisLinks state (setting + earlier from the visit read); visitSteps StepId diagnosis;
+                                     #   components/encounters/DiagnosisPicker (autoPickDiagnosis, reminder, inline Add diagnosis) in ProcedureDialog
+                                     #   (quantity "N (one per tooth)", per-tooth saves quantity 1 + same diagnosis_id); VisitServicesCard *Tooth*
+                                     #   (procedureTeethOf) + *Linked to*; PatientVisitHistory *Visits* (this visit first, count all, FileTrigger →
+                                     #   DocumentUploadDialog xray per row); AdminOrg toggle; help topic record_diagnosis (was record_complaint_notes
+                                     #   + record_findings). 052 builds *Send cash / insurance bill* on the Services billing slot.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

@@ -154,7 +154,7 @@ describe('<TodayCard> — 039 Awaiting payment', () => {
     const c = await cardOf('Patient a1');
     expect(c.getByText('To pay')).toBeInTheDocument();
     expect(c.queryByRole('button', { name: 'Take payment' })).toBeNull();
-    expect(c.queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(c.queryByRole('button', { name: 'Open visit' })).toBeNull();
   });
 
   it('shows the Arabic group', async () => {

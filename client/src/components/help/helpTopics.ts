@@ -35,8 +35,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'send_payment_reminder', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: [] },
 
   { id: 'open_visit', roles: ['doctor', 'owner', 'admin'], screens: ['encounters'] },
-  { id: 'record_complaint_notes', roles: ['doctor', 'owner', 'admin'], screens: ['encounters/:id'] },
-  { id: 'record_findings', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
+  // 051 (MVP v1.49 §9 rule 16): the complaint, notes and findings are one *Diagnosis* section — one topic.
+  { id: 'record_diagnosis', roles: ['doctor', 'owner', 'admin'], screens: ['encounters/:id'] },
   { id: 'update_dental_chart', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
   { id: 'create_treatment_plan', roles: ['doctor', 'owner', 'admin'], screens: ['treatment-plans', 'treatment-plans/:id'] },
   { id: 'record_procedures', roles: ['doctor', 'owner', 'admin'], screens: [] },

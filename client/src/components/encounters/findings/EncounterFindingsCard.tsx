@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as catalogApi from '../../../api/clinical-catalog';
 import * as encountersApi from '../../../api/encounters';
@@ -29,6 +29,14 @@ export interface EncounterFindingsCardProps {
   onChartChanged?: () => void;
   /** 021 US8: changes whenever the visit's chart was reloaded (e.g. its teeth) — the chart's suggestions are read again. */
   chartKey?: unknown;
+  /**
+   * 051 (MVP v1.49 §9 rule 16): the kinds this card records and lists — the *Diagnosis* section shows *Signs and symptoms*
+   * (`symptom`, `sign`) and *Diagnosis* (`diagnosis`, `chronic_condition`) as two cards. All four when absent.
+   */
+  kinds?: readonly encountersApi.FindingKind[];
+  /** 051: the card's title and its search box's name (default *Findings* / *Search findings*). */
+  title?: string;
+  searchLabel?: string;
 }
 
 const upsert = (rows: encountersApi.Diagnosis[], row: encountersApi.Diagnosis) =>
@@ -41,16 +49,22 @@ const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'to
  * catalogue search (most used on focus), one-click role and certainty, teeth picked on the chart and *Add to chart*.
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
-export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey }: EncounterFindingsCardProps) {
+export function EncounterFindingsCard({
+  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel,
+}: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
   const [labelMode] = useToothLabelMode();
+  const suggestedId = useId();
 
   const isOpen = encounter.status === 'in_progress';
   const canDiagnose = isOpen && can('encounters', 'update');
   const canRecord = isOpen && (canDiagnose || can('encounters', 'record_findings'));
-  const writable: readonly encountersApi.FindingKind[] = canDiagnose ? KIND_ORDER : canRecord ? ['symptom', 'sign'] : [];
+  // 051: what the user may record, among the kinds this card holds (an assistant: symptoms and signs only — §9 rule 14).
+  const allowed: readonly encountersApi.FindingKind[] = canDiagnose ? KIND_ORDER : canRecord ? ['symptom', 'sign'] : [];
+  const writable = allowed.filter((k) => kinds.includes(k));
+  const shownKinds = KIND_ORDER.filter((k) => kinds.includes(k));
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
   const [filter, setFilter] = useState<KindFilter>('all');
@@ -62,7 +76,9 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   const [charted, setCharted] = useState<ReadonlySet<string>>(new Set());
   const [pickingFor, setPickingFor] = useState<encountersApi.Diagnosis | null>(null);
 
+  // Every finding of the visit (the primary role and the chart's "already recorded" check read them all); the card lists its own.
   const findings = encounter.diagnoses;
+  const listed = findings.filter((f) => kinds.includes(f.kind));
   const hasPrimary = findings.some((f) => f.kind === 'diagnosis' && f.type === 'primary');
   const fail = (err: unknown) => toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
 
@@ -197,7 +213,7 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   };
 
   const openFreeText = (name: string) => {
-    const kind: encountersApi.FindingKind = filter !== 'all' ? filter : canDiagnose ? 'diagnosis' : 'symptom';
+    const kind: encountersApi.FindingKind = filter !== 'all' ? filter : writable.includes('diagnosis') ? 'diagnosis' : writable.includes('symptom') ? 'symptom' : writable[0];
     setDialog({ open: true, finding: null, kind, name });
   };
 
@@ -207,11 +223,11 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
   ];
 
   return (
-    <Card title={t('encounter.findings.title')} data-section="findings">
+    <Card title={title ?? t('encounter.findings.title')} data-section="findings">
       <div className="space-y-ds-4 md:col-span-2">
         {shownSuggestions.length > 0 && (
-          <section aria-labelledby="findings-suggested" className="rounded-sm border border-border bg-surface-subtle p-ds-3">
-            <h3 id="findings-suggested" className="text-md font-semibold text-text">{t('suggestions.title')}</h3>
+          <section aria-labelledby={suggestedId} className="rounded-sm border border-border bg-surface-subtle p-ds-3">
+            <h3 id={suggestedId} className="text-md font-semibold text-text">{t('suggestions.title')}</h3>
             <p className="mb-ds-2 text-sm text-text-secondary">{t('suggestions.hint')}</p>
             <ul className="divide-y divide-border">
               {shownSuggestions.map((s) => {
@@ -246,7 +262,7 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
             <SegmentedControl
               name="finding_kind"
               wrap
-              aria-label={t('encounter.findings.title')}
+              aria-label={title ?? t('encounter.findings.title')}
               value={filter}
               onChange={(value) => value && setFilter(value as KindFilter)}
               options={kindOptions}
@@ -254,7 +270,7 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
             <Combobox<catalogApi.CatalogItem>
               key={filter}
               name="finding_search"
-              label={t('encounter.findings.search_label')}
+              label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
               placeholder={t('encounter.findings.search_placeholder')}
               minChars={0}
@@ -278,11 +294,11 @@ export function EncounterFindingsCard({ encounter, onChange, onRemove, onChronic
           </div>
         )}
 
-        {findings.length === 0 ? (
+        {listed.length === 0 ? (
           <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
         ) : (
-          KIND_ORDER.map((kind) => {
-            const rows = findings.filter((f) => f.kind === kind);
+          shownKinds.map((kind) => {
+            const rows = listed.filter((f) => f.kind === kind);
             if (rows.length === 0) return null;
             return (
               <section key={kind} aria-labelledby={`findings-${kind}`}>

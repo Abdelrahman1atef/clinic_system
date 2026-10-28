@@ -44,7 +44,8 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
 
 /**
  * 018 research R6 (FR-012 to FR-014): the recap of the visit before completing it — what was recorded, soft
- * warnings for what was not, the follow-up and *Complete visit*. Fed by the page's state, no requests of its own.
+ * warnings for what was not, the follow-up and *Complete visit* (051, MVP v1.49: *Close visit*). Fed by the page's state,
+ * no requests of its own.
  */
 export function VisitSummaryCard({
   encounter, findings, teeth, plans, documents, perioExams, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
@@ -105,7 +106,8 @@ export function VisitSummaryCard({
         )}
 
         <div>
-          {row('complaint', t('encounter.chief_complaint'), encounter.chief_complaint?.trim() || encounter.clinical_notes?.trim() ? (
+          {/* 051 (MVP v1.49 §9 rule 16): the complaint, the intake and the findings live in the one *Diagnosis* section. */}
+          {row('diagnosis', t('encounter.chief_complaint'), encounter.chief_complaint?.trim() || encounter.clinical_notes?.trim() ? (
             <>
               {encounter.chief_complaint && <p>{encounter.chief_complaint}</p>}
               {encounter.clinical_notes && <p className="text-text-secondary">{encounter.clinical_notes}</p>}
@@ -113,9 +115,9 @@ export function VisitSummaryCard({
           ) : none)}
 
           {/* 020 (FR-011): the intake is optional — a row, never a warning. */}
-          {row('complaint', t('intake.title'), intakeText || none)}
+          {row('diagnosis', t('intake.title'), intakeText || none)}
 
-          {row('findings', t('encounter.steps.findings'), findings.length === 0 ? none : (
+          {row('diagnosis', t('encounter.steps.findings'), findings.length === 0 ? none : (
             <ul className="space-y-ds-1">
               {KINDS.filter((k) => findings.some((f) => f.kind === k)).map((k) => (
                 <li key={k}>

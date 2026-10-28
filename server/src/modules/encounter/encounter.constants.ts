@@ -55,10 +55,17 @@ export const DIAGNOSER_KINDS: readonly FindingKind[] = ['diagnosis', 'chronic_co
 export const MAX_FINDING_TEETH = 52;
 
 /** 011 research R2: `treatment_plan_id` is derived from the planned-item link, never client-supplied —
- * it is deliberately absent here (the validator still accepts it on the wire so old clients don't 400). */
+ * it is deliberately absent here (the validator still accepts it on the wire so old clients don't 400).
+ * 051 (MVP v1.49 §9 rule 26): + `diagnosis_id`, the diagnosis the service treats. */
 export const PROCEDURE_CREATE_FIELDS = [
   'service_id', 'name', 'description', 'tooth_number', 'tooth_surface', 'quantity', 'unit_price', 'discount',
-  'planned_procedure_id', 'notes',
+  'planned_procedure_id', 'diagnosis_id', 'notes',
 ] as const;
+
+/** 051 (MVP v1.49 §9 rule 26): a service links a finding of these kinds only — a chronic condition is history, not a reason. */
+export const LINKABLE_DIAGNOSIS_KINDS: readonly FindingKind[] = ['diagnosis'];
+
+/** 051 (rule 26): the most earlier diagnoses a visit offers its services. */
+export const MAX_EARLIER_DIAGNOSES = 50;
 
 export const PROCEDURE_UPDATE_FIELDS = [...PROCEDURE_CREATE_FIELDS, 'status', 'provider_id'] as const;

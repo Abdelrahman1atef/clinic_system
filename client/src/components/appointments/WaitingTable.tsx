@@ -7,19 +7,33 @@ import { dateLocale } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import {
   Badge, Button, Modal, Popover, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
-import { cardPatientName, cardProviderName, groupOf, timerOf, type TodayGroup } from './todayGroups';
+import { cardPatientName, cardProviderName, groupOf, isDoctorBoard, timerOf, type TodayGroup } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
 
 /** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
 export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
 
-type Filter = 'all' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done';
+type Filter = 'all' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done' | 'open' | 'closed';
 const FILTERS: readonly Filter[] = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'];
+/**
+ * 051 (MVP v1.49 §8 rule 27): the doctor's table opens on *Open* (awaiting payment, waiting, in chair) beside *Closed visits (n)*
+ * and *All*; reception, the Owner and the Admin keep *All* and the per-status filters (`isDoctorBoard`).
+ */
+const DOCTOR_FILTERS: readonly Filter[] = ['open', 'closed', 'all'];
+const OPEN_VISIT_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair'];
+
+const inFilter = (filter: Filter, group: TodayGroup) => {
+  if (filter === 'all') return true;
+  if (filter === 'open') return OPEN_VISIT_GROUPS.includes(group);
+  if (filter === 'closed') return group === 'done';
+  return group === filter;
+};
 
 /** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
 const VISIBLE_ICONS = 3;
@@ -71,14 +85,17 @@ export interface WaitingTableProps {
  */
 export function WaitingTable({ cards, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<Filter>('all');
+  const { isProvider, canFully } = usePermissions();
+  const doctorBoard = isDoctorBoard(isProvider, canFully('appointments', 'read'));
+  const filters = doctorBoard ? DOCTOR_FILTERS : FILTERS;
+  const [filter, setFilter] = useState<Filter>(doctorBoard ? 'open' : 'all');
   const arrived = useMemo(() => cards.filter((c) => ARRIVED_GROUPS.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
   const counts = useMemo(() => {
-    const out: Record<Filter, number> = { all: arrived.length, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0 };
-    for (const c of arrived) out[groupOf(c.appointment.status) as Exclude<Filter, 'all'>] += 1;
+    const out = {} as Record<Filter, number>;
+    for (const f of [...FILTERS, ...DOCTOR_FILTERS]) out[f] = arrived.filter((c) => inFilter(f, groupOf(c.appointment.status))).length;
     return out;
   }, [arrived]);
-  const shown = filter === 'all' ? arrived : arrived.filter((c) => groupOf(c.appointment.status) === filter);
+  const shown = arrived.filter((c) => inFilter(filter, groupOf(c.appointment.status)));
   // Fee details travel only to payment readers (`null` for everyone else) — the column follows the answer.
   const showFee = arrived.some((c) => c.fee_payments != null);
 
@@ -90,7 +107,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
         size="sm"
         value={filter}
         wrap
-        options={FILTERS.map((f) => ({
+        options={filters.map((f) => ({
           value: f,
           label: (
             <span className="inline-flex items-center gap-ds-1">

@@ -77,8 +77,9 @@ describe('<VisitSummaryCard> (018 US3)', () => {
     expect(screen.queryByText('Not recorded')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Go to step: Procedures/ }));
     expect(onGoTo).toHaveBeenCalledWith('procedures');
+    // 051 (MVP v1.49 §9 rule 16): the findings row goes to the one *Diagnosis* section.
     await userEvent.click(screen.getByRole('button', { name: /Go to step: Clinical findings|Go to step: Findings/ }));
-    expect(onGoTo).toHaveBeenCalledWith('findings');
+    expect(onGoTo).toHaveBeenCalledWith('diagnosis');
   });
 
   it('shows each soft warning for its condition and drops it once fixed', () => {
@@ -109,14 +110,15 @@ describe('<VisitSummaryCard> (018 US3)', () => {
     expect(warningsOf()).toEqual([]);
   });
 
-  it('has no warnings on a completed visit, and Complete only when allowed', async () => {
+  it('has no warnings on a completed visit, and Close visit only when allowed (051: Complete visit renamed)', async () => {
     const onComplete = vi.fn();
     const { rerender } = render(<VisitSummaryCard {...baseProps({ encounter: encounter({ status: 'completed' }), findings: [], canComplete: false })} />);
     expect(screen.queryByTestId('summary-warnings')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Complete visit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close visit' })).toBeNull();
 
     rerender(<VisitSummaryCard {...baseProps({ canComplete: true, onComplete })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Complete visit' }));
+    expect(screen.queryByRole('button', { name: 'Complete visit' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Close visit' }));
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
@@ -144,11 +146,11 @@ describe('<VisitSummaryCard> intake row (020)', () => {
     expect(row()).not.toHaveTextContent('None');
   });
 
-  it('Go to step on the intake row goes to Complaint', async () => {
+  it('Go to step on the intake row goes to Diagnosis (051, MVP v1.49 §9 rule 16)', async () => {
     const onGoTo = vi.fn();
     render(<VisitSummaryCard {...baseProps({ intake: intake(), onGoTo })} />);
     await userEvent.click(screen.getByRole('button', { name: 'Go to step: Intake' }));
-    expect(onGoTo).toHaveBeenCalledWith('complaint');
+    expect(onGoTo).toHaveBeenCalledWith('diagnosis');
   });
 });
 

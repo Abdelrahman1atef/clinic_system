@@ -44,6 +44,8 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(await prisma.diagnosis.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
     expect(await prisma.toothCondition.count({ where: { tooth_record: { dental_chart: { patient: { organization_id: org_id } } } } })).toBeGreaterThanOrEqual(0);
     expect(await prisma.procedure.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
+    // 051 (MVP v1.49 §9 rule 26): the demo's services name the diagnosis they treat, so *Linked to* shows.
+    expect(await prisma.procedure.count({ where: { patient: { organization_id: org_id }, diagnosis_id: { not: null } } })).toBeGreaterThan(0);
     expect(await prisma.perioExam.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
     expect(await prisma.treatmentPlan.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
     expect(await prisma.invoice.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);

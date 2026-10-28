@@ -112,6 +112,9 @@ describe('demo-clinic --showcase (033 T014)', () => {
 
     expect(await prisma.diagnosis.count({ where: { encounter_id: encounter.id } })).toBeGreaterThanOrEqual(1);
     expect(await prisma.procedure.count({ where: { encounter_id: encounter.id } })).toBeGreaterThanOrEqual(1);
+    // 051 (MVP v1.49 §9 rule 26): today's filling names the visit's caries diagnosis (*Linked to*).
+    const linked = await prisma.procedure.findFirst({ where: { encounter_id: encounter.id, diagnosis_id: { not: null } }, include: { diagnosis: true } });
+    expect(linked?.diagnosis).toMatchObject({ kind: 'diagnosis', encounter_id: encounter.id, patient_id: showcase.patient_id });
 
     const appointment = await prisma.appointment.findUniqueOrThrow({ where: { id: encounter.appointment_id as string } });
     expect(appointment.status).toBe('in_progress');

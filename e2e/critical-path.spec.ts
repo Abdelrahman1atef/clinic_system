@@ -203,9 +203,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await switchUser(page, doctor.email, doctor.password, 'en');
   });
 
-  await test.step('9. start the visit', async () => {
+  await test.step('9. open the visit', async () => {
     await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
-    await page.getByRole('button', { name: 'Start visit' }).click();
+    // 051 (MVP v1.49 §8 rule 27): one *Open visit* starts the visit of a checked-in patient.
+    await page.getByRole('button', { name: 'Open visit' }).click();
     await page.waitForURL(/\/encounters\//);
     encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
     expect(encounterId).not.toBe('');
@@ -223,13 +224,14 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(page.locator('textarea[name="clinical_notes"]')).toHaveValue('No swelling observed. Mild sensitivity to cold.');
   });
 
-  await test.step('11. add a clinical finding', async () => {
-    await openPanel(page, encounterId, 'findings');
-    await page.getByLabel('Search findings').fill('Mild sensitivity');
+  await test.step('11. add a diagnosis', async () => {
+    // 051 (MVP v1.49 §9 rule 16): the complaint, notes and diagnoses are one *Diagnosis* section (the visit opens on it).
+    await openPanel(page, encounterId, 'diagnosis');
+    await page.getByLabel('Search diagnoses').fill('Mild sensitivity');
     await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
     await page.locator('button[type="submit"][form="finding-form"]').click();
-    // In the Diagnosis section — the (hidden) notes field holds the same words.
-    await expect(page.locator('#step-findings').getByText('Mild sensitivity').first()).toBeVisible();
+    // In the Diagnosis card — the notes field of the same section holds the same words.
+    await expect(page.locator('#step-diagnosis [data-kind="diagnosis"]').getByText('Mild sensitivity').first()).toBeVisible();
   });
 
   await test.step('12. set a condition on a tooth in the chart', async () => {
@@ -264,8 +266,11 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await openPanel(page, encounterId, 'procedures');
     await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
     await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    // 051 (MVP v1.49 §9 rule 26): the visit's only diagnosis is pre-picked — no extra click.
+    await expect(page.locator('select[name="diagnosis_id"] option:checked')).toHaveText(/Mild sensitivity/);
     await page.locator('button[type="submit"][form="procedure-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('#step-procedures [data-testid="service-diagnosis"]').first()).toContainText('Mild sensitivity');
   });
 
   await test.step('16. upload an X-ray image', async () => {
@@ -279,12 +284,12 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  await test.step('16b. complete the visit', async () => {
+  await test.step('16b. close the visit', async () => {
     await openPanel(page, encounterId, 'summary');
-    // Two "Complete visit" buttons exist (the page header's and the Summary card's) — either does the same
-    // action; the Summary one is unambiguous once scoped to its region.
-    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Complete visit' }).click();
-    // A "Complete this visit?" confirmation dialog follows — confirm it.
+    // 051 (MVP v1.49): *Complete visit* reads *Close visit*. Two exist (the page header's and the Summary card's) — either
+    // does the same action; the Summary one is unambiguous once scoped to its region.
+    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Close visit' }).click();
+    // A "Close this visit?" confirmation dialog follows — confirm it.
     const confirmDialog = page.getByRole('dialog', { name: 'Confirm' });
     await expect(confirmDialog).toBeVisible();
     await confirmDialog.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -380,7 +385,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
  * The visit page shows one section at a time since the reception walk of 2026-10-19 (`?panel=`, MVP §9 rule 16 as
  * amended) — a step opens its section first, as a person would from the section bar.
  */
-async function openPanel(page: import('@playwright/test').Page, encounterId: string, panel: 'findings' | 'chart' | 'procedures' | 'plan' | 'summary') {
+async function openPanel(page: import('@playwright/test').Page, encounterId: string, panel: 'diagnosis' | 'chart' | 'procedures' | 'plan' | 'summary') {
   await page.goto(`/encounters/${encounterId}?panel=${panel}`);
   await expect(page.locator(`#step-${panel}`)).toHaveAttribute('data-panel-open', 'true');
 }

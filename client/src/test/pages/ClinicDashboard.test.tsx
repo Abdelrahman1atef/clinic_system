@@ -259,7 +259,7 @@ describe('<ClinicDashboard>', () => {
       expect(await within(panel).findByRole('region', { name: 'Treating doctor' })).toHaveTextContent('Dina Doctor');
       const file = within(panel).getByRole('region', { name: 'Visit and file' });
       expect(within(file).getByText('Visit type', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Follow-up');
-      expect(await within(panel).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+      expect(await within(panel).findByRole('button', { name: 'Open visit' })).toBeInTheDocument();
       expect(within(panel).queryByText(/No appointment today/)).toBeNull();
       // Found on the waiting list already shown: no second read of the day.
       expect(appointmentsApi.today).toHaveBeenCalledTimes(1);

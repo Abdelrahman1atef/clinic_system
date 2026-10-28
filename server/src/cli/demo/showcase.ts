@@ -276,7 +276,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   await dentalService.addCondition(toothId(30), { condition: 'pulpitis', severity: 'severe', detail: 'irreversible', encounter_id }, doctor);
   await dentalService.addConditionsBulk(chart.id, { tooth_ids: [23, 24, 25, 26].map(toothId), condition: 'calculus', severity: 'mild', encounter_id }, doctor, NO_META);
 
-  await encounterService.addDiagnosis(
+  const periodontitis = await encounterService.addDiagnosis(
     pastVisit.id,
     { kind: 'diagnosis', type: 'primary', ...finding('K05.312', 'Chronic periodontitis, localized, moderate', 'التهاب دواعم السن المزمن، موضعي، متوسط'), tooth_numbers: [3, 14, 18, 30] },
     doctor,
@@ -289,9 +289,15 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     FINDING_ACCESS
   );
 
-  // Work placed that day — with the dental hooks it lands on the chart as a crown and a filling.
-  await encounterService.addProcedure(pastVisit.id, { service_id: service('Scaling and polishing').id }, doctor, 'all');
-  await encounterService.addProcedure(pastVisit.id, { service_id: service('Crown').id, tooth_number: 3, dental: { kind: 'crown', material_code: 'zirconia', shade: 'A2' } }, doctor, 'all');
+  // Work placed that day — with the dental hooks it lands on the chart as a crown and a filling. 051 (MVP v1.49 §9 rule
+  // 26): the scaling and the crown name the periodontitis they treat (*Linked to*); the filling was recorded without one.
+  await encounterService.addProcedure(pastVisit.id, { service_id: service('Scaling and polishing').id, diagnosis_id: periodontitis.id }, doctor, 'all');
+  await encounterService.addProcedure(
+    pastVisit.id,
+    { service_id: service('Crown').id, tooth_number: 3, diagnosis_id: periodontitis.id, dental: { kind: 'crown', material_code: 'zirconia', shade: 'A2' } },
+    doctor,
+    'all'
+  );
   await encounterService.addProcedure(
     pastVisit.id,
     { service_id: service('Composite filling').id, tooth_number: 12, tooth_surface: ['M'], dental: { kind: 'filling', material_code: 'composite', shade: 'A2' } },
@@ -362,15 +368,19 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     { scope: 'all', widen: false }
   );
   await encounterService.addDiagnosis(openVisit.id, { kind: 'symptom', name: 'Sensitivity to cold', name_ar: 'حساسية للبرودة', tooth_numbers: [14] }, doctor, FINDING_ACCESS);
-  await encounterService.addDiagnosis(
+  const caries = await encounterService.addDiagnosis(
     openVisit.id,
     { kind: 'diagnosis', type: 'primary', ...finding('K02.52', 'Dental caries on pit and fissure surface penetrating into dentin', 'تسوس الأسنان على سطح الحفر والشقوق، يخترق العاج'), tooth_numbers: [14] },
     doctor,
     FINDING_ACCESS
   );
+  // 051 (MVP v1.49 §9 rule 26): today's filling names the caries it treats.
   await encounterService.addProcedure(
     openVisit.id,
-    { service_id: service('Composite filling').id, tooth_number: 14, tooth_surface: ['O', 'D'], dental: { kind: 'filling', material_code: 'composite', shade: 'A2' } },
+    {
+      service_id: service('Composite filling').id, tooth_number: 14, tooth_surface: ['O', 'D'], diagnosis_id: caries.id,
+      dental: { kind: 'filling', material_code: 'composite', shade: 'A2' },
+    },
     doctor,
     'all'
   );

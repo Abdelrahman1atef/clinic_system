@@ -103,7 +103,8 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     const apptRow = page.getByText(patientName.first).first();
     await expect(apptRow).toBeVisible({ timeout: 15_000 });
     await apptRow.click();
-    await page.getByRole('button', { name: 'بدء الزيارة' }).click();
+    // 051 (MVP v1.49 §8 rule 27): one «فتح الزيارة» starts the visit of a checked-in patient.
+    await page.getByRole('button', { name: 'فتح الزيارة' }).click();
     await page.waitForURL(/\/encounters\//);
     encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
     await assertRtlAndTranslated(page);
@@ -115,9 +116,9 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     // 044: the visit shows one section at a time (`?panel=`) — open the Summary, as from the section bar.
     await page.goto(`/encounters/${encounterId}?panel=summary`);
     await expect(page.locator('#step-summary')).toHaveAttribute('data-panel-open', 'true');
-    // Two "إكمال الزيارة" buttons exist (page header + Summary card, both encounter.actions.complete) — scope to
-    // the Summary region, then confirm the "Complete this visit?" dialog that follows.
-    await page.getByRole('region', { name: 'الملخص' }).getByRole('button', { name: 'إكمال الزيارة' }).click();
+    // 051: «إغلاق الزيارة» (was «إكمال الزيارة»). Two exist (page header + Summary card, both encounter.actions.complete) —
+    // scope to the Summary region, then confirm the "Close this visit?" dialog that follows.
+    await page.getByRole('region', { name: 'الملخص' }).getByRole('button', { name: 'إغلاق الزيارة' }).click();
     const confirmDialog = page.getByRole('dialog', { name: 'تأكيد' });
     await expect(confirmDialog).toBeVisible();
     await confirmDialog.getByRole('button', { name: 'تأكيد', exact: true }).click();

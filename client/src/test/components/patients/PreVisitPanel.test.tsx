@@ -111,7 +111,7 @@ describe('<PreVisitPanel>', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  it('shows the patient card, the visit-and-file box and the doctor card, and creates no visit until Start visit', async () => {
+  it('shows the patient card, the visit-and-file box and the doctor card, and creates no visit until Open visit', async () => {
     renderPanel();
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
 
@@ -154,28 +154,28 @@ describe('<PreVisitPanel>', () => {
     await waitFor(() => expect(imagesApi.fetchImage).toHaveBeenCalledWith('/users/u2/avatar?v=bbb'));
 
     expect(encountersApi.create).not.toHaveBeenCalled();
-    await userEvent.click(within(patient).getByRole('button', { name: 'Start visit' }));
+    await userEvent.click(within(patient).getByRole('button', { name: 'Open visit' }));
     await waitFor(() => expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a1' }));
     expect(await screen.findByText('target /encounters/e9?from=today')).toBeInTheDocument();
   });
 
-  it('offers the receptionist the patient card and the file box, without Start visit', async () => {
+  it('offers the receptionist the patient card and the file box, without Open visit', async () => {
     renderPanel({}, receptionistUser);
     const patient = await waitFor(() => region('Patient'));
     expect(await within(patient).findByText('Sara Ali')).toBeInTheDocument();
     expect(region('Visit and file')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open visit' })).toBeNull();
     expect(within(patient).getByRole('link', { name: 'Open file' })).toHaveAttribute('href', '/patients/p1');
     // The test receptionist may not update patients: no Edit.
     expect(within(patient).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('opened from another day of the waiting room (reception notes N11/N19), it offers no Start visit', async () => {
+  it('opened from another day of the waiting room (reception notes N11/N19), it offers no Open visit', async () => {
     renderPanel({ date: addDays(localToday(), -1) });
     const patient = await waitFor(() => region('Patient'));
     expect(await within(patient).findByText('Sara Ali')).toBeInTheDocument();
     expect(within(patient).getByRole('link', { name: 'Open file' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open visit' })).toBeNull();
   });
 
   it('opens the visit already in progress instead of starting one', async () => {
@@ -202,7 +202,7 @@ describe('<PreVisitPanel>', () => {
     await waitFor(() => expect(valueOf(file, 'File type')).toHaveTextContent('Cash'));
     expect(within(file).queryByText('Insurance company', { selector: 'dt' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Treating doctor' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open visit' })).toBeNull();
     expect(appointmentsApi.visitCategory).not.toHaveBeenCalled();
   });
 

@@ -387,7 +387,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - A colleague without the invoice and payment grants checks patients in the same way; the patient then waits at the desk for someone who can take the payment, or to be let in. The appointment dialog (calendar → the appointment) offers the same **Take payment** and **Let in without payment**.
   7. For a walk-in patient with no appointment: click **Walk-in** in the *Waiting room* header on the dashboard (today only) and find the patient — or open the patient page and click **Walk-in check-in**; a new patient is registered with **Register and check in** (US-REC-01), which opens the same dialog. Pick the provider (with several doctors none is pre-selected, so the patient never goes to the wrong one by default); the dialog shows *Consultation fee: {amount}* for that doctor. Keep *Take the consultation fee now* ticked and click **Check in** — the patient is booked at the clinic's current time with that provider, checked in, and the payment dialog opens — at any hour, also after the clinic's or the doctor's working time, on a holiday or a day off (*v1.37*, owner 2026-10-23: a walk-in is never refused for want of a free slot; a booking already in that time is only a warning) (the doctor list shows only *Is Provider* staff; an empty list explains why). *(v1.35)* While the clinic collects before the waiting room, the box is ticked and cannot be cleared; closing the payment dialog leaves the patient at the desk (*Awaiting payment*).
   8. **A patient who returns the next day** (owner decision D5): in the *Waiting room*, use **Previous day** (or the date field) to find yesterday's visit, then book the patient today with the same doctor. The visit counts as a **follow-up** (a completed consultation with that doctor within the clinic's follow-up window), whose fee is 0 by default — so **Check in and pay** is not offered and nothing is charged twice.
-  9. **The waiting room as a table** *(v1.40, feature 041)*: the dashboard's *Waiting room* opens as a table of today's arrivals, ordered by **ticket** — every arrival gets the next number of the branch's day (1, 2, 3…, from 1 again each morning; also a patient still paying at the desk, a walk-in, or one the doctor takes straight into the chair), and keeps it all day. Columns: *Ticket*, *Actions* (icon buttons — their names show on hover and keyboard focus — *Call patient*, *Start visit* / *Open visit*, *Take payment* / *Receipt*, *Patient file*, and **More actions** for the rest: record intake, let in without payment, no-show, book follow-up…), *File no.*, *Patient* (with alert icons; the name opens the pre-visit panel), *Doctor / room*, *Visit* (new / follow-up / emergency), *Arrived* (date and time), *Waiting* (minutes, or *In chair n min*), *Status* (with *Called 10:42 ×2*), *Payment* (Paid / Part paid / To pay / Draft), *Checked in by* (name · employee number) and, for those who may read payments, *Fee taken by* (who recorded the fee, *+n* lists every payment and refund with its amount, method, time and recorder). Filter chips show *All / At the desk / Waiting / In chair / Done* with counts. *Not arrived* and *No-show / Cancelled* stay as cards below. **Table / Cards** switches back to the cards (remembered for you). On another day the table has no actions.
+  9. **The waiting room as a table** *(v1.40, feature 041)*: the dashboard's *Waiting room* opens as a table of today's arrivals, ordered by **ticket** — every arrival gets the next number of the branch's day (1, 2, 3…, from 1 again each morning; also a patient still paying at the desk, a walk-in, or one the doctor takes straight into the chair), and keeps it all day. Columns: *Ticket*, *Actions* (icon buttons — their names show on hover and keyboard focus — *Call patient*, *Open visit* (v1.49: one button — start, resume or open; *Close visit* on a doctor's row in the chair), *Take payment* / *Receipt*, *Patient file*, and **More actions** for the rest: record intake, let in without payment, no-show, book follow-up…), *File no.*, *Patient* (with alert icons; the name opens the pre-visit panel), *Doctor / room*, *Visit* (new / follow-up / emergency), *Arrived* (date and time), *Waiting* (minutes, or *In chair n min*), *Status* (with *Called 10:42 ×2*), *Payment* (Paid / Part paid / To pay / Draft), *Checked in by* (name · employee number) and, for those who may read payments, *Fee taken by* (who recorded the fee, *+n* lists every payment and refund with its amount, method, time and recorder). Filter chips show *All / At the desk / Waiting / In chair / Done* with counts (v1.49: a doctor's table opens on *Open* beside *Closed visits (n)* and *All*). *Not arrived* and *No-show / Cancelled* stay as cards below. **Table / Cards** switches back to the cards (remembered for you). On another day the table has no actions.
   10. **Calling the next patient** *(v1.40)*: click **Call patient** on a waiting row (or card). The row shows *Called 10:42* (×2 after a second call); the patient stays *Waiting* — calling never starts the visit. With the branch's call mode on *sound* or *screen* (US-ADM-03), every other open waiting room chimes, and the waiting-hall screen shows the ticket (US-REC-12).
 - **Expected Outcome & System Side Effects:**
   - Appointment transitions: `Scheduled` -> `Checked-In` (or `Confirmed` -> `Checked-In`); *v1.35* — while the consultation is due, `Scheduled` / `Confirmed` -> `Awaiting Payment` -> `Checked-In` (paid per the clinic's rule, or let in with a reason). A visit cannot start from *Awaiting Payment*.
@@ -415,9 +415,9 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Optionally a short **Note**. Allergies, chronic conditions and medications stay in the patient file: the **Patient file** link opens it in a new tab.
   4. Click **Save Changes** (pressing Enter in a value field also saves).
 - **Expected Outcome & System Side Effects:**
-  - The intake is saved on the appointment; when the visit starts, the visit page reads the same intake (patient strip and *Complaint and notes*), and the visit's **Summary** lists it.
+  - The intake is saved on the appointment; when the visit starts, the visit page reads the same intake (patient strip and *Diagnosis* (v1.49)), and the visit's **Summary** lists it.
   - Each value is checked against its allowed range (shown under the field), the diastolic must be lower than the systolic, and at least one value or a note is needed.
-  - The chief complaint is not part of the intake: the doctor writes it in the visit's **Complaint and notes** section (US-DOC-03).
+  - The chief complaint is not part of the intake: the doctor writes it in the visit's **Diagnosis** section (v1.49) (US-DOC-03).
 
 ---
 
@@ -607,9 +607,9 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **User Story:**
   > *As a Dental Assistant, I want to measure and record the patient's chairside vital signs directly in the active encounter.*
 - **Permissions Required:** `encounters:record_intake`
-- **UI Route:** `/encounters/:id?panel=complaint` (the visit's **Complaint and notes** button)
+- **UI Route:** `/encounters/:id?panel=diagnosis` (the visit's **Diagnosis** button; v1.49 — `?panel=complaint` still opens it)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the active encounter for the seated patient and click the **Complaint and notes** button.
+  1. Open the active encounter for the seated patient and click the **Diagnosis** button (where an open visit starts).
   2. In the **Intake** card, click **Record intake** (or **Edit intake** when the front desk already recorded one — the visit reads the appointment's intake).
   3. Record current readings:
      - Blood pressure (systolic / diastolic), pulse, respiratory rate, temperature, oxygen saturation (SpO2).
@@ -721,9 +721,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Permissions Required:** `encounters:create`, `encounters:update`
 - **UI Route:** `/today` (Dashboard → **Appointments** tab, *Today* view) or `/patients/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. On the **Today** board (`/today`), locate the patient in the **Checked-In** column.
-  2. Click **Start Visit** (or from the Patient Hub, click **Start Encounter** / **Walk-in Visit**).
-  3. The system creates the encounter and opens the **visit page** (`/encounters/:id`) on its **Complaint and notes** section (see US-DOC-03).
+  1. On the **Today** board (`/today`) or your dashboard's waiting room, locate the patient under **Waiting** (your table opens on **Open** — at the desk, waiting, in chair — beside **Closed visits (n)** and **All**).
+  2. Click **Open visit** (*v1.49*: one button — it starts the visit, takes you back to one already started, and opens a closed one to read; from the Patient Hub, **Open visit** / **Walk-in Visit**).
+  3. The system creates the encounter and opens the **visit page** (`/encounters/:id`) on its **Diagnosis** section (see US-DOC-03).
+  4. *(v1.49)* When you are done, **Close visit** on the patient's row (or on the visit page) completes the visit after a confirmation — the invoice goes to reception and the row moves to **Closed visits**. It does not end the treatment case: switch on **Treatment finished** only when the whole course is over. Reopening a closed visit stays with the Owner or an Admin.
   - *(v1.37, owner 2026-10-23)* While the clinic collects the consultation before the waiting room and this visit costs something (a new consultation), a walk-in goes through the desk: the patient file shows **Walk-in check-in** (with you as the doctor) instead of **Walk-in visit** — the patient pays (or is let in with a reason), then you start the visit from the waiting room. A free follow-up, or a clinic with the setting off, keeps **Walk-in visit**.
 - **Expected Outcome & System Side Effects:**
   - Encounter state: `In-Progress`.
@@ -736,19 +737,19 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **User Story:**
   > *As a Doctor, I want the visit page to show the patient and this visit at a glance, with one large button per part of the visit, so that I open exactly the section I need and see at once what is already done.*
 - **Permissions Required:** `encounters:read`, `encounters:update` (each button shows only with its own grant: **Dental chart** `dental_chart:read`, **Periodontal chart** `perio_chart:read`, **Treatment plan** `treatment_plans:read`, **Documents** `documents:read` or `documents:upload`)
-- **UI Route:** `/encounters/:id?panel=complaint|findings|procedures|chart|perio|plan|documents|summary`
+- **UI Route:** `/encounters/:id?panel=history|diagnosis|procedures|chart|perio|plan|documents|summary` (*v1.49*: the old `complaint` and `findings` addresses open **Diagnosis**)
 - **How to Do the Job (Step-by-Step):**
-  1. Open the visit (**Start Visit**, or the **Visits** tab). At the top, side by side:
+  1. Open the visit (**Open visit**, or the **Visits** tab). At the top, side by side:
      - the **patient card** — name, file number, phone, age;
      - the **This visit** card — date, file type (the visit category), provider, appointment, and the visit's actions (cancel, reopen, *Treatment finished*).
-  2. Under them, **Earlier visits** shows the patient's two most recent visits with a short summary; **Show more (N)** lists the rest, up to five (it is hidden when there are two or fewer — v1.33, owner decision D1). Each row opens that visit, and **All visits** opens the patient file.
-  3. Below is a row of large buttons: **Complaint and notes · Diagnosis · Services · Dental chart · Periodontal chart · Treatment plan · Documents · Summary**. Each shows a tick when its part is done, or a count (diagnoses, services, linked periodontal exams, documents).
-  4. Click a button to show that section alone. The address keeps it (`?panel=`), so a refresh or a shared link opens the same section.
-  5. Switch between sections freely — unsaved notes and drafts in the other sections are kept.
-  6. Finish on **Summary**: review the recap and its soft warnings, set the follow-up, then click **Complete visit** (US-DOC-10).
+  2. Below is a row of large buttons: **Visits · Diagnosis · Services · Dental chart · Periodontal chart · Treatment plan · Documents · Summary**. Each shows a tick when its part is done, or a count (visits, findings, services, linked periodontal exams, documents).
+  3. *(v1.49)* **Visits** lists every visit of the patient you may see — this one first, marked **This visit**, then the rest, 20 at a time. Each row opens that visit; its photo button (**Add photo or X-ray**) files an X-ray or photo to that visit without leaving this one. **All visits** opens the patient file.
+  4. *(v1.49)* **Diagnosis** holds, in this order: the intake, the chief complaint, **Signs and symptoms**, the clinical and examination notes (**Save notes** keeps the complaint and both notes) and **Diagnosis** (diagnoses and chronic conditions, with the chart's suggestions).
+  5. Click a button to show that section alone. The address keeps it (`?panel=`), so a refresh or a shared link opens the same section. Switch between sections freely — unsaved notes and drafts in the other sections are kept.
+  6. Finish on **Summary**: review the recap and its soft warnings, set the follow-up, then click **Close visit** (US-DOC-10).
 - **Expected Outcome & System Side Effects:**
-  - An open visit starts on **Complaint and notes**; a finished visit opens on **Summary**.
-  - Ticks follow the saved data (complaint or notes saved, a finding, a chart change or *Mark chart reviewed*, a service, a plan linked to the visit, visit completed) and never block **Complete visit**.
+  - An open visit starts on **Diagnosis**; a finished visit opens on **Summary**.
+  - Ticks follow the saved data (a diagnosis, a chart change or *Mark chart reviewed*, a service, a plan linked to the visit, visit completed) and never block **Close visit**. While the visit has no diagnosis, **Services** reminds you, with **Open Diagnosis**.
   - The sticky header keeps the visit actions and the patient strip (alerts, intake). The old sticky step bar and the header's *Dental chart* shortcut are gone (MVP §9 rule 16, revised 2026-10-19).
   - *(v1.36)* The complaint, clinical notes and examination notes each have a **Suggestions** button: ready sentences in one click instead of typing (US-ALL-11).
 
@@ -805,14 +806,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **How to Do the Job (Step-by-Step):**
   1. Click the **Services** button on the visit page. In the **Procedures Performed** section, click **+ Add Procedure**.
   2. Select the service from the catalog (e.g., *Class II Composite Restoration (MOD)*).
-  3. Specify the treated **Tooth numbers** (e.g., Tooth 36) and treated surfaces (`M`, `O`, `D`). Several teeth can be typed with commas (`36, 37`) or picked together with **Pick on chart** → **Use selection**; saving records one procedure per tooth, with the chosen surfaces as each tooth has them (occlusal on a back tooth, incisal on a front one), and the total shows all of them (owner, 2026-10-23). Editing a recorded procedure keeps its one tooth.
-  4. Check the **Resolves Condition** box:
+  3. Specify the treated **Tooth numbers** (e.g., Tooth 36) and treated surfaces (`M`, `O`, `D`). Several teeth can be typed with commas (`36, 37`) or picked together with **Pick on chart** → **Use selection**; saving records one procedure per tooth, with the chosen surfaces as each tooth has them (occlusal on a back tooth, incisal on a front one), and the total shows all of them (owner, 2026-10-23). Editing a recorded procedure keeps its one tooth. *(v1.49)* The quantity follows the teeth: it reads **Quantity: 2 (one per tooth)** and each tooth's procedure is quantity 1 (a denture or bar spanning teeth, and a service without a tooth, keep a quantity you type).
+  4. *(v1.49)* **For diagnosis** is already chosen: the diagnosis of that tooth, else the visit's only one. Pick another, or an earlier visit's diagnosis for a later stage of the same work (root canal stage 2). When the clinic turns on **Services need a diagnosis** (Organization settings, Owner), a service is not saved without one — with none on the visit, the dialog reminds you, offers **Open Diagnosis** and lets you record one right there with **Add diagnosis**.
+  5. Check the **Resolves Condition** box:
      - Pick the active condition on that tooth (e.g., *Caries - MOD*).
-  5. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
-  6. Click **Save Procedure**.
-  7. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm. Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7).
-  8. The list starts with the visit's **consultation** (*New consultation* or *Follow-up consultation*) with the amount it is billed at and where: *Added to the invoice when the visit is completed*, *Check-in invoice — Paid* (paid at reception), *Visit invoice — Draft*, *No fee* or *No charge — …*; the invoice number opens the invoice. It is read-only (the fee comes from the doctor's or the clinic's fees and is changed on the invoice) and counts in the visit total (MVP v1.38 §12 rule 35).
-  9. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is completed (**Complete visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
+  6. Enter clinical notes: materials used, anesthesia type, batch/lot numbers, complications.
+  7. Click **Save Procedure**. *(v1.49)* The list shows each service's **Tooth** (with its surfaces, in your notation) and what it is **Linked to**.
+  8. To remove services recorded by mistake: tick each one (or **Select all services**), click **Cancel selected (n)** and confirm (the list names each tooth). Services are cancelled, never deleted — as *Cancel procedure* inside a service's dialog (2026-10-21, tester's note N7). A diagnosis a live service is linked to cannot be removed until that service is cancelled.
+  9. The list starts with the visit's **consultation** (*New consultation* or *Follow-up consultation*) with the amount it is billed at and where: *Added to the invoice when the visit is completed*, *Check-in invoice — Paid* (paid at reception), *Visit invoice — Draft*, *No fee* or *No charge — …*; the invoice number opens the invoice. It is read-only (the fee comes from the doctor's or the clinic's fees and is changed on the invoice) and counts in the visit total (MVP v1.38 §12 rule 35).
+  10. Under the total the section says where the invoice comes from: on an open visit it is prepared for reception when the visit is closed (**Close visit** is there for the doctor); on a finished visit, **Open invoice** or **Create invoice** (tester's note N6).
 - **Expected Outcome & System Side Effects:**
   - Procedure row is logged with provider ID, timestamp, and standard fee.
   - Linked tooth condition status transitions to `Resolved`.
@@ -897,7 +899,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Specify reason (e.g., *Suture removal*, *Crown cementation*, *Routine checkup*).
   3. Review the recap — diagnoses, procedures, intake, linked periodontal exams and documents, and notes:
      - Resolve any soft warning if you wish (e.g., *No diagnosis recorded*, *Follow-up is needed but no appointment is booked*). Warnings never block completion.
-  4. Click **Complete Visit**.
+  4. Click **Close visit** (*v1.49*; was **Complete visit**) — here or on the patient's row of your waiting room. It does not end the treatment case (*Treatment finished* does).
 - **Expected Outcome & System Side Effects:**
   - Encounter transitions from `In-Progress` -> `Completed`.
   - Appointment transitions from `In-Progress` -> `Completed`.

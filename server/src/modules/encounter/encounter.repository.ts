@@ -19,6 +19,9 @@ const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true }
 
 const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
 
+/** 051 (MVP v1.49 §9 rule 26): what a service shows of the diagnosis it is linked to (*Linked to*). */
+const LINKED_DIAGNOSIS_SELECT = { id: true, code: true, name: true, name_ar: true, encounter_id: true } as const;
+
 export const LIST_INCLUDE = {
   // 2026-10-24 visual check: the Arabic interface names people in Arabic first (021 smoke walk 1).
   patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
@@ -39,6 +42,7 @@ export const DETAIL_INCLUDE = {
     include: {
       provider: { select: { id: true, first_name: true, last_name: true } },
       tooth_procedure: { where: { deleted_at: null } },
+      diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
     },
   },
 } as const;
@@ -79,9 +83,12 @@ export const findVisitHistory = (q: VisitHistoryQuery, client: Prisma.Transactio
 /** The category fixed on these visits. */
 export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany({ where: { id: { in: ids } }, select: { id: true, visit_category: true } });
 
-/** The organisation's time zone and follow-up window (MVP v1.16 §5). */
+/** The organisation's time zone and follow-up window (MVP v1.16 §5); 051 (MVP v1.49 §9 rule 26): whether services need a diagnosis. */
 export const findCategorySettings = (organization_id: string) =>
-  prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true, follow_up_window_days: true } });
+  prisma.organization.findUnique({
+    where: { id: organization_id },
+    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true },
+  });
 
 /** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
 export type CategoryOf = (history: VisitHistoryRow[]) => $Enums.VisitCategory;
@@ -229,6 +236,51 @@ export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdat
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
+// ---- 051 (MVP v1.49 §9 rule 26): services linked to a diagnosis -----------------------------------------------------
+
+/** A live finding of the organisation a service may name, with its visit's state and provider (the service checks them). */
+export const findLinkableDiagnosis = (id: string, organization_id: string) =>
+  prisma.diagnosis.findFirst({
+    where: { id, deleted_at: null, encounter: { branch: { organization_id } } },
+    select: { id: true, kind: true, patient_id: true, encounter_id: true, encounter: { select: { status: true, provider_id: true } } },
+  });
+
+/**
+ * The patient's diagnosis-kind findings of their other visits that are not cancelled, newest first — what a service of this
+ * visit may also name (a later stage of earlier work). `provider_id` narrows them for an own-scope reader.
+ */
+export const findEarlierDiagnoses = (
+  patient_id: string,
+  organization_id: string,
+  exclude_encounter_id: string,
+  kinds: readonly $Enums.ClinicalFindingKind[],
+  provider_id: string | undefined,
+  take: number
+) =>
+  prisma.diagnosis.findMany({
+    where: {
+      patient_id,
+      deleted_at: null,
+      kind: { in: [...kinds] },
+      encounter_id: { not: exclude_encounter_id },
+      encounter: { status: { not: 'cancelled' }, branch: { organization_id }, ...(provider_id ? { provider_id } : {}) },
+    },
+    select: {
+      id: true, code: true, name: true, name_ar: true, tooth_numbers: true,
+      encounter: { select: { id: true, encounter_number: true, encounter_date: true } },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    take,
+  });
+
+/** The services that are not cancelled and name this diagnosis — a linked diagnosis cannot be removed. */
+export const findLiveProceduresLinkedTo = (diagnosis_id: string) =>
+  prisma.procedure.findMany({
+    where: { diagnosis_id, status: { not: 'cancelled' } },
+    select: { id: true, name: true },
+    orderBy: { created_at: 'asc' },
+  });
+
 // ---- 021 chart-derived suggestions dismissed for a visit (MVP v1.16 §9 rule 22) -----------------------------------
 
 export const findDismissals = (encounter_id: string) =>
@@ -261,6 +313,7 @@ export const dismissOnce = async (key: DismissalKey, dismissed_by: string) => {
 const PROCEDURE_INCLUDE = {
   provider: { select: { id: true, first_name: true, last_name: true } },
   tooth_procedure: { where: { deleted_at: null } },
+  diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
 } as const;
 
 export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>

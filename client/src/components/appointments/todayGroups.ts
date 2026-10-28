@@ -21,6 +21,13 @@ const GROUP_OF: Record<AppointmentStatus, TodayGroup> = {
 
 export const groupOf = (status: AppointmentStatus): TodayGroup => GROUP_OF[status];
 
+/**
+ * 051 (MVP v1.49 §8 rules 18, 27): the doctor's waiting room — a provider whose appointments are their own (§20 (a)) — opens on
+ * the visits still open and keeps the closed ones (*Done*) behind *Closed visits (n)*. Reception, the Owner and the Admin read the
+ * whole clinic's board and take payments on *Done* rows, so they keep every group in view.
+ */
+export const isDoctorBoard = (isProvider: boolean, fullAppointmentRead: boolean) => isProvider && !fullAppointmentRead;
+
 /** ui §4: a wait longer than this is shown in the warning colour. */
 export const WAITING_WARNING_MINUTES = 20;
 

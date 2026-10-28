@@ -281,12 +281,13 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
   await appointmentService.transition(appointment.id, 'checked_in', ctx.ownerActor, 'all', { keepDay: true });
   const encounter = await encounterService.createEncounter({ appointment_id: appointment.id, chief_complaint: 'Tooth pain, upper right' }, doctorActor);
 
-  await encounterService.addDiagnosis(encounter.id, { kind: 'diagnosis', name: 'Dental caries', name_ar: 'تسوس الأسنان', tooth_numbers: [14] }, doctorActor, {
+  const caries = await encounterService.addDiagnosis(encounter.id, { kind: 'diagnosis', name: 'Dental caries', name_ar: 'تسوس الأسنان', tooth_numbers: [14] }, doctorActor, {
     scope: 'all', widen: false, canDiagnose: true,
   });
 
+  // 051 (MVP v1.49 §9 rule 26): the filling names the caries it treats, so the demo shows *Linked to*.
   const filling = ctx.servicesByName.get('Composite filling')!;
-  await encounterService.addProcedure(encounter.id, { service_id: filling.id, tooth_number: 14 }, doctorActor, 'all');
+  await encounterService.addProcedure(encounter.id, { service_id: filling.id, tooth_number: 14, diagnosis_id: caries.id }, doctorActor, 'all');
 
   let planId: string | undefined;
   if (index % 3 === 0) {
