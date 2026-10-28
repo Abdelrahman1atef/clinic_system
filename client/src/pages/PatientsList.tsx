@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
-import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
