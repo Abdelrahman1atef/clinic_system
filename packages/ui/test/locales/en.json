@@ -27,6 +27,10 @@
     "completed": "Completed"
   },
   "ui": {
+    "input": {
+      "show_password": "Show password",
+      "hide_password": "Hide password"
+    },
     "bar_chart": {
       "empty": "No data for this period"
     },
