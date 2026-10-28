@@ -16,7 +16,9 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
   let ctx: CycleContext;
   let slot = 0;
   const nextStart = () => `${String(8 + Math.floor(slot / 2)).padStart(2, '0')}:${slot++ % 2 === 0 ? '00' : '30'}`;
-  const act = (id: string, action: string, token = ctx.ownerToken) => request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send({});
+  // 046 (§8 rule 29): a no-show before its booked time is confirmed (`early`), so the suite passes at any hour.
+  const act = (id: string, action: string, token = ctx.ownerToken) =>
+    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(action === 'no-show' ? { early: true } : {});
 
   beforeAll(async () => {
     await resetDb();
