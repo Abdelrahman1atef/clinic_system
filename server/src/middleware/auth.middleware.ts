@@ -2,11 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
-import { setContextActor, setContextSupportSession } from '../shared/request-context';
+import { setContextActor, setContextBranchAccess, setContextSupportSession } from '../shared/request-context';
 import { revokedBefore } from '../modules/auth/auth.repository';
 import { tenantRefusal } from './tenant-status.middleware';
 import { supportRefusal } from './support-session.middleware';
 import * as supportSessionService from '../modules/support-session/support-session.service';
+import { resolveBranchAccess } from '../modules/branch/branch.service';
 
 export interface AuthUser {
   id: string;
@@ -42,6 +43,9 @@ export interface AuthRequest extends Request {
  * sessions were revoked (deactivation, password change/reset, delete) is refused with 401 `errors.session_revoked`;
  * Redis being unreachable fails the route closed with 503 (sessions already require Redis — 005).
  */
+/** 047: the `X-Branch-Id` header must look like a branch id; anything else is ignored (the default branch is used). */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
@@ -70,6 +74,17 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
   req.user = user;
   setContextActor(user.organization_id, user.id);
+
+  // 047 (MVP v1.45 §6 rule 35): the member's branches, read now, and the active one (the header's switcher, else the default).
+  try {
+    const header = req.headers['x-branch-id'];
+    const requested = typeof header === 'string' && UUID_PATTERN.test(header) ? header : undefined;
+    const access = await resolveBranchAccess(user, requested);
+    req.user = { ...user, branch_id: access.active };
+    setContextBranchAccess(access);
+  } catch {
+    return errorResponse(res, 503, 'errors.service_unavailable');
+  }
 
   // 028 (P48): a support token is only as good as its session row - active, unexpired, operator and target still active.
   if (user.sid) {

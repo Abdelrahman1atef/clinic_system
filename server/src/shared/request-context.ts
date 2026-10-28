@@ -16,6 +16,17 @@ export interface RequestContext {
   operatorId?: string;
   /** 029 (R6): in a job run, the reference of the request that queued the job — `origin_reference` on its lines. */
   originReference?: string;
+  /**
+   * 047 (MVP v1.45 §6 rule 35): the signed-in member's branches — the active one (the `X-Branch-Id` header, else their
+   * default) and the ones they may work in (`all` with `branches:access_all`). Absent in jobs and command-line tools.
+   */
+  branchAccess?: BranchAccess;
+}
+
+/** 047 (MVP v1.45 §6 rule 35). */
+export interface BranchAccess {
+  active: string;
+  allowed: 'all' | readonly string[];
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -42,6 +53,15 @@ export const runWithContext = <T>(context: RequestContext, fn: () => T): T => st
 
 /** The current context, or `undefined` outside any (a script, a test that never set one up). */
 export const currentContext = (): RequestContext | undefined => storage.getStore();
+
+/** 047 (MVP v1.45 §6 rule 35): the request's branch access, set by `authenticate`. */
+export const setContextBranchAccess = (access: BranchAccess): void => {
+  const ctx = storage.getStore();
+  if (ctx) ctx.branchAccess = access;
+};
+
+/** 047: the signed-in member's branch access — `undefined` outside a staff request (jobs, tools: no branch limit). */
+export const currentBranchAccess = (): BranchAccess | undefined => storage.getStore()?.branchAccess;
 
 /** Fills in the organisation/user once `authenticate` resolves them (never overwrites with `undefined`). */
 export const setContextActor = (organizationId?: string, userId?: string): void => {

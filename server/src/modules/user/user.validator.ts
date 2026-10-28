@@ -22,6 +22,8 @@ export const validateMyAvatarUpload = [photoFile];
 export const validateCreateUser = [
   uuidBody('organization_id', true), // ignored: the actor's organisation is used (tenant isolation)
   uuidBody('branch_id'),
+  // 047 (MVP v1.45 §6 rule 35): the branches the member works in (the default alone when absent).
+  uuidArray('branch_ids', 1).optional(),
   uuidArray('role_ids', 1), // spec §6 rule 3: at least one role
   requiredUserEmail('email'),
   strongPassword('password'),
@@ -40,6 +42,8 @@ export const validateCreateUser = [
 export const validateUpdateUser = [
   uuidParam('id'),
   uuidBody('branch_id', true),
+  // 047 (MVP v1.45 §6 rule 35): the branches the member works in.
+  uuidArray('branch_ids', 1).optional(),
   optionalUserEmail('email'),
   strongPassword('password', true),
   body('first_name').optional().trim().isLength({ min: 1, max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),

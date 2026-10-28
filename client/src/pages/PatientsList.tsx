@@ -41,7 +41,6 @@ const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
 
 export default function PatientsList() {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { can } = usePermissions();
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Filters>(EMPTY);
@@ -59,8 +58,8 @@ export default function PatientsList() {
         .split(',')
         .map((tag) => tag.trim())
         .filter(Boolean);
+      // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
       const data = await patientsApi.advancedSearch({
-        branch_id: user?.branch_id,
         q: applied.q || undefined,
         gender: applied.gender || undefined,
         status: applied.status,
@@ -74,7 +73,7 @@ export default function PatientsList() {
     } finally {
       setLoading(false);
     }
-  }, [applied, page, user?.branch_id, t]);
+  }, [applied, page, t]);
 
   useEffect(() => {
     void fetchPatients();

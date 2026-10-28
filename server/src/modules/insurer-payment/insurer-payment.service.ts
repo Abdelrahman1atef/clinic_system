@@ -9,6 +9,7 @@ import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './insurer-payment.repository';
 import { INSURER_PAYMENT_PREFIX, RECEIVABLE_STATUSES, ageingBucket } from './insurer-payment.constants';
+import { allowedBranchIds, worksIn } from '../branch/branch.service';
 
 /**
  * 022 US8 (MVP v1.17 §12 rules 18, 22): what the insurance companies owe (with its ageing) and the payments they make. One payment
@@ -32,7 +33,7 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
   const company = await repo.findCompany(companyId, actor.organization_id);
   if (!company) throw notFound('errors.not_found');
   const [rows, today, currency] = await Promise.all([
-    repo.findReceivables(company.id, actor.organization_id, scope === 'summary' ? actor.id : undefined),
+    repo.findReceivables(company.id, actor.organization_id, scope === 'summary' ? actor.id : undefined, allowedBranchIds()),
     invoiceService.organizationToday(actor.organization_id),
     invoiceRepo.organizationCurrency(actor.organization_id),
   ]);
@@ -129,7 +130,8 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
       const locked = await invoiceRepo.lock(tx, allocation.invoice_id, actor.organization_id);
       if (!locked || !RECEIVABLE_STATUSES.includes(locked.status)) throw fieldError('allocations', 'validation.invalid_value');
       const invoice = await invoiceRepo.findPlain(tx, allocation.invoice_id);
-      if (invoice.insurance_company_id !== company.id) throw fieldError('allocations', 'validation.invalid_value');
+      // 047 (MVP v1.45 §6 rule 35): only invoices of the member's branches.
+      if (invoice.insurance_company_id !== company.id || !worksIn(invoice.branch_id)) throw fieldError('allocations', 'validation.invalid_value');
       if (toCents(allocation.amount) > toCents(invoice.insurer_balance.toString())) throw fieldError('allocations', 'billing.allocation_exceeds');
       await repo.createAllocation(tx, { insurer_payment_id: payment.id, invoice_id: invoice.id, amount: money(allocation.amount) });
       await invoiceService.settle(tx, invoice.id);
@@ -154,7 +156,7 @@ export const listInsurerPayments = async (q: ListQuery, actor: Actor, scope: Sco
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
   if (scope === 'summary') return { items: [], total: 0, skip, take };
-  const filters: repo.ListFilters = { organization_id: actor.organization_id, insurance_company_id: q.insurance_company_id, from: q.from ? parseDate(q.from) : undefined, to: q.to ? parseDate(q.to) : undefined };
+  const filters: repo.ListFilters = { organization_id: actor.organization_id, branch_ids: allowedBranchIds(), insurance_company_id: q.insurance_company_id, from: q.from ? parseDate(q.from) : undefined, to: q.to ? parseDate(q.to) : undefined };
   const [rows, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
   return { items: rows.map(presentInsurerPayment), total, skip, take };
 };

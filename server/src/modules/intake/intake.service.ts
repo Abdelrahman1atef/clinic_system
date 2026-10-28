@@ -273,7 +273,7 @@ export const saveForEncounter = async (
   access: VisitAccess,
   meta: RequestMeta = NO_META
 ): Promise<SaveResult> => {
-  const encounter = await encounterService.getEncounter(encounterId, actor, access.scope, access.widen);
+  const encounter = await encounterService.getEncounterForAction(encounterId, actor, access.scope, access.widen);
   const data = dataOf(body);
   if (isEmptyIntake(data)) throw badRequest('errors.intake_empty');
 

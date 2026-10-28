@@ -25,6 +25,7 @@ import { consumeHandoff, handoffFor, isForeignHost, type Handoff } from './auth.
 import { CHOICE_TTL_SECONDS, consumeChoice, issueChoice } from './auth.choose';
 import * as identityService from '../identity/identity.service';
 import { resolveHost } from '../../shared/tenant-hosts';
+import { memberBranchList } from '../branch/branch.service';
 
 const HASH_ROUNDS = 10;
 /**
@@ -180,7 +181,11 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
     token: pair.token,
     expires_in: pair.expires_in,
     refreshToken: pair.refreshToken,
-    user: { ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements) },
+    user: {
+      ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements),
+      // 047 (MVP v1.45 §6 rule 35): the branches the header's switcher offers (every active one with `branches:access_all`).
+      branches: await memberBranchList(user),
+    },
     support: supportContact(),
   };
 };

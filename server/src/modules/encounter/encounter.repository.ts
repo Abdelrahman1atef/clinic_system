@@ -128,7 +128,8 @@ export const findActiveByAppointment = (appointment_id: string) =>
   prisma.encounter.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });
 
 export interface ListFilters {
-  branch_id: string;
+  /** 047 (MVP v1.45 §6 rule 35): absent = every branch (one patient's visits — the patient file is clinic-wide). */
+  branch_id?: string;
   organization_id: string;
   patient_id?: string;
   provider_id?: string;
@@ -140,7 +141,7 @@ export interface ListFilters {
 }
 
 const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
-  branch_id: f.branch_id,
+  ...(f.branch_id ? { branch_id: f.branch_id } : {}),
   branch: { organization_id: f.organization_id },
   ...(f.patient_id ? { patient_id: f.patient_id } : {}),
   ...(f.provider_id ? { provider_id: f.provider_id } : {}),

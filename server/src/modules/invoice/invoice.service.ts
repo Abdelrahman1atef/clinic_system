@@ -22,6 +22,7 @@ import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invo
 import {
   BILLABLE_PLAN_STATUSES, CONSULTATION_DESCRIPTION, INVOICE_PREFIX, NOTHING_TO_BILL_REASON, VISIT_CANCELLED_REASON, canTransition, type BillingState, type NoChargeReason,
 } from './invoice.constants';
+import { allowedBranchIds, worksIn } from '../branch/branch.service';
 
 /**
  * 022 (MVP v1.17 §12 rules 12-24, research R4-R7): invoices. A draft is built from a completed visit (consultation fee
@@ -425,6 +426,8 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   if (!apt) throw notFound('errors.appointment_not_found');
   const settings = await settingsOrThrow(actor.organization_id);
   const day = nowInZone(settings.timezone).date;
+  // 047 (MVP v1.45 §6 rule 35): the check-in fee of an appointment of the member's branches only.
+  if (!worksIn(apt.branch_id)) throw notFound('errors.appointment_not_found');
   if (!CHECK_IN_BILLABLE.includes(apt.status) || isoDate(apt.date) !== day) throw conflict('invoice.appointment_not_billable');
 
   const existing = await repo.findLiveByAppointment(apt.id);
@@ -778,7 +781,8 @@ export const createManual = async (body: { patient_id: string; items?: ItemInput
   const lines = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const invoice = await persistDraft(
-    { organization_id: actor.organization_id, branch_id: patient.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: null, invoice_date: day, created_by: actor.id, notes: body.notes ?? null },
+    // 047 (MVP v1.45 §6 rule 35): made in the member's active branch (was the patient's home branch — the same in a one-branch clinic).
+    { organization_id: actor.organization_id, branch_id: actor.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: null, invoice_date: day, created_by: actor.id, notes: body.notes ?? null },
     snapshot,
     async () => lines
   );
@@ -960,6 +964,8 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
     insurance_company_id: q.insurance_company_id,
     encounter_id: q.encounter_id,
     own_provider_id: scope === 'summary' ? actor.id : undefined,
+    // 047 (MVP v1.45 §6 rule 35): the invoices page is a work list (the member's branches); a patient's invoices are their file.
+    branch_ids: q.patient_id ? undefined : allowedBranchIds(),
   };
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
@@ -973,6 +979,8 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
 const onDraft = <T>(id: string, organization_id: string, change: (tx: repo.Tx) => Promise<T>) =>
   repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status !== 'draft') throw conflict('billing.invoice_not_draft');
     const result = await change(tx);
@@ -1147,6 +1155,8 @@ export const cancelDraftOfCancelledVisit = async (encounterId: string, actor: Ac
   if (!existing || existing.status !== 'draft') return;
   const cancelled = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, existing.id, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked || locked.status !== 'draft') return false;
     await repo.updateInvoice(tx, existing.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: VISIT_CANCELLED_REASON });
     return true;
@@ -1171,6 +1181,8 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
   const settings = await settingsOrThrow(actor.organization_id);
   const branch_id = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (!canTransition('issue', locked.status)) throw conflict('invoice.invalid_transition');
     const invoice = await repo.findPlain(tx, id);
@@ -1202,6 +1214,8 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
 export const cancelInvoice = async (id: string, reason: string, actor: Actor) => {
   const branch_id = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
     if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
@@ -1425,7 +1439,7 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
   };
 
   const invoice = await persistDraft(
-    { organization_id: actor.organization_id, branch_id: patient.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
+    { organization_id: actor.organization_id, branch_id: actor.branch_id, patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
     snapshot,
     build
   );

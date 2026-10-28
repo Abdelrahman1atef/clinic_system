@@ -60,10 +60,13 @@ export interface ListFilters {
   treatment_plan_id?: string;
   /** A doctor's summary scope (037, MVP v1.33 rule 31): only the invoices attributed to them — their visits', plans' and check-ins'. */
   own_provider_id?: string;
+  /** 047 (MVP v1.45 §6 rule 35): a branch-limited member's work list — their branches only. */
+  branch_ids?: readonly string[];
 }
 
 const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
   organization_id: f.organization_id,
+  ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
   ...(f.status ? { status: f.status as Prisma.InvoiceWhereInput['status'] } : {}),
   ...(f.from || f.to ? { invoice_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
   ...(f.patient_id ? { patient_id: f.patient_id } : {}),

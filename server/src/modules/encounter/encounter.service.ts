@@ -21,6 +21,7 @@ import {
   ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
   PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
+import { worksIn } from '../branch/branch.service';
 
 export interface Actor {
   id: string;
@@ -134,6 +135,16 @@ export const getEncounter = async (id: string, actor: Actor, scope: Scope, widen
   return row;
 };
 
+/**
+ * 047 (MVP v1.45 §6 rule 35): a visit to write to. Reading a visit stays clinic-wide (the patient file); writing to one of a
+ * branch the member does not work in reads as "not one of yours" (404).
+ */
+export const getEncounterForAction = async (id: string, actor: Actor, scope: Scope, widen = false) => {
+  const encounter = await getEncounter(id, actor, scope, widen);
+  if (!worksIn(encounter.branch_id)) throw notFound('errors.encounter_not_found');
+  return encounter;
+};
+
 /** The appointment module owns its own `own` scope; resolve it here so a foreign appointment 404s. */
 const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scope> => {
   const perms = await permissionService.effectivePermissions(actor.id);
@@ -189,6 +200,8 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   if (appointment_id) {
     const scope = await appointmentScopeOf(actor);
     const appointment = await appointmentService.getAppointment(appointment_id, actor, scope);
+    // 047 (MVP v1.45 §6 rule 35): a visit starts only from an appointment of the member's branches.
+    if (!worksIn(appointment.branch_id)) throw notFound('errors.appointment_not_found');
     if (!OPENABLE_APPOINTMENT_STATUSES.includes(appointment.status as (typeof OPENABLE_APPOINTMENT_STATUSES)[number])) {
       throw conflict('errors.appointment_not_ready');
     }
@@ -272,7 +285,8 @@ export interface ListQuery {
 export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false) => {
   const filters = scoped(
     {
-      branch_id: actor.branch_id,
+      // 047 (MVP v1.45 §6 rule 35): the active branch's visits; one patient's visits from every branch (the patient file).
+      branch_id: q.patient_id ? undefined : actor.branch_id,
       organization_id: actor.organization_id,
       patient_id: q.patient_id,
       provider_id: q.provider_id,
@@ -296,7 +310,7 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
 // ---- update / lifecycle --------------------------------------------------------------------------
 
 export const updateEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   assertEditable(existing);
   const data = pick(body, ENCOUNTER_UPDATE_FIELDS) as Record<string, unknown>;
 
@@ -326,7 +340,7 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
  * refuses it. Audited by the encounters registry entry (an update of the visit with the changed fields).
  */
 export const updateFollowUp = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
   const data = pick(body, ENCOUNTER_FOLLOW_UP_FIELDS) as Record<string, unknown>;
 
@@ -348,7 +362,7 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
  * by the encounters registry entry (an update of the visit with the changed fields).
  */
 export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, scope: Scope) => {
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
   if (existing.case_closed === closed) return serializeDetail(existing);
 
@@ -365,7 +379,7 @@ const isEmptyEncounter = (row: EncounterDetailRow) =>
 
 export const completeEncounter = async (id: string, actor: Actor, scope: Scope) => {
   await assertProvider(actor);
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'completed');
   if (isEmptyEncounter(existing)) throw badRequest('errors.encounter_empty');
 
@@ -389,7 +403,7 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope) 
 };
 
 export const cancelEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'cancelled');
   const reason = (body.reason as string | undefined)?.trim();
   if (!reason) throw validationError([{ field: 'reason', key: 'validation.required' }]);
@@ -417,7 +431,7 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
  */
 export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) => {
   if (scope !== 'all') throw forbidden('errors.forbidden');
-  const existing = await getEncounter(id, actor, scope);
+  const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
 
   const updated = await repo.update(id, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
@@ -469,7 +483,7 @@ const chronicEntry = (name: string, name_ar: string | null) => (name_ar ? `${nam
 const chronicKey = (s: string) => foldSearchText(s).replace(/\s*\/\s*/g, '/');
 
 export const addDiagnosis = async (encounterId: string, body: Record<string, unknown>, actor: Actor, access: FindingAccess = FINDING_DEFAULTS) => {
-  const encounter = await getEncounter(encounterId, actor, access.scope, access.widen);
+  const encounter = await getEncounterForAction(encounterId, actor, access.scope, access.widen);
   const data = pick(body, DIAGNOSIS_FIELDS) as Record<string, unknown>;
   const kind = (data.kind as FindingKind | undefined) ?? 'diagnosis';
   assertKindAllowed(kind, access);
@@ -543,7 +557,7 @@ export const listDiagnoses = async (encounterId: string, actor: Actor, scope: Sc
 const loadDiagnosisEncounter = async (diagnosisId: string, actor: Actor, access: FindingAccess) => {
   const diagnosis = await repo.findDiagnosisById(diagnosisId);
   if (!diagnosis) throw notFound('errors.diagnosis_not_found');
-  const encounter = await getEncounter(diagnosis.encounter_id, actor, access.scope, access.widen);
+  const encounter = await getEncounterForAction(diagnosis.encounter_id, actor, access.scope, access.widen);
   return { diagnosis, encounter };
 };
 
@@ -645,7 +659,7 @@ export const dismissFindingSuggestion = async (
   access: FindingAccess = FINDING_DEFAULTS,
   meta: RequestMeta = NO_META,
 ) => {
-  const encounter = await getEncounter(encounterId, actor, access.scope, access.widen);
+  const encounter = await getEncounterForAction(encounterId, actor, access.scope, access.widen);
   const rule = findingRuleOf(body.rule_key);
   if (!rule) throw validationError([{ field: 'rule_key', key: 'validation.invalid_value' }]);
   assertKindAllowed(rule.kind, access);
@@ -682,7 +696,7 @@ const computeTotal =(unit_price: number, quantity: number, discount: number) => 
 };
 
 export const addProcedure = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const encounter = await getEncounter(encounterId, actor, scope);
+  const encounter = await getEncounterForAction(encounterId, actor, scope);
   assertEditable(encounter);
   const data = pick(body, PROCEDURE_CREATE_FIELDS) as Record<string, unknown>;
 
@@ -770,7 +784,7 @@ export const listProcedures = async (encounterId: string, actor: Actor, scope: S
 export const updateProcedure = async (procedureId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await repo.findProcedureById(procedureId);
   if (!existing) throw notFound('errors.procedure_not_found');
-  const encounter = await getEncounter(existing.encounter_id, actor, scope);
+  const encounter = await getEncounterForAction(existing.encounter_id, actor, scope);
 
   const data = pick(body, PROCEDURE_UPDATE_FIELDS) as Record<string, unknown>;
   const isStatusOnly = Object.keys(data).length === 1 && data.status !== undefined;

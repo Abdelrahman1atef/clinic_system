@@ -12,7 +12,7 @@ import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
 import * as onboardingService from '../onboarding/onboarding.service';
 import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
-import { branchInScope } from '../branch/branch.service';
+import { branchInScope, worksIn } from '../branch/branch.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_ADMITTED_PAID, AUDIT_WALK_IN, AUDIT_WALK_IN_CHECKIN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE,
@@ -133,7 +133,8 @@ interface BookingContext {
 
 const loadContext = async (input: { branch_id: string; patient_id: string; provider_id: string; room_id?: string | null; service_id?: string | null }, organization_id: string): Promise<BookingContext> => {
   const branch = await repo.findBranchWithOrganization(input.branch_id, organization_id);
-  if (!branch || branch.status !== 'active') throw notFound('errors.branch_not_found');
+  // 047 (MVP v1.45 §6 rule 35): booking, moving or walking in happens in the member's branches only.
+  if (!branch || branch.status !== 'active' || !worksIn(branch.id)) throw notFound('errors.branch_not_found');
 
   const patient = await repo.findPatient(input.patient_id, organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
@@ -355,8 +356,9 @@ export interface ListQuery {
 }
 
 export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope) => {
-  // Tenant isolation before the per-branch cache is read: another organisation's branch is a 404.
-  const branch_id = await branchInScope(q.branch_id, actor);
+  // Tenant isolation before the per-branch cache is read: another organisation's branch is a 404. 047 (MVP v1.45 §6 rule 35):
+  // one patient's appointments (the hub) cover every branch unless a branch is named — the patient file is clinic-wide.
+  const branch_id = q.patient_id && !q.branch_id ? undefined : await branchInScope(q.branch_id, actor);
   const filters = scoped(
     {
       branch_id,
@@ -379,13 +381,23 @@ export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope)
   };
   // Spec §8 caching: the default single-day list per branch (today on the dashboard) — 60 s, invalidated on writes.
   const cacheable = !!q.date && !q.provider_id && !q.room_id && !q.patient_id && !q.status && !q.order && skip === 0 && scope === 'all';
-  return cacheable ? remember(appointmentsTodayKey(actor.organization_id, filters.branch_id, q.date as string), CACHE_TTL_SECONDS, load) : load();
+  return cacheable && branch_id ? remember(appointmentsTodayKey(actor.organization_id, branch_id, q.date as string), CACHE_TTL_SECONDS, load) : load();
 };
 
 export const getAppointment = async (id: string, actor: Actor, scope: Scope) => {
   const row = await repo.findById(id, actor.organization_id);
   if (!row || (scope === 'own' && row.provider_id !== actor.id)) throw notFound('errors.appointment_not_found');
   return serialize(row);
+};
+
+/**
+ * 047 (MVP v1.45 §6 rule 35): an appointment to act on. Reading one stays clinic-wide (the patient file); acting on one of a
+ * branch the member does not work in reads as "not one of yours" (404, the own-scope convention).
+ */
+const getAppointmentForAction = async (id: string, actor: Actor, scope: Scope) => {
+  const row = await getAppointment(id, actor, scope);
+  if (!worksIn(row.branch_id)) throw notFound('errors.appointment_not_found');
+  return row;
 };
 
 export interface CalendarQuery {
@@ -507,6 +519,7 @@ export interface SlotsQuery {
 export const availableSlots = async (q: SlotsQuery, actor: Actor) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
+  if (branch && !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   if (!branch) throw notFound('errors.branch_not_found');
   const provider = await repo.findProvider(q.provider_id, actor.organization_id);
   if (!provider || !provider.is_provider) throw notFound('errors.provider_not_found');
@@ -540,6 +553,7 @@ export interface NextAvailableQuery {
 export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
+  if (branch && !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   if (!branch) throw notFound('errors.branch_not_found');
   const provider = await repo.findProvider(q.provider_id, actor.organization_id);
   if (!provider || !provider.is_provider) throw notFound('errors.provider_not_found');
@@ -592,7 +606,7 @@ const assertTransition = (from: AppointmentStatus, to: AppointmentStatus) => {
 };
 
 export const updateAppointment = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   assertFresh(existing, body);
   const data = pick(body, APPOINTMENT_UPDATE_FIELDS) as Record<string, unknown>;
 
@@ -696,7 +710,7 @@ export const transition = async (
     keepDay?: boolean;
   } = {}
 ) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   assertTransition(existing.status, to);
   // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, only once the desk confirmed.
   let moveToToday: Prisma.AppointmentUncheckedUpdateManyInput | null = null;
@@ -781,7 +795,7 @@ const todaysSlot = async (
  * reverses a mark), the patient's no-show count lowered. Appointments Update with its scope; audited as an update.
  */
 export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   if (existing.status !== 'no_show') throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'scheduled' });
   // A no-show already replaced by a booking (rule 17) is not brought back — the patient would have two appointments.
   const replacement = await repo.findLiveRebookOf(id);
@@ -802,7 +816,7 @@ export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
  * `appointment.not_callable`. The audit middleware records the update (the call fields' before and after).
  */
 export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   if (existing.status !== 'checked_in') throw conflict('appointment.not_callable');
   const updated = await repo.updateFromStatus(id, 'checked_in', { called_at: new Date(), called_by: actor.id, call_count: { increment: 1 } }, null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
@@ -817,7 +831,7 @@ export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
  * transition the table does not allow from it. The audit middleware records the update (status and reason).
  */
 export const admitUnpaid = async (id: string, reason: string, actor: Actor, scope: Scope) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   if (existing.status !== 'awaiting_payment') throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'checked_in' });
   // 046 (MVP v1.44 §8 rule 28): an arrival on another day is paid before the visit — never let in without payment.
   if (existing.early_from_date) throw new AppError(409, 'appointment.early_payment_required');
@@ -954,7 +968,7 @@ export interface WalkInResult {
  */
 export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor: Actor): Promise<WalkInResult> => {
   const branch = await repo.findBranchWithOrganization(input.branch_id, actor.organization_id);
-  if (!branch) throw notFound('errors.branch_not_found');
+  if (!branch || !worksIn(branch.id)) throw notFound('errors.branch_not_found');
   const now = nowInZone(branch.organization.timezone);
   const schedule = await repo.findProviderSchedule(input.provider_id, input.branch_id, weekdayOf(now.date), db);
   const start = Math.min(now.minutes, LAST_MINUTE_OF_DAY - 1);
@@ -1068,7 +1082,7 @@ export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterN
 
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */
 export const reschedule = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
-  const existing = await getAppointment(id, actor, scope);
+  const existing = await getAppointmentForAction(id, actor, scope);
   if (!['scheduled', 'confirmed'].includes(existing.status)) throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'cancelled' });
   // 015 R8: with scope own a doctor may only move their own appointment within their own column.
   if (scope === 'own' && body.provider_id !== undefined && body.provider_id !== actor.id) throw forbidden('errors.forbidden');

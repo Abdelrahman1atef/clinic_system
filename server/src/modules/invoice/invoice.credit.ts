@@ -5,6 +5,7 @@ import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import * as repo from './invoice.repository';
 import * as invoiceService from './invoice.service';
 import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
+import { worksIn } from '../branch/branch.service';
 
 /**
  * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
@@ -48,6 +49,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
   const today = await invoiceService.organizationToday(actor.organization_id);
   const result = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, invoiceId, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (!CREDITABLE_STATUSES.includes(locked.status)) throw conflict('billing.credit_not_allowed');
     const invoice = await repo.findPlain(tx, invoiceId);

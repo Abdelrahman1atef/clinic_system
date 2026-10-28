@@ -79,9 +79,10 @@ signed out of nothing, but their next request uses the new list (read per reques
   `PUT /users/:id { branch_ids, branch_id }` (Users Write); the user's own `/auth/status` and login carry `branches` (id,
   name) and `branch_id`; changing them never needs a new sign-in.
 - **FR-009** Client: a header branch switcher when the user has more than one branch (or `branches:access_all` and the
-  clinic has more than one): the active branch is the user preference `active_branch`, sent as `X-Branch-Id` by the API
-  client; pages that send `user.branch_id` today use the active branch; branch pickers (cash summary, reports, patient
-  import) list only allowed branches (+ *All branches* for `access_all`).
+  clinic has more than one): the active branch is remembered in that browser (a front-desk computer stays on its branch),
+  sent as `X-Branch-Id` by the API client; pages that send `user.branch_id` today use the active branch (the session's
+  `branch_id` becomes the active one, `default_branch_id` keeps the account's); `GET /branches` lists only the member's
+  branches, so every branch picker (cash summary, reports, patient import) follows.
 - **FR-010** Caches keyed by branch stay correct (keys already carry the branch); notifications that go "to the branch"
   (daily failure summary) go to members of that branch (`user_branches`).
 

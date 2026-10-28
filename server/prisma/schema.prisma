@@ -460,6 +460,8 @@ model Organization {
   /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
   text_suggestions          TextSuggestion[]
   waiting_displays          WaitingDisplay[]
+  /// 047 (MVP v1.45 §6 rule 35): the branches each member works in.
+  user_branches             UserBranch[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -639,6 +641,8 @@ model Branch {
   organization       Organization         @relation(fields: [organization_id], references: [id])
   /// 044 (MVP v1.42 §8 rule 26): the branch's waiting-hall screens.
   waiting_displays   WaitingDisplay[]
+  /// 047 (MVP v1.45 §6 rule 35): the members who work in this branch.
+  members            UserBranch[]
   users              User[]
   rooms              Room[]
   working_hours      WorkingHours[]
@@ -762,6 +766,8 @@ model User {
   intakes_recorded            VisitIntake[]                @relation("VisitIntakeRecordedBy")
   intakes_updated             VisitIntake[]                @relation("VisitIntakeUpdatedBy")
   encounters_case_closed      Encounter[]                  @relation("EncounterCaseClosedBy")
+  /// 047 (MVP v1.45 §6 rule 35): the branches this member works in (`branch_id` — the default — is always one of them).
+  branches                    UserBranch[]
   encounters_reopened         Encounter[]                  @relation("EncounterReopenedBy")
   encounters_no_charge        Encounter[]                  @relation("EncounterNoChargeBy")
   suggestions_dismissed       FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
@@ -4582,4 +4588,22 @@ model WaitingDisplay {
 
   @@index([organization_id, branch_id, revoked_at])
   @@map("waiting_displays")
+}
+
+/// 047 (MVP v1.45 §6 rule 35; audit 2026-10-25 TEN-02): the branches a member works in — `users.branch_id` is their default and
+/// always one of them. Read per request (never from the token); Users Write sets them.
+model UserBranch {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  user_id         String   @db.Uuid
+  branch_id       String   @db.Uuid
+  created_at      DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branch_id], references: [id])
+
+  @@unique([user_id, branch_id])
+  @@index([organization_id, branch_id])
+  @@map("user_branches")
 }

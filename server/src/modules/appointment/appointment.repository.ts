@@ -31,7 +31,8 @@ export const APPOINTMENT_INCLUDE = {
 type Db = Prisma.TransactionClient;
 
 export interface ListFilters {
-  branch_id: string;
+  /** 047 (MVP v1.45 §6 rule 35): absent = every branch (a patient's own appointments — the patient file is clinic-wide). */
+  branch_id?: string;
   organization_id: string;
   provider_id?: string;
   room_id?: string;
@@ -42,7 +43,7 @@ export interface ListFilters {
 }
 
 const whereOf = (f: ListFilters): Prisma.AppointmentWhereInput => ({
-  branch_id: f.branch_id,
+  ...(f.branch_id ? { branch_id: f.branch_id } : {}),
   branch: { organization_id: f.organization_id },
   ...(f.provider_id ? { provider_id: f.provider_id } : {}),
   ...(f.room_id ? { room_id: f.room_id } : {}),

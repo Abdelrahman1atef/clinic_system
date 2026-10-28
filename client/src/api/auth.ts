@@ -19,7 +19,12 @@ export interface AuthUser {
   first_name: string;
   last_name: string;
   organization_id: string;
+  /** 047 (MVP v1.45 §6 rule 35): the branch being worked in — the header's switcher, else `default_branch_id`. */
   branch_id: string;
+  /** 047: the account's default branch (set from the session's `branch_id` when it arrives). */
+  default_branch_id?: string;
+  /** 047: the branches the member may switch to (every active one with `branches:access_all`); absent on an older session. */
+  branches?: { id: string; name: string; name_ar: string | null; is_main: boolean }[];
   is_provider?: boolean;
   /** Role slugs (spec §6). */
   roles: string[];

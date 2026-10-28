@@ -14,7 +14,11 @@ export const avatarUrl = (user: { id: string; avatar: string | null }) => imageU
  * (the audit diff of a replacement shows it); `avatar_url` is where the photo is read.
  */
 /** 035: the person's id stays on the server (it would tell a clinic that the person belongs to another clinic). */
-export const toPublic = ({ user_roles, identity_id: _person, ...user }: UserRow) => ({ ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role) });
+export const toPublic = ({ user_roles, identity_id: _person, branches, ...user }: UserRow) => ({
+  ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role),
+  // 047 (MVP v1.45 §6 rule 35): the branches the member works in — the default always among them.
+  branch_ids: [...new Set([user.branch_id, ...branches.map((b) => b.branch_id)])],
+});
 
 /** 035 (§6 rule 31): the second factor is the person's — `mfa_enrolled_at` is read from the identity. */
 const presentAll = async (rows: UserRow[]) => {

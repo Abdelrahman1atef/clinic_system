@@ -26,6 +26,8 @@ export const USER_PUBLIC_SELECT = {
   license_number: true, status: true, last_login_at: true, created_at: true, updated_at: true,
   employee_number: true, default_room_id: true, mfa_enrolled_at: true, identity_id: true, default_room: { select: { id: true, name: true } },
   user_roles: { select: { role: { select: { id: true, name: true, slug: true } } } },
+  // 047 (MVP v1.45 §6 rule 35): the branches the member works in (`branch_id` is their default).
+  branches: { select: { branch_id: true } },
 } as const;
 
 /** 021 (MVP v1.16): the eight probing segments — quadrant (upper/lower, right/left) × buccal (`b`) or oral (`o`). */

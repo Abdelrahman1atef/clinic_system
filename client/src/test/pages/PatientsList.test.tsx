@@ -21,7 +21,7 @@ describe('<PatientsList>', () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText('P-00001')).toBeInTheDocument();
-    expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ branch_id: 'br1', skip: 0, take: 20 }));
+    expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
   });
 
   it('shows the empty state', async () => {
@@ -36,7 +36,7 @@ describe('<PatientsList>', () => {
     await screen.findByText('No patients found');
     await userEvent.type(screen.getByRole('searchbox'), 'sara');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'sara', branch_id: 'br1' })));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'sara' })));
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
   });
 

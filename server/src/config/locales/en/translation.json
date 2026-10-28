@@ -976,6 +976,7 @@
   "user": {
     "employee_number_taken": "This employee number is already used in the organization",
     "room_other_branch": "The default room must be a room of the user's branch",
+    "default_branch_missing": "The default branch must be one of the member's branches",
     "avatar_upload_only": "The photo is uploaded as an image file — it cannot be set as text",
     "avatar_missing": "The user has no photo",
     "not_provider": "Fees can only be set for providers"

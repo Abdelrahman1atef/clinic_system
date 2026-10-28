@@ -14,7 +14,10 @@ export interface User {
   last_name: string;
   first_name_ar?: string | null;
   last_name_ar?: string | null;
+  /** 047 (MVP v1.45 §6 rule 35): the default branch — always one of `branch_ids`. */
   branch_id?: string;
+  /** 047: the branches the member works in. */
+  branch_ids?: string[];
   is_provider: boolean;
   specialty?: string | null;
   /** 031: `invited` until the person accepts the e-mailed link. */
@@ -34,6 +37,8 @@ export interface User {
 
 export interface CreateUserInput {
   branch_id: string;
+  /** 047 (MVP v1.45 §6 rule 35): the branches the member works in (the default alone when absent). */
+  branch_ids?: string[];
   email: string;
   password: string;
   first_name: string;

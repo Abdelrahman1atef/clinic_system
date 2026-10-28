@@ -50,6 +50,8 @@ export const DELETE = [
   'TextSuggestion',
   // 044 (MVP v1.42 §8 rule 26): hall-screen links leave with the clinic; never exported (they hold key hashes).
   'WaitingDisplay',
+  // 047 (MVP v1.45 §6 rule 35): the branches each member works in — exported with the staff, leave with the clinic.
+  'UserBranch',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

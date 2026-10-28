@@ -568,6 +568,35 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-26 | 043 pilot-blockers (Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41; no migration: the backup image builds (per-Dockerfile allow-list) and `deploy.sh` stops without backups; dump + manifest from one snapshot; `restore.sh` onto a new server with guards, `--no-privileges`, `db-roles`, `rls-check` as `clinic_app`, documents from `--files`; libpq-safe database URLs (found here: `?schema=public` broke every backup); `rehearse-local.sh`; Express 5.3 / body-parser 2.4, multer 2.5, nodemailer 10.2; one tooth notation on screens and prints; medical notes as an alert; `BACKUP_HEARTBEAT_URL` required + backup / disk / readiness alert rules; `identity-check` through the bypass role; ten runbook fixes) | yes (2026-10-26, `git merge --no-ff`, f59e103 — on the owner's go) | server 321 processes / 7,949 tests (10 conditional skips), `npm audit --omit=dev` 0 high; clinic 300 files / 2,908 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 253, build:check 195.9 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; local backup → restore rehearsal passed |
 | 2026-10-27 | 044 launch-blockers (Wave 1 of the 2026-10-25 production readiness audit, MVP v1.42; migrations `20261026100000_platform_einvoice_provider`, `20261026110000_waiting_displays` (forced RLS), `20261026120000_platform_payment_applied` — all additive: hall-screen links for the waiting-hall TV, never a staff session (TEN-01); WhatsApp webhooks for hand-connected numbers (app secret required, address + verify token in the console) and for Embedded Signup numbers (shared route on with `META_APP_SECRET`), a number's route acts on its clinic only (MSG-01/02/06); a confirmed platform payment applied — never charged again — and an upgrade charge without an answer resumed under its own key (FIN-01/02); no *Tax invoice* from the e-invoicing sandbox in production (FIN-03); certificate / queue alerts and a paging webhook; a hardened CI workflow, still off; browser journeys + three bugs they found) | yes (2026-10-27, `git merge --no-ff` — on the owner's go) | server 336 processes / 7,718 tests (10 conditional skips; 8 units that timed out under memory pressure re-run alone: 21 / 21 green); clinic 302 files / 2,916 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK (3 additive migrations); e2e on the real built images: 10 passed (`specs/044-launch-blockers/evidence/e2e-run.txt`) |
 | 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | no — branch `046-reception-visit-decisions`, merge on the owner's go | GATE046 |
+| 2026-10-27 | 047 branch-access (audit 2026-10-25 Wave 2 TEN-02; the owner's answers of 2026-10-27; MVP v1.45 §6 rule 35; migration `20261027210000_branch_access` — additive: `user_branches` under forced RLS filled with every member's default branch, permission `branches:access_all` granted to Owner / Admin / Accountant) | no — branch `047-branch-access` (stacked on 046), merge on the owner's go after 046 | GATE047 |
+
+### 047 branch-access — hand-off (2026-10-27, MVP v1.45 — on its branch, not merged)
+
+Wave 2 TEN-02 of `docs/audits/2026-10-25-production-readiness/`, the owner's answers of 2026-10-27 (*limit to own branches*;
+*several branches, a switcher*; *shared patients, Owner / Admin / Accountant see all*; *inside a patient's file, everything*).
+Spec / research / tasks: `specs/047-branch-access/`. Stacked on 046 — merge 046 first.
+
+**Built and verified by the agent** (`tests/branches/access.test.ts` — a two-branch matrix — and the migration replay)
+- **Assigned branches** — `user_branches` (at least one; `users.branch_id` stays the default and is always one of them), read
+  per request, never from the token: a change by an admin applies at the next request. Admin → Users → *Details* has
+  *Branches* and *Default branch* in a clinic with more than one branch; `PUT /users/:id { branch_ids, branch_id }`;
+  moving the default alone moves the member.
+- **Active branch** — a header switcher for someone with more than one branch (remembered in that browser), sent as
+  `X-Branch-Id`; the API falls back to the default when the member no longer works there. The page in view reloads for it.
+- **Work lists and actions** — the calendar, slots, the Today board, calls, the waitlist, visit and plan lists, follow-ups,
+  invoices, payments, visits to invoice, reports and the message log stop at the member's branches; another branch named
+  in the address is a 404 (as another clinic's); an action on another branch's appointment, visit, invoice, payment or
+  waitlist entry is a 404 ("not one of yours"); `GET /branches` lists only theirs, so every branch picker follows.
+- **The patient file stays clinic-wide** — the patient list and search have no branch filter now; the hub's appointments,
+  visits, plans, invoices and payments show every branch; any single record opens by its id.
+- **`branches:access_all`** — Owner, Admin and Accountant by default (editable per role): every branch, the switcher lists
+  all of them. The daily failed-messages summary goes to the members of the branch.
+
+**Gate** — the feature-log row.
+
+**Not verified here** — a browser walk with two branches (the owner's, `docs/todo-later.md` *047*); the e2e run.
+
+**Owner** — merge after 046, on your go; the walk.
 
 ### 046 reception-visit-decisions — hand-off (2026-10-27, MVP v1.44 — on its branch, not merged)
 

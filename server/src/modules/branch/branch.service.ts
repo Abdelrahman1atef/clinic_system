@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { currentBranchAccess, type BranchAccess } from '../../shared/request-context';
 import * as branchRepository from './branch.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
@@ -32,7 +33,12 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   });
 };
 
-export const listBranches = (organization_id: string) => branchRepository.findMany(organization_id);
+/** 047 (MVP v1.45 §6 rule 35): a member limited to their branches lists those (every branch picker follows). */
+export const listBranches = async (organization_id: string) => {
+  const branches = await branchRepository.findMany(organization_id);
+  const allowed = allowedBranchIds();
+  return allowed ? branches.filter((b) => allowed.includes(b.id)) : branches;
+};
 
 /** Tenant isolation: a branch of another organisation looks like a 404. */
 export const getBranch = async (id: string, organization_id: string) => {
@@ -54,7 +60,43 @@ export interface BranchActor {
 export const branchInScope = async (requested: string | null | undefined, actor: BranchActor): Promise<string> => {
   if (!requested || requested === actor.branch_id) return actor.branch_id;
   await getBranch(requested, actor.organization_id);
+  // 047 (MVP v1.45 §6 rule 35): a branch the member does not work in reads as another clinic's.
+  if (!worksIn(requested)) throw notFound('errors.branch_not_found');
   return requested;
+};
+
+// ---- 047 (MVP v1.45 §6 rule 35; audit 2026-10-25 TEN-02): branch access ----------------------------------------------
+
+/** Whether the signed-in member works in `branch_id` (always true outside a staff request, and with `branches:access_all`). */
+export const worksIn = (branch_id: string): boolean => {
+  const access = currentBranchAccess();
+  return !access || access.allowed === 'all' || access.allowed.includes(branch_id);
+};
+
+/**
+ * The branches a work list may show the member: `undefined` = every branch (no limit); else their branches. A list that
+ * already narrows to one branch (`branchInScope`) needs nothing more.
+ */
+export const allowedBranchIds = (): readonly string[] | undefined => {
+  const access = currentBranchAccess();
+  return !access || access.allowed === 'all' ? undefined : access.allowed;
+};
+
+/**
+ * The request's branch access: the member's branches (read now — a change by an admin applies at once) and the active
+ * one — `requested` (the `X-Branch-Id` header) when they may work there, else their default (a switcher left on a branch
+ * that was taken away falls back quietly; nothing of that branch is answered).
+ */
+export const resolveBranchAccess = async (user: { id: string; organization_id: string; branch_id: string }, requested: string | undefined): Promise<BranchAccess> => {
+  const [member, all] = await Promise.all([branchRepository.findMemberBranches(user.id, user.organization_id), branchRepository.holdsAllBranches(user.id)]);
+  const fallback = member?.branch_id ?? user.branch_id;
+  const own = [...new Set([fallback, ...(member?.branches ?? []).map((b) => b.branch_id)])];
+  let active = fallback;
+  if (requested && requested !== fallback) {
+    const usable = all ? !!(await branchRepository.findById(requested, user.organization_id)) : own.includes(requested);
+    if (usable) active = requested;
+  }
+  return { active, allowed: all ? 'all' : own };
 };
 
 /**
@@ -94,3 +136,31 @@ export const deleteBranch = async (id: string, organization_id: string) => {
   }
   return branchRepository.softDelete(id);
 };
+
+/** 047 (MVP v1.45 §6 rule 35): the branches the member may switch to — every active branch with `branches:access_all`. */
+export const memberBranchList = async (user: { id: string; organization_id: string; branch_id: string }) => {
+  const access = await resolveBranchAccess(user, undefined);
+  const branches = (await branchRepository.findMany(user.organization_id)).filter((b) => b.status === 'active' || b.id === user.branch_id);
+  const mine = access.allowed === 'all' ? branches : branches.filter((b) => (access.allowed as readonly string[]).includes(b.id));
+  return mine.map((b) => ({ id: b.id, name: b.name, name_ar: b.name_ar ?? null, is_main: b.is_main }));
+};
+
+/**
+ * 047 (MVP v1.45 §6 rule 35): the branches a member works in, set by Users Write — at least one, all of the clinic (400 on
+ * `branch_ids` otherwise), the default among them (422 `user.default_branch_missing`).
+ */
+export const checkMemberBranches = async (organization_id: string, branch_ids: readonly string[], default_branch_id: string): Promise<string[]> => {
+  const ids = [...new Set(branch_ids)];
+  if (ids.length === 0) throw validationError([{ field: 'branch_ids', key: 'validation.required' }]);
+  for (const id of ids) {
+    if (!(await branchRepository.findById(id, organization_id))) throw validationError([{ field: 'branch_ids', key: 'errors.branch_not_found' }]);
+  }
+  if (!ids.includes(default_branch_id)) throw new AppError(422, 'user.default_branch_missing', [{ field: 'branch_id', key: 'user.default_branch_missing' }]);
+  return ids;
+};
+
+/** Writes a member's branches checked by `checkMemberBranches` (the caller checks before its own write). */
+export const setMemberBranches = (user_id: string, branch_ids: readonly string[]) => branchRepository.setMemberBranches(user_id, branch_ids);
+
+/** 047 (MVP v1.45 §6 rule 35): the members of a branch — assigned to it, or with it as their default (a notice "to the branch"). */
+export const branchMemberIds = (branch_id: string) => branchRepository.findBranchMemberIds(branch_id);

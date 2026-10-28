@@ -38,3 +38,28 @@ export const countActiveUsage = async (branch_id: string) => {
   ]);
   return patients + appointments;
 };
+
+// ---- 047 (MVP v1.45 §6 rule 35): branch access -------------------------------------------------------------------------
+
+/** The member's default branch and the branches they are assigned to. */
+export const findMemberBranches = (user_id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id: user_id, organization_id }, select: { branch_id: true, branches: { select: { branch_id: true } } } });
+
+/** Whether one of the member's roles grants `branches:access_all` (every branch of the clinic). */
+export const holdsAllBranches = async (user_id: string) =>
+  (await prisma.userRole.count({
+    where: { user_id, role: { role_permissions: { some: { permission: { resource: 'branches', action: 'access_all' } } } } },
+  })) > 0;
+
+/** The members of a branch (a notice sent "to the branch") — assigned to it, or with it as their default. */
+export const findBranchMemberIds = async (branch_id: string) =>
+  (await prisma.user.findMany({ where: { OR: [{ branch_id }, { branches: { some: { branch_id } } }] }, select: { id: true } })).map((m) => m.id);
+
+/** Replaces a member's branches (the default among them) in one transaction. */
+export const setMemberBranches = (user_id: string, branch_ids: readonly string[]) =>
+  prisma.$transaction(async (tx) => {
+    await tx.userBranch.deleteMany({ where: { user_id, branch_id: { notIn: [...branch_ids] } } });
+    for (const branch_id of branch_ids) {
+      await tx.userBranch.upsert({ where: { user_id_branch_id: { user_id, branch_id } }, update: {}, create: { user_id, branch_id } });
+    }
+  });

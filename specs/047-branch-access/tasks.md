@@ -26,7 +26,7 @@ a time on this machine. Starts after 046's gate (the branch is stacked on 046).
 
 ## Phase 4: Admin and client
 - [ ] T012 `PUT /users/:id { branch_ids, branch_id }`; Admin → Users *Branches* + *Default branch*
-- [ ] T013 Header branch switcher (`active_branch` preference, `X-Branch-Id`), pages use the active branch, pickers list allowed
+- [ ] T013 Header branch switcher (remembered per browser, `X-Branch-Id`), pages use the active branch, pickers list allowed
       branches; tests
 
 ## Phase 5: Polish

@@ -611,6 +611,19 @@ server/src/
                                      #   emitBulkAppointmentEvent → notification.listeners onBulkAppointmentEvent, one notice per doctor). Client:
                                      #   EarlyActionConfirm (AppointmentDialog + useTodayActions), Undo no-show, EditedMark (visit page, VisitsTab,
                                      #   PatientVisitHistory, TimelineTab), CalendarGrid columnAction → BulkRescheduleDialog (Appointments day view by doctor).
+  # 047 (branch access — audit Wave 2 TEN-02, MVP v1.45 §6 rule 35 — see specs/047-branch-access/): table user_branches
+                                     #   (forced RLS, migration 20261027210000_branch_access backfills each member's default branch + permission branches:access_all
+                                     #   → Owner/Admin/Accountant; tenant-tables DELETE). shared/request-context branchAccess {active, allowed: 'all' | ids} set by
+                                     #   authenticate from branch.service resolveBranchAccess (user_branches + role grant read per request; `X-Branch-Id` header
+                                     #   picks the active one, else the default; req.user.branch_id = active). branch.service worksIn(id) / allowedBranchIds() /
+                                     #   branchInScope (refuses a branch not worked in, 404 branch_not_found) / listBranches (only theirs) / checkMemberBranches +
+                                     #   setMemberBranches / memberBranchList (login payload `branches`) / branchMemberIds (daily failed summary). Actions by id:
+                                     #   getAppointmentForAction, getEncounterForAction, invoice/payment/credit/waitlist worksIn → 404. Lists: invoice/payment
+                                     #   branch_ids unless patient_id; appointment/encounter/plan lists with patient_id = every branch; patient list + search
+                                     #   clinic-wide (patientBranch, cache key 'all'). Users: branch_ids on create/update (toPublic `branch_ids`; a moved default
+                                     #   replaces the old one). Client: context/activeBranch.ts (withActiveBranch on login/restore, chooseActiveBranch, localStorage
+                                     #   `clinic.active_branch:<user>`), api/client setActiveBranchHeader, layout/BranchSwitcher (TopHeader, ≥ 2 branches), AppShell
+                                     #   keys the page by the active branch, UserDetailsDialog *Branches* + *Default branch*, PatientsList without a branch filter.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
