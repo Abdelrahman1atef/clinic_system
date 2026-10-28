@@ -895,19 +895,28 @@ export type EncounterDrivenStatus = 'in_progress' | 'completed' | 'checked_in';
 const ENCOUNTER_SOURCES: Record<EncounterDrivenStatus, readonly AppointmentStatus[]> = {
   in_progress: ['checked_in'],
   completed: ['in_progress'],
-  // Rule 15; 046 (§9 rule 25): a reopened visit's appointment stayed Completed — cancelling that visit returns it to Checked-in too.
-  checked_in: ['in_progress', 'completed'],
+  // Rule 15. A Completed appointment returns only for a reopened visit (`fromCompleted`, below) — §21 Appointment cycle 2.
+  checked_in: ['in_progress'],
 };
 
 /**
  * `db` (021): run inside the encounter's transaction. The caller then clears the caches after the commit
  * (`afterEncounterTransition`), so a concurrent read cannot cache the uncommitted row.
+ * `fromCompleted` (046, §9 rule 25): the visit being cancelled was reopened after completion — its appointment stayed
+ * Completed, so it returns to Checked-in too. Any other Completed appointment never changes (§21 *Appointment cycle* 2).
  */
-export const applyEncounterTransition = async (appointment_id: string, to: EncounterDrivenStatus, actor: Actor, db?: Db): Promise<EncounterTransitionResult> => {
+export const applyEncounterTransition = async (
+  appointment_id: string,
+  to: EncounterDrivenStatus,
+  actor: Actor,
+  db?: Db,
+  opts: { fromCompleted?: boolean } = {}
+): Promise<EncounterTransitionResult> => {
   const existing = await repo.findById(appointment_id, actor.organization_id, db);
   if (!existing) return { appointment: null, applied: false };
   if (existing.status === to) return { appointment: existing, applied: true };
-  if (!ENCOUNTER_SOURCES[to].includes(existing.status)) return { appointment: existing, applied: false };
+  const sources: readonly AppointmentStatus[] = to === 'checked_in' && opts.fromCompleted ? [...ENCOUNTER_SOURCES[to], 'completed'] : ENCOUNTER_SOURCES[to];
+  if (!sources.includes(existing.status)) return { appointment: existing, applied: false };
 
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'in_progress') {
