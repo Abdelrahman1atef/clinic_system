@@ -167,7 +167,9 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
     it('reads «إغلاق الزيارة» in Arabic', async () => {
       await switchLanguage('ar');
       renderVisit();
-      expect(await header().findByRole('button', { name: 'إغلاق الزيارة' })).toBeInTheDocument();
+      // The page loads first (its header appears once the visit is read).
+      const bar = within(await screen.findByTestId('visit-header'));
+      expect(await bar.findByRole('button', { name: 'إغلاق الزيارة' })).toBeInTheDocument();
     });
 
     it('offers Reopen to the Owner or Admin only — never to the doctor', async () => {
