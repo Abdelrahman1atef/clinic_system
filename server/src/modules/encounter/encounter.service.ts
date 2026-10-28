@@ -456,7 +456,10 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
       encounter: { id: existing.id, patient_id: existing.patient_id, branch_id: existing.branch_id, status: existing.status, encounter_date: existing.encounter_date },
       tx,
     });
-    return appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx) : null;
+    // 046 (§9 rule 25): a reopened visit's appointment stayed Completed — it returns to Checked-in with the cancel.
+    return appointmentId
+      ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx, { fromCompleted: existing.reopened_at !== null })
+      : null;
   });
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);

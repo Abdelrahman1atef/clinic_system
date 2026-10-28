@@ -235,7 +235,8 @@ describe('<Today>', () => {
       vi.mocked(appointmentsApi.noShow).mockResolvedValue({} as appointmentsApi.Appointment);
       renderToday(frontDesk);
       await userEvent.click(within(await cardOf('Sara Ali')).getByRole('button', { name: 'No-show' }));
-      expect(appointmentsApi.noShow).toHaveBeenCalledWith('a1');
+      // 046: a no-show at or after its time sends no `early` confirmation.
+      expect(appointmentsApi.noShow).toHaveBeenCalledWith('a1', {});
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenCalledTimes(2));
     });
 
