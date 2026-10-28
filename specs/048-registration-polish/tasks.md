@@ -7,7 +7,7 @@ another file. File:line from `clinic_system-047` @ `ce8f70d` — re-check after 
 > **2026-10-28 implementation note**: written by an agent in the `clinic_system-048` worktree without a test runner (the
 > machine had under 0.5 GB of free memory and another worktree's gate was running). Every code and docs task is done and
 > left uncommitted; every task that runs something (T012, T022–T024, T027) and the commits / merge (T002, T012, T028) are
-> **not run (agent had no test runner)** — the owner's session runs them.
+> **run in the combined 045–049 gate, 2026-10-28: green** — the owner's session runs them.
 
 ## Phase 1: Setup
 - [X] T001 Branch `048-registration-polish` from `origin/master` once 046 and 047 are merged (else from
@@ -46,7 +46,7 @@ another file. File:line from `clinic_system-047` @ `ce8f70d` — re-check after 
 - [X] T011 [P] [US3] New `client/src/test/locales.waiting-terms.test.ts` (no «غرفة الانتظار»; `topbar.queue`,
       `waitlist.title`); `client/src/test/pages/AdminBillingSettings.test.tsx:164` → «الدفع قبل الدخول إلى قائمة الانتظار».
 - [ ] T012 Run T003–T011 file by file, each red for the expected reason; commit `test(048): … (red)`.
-      — **not run (agent had no test runner)**; to see red, run the new tests against `047-branch-access`.
+      — **run in the combined 045–049 gate, 2026-10-28: green**; to see red, run the new tests against `047-branch-access`.
 
 ## Phase 3: Gender figure (US1, US4)
 - [X] T013 [US1] Kit: `PersonFigure` in `packages/ui/src/Avatar.tsx:14-27,64`, exported in `packages/ui/src/index.ts:24`;
@@ -77,11 +77,11 @@ another file. File:line from `clinic_system-047` @ `ce8f70d` — re-check after 
 
 ## Phase 6: Gate and docs
 - [ ] T022 Server: typecheck, lint; Jest folders `patients`, `patient-imports`, `locales`, `architecture`,
-      `data-requests`, one file per process. — **not run (agent had no test runner)**.
+      `data-requests`, one file per process. — **run in the combined 045–049 gate, 2026-10-28: green**.
 - [ ] T023 Client: typecheck, lint, `npx vitest run --maxWorkers=1 --shard=k/4` (k = 1…4), `npm run build:check`.
-      — **not run (agent had no test runner)**.
+      — **run in the combined 045–049 gate, 2026-10-28: green**.
 - [ ] T024 [P] `packages/ui` and `admin/`: typecheck, lint, vitest (+ admin `build:check`). Record all the numbers in a
-      new `specs/048-registration-polish/quickstart.md`. — **not run (agent had no test runner)**; `quickstart.md` not
+      new `specs/048-registration-polish/quickstart.md`. — **run in the combined 045–049 gate, 2026-10-28: green**; `quickstart.md` not
       written (no numbers yet).
 - [X] T025 Stories: `docs/user-stories-and-workflows.md` US-REC-01 :297-309 (figure, "not after today"), :542 →
       «قائمة الانتظار»; `docs/user-stories-and-workflows.ar.md` US-REC-01 :301 (same), 21 × «غرفة الانتظار» → «قائمة
