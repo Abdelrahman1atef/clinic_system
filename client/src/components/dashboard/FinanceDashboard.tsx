@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ChartColumn, Coins, Landmark, Receipt, Wallet } from 'lucide-react';
+import { AlertTriangle, ChartColumn, Coins, HandCoins, Landmark, Receipt, Wallet } from 'lucide-react';
 import * as reportsApi from '../../api/reports';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
@@ -32,7 +32,7 @@ export function FinanceDashboard() {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const formatTime = useFormatTime();
-  const { can, scopeOf } = usePermissions();
+  const { can, canFully, scopeOf } = usePermissions();
   const own = (reportScopeOf(scopeOf('reports', 'read')) ?? 'summary') === 'summary';
   // The clinic's day when the page opened (as the clinic dashboard).
   const [date] = useState(localToday);
@@ -47,6 +47,8 @@ export function FinanceDashboard() {
 
   const money = (amount: string) => formatMoney(amount, data?.currency ?? 'SAR', language);
   const readsInvoices = can('invoices', 'read');
+  // 050 (MVP v1.48 §20): provider income and the insurer receivables are Income Read (was Invoices Read).
+  const readsIncome = can('income', 'read');
 
   const items = (m: reportsApi.DashboardAnswer['money']): ReportTotalItem[] => {
     const insurers = Number(m.revenue_today.insurers ?? 0);
@@ -75,24 +77,25 @@ export function FinanceDashboard() {
         hint: Number(m.overdue) > 0 ? t('dashboard.glance.overdue_hint', { amount: money(m.overdue) }) : undefined,
         icon: <AlertTriangle />,
         // A summary holder has no outstanding list (rule 3): their own income page instead.
-        to: own ? (readsInvoices ? '/billing/income' : undefined) : '/reports?tab=outstanding',
+        to: own ? (readsIncome ? '/billing/income' : undefined) : '/reports?tab=outstanding',
       },
     ];
     if (m.insurers_owe !== null) {
-      list.push({ key: 'insurers_owe', label: t('dashboard.glance.insurers_owe'), value: money(m.insurers_owe), icon: <Landmark />, to: readsInvoices ? '/billing/receivables' : undefined });
+      list.push({ key: 'insurers_owe', label: t('dashboard.glance.insurers_owe'), value: money(m.insurers_owe), icon: <Landmark />, to: readsIncome ? '/billing/receivables' : undefined });
     }
     return list;
   };
 
   const links: QuickLink[] = [
     { to: '/reports', labelKey: 'nav.reports', icon: ChartColumn },
-    ...(can('payments', 'read') ? [{ to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins }] : []),
-    ...(readsInvoices
-      ? [
-          { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt },
-          { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark },
-        ]
-      : []),
+    // 050 (§12 rule 37): the whole day's cash for a full Payments Read; one's own collections below it.
+    ...(canFully('payments', 'read')
+      ? [{ to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins }]
+      : can('payments', 'read')
+        ? [{ to: '/billing/collections', labelKey: 'nav.my_collections', icon: HandCoins }]
+        : []),
+    ...(readsInvoices ? [{ to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt }] : []),
+    ...(readsIncome ? [{ to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark }] : []),
   ];
 
   const failedText = report.error

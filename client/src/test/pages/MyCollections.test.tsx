@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import MyCollections from '../../pages/MyCollections';
+import * as billingApi from '../../api/billing';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+import { adminUser, makeApiError } from '../mocks/api';
+import { NAV_SECTIONS } from '../../layout/navigation';
+import { localToday } from '../../utils/date';
+import * as slip from '../../reports/CollectionsSlipReport';
+
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), collections: vi.fn() }));
+// The slip itself is built by react-pdf in a lazy chunk; here only what the page hands it is checked.
+vi.mock('../../reports/CollectionsSlipReport', () => ({ buildCollectionsSlipBlob: vi.fn(async () => new Blob(['%PDF'])) }));
+vi.mock('../../components/billing/reportHeaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/billing/reportHeaders')>()),
+  loadOrganizationHeader: vi.fn(async () => null),
+  printPdf: vi.fn(async (build: () => Promise<Blob>) => {
+    await build();
+  }),
+}));
+
+const row =(over: Partial<billingApi.CollectionRow> = {}): billingApi.CollectionRow => ({
+  id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', amount: '30.00', payment_method: 'cash', reference_number: null, refund_reason: null,
+  recorded_at: `${localToday()}T06:15:00.000Z`, recorded_time: '09:15', payment_date: localToday(), back_dated: false,
+  invoice: { id: 'i1', invoice_number: 'INV-2026-00001' }, patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-1' }, refund_of: null,
+  ...over,
+});
+
+const data = (over: Partial<billingApi.Collections> = {}): billingApi.Collections => ({
+  date: localToday(),
+  branch: { id: 'br1', name: 'Main', name_ar: 'الرئيسي' },
+  cashier: { id: 'u1', name: 'Admin User', name_ar: null, employee_number: 'R-07' },
+  currency: 'SAR',
+  by_method: [
+    { method: 'card', received: '20.00', refunded: '0.00', net: '20.00', count: 1 },
+    { method: 'cash', received: '40.00', refunded: '5.00', net: '35.00', count: 3 },
+  ],
+  cash_to_hand_over: '35.00',
+  total_received: '60.00',
+  total_refunded: '5.00',
+  net: '55.00',
+  payment_count: 3,
+  refund_count: 1,
+  invoice_count: 2,
+  payments: [
+    row(),
+    row({ id: 'pay2', payment_number: 'PAY-00002', amount: '20.00', payment_method: 'card', recorded_time: '10:00' }),
+    row({ id: 'pay3', payment_number: 'PAY-00003', amount: '10.00', recorded_time: '11:30', payment_date: '2026-01-02', back_dated: true, invoice: { id: 'i2', invoice_number: 'INV-2026-00002' } }),
+  ],
+  refunds: [row({ id: 'ref1', payment_number: 'PAY-00004', kind: 'refund', amount: '5.00', recorded_time: '12:00', refund_of: { id: 'pay1', payment_number: 'PAY-00001' } })],
+  generated_at: new Date().toISOString(),
+  ...over,
+});
+
+/** A Receptionist: Payments Read (a) — her own collections. */
+const desk = {
+  ...adminUser,
+  roles: ['receptionist'],
+  permissions: ['invoices:read', 'invoices:create', 'payments:read', 'payments:create'],
+  scopes: { 'invoices:read': 'all', 'invoices:create': 'all', 'payments:read': 'own', 'payments:create': 'all' } as Record<string, string> | undefined,
+  organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+};
+
+const render = (route = '/billing/collections', user = desk) =>
+  renderPage(<MyCollections />, { route, path: '/billing/collections', user: user as unknown as typeof adminUser });
+
+/** 050 (MVP v1.48 §12 rule 37, US2, US5): *My collections* — today's own collections by the recorded time, and the hand-over slip. */
+describe('<MyCollections>', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(billingApi.collections).mockReset().mockResolvedValue(data());
+    vi.mocked(slip.buildCollectionsSlipBlob).mockClear();
+  });
+
+  it('opens on today in the active branch: title, totals, cash to hand over, by method and her rows', async () => {
+    render();
+    expect(await screen.findByText('PAY-00001')).toBeInTheDocument();
+    expect(billingApi.collections).toHaveBeenCalledWith({ date: localToday(), branch_id: 'br1', received_by: undefined });
+    expect(screen.getByRole('heading', { level: 1, name: /My collections/ })).toBeInTheDocument();
+    expect(screen.getByText('Cash to hand over').parentElement).toHaveTextContent(/35\.00/);
+    expect(screen.getByText('On 2 invoices')).toBeInTheDocument();
+    const cash = screen.getAllByText('Cash').map((el) => el.closest('tr')).find((tr) => tr && within(tr).queryByText('3'));
+    expect(cash).toBeTruthy();
+    expect(within(screen.getByText('PAY-00001').closest('tr') as HTMLElement).getByRole('link', { name: 'INV-2026-00001' })).toHaveAttribute('href', '/billing/invoices/i1');
+    // The refund is listed apart, with a minus.
+    const refundRow = screen.getByText('PAY-00004').closest('tr') as HTMLElement;
+    expect(within(refundRow).getByText(/^-/)).toHaveTextContent(/5\.00/);
+  });
+
+  it('marks a row whose payment date differs from the day it was recorded (Dated …)', async () => {
+    render();
+    const dated = (await screen.findByText('PAY-00003')).closest('tr') as HTMLElement;
+    expect(within(dated).getByText('Dated 2026-01-02')).toBeInTheDocument();
+    expect(within(screen.getByText('PAY-00001').closest('tr') as HTMLElement).queryByText(/^Dated/)).toBeNull();
+  });
+
+  it('a day with nothing recorded shows the empty state, and the slip still prints', async () => {
+    vi.mocked(billingApi.collections).mockResolvedValue(
+      data({ by_method: [], payments: [], refunds: [], total_received: '0.00', total_refunded: '0.00', net: '0.00', cash_to_hand_over: '0.00', invoice_count: 0, payment_count: 0, refund_count: 0 })
+    );
+    render();
+    expect((await screen.findAllByText('Nothing recorded on this day')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Print hand-over slip' })).toBeEnabled();
+  });
+
+  it('Print hand-over slip builds the slip of what is shown, in one click', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('PAY-00001');
+    await u.click(screen.getByRole('button', { name: 'Print hand-over slip' }));
+    await waitFor(() => expect(slip.buildCollectionsSlipBlob).toHaveBeenCalledTimes(1));
+    const props = vi.mocked(slip.buildCollectionsSlipBlob).mock.calls[0][0];
+    expect(props).toMatchObject({ rtl: false, language: 'en' });
+    expect(props.collections.payments.map((p) => p.id)).toEqual(['pay1', 'pay2', 'pay3']);
+    expect(props.collections.cash_to_hand_over).toBe('35.00');
+    expect(props.printedAt).toContain(localToday());
+  });
+
+  it('changing the day reads again', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('PAY-00001');
+    const date = screen.getByLabelText('Day');
+    await u.clear(date);
+    await u.type(date, '2026-01-02');
+    await waitFor(() => expect(billingApi.collections).toHaveBeenLastCalledWith({ date: '2026-01-02', branch_id: 'br1', received_by: undefined }));
+  });
+
+  it('opens one person\'s collections from the cash summary (?received_by=&date=&branch_id=), titled with their name', async () => {
+    const north = '22222222-2222-4222-8222-222222222222';
+    const aya = '33333333-3333-4333-8333-333333333333';
+    vi.mocked(billingApi.collections).mockResolvedValue(data({ cashier: { id: aya, name: 'Aya Desk', name_ar: null, employee_number: null } }));
+    render(`/billing/collections?received_by=${aya}&date=2026-09-03&branch_id=${north}`, { ...desk, roles: ['accountant'], scopes: { ...desk.scopes, 'payments:read': 'all' } });
+    await waitFor(() => expect(billingApi.collections).toHaveBeenCalledWith({ date: '2026-09-03', branch_id: north, received_by: aya }));
+    expect(await screen.findByRole('heading', { level: 1, name: /Collections — Aya Desk/ })).toBeInTheDocument();
+  });
+
+  it('shows the server\'s refusal (a colleague\'s collections under (a) answer 403)', async () => {
+    vi.mocked(billingApi.collections).mockRejectedValue(makeApiError(403, 'You do not have permission to perform this action'));
+    render(`/billing/collections?received_by=33333333-3333-4333-8333-333333333333`);
+    expect(await screen.findByText('You do not have permission to perform this action')).toBeInTheDocument();
+    expect(screen.queryByText('PAY-00001')).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    render();
+    expect(await screen.findByRole('heading', { level: 1, name: /تحصيلاتي/ })).toBeInTheDocument();
+    expect(screen.getByText('النقد المطلوب تسليمه')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'طباعة إيصال التسليم' })).toBeInTheDocument();
+    expect(screen.getAllByText('سارة علي').length).toBeGreaterThan(0);
+  });
+
+  it('is in the sidebar below full Payments Read only: My collections, one click', () => {
+    const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/collections');
+    expect(item).toMatchObject({ labelKey: 'nav.my_collections', permissions: ['payments:read'], narrowScope: true });
+  });
+});

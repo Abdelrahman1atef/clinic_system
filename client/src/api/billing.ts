@@ -97,10 +97,63 @@ export interface VisitsToInvoicePage {
 export const visitsToInvoice = async (query: VisitsToInvoiceQuery = {}): Promise<VisitsToInvoicePage> =>
   (await api.get<VisitsToInvoicePage>('/billing/visits-to-invoice', { params: Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== '')) })).data;
 
-/** Payments Read: the day's payments by method and receiver, refunds apart. */
+/** Payments Read: the day's payments by method and receiver, refunds apart (050: a Payments Read (a) reader gets her own rows only). */
 export const cashSummary = async (params: { date?: string; branch_id?: string } = {}): Promise<CashSummary> =>
   (await api.get<CashSummary>('/billing/cash-summary', { params })).data;
 
-/** Invoices Read: billed by issue date, collected by payment date. A doctor always reads their own. */
+/** 050 (MVP v1.48 §12 rule 37): one payment or refund row of a person's collections. */
+export interface CollectionRow {
+  id: string;
+  payment_number: string;
+  kind: 'payment' | 'refund';
+  amount: string;
+  payment_method: string;
+  reference_number: string | null;
+  refund_reason: string | null;
+  /** The instant it was recorded (ISO) and its `HH:mm` in the clinic's time zone. */
+  recorded_at: string;
+  recorded_time: string;
+  payment_date: string;
+  /** The payment date differs from the day it was recorded — it still counts on the recorded day. */
+  back_dated: boolean;
+  invoice: { id: string; invoice_number: string | null };
+  patient: PersonRef & { patient_number: string };
+  refund_of: { id: string; payment_number: string } | null;
+}
+
+/** 050 (MVP v1.48 §12 rule 37): what one person recorded on one local day of the clinic, in one branch. */
+export interface Collections {
+  date: string;
+  branch: { id: string; name: string | null; name_ar: string | null };
+  cashier: PersonRef & { employee_number: string | null };
+  currency: string;
+  by_method: (CashFigures & { method: string; count: number })[];
+  /** Cash received less cash refunded. */
+  cash_to_hand_over: string;
+  total_received: string;
+  total_refunded: string;
+  net: string;
+  payment_count: number;
+  refund_count: number;
+  invoice_count: number;
+  payments: CollectionRow[];
+  refunds: CollectionRow[];
+  generated_at: string;
+}
+
+export interface CollectionsQuery {
+  date?: string;
+  branch_id?: string;
+  received_by?: string;
+}
+
+/**
+ * 050 Payments Read: a person's collections of a day by the recorded instant — one's own under (a) (naming anyone else is 403);
+ * a full grant names any member (`received_by`). No `branch_id` = the active branch.
+ */
+export const collections = async (query: CollectionsQuery = {}): Promise<Collections> =>
+  (await api.get<Collections>('/billing/collections', { params: Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== '')) })).data;
+
+/** 050: Income Read (was Invoices Read) — billed by issue date, collected by payment date. A doctor always reads their own. */
 export const providerIncome = async (params: { provider_id?: string; from?: string; to?: string } = {}): Promise<ProviderIncome> =>
   (await api.get<ProviderIncome>('/billing/provider-income', { params })).data;

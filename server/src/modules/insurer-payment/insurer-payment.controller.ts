@@ -10,8 +10,11 @@ const actorOf = (req: Request): insurerService.Actor => {
   return { id, organization_id, branch_id };
 };
 
-/** A doctor's Invoices Read is `summary`. */
-const scopeOf = (req: Request): insurerService.Scope => (resolvedPermission(req)?.scope === 'summary' ? 'summary' : 'all');
+/**
+ * 050 (MVP v1.48 §20 note, FR-004): Income Read mapped explicitly — only `all` reads every insurer's money; a doctor's (a), or any
+ * other narrower scope, reads their own. Before 050 every scope but `summary` read as everyone's.
+ */
+const scopeOf = (req: Request): insurerService.Scope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'self');
 
 export const getReceivables = async (req: Request, res: Response) => successResponse(res, await insurerService.receivables(req.params.id as string, actorOf(req), scopeOf(req)));
 

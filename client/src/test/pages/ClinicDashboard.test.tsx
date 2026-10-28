@@ -142,7 +142,7 @@ describe('<ClinicDashboard>', () => {
   });
 
   describe('My card (FR-104)', () => {
-    it('shows a provider their photo, name, role, employee number, room and specialty — and no My income without Invoices Read', async () => {
+    it('shows a provider their photo, name, role, employee number, room and specialty — and no My income without Income Read', async () => {
       renderDashboard(doctor);
       const mine = await region('My card');
       expect(within(mine).getByText('Dina Doctor')).toBeInTheDocument();
@@ -157,16 +157,22 @@ describe('<ClinicDashboard>', () => {
       expect(screen.queryByRole('link', { name: /My income/i })).toBeNull();
     });
 
-    it('022 US10: a provider with Invoices Read gets My income, one click to /billing/income', async () => {
+    it('022 US10 / 050: a provider with Income Read (a) gets My income, one click to /billing/income', async () => {
       const u = userEvent.setup();
-      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary' } });
+      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read', 'income:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary', 'income:read': 'own' } });
       const mine = await region('My card');
       await u.click(within(mine).getByRole('button', { name: 'My income' }));
       expect(await screen.findByText('target /billing/income')).toBeInTheDocument();
     });
 
-    it('022 US10: a user who is not a provider has no My income even with Invoices Read', async () => {
-      renderDashboard({ ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read'] });
+    it('050: Invoices Read alone (no Income Read) gives no My income', async () => {
+      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary' } });
+      await region('My card');
+      expect(screen.queryByRole('button', { name: 'My income' })).toBeNull();
+    });
+
+    it('022 US10: a user who is not a provider has no My income even with Income Read', async () => {
+      renderDashboard({ ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read', 'income:read'] });
       await region('My card');
       expect(screen.queryByRole('button', { name: 'My income' })).toBeNull();
     });

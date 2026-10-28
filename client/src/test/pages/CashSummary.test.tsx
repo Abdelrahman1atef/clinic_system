@@ -101,9 +101,20 @@ describe('<CashSummary>', () => {
     expect(billingApi.cashSummary).toHaveBeenCalledTimes(1);
   });
 
-  it('is reachable from the sidebar: a Cash summary item behind payments:read', () => {
+  it('is reachable from the sidebar: a Cash summary item behind payments:read at full scope (050)', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/cash-summary');
-    expect(item).toMatchObject({ labelKey: 'nav.cash_summary', permissions: ['payments:read'] });
+    expect(item).toMatchObject({ labelKey: 'nav.cash_summary', permissions: ['payments:read'], fullScope: true });
     expect(receptionistUser.permissions).not.toContain('payments:read');
+  });
+
+  // 050 (MVP v1.48 §12 rule 37, US5): each receiver opens their collections of the day and branch, where the slip prints.
+  it('each name in By receiver opens that person\'s collections of the summary\'s day and branch', async () => {
+    render();
+    await screen.findByText('PAY-00001');
+    const links = screen.getAllByRole('link', { name: 'Aya Accounts' });
+    expect(links).toHaveLength(1);
+    const href = links[0].getAttribute('href') ?? '';
+    expect(href.startsWith('/billing/collections?')).toBe(true);
+    expect(Object.fromEntries(new URLSearchParams(href.split('?')[1]))).toEqual({ received_by: 'u1', date: localToday(), branch_id: 'br1' });
   });
 });

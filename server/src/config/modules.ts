@@ -37,7 +37,8 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),
   mod('core.plans', 'records', 'core', ['treatment_plans']),
-  mod('core.billing', 'records', 'core', ['services', 'invoices', 'payments']),
+  // 050 (MVP v1.48 §20): Income Read — provider income, insurer receivables and the insurer-payment list.
+  mod('core.billing', 'records', 'core', ['services', 'invoices', 'payments', 'income']),
   mod('core.billing.insurance', 'records', 'core', ['insurance_companies']),
   mod('core.communication.manual', 'records', 'core', ['messages', 'message_templates']),
   mod('core.communication.automations.basic', 'tool', 'core'),

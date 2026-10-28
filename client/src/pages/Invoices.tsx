@@ -53,8 +53,10 @@ export default function Invoices() {
   const [searchParams, setSearchParams] = useSearchParams();
   const view: 'invoices' | 'visits' = searchParams.get('view') === 'visits' ? 'visits' : 'invoices';
   const setView = (next: 'invoices' | 'visits') => setSearchParams(next === 'visits' ? { view: 'visits' } : {}, { replace: true });
-  // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the desk and accounts.
-  const canFilterProvider = canFully('invoices', 'read') && !!providers.length;
+  // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
+  // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
+  const readsAnyIncome = canFully('income', 'read');
+  const canFilterProvider = readsAnyIncome && !!providers.length;
   // Reception notes N9 (2026-10-22): payment straight from the list — an issued invoice with a balance, or a draft that the
   // payment dialog issues first (Invoices Create) — instead of *Open* → *Issue* → *Record payment*.
   const [paying, setPaying] = useState<string | null>(null);
@@ -63,9 +65,9 @@ export default function Invoices() {
     (invoice.status === 'draft' ? can('invoices', 'create') : PAYABLE.includes(invoice.status) && Number(invoice.patient_balance) > 0);
 
   useEffect(() => {
-    // The doctor list comes from an Invoices Read source — the provider-income picker — so the accounts desk (no Appointments
-    // Read) has it too. One day's window keeps the figures it also computes small.
-    if (canFully('invoices', 'read')) {
+    // The doctor list comes from the provider-income picker (050: Income Read at full scope), so the accounts desk (no
+    // Appointments Read) has it too. One day's window keeps the figures it also computes small.
+    if (readsAnyIncome) {
       const day = localToday();
       billingApi
         .providerIncome({ from: day, to: day })
@@ -130,7 +132,7 @@ export default function Invoices() {
       <div>
         <PageHeader title={t('invoice.title')} icon={<Receipt />} />
         {viewSwitch}
-        <VisitsToInvoicePanel providers={canFully('invoices', 'read') ? providers : []} />
+        <VisitsToInvoicePanel providers={readsAnyIncome ? providers : []} />
       </div>
     );
   }

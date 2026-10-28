@@ -284,7 +284,18 @@
         "The totals break down by payment method — cash, card, bank transfer and insurer.",
         "Print or export it for the end-of-day record."
       ],
-      "related": ["take_payment", "read_reports"]
+      "related": ["take_payment", "read_reports", "my_collections"]
+    },
+    "my_collections": {
+      "title": "Count your collections and print the hand-over slip",
+      "summary": "My collections shows only the money you recorded today in your branch — by method, with the cash you should hand over — and prints a slip to sign at the end of your shift.",
+      "steps": [
+        "Open Billing > My collections. It opens on today and on the branch you are working in.",
+        "Check Cash to hand over (cash received less cash refunded) and the totals by method against your drawer.",
+        "A payment you recorded today with an earlier payment date still counts today; it is marked Dated with that date.",
+        "Choose Print hand-over slip, count the cash with the person who receives it, and both sign the slip."
+      ],
+      "related": ["take_payment", "issue_invoice", "cash_summary"]
     },
     "read_reports": {
       "title": "Read reports",

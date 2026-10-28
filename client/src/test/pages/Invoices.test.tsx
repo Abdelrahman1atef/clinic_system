@@ -27,7 +27,13 @@ const row = (over: Partial<invoicesApi.InvoiceSummary> = {}): invoicesApi.Invoic
 });
 const draft = row({ id: 'inv2', invoice_number: null, status: 'draft', patient: { id: 'p2', name: 'Omar Hasan', name_ar: null, patient_number: 'P-00002' }, total: '50.00', patient_balance: '50.00' });
 
-const accountant = { ...adminUser, permissions: [...adminUser.permissions, 'invoices:read'], scopes: { ...adminUser.scopes, 'invoices:read': 'all' }, organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
+// 050 (MVP v1.48 §20): the doctor filter comes from the provider-income picker — Income Read at full scope.
+const accountant = {
+  ...adminUser,
+  permissions: [...adminUser.permissions, 'invoices:read', 'income:read'],
+  scopes: { ...adminUser.scopes, 'invoices:read': 'all', 'income:read': 'all' },
+  organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+};
 const doctor = { ...doctorUser, permissions: [...doctorUser.permissions, 'invoices:read'], scopes: { ...doctorUser.scopes, 'invoices:read': 'summary' }, organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
 
 const Where = () => {
@@ -152,13 +158,28 @@ describe('<Invoices>', () => {
   it('an accountant (Invoices Read, no Appointments Read) still filters by doctor', async () => {
     const user = userEvent.setup();
     const books = {
-      ...adminUser, roles: ['accountant'], is_provider: false, permissions: ['invoices:read', 'payments:read'], scopes: { 'invoices:read': 'all', 'payments:read': 'all' },
+      ...adminUser, roles: ['accountant'], is_provider: false, permissions: ['invoices:read', 'payments:read', 'income:read'], scopes: { 'invoices:read': 'all', 'payments:read': 'all', 'income:read': 'all' },
       organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
     };
     renderList(books as unknown as typeof adminUser);
     await screen.findByText('INV-2026-00001');
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Doctor' }), 'u2');
     await waitFor(() => expect(invoicesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ provider_id: 'u2' })));
+  });
+
+  it('050: the front desk (Invoices Read, no Income Read) gets no doctor filter and never reads provider income', async () => {
+    const frontDesk = {
+      ...adminUser, roles: ['receptionist'], is_provider: false,
+      permissions: ['invoices:read', 'invoices:create', 'payments:read', 'payments:create'],
+      scopes: { 'invoices:read': 'all', 'invoices:create': 'all', 'payments:read': 'own', 'payments:create': 'all' },
+      organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
+    };
+    renderList(frontDesk as unknown as typeof adminUser);
+    await screen.findByText('INV-2026-00001');
+    expect(screen.queryByRole('combobox', { name: 'Doctor' })).toBeNull();
+    expect(billingApi.providerIncome).not.toHaveBeenCalled();
+    // Collecting is unchanged (037/039): the row still offers the payment.
+    expect(screen.getByRole('button', { name: 'Record payment on invoice INV-2026-00001' })).toBeInTheDocument();
   });
 
   it('is in the sidebar for Invoices Read', () => {
@@ -177,8 +198,8 @@ describe('<Invoices> — Visits to invoice', () => {
   const page = (items: billingApi.VisitToInvoice[]) => ({ state: items[0]?.state ?? ('not_invoiced' as const), items, total: items.length, skip: 0, take: 20 });
   const books = {
     ...adminUser, roles: ['accountant'], is_provider: false,
-    permissions: ['invoices:read', 'invoices:create', 'invoices:update', 'payments:read'],
-    scopes: { 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all', 'payments:read': 'all' },
+    permissions: ['invoices:read', 'invoices:create', 'invoices:update', 'payments:read', 'income:read'],
+    scopes: { 'invoices:read': 'all', 'invoices:create': 'all', 'invoices:update': 'all', 'payments:read': 'all', 'income:read': 'all' },
     organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
   } as unknown as typeof adminUser;
   const desk = {

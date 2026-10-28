@@ -51,7 +51,8 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
   const { can } = usePermissions();
   const mayRemind = can('messages', 'send');
   const mayOpenPatient = can('patients', 'read');
-  const mayOpenReceivables = can('invoices', 'read');
+  // 050 (MVP v1.48 §20): the insurer receivables are Income Read (was Invoices Read).
+  const mayOpenReceivables = can('income', 'read');
 
   // The minimum as typed, and as sent (debounced; an invalid amount is never sent).
   const [minInput, setMinInput] = useState('');

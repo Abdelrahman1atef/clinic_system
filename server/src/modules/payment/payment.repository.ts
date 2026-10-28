@@ -30,10 +30,16 @@ export interface ListFilters {
   invoice_id?: string;
   /** 047 (MVP v1.45 §6 rule 35): a branch-limited member's work list — the payments of their branches' invoices. */
   branch_ids?: readonly string[];
+  /**
+   * 050 (MVP v1.48 §20 (a)): a Payments Read (a) reader's work list — only the rows they recorded. ANDed with `received_by`, so
+   * naming somebody else gives an empty list.
+   */
+  own_receiver?: string;
 }
 
 const whereOf = (f: ListFilters): Prisma.PaymentWhereInput => ({
   organization_id: f.organization_id,
+  ...(f.own_receiver ? { AND: [{ received_by: f.own_receiver }] } : {}),
   ...(f.from || f.to ? { payment_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
   ...(f.method ? { payment_method: f.method as Prisma.PaymentWhereInput['payment_method'] } : {}),
   ...(f.kind ? { kind: f.kind as Prisma.PaymentWhereInput['kind'] } : {}),

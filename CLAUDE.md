@@ -677,6 +677,26 @@ server/src/
                                      #   + *Set the fee*, WalkInCheckInDialog notice, VisitServicesCard fee_not_set, Signup question, Help
                                      #   finish_setup. Tests: the shared test clinic is set up (tests/setup/auth.ts setUpBilling;
                                      #   seedOrgBranchAdmin({ setup: false }) for the unset one).
+  # 050 (reception money — the dentist's feedback of 2026-10-27, owner decisions 2026-10-28 D1–D6; MVP v1.48 §12 rules 22, 25,
+                                     #   37, §20 — see specs/050-reception-money/): §20 new pair `income:read` (Owner, Admin, Accountant all; Doctor
+                                     #   own; never Receptionist / Assistant; module core.billing) gates GET /billing/provider-income, GET
+                                     #   /insurance-companies/:id/receivables and GET /insurer-payments (POST /insurer-payments stays Invoices Update);
+                                     #   the Receptionist's Payments Read is `own`. Controllers map the grant scope explicitly — only `all` reads
+                                     #   everyone's (billing / insurer-payment / payment `scopeOf` → 'all' | 'self'; before 050 every scope but
+                                     #   `summary` read as all). GET /payments under a narrower scope adds `own_receiver` (ANDed with received_by)
+                                     #   unless patient_id / invoice_id is named; the cash summary under it = own rows, by_receiver = self.
+                                     #   GET /billing/collections (Payments Read; date, branch_id, received_by) = billing.service collections():
+                                     #   rows by created_at in the clinic's local day (startOfDayInZone), branchInScope, (a) other → 403, full → any
+                                     #   member (unknown 404); by_method + count, cash_to_hand_over, invoice_count, back_dated, recorded_time; no
+                                     #   audit. Migration 20261029110000_reception_money (index payments (organization_id, received_by, created_at);
+                                     #   per-organisation data steps: income:read to system Owner/Admin/Accountant all + Doctor own, custom roles
+                                     #   with invoices:read at the matching scope, system Receptionist payments:read all → own; rollback
+                                     #   prisma/rollback/20261029110000_reception_money.sql; tests/migrations/reception-money-grants.test.ts).
+                                     #   Client: navigation `narrowScope` (My collections, HandCoins) + Payments / Cash summary `fullScope` +
+                                     #   Receivables / Provider income `income:read`; App.tsx guards + lazy billing/collections; pages/MyCollections,
+                                     #   reports/CollectionsSlipReport (signature blocks), CashSummary *By receiver* links, income:read in MyIncome,
+                                     #   Invoices (doctor filter), MyCard, FinanceDashboard, TodayAtAGlance, OutstandingTab, RevenueTab; help topic
+                                     #   my_collections.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

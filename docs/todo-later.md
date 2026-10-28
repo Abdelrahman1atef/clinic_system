@@ -181,6 +181,37 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 050 reception money (owner — the dentist's feedback of 2026-10-27, your answers D1–D6 of 2026-10-28)
+
+Written on `050-reception-money` (MVP v1.48), stacked on 049; the local gate has not been run yet — run it, then merge on
+your go after 049. Your decisions (final): **D1** the Receptionist never sees the doctors' income — a new grant *Income —
+Read* (Owner, Admin, Accountant; a doctor their own), refused by the API; **D2** *My collections* = only the money she
+recorded today (by the time it was recorded, never the payment date), with a printable hand-over slip; **D3** other
+receptionists' payments are hidden from her work lists (Payments Read (a)) while a patient's or an invoice's payments and
+the Today board stay whole; **D4** her Billing section = *Invoices* + *My collections*; **D5** no hand-over confirmation
+step; **D6** existing clinics upgraded by a data step. Walks, in English and Arabic, as `clinic_app`:
+
+- [ ] **Review custom roles (release note)** — after the upgrade open *Roles*: a custom role copied from the Receptionist
+      still reads every payment (Payments Read `all`) until you set it to *own*; a custom role that reads invoices now also
+      reads income (*Income and receivables*) at the matching scope — remove it where that role must not see doctors' income.
+- [ ] **Receptionist** — the sidebar's Billing shows *Invoices* and *My collections* only; typing `/billing/income`,
+      `/billing/receivables`, `/billing/payments` or `/billing/cash-summary` lands on the dashboard. *Check in and pay* and
+      *Take payment* work as before; the patient's *Billing* tab and the invoice page list every payment (a colleague's too)
+      with receipts; the Today board still names who took the fee.
+- [ ] **My collections** — take two cash payments and one card payment, then open *My collections*: the totals by method,
+      *Cash to hand over* and the invoice count match; a payment saved today with an earlier payment date counts today and
+      shows *Dated …*. *Print hand-over slip*: the clinic header, your name and employee number, the branch, the day, the
+      print time, the totals, the rows, and the *Handed over by* / *Received by* boxes (name, signature, time) — in Arabic
+      right to left. A day with nothing recorded still prints.
+- [ ] **Two branches** — a receptionist in two branches: *My collections* follows the header's branch switcher.
+- [ ] **Accounts desk** — the Accountant keeps *Payments*, *Receivables*, *Cash summary* and *Provider income*; in the cash
+      summary's *By receiver* card each name opens that person's collections, where that slip prints.
+- [ ] **Doctor** — *My income* and *Receivables* show only their own; the provider picker is not offered.
+- [ ] **Still open (your call)** — a recorded hand-over confirmed by a second person (brief D4 option B), drawer sessions,
+      floats and blind counts (§23); restricting the payment date in the API.
+- [ ] **Rollback** — rolling back past v1.48 may run `server/prisma/rollback/20261029110000_reception_money.sql` (it puts the
+      grants back; the previous release runs without it).
+
 ## 049 setup readiness (owner — your request and decisions of 2026-10-28)
 
 Written on `049-setup-readiness` (MVP v1.47), stacked on 048; the local gate has not been run yet — run it, then merge on

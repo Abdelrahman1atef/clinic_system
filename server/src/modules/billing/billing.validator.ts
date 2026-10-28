@@ -7,6 +7,8 @@ const optionalDateQuery = (field: string) => query(field).optional({ values: 'nu
 
 export const validateCashSummary = [optionalDateQuery('date'), optionalUuidQuery('branch_id')];
 export const validateProviderIncome = [optionalUuidQuery('provider_id'), optionalDateQuery('from'), optionalDateQuery('to')];
+/** 050 `GET /billing/collections` (MVP v1.48 §12 rule 37): the local day, the branch and whose collections. */
+export const validateCollections = [optionalDateQuery('date'), optionalUuidQuery('branch_id'), optionalUuidQuery('received_by')];
 
 /** `GET /billing/visits-to-invoice` (MVP v1.17 §12 rule 27): state, reason (no-charge list), provider, visit dates, page. */
 export const validateVisitsToInvoice = [

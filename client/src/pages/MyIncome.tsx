@@ -23,14 +23,14 @@ const monthRange = (today: string, offset: number) => {
 /**
  * 022 US10 (contracts/ui.md *MyIncome*; MVP v1.17 §12 rule 23): billed (invoices by issue date) and collected (payments less
  * refunds by payment date) for a period, by day and by service. A doctor reads only their own; Owner, Admin and Accountant
- * pick a provider. Invoices Read.
+ * pick a provider. 050 (MVP v1.48 §20): Income Read (was Invoices Read) — the doctor's (a) is their own, never the Receptionist.
  */
 export default function MyIncome() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { canFully } = usePermissions();
   const today = useMemo(() => localToday(), []);
-  const everyone = canFully('invoices', 'read');
+  const everyone = canFully('income', 'read');
   const [period, setPeriod] = useState<Period>('this_month');
   const [custom, setCustom] = useState({ from: monthRange(today, 0).from, to: today });
   const [providerId, setProviderId] = useState('');

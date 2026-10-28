@@ -168,7 +168,8 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
   const title = t(own ? 'dashboard.glance.title_own' : 'dashboard.glance.title');
   const count = (n: number) => formatNumber(n, language, 0);
   const money = (amount: string) => formatMoney(amount, data?.currency ?? 'SAR', language);
-  const readsInvoices = can('invoices', 'read');
+  // 050 (MVP v1.48 §20): *My income* and the insurer receivables are Income Read (was Invoices Read).
+  const readsIncome = can('income', 'read');
 
   const statusFigures = (a: NonNullable<reportsApi.DashboardAnswer['appointments']>): Figure[] => [
     {
@@ -221,7 +222,7 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
         zero: Number(m.outstanding) === 0,
         hint: overdue > 0 ? t('dashboard.glance.overdue_hint', { amount: money(m.overdue) }) : undefined,
         // The doctor has no outstanding list (rule 3): their own income page instead.
-        to: own ? (readsInvoices ? '/billing/income' : null) : reportOf('outstanding', false),
+        to: own ? (readsIncome ? '/billing/income' : null) : reportOf('outstanding', false),
       },
     ];
     if (!own && m.insurers_owe !== null) {
@@ -230,7 +231,7 @@ export function TodayAtAGlance({ date, reloadKey }: TodayAtAGlanceProps) {
         label: t('dashboard.glance.insurers_owe'),
         value: money(m.insurers_owe),
         zero: Number(m.insurers_owe) === 0,
-        to: readsInvoices ? '/billing/receivables' : null,
+        to: readsIncome ? '/billing/receivables' : null,
       });
     }
     return list;

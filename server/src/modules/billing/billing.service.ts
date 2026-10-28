@@ -2,7 +2,7 @@ import { logger } from '../../config/logger';
 import { AppError, forbidden, notFound } from '../../shared/errors';
 
 import { personRef } from '../../shared/person';
-import { addDays, dateInZone, isoDate, nowInZone, parseDate, startOfDayInZone } from '../../shared/time';
+import { addDays, dateInZone, fromMinutes, isoDate, nowInZone, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import { JOB_STATUSES } from '../../shared/tenant-status';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
@@ -23,7 +23,12 @@ export interface Actor {
   organization_id: string;
   branch_id: string;
 }
-export type Scope = 'all' | 'summary';
+/**
+ * 050 (MVP v1.48 §20 note, FR-004): what a grant lets the reader see — `all` = everyone's; `self` = only the reader's own
+ * (a doctor's Invoices Read (b) and Income Read (a), a Receptionist's Payments Read (a), any narrower custom grant). The
+ * controllers map the grant scope explicitly: only `all` reads as everyone's, so a narrower scope never fails open.
+ */
+export type Scope = 'all' | 'self';
 
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
 
@@ -62,11 +67,17 @@ interface Bucket {
 const net = (b: Bucket) => b.received - b.refunded;
 const figures = (b: Bucket) => ({ received: fromUnits(b.received), refunded: fromUnits(b.refunded), net: fromUnits(net(b)) });
 
-/** `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). */
-export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor) => {
+/**
+ * `GET /billing/cash-summary`: the day's payments by method and by receiver, refunds counted apart (and listed). 050 (MVP v1.48
+ * §12 rule 25): under Payments Read (a) only the reader's own rows, so `by_receiver` holds the reader alone (fails closed).
+ */
+export const cashSummary = async (query: { date?: string; branch_id?: string }, actor: Actor, scope: Scope) => {
   const branch_id = await branchInScope(query.branch_id, actor);
   const date = query.date ?? nowInZone((await repo.organizationTimezone(actor.organization_id))?.timezone ?? 'Asia/Riyadh').date;
-  const [rows, currency] = await Promise.all([repo.findDayPayments(actor.organization_id, branch_id, date), invoiceRepo.organizationCurrency(actor.organization_id)]);
+  const [rows, currency] = await Promise.all([
+    repo.findDayPayments(actor.organization_id, branch_id, date, scope === 'all' ? undefined : actor.id),
+    invoiceRepo.organizationCurrency(actor.organization_id),
+  ]);
 
   const byMethod = new Map<string, Bucket>();
   const byReceiver = new Map<string, Bucket & { receiver: ReturnType<typeof personRef> }>();
@@ -110,6 +121,98 @@ export const cashSummary = async (query: { date?: string; branch_id?: string }, 
   };
 };
 
+// ---- own collections (050, MVP v1.48 §12 rule 37) -------------------------------------------------------------------
+
+export interface CollectionsQuery {
+  date?: string;
+  branch_id?: string;
+  received_by?: string;
+}
+
+/**
+ * `GET /billing/collections` (rule 37): the payment and refund rows one person recorded on one local day of the organisation
+ * — by the instant they were recorded (`created_at`), never the payment date, which can be back-dated — on invoices of the
+ * branch (the active one by default, 047). Under Payments Read (a) the person is always the reader (naming anyone else → 403);
+ * a full Payments Read names any member (default: the reader; an unknown one → 404). A refund belongs to whoever recorded it.
+ * Read-only: no audit entry and no report event, as the cash summary.
+ */
+export const collections = async (q: CollectionsQuery, actor: Actor, scope: Scope) => {
+  if (scope !== 'all' && q.received_by && q.received_by !== actor.id) throw forbidden();
+  const branch_id = await branchInScope(q.branch_id, actor);
+  const cashierId = scope === 'all' ? (q.received_by ?? actor.id) : actor.id;
+  const [cashier, branch, org, currency] = await Promise.all([
+    repo.findCashier(cashierId, actor.organization_id),
+    repo.findBranch(branch_id, actor.organization_id),
+    repo.organizationTimezone(actor.organization_id),
+    invoiceRepo.organizationCurrency(actor.organization_id),
+  ]);
+  if (!cashier) throw notFound('errors.not_found');
+  const timezone = org?.timezone ?? 'Asia/Riyadh';
+  const date = q.date ?? nowInZone(timezone).date;
+  // [local midnight of the day, local midnight of the next day) in the organisation's time zone, whatever the server's.
+  const rows = await repo.findCollections(actor.organization_id, cashierId, branch_id, startOfDayInZone(date, timezone), startOfDayInZone(addDays(date, 1), timezone));
+
+  const byMethod = new Map<string, Bucket & { count: number }>();
+  const total: Bucket = { received: 0, refunded: 0 };
+  const invoices = new Set<string>();
+  const present = (r: (typeof rows)[number]) => {
+    const recorded = zonedDateTime(r.created_at, timezone);
+    const payment_date = isoDate(r.payment_date);
+    return {
+      id: r.id,
+      payment_number: r.payment_number,
+      kind: r.kind,
+      amount: amount(r.amount),
+      payment_method: r.payment_method,
+      reference_number: r.reference_number,
+      refund_reason: r.refund_reason,
+      recorded_at: r.created_at,
+      /** `HH:mm` of the recorded instant in the organisation's time zone. */
+      recorded_time: fromMinutes(recorded.minutes),
+      payment_date,
+      /** The payment date differs from the day it was recorded (rule 37 — it still counts on the recorded day). */
+      back_dated: payment_date !== recorded.date,
+      invoice: r.invoice,
+      patient: { ...personRef(r.patient), patient_number: r.patient.patient_number },
+      refund_of: r.refund_of ? { id: r.refund_of.id, payment_number: r.refund_of.payment_number } : null,
+    };
+  };
+
+  for (const r of rows) {
+    const units = toUnits(r.amount.toString());
+    const key = r.kind === 'refund' ? 'refunded' : 'received';
+    const m = byMethod.get(r.payment_method) ?? { received: 0, refunded: 0, count: 0 };
+    m[key] += units;
+    m.count += 1;
+    byMethod.set(r.payment_method, m);
+    total[key] += units;
+    if (r.kind !== 'refund') invoices.add(r.invoice_id);
+  }
+  const cash = byMethod.get('cash') ?? { received: 0, refunded: 0, count: 0 };
+  const payments = rows.filter((r) => r.kind !== 'refund').map(present);
+  const refunds = rows.filter((r) => r.kind === 'refund').map(present);
+
+  return {
+    date,
+    branch: { id: branch_id, name: branch?.name ?? null, name_ar: branch?.name_ar ?? null },
+    cashier: { ...personRef(cashier), employee_number: cashier.employee_number },
+    currency,
+    by_method: [...byMethod].sort(([a], [b]) => a.localeCompare(b)).map(([method, b]) => ({ method, ...figures(b), count: b.count })),
+    /** Cash received less cash refunded — what the drawer should hold from this person's day. */
+    cash_to_hand_over: fromUnits(net(cash)),
+    total_received: fromUnits(total.received),
+    total_refunded: fromUnits(total.refunded),
+    net: fromUnits(net(total)),
+    payment_count: payments.length,
+    refund_count: refunds.length,
+    /** The invoices this person collected on that day (payment rows, refunds left out). */
+    invoice_count: invoices.size,
+    payments,
+    refunds,
+    generated_at: new Date().toISOString(),
+  };
+};
+
 // ---- a provider's income (US10) -------------------------------------------------------------------------------------
 
 export interface IncomeQuery {
@@ -132,9 +235,12 @@ const emptyIncome = (providers: Parameters<typeof personRef>[0][], from: string,
 
 const monthStart = (day: string) => `${day.slice(0, 8)}01`;
 
-/** `GET /billing/provider-income`: billed (invoices by issue date) and collected (payments less refunds by payment date). A doctor reads only their own. */
+/**
+ * `GET /billing/provider-income`: billed (invoices by issue date) and collected (payments less refunds by payment date). 050 (MVP
+ * v1.48): Income Read — a doctor's (a) reads only their own; naming another provider is refused.
+ */
 export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope) => {
-  if (scope === 'summary' && q.provider_id && q.provider_id !== actor.id) throw forbidden();
+  if (scope === 'self' && q.provider_id && q.provider_id !== actor.id) throw forbidden();
   const org = await repo.organizationTimezone(actor.organization_id);
   const timezone = org?.timezone ?? 'Asia/Riyadh';
   const today = nowInZone(timezone).date;
@@ -144,7 +250,7 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
 
   // A reader of anyone's income who names nobody gets themselves when they are a provider, otherwise the picker's list and zero figures.
   const providers = scope === 'all' ? await repo.findProviders(actor.organization_id) : [];
-  const provider_id = scope === 'summary' ? actor.id : (q.provider_id ?? providers.find((p) => p.id === actor.id)?.id);
+  const provider_id = scope === 'self' ? actor.id : (q.provider_id ?? providers.find((p) => p.id === actor.id)?.id);
   const provider = provider_id ? await repo.findProvider(provider_id, actor.organization_id) : null;
   if (provider_id && !provider) throw notFound('errors.not_found');
   if (!provider_id || !provider) return emptyIncome(providers, from, to, await invoiceRepo.organizationCurrency(actor.organization_id));
@@ -260,7 +366,7 @@ export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope
     // Stale: prepared on a local day more than STALE_DRAFT_DAYS before today.
     draft_before: startOfDayInZone(addDays(today, -STALE_DRAFT_DAYS), timezone),
     reason: state === 'no_charge' ? q.reason : undefined,
-    provider_id: scope === 'summary' ? actor.id : q.provider_id,
+    provider_id: scope === 'self' ? actor.id : q.provider_id,
     from: q.from ? parseDate(q.from) : undefined,
     to: q.to ? parseDate(q.to) : undefined,
     // 047 (MVP v1.45 §6 rule 35): a work list — the member's branches.

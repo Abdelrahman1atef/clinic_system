@@ -37,8 +37,9 @@ const withCredit = (): insurerApi.Receivables => ({
 
 const accounts = (update = true) => ({
   ...adminUser,
-  permissions: [...adminUser.permissions, 'invoices:read', ...(update ? ['invoices:update'] : [])],
-  scopes: { ...adminUser.scopes, 'invoices:read': 'all', ...(update ? { 'invoices:update': 'all' } : {}) },
+  // 050 (MVP v1.48 §20): the receivables are Income Read.
+  permissions: [...adminUser.permissions, 'invoices:read', 'income:read', ...(update ? ['invoices:update'] : [])],
+  scopes: { ...adminUser.scopes, 'invoices:read': 'all', 'income:read': 'all', ...(update ? { 'invoices:update': 'all' } : {}) },
   organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
 });
 
@@ -171,9 +172,9 @@ describe('<InsurerReceivables>', () => {
     expect(await screen.findByText('This company owes nothing')).toBeInTheDocument();
   });
 
-  it('is reachable from the sidebar: a Receivables item behind invoices:read', () => {
+  it('is reachable from the sidebar: a Receivables item behind income:read (050 — never the Receptionist)', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/receivables');
-    expect(item).toMatchObject({ labelKey: 'nav.receivables', permissions: ['invoices:read'] });
+    expect(item).toMatchObject({ labelKey: 'nav.receivables', permissions: ['income:read'] });
     expect(receptionistUser.permissions).not.toContain('invoices:update');
   });
 });

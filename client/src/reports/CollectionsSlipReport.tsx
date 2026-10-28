@@ -1,0 +1,87 @@
+import { ReportDocument, ReportSection, ReportTable } from './ReportDocument';
+import { renderPdfBlob } from './pdf';
+import type { ReportLine, ReportOrganizationHeader } from './builders';
+import type { Collections } from '../api/billing';
+import { formatMoney } from '../utils/money';
+
+/**
+ * 050 (MVP v1.48 §12 rule 37, FR-013): the hand-over slip of one person's collections — the clinic header, the cashier (name,
+ * employee number), the branch, the day, when it was printed, the totals by method, the cash to hand over and every row, with
+ * two signature blocks: *Handed over by* / *Received by* (name, signature, time). Not about a patient, so no report event (as
+ * the cash summary). A day with nothing recorded still prints (a nil hand-over).
+ */
+export interface CollectionsSlipReportProps {
+  collections: Collections;
+  organization: ReportOrganizationHeader | null;
+  rtl: boolean;
+  language: string;
+  /** When the slip is printed, as the reader reads a time. */
+  printedAt: string;
+  /** `HH:mm` as the reader reads it (the user's 12/24-hour preference); unchanged by default. */
+  formatTime?: (hhmm: string) => string;
+  t: (key: string) => string;
+}
+
+const BLANK = '______________________';
+
+const nameOf = (p: { name: string; name_ar: string | null }, language: string): string => (language === 'ar' && p.name_ar ? p.name_ar : p.name);
+
+export const collectionsSlipLines = ({ collections: c, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CollectionsSlipReportProps, 'organization' | 'rtl'>) => {
+  const money = (v: string) => formatMoney(v, c.currency, language);
+  const branchName = (language === 'ar' && c.branch.name_ar ? c.branch.name_ar : c.branch.name) ?? '—';
+  const header: ReportLine[] = [
+    { label: t('collections.slip.cashier'), value: nameOf(c.cashier, language) },
+    { label: t('collections.slip.employee_number'), value: c.cashier.employee_number ?? '—' },
+    { label: t('collections.slip.branch'), value: branchName },
+    { label: t('collections.slip.day'), value: c.date },
+    { label: t('collections.slip.printed_at'), value: printedAt },
+  ];
+  const totals: ReportLine[] = [
+    { label: t('collections.received'), value: money(c.total_received) },
+    { label: t('collections.refunded'), value: money(c.total_refunded) },
+    { label: t('collections.net'), value: money(c.net) },
+    { label: t('collections.invoice_count'), value: String(c.invoice_count) },
+    { label: t('collections.cash_to_hand_over'), value: money(c.cash_to_hand_over) },
+  ];
+  const methodColumns = [t('collections.method'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.count')];
+  const methodRows = c.by_method.map((m) => [t(`payment.method.${m.method}`), money(m.received), money(m.refunded), money(m.net), String(m.count)]);
+  const rowColumns = [t('collections.recorded_at'), t('collections.number'), t('collections.invoice'), t('collections.patient'), t('collections.method'), t('collections.amount')];
+  const rows = [...c.payments, ...c.refunds].map((r) => [
+    formatTime(r.recorded_time),
+    r.payment_number,
+    r.invoice.invoice_number ?? '—',
+    nameOf(r.patient, language),
+    t(`payment.method.${r.payment_method}`),
+    r.kind === 'refund' ? `-${money(r.amount)}` : money(r.amount),
+  ]);
+  const handedOverBy: ReportLine[] = [
+    { label: t('collections.slip.name'), value: nameOf(c.cashier, language) },
+    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.time'), value: '____ : ____' },
+  ];
+  const receivedBy: ReportLine[] = [
+    { label: t('collections.slip.name'), value: BLANK },
+    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.time'), value: '____ : ____' },
+  ];
+  return { header, totals, methodColumns, methodRows, rowColumns, rows, handedOverBy, receivedBy };
+};
+
+export const CollectionsSlipReport = (props: CollectionsSlipReportProps) => {
+  const { header, totals, methodColumns, methodRows, rowColumns, rows, handedOverBy, receivedBy } = collectionsSlipLines(props);
+  const { t, rtl } = props;
+  return (
+    <ReportDocument title={t('collections.slip.title')} rtl={rtl} organization={props.organization}>
+      <ReportSection title={t('collections.slip.details')} lines={header} rtl={rtl} />
+      <ReportSection title={t('collections.totals')} lines={totals} rtl={rtl} />
+      <ReportTable title={t('collections.by_method')} columns={methodColumns} rows={methodRows} rtl={rtl} />
+      <ReportTable title={t('collections.rows')} columns={rowColumns} rows={rows} note={rows.length === 0 ? t('collections.empty') : undefined} rtl={rtl} />
+      <ReportSection title={t('collections.slip.handed_over_by')} lines={handedOverBy} rtl={rtl} />
+      <ReportSection title={t('collections.slip.received_by')} lines={receivedBy} rtl={rtl} />
+    </ReportDocument>
+  );
+};
+
+export const buildCollectionsSlipBlob = (props: CollectionsSlipReportProps) => renderPdfBlob(<CollectionsSlipReport {...props} />);
+
+export default CollectionsSlipReport;

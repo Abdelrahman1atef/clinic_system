@@ -30,6 +30,8 @@ const validId = (value: string | null): string | null =>
  * 022 US9 (contracts/ui.md *CashSummary*; MVP v1.17 §12 rule 23): the day's cash - received, refunded and net - by method and
  * by receiver, with the refunds listed apart. Payments Read. *Print* builds the PDF directly (no patient, so no report event).
  * 025 (FR-015): `?date=` and `?branch_id=` open it on a revenue report's day and branch.
+ * 050 (MVP v1.48 §12 rules 25, 37): Payments Read at full scope (the Receptionist's (a) has *My collections* instead); each name
+ * in *By receiver* opens that person's collections of the day, where their hand-over slip prints.
  */
 export default function CashSummary() {
   const { t, i18n } = useTranslation();
@@ -147,7 +149,7 @@ export default function CashSummary() {
                 <FiguresTable
                   empty={t('cashSummary.empty')}
                   head={t('cashSummary.receiver')}
-                  rows={data.by_receiver.map((r) => ({ key: r.receiver.id, label: personName(r.receiver, i18n.language), ...r }))}
+                  rows={data.by_receiver.map((r) => ({ key: r.receiver.id, label: personName(r.receiver, i18n.language), to: collectionsPath(r.receiver.id, data), ...r }))}
                   money={money}
                   t={t}
                 />
@@ -193,9 +195,18 @@ export default function CashSummary() {
   );
 }
 
+/**
+ * 050 (MVP v1.48 §12 rule 37, US5): one receiver's collections of the summary's day and branch — what that person recorded,
+ * by the time it was recorded, with their hand-over slip.
+ */
+const collectionsPath = (receiverId: string, summary: Pick<billingApi.CashSummary, 'date' | 'branch_id'>) =>
+  `/billing/collections?${new URLSearchParams({ received_by: receiverId, date: summary.date, branch_id: summary.branch_id }).toString()}`;
+
 interface FiguresRow {
   key: string;
   label: string;
+  /** 050: the row's label opens this page (a receiver's collections). */
+  to?: string;
   received: string;
   refunded: string;
   net: string;
@@ -217,7 +228,15 @@ const FiguresTable = ({ rows, head, empty, money, t }: { rows: FiguresRow[]; hea
       ) : (
         rows.map((r) => (
           <TableRow key={r.key}>
-            <TableCell>{r.label}</TableCell>
+            <TableCell>
+              {r.to ? (
+                <Link className="text-primary underline-offset-2 hover:underline" to={r.to}>
+                  {r.label}
+                </Link>
+              ) : (
+                r.label
+              )}
+            </TableCell>
             <TableCell>{money(r.received)}</TableCell>
             <TableCell>{money(r.refunded)}</TableCell>
             <TableCell>{money(r.net)}</TableCell>

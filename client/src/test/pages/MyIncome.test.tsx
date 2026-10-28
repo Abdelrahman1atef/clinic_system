@@ -32,11 +32,16 @@ const accounts = {
   id: 'u9',
   roles: ['accountant'],
   is_provider: false,
-  permissions: ['invoices:read'],
-  scopes: { 'invoices:read': 'all' } as Record<string, string> | undefined,
+  permissions: ['invoices:read', 'income:read'],
+  scopes: { 'invoices:read': 'all', 'income:read': 'all' } as Record<string, string> | undefined,
   organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
 };
-const doctor = { ...doctorUser, permissions: [...doctorUser.permissions, 'invoices:read'], scopes: { ...doctorUser.scopes, 'invoices:read': 'summary' } };
+// 050 (MVP v1.48 §20): the doctor's Income Read is (a) — their own.
+const doctor = {
+  ...doctorUser,
+  permissions: [...doctorUser.permissions, 'invoices:read', 'income:read'],
+  scopes: { ...doctorUser.scopes, 'invoices:read': 'summary', 'income:read': 'own' },
+};
 
 const render = (user: typeof adminUser = doctor as typeof adminUser) => renderPage(<MyIncome />, { route: '/billing/income', path: '/billing/income', user });
 
@@ -94,8 +99,16 @@ describe('<MyIncome>', () => {
     expect(screen.queryByText('Follow-up consultation')).toBeNull();
   });
 
-  it('is reachable from the sidebar: a Provider income item behind invoices:read', () => {
+  it('is reachable from the sidebar: a Provider income item behind income:read (050 — never the Receptionist)', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/income');
-    expect(item).toMatchObject({ labelKey: 'nav.provider_income', permissions: ['invoices:read'] });
+    expect(item).toMatchObject({ labelKey: 'nav.provider_income', permissions: ['income:read'] });
+  });
+
+  it('050: a full Invoices Read without full Income Read gets no provider picker (the request names nobody)', async () => {
+    const desk = { ...accounts, permissions: ['invoices:read', 'income:read'], scopes: { 'invoices:read': 'all', 'income:read': 'own' } };
+    render(desk as unknown as typeof adminUser);
+    expect(await screen.findByText('Filling')).toBeInTheDocument();
+    expect(vi.mocked(billingApi.providerIncome).mock.calls[0][0]).toMatchObject({ provider_id: undefined });
+    expect(screen.queryByRole('combobox', { name: 'Provider' })).toBeNull();
   });
 });
