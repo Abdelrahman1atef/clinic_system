@@ -50,6 +50,8 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
     timeZone: settings.timezone,
     windowDays: settings.follow_up_window_days,
     encounters: history,
+    // 052 (MVP v1.50 §9 rule 23): the allowance used up makes the visit a new consultation (its fee, a new window).
+    freeFollowUps: settings.free_follow_ups,
   });
   // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
   const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
@@ -62,6 +64,8 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   return {
     ...answer,
     window_days: settings.follow_up_window_days,
+    // 052 (v1.50): the clinic's free follow-ups in the window (`null` = no limit).
+    free_follow_ups: settings.free_follow_ups,
     // 049 (MVP v1.47 §5 SR2): `null` = not set — the walk-in dialog says so (with the link) instead of offering *Check in*.
     consultation_fee: fee === null ? null : fromUnits(fee),
     // 039 (MVP v1.35 §8 rule 22): with a fee above 0 the walk-in's payment is then not optional (the check-in waits at the desk).
@@ -105,6 +109,7 @@ const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) =>
       windowDays: settings.follow_up_window_days,
       encounters: byPatient.get(ref.patient_id) ?? [],
       excludeEncounterId: ref.encounter_id,
+      freeFollowUps: settings.free_follow_ups,
     });
     const category = (ref.encounter_id ? fixedById.get(ref.encounter_id) : undefined) ?? rule.category;
     values.set(ref.id, { visit_category: category, follow_ups_since_consultation: category === 'follow_up' ? rule.follow_ups_since : 0 });

@@ -134,4 +134,24 @@ describe('billing: provider income', () => {
     const doctor = (await income(ctx.doctor.token, `from=${today()}&to=${today()}`)).body.data as Income & { providers: unknown[] };
     expect(doctor.providers).toEqual([]);
   });
+
+  // 052 (MVP v1.50 §12 rules 32, 39): a supplementary invoice of a visit is its doctor's, like the visit's first invoice.
+  it('counts a supplementary invoice of the doctor\'s visit in their billed income, on its own issue day', async () => {
+    const before = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
+    const visit = await startVisit(app, ctx.doctor.token, { patient_id: ctx.patientId, chief_complaint: 'Review' });
+    expect((await post(ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '100.00' })).status).toBe(201);
+    const sent = await post(ctx.doctor.token, `encounters/${visit.id}/bill`, { bill_as: 'coverage' });
+    expect(sent.status).toBe(201);
+    const first = sent.body.data.invoice.id as string;
+    expect((await post(ctx.accountant.token, `invoices/${first}/issue`)).status).toBe(200);
+    expect((await post(ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Late X-ray', unit_price: '40.00' })).status).toBe(201);
+    const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
+    const extra = done.body.data.invoice_id as string;
+    expect(extra).not.toBe(first);
+    expect((await post(ctx.accountant.token, `invoices/${extra}/issue`)).status).toBe(200);
+
+    const after = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
+    expect(after.billed).toBe((Number(before.billed) + 115 + 46).toFixed(2));
+    expect(after.by_service.find((s) => s.description === 'Late X-ray')).toMatchObject({ quantity: 1, amount: '40.00' });
+  });
 });

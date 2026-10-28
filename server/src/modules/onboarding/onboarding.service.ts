@@ -23,7 +23,7 @@ export interface RequestMeta {
 
 export type ItemKey =
   | 'provider' | 'consultation_fees' | 'billing' | 'hours'
-  | 'profile' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
+  | 'profile' | 'free_follow_ups' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
 
 /** 049 (§5 SR5): what a required step holds back until it is done (the card says it; the API refuses only the fee and billing ones). */
 export type BlockKey = 'booking' | 'visits' | 'check_in' | 'walk_in' | 'visit_invoice' | 'issue_invoice';
@@ -66,6 +66,9 @@ const ITEMS: ItemDefinition[] = [
   { key: 'billing', required: true, path: '/admin/billing', blocks: ['issue_invoice'], module: 'core.billing' },
   { key: 'hours', required: true, path: '/admin/branch', blocks: ['booking'] },
   { key: 'profile', required: false, path: '/admin/org', blocks: [] },
+  // 052 (MVP v1.50 §5, owner decision 2026-10-28): a clinic from before v1.50 has no limit on free follow-ups until it chooses one —
+  // recommended, never blocking (a new clinic starts with 1, so the step is done).
+  { key: 'free_follow_ups', required: false, path: '/admin/org', blocks: [] },
   { key: 'rooms', required: false, path: '/admin/branch', blocks: [] },
   { key: 'services', required: false, path: '/admin/services', blocks: [] },
   { key: 'staff', required: false, path: '/admin/users', blocks: [] },
@@ -140,6 +143,7 @@ const facts = async (organization_id: string, state: State): Promise<Facts> => {
       billing: state.billing_confirmed_at !== null,
       hours: branches.length === 0,
       profile: Boolean(state.logo || state.tax_id?.trim()),
+      free_follow_ups: state.free_follow_ups !== null,
       rooms,
       services: servicesReviewed(services),
       staff: staff > 1,

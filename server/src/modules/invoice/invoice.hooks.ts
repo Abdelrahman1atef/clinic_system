@@ -16,6 +16,8 @@
  *   the waiting room (a check-in then waits at the desk as Awaiting payment).
  * - 049 (MVP v1.47 §5 SR4–SR5): those gates refuse a fee never chosen (`setup_required`); the walk-in check-in asks before its
  *   appointment is made; the `fee_missing` card field tells the board why a card offers no *Check in*.
+ * - 052 (MVP v1.50 §12 rules 19, 38–39, §8 rule 21): `beforeEncounterCancel` refuses to cancel a visit whose issued invoice is not
+ *   fully credited; the `invoice` card field shows the invoice a visit shows among several, with its `source`.
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
 import { registerCheckInPaymentGate, registerWalkInFeeCheck, registerWalkInVisitGate } from '../../shared/checkin-payment';
@@ -37,6 +39,10 @@ registerClinicalHooks({
   // A reopened visit that is cancelled keeps no live draft (refresh and issue also refuse a cancelled visit's invoice).
   onEncounterCancelled: async ({ actor, encounter }) => {
     await invoiceService.cancelDraftOfCancelledVisit(encounter.id, actor);
+  },
+  // 052 (MVP v1.50 §12 rule 19): inside the cancel's transaction — refused while an issued invoice of the visit is not fully credited.
+  beforeEncounterCancel: async ({ actor, encounter, tx }) => {
+    await invoiceService.assertVisitCancellable(tx, encounter.id, actor.organization_id);
   },
 });
 
@@ -64,9 +70,10 @@ registerTodayCardField({
   load: async (appointments, actor) => {
     if (!(await readsInvoices(actor.id))) return new Map();
     const values = await byAppointment(appointments, invoiceService.todayInvoices);
-    // 037 (rule 29): a visit without a live invoice of its own is billed by its appointment's check-in invoice.
+    // 037 (rule 29): a visit without a live invoice of its own is billed by its appointment's check-in invoice. 052 (MVP v1.50 §8
+    // rule 21): `source` tells the board an open visit's sent bill (`visit`) from the consultation paid at reception (`check_in`).
     const without = appointments.filter((a) => a.encounter_id && !values.has(a.id)).map((a) => a.id);
-    for (const [id, value] of await invoiceService.todayCheckIns(without, 'all')) values.set(id, value);
+    for (const [id, value] of await invoiceService.todayCheckIns(without, 'all')) values.set(id, { ...value, source: 'check_in' });
     return values;
   },
 });

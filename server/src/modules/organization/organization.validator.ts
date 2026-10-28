@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
-import { FOLLOW_UP_WINDOW_DAYS } from './organization.constants';
+import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS } from './organization.constants';
 import { currencyBody } from '../billing-settings/billing-settings.validator';
 
 export const validateOrganizationId = [uuidParam('id')];
@@ -27,6 +27,15 @@ const OPTIONAL_FIELDS = [
     .bail()
     .isInt(FOLLOW_UP_WINDOW_DAYS)
     .withMessage(msg('validation.out_of_range', 'follow_up_window_days', FOLLOW_UP_WINDOW_DAYS))
+    .toInt(),
+  // 052 (MVP v1.50 §5, §9 rule 23): a whole number of free follow-ups, 1–20; null clears it (no limit).
+  body('free_follow_ups')
+    .optional({ values: 'null' })
+    .custom((value) => typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))
+    .withMessage(msg('validation.out_of_range', 'free_follow_ups', FREE_FOLLOW_UPS))
+    .bail()
+    .isInt(FREE_FOLLOW_UPS)
+    .withMessage(msg('validation.out_of_range', 'free_follow_ups', FREE_FOLLOW_UPS))
     .toInt(),
   // 021 (MVP v1.16, FR-070): off by default; turning it off hides voice dictation for every user.
   // 028 (rule 22): the Owner requires a second factor of every staff member.

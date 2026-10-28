@@ -208,7 +208,9 @@ describe('billing: invoice from a visit', () => {
   });
 
   describe('re-completion after a reopen', () => {
-    it('refreshes a draft with the new procedure, and leaves an issued invoice as it was', async () => {
+    // 052 (MVP v1.50 §12 rule 39, owner item A8-2 closed): the issued invoice stays as it was AND the work added after it is billed
+    // on a supplementary draft (before v1.50 the *Late* service was never billed).
+    it('refreshes a draft with the new procedure; an issued invoice stays as it was and the late work goes on a supplementary draft', async () => {
       const v = await completeVisit({ provider: ctx.otherDoctor, category: 'follow_up' });
       const id = v.done?.body.data.invoice_id as string;
       expect((await invoiceOf(id)).items).toHaveLength(1);
@@ -222,8 +224,13 @@ describe('billing: invoice from a visit', () => {
       expect((await post(ctx.accountant.token, `invoices/${id}/issue`)).status).toBe(200);
       await post(ctx.ownerToken, `encounters/${v.id}/reopen`);
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Late', unit_price: '5' });
-      await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
+      const late = await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
       expect((await invoiceOf(id)).items.map((i) => i.description)).toEqual(['Filling', 'Extra']);
+      expect((await invoiceOf(id)).status).toBe('issued');
+      const supplementary = late.body.data.invoice_id as string;
+      expect(supplementary).not.toBe(id);
+      expect(await invoiceOf(supplementary)).toMatchObject({ status: 'draft', encounter: { id: v.id } });
+      expect((await invoiceOf(supplementary)).items.map((i) => i.description)).toEqual(['Late']);
     });
   });
 

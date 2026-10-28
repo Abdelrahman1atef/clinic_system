@@ -17,8 +17,20 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
   'mfa_required_for_all',
   // 051 (MVP v1.49 §5, §9 rule 26): off by default; on, a new service must be linked to a diagnosis of the patient.
   'services_need_diagnosis',
+  // 052 (MVP v1.50 §5, §9 rule 23): free follow-ups in the window (1–20; null = no limit).
+  'free_follow_ups',
 ] as const;
 
 /** MVP v1.16 §5 / §9 rule 23 (FR-122): the follow-up window, in days (the hub_cycle migration's CHECK holds the same). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
+
+/** 052 (MVP v1.50 §5): the free follow-ups in the window (the bill_handoff migration's CHECK holds the same). */
+export const FREE_FOLLOW_UPS = { min: 1, max: 20 } as const;
+
+/**
+ * 052 (owner decision 2026-10-28): a clinic created from v1.50 on starts with one free follow-up per consultation — the console,
+ * self-service sign-up, the bootstrap and demo CLIs and the dev seed. Clinics that existed before keep NULL (no limit, the rule as
+ * it was) until their Owner chooses — the *Finish setup* list recommends it.
+ */
+export const NEW_CLINIC_FREE_FOLLOW_UPS = 1;
 

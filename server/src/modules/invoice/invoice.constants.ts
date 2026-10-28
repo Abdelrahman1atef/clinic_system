@@ -18,8 +18,24 @@ export const canTransition = (action: InvoiceAction, from: string): boolean => I
 /** What a line may carry from a client (`POST /invoices`, `POST /invoices/:id/items`, `PUT /invoice-items/:id`). */
 export const ITEM_FIELDS = ['description', 'quantity', 'unit_price', 'discount', 'line_kind', 'service_id', 'tooth_number', 'vat_exempt'] as const;
 
-/** What a draft's header may change (`PUT /invoices/:id`). */
-export const HEADER_FIELDS = ['due_date', 'notes', 'discount_amount', 'discount_type'] as const;
+/** What a draft's header may change (`PUT /invoices/:id`); 052 (MVP v1.50 §12 rule 16): the route it is billed by. */
+export const HEADER_FIELDS = ['due_date', 'notes', 'discount_amount', 'discount_type', 'bill_as'] as const;
+
+/**
+ * 052 (MVP v1.50 §12 rules 16, 38): the route an invoice is billed by — `coverage` applies the patient's coverage on the invoice day
+ * (rule 16), `cash` bills the patient as cash (no insurer, copay or file discount). *Send insurance bill* / *Send bill* = coverage,
+ * *Send cash bill* = cash.
+ */
+export const BILL_AS = ['coverage', 'cash'] as const;
+export type BillAs = (typeof BILL_AS)[number];
+
+/**
+ * 052 (MVP v1.50 §12 rule 38): why *Send bill* has nothing to send — every completed service is billed on a plan invoice, the
+ * consultation was paid at check-in (rule 29), the follow-up's fee is 0, or the consultation's fee is 0 and nothing else was done.
+ * Never stored (the visit's rule-27 reason is set only when it is closed); the 409 names it.
+ */
+export const NOTHING_TO_SEND_REASONS = ['covered_by_plan', 'paid_at_check_in', 'free_follow_up', 'no_fee'] as const;
+export type NothingToSendReason = (typeof NOTHING_TO_SEND_REASONS)[number];
 
 export const LINE_KINDS = ['consultation', 'procedure', 'medication', 'other'] as const;
 export const DISCOUNT_TYPES = ['fixed', 'percentage'] as const;

@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as invoiceService from './invoice.service';
 import * as creditService from './invoice.credit';
+import type { BillAs } from './invoice.constants';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -31,6 +32,23 @@ export const createInvoice = async (req: Request, res: Response) => createdRespo
 /** Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation as one of the visit's services. */
 export const visitConsultation = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.visitConsultation(req.params.encounterId as string, actorOf(req), scopeOf(req)));
+
+/** 052 (MVP v1.50 §12 rule 35, *Collected by*): the visit's services and the invoices that bill them. */
+export const visitBilling = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.visitBilling(req.params.encounterId as string, actorOf(req), scopeOf(req)));
+
+/** Invoices Send (§20 (a)): the doctor's own visits; Owner and Admin any. */
+const sendScopeOf = (req: Request): invoiceService.SendScope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'own');
+
+/**
+ * 052 (MVP v1.50 §12 rules 38–39): *Send insurance bill* / *Send cash bill* — 201 with a new draft (the visit's first or a
+ * supplementary one), 200 with the rebuilt, unchanged or withdrawn one.
+ */
+export const sendVisitBill = async (req: Request, res: Response) => {
+  const result = await invoiceService.sendVisitBill(req.params.encounterId as string, req.body.bill_as as BillAs, actorOf(req), sendScopeOf(req), requestMeta(req));
+  if (result.created) return createdResponse(res, result, 'messages.bill_sent');
+  return successResponse(res, result, result.cancelled ? 'messages.bill_withdrawn' : result.unchanged ? 'messages.bill_unchanged' : 'messages.bill_sent');
+};
 
 export const invoiceForEncounter = async (req: Request, res: Response) => {
   const { invoice, created } = await invoiceService.invoiceForEncounter(req.params.encounterId as string, actorOf(req), requestMeta(req));

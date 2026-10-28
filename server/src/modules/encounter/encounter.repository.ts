@@ -52,9 +52,14 @@ export const DETAIL_INCLUDE = {
 const VISIT_HISTORY_SELECT = {
   id: true, patient_id: true, provider_id: true, start_time: true, status: true, visit_category: true, case_closed: true,
   follow_up_needed: true, follow_up_date: true,
+  // 052 (MVP v1.50 §9 rule 23): a follow-up with a completed service is a treatment session — it does not use the allowance.
+  _count: { select: { procedures: { where: { status: 'completed' as const } } } },
 } as const;
 
-export type VisitHistoryRow = Prisma.EncounterGetPayload<{ select: typeof VISIT_HISTORY_SELECT }>;
+type VisitHistoryRecord = Prisma.EncounterGetPayload<{ select: typeof VISIT_HISTORY_SELECT }>;
+
+/** A visit as the category rule reads it — 052: `has_procedures` = at least one completed service. */
+export type VisitHistoryRow = Omit<VisitHistoryRecord, '_count'> & { has_procedures: boolean };
 
 export interface VisitHistoryQuery {
   organization_id: string;
@@ -67,8 +72,8 @@ export interface VisitHistoryQuery {
 }
 
 /** The visits (not cancelled) of these patients with these providers, oldest first. */
-export const findVisitHistory = (q: VisitHistoryQuery, client: Prisma.TransactionClient = prisma) =>
-  client.encounter.findMany({
+export const findVisitHistory = async (q: VisitHistoryQuery, client: Prisma.TransactionClient = prisma): Promise<VisitHistoryRow[]> => {
+  const rows = await client.encounter.findMany({
     where: {
       branch: { organization_id: q.organization_id },
       patient_id: { in: q.patient_ids },
@@ -79,15 +84,20 @@ export const findVisitHistory = (q: VisitHistoryQuery, client: Prisma.Transactio
     select: VISIT_HISTORY_SELECT,
     orderBy: [{ start_time: 'asc' }, { id: 'asc' }],
   });
+  return rows.map(({ _count, ...row }) => ({ ...row, has_procedures: _count.procedures > 0 }));
+};
 
 /** The category fixed on these visits. */
 export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany({ where: { id: { in: ids } }, select: { id: true, visit_category: true } });
 
-/** The organisation's time zone and follow-up window (MVP v1.16 §5); 051 (MVP v1.49 §9 rule 26): whether services need a diagnosis. */
+/**
+ * The organisation's time zone and follow-up window (MVP v1.16 §5); 051 (MVP v1.49 §9 rule 26): whether services need a diagnosis;
+ * 052 (MVP v1.50 §9 rule 23): the free follow-ups of the window (`null` = no limit).
+ */
 export const findCategorySettings = (organization_id: string) =>
   prisma.organization.findUnique({
     where: { id: organization_id },
-    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true },
+    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, free_follow_ups: true },
   });
 
 /** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */

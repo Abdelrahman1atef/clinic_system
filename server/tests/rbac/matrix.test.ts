@@ -242,6 +242,10 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/no-charge`, permission: 'invoices:update', body: () => ({ note: 'matrix probe' }) },
   // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation among the visit's services — a doctor's other visits answer 404, never 403
   { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/consultation`, permission: 'invoices:read' },
+  // 052 (MVP v1.50 §12 rules 35, 38): *Send bill* on the open probe visit (Invoices Send — the doctor's other visits answer 404, never
+  // 403) and the visit's services with their invoices (Invoices Read).
+  { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/bill`, permission: 'invoices:send', body: () => ({ bill_as: 'cash' }) },
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/billing`, permission: 'invoices:read' },
   { method: 'get', path: () => '/api/v1/billing/visits-to-invoice', permission: 'invoices:read' },
   { method: 'get', path: () => '/api/v1/billing/visits-to-invoice?state=stale_draft', permission: 'invoices:read' },
   { method: 'put', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}`, permission: 'invoices:create', body: () => ({ notes: 'probe' }) },
@@ -816,6 +820,11 @@ describe('spec §20 permission matrix', () => {
     expect(grants('accountant').has('invoices:discount')).toBe(true);
     expect(grants('receptionist').has('invoices:discount')).toBe(false);
     expect(grants('doctor').has('invoices:discount')).toBe(false);
+    // 052 (§20 v1.50): *Send bill* — Owner and Admin all, the Doctor (a) own visits; never the desk, the Assistant or accounts.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === 'invoices' && g.action === 'send')?.scope ?? null)).toEqual([
+      'all', 'all', 'own', null, null, null,
+    ]);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'invoices' && p.action === 'send')?.qualifiers).toEqual(['own']);
     // 040 (§20 v1.36): text suggestions — every role reads (and keeps its own), Owner and Admin maintain the clinic's.
     expect(SYSTEM_ROLE_SLUGS.every((slug) => grants(slug).has('text_suggestions:read'))).toBe(true);
     expect(SYSTEM_ROLE_SLUGS.filter((slug) => grants(slug).has('text_suggestions:write'))).toEqual(['owner', 'admin']);

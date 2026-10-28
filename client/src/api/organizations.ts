@@ -23,10 +23,18 @@ export interface Organization {
   mfa_required_for_all?: boolean;
   /** 051 (MVP v1.49 §5, §9 rule 26): off by default; on, every new service is linked to a diagnosis of the patient. */
   services_need_diagnosis?: boolean;
+  /**
+   * 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
+   * consultation; `null` = no limit (a clinic from before v1.50 until its Owner chooses).
+   */
+  free_follow_ups?: number | null;
 }
 
 /** FR-122: the follow-up window's limits (the server and the database check them too). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
+
+/** 052: the free follow-ups' limits (the server and the database check them too). */
+export const FREE_FOLLOW_UPS = { min: 1, max: 20 } as const;
 
 /** MVP v1.16 §5: JPEG or PNG, at most 2 MB — the server checks the file's own bytes again. */
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -40,7 +48,7 @@ export const update = async (
     Pick<
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
-      | 'services_need_diagnosis'
+      | 'services_need_diagnosis' | 'free_follow_ups'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;

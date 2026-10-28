@@ -373,3 +373,55 @@ describe('<Invoice>', () => {
     });
   });
 });
+
+/**
+ * 052 (MVP v1.50 §12 rules 16, 35; §21 Billing 31): the route of a draft — the desk switches it between the patient's coverage and
+ * cash (Invoices Create; the server takes the snapshot again) — a cash bill says the insurance on file is not used, and every payment
+ * names who received it.
+ */
+describe('<Invoice> — 052: bill as, received by', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(invoicesApi.get).mockReset().mockResolvedValue(invoice({ bill_as: 'coverage' }));
+    vi.mocked(invoicesApi.update).mockReset().mockResolvedValue(invoice({ bill_as: 'cash', file_type: 'cash', insurance_company: null, insurer_total: '0.00' }));
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
+  });
+
+  it('the front desk switches a draft to cash in one click; the server re-snapshots it', async () => {
+    const user = userEvent.setup();
+    renderInvoice(frontDesk);
+    await screen.findByRole('heading', { name: 'Invoice Draft' });
+    const route = within(screen.getByTestId('bill-as'));
+    expect(route.getByRole('radio', { name: "Patient's coverage" })).toBeChecked();
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ bill_as: 'cash', file_type: 'cash', insurance_company: null, insurer_total: '0.00' }));
+    await user.click(route.getByRole('radio', { name: 'Cash' }));
+    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { bill_as: 'cash' }));
+    expect(await screen.findByText('Billing route changed')).toBeInTheDocument();
+    expect(screen.getByTestId('coverage-banner')).toHaveTextContent('Billed as cash — the insurance on file is not used');
+  });
+
+  it('an issued invoice or a reader without Invoices Create offers no switch', async () => {
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ status: 'issued', invoice_number: 'INV-2026-00009', bill_as: 'cash', file_type: 'cash' }));
+    renderInvoice(frontDesk);
+    await screen.findByRole('heading', { name: 'Invoice INV-2026-00009' });
+    expect(screen.queryByTestId('bill-as')).toBeNull();
+    expect(screen.getByTestId('coverage-banner')).toHaveTextContent('Billed as cash');
+  });
+
+  it('names who received each payment', async () => {
+    const cashier = { ...accountant, permissions: [...accountant.permissions, 'payments:read'], scopes: { ...accountant.scopes, 'payments:read': 'all' } };
+    vi.mocked(invoicesApi.get).mockResolvedValue(
+      invoice({
+        status: 'partially_paid', invoice_number: 'INV-2026-00010',
+        payments: [{
+          id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '15.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null,
+          refund_reason: null, status: 'completed', refunded: '0.00', received_by_user: { id: 'u3', name: 'Mona Desk', name_ar: 'منى', employee_number: 'R-7' },
+        }],
+      })
+    );
+    renderInvoice(cashier as typeof adminUser);
+    await screen.findByRole('heading', { name: 'Invoice INV-2026-00010' });
+    expect(screen.getByRole('columnheader', { name: 'Received by' })).toBeInTheDocument();
+    expect(screen.getByTestId('received-by')).toHaveTextContent('Mona Desk');
+  });
+});

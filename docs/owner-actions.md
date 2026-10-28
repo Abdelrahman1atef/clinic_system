@@ -37,6 +37,9 @@ decisions behind them are in `docs/todo-later.md`; the full go-live tick list is
 - [ ] Every clinic Owner and Admin enrolls an authenticator and saves the recovery codes.
 - [ ] Name an on-call person and have them read `docs/operations/incident-response.md`.
 - [ ] Start Meta Tech Provider approval early; each production clinic gets its own WhatsApp number.
+- [ ] After 052 is merged: in your clinic, *Administration → Organisation → Free follow-ups in the window* = 1 (a clinic that
+      existed before v1.50 keeps no limit until its Owner chooses; the change is recorded in the audit log). Clinics created
+      from v1.50 on start with 1.
 
 ## Outside reviews
 

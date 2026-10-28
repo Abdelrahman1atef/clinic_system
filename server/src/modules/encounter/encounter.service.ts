@@ -15,7 +15,9 @@ import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
-import { runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
+import {
+  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
+} from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
   ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, LINKABLE_DIAGNOSIS_KINDS, MAX_EARLIER_DIAGNOSES, MAX_FINDING_TEETH,
@@ -153,8 +155,16 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
   return grant?.scope === 'own' ? 'own' : 'all';
 };
 
-/** MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected); 051: services need no diagnosis. */
-export const DEFAULT_CATEGORY_SETTINGS = { timezone: 'UTC', follow_up_window_days: 14, services_need_diagnosis: false } as const;
+/**
+ * MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected); 051: services need no diagnosis; 052: no
+ * limit on free follow-ups.
+ */
+export const DEFAULT_CATEGORY_SETTINGS: { timezone: string; follow_up_window_days: number; services_need_diagnosis: boolean; free_follow_ups: number | null } = {
+  timezone: 'UTC',
+  follow_up_window_days: 14,
+  services_need_diagnosis: false,
+  free_follow_ups: null,
+};
 
 export const categorySettings = async (organization_id: string) =>
   (await repo.findCategorySettings(organization_id)) ?? DEFAULT_CATEGORY_SETTINGS;
@@ -168,13 +178,16 @@ const visitDay = async (organization_id: string) => parseDate(nowInZone((await c
 
 /**
  * 021 research R35 (MVP v1.16 §9 rule 23): how the category of a visit starting now is worked out — the rule for the
- * organisation's today, from the patient's visits with the provider read in the creating transaction.
+ * organisation's today, from the patient's visits with the provider read in the creating transaction. 052 (v1.50): with the
+ * clinic's free follow-up allowance.
  */
 const categoryOfNewVisit = async (organization_id: string, provider_id: string): Promise<repo.CategoryOf> => {
   const settings = await categorySettings(organization_id);
   const day = nowInZone(settings.timezone).date;
   return (history) =>
-    visitCategoryFor({ provider_id, day, timeZone: settings.timezone, windowDays: settings.follow_up_window_days, encounters: history }).category;
+    visitCategoryFor({
+      provider_id, day, timeZone: settings.timezone, windowDays: settings.follow_up_window_days, encounters: history, freeFollowUps: settings.free_follow_ups,
+    }).category;
 };
 
 // ---- create -------------------------------------------------------------------------------------
@@ -434,10 +447,17 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
   if (!reason) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
   // 021 research R7 (MVP v1.16 §8 rule 15): its in-progress appointment returns to checked-in in the same transaction.
+  // 052 (MVP v1.50 §12 rule 19): billing may refuse first, in that transaction — a visit whose invoice is issued and not fully
+  // credited is not cancelled (the refusal rolls the cancel back).
   const appointmentId = existing.appointment_id;
-  const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, (tx) =>
-    appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx) : Promise.resolve(null)
-  );
+  const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, async (tx) => {
+    await runBeforeEncounterCancel({
+      actor,
+      encounter: { id: existing.id, patient_id: existing.patient_id, branch_id: existing.branch_id, status: existing.status, encounter_date: existing.encounter_date },
+      tx,
+    });
+    return appointmentId ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx) : null;
+  });
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);
 

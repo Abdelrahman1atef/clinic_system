@@ -6,7 +6,7 @@ import { isImageKey, readImage, removeImage, storeImage } from '../../shared/ima
 import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
-import { ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
+import { NEW_CLINIC_FREE_FOLLOW_UPS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -42,7 +42,8 @@ export const createOrganization = async (body: Record<string, unknown>) => {
   // organisation (a policy only lets a row through whose organisation is the transaction's).
   const id = crypto.randomUUID();
   return runAsOrganization(id, async () => {
-    const organization = await organizationRepository.create({ ...data, id });
+    // 052 (MVP v1.50 §5): a new clinic starts with one free follow-up per consultation, as the console's provisioning does.
+    const organization = await organizationRepository.create({ free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS, ...data, id });
     // 045 (§12 rule 36): the seeding below and the first requests use the new clinic's currency digits.
     await currencyChanged(organization.id, organization.currency);
     await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type));

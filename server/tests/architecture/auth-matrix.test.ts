@@ -261,6 +261,9 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/encounters/:encounterId/no-charge' },
   // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation among the visit's services (Invoices Read)
   { method: 'get', path: '/api/v1/encounters/:encounterId/consultation' },
+  // 052 (MVP v1.50 §12 rules 35, 38): *Send bill* (Invoices Send) and the visit's services with their invoices (Invoices Read)
+  { method: 'post', path: '/api/v1/encounters/:encounterId/bill' },
+  { method: 'get', path: '/api/v1/encounters/:encounterId/billing' },
   { method: 'get', path: '/api/v1/billing/visits-to-invoice' },
   { method: 'get', path: '/api/v1/invoices' },
   { method: 'post', path: '/api/v1/invoices' },

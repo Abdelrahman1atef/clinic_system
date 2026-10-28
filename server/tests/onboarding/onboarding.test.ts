@@ -29,7 +29,8 @@ interface Item {
 }
 
 const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours'];
-const RECOMMENDED = ['profile', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
+// 052 (MVP v1.50 §5): `free_follow_ups` — recommended, done once the clinic chose a number (a clinic from before v1.50 has none).
+const RECOMMENDED = ['profile', 'free_follow_ups', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
 
 describe('onboarding checklist — the Finish setup list', () => {
   let ctx: SeededContext;
@@ -155,6 +156,16 @@ describe('onboarding checklist — the Finish setup list', () => {
 
     expect((await book('10:00')).status).toBe(201);
     expect((await read()).body.first_appointment_at).toBe(first.body.first_appointment_at);
+  });
+
+  // 052 (MVP v1.50 §5, owner decision 2026-10-28): a clinic from before v1.50 has no limit until it chooses — recommended, never blocking.
+  it('asks a clinic without a free follow-up allowance to choose one, done once chosen (Admin → Organisation)', async () => {
+    const { item, body } = await read();
+    expect(item('free_follow_ups')).toMatchObject({ required: false, done: false, path: '/admin/org', blocks: [] });
+    expect((await put(`organizations/${ctx.organizationId}`, { free_follow_ups: 1 })).status).toBe(200);
+    const after = await read();
+    expect(after.item('free_follow_ups').done).toBe(true);
+    expect(after.body.ready).toBe(body.ready);
   });
 
   it('is ready once the required steps are done (messaging stays optional), hides, and comes back when a required step is undone', async () => {

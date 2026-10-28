@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VisitServicesCard } from '../../../components/encounters/VisitServicesCard';
 import * as encountersApi from '../../../api/encounters';
-import type { VisitConsultation } from '../../../api/invoices';
+import type { VisitBilling, VisitBillingInvoice, VisitConsultation } from '../../../api/invoices';
 import { resetPreferences } from '../../../preferences/store';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
@@ -207,5 +207,91 @@ describe('<VisitServicesCard>', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Cancel the selected services?' });
       expect(within(dialog).getByRole('listitem')).toHaveTextContent('Filling · 37 (M, O)');
     });
+  });
+});
+
+/**
+ * 052 (MVP v1.50 §12 rule 35, *Collected by*; owner decisions D2a–b): each row of the visit's services names the invoice that bills
+ * it with its collection state and, for Payments Read holders (the server sends `collected_by`), who took the money ("Mona +1",
+ * one click lists them); a doctor gets the state only (`collected_by: null`); a row on no invoice reads *Not billed yet*.
+ */
+describe('<VisitServicesCard> — Collected by (052)', () => {
+  const consultation: VisitConsultation = {
+    visit_category: 'new_consultation', fee: '200.00', amount: '200.00', state: 'check_in_invoice', invoice: { id: 'chk', invoice_number: 'INV-2026-00007', status: 'paid' }, no_charge_reason: null,
+  };
+  const invoice = (over: Partial<VisitBillingInvoice>): VisitBillingInvoice => ({
+    id: 'inv1', invoice_number: 'INV-2026-00012', status: 'partially_paid', bill_as: 'coverage', source: 'visit', supplementary: false, patient_balance: '10.00', insurer_balance: '0.00',
+    collected_by: null, ...over,
+  });
+  const collection = (names: boolean): VisitBilling => ({
+    encounter_status: 'in_progress',
+    can_bill_insurance: false,
+    unbilled_count: 1,
+    bill_out_of_date: true,
+    consultation,
+    rows: { pr1: { invoice_id: 'inv1', via_plan: false }, pr2: { invoice_id: null, via_plan: false } },
+    invoices: [
+      invoice({
+        id: 'chk', invoice_number: 'INV-2026-00007', status: 'paid', source: 'check_in', patient_balance: '0.00',
+        collected_by: names ? [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7', amount: '230.00', method: 'cash', last_paid_at: '2026-10-28T08:00:00.000Z', count: 1 }] : null,
+      }),
+      invoice({
+        collected_by: names
+          ? [
+              { id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7', amount: '50.00', method: 'cash', last_paid_at: '2026-10-28T09:00:00.000Z', count: 1 },
+              { id: 'u4', name: 'Adel Accounts', name_ar: null, employee_number: null, amount: '55.00', method: 'card', last_paid_at: '2026-10-28T09:10:00.000Z', count: 1 },
+            ]
+          : null,
+      }),
+    ],
+  });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+  });
+
+  const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
+
+  it('names the invoice, its state and who collected it ("Mona Desk +1"); one click lists each with the amount and method', async () => {
+    const user = userEvent.setup();
+    const onOpenInvoice = vi.fn();
+    renderCard({ editable: false, consultation, collection: collection(true), onOpenInvoice });
+    expect(screen.getByRole('columnheader', { name: 'Collected by' })).toBeInTheDocument();
+    const filling = within(rowOf('Filling'));
+    expect(filling.getByText('Part paid')).toBeInTheDocument();
+    await user.click(filling.getByRole('button', { name: 'Mona Desk +1' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
+    expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
+    expect(dialog.getByText(/No. R-7/)).toBeInTheDocument();
+    expect(dialog.getByText(/Adel Accounts/)).toBeInTheDocument();
+    expect(dialog.getByText(/Card · last/)).toBeInTheDocument();
+
+    // The consultation row: the check-in invoice, paid, taken by the desk.
+    expect(within(screen.getByTestId('visit-consultation')).getByRole('button', { name: 'Mona Desk' })).toBeInTheDocument();
+    // A service on no invoice yet; a cancelled one shows nothing.
+    expect(within(rowOf('Scaling')).getByText('Not billed yet')).toBeInTheDocument();
+    expect(within(rowOf('X-ray')).queryByText('Not billed yet')).toBeNull();
+
+    await user.click(within(rowOf('Filling')).getByRole('button', { name: 'INV-2026-00012' }));
+    expect(onOpenInvoice).toHaveBeenCalledWith('inv1');
+  });
+
+  it('a doctor (no Payments Read: collected_by null) sees the state only, never a name', () => {
+    renderCard({ editable: false, consultation, collection: collection(false) });
+    const filling = within(rowOf('Filling'));
+    expect(filling.getByText('Part paid')).toBeInTheDocument();
+    expect(screen.queryByText(/Mona Desk/)).toBeNull();
+  });
+
+  it('without the billing read (or on a cancelled visit) there is no Collected by column', () => {
+    renderCard({ editable: false, consultation });
+    expect(screen.queryByRole('columnheader', { name: 'Collected by' })).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    renderCard({ editable: false, consultation, collection: collection(true) });
+    expect(screen.getByRole('columnheader', { name: 'حصّلها' })).toBeInTheDocument();
+    expect(within(rowOf('Scaling')).getByText('لم تُفوتر بعد')).toBeInTheDocument();
   });
 });

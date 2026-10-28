@@ -1,4 +1,4 @@
-import type { $Enums } from '@prisma/client';
+import type { $Enums, Prisma } from '@prisma/client';
 import { logger } from '../config/logger';
 
 /** Spec research R1 — plugin seam between the 009 clinical engine and feature modules (e.g. dental,
@@ -82,6 +82,16 @@ export interface EncounterCancelledContext {
   encounter: EncounterContext;
 }
 
+/**
+ * 052 (MVP v1.50 §12 rule 19): the visit is about to be cancelled — inside the cancel's own transaction (`tx`), so a handler that
+ * refuses (an `AppError`) rolls the cancel back, and the rows it locks stay locked until the cancel commits.
+ */
+export interface BeforeEncounterCancelContext {
+  actor: ActorContext;
+  encounter: EncounterContext;
+  tx: Prisma.TransactionClient;
+}
+
 /** 022 research R4: the visit was just completed (saved, appointment moved). */
 export interface EncounterCompletedContext {
   actor: ActorContext;
@@ -94,6 +104,8 @@ export interface ClinicalHooks {
   onProcedureSaved?: (ctx: ProcedureSavedContext) => Promise<void>;
   /** 011 research R2 — reverts planned-item links on cancel (spec US3-6, M3). */
   onEncounterCancelled?: (ctx: EncounterCancelledContext) => Promise<void>;
+  /** 052 (MVP v1.50 §12 rule 19) — may refuse a visit's cancel (billing: an issued invoice not fully credited). */
+  beforeEncounterCancel?: (ctx: BeforeEncounterCancelContext) => Promise<void>;
   /** 022 research R4 — runs after a visit is completed; the returned object (e.g. `{ invoice_id }`) is merged into the
    * completion response. A failure is logged and never undoes the completion. */
   onEncounterCompleted?: (ctx: EncounterCompletedContext) => Promise<void | Record<string, unknown>>;
@@ -144,6 +156,13 @@ export const runProcedureSaved = async (ctx: ProcedureSavedContext): Promise<voi
         logger.error('clinical-hook:onProcedureSaved failed', { procedure_id: ctx.procedure.id, error });
       }
     }
+  }
+};
+
+/** 052 — before-hook inside the cancel's transaction: awaits each handler in order; an AppError thrown here propagates (rolls back). */
+export const runBeforeEncounterCancel = async (ctx: BeforeEncounterCancelContext): Promise<void> => {
+  for (const hooks of registered) {
+    if (hooks.beforeEncounterCancel) await hooks.beforeEncounterCancel(ctx);
   }
 };
 

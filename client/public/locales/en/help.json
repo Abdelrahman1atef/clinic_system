@@ -239,8 +239,9 @@
       "steps": [
         "On the open visit, check the Summary — it lists what was saved and any soft warnings for what was not.",
         "Say whether the patient needs a follow-up, and when.",
+        "To let reception collect before you finish, choose Send insurance bill or Send cash bill under Services (Send bill for a patient without insurance) — the visit stays open. Added a service afterwards? Send again: a paid bill gets a new bill for the added services only.",
         "Choose Close visit and confirm — on the visit, or on the patient's row of your waiting room.",
-        "A billable visit now has a draft invoice waiting for reception; one with nothing to bill is marked No charge instead. Switch on Treatment finished only when the whole course of treatment is over."
+        "A billable visit now has a draft invoice waiting for reception (a bill you sent is refreshed, as cash or insurance as you sent it); one with nothing to bill is marked No charge instead. Switch on Treatment finished only when the whole course of treatment is over."
       ],
       "related": ["record_procedures", "issue_invoice", "book_follow_up"]
     },

@@ -19,6 +19,8 @@ interface ReferenceCase {
   time_zone: string;
   window_days: number;
   exclude_encounter_id?: string;
+  /** 052 (MVP v1.50 §9 rule 23): the clinic's free follow-ups — absent / null = no limit. */
+  free_follow_ups?: number | null;
   encounters: VisitHistoryEntry[];
   expected: unknown;
 }
@@ -41,8 +43,16 @@ describe('visit category rule (shared/visit-category.ts) — reference cases', (
         windowDays: c.window_days,
         encounters: c.encounters,
         excludeEncounterId: c.exclude_encounter_id ?? null,
+        freeFollowUps: c.free_follow_ups ?? null,
       })
     ).toEqual(c.expected);
+  });
+
+  it('052: every case written before v1.50 answers the same with no limit, and the same as without the setting', () => {
+    for (const c of reference.cases.filter((x) => x.free_follow_ups === undefined)) {
+      const input = { provider_id: c.provider_id, day: c.day, timeZone: c.time_zone, windowDays: c.window_days, encounters: c.encounters, excludeEncounterId: c.exclude_encounter_id ?? null };
+      expect(visitCategoryFor({ ...input, freeFollowUps: null })).toEqual(visitCategoryFor(input));
+    }
   });
 });
 
@@ -196,6 +206,8 @@ describe('visit category API', () => {
         follow_ups_since: 2,
         last_follow_up_date: dayFromToday(4),
         window_days: 14,
+        // 052 (MVP v1.50 §9 rule 23): the shared test clinic existed before v1.50 — no limit.
+        free_follow_ups: null,
         consultation_fee: expect.any(String),
         // 039 (MVP v1.35 §8 rule 22): the clinic collects before the waiting room (on by default).
         checkin_payment_required: true,
@@ -229,7 +241,8 @@ describe('visit category API', () => {
       expect((await q(dayFromToday(14))).body.data.category).toBe('follow_up');
       const after = await q(dayFromToday(15));
       expect(after.body.data).toEqual({
-        category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: expect.any(String), checkin_payment_required: true,
+        category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, free_follow_ups: null, consultation_fee: expect.any(String),
+        checkin_payment_required: true,
       });
     });
 
@@ -394,6 +407,108 @@ describe('visit category API', () => {
     it('needs Organization Write (the Owner)', async () => {
       expect((await setWindow(20, adminToken)).status).toBe(403);
       expect((await setWindow(20, ctx.doctor.token)).status).toBe(403);
+    });
+  });
+
+  describe('free follow-ups in the window (052, MVP v1.50 §5, §9 rule 23 — Allowance)', () => {
+    const setAllowance = (value: unknown, token = ctx.ownerToken) =>
+      request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(token)).send({ free_follow_ups: value });
+    const noLimit = () => prisma.organization.update({ where: { id: ctx.organizationId }, data: { free_follow_ups: null } });
+
+    it('the shared test clinic existed before v1.50: no limit (NULL), as every clinic upgraded by the migration', async () => {
+      expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).free_follow_ups).toBeNull();
+    });
+
+    it('PUT accepts 1–20 and null (no limit); refuses 0, 21, fractions, text and booleans with the 400 envelope', async () => {
+      try {
+        for (const value of [1, 20, 3]) {
+          const res = await setAllowance(value);
+          expect(res.status).toBe(200);
+          expect(res.body.data.free_follow_ups).toBe(value);
+        }
+        for (const value of [0, 21, -1, 1.5, 'x', '', true]) {
+          const res = await setAllowance(value);
+          expect([JSON.stringify(value), res.status]).toEqual([JSON.stringify(value), 400]);
+          expect(res.body.error).toEqual([{ field: 'free_follow_ups', message: expect.any(String) }]);
+        }
+        expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).free_follow_ups).toBe(3);
+        const cleared = await setAllowance(null);
+        expect(cleared.status).toBe(200);
+        expect(cleared.body.data.free_follow_ups).toBeNull();
+      } finally {
+        await noLimit();
+      }
+    });
+
+    it('needs Organization Write (the Owner) and is audited as an update of the organisation', async () => {
+      expect((await setAllowance(1, adminToken)).status).toBe(403);
+      expect((await setAllowance(1, ctx.doctor.token)).status).toBe(403);
+      try {
+        expect((await setAllowance(2)).status).toBe(200);
+        const entry = await waitForAudit({
+          action: 'update', entity_type: 'organization', entity_id: ctx.organizationId, user_id: ctx.userId, changes: { path: ['free_follow_ups', 'after'], equals: 2 },
+        });
+        expect(entry.changes).toMatchObject({ free_follow_ups: { before: null, after: 2 } });
+      } finally {
+        await noLimit();
+      }
+    });
+
+    it('one free follow-up: a review uses it — the answer, the new visit and the board card are a new consultation', async () => {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { free_follow_ups: 1 } });
+      try {
+        const patientId = await newPatient('AllowanceUsed');
+        await pastVisit({ patientId, daysAgo: 8 });
+        await pastVisit({ patientId, daysAgo: 4, category: 'follow_up' });
+        const answer = await categoryOf(ctx.receptionist.token, { patient_id: patientId, provider_id: ctx.doctor.id });
+        expect(answer.body.data).toMatchObject({ category: 'new_consultation', anchor: null, follow_ups_since: 0, free_follow_ups: 1 });
+
+        const waiting = await createAppointment(ctx, { status: 'checked_in', patientId, startTime: nextStart() });
+        const card = ((await request(app).get('/api/v1/appointments/today').set(bearer(ctx.receptionist.token))).body.data.cards as {
+          appointment: { id: string }; visit_category: string;
+        }[]).find((c) => c.appointment.id === waiting.id);
+        expect(card?.visit_category).toBe('new_consultation');
+
+        const visit = (await startVisit(app, ctx.doctor.token, { appointment_id: waiting.id })) as unknown as { visit_category: string };
+        expect(visit.visit_category).toBe('new_consultation');
+      } finally {
+        await noLimit();
+      }
+    });
+
+    it('a treatment session (a completed service) never uses the allowance; a cancelled service does', async () => {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { free_follow_ups: 1 } });
+      try {
+        const patientId = await newPatient('AllowanceSession');
+        await pastVisit({ patientId, daysAgo: 8 });
+        const session = await pastVisit({ patientId, daysAgo: 4, category: 'follow_up' });
+        const procedure = await prisma.procedure.create({
+          data: { encounter_id: session.id, patient_id: patientId, provider_id: ctx.doctor.id, name: 'Filling', unit_price: 100, total_price: 100 },
+        });
+        const query = { patient_id: patientId, provider_id: ctx.doctor.id };
+        expect((await categoryOf(ctx.receptionist.token, query)).body.data).toMatchObject({ category: 'follow_up', follow_ups_since: 1 });
+
+        // A service cancelled on that visit leaves it a review: the allowance is used.
+        await prisma.procedure.update({ where: { id: procedure.id }, data: { status: 'cancelled' } });
+        expect((await categoryOf(ctx.receptionist.token, query)).body.data.category).toBe('new_consultation');
+      } finally {
+        await noLimit();
+      }
+    });
+
+    it('lowering the setting changes only visits started afterwards (§21 Clinic Workspace 14)', async () => {
+      const patientId = await newPatient('AllowanceFrozen');
+      await pastVisit({ patientId, daysAgo: 8 });
+      await pastVisit({ patientId, daysAgo: 4, category: 'follow_up' });
+      const started = await visitToday(patientId);
+      expect(started.visit_category).toBe('follow_up');
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { free_follow_ups: 1 } });
+      try {
+        const read = await request(app).get(`/api/v1/encounters/${started.id}`).set(bearer(ctx.doctor.token));
+        expect(read.body.data.visit_category).toBe('follow_up');
+      } finally {
+        await noLimit();
+      }
     });
   });
 });

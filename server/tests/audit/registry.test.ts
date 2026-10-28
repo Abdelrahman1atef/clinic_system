@@ -41,6 +41,14 @@ describe('audit registry — commerce and growth (028 T017a)', () => {
     expect(findResource('users')?.selfAudited).toContain('factor');
   });
 
+  // 052 (MVP v1.50 §12 rule 38): *Send bill* is recorded by the invoice service (the draft's create or update, or a read) — the
+  // middleware must not add an update of the visit; the visit's billing read is not a recorded read.
+  it('leaves POST /encounters/:id/bill to the invoice service and records no read of GET /encounters/:id/billing', () => {
+    expect(findResource('encounters')?.selfAudited).toContain('bill');
+    expect(resolveRoute('POST', `/api/v1/encounters/${ID}/bill`)).toBeNull();
+    expect(resolveRoute('GET', `/api/v1/encounters/${ID}/billing`)).toBeNull();
+  });
+
   it('has no generic resource for the new surfaces', () => {
     for (const route of ['support-access', 'announcements', 'plan', 'specialties']) expect(findResource(route)).toBeUndefined();
   });

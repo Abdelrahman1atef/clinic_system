@@ -2,11 +2,11 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
-  waiveVisit,
+  sendVisitBill, visitBilling, waiveVisit,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateWaiveVisit,
+  validateSendBill, validateWaiveVisit,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
@@ -51,6 +51,23 @@ encounterInvoiceRoutes.post('/', requirePermission('invoices', 'create'), valida
 export const encounterConsultationRoutes = Router({ mergeParams: true, caseSensitive: true });
 encounterConsultationRoutes.use(authenticate);
 encounterConsultationRoutes.get('/', requirePermission('invoices', 'read'), validateEncounterInvoice, validate422, visitConsultation);
+
+/**
+ * Mounted at /api/v1/encounters/:encounterId/bill, before the encounter router (052, MVP v1.50 §12 rules 38–39): *Send insurance
+ * bill* / *Send cash bill* — the open visit's draft (or a supplementary one) prepared for the desk. Invoices Send (§20 (a): the
+ * doctor's own visits, another's 404); self-audited by the invoice service.
+ */
+export const encounterBillRoutes = Router({ mergeParams: true, caseSensitive: true });
+encounterBillRoutes.use(authenticate);
+encounterBillRoutes.post('/', requirePermission('invoices', 'send'), validateSendBill, validate422, sendVisitBill);
+
+/**
+ * Mounted at /api/v1/encounters/:encounterId/billing, before the encounter router (052, MVP v1.50 §12 rule 35, *Collected by*): the
+ * visit's services and the invoices that bill them (Invoices Read; a doctor's own visits; payers' names for Payments Read holders).
+ */
+export const encounterBillingRoutes = Router({ mergeParams: true, caseSensitive: true });
+encounterBillingRoutes.use(authenticate);
+encounterBillingRoutes.get('/', requirePermission('invoices', 'read'), validateEncounterInvoice, validate422, visitBilling);
 
 /**
  * Mounted at /api/v1/appointments/:appointmentId/invoice, before the appointments router (037, MVP v1.33 §12 rule 28): the check-in

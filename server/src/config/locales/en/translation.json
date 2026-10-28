@@ -460,6 +460,9 @@
     "payment_recorded": "Payment recorded",
     "invoice_item_deleted": "Line removed",
     "visit_no_charge": "Visit marked as no charge",
+    "bill_sent": "Bill sent to the front desk",
+    "bill_unchanged": "The bill is already issued and nothing new was added",
+    "bill_withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
     "message_template_saved": "Template saved",
     "communication_settings_saved": "Communication settings saved",
     "consent_saved": "Communication preferences saved",
@@ -699,6 +702,8 @@
     "follow_up_window_days": "Follow-up window (days)",
     "voice_dictation_enabled": "Allow voice dictation",
     "services_need_diagnosis": "Services need a diagnosis",
+    "free_follow_ups": "Free follow-ups in the window",
+    "bill_as": "Bill as",
     "diagnosis_id": "For diagnosis",
     "closed": "Treatment finished",
     "rule_key": "Suggestion",
@@ -957,7 +962,8 @@
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
     "case_reopened": "Treatment marked as ongoing — follow-ups within the window count again",
     "suggestion_dismissed": "Suggestion dismissed for this visit",
-    "walk_in_payment_required": "This clinic collects the consultation before the visit: use Walk-in check-in so the patient pays at the desk, then start the visit from the waiting room."
+    "walk_in_payment_required": "This clinic collects the consultation before the visit: use Walk-in check-in so the patient pays at the desk, then start the visit from the waiting room.",
+    "has_issued_invoice": "This visit's invoice {{number}} is issued: cancel it, or refund and credit it in full, before cancelling the visit"
   },
   "exchange": {
     "invalid_fhir": "This file is not a valid FHIR bundle",
@@ -1062,7 +1068,8 @@
     "invoice_item_not_found": "Invoice line not found",
     "credit_not_allowed": "This invoice cannot take a credit note in its current status",
     "credit_already_issued": "A credit note was already issued for this procedure",
-    "payment_not_refundable": "Only a payment can be refunded"
+    "payment_not_refundable": "Only a payment can be refunded",
+    "route_frozen": "The bill is already issued and keeps how it is billed; the front desk changes an issued invoice with a credit note"
   },
   "invoice": {
     "encounter_not_completed": "The visit is not completed yet",
@@ -1077,7 +1084,14 @@
     "no_consultation_fee": "Nothing to collect: the consultation fee of this visit is 0",
     "appointment_not_billable": "The consultation can be collected only for an open appointment of today",
     "visit_already_invoiced": "This visit is already invoiced with its consultation",
-    "discount_over_max": "The discount is above the clinic's maximum of {{max}} %; the owner or an admin can give it"
+    "discount_over_max": "The discount is above the clinic's maximum of {{max}} %; the owner or an admin can give it",
+    "visit_closed": "This visit is closed: the front desk bills it with Create invoice",
+    "nothing_to_bill_reason": {
+      "covered_by_plan": "Nothing to bill: every service of this visit is already on a treatment plan invoice",
+      "paid_at_check_in": "Nothing to bill: the consultation was paid at check-in and no service is waiting to be billed",
+      "free_follow_up": "Nothing to bill: a free follow-up with no service to charge",
+      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed"
+    }
   },
   "message": {
     "opted_out": "The patient has opted out of messages by $t(message.channels.{{channel}})",

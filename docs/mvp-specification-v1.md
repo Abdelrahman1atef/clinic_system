@@ -1,6 +1,17 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.49 (1.49 — 2026-10-28, feature 051 (doctor's visit flow; clinic feedback 2026-10-27, owner
+> **Document Version:** 1.50 (1.50 — 2026-10-28, feature 052 (bill hand-off; the dentist's feedback of 2026-10-27 items
+> 1–3, owner decisions 2026-10-28): §12 rule 38 — *Send insurance bill* / *Send cash bill* (`POST /encounters/:id/bill`,
+> new **Invoices Send**: Owner, Admin, Doctor own visits) prepares the visit's draft while the visit stays open, the desk
+> collects; Invoice `bill_as` (`coverage` | `cash`, rule 16); rule 39 — a supplementary invoice for work added after the
+> visit's invoice was issued (at most one draft per visit; closes owner item A8-2); rule 35 — *Collected by* on the visit's
+> services (`GET /encounters/:id/billing`), *Received by* on payment tables (names for Payments Read); rule 19 — a visit
+> with an issued, uncredited invoice cannot be cancelled; §5 `Organization.free_follow_ups` (1–20, empty = no limit; new
+> clinics are created with 1, existing clinics keep no limit and get a recommended *Finish setup* step, SR1) and §9 rule
+> 23 — follow-ups without a service use the allowance, then the next visit is a new consultation; §8 rules 21 / 27 — an
+> open visit's sent bill on the Today card and the waiting table; §9 rules 9, 21, 28; §12 rules 13, 14, 27, 29; §15 note;
+> §19 indexes; §20 row and note; §21 Encounter 2, Clinic Workspace 12–15, Billing 24–31; §22.)
+> (1.49 — 2026-10-28, feature 051 (doctor's visit flow; clinic feedback 2026-10-27, owner
 > decisions 2026-10-28): §8 rules 18 and 27 — *Open visit* starts, resumes or opens a visit (a completed one read-only),
 > *Close visit* completes it from the page or the doctor's row, a doctor's waiting room opens on *Open* with *Closed visits
 > (n)* and folds *Done* behind *Show closed visits (n)*; §9 rule 16 — one *Diagnosis* section (intake, complaint, signs and
@@ -686,6 +697,7 @@ erDiagram
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
+| free_follow_ups    | SmallInt  | Optional, 1–20       | *v1.50* — follow-ups without a service allowed in the window of §9 rule 23 before the next visit is a new consultation; empty = no limit. New clinics are created with 1 (by the application — console provisioning, self-service sign-up, `bootstrap`, the demo clinic, the seed; no database default); clinics created before v1.50 keep it empty (the rule as before) and are offered the recommended *Finish setup* step `free_follow_ups` (SR1) (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
 | updated_at         | Timestamp | Auto                 | Last update timestamp              |
 
@@ -798,7 +810,9 @@ doctor who is also its Owner and Admin, and one receptionist.
   active user with `is_provider`), `consultation_fees` (every active or invited provider has a new-consultation and a
   follow-up fee — their own, else the clinic default — chosen, 0 allowed), `billing` (`billing_confirmed_at` set), `hours`
   (every active branch has an open working day). **Recommended**: profile, rooms, services, staff, messaging, first
-  patient, first appointment (§26 G22). A step of a module the clinic is not entitled to is left out (`core.billing` off →
+  patient, first appointment (§26 G22); *v1.50*: `free_follow_ups` (*Free follow-ups in the window*, path `/admin/org`, done
+  once `Organization.free_follow_ups` holds a number — a clinic created before v1.50 keeps no limit until its Owner chooses
+  one; a new clinic is created with 1, so the step is done; it never blocks anything, §9 rule 23). A step of a module the clinic is not entitled to is left out (`core.billing` off →
   no `consultation_fees`, no `billing`). The clinic is **ready** when every required step is done.
 - **SR2 — "Not set" is not 0.** `Organization.default_new_consultation_fee` / `default_follow_up_fee` are optional; NULL =
   not chosen; a new clinic starts with both NULL. A chosen value (0 = free) can be changed, never cleared. A provider's own
@@ -839,7 +853,7 @@ doctor who is also its Owner and Admin, and one receptionist.
 ```
 # v1.22: POST /api/v1/organizations is removed — organisations are created from the platform (§25)
 GET    /api/v1/organizations/:id                  # Get organization
-PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis)
+PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis; v1.50: + free_follow_ups, null clears)
 POST   /api/v1/organizations/:id/logo             # v1.16 — upload the logo (JPEG/PNG ≤ 2 MB; Organization Write)
 GET    /api/v1/organizations/:id/logo             # v1.16 — the logo image (any signed-in member)
 
@@ -1734,7 +1748,12 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       and book*).
     - **Payment chip**: a card whose appointment has a live check-in invoice shows its state — *Paid*, *Part paid*,
       *To pay* (issued, nothing paid) or *Draft* — to every Invoices Read holder, doctors included (status only,
-      §20 (b)).
+      §20 (b)). *v1.50*: an In-progress card whose **visit** has a live invoice sent from the visit (§12 rule 38) shows
+      *Bill sent* with that invoice's state (*Draft*, *To pay*, *Part paid*, *Paid*), *Open invoice* (Invoices Read) and,
+      to Invoices Create + Payments Create holders, *Take payment* / *Record payment* (a draft is reviewed and issued in
+      the payment dialog). The card field `invoice` is the invoice the visit shows (§12 rule 27 — the draft first), else
+      the check-in invoice, with `source` `visit` or `check_in`. The appointment stays In-progress until *Close visit*
+      (§9 rule 28); the waiting-room table (rule 27) offers the same actions.
     - **Returning the next day** (D5): a patient who paid yesterday and comes back is found with the waiting room's
       day picker and booked today as a `follow_up` visit; its fee is the follow-up fee (rule 14 — 0 by default), so
       nothing is charged twice. No appointment is moved between days.
@@ -1836,11 +1855,12 @@ payment readers only.
     resumes its open one (providers, §9 rule 8), opens an In-progress visit, opens a completed visit read-only (Encounters
     Read with its scope); never while Awaiting payment (rule 22) or on a cancelled visit), *Close visit* (*v1.49*: an
     In-progress visit, providers with Encounters Update and its scope — §9 rule 8 —, after a confirmation; the §9
-    completion, refused for an empty visit), *Take payment* (a check-in invoice still to pay, rule 22)
-    or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
+    completion, refused for an empty visit), *Take payment* (a check-in invoice, or — *v1.50* — an In-progress visit's
+    sent bill (rule 21), still to pay, rule 22) or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
     *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
     follow-up, emergency — §9 rule 23); *Arrived* (date and time of this arrival); *Waiting* (minutes since arrival, or in
-    chair since the visit started); *Status* (with *Called hh:mm*); *Payment* (Paid / Part paid / To pay / Draft / —);
+    chair since the visit started); *Status* (with *Called hh:mm*); *Payment* (Paid / Part paid / To pay / Draft / —; *v1.50*: of the check-in invoice, or
+    *Bill sent* with the state of an In-progress visit's sent bill, rule 21);
     *Checked in by* (name and employee number); *Fee taken by* (Payments Read only — the recorder of the payment, *+n* with
     the details of every payment when there are several). *Not arrived* and *No-show / Cancelled* stay below as today's
     card lists (they have no ticket). A *Table / Cards* switch keeps the cards view; each user's choice is the preference
@@ -2125,7 +2145,8 @@ Appointment → Completed
    marks themselves a provider in one click from the setup list (*I treat patients myself*, §5 SR7), or is created one
    (§5 SR8). *v1.49*: *Open visit* creates one, *Close visit* completes one — on the page or the provider's waiting-room
    row (§8 rule 27). *Close visit* is not *Treatment finished* (rule 24): the case stays open.
-9. A completed encounter cannot be edited unless by an Admin (with audit trail).
+9. A completed encounter cannot be edited unless an Owner or Admin (full scope) reopens it (rule 25; with audit trail).
+   *v1.50*: a doctor's *Closed* visits list offers no reopen; work added after a reopen is billed by §12 rule 39.
 10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
@@ -2242,6 +2263,12 @@ Appointment → Completed
     no invoice button but the hint "Did a procedure? Add it before leaving."; a visit left *not invoiced* offers *Create
     invoice*. The page header names the reason ("No charge — free follow-up / covered by plan / waived"), keeps a
     secondary *Create invoice* (Invoices Create) and offers *Mark no charge* (Invoices Update) on a visit not invoiced.
+    *v1.50*: **while the visit is open**, the *Services* step offers *Send insurance bill* and *Send cash bill* — or one
+    *Send bill* (`coverage`) when no insurance coverage is in force on the visit day — to Invoices Send holders (§12 rule
+    38); after sending it shows a chip per live invoice of the visit (*Bill sent — Draft*, *Cash bill sent — …*, *Added
+    bill — …* for a supplementary one, §12 rule 39), *Open invoice* (Invoices Read) and, when completed services are not
+    on the bill, "Services not on the bill: n" with *Send again* (the route already sent). *Close visit* (rule 8) stays
+    where it is and ends the visit.
 22. *v1.16* — **Chart-derived suggestions**: for an In-progress encounter, `GET /encounters/:id/finding-suggestions`
     lists coded findings derived from the dental chart for teeth with a condition linked to the encounter or a tooth
     procedure in it, using the published rule table (§10 rule 21). Each suggestion names the rule, the tooth and an
@@ -2258,6 +2285,15 @@ Appointment → Completed
     It is computed and fixed in `visit_category` when the encounter is created (encounters created before v1.16 are
     `new_consultation`) and never recomputed. "Follow-ups since the last consultation" counts that provider's
     completed `follow_up` encounters after the anchoring consultation.
+    *v1.50* (owner decisions 2026-10-28 D1a–c) — **Allowance**: when `Organization.free_follow_ups` (§5) is set, a visit
+    whose anchoring consultation already has that many completed `follow_up` encounters of the provider **without a
+    completed procedure** after it is a `new_consultation` — a new consultation fee (§12 rule 14) and, once completed, the
+    anchor of a new window. Follow-ups with a completed procedure (treatment sessions) never use the allowance; in-progress
+    and cancelled ones are not counted; visits already created keep their fixed category. Empty = no limit (the rule as
+    before): new clinics are created with 1, clinics created before v1.50 keep it empty until the Owner chooses (a
+    recommended *Finish setup* step, §5 SR1), so no clinic that did not choose it suddenly charges a consultation.
+    Exceptions are an invoice discount of 100 % (§12 rule 30) or *Mark no charge* (§12 rule 27). The visit-category
+    answer (`GET /appointments/visit-category`) carries `free_follow_ups`.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -2297,6 +2333,10 @@ Appointment → Completed
     theirs (an edit that keeps both is accepted). The *Services* list shows each row's tooth with its surfaces in the
     reader's notation (§10 *v1.41* note), the covered teeth of spanning work, or "—", and the *Cancel selected* list names
     the tooth beside each service.
+28. *v1.50* (feature 052, owner decisions 2026-10-28 D3a–b) — **Send the bill while the visit is open.** See §12 rule 38.
+    Sending never changes the encounter's or the appointment's status (the appointment stays In-progress until *Close
+    visit*); a cancelled visit cannot be sent; a closed one is billed by the desk (*Create invoice*, §12 rule 13). Work
+    added after the visit's invoice was issued — also after a reopen — goes on a supplementary invoice (§12 rule 39).
 
 ### API Endpoints
 
@@ -2311,6 +2351,8 @@ PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up field
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 22)
 PUT    /api/v1/encounters/:id/case                   # v1.16 — set / clear Treatment finished (rule 24)
 POST   /api/v1/encounters/:id/finding-suggestions/dismiss   # v1.16 — dismiss one for this encounter (rule 22)
+POST   /api/v1/encounters/:id/bill                   # v1.50 — send the bill { bill_as } while open (rule 28; §12 rule 38, Invoices Send)
+GET    /api/v1/encounters/:id/billing                # v1.50 — the visit's invoices and *Collected by* (§12 rule 35, Invoices Read)
 
 POST   /api/v1/encounters/:id/diagnoses              # Add diagnosis / finding (v1.10: kind, certainty, catalog_item_id, tooth_numbers)
 GET    /api/v1/encounters/:id/diagnoses               # List diagnoses / findings
@@ -3265,7 +3307,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 | ServiceCategory | + `created_at`, `updated_at`; services may have no category |
 | Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee`, `default_follow_up_fee` (Decimal, optional — *v1.47*: NULL = not chosen, a new clinic starts with both NULL, §5 SR2; before v1.47 default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
 | User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
-| Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` |
+| Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` (*v1.50*: replaced by **at most one draft** per `encounter_id` — an encounter may have several live invoices, rule 39); *v1.50* + `bill_as` (enum `coverage` / `cash`, NOT NULL, default `coverage`, rule 16) |
 | InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
 | Payment | + `kind` (enum `payment` / `refund`, default `payment`), `refund_of_payment_id` (FK → Payment, refunds only); `amount` is always positive; `status` stays `completed` (refunds are their own rows, rule 18) |
 
@@ -3293,13 +3335,18 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     of its draft; an issued invoice is left alone. Encounters completed before v1.17 are invoiced on demand.
     *Revised 2026-10-08 (owner decision)*: **no draft is created when the encounter has nothing billable** (rule 27) — the
     completion response then carries no `invoice_id`, and the encounter takes its no-charge reason instead.
+    *v1.50*: the draft is also prepared by *Send bill* (rule 38) on an open encounter; completion then refreshes the open
+    draft (its `bill_as` kept), or — when the encounter's live invoices are all issued and completed work is on none of
+    them — makes a supplementary draft (rule 39) with the route of the newest; otherwise as above. An issued invoice itself
+    is still left alone.
 14. **Lines from an encounter**: one `consultation` line when the fee is **chosen** and > 0 — `new_consultation` encounters
     use the provider's `new_consultation_fee` else the organisation default; `follow_up` encounters use the provider's
     `follow_up_fee` else `default_follow_up_fee` (*v1.47*: not set by default; a chosen 0 means no line); a fee **not set**
     (§5 SR2) adds no line and leaves the visit's consultation undecided (rule 17 refuses its issue) — plus one `procedure` (or the service's
     `line_kind`) line per completed procedure with its `unit_price`, `quantity`, `discount`, `tooth_number`,
     `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
-    plan invoice of their planned item, are left out.
+    plan invoice of their planned item, are left out. *v1.50*: the consultation line goes only on an encounter's first
+    live invoice — never on a supplementary invoice (rule 39); rule 29 unchanged.
 15. **Shares and tax**, per line, amounts rounded to 2 decimals: net = `unit_price × quantity − discount`; coverage
     (snapshot taken when the draft is prepared, rule 16): `cash` → patient 100 %; `discount` → net × (1 −
     `discount_pct`), patient 100 %; `insurance` → patient = net × `copay_pct` (`medication_copay_pct` for medication
@@ -3312,6 +3359,12 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 16. **Coverage snapshot**: the coverage current on the encounter's day (the invoice date for manual invoices) is
     copied onto the invoice when the draft is prepared and refreshed only while it is a draft. An insurance coverage
     whose `card_expiry` is before that day is applied as `cash` with `coverage_expired` = true and a warning.
+    *v1.50*: the invoice's `bill_as` chooses the route — `coverage` (the default; manual, plan and check-in invoices)
+    applies this rule; `cash` bills the patient as cash whatever coverage is on file (`file_type` cash, no insurer, no
+    `discount_pct` / `copay_pct` / `medication_copay_pct`, `coverage_expired` false; the same VAT terms). The route is kept
+    by *Refresh*, re-completion and *Close visit*; the desk changes it on a draft with `PUT /invoices/:id` `bill_as`
+    (Invoices Create; re-snapshot and re-price, audited as an invoice update); an issued invoice is never switched (409
+    `billing.invoice_not_draft`).
 17. **Issue and numbering**: issuing a draft (Invoices Create — the user who prepared and reviewed it) assigns
     `INV-YYYY-00001` (yearly per organisation, no gaps, under a lock), sets `issued_at/by` and `due_date` = issue date +
     `payment_terms_days`; lines are then frozen. Editing a draft's lines and header and refreshing it also need Invoices
@@ -3328,7 +3381,12 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 19. **Cancel**: drafts, and issued invoices without payments, can be cancelled with a reason (Invoices Update); an
     invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
     cancels its draft (reason `visit cancelled`); refresh and issue refuse a cancelled encounter's draft. Cancelled
-    invoices keep their number.
+    invoices keep their number. *v1.50*: an **encounter** whose live invoice is issued, partially paid, paid, overdue or
+    refunded and not fully credited (`credit_patient` + `credit_insurer` below its `total`) cannot be cancelled — 409
+    `encounter.has_issued_invoice` naming the number: cancel that invoice first (no money moved) or refund and credit it
+    (rule 20). It is checked inside the cancel's transaction with the encounter's invoices locked — an *Issue* racing it
+    either wins and the cancel is refused, or waits and is refused with `invoice.encounter_cancelled`. A draft is still
+    cancelled with the encounter.
 20. **Credit notes** (Invoices Update): against an issued, partially paid, paid or overdue invoice, for a cancelled
     procedure (its line's shares and tax) or a stated amount; never above what remains of each share; reduces the
     balances; `CN-YYYY-00001`. Cancelling a procedure that is on an issued invoice prompts for a credit note
@@ -3374,25 +3432,29 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
       reason, so the visit stays *Not invoiced*. A system reason records the completing provider and the time; a later fee change never
       alters a stored reason.
     - **Billing state** of a completed encounter, in this order: a live (non-cancelled) invoice → *invoiced* (with its
-      status); else a reason → *no charge* (with the reason); else *not invoiced*.
+      status); else a reason → *no charge* (with the reason); else *not invoiced*. *v1.50*: any live invoice of the
+      encounter → *invoiced*, showing its draft, else the newest still owing a patient balance, else the newest (the
+      invoice the visit *shows*).
     - **Re-completion** (after a reopen) recomputes: billable with no live invoice → the draft is created and the reason
       cleared; a live draft holding only the encounter's own lines (procedure lines, the consultation line) that would now
       bill nothing → cancelled with the reason key `invoice.nothing_to_bill` (it never had a number) and the visit takes
       its reason as above; a draft with lines added by hand → refreshed and kept; an issued invoice → left alone (rule 20).
-      A waiver stays while there is still nothing to bill.
+      A waiver stays while there is still nothing to bill. *v1.50*: with only issued invoices, completed work on none of
+      them goes on a supplementary draft (rule 39) with the route of the newest; a draft keeps its `bill_as`.
     - **Charging anyway**: `POST /encounters/:id/invoice` (Invoices Create) still creates a draft for a no-charge encounter
       (possibly empty; lines are added by hand). The invoice then wins; if it is cancelled, the encounter is again *no
       charge* with its stored reason.
     - **Mark no charge** (`POST /encounters/:id/no-charge`, Invoices Update — Owner, Admin, Accountant): a completed encounter
       without a live invoice is waived with a required note (3–500 characters): reason `waived`, note, who and when; 409
-      otherwise.
+      otherwise (*v1.50*: any live invoice of the encounter — its first, a supplementary one or a draft — refuses it).
     - **Visits to invoice** (`GET /billing/visits-to-invoice`, Invoices Read; doctors (b) their own encounters only;
       organisation-wide for the others, like the invoice list): `not_invoiced` — completed encounters with no live
       invoice and no reason, completed since billing was installed (encounters completed before the billing migration
       are never flagged); `no_charge` — encounters with a reason and no live invoice (filter by reason); `stale_draft` —
-      encounters whose live invoice is a draft prepared more than two days ago (organisation calendar). Filters: provider,
+      encounters whose live invoice is a draft prepared more than two days ago (organisation calendar) — *v1.50*: also open
+      (In-progress) encounters whose sent draft (rule 38) is that old, with `encounter_status`. Filters: provider,
       encounter dates, page. Each row: encounter number and date, patient, provider, state, reason, note (and who
-      waived), the live invoice when any. Shown as the *Visits to invoice* view of the Invoices page with *Create
+      waived), the live invoice when any (*v1.50*: the invoice the visit shows, the draft first). Shown as the *Visits to invoice* view of the Invoices page with *Create
       invoice* and *Mark no charge* per row; the Today board's completed cards carry the billing state (*No charge* /
       *Covered by plan* chips offer no *Create invoice*; *Not invoiced* does).
 
@@ -3417,6 +3479,8 @@ GET    /api/v1/billing/collections                       # rule 37 — date, bra
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
+POST   /api/v1/encounters/:id/bill                       # rule 38 — Send insurance / cash bill { bill_as } (Invoices Send)   (v1.50)
+GET    /api/v1/encounters/:id/billing                    # rule 35 — the visit's invoices, Collected by (Invoices Read)   (v1.50)
 ```
 
 ### Front-Desk Amendment (*v1.33*, feature 037)
@@ -3455,7 +3519,10 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     invoices (its check-in invoice and its completion invoice). For rule 27 the check-in invoice counts as the visit's
     live invoice: a visit with nothing else billable gets no draft and no reason, its billing state is *invoiced* with
     the check-in invoice's status, and *Visits to invoice* never lists it as `not_invoiced`; the Today card's
-    `invoice` is the completion invoice when one exists, else the check-in invoice.
+    `invoice` is the completion invoice when one exists, else the check-in invoice. *v1.50*: also on *Send bill* (rule
+    38) — the consultation stays on the check-in invoice; with nothing else billable *Send* answers 409 (reason
+    `paid_at_check_in`). The Today card's `invoice` is the invoice the visit shows (rule 27), else the check-in invoice,
+    with `source` `visit` or `check_in` (§8 rule 21).
 30. **Discount grant** (D2): setting or changing an invoice-level discount, or a line's discount, on a draft needs
     **Invoices Discount** (`invoices:discount` — Owner, Admin and Accountant by default; the Receptionist and other
     roles only when a role is granted it in *Roles*); a request that changes a discount (a new invoice discount, or
@@ -3514,6 +3581,20 @@ desk before waiting for the doctor (§8 rule 22).
     a completed visit without an invoice reads *Not invoiced*). The amount is the invoice line's total when it is on an
     invoice, the fee when pending, else 0. The row is read-only — the fee comes from the doctor's or the clinic's fees and is
     changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
+    *v1.50* — **Collected by**: `GET /encounters/:id/billing` (same access — Invoices Read, a doctor's (b) scope only their
+    own visits, else 404) answers `encounter_status`, `can_bill_insurance` (an insurance coverage in force on the visit
+    day, card not expired — rule 38), `unbilled_count` (completed services with a price on no live invoice),
+    `bill_out_of_date` (an open visit with a visit invoice and `unbilled_count` above 0), the visit's live invoices (id,
+    number, status, `bill_as`, `source` — `visit` / `check_in` / `plan` / `other` —, `supplementary`, patient and insurer
+    balance, `collected_by`), the consultation (this rule's answer) and, per procedure, the invoice billing it (a direct
+    line, or a plan invoice — `via_plan`). `collected_by` lists each person who recorded the invoice's patient payments
+    (name, employee number, amount net of what was refunded of their payments, method of their latest payment, last time,
+    count) and is `null` without Payments Read — any scope: one visit's invoices are read whole (§20 (a)). The *Services*
+    list shows a *Collected by* column: the invoice number or *Draft*, its state (*Draft* / *To pay* / *Part paid* /
+    *Paid* / *Refunded*), and for Payments Read holders the names ("Mona +1"; one click lists each with amount and
+    method); *Not billed yet* for a row on no invoice; nothing on a cancelled visit. Doctors see the state only. Invoice
+    detail payments carry `received_by_user` (id, names, employee number); the invoice page and the patient's *Billing*
+    tab show *Received by*.
 36. **Money precision** (*v1.43*, audit 2026-10-25 FIN-04; owner decision 2026-10-26 — full support): every clinic money
     amount carries the **minor digits of the clinic currency** — three for KWD, BHD, OMR and JOD (fils / baisa), two for
     SAR, AED, QAR and EGP, the ISO / CLDR default clamped to 2–3 for any other code (a currency with fewer keeps two). Prices, provider and default fees, procedure
@@ -3545,6 +3626,44 @@ desk before waiting for the doctor (§8 rule 22).
       employee number), branch, day, print time, totals by method, cash to hand over and the rows, with signature blocks
       *Handed over by* / *Received by* (name, signature, time).
     - Read-only: not audited, no report event (it is about no patient). A recorded and confirmed hand-over is not in v1.48.
+
+**Bill hand-off (*v1.50*, feature 052)** — the dentist's feedback of 2026-10-27 (items 1–3) and the owner's decisions of
+2026-10-28: the doctor hands the visit's bill to the desk while the visit stays open, and the desk collects before *Close
+visit*. Invoice `bill_as` (rule 16) and at most one draft per encounter (§19); `Organization.free_follow_ups` (§5, §9
+rule 23).
+
+38. **Send the bill** (*v1.50*, D3a): `POST /encounters/:id/bill` `{ bill_as: coverage | cash }` (**Invoices Send**, §20 —
+    doctors (a) their own encounters, another's → 404; a branch outside the member's set → 404, §6 rule 35) on an
+    **In-progress** encounter only: Completed → 409 `invoice.visit_closed` (the desk uses *Create invoice*, rule 13),
+    Cancelled → 409 `invoice.encounter_cancelled`, an inactive patient → 409 `errors.patient_inactive`. Under the
+    patient's billing lock, with the encounter's invoices locked:
+    - a draft → its encounter lines rebuilt (rule 14) with the route — hand-added lines and the invoice discount kept;
+      when nothing billable remains and it holds only encounter lines it is cancelled as `invoice.nothing_to_bill`
+      (rule 27; the answer says `cancelled: true`);
+    - no live invoice and something billable (rule 27) → a new draft (201);
+    - only issued invoices and unbilled billable work → a supplementary draft (rule 39; 201, `supplementary: true`);
+    - only issued invoices and nothing new → 200 with the newest, `unchanged: true` (a different route answers the
+      warning `billing.route_frozen`);
+    - nothing billable and no live invoice → 409 with the message `invoice.nothing_to_bill_reason.<reason>` and
+      `{ code: 'nothing_to_bill', reason }` — `covered_by_plan`, `paid_at_check_in` (rule 29), `free_follow_up`, `no_fee`
+      — and nothing stored (the rule-27 reason is set only at completion); a consultation whose fee was never chosen
+      with nothing else to bill → 409 `setup_required` (§5 SR4).
+
+    The answer is `{ invoice (in the caller's Invoices Read scope), created, supplementary, unchanged, cancelled,
+    warnings }`. Self-audited: an invoice create with `bill_as` and `supplementary`, an invoice update with its header
+    and lines before and after, or a read. The encounter and its appointment never move (§9 rule 28). *Send insurance
+    bill* is offered only when an insurance coverage is in force on the encounter's day, its card not expired
+    (`can_bill_insurance`, rule 35); a patient without one sees one *Send bill* (`coverage` — rule 16 as before). The
+    doctor never edits lines or discounts, issues or collects. Billing maths (rules 15–16) unchanged.
+39. **Supplementary invoice** (*v1.50*, D3b; closes owner item A8-2): when every live invoice of an encounter is issued
+    and it has completed procedures on no live invoice (rule 14), *Send bill* (rule 38), completion (rule 13) or
+    `POST /encounters/:id/invoice` prepares one more draft for that work only — never the consultation (rule 14), so
+    issuing it never waits for an undecided consultation — with the route of the request (completion and *Create
+    invoice*: the route of the newest invoice). An encounter has at most one draft at a time (§19).
+    `POST /encounters/:id/invoice` answers the open draft, else (no live invoice) a new one as before, else a
+    supplementary draft for unbilled work, else the invoice the visit shows (rule 27). A supplementary invoice is
+    numbered at issue (rule 17), attributed like the encounter's first invoice (rule 32) and counted by reports on its
+    own issue day (§15).
 
 ---
 
@@ -4158,6 +4277,10 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 | Registration | A patient whose `registration_date` falls on a day of the period; *converted* when they now have a completed encounter. *v1.21*: imported patients are not registrations; the patients report counts them apart as *imported* (by the day the import was applied). |
 | Reminded appointment | An appointment with a message of trigger `appointment_reminder_24h` or `appointment_reminder_2h` (§13) related to it that reached `sent`, `delivered` or `read`. |
 
+*v1.50* (*Billed invoice*, §12 rules 38–39): an invoice issued while its visit is still open is billed on its issue day;
+the visit counts as seen (and in revenue-by-doctor visit counts) once completed. A supplementary invoice is billed on its
+own issue day and attributed like the visit's first invoice.
+
 **Rules (v1.20)**
 
 1. **Dashboard** (`GET /reports/dashboard`, Reports Read): for a branch (the caller's by default) and a day (today by
@@ -4597,7 +4720,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | patient_coverages | (insurance_company_id)                       | B-Tree (*v1.16*) |
 | insurance_companies | (organization_id, name)                    | Unique (*v1.16*) |
 | users           | (organization_id, employee_number)             | Unique where set (*v1.16*) |
-| invoices        | (encounter_id) where status <> cancelled        | Unique (*v1.17*) |
+| invoices        | (encounter_id) where status = draft             | Unique (*v1.50* — at most one draft per encounter, §12 rule 39; was `where status <> cancelled`, *v1.17*) |
+| invoices        | (encounter_id)                                 | B-Tree (*v1.50*) |
 | invoices        | (treatment_plan_id)                            | B-Tree (*v1.17*) |
 | invoices        | (insurance_company_id, status)                 | B-Tree (*v1.17*) |
 | invoices        | (organization, year, invoice_number)            | Unique (*v1.17*) |
@@ -4665,6 +4789,14 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 default; + `organizations.billing_confirmed_at`; + `pending_signups.owner_is_provider` (Boolean, default false). No new table
 or index; no row-level-security change. Migration `…_setup_readiness` with the SR9 data step (one organisation at a time
 under its own policies) and a rollback script (`prisma/rollback/…_setup_readiness.sql`: NULL → 0, NOT NULL, default 0).
+
+*v1.50* (feature 052, §12 rules 16, 38–39, §9 rule 23): enum `InvoiceBillAs` (`coverage`, `cash`) and
+`invoices.bill_as` (NOT NULL, default `coverage`); the unique `invoices_encounter_live_key` is replaced by the unique
+`invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` and a plain `invoices_encounter_id_idx`;
+`organizations.free_follow_ups` SMALLINT NULL, CHECK 1–20 or NULL (no database default — new clinics get 1 from the
+application; no organisation row is rewritten). Migration `20261029130000_bill_handoff` with the Invoices Send data step
+(§20) and a rollback script (`prisma/rollback/20261029130000_bill_handoff.sql`, usable only before the first
+supplementary invoice). No new table; no row-level-security change.
 
 ### Migrations
 
@@ -4747,6 +4879,7 @@ migrations/
 | Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
+| Invoices          | Send   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
 | Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
@@ -4899,6 +5032,15 @@ migrations/
   scope, providers only (§9 rule 8); linking a service to a diagnosis is part of the procedure write (Encounters Update with
   its scope), and the diagnoses offered follow Encounters Read (a); the *Services need a diagnosis* setting is Organization
   Write (Owner) and is audited as an organisation update; *Add photo or X-ray* on a *Visits* row is Documents Upload (§16).
+- *v1.50* (feature 052, §12 rules 35, 38–39): **Invoices Send** (`POST /encounters/:id/bill`) prepares or rebuilds an open
+  encounter's draft (or a supplementary draft) with the chosen route — the doctor's own encounters ((a); another's answers
+  404); it never edits lines or discounts, issues or collects. Module `core.billing`. No `is_provider` check: the grant and
+  its scope decide (an Owner or Admin may send for a doctor). Existing organisations' system roles receive the defaults
+  once (the migration's data step); custom roles receive none. Completion still prepares the draft without an Invoices
+  grant. Changing `bill_as` on a draft is Invoices Create; `GET /encounters/:id/billing` is Invoices Read (doctors (b)
+  their own encounters) and its payer names (`collected_by`) need Payments Read (any scope); `free_follow_ups` is
+  Organization Write (Owner), audited as an organisation update. Reopening a completed visit stays full scope (Owner,
+  Admin).
 
 ---
 
@@ -4966,7 +5108,7 @@ migrations/
 | # | Edge Case | Business Rule |
 |---|-----------|---------------|
 | 1 | Encounter without appointment | Allowed (walk-in) |
-| 2 | Edit completed encounter | Only Admin can reopen; all changes audited |
+| 2 | Edit completed encounter | Only Owner or Admin reopen (full scope); all changes audited; *v1.50*: new work is billed on a supplementary invoice (§12 rule 39) |
 | 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
 | 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
 | 5 | *v1.49* — Removing a diagnosis a service is linked to | Refused, naming the services; allowed once they are cancelled (§9 rule 26) |
@@ -5109,6 +5251,10 @@ migrations/
 | 9 | Duplicate employee number in the organisation | Refused |
 | 10 | Default room of another branch | Refused |
 | 11 | Waiting list refresh fails | The last list stays, marked with its time and an error |
+| 12 | *v1.50*: Second procedure-free follow-up in the window, `free_follow_ups` = 1 (a new clinic's value) | New consultation (its fee, §12 rule 14), and a new window once completed (§9 rule 23); a clinic created before v1.50 has no limit until the Owner chooses |
+| 13 | *v1.50*: Treatment sessions in the window (a completed procedure) | Not counted against the allowance; they stay follow-ups |
+| 14 | *v1.50*: `free_follow_ups` lowered after visits started | Started visits keep their fixed category |
+| 15 | *v1.50*: Two follow-ups open at once | Only completed ones count |
 
 ### Treatment Plan
 
@@ -5146,6 +5292,14 @@ migrations/
 | 21 | *v1.48*: Receptionist opens a patient's Billing tab or an invoice | Every payment of it, whoever took it, with receipts |
 | 22 | *v1.48*: Receptionist working in two branches | Collections of the active branch; another branch's after switching; a branch outside her set → 404 |
 | 23 | *v1.48*: Receptionist asks for provider income, receivables or the insurer-payment list | Refused (403) |
+| 24 | *v1.50*: Service added after the visit's bill was paid | A supplementary draft for that service only; the paid invoice is unchanged (§12 rule 39) |
+| 25 | *v1.50*: *Send cash bill* for an insured patient | Billed as cash — no insurer share, copay or file discount (§12 rule 16) |
+| 26 | *v1.50*: Card expires between opening the page and *Send insurance bill* | Billed as cash with the expired-card warning (§12 rule 16) |
+| 27 | *v1.50*: Two sends of the same visit at once | One draft (patient billing lock, one draft per encounter) |
+| 28 | *v1.50*: *Send* on a visit with nothing billable | 409 with the reason (free follow-up, covered by plan, paid at check-in, no fee); nothing stored |
+| 29 | *v1.50*: Cancel a visit whose invoice is issued | Refused (`encounter.has_issued_invoice`) until that invoice is cancelled or fully credited; a draft is cancelled with the visit |
+| 30 | *v1.50*: *Send* after the consultation was paid at check-in | Procedures only; the consultation stays on the check-in invoice (§12 rule 29) |
+| 31 | *v1.50*: Desk switches cash ↔ insurance on the draft | Re-snapshotted and re-priced, audited; an issued invoice is never switched |
 
 ### Reporting (*v1.20*)
 
@@ -5281,7 +5435,7 @@ chooses the fees (0 = free) and saves *Billing settings* once; the 23 steps then
 | Encounters         | Create (*Open visit*), add notes/diagnoses/procedures linked to a diagnosis, close (*Close visit*) |
 | Dental             | View/update dental chart, tooth conditions, procedures |
 | Treatment Plans    | Create phases, plan procedures, track completion       |
-| Billing            | Create invoices, record payments, track balances       |
+| Billing            | Create invoices, record payments, track balances (*v1.50*: a doctor sends a cash or insurance bill from an open visit and the desk collects it before *Close visit*; work added after payment is billed on a supplementary invoice; with `free_follow_ups` = 1 the second procedure-free review in the window is charged as a consultation; *Collected by* names reach Payments Read holders only) |
 | Communication      | Send messages, automated reminders (at least queued)   |
 | Segmentation       | Filter patients, save segments, export (*v1.19*: and send a campaign only to patients with marketing consent) |
 | Reports            | Daily dashboard, revenue/appointment/patient reports   |

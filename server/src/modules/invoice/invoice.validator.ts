@@ -1,6 +1,6 @@
 import { body, query, type ValidationChain } from 'express-validator';
 import { enumIn, clinicMoney, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
-import { DISCOUNT_TYPES, INVOICE_STATUSES, LINE_KINDS, PLAN_SCOPES } from './invoice.constants';
+import { BILL_AS, DISCOUNT_TYPES, INVOICE_STATUSES, LINE_KINDS, PLAN_SCOPES } from './invoice.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
 const optionalDateQuery = (field: string) => query(field).optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', field));
@@ -14,6 +14,17 @@ export const validateAppointmentInvoice = [uuidParam('appointmentId')];
 
 /** `POST /encounters/:id/no-charge` (MVP v1.17 §12 rule 27): the waiver's note is required, 3-500 characters. */
 export const validateWaiveVisit = [uuidParam('encounterId'), reasonText('note')];
+
+/** 052 (MVP v1.50 §12 rule 16): the route of a bill — present (not null) and one of `coverage`, `cash`. */
+const billAsBody = (optional: boolean) => {
+  const chain = body('bill_as');
+  return (optional ? chain.optional() : chain.exists({ values: 'null' }).withMessage(msg('validation.required', 'bill_as')).bail())
+    .isIn(BILL_AS as unknown as string[])
+    .withMessage(msg('validation.invalid_value', 'bill_as', { values: BILL_AS.join(', ') }));
+};
+
+/** `POST /encounters/:encounterId/bill` (052, MVP v1.50 §12 rule 38): *Send insurance bill* / *Send cash bill* — the route is required. */
+export const validateSendBill = [uuidParam('encounterId'), billAsBody(false)];
 
 export const validateListInvoices = [
   query('status').optional({ values: 'null' }).isIn(INVOICE_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status')),
@@ -61,6 +72,8 @@ export const validateUpdateInvoice = [
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
   clinicMoney('discount_amount'),
   enumIn('discount_type', DISCOUNT_TYPES),
+  // 052 (MVP v1.50 §12 rule 16): the desk switches a draft between the patient's coverage and cash.
+  billAsBody(true),
 ];
 
 export const validateCancelInvoice = [

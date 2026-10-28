@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../../hooks/usePermissions';
 import { FileText, Plus, XCircle } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
-import type { VisitConsultation } from '../../api/invoices';
+import type { VisitBilling, VisitBillingInvoice, VisitConsultation } from '../../api/invoices';
 import { noChargeLabel } from '../billing/visitBilling';
+import { CollectedByCell } from './CollectedByCell';
 import type { PlanSummary } from '../../api/treatment-plans';
 import { isApiError } from '../../api/client';
 import {
@@ -48,6 +49,11 @@ export interface VisitServicesCardProps {
   completed?: boolean;
   /** Opens the invoice that bills the consultation. */
   onOpenInvoice?: (invoiceId: string) => void;
+  /**
+   * 052 (MVP v1.50 §12 rule 35, *Collected by*): the invoice of each row and who collected it (names for Payments Read holders only) —
+   * a column of its own when given; `null` / absent (no Invoices Read, a cancelled visit) leaves it out.
+   */
+  collection?: VisitBilling | null;
 }
 
 /**
@@ -56,7 +62,7 @@ export interface VisitServicesCardProps {
  * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
  */
 export function VisitServicesCard({
-  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice,
+  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null,
 }: VisitServicesCardProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
@@ -71,6 +77,12 @@ export function VisitServicesCard({
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
   const total = units.fixed(procedures.filter((p) => p.status !== 'cancelled').reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0));
   const rows = procedures.length + (consultation ? 1 : 0);
+  // 052 (rule 35, *Collected by*): the invoice of a row, from the visit's billing read.
+  const invoiceOf = (invoiceId: string | null | undefined): VisitBillingInvoice | null =>
+    (invoiceId && collection?.invoices.find((i) => i.id === invoiceId)) || null;
+  const collectedCell = (invoiceId: string | null | undefined) => (
+    <CollectedByCell invoice={invoiceOf(invoiceId)} currency={units.currency} onOpenInvoice={onOpenInvoice} />
+  );
 
   // A service cancelled elsewhere (its dialog) or a visit that closed drops out of the selection.
   useEffect(() => {
@@ -164,12 +176,19 @@ export function VisitServicesCard({
                 <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
+                {collection && <TableHeaderCell>{t('encounter.collected.column')}</TableHeaderCell>}
                 {editable && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
               </TableRow>
             </TableHead>
             <TableBody>
               {consultation && (
-                <ConsultationRow consultation={consultation} editable={editable} completed={completed} onOpenInvoice={onOpenInvoice} />
+                <ConsultationRow
+                  consultation={consultation}
+                  editable={editable}
+                  completed={completed}
+                  onOpenInvoice={onOpenInvoice}
+                  collected={collection ? <TableCell>{consultation.invoice ? collectedCell(consultation.invoice.id) : '—'}</TableCell> : null}
+                />
               )}
               {procedures.map((p) => (
                 <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
@@ -208,6 +227,7 @@ export function VisitServicesCard({
                   <TableCell className="tabular-nums">{p.quantity}</TableCell>
                   <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
                   <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
+                  {collection && <TableCell>{p.status === 'cancelled' ? '—' : collectedCell(collection.rows[p.id]?.invoice_id)}</TableCell>}
                   {editable && (
                     <TableCell align="end">
                       <TableActions>
@@ -277,7 +297,9 @@ const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
  * Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation as the first service of the visit — never selectable or editable here (its
  * fee comes from the doctor's or the clinic's fees; reception and the accounts desk change it on the invoice), with where it is billed.
  */
-function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }: { consultation: VisitConsultation; editable: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void }) {
+function ConsultationRow({
+  consultation: c, editable, completed, onOpenInvoice, collected = null,
+}: { consultation: VisitConsultation; editable: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void; collected?: ReactNode }) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
@@ -314,6 +336,7 @@ function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }
           )}
         </span>
       </TableCell>
+      {collected}
       {editable && <TableCell />}
     </TableRow>
   );
