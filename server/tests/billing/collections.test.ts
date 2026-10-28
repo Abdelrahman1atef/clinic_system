@@ -57,11 +57,14 @@ describe('billing: own collections', () => {
     return res.body.data as Collections;
   };
 
-  /** An issued invoice for one line (+ the organisation's 15 % VAT), prepared and issued by the accountant. */
-  const issued = async (price = 100, headers: Record<string, string> = {}) => {
+  /**
+   * An issued invoice for one line (+ the organisation's 15 % VAT), prepared and issued by the accountant. A manual invoice is
+   * filed in its patient's branch (047), so the patient is registered in `branchId`.
+   */
+  const issued = async (price = 100, headers: Record<string, string> = {}, branchId = ctx.branchId) => {
     seq += 1;
     const patient = await prisma.patient.create({
-      data: { branch_id: ctx.branchId, patient_number: `P-COL-${seq}`, first_name: 'Col', last_name: `Lect${seq}`, phone: `+9665000071${String(seq).padStart(2, '0')}` },
+      data: { branch_id: branchId, patient_number: `P-COL-${seq}`, first_name: 'Col', last_name: `Lect${seq}`, phone: `+9665000071${String(seq).padStart(2, '0')}` },
     });
     const draft = await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, items: [{ description: 'Filling', unit_price: price }] }, headers);
     expect(draft.status).toBe(201);
@@ -194,7 +197,7 @@ describe('billing: own collections', () => {
     const north = (await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'North', name_ar: 'الشمال', code: 'NORTH-COL' } })).id;
     const switchTo = { 'X-Branch-Id': north };
     expect((await request(app).put(`/api/v1/users/${colleague.userId}`).set(bearer(ctx.ownerToken)).send({ branch_ids: [ctx.branchId, north] })).status).toBe(200);
-    const northInvoice = await issued(100, switchTo);
+    const northInvoice = await issued(100, switchTo, north);
     const mainInvoice = await issued(100);
     const northPaid = await pay(colleague.token, northInvoice, '7.00', 'cash', {}, switchTo);
     const mainPaid = await pay(colleague.token, mainInvoice, '8.00');
