@@ -29,7 +29,10 @@ describe('waiting room: tickets and who checked in (rules 24–25)', () => {
   const ticketOf = async (id: string) => (await prisma.appointment.findUniqueOrThrow({ where: { id } })).ticket_number;
   const newBranch = async () => {
     seq += 1;
-    return prisma.branch.create({ data: { organization_id: ctx.organizationId, name: `Branch ${seq}`, code: `B${seq}`, country: 'SA' } });
+    const branch = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: `Branch ${seq}`, code: `B${seq}`, country: 'SA' } });
+    // 047 (MVP v1.45 §6 rule 35): the desk checks in only where it works — it is assigned to each branch it serves here.
+    await prisma.userBranch.create({ data: { organization_id: ctx.organizationId, user_id: ctx.receptionist.id, branch_id: branch.id } });
+    return branch;
   };
 
   beforeAll(async () => {
