@@ -220,23 +220,32 @@ interface Context {
   today: string;
   patient: repo.PatientRow;
   coverage: repo.CoverageRow | null;
-  courses: RunningCourse[];
+  /** Each with its prescription's id, so a prescription is never checked against its own course. */
+  courses: CourseOf[];
   catalog: Map<string, DrugRow>;
   /** Phase 1b (RX14): the age and the intake weight. */
   dosing: Dosing;
 }
 
-/** RX9: the patient's issued courses still running today (`issued_at` + the line's days ≥ today); RX20: the *On course* chip. */
-export const runningCourses = async (patientId: string, organizationId: string, timeZone: string, today: string): Promise<RunningCourse[]> => {
+/** A running course with the prescription it belongs to. */
+type CourseOf = RunningCourse & { prescription_id: string };
+
+const coursesOf = async (patientId: string, organizationId: string, timeZone: string, today: string): Promise<CourseOf[]> => {
   const since = parseDate(addDays(today, -COURSE_LOOKBACK_DAYS));
   const rows = await repo.findIssuedSince(patientId, organizationId, since);
   return rows.flatMap((p) =>
     p.items.flatMap((item) => {
       const end = p.issued_at ? courseEnd(dateInZone(p.issued_at, timeZone), item.frequency, item.duration_days) : null;
-      return end !== null && end >= today ? [{ number: p.number ?? '', generic_name: item.generic_name, safety_classes: item.safety_classes, ends_on: end }] : [];
+      return end !== null && end >= today
+        ? [{ prescription_id: p.id, number: p.number ?? '', generic_name: item.generic_name, safety_classes: item.safety_classes, ends_on: end }]
+        : [];
     }),
   );
 };
+
+/** RX9: the patient's issued courses still running today (`issued_at` + the line's days ≥ today); RX20: the *On course* chip. */
+export const runningCourses = async (patientId: string, organizationId: string, timeZone: string, today: string): Promise<RunningCourse[]> =>
+  (await coursesOf(patientId, organizationId, timeZone, today)).map(({ prescription_id: _prescription, ...course }) => course);
 
 const contextFor = async (patientId: string, organizationId: string, catalogIds: readonly string[], timeZone?: string): Promise<Context> => {
   const tz = timeZone ?? (await repo.findTimezone(organizationId));
@@ -244,7 +253,7 @@ const contextFor = async (patientId: string, organizationId: string, catalogIds:
   const [patient, coverage, courses, catalog, weight] = await Promise.all([
     repo.findPatient(patientId, organizationId),
     repo.findCurrentCoverage(patientId, organizationId),
-    runningCourses(patientId, organizationId, tz, today),
+    coursesOf(patientId, organizationId, tz, today),
     drugCatalogService.findByIds(organizationId, catalogIds),
     intakeService.latestWeightForPatient(patientId),
   ]);
@@ -285,7 +294,8 @@ const warningsOf = (row: repo.PrescriptionRow, ctx: Context): Warning[] =>
     current_medications: ctx.patient.current_medications,
     age_years: ctx.dosing.age_years,
     items: row.items.map((item) => safetyItemOf(item, ctx.catalog)),
-    running_courses: ctx.courses,
+    // A prescription is never a duplicate of its own course (two tabs issuing one draft: the second reads the first's issue).
+    running_courses: ctx.courses.filter((c) => c.prescription_id !== row.id).map(({ prescription_id: _prescription, ...course }) => course),
     payment_route: row.payment_route,
     diagnosis_count: row.diagnoses.filter((d) => d.diagnosis.deleted_at === null).length,
     coverage_expired: coverageExpired(ctx),
