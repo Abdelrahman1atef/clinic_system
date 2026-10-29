@@ -9,6 +9,9 @@ import * as repo from './onboarding.repository';
  * clinic's own data (nothing is ticked by hand), and the first-appointment time the funnel reports. 049 (MVP v1.47 §5 SR1,
  * SR7): it is the *Finish setup* list of every clinic (not only sign-ups) — the steps the clinic needs before work (a provider,
  * each provider's consultation fees, the billing settings confirmed, working hours in every branch) and the recommended ones.
+ * 2026-10-29 (§5 SR10, owner request): what a new branch or a new member still needs is listed too — a doctor who works in every
+ * branch (required), each branch's rooms and price list, members invited and not joined, Doctor-role members not marked as
+ * providers — and anything added after *Hide* that still needs setup brings the card back.
  */
 export interface Actor {
   id: string;
@@ -22,7 +25,7 @@ export interface RequestMeta {
 }
 
 export type ItemKey =
-  | 'provider' | 'consultation_fees' | 'billing' | 'hours'
+  | 'provider' | 'consultation_fees' | 'billing' | 'hours' | 'branch_providers'
   | 'profile' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
 
 /** 049 (§5 SR5): what a required step holds back until it is done (the card says it; the API refuses only the fee and billing ones). */
@@ -40,7 +43,7 @@ export interface MissingProvider {
   fees: ('new_consultation' | 'follow_up')[];
 }
 
-/** A branch the `hours` step lists (no open working day). */
+/** A branch the `hours`, `branch_providers`, `rooms` or `services` step lists (it has none yet). */
 export interface MissingBranch {
   kind: 'branch';
   id: string;
@@ -48,7 +51,21 @@ export interface MissingBranch {
   name_ar: string | null;
 }
 
-export type MissingEntry = MissingProvider | MissingBranch;
+/**
+ * SR10: a member the `staff` step lists — `invited` (has not joined yet: resend or wait) or `not_provider` (holds the Doctor role
+ * without *Is provider*, so they cannot be booked).
+ */
+export interface MissingMember {
+  kind: 'member';
+  id: string;
+  first_name: string;
+  last_name: string;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  reason: 'invited' | 'not_provider';
+}
+
+export type MissingEntry = MissingProvider | MissingBranch | MissingMember;
 
 interface ItemDefinition {
   key: ItemKey;
@@ -65,6 +82,7 @@ const ITEMS: ItemDefinition[] = [
   { key: 'consultation_fees', required: true, path: '/admin/billing', blocks: ['check_in', 'walk_in', 'visit_invoice'], module: 'core.billing' },
   { key: 'billing', required: true, path: '/admin/billing', blocks: ['issue_invoice'], module: 'core.billing' },
   { key: 'hours', required: true, path: '/admin/branch', blocks: ['booking'] },
+  { key: 'branch_providers', required: true, path: '/admin/users', blocks: ['booking', 'visits'] },
   { key: 'profile', required: false, path: '/admin/org', blocks: [] },
   { key: 'rooms', required: false, path: '/admin/branch', blocks: [] },
   { key: 'services', required: false, path: '/admin/services', blocks: [] },
@@ -90,7 +108,8 @@ export const servicesReviewed = (services: { name: string; default_price: unknow
 const minutesBetween = (from: Date | null, to: Date | null) => (from && to ? Math.max(0, Math.round((to.getTime() - from.getTime()) / 60000)) : null);
 
 type State = NonNullable<Awaited<ReturnType<typeof repo.findState>>>;
-type ProviderRow = Awaited<ReturnType<typeof repo.findProviders>>[number];
+type MemberRow = Awaited<ReturnType<typeof repo.findMembers>>[number];
+type ProviderRow = Pick<MemberRow, 'new_consultation_fee' | 'follow_up_fee'>;
 type FeeCategory = MissingProvider['fees'][number];
 
 /**
@@ -107,59 +126,86 @@ export const missingFeesOf = (
   return out;
 };
 
+/** SR10 (§6 rule 35): the member works in the branch — their default, an assigned one, or every branch (`branches:access_all`). */
+export const worksIn = (member: Pick<MemberRow, 'branch_id' | 'branches' | 'user_roles'>, branch_id: string): boolean =>
+  member.branch_id === branch_id ||
+  member.branches.some((b) => b.branch_id === branch_id) ||
+  member.user_roles.some((r) => r.role.role_permissions.length > 0);
+
+/** SR10: holds the system Doctor role. */
+const isDoctor = (member: Pick<MemberRow, 'user_roles'>) => member.user_roles.some((r) => r.role.is_system && r.role.slug === 'doctor');
+
 interface Facts {
   done: Record<ItemKey, boolean>;
   missing: Partial<Record<ItemKey, MissingEntry[]>>;
+  /** SR10: when each listed branch or member was added — one added after *Hide* brings the card back. */
+  added: Map<string, Date>;
 }
 
 const facts = async (organization_id: string, state: State): Promise<Facts> => {
-  const [providers, withoutHours, rooms, services, staff, messaging, patient, appointment] = await Promise.all([
-    repo.findProviders(organization_id),
-    repo.branchesWithoutHours(organization_id),
-    repo.hasRoom(organization_id),
+  const [members, branches, services, messaging, patient, appointment] = await Promise.all([
+    repo.findMembers(organization_id),
+    repo.findBranches(organization_id),
     repo.activeServices(organization_id),
-    repo.staffCount(organization_id),
     repo.hasConnectedChannel(organization_id),
     repo.hasPatient(organization_id),
     state.first_appointment_at ? Promise.resolve(true) : repo.hasAppointment(organization_id),
   ]);
+  const added = new Map<string, Date>([...members, ...branches].map((row) => [row.id, row.created_at]));
+  const name = (m: MemberRow) => ({ id: m.id, first_name: m.first_name, last_name: m.last_name, first_name_ar: m.first_name_ar, last_name_ar: m.last_name_ar });
+
+  const providers = members.filter((m) => m.is_provider);
   const unpriced: MissingProvider[] = [];
   for (const p of providers) {
     const fees = missingFeesOf(p, state);
-    if (fees.length === 0) continue;
-    unpriced.push({
-      kind: 'provider', id: p.id, first_name: p.first_name, last_name: p.last_name, first_name_ar: p.first_name_ar, last_name_ar: p.last_name_ar,
-      invited: p.status === 'invited', fees,
-    });
+    if (fees.length > 0) unpriced.push({ kind: 'provider', ...name(p), invited: p.status === 'invited', fees });
   }
-  const branches: MissingBranch[] = withoutHours.map((b) => ({ kind: 'branch' as const, id: b.id, name: b.name, name_ar: b.name_ar }));
+
+  const branchEntry = (b: (typeof branches)[number]): MissingBranch => ({ kind: 'branch', id: b.id, name: b.name, name_ar: b.name_ar });
+  const working = providers.filter((p) => p.status === 'active');
+  const withoutHours = branches.filter((b) => b._count.working_hours === 0).map(branchEntry);
+  // With no provider at all the `provider` step says it already — the branches are listed once there is someone to assign.
+  const withoutProvider = working.length === 0 ? [] : branches.filter((b) => !working.some((p) => worksIn(p, b.id))).map(branchEntry);
+  const withoutRooms = branches.filter((b) => b._count.rooms === 0).map(branchEntry);
+  const withoutServices = branches.filter((b) => b._count.services === 0).map(branchEntry);
+
+  const pending: MissingMember[] = [
+    ...members.filter((m) => m.status === 'invited').map((m) => ({ kind: 'member' as const, ...name(m), reason: 'invited' as const })),
+    ...members.filter((m) => !m.is_provider && isDoctor(m)).map((m) => ({ kind: 'member' as const, ...name(m), reason: 'not_provider' as const })),
+  ];
+
   return {
     done: {
-      provider: providers.some((p) => p.status === 'active'),
+      provider: working.length > 0,
       consultation_fees: unpriced.length === 0,
       billing: state.billing_confirmed_at !== null,
-      hours: branches.length === 0,
+      hours: withoutHours.length === 0,
+      branch_providers: withoutProvider.length === 0,
       profile: Boolean(state.logo || state.tax_id?.trim()),
-      rooms,
-      services: servicesReviewed(services),
-      staff: staff > 1,
+      rooms: branches.length > 0 && withoutRooms.length === 0,
+      services: servicesReviewed(services) && withoutServices.length === 0,
+      staff: members.length > 1 && pending.length === 0,
       messaging,
       first_patient: patient,
       first_appointment: appointment,
     },
-    missing: { consultation_fees: unpriced, hours: branches },
+    missing: {
+      consultation_fees: unpriced, hours: withoutHours, branch_providers: withoutProvider, rooms: withoutRooms, services: withoutServices, staff: pending,
+    },
+    added,
   };
 };
 
 /**
  * `GET /api/v1/onboarding` (Organization Read). 049 (§5 SR7): `ready` once every required step is done; each step with `required`,
  * `done`, `path`, `blocks` and `missing`; the steps of a module the clinic is not entitled to are left out; `hidden` holds only
- * while ready (a required step undone later brings the card and the banner back).
+ * while ready (a required step undone later brings the card and the banner back) — SR10: and while nothing added after *Hide* (a
+ * branch, a member) is still listed by a step, recommended ones too (the card comes back; the banner stays for required steps).
  */
 export const checklist = async (actor: Actor) => {
   const state = await repo.findState(actor.organization_id);
   if (!state) throw notFound('errors.not_found');
-  const [{ done, missing }, entitlements] = await Promise.all([facts(actor.organization_id, state), entitlementService.resolve(actor.organization_id)]);
+  const [{ done, missing, added }, entitlements] = await Promise.all([facts(actor.organization_id, state), entitlementService.resolve(actor.organization_id)]);
   const items = ITEMS.filter((item) => !item.module || entitlements.modules.includes(item.module)).map((item) => ({
     key: item.key,
     required: item.required,
@@ -169,9 +215,11 @@ export const checklist = async (actor: Actor) => {
     missing: missing[item.key] ?? [],
   }));
   const ready = items.every((item) => !item.required || item.done);
+  const hiddenAt = state.onboarding_hidden_at;
+  const addedSinceHidden = hiddenAt !== null && items.some((item) => !item.done && item.missing.some((m) => (added.get(m.id) ?? hiddenAt) > hiddenAt));
   return {
     ready,
-    hidden: ready && state.onboarding_hidden_at !== null,
+    hidden: ready && hiddenAt !== null && !addedSinceHidden,
     signup_at: state.signup_at,
     first_appointment_at: state.first_appointment_at,
     minutes_to_first_appointment: minutesBetween(state.signup_at, state.first_appointment_at),

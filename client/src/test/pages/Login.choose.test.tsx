@@ -71,7 +71,7 @@ describe('choosing a clinic after sign-in', () => {
     vi.mocked(authApi.login).mockResolvedValue(choice);
     renderAnonymous(<Login />, '/login');
     await userEvent.type(screen.getByLabelText(/البريد/), 'yara@clinic.com');
-    await userEvent.type(screen.getByLabelText(/كلمة المرور/), 'Password123');
+    await userEvent.type(screen.getByLabelText(/كلمة المرور/, { selector: 'input' }), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
     expect(await screen.findByText('سمايل')).toBeInTheDocument();
   });

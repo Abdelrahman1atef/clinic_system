@@ -19,7 +19,8 @@ import { switchLanguage } from '../setup';
 vi.mock('../../api/users');
 vi.mock('../../api/roles');
 vi.mock('../../api/branches');
-vi.mock('../../api/public', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/public')>()), acceptInvitation: vi.fn() }));
+// The page looks the invitation up first (035); left real, the request reached whatever served localhost:3000 (jsdom's address).
+vi.mock('../../api/public', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/public')>()), acceptInvitation: vi.fn(), invitationInfo: vi.fn() }));
 
 const roleRows: rolesApi.Role[] = [
   { id: 'r-owner', organization_id: 'org1', name: 'Owner', slug: 'owner', description: null, is_system: true, permissions: [], user_count: 1, created_at: '', updated_at: '' },
@@ -106,6 +107,7 @@ describe('<AcceptInvitation>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(publicApi.acceptInvitation).mockReset();
+    vi.mocked(publicApi.invitationInfo).mockReset().mockResolvedValue({ organization: { name: 'Smile Dental', name_ar: null }, existing_account: false });
   });
 
   const choose = async (password = 'Joined-Clinic7', confirm = password) => {

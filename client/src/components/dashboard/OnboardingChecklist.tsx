@@ -14,10 +14,74 @@ import { notifySetupChanged } from '../setup/setupSignal';
 const STEP_LINK =
   'flex items-center gap-ds-2 rounded-sm px-ds-2 py-ds-2 text-md text-text hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-const personName = (p: onboardingApi.MissingProvider, language: string) =>
+const MISSING_LINK = 'text-primary underline-offset-2 hover:underline';
+
+const personName = (p: onboardingApi.MissingProvider | onboardingApi.MissingMember, language: string) =>
   language === 'ar' && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`.trim();
 
 const branchName = (b: onboardingApi.MissingBranch, language: string) => (language === 'ar' && b.name_ar ? b.name_ar : b.name);
+
+/**
+ * §5 SR10: where a listed branch is fixed and how it reads, by step — hours and rooms open that branch's section of *Branches*;
+ * a doctor for the branch is assigned in *Users*; services are added in *Services* while working in that branch.
+ */
+const branchEntry = (key: onboardingApi.OnboardingItemKey, path: string, id: string): { to: string; label: string } => {
+  switch (key) {
+    case 'hours':
+      return { to: `/admin/branch?branch=${id}#hours`, label: 'onboarding.missing_branch' };
+    case 'rooms':
+      return { to: `/admin/branch?branch=${id}#rooms`, label: 'onboarding.missing_branch_rooms' };
+    case 'branch_providers':
+      return { to: path, label: 'onboarding.missing_branch_provider' };
+    case 'services':
+      return { to: path, label: 'onboarding.missing_branch_services' };
+    default:
+      return { to: path, label: 'onboarding.missing_branch' };
+  }
+};
+
+/** The doctors, branches or members a step lists — each a link to where it is fixed. */
+const MissingList = ({ item }: { item: onboardingApi.OnboardingItem }) => {
+  const { t, i18n } = useTranslation();
+  const entries = item.missing ?? [];
+  if (item.done || entries.length === 0) return null;
+  return (
+    <ul className="mt-ds-1 flex flex-col gap-ds-1 px-ds-2" data-testid={`setup-missing-${item.key}`}>
+      {entries.map((entry) => {
+        if (entry.kind === 'provider') {
+          return (
+            <li key={entry.id} className="text-sm">
+              <Link to={`/admin/billing?provider=${entry.id}`} className={MISSING_LINK}>
+                {t('onboarding.missing_provider', {
+                  name: personName(entry, i18n.language),
+                  fees: entry.fees.map((fee) => t(`onboarding.missing_fees.${fee}`)).join(i18n.language === 'ar' ? '، ' : ', '),
+                })}
+              </Link>
+              {entry.invited && <Badge variant="neutral" className="ms-ds-1">{t('onboarding.invited')}</Badge>}
+            </li>
+          );
+        }
+        if (entry.kind === 'member') {
+          return (
+            <li key={`${entry.id}-${entry.reason}`} className="text-sm">
+              <Link to={item.path} className={MISSING_LINK}>
+                {t(entry.reason === 'invited' ? 'onboarding.missing_member_invited' : 'onboarding.missing_member_not_provider', { name: personName(entry, i18n.language) })}
+              </Link>
+            </li>
+          );
+        }
+        const { to, label } = branchEntry(item.key, item.path, entry.id);
+        return (
+          <li key={entry.id} className="text-sm">
+            <Link to={to} className={MISSING_LINK}>
+              {t(label, { name: branchName(entry, i18n.language) })}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 /**
  * 031 (MVP v1.26 §26 G22; spec US5): the clinic's first steps on the dashboard — Owners and Admins (Organization Read), until
@@ -25,10 +89,11 @@ const branchName = (b: onboardingApi.MissingBranch, language: string) => (langua
  * SR7): the *Finish setup* list of every clinic — the steps needed before work first, each saying what it holds back and which
  * doctors or branches are missing (each a link to fix it), then the recommended ones. The provider step offers *I treat patients
  * myself* (the user's own *Is provider*, Users Write) and *Add a doctor*; *Hide* appears only once the clinic is ready, and the
- * card comes back by itself when a required step is undone.
+ * card comes back by itself when a required step is undone. §5 SR10 (2026-10-29): recommended steps list their branches and
+ * members too, and the card also comes back for a branch or member added after *Hide* that still needs setup.
  */
 export const OnboardingChecklist = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const toast = useToast();
   const { hash } = useLocation();
   const { can, isProvider } = usePermissions();
@@ -119,29 +184,7 @@ export const OnboardingChecklist = () => {
                     ))}
                   </p>
                 )}
-                {!item.done && (item.missing ?? []).length > 0 && (
-                  <ul className="mt-ds-1 flex flex-col gap-ds-1 px-ds-2">
-                    {(item.missing ?? []).map((entry) =>
-                      entry.kind === 'provider' ? (
-                        <li key={entry.id} className="text-sm">
-                          <Link to={`/admin/billing?provider=${entry.id}`} className="text-primary underline-offset-2 hover:underline">
-                            {t('onboarding.missing_provider', {
-                              name: personName(entry, i18n.language),
-                              fees: entry.fees.map((fee) => t(`onboarding.missing_fees.${fee}`)).join(i18n.language === 'ar' ? '، ' : ', '),
-                            })}
-                          </Link>
-                          {entry.invited && <Badge variant="neutral" className="ms-ds-1">{t('onboarding.invited')}</Badge>}
-                        </li>
-                      ) : (
-                        <li key={entry.id} className="text-sm">
-                          <Link to={item.path} className="text-primary underline-offset-2 hover:underline">
-                            {t('onboarding.missing_branch', { name: branchName(entry, i18n.language) })}
-                          </Link>
-                        </li>
-                      )
-                    )}
-                  </ul>
-                )}
+                <MissingList item={item} />
                 {item.key === 'provider' && !item.done && (
                   <div className="mt-ds-2 flex flex-wrap gap-ds-2 px-ds-2">
                     {can('users', 'write') && !isProvider && (
@@ -167,13 +210,14 @@ export const OnboardingChecklist = () => {
           <h3 id="setup-recommended-title" className="mb-ds-2 text-md font-semibold text-text">{t('onboarding.recommended_title')}</h3>
           <ul className="grid grid-cols-1 gap-ds-2 sm:grid-cols-2 xl:grid-cols-3">
             {recommended.map((item) => (
-              <li key={item.key}>
+              <li key={item.key} data-testid={`setup-step-${item.key}`}>
                 <Link to={item.path} className={STEP_LINK}>
                   {mark(item.done)}
                   <span className={item.done ? 'text-text-secondary line-through' : ''}>{t(`onboarding.items.${item.key}`)}</span>
                   <span className="sr-only">{item.done ? t('onboarding.done') : t('onboarding.open')}</span>
                   <span className="text-sm text-text-faint">{t('onboarding.optional')}</span>
                 </Link>
+                <MissingList item={item} />
               </li>
             ))}
           </ul>
