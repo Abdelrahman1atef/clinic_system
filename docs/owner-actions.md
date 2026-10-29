@@ -23,7 +23,7 @@ decisions behind them are in `docs/todo-later.md`; the full go-live tick list is
 
 ## First deploy and every deploy
 
-- [ ] Hosting region decided with counsel (D3) before any real clinic's data: record it in the go-live checklist.
+- [ ] Hosting region decided with counsel (D3) before any real clinic's data: record it in the go-live checklist. See `docs/operations/hosting.md` for options and prices.
 - [ ] DNS points at the server; Caddy obtained real certificates; in a browser the `clinic_rt` cookie shows HttpOnly, Secure, SameSite=Strict.
 - [ ] Before `TENANT_SUBDOMAINS=true`: a wildcard certificate for `*.<APP_BASE_DOMAIN>` by DNS-01.
 - [ ] On the server: `npm run db:roles` (the deploy `migrate` job does it), then `node dist/cli/rls-check.js` — it must **exit 0 with no `PROBLEM` line** (it always lists the covered and the global tables); `node dist/cli/identity-check.js` before and after deploying 035 only when upgrading a pre-035 database (`docs/operations/identity.md`).

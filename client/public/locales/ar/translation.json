@@ -2353,6 +2353,10 @@
     "inline_phase_label": "المرحلة التالية"
   },
   "ui": {
+    "input": {
+      "show_password": "إظهار كلمة المرور",
+      "hide_password": "إخفاء كلمة المرور"
+    },
     "file_picker": {
       "choose": "اختر الملفات",
       "drop_here": "أو أفلت الملفات هنا",
@@ -5490,6 +5494,11 @@
       "follow_up": "المتابعة"
     },
     "missing_branch": "{{name}} — بلا ساعات عمل",
+    "missing_branch_provider": "{{name}} — لا يعمل في هذا الفرع أي طبيب بعد",
+    "missing_branch_rooms": "{{name}} — لا غرف أو كراسي بعد",
+    "missing_branch_services": "{{name}} — لا خدمات بعد (انتقل إلى هذا الفرع ثم أضفها)",
+    "missing_member_invited": "{{name}} — مدعوّ ولم ينضمّ بعد",
+    "missing_member_not_provider": "{{name}} — له دور «طبيب» لكنه غير محدَّد كمعالج للمرضى",
     "invited": "مدعوّ",
     "treat_myself": "أعالج المرضى بنفسي",
     "add_doctor": "أضف طبيبًا",
@@ -5499,6 +5508,7 @@
       "consultation_fees": "رسوم الكشف لكل طبيب (0 = مجانًا)",
       "billing": "راجِع إعدادات الفوترة واضغط «حفظ»",
       "hours": "ساعات العمل في كل فرع",
+      "branch_providers": "طبيب يعمل في كل فرع",
       "profile": "ملف العيادة — الشعار أو الرقم الضريبي",
       "free_follow_ups": "حدّد عدد المتابعات المجانية التي يشملها الكشف",
       "rooms": "الغرف أو الكراسي",

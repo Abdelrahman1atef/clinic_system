@@ -6,7 +6,7 @@ import api from './client';
  * billing settings confirmed, working hours in every branch), then the recommended ones.
  */
 export type OnboardingItemKey =
-  | 'provider' | 'consultation_fees' | 'billing' | 'hours'
+  | 'provider' | 'consultation_fees' | 'billing' | 'hours' | 'branch_providers'
   // 052 (MVP v1.50 §5): `free_follow_ups` — a clinic from before v1.50 chooses its free follow-ups (recommended).
   | 'profile' | 'free_follow_ups' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
 
@@ -25,13 +25,26 @@ export interface MissingProvider {
   fees: ('new_consultation' | 'follow_up')[];
 }
 
-/** 049: a branch the `hours` step lists (no open working day). */
+/** 049: a branch the `hours` step lists (no open working day) — §5 SR10: also `branch_providers`, `rooms`, `services` (none yet). */
 export interface MissingBranch {
   kind: 'branch';
   id: string;
   name: string;
   name_ar: string | null;
 }
+
+/** §5 SR10: a member the `staff` step lists — invited and not joined, or holding the Doctor role without *Is provider*. */
+export interface MissingMember {
+  kind: 'member';
+  id: string;
+  first_name: string;
+  last_name: string;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  reason: 'invited' | 'not_provider';
+}
+
+export type MissingEntry = MissingProvider | MissingBranch | MissingMember;
 
 export interface OnboardingItem {
   key: OnboardingItemKey;
@@ -41,13 +54,13 @@ export interface OnboardingItem {
   path: string;
   /** 049: absent on answers from before v1.47. */
   blocks?: OnboardingBlock[];
-  missing?: (MissingProvider | MissingBranch)[];
+  missing?: MissingEntry[];
 }
 
 export interface Onboarding {
   /** 049: every required step done (absent on answers from before v1.47). */
   ready?: boolean;
-  /** Hidden by an Owner or Admin — 049: only while ready. */
+  /** Hidden by an Owner or Admin — 049: only while ready; §5 SR10: and while nothing added since still needs setup. */
   hidden: boolean;
   /** Set for a clinic that signed up on its own. */
   signup_at: string | null;

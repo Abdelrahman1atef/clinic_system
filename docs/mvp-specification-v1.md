@@ -51,7 +51,7 @@
 > and §15 rule 16 amended; §8 rule 25 note; §6 *Default Roles* Receptionist and Doctor lines; §19 payments index; §20 notes
 > and a data step for existing organisations; §21 *Billing* 17–23.)
 > (1.47 — 2026-10-28, feature 049 (setup readiness; owner request and decisions 2026-10-28): §5
-> *Setup Readiness Amendment* SR1–SR9 — a *Finish setup* list for the Owner and Admins (a dashboard card, and a bar on every
+> *Setup Readiness Amendment* SR1–SR10 (SR10 added 2026-10-29: what a new branch or member still needs) — a *Finish setup* list for the Owner and Admins (a dashboard card, and a bar on every
 > screen until the required steps are done), computed from the clinic's data, for every clinic (not only sign-ups): a
 > provider, each provider's consultation fees, the billing settings confirmed, working hours in every branch; a consultation
 > fee **not set** is not 0 — the clinic's default fees are optional (NULL = not chosen), a fee of 0 is chosen on purpose
@@ -875,6 +875,18 @@ doctor who is also its Owner and Admin, and one receptionist.
   stays; provider fees stay; `billing_confirmed_at` = the earliest of its first recorded billing-settings save, first issued
   invoice or first payment (none → not confirmed). Rolling back past v1.47 runs `prisma/rollback/…_setup_readiness.sql`
   first (NULL → 0).
+- **SR10 — Setup after a change** (owner request 2026-10-29: *"any update that needs setup — adding users of any role or a
+  branch — must show in the to-do list"*). The list also checks what each branch and each member still needs: **required**
+  `branch_providers` — every active branch has an active provider who works there (their default branch, an assigned branch
+  §6 rule 35, or a role with `branches:access_all`), the branches without one listed (`blocks` booking and visits; done while
+  there is no active provider at all — the `provider` step says it); **recommended** `rooms` and `services` per branch (an
+  active room / an active service in every active branch — a branch has its own price list — the branches without listed;
+  `services` also needs one clinic-owned service, G22), `staff` (another member, and none `invited` and not joined, and none
+  holding the system Doctor role without `is_provider`, those members listed with `reason` `invited` / `not_provider`). A
+  listed branch opens its section of *Branches* (`/admin/branch?branch=<id>#hours` or `#rooms`). `hidden` (SR7) also needs
+  nothing **added after** `onboarding_hidden_at` (a branch or member created later) still listed by a step, recommended ones
+  included — the card comes back; the bar stays for required steps only. *Hide* again dismisses what is listed then. No
+  migration, no new route or permission.
 
 ### API Endpoints
 
@@ -5191,7 +5203,7 @@ migrations/
 | 4 | The default branch is removed from a member's set | Refused — the default is always one of them (choose another default first) |
 | 5 | A clinic with one branch | Nothing changes: no switcher, every list is that branch |
 
-### Setup readiness (*v1.47*, §5 SR1–SR9)
+### Setup readiness (*v1.47*, §5 SR1–SR10)
 
 | # | Edge Case | Business Rule |
 |---|-----------|---------------|
@@ -5207,6 +5219,10 @@ migrations/
 | 10 | Appointment already *Awaiting payment* when its fee is cleared | *Take payment* refused with the link; *Let in without payment* stays (§8 rule 22) |
 | 11 | Early arrival (§8 rule 28) with the fee not set | Refused even when the clinic does not collect first (an early arrival always pays first) |
 | 12 | Suspended or cancelled clinic | Its status bar wins; the setup bar is not shown |
+| 13 | New branch with hours but no doctor working there (SR10) | `branch_providers` lists it — not ready, card and bar back — until a provider is assigned to it (or the Owner/Admin who works everywhere treats patients) |
+| 14 | New branch without rooms or services, after *Hide* | Listed under rooms / services; the card comes back (no bar) until they exist or *Hide* is pressed again |
+| 15 | Member invited after *Hide* | Listed under staff as not joined; the card comes back until they join |
+| 16 | Member given the Doctor role without *Is provider* | Listed under staff (cannot be booked) until marked a provider |
 
 ### Encounter
 

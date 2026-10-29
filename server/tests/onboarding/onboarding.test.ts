@@ -15,7 +15,9 @@ import { DEFAULT_SERVICES } from '../../src/modules/service/service.seed';
 /**
  * 031 (MVP v1.26 §26 G22–G23; contracts/clinic-api.md *Onboarding*) and 049 (MVP v1.47 §5 SR1, SR7): the *Finish setup* list of
  * every clinic — required steps (a provider, each provider's consultation fees, the billing settings confirmed, working hours in
- * every branch) then the recommended ones — computed from the clinic's own data, never ticked by hand.
+ * every branch) then the recommended ones — computed from the clinic's own data, never ticked by hand. §5 SR10 (2026-10-29): what a
+ * branch or a member added later still needs — a doctor working in every branch, rooms, a price list, an invitation not accepted,
+ * a Doctor-role member not marked as a provider — with the hidden card coming back for it.
  */
 const API = '/api/v1/onboarding';
 
@@ -25,10 +27,10 @@ interface Item {
   done: boolean;
   path: string;
   blocks: string[];
-  missing: { kind: string; id: string; invited?: boolean; fees?: string[] }[];
+  missing: { kind: string; id: string; invited?: boolean; fees?: string[]; reason?: string }[];
 }
 
-const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours'];
+const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours', 'branch_providers'];
 // 052 (MVP v1.50 §5): `free_follow_ups` — recommended, done once the clinic chose a number (a clinic from before v1.50 has none).
 const RECOMMENDED = ['profile', 'free_follow_ups', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
 
@@ -36,6 +38,7 @@ describe('onboarding checklist — the Finish setup list', () => {
   let ctx: SeededContext;
   let token: string;
   let invitedId: string;
+  let providerId: string;
 
   const read = async (as?: string) => {
     const res = await request(app).get(API).set(bearer(as ?? token));
@@ -66,6 +69,8 @@ describe('onboarding checklist — the Finish setup list', () => {
     expect(item('billing')).toMatchObject({ done: false, path: '/admin/billing', blocks: ['issue_invoice'] });
     expect(item('consultation_fees')).toMatchObject({ path: '/admin/billing', blocks: ['check_in', 'walk_in', 'visit_invoice'] });
     expect(item('hours')).toMatchObject({ done: false, path: '/admin/branch', missing: [{ kind: 'branch', id: ctx.branchId, name: 'Main' }] });
+    // No provider at all: the `provider` step says it — the branches are not listed a second time.
+    expect(item('branch_providers')).toMatchObject({ done: true, path: '/admin/users', blocks: ['booking', 'visits'], missing: [] });
     expect(RECOMMENDED.every((key) => !item(key).done && item(key).blocks.length === 0)).toBe(true);
     expect(item('messaging')).toMatchObject({ required: false, path: '/admin/communication' });
   });
@@ -132,6 +137,10 @@ describe('onboarding checklist — the Finish setup list', () => {
     expect((await read()).item('hours')).toMatchObject({ done: false, missing: [{ kind: 'branch', id: north.id, name: 'North', name_ar: 'الشمال' }] });
     await prisma.workingHours.create({ data: { branch_id: north.id, day_of_week: 0, start_time: '09:00', end_time: '17:00' } });
     expect((await read()).item('hours').done).toBe(true);
+    // The Owner treats patients and works in every branch (`branches:access_all`): North has its doctor.
+    expect((await read()).item('branch_providers')).toMatchObject({ done: true, missing: [] });
+    // A branch closed again leaves every list.
+    await prisma.branch.update({ where: { id: north.id }, data: { status: 'inactive' } });
   });
 
   it('ticks the recommended steps from the clinic data and records the first appointment once', async () => {
@@ -139,10 +148,15 @@ describe('onboarding checklist — the Finish setup list', () => {
     const consultation = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, name: 'Consultation' } });
     expect((await put(`services/${consultation.id}`, { default_price: 150 })).status).toBe(200);
     let { item } = await read();
+    // SR10: the doctor invited earlier has not joined yet — the team step names them until they do.
+    expect(item('staff')).toMatchObject({ done: false, missing: [expect.objectContaining({ kind: 'member', id: invitedId, reason: 'invited' })] });
+    await prisma.user.update({ where: { id: invitedId }, data: { status: 'active' } });
+    ({ item } = await read());
     expect([item('profile').done, item('rooms').done, item('services').done, item('staff').done, item('first_patient').done]).toEqual([true, true, true, true, true]);
     expect([item('first_appointment').done, item('messaging').done]).toEqual([false, false]);
 
     const provider = await seedProvider(app, ctx);
+    providerId = provider.id;
     const patient = await prisma.patient.findFirstOrThrow({ where: { branch_id: ctx.branchId } });
     const date = nextDate(0);
     const book = (start_time: string) => request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patient.id, provider_id: provider.id, date, start_time });
@@ -188,13 +202,66 @@ describe('onboarding checklist — the Finish setup list', () => {
     expect((await read()).body).toMatchObject({ ready: true, hidden: true });
   });
 
+  it('lists what a branch added later needs — a doctor working there (required), rooms, a price list — and brings the hidden card back', async () => {
+    expect((await read()).body).toMatchObject({ ready: true, hidden: true });
+    const south = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'South', name_ar: 'الجنوب', code: 'SOU' } });
+    await prisma.workingHours.create({ data: { branch_id: south.id, day_of_week: 0, start_time: '09:00', end_time: '17:00' } });
+    // The Owner (every branch) no longer treats patients: the doctors left work in Main only.
+    await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: false } });
+    try {
+      let { body, item } = await read();
+      expect(body).toMatchObject({ ready: false, hidden: false });
+      expect(item('branch_providers')).toMatchObject({ done: false, missing: [{ kind: 'branch', id: south.id, name: 'South', name_ar: 'الجنوب' }] });
+      expect(item('rooms')).toMatchObject({ done: false, missing: [expect.objectContaining({ kind: 'branch', id: south.id })] });
+      expect(item('services')).toMatchObject({ done: false, missing: [expect.objectContaining({ kind: 'branch', id: south.id })] });
+
+      // Assigned to South (§6 rule 35): ready again — but the card stays while the new branch lacks rooms and services.
+      await prisma.userBranch.create({ data: { organization_id: ctx.organizationId, user_id: providerId, branch_id: south.id } });
+      ({ body, item } = await read());
+      expect(item('branch_providers')).toMatchObject({ done: true, missing: [] });
+      expect(body).toMatchObject({ ready: true, hidden: false });
+
+      await prisma.room.create({ data: { branch_id: south.id, name: 'Chair 1' } });
+      await seedBranchServices(south.id, ctx.organizationId);
+      ({ body, item } = await read());
+      expect([item('rooms').done, item('services').done]).toEqual([true, true]);
+      expect(body).toMatchObject({ ready: true, hidden: true });
+    } finally {
+      await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true } });
+    }
+  });
+
+  it('lists a member invited later until they join, and a Doctor-role member not marked as a provider; *Hide* dismisses them again', async () => {
+    const late = await prisma.user.create({
+      data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'late-invite@test.clinic', password_hash: '!invited', first_name: 'Late', last_name: 'Invite', status: 'invited' },
+    });
+    let { body, item } = await read();
+    expect(body).toMatchObject({ ready: true, hidden: false });
+    expect(item('staff')).toMatchObject({ done: false, missing: [expect.objectContaining({ kind: 'member', id: late.id, reason: 'invited' })] });
+    await prisma.user.update({ where: { id: late.id }, data: { status: 'active' } });
+    expect((await read()).body.hidden).toBe(true);
+
+    const doctor = await createUserWithRoles(app, ctx, ['doctor']);
+    ({ body, item } = await read());
+    expect(body).toMatchObject({ ready: true, hidden: false });
+    expect(item('staff').missing).toEqual([expect.objectContaining({ kind: 'member', id: doctor.userId, reason: 'not_provider' })]);
+
+    // Hidden again: what was listed then no longer brings the card back.
+    expect((await request(app).post(`${API}/hide`).set(bearer(token)).send({})).status).toBe(200);
+    ({ body, item } = await read());
+    expect(body).toMatchObject({ ready: true, hidden: true });
+    expect(item('staff').done).toBe(false);
+    await prisma.user.update({ where: { id: doctor.userId }, data: { is_provider: true } });
+    expect((await read()).item('staff')).toMatchObject({ done: true, missing: [] });
+  });
+
   it('leaves out the fee and billing steps in a clinic without the billing module', async () => {
     await prisma.tenantFeatureOverride.create({
       data: { organization_id: ctx.organizationId, key: 'core.billing', enabled: false, reason: 'test', ends_at: new Date(Date.now() + 86_400_000), set_by: '00000000-0000-4000-8000-000000000001' },
     });
     await entitlementService.bust(ctx.organizationId);
     try {
-      expect((await read()).items.map((i) => i.key)).toEqual(['provider', 'hours', ...RECOMMENDED]);
+      expect((await read()).items.map((i) => i.key)).toEqual(['provider', 'hours', 'branch_providers', ...RECOMMENDED]);
     } finally {
       await prisma.tenantFeatureOverride.deleteMany({ where: { organization_id: ctx.organizationId, key: 'core.billing' } });
       await entitlementService.bust(ctx.organizationId);
