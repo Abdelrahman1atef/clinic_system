@@ -57,11 +57,43 @@ describe('<OnboardingChecklist> — Finish setup', () => {
     expect(within(required).getByRole('link', { name: /Each doctor's consultation fees/ })).toHaveAttribute('href', '/admin/billing');
     expect(within(required).getByRole('link', { name: 'Sara Nasser — new consultation, follow-up fee not set' })).toHaveAttribute('href', '/admin/billing?provider=d1');
     expect(within(required).getByText('Invited')).toBeInTheDocument();
-    expect(within(required).getByRole('link', { name: 'North — no working hours' })).toHaveAttribute('href', '/admin/branch');
+    // §5 SR10: the branch opens at its hours.
+    expect(within(required).getByRole('link', { name: 'North — no working hours' })).toHaveAttribute('href', '/admin/branch?branch=b2#hours');
     expect(within(screen.getByTestId('setup-step-billing')).getByText('issuing invoices')).toBeInTheDocument();
     const recommended = screen.getByRole('region', { name: 'Recommended' });
     expect(within(recommended).getByRole('link', { name: /Connect WhatsApp or SMS/ })).toHaveTextContent('(optional)');
     expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+  });
+
+  it('lists what a new branch or member still needs (§5 SR10) — a doctor working there, rooms, services, invitations, Doctor-role members', async () => {
+    const south = { kind: 'branch' as const, id: 'b3', name: 'South', name_ar: 'الجنوب' };
+    const person = { first_name_ar: null, last_name_ar: null };
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(
+      state({
+        ready: false,
+        items: [
+          ...requiredItems(true),
+          item('branch_providers', false, true, '/admin/users', { blocks: ['booking', 'visits'], missing: [south] }),
+          item('rooms', false, false, '/admin/branch', { missing: [south] }),
+          item('services', false, false, '/admin/services', { missing: [south] }),
+          item('staff', false, false, '/admin/users', {
+            missing: [
+              { kind: 'member', id: 'u1', first_name: 'Mona', last_name: 'Ali', ...person, reason: 'invited' },
+              { kind: 'member', id: 'u2', first_name: 'Omar', last_name: 'Saad', ...person, reason: 'not_provider' },
+            ],
+          }),
+        ],
+      })
+    );
+    renderPage(<OnboardingChecklist />);
+    const required = await screen.findByRole('region', { name: 'Needed before work' });
+    expect(within(required).getByRole('link', { name: /A doctor working in every branch/ })).toHaveAttribute('href', '/admin/users');
+    expect(within(required).getByRole('link', { name: 'South — no doctor works in this branch yet' })).toHaveAttribute('href', '/admin/users');
+    const recommended = screen.getByRole('region', { name: 'Recommended' });
+    expect(within(recommended).getByRole('link', { name: 'South — no rooms or chairs yet' })).toHaveAttribute('href', '/admin/branch?branch=b3#rooms');
+    expect(within(recommended).getByRole('link', { name: /South — no services yet/ })).toHaveAttribute('href', '/admin/services');
+    expect(within(recommended).getByRole('link', { name: 'Mona Ali — invited, has not joined yet' })).toHaveAttribute('href', '/admin/users');
+    expect(within(recommended).getByRole('link', { name: 'Omar Saad — has the Doctor role but is not marked as treating patients' })).toHaveAttribute('href', '/admin/users');
   });
 
   it('offers the Owner who is not a provider "I treat patients myself" and marks them a provider in one click', async () => {
