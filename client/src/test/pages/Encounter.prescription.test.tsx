@@ -126,7 +126,8 @@ describe('<Encounter> — prescriptions', () => {
     vi.mocked(prescriptionsApi.create).mockResolvedValue(prescription({ diagnoses: [{ diagnosis_id: 'd1', code: 'K04.7', name: 'Periapical abscess', name_ar: null, removed: false }] }));
     renderEncounter();
     await user.click(await screen.findByRole('button', { name: 'Prescribe' }));
-    const panel = await screen.findByTestId('prescription-panel');
+    // The panel is a lazy chunk: under a full test shard it can take longer than the default second to load.
+    const panel = await screen.findByTestId('prescription-panel', {}, { timeout: 5000 });
     // The new prescription opens with that diagnosis linked (its chip pressed) — wait for it before typing.
     await waitFor(() => expect(within(panel).getAllByTestId('rx-diagnosis-chip').some((c) => c.getAttribute('aria-pressed') === 'true')).toBe(true));
     await user.type(within(panel).getByLabelText('Add a drug'), 'Amox');
