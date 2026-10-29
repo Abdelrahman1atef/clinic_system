@@ -66,7 +66,7 @@ const EXAM: textSuggestionsApi.TextSuggestion = {
 };
 
 const renderEncounter = (user = reader) => renderPage(<ToastProvider><Encounter /></ToastProvider>, { route: '/encounters/e1', path: '/encounters/:id', user });
-const complaintStep = () => within(document.getElementById('step-complaint') as HTMLElement);
+const diagnosisStep = () => within(document.getElementById('step-diagnosis') as HTMLElement);
 
 /** 040 (MVP v1.36 §3 S1–S2, SC-001): the visit's long fields carry the Suggestions button. */
 describe('<Encounter> text suggestions', () => {
@@ -90,7 +90,7 @@ describe('<Encounter> text suggestions', () => {
   it('adds a chief complaint in three clicks and saves it with the notes', async () => {
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
-    const step = complaintStep();
+    const step = diagnosisStep();
     expect(step.getByRole('button', { name: 'Suggestions for Clinical notes' })).toBeInTheDocument();
     await userEvent.click(step.getByRole('button', { name: 'Suggestions for Chief complaint' }));
     const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Chief complaint' });
@@ -108,11 +108,11 @@ describe('<Encounter> text suggestions', () => {
   it('offers the examination field its own kind of suggestions', async () => {
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
-    await userEvent.click(complaintStep().getByRole('button', { name: 'Suggestions for Examination notes' }));
+    await userEvent.click(diagnosisStep().getByRole('button', { name: 'Suggestions for Examination notes' }));
     const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Examination notes' });
     expect(textSuggestionsApi.list).toHaveBeenCalledWith('examination_notes');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Insert: Deep caries' }));
-    expect(complaintStep().getByRole('textbox', { name: 'Examination notes' })).toHaveValue('Deep caries on the distal surface, close to the pulp.');
+    expect(diagnosisStep().getByRole('textbox', { name: 'Examination notes' })).toHaveValue('Deep caries on the distal surface, close to the pulp.');
   });
 
   it('shows no button on a completed (read-only) visit', async () => {
