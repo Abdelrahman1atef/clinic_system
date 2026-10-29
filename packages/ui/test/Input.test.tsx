@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Input } from '../src/Input';
 import { switchLanguage } from './setup';
 
@@ -30,6 +31,28 @@ describe('<Input>', () => {
     expect(screen.getByText('Include the country code')).toBeInTheDocument();
   });
 
+  it('reveals and hides a password with its toggle (revealable)', async () => {
+    render(<Input label="Password" name="password" type="password" revealable defaultValue="Secret123" />);
+    const field = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(field.type).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field.type).toBe('text');
+    expect(field.value).toBe('Secret123');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field.type).toBe('password');
+  });
+
+  it('adds no toggle unless asked, and only to a password field', () => {
+    render(
+      <>
+        <Input label="Password" name="password" type="password" />
+        <Input label="Name" name="name" revealable />
+      </>
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('shows an Arabic label and the Arabic required message', async () => {
     await switchLanguage('ar');
     render(<Input label="رقم الهاتف" name="phone" required />);
@@ -37,5 +60,11 @@ describe('<Input>', () => {
     const input = screen.getByRole('textbox') as HTMLInputElement;
     input.dispatchEvent(new Event('invalid'));
     expect(input.validationMessage).toBe('يرجى ملء هذا الحقل.');
+  });
+
+  it('names the password toggle in Arabic', async () => {
+    await switchLanguage('ar');
+    render(<Input label="كلمة المرور" name="password" type="password" revealable />);
+    expect(screen.getByRole('button', { name: 'إظهار كلمة المرور' })).toBeInTheDocument();
   });
 });
