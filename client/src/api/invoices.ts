@@ -83,7 +83,12 @@ export interface InvoicePayment {
   status: string;
   /** What was refunded of this payment so far (0.00 on a refund row) — the refundable amount is `amount − refunded`. */
   refunded: string;
+  /** 052 (MVP v1.50 §12 rule 35): *Received by* — who recorded it (absent on answers from before v1.50). */
+  received_by_user?: InvoicePerson & { employee_number: string | null };
 }
+
+/** 052 (MVP v1.50 §12 rule 16): the route an invoice is billed by — the patient's coverage, or cash whatever is on file. */
+export type BillAs = 'coverage' | 'cash';
 
 export interface InvoiceCreditNote {
   id: string;
@@ -98,6 +103,8 @@ export interface InvoiceCreditNote {
 
 export interface Invoice extends InvoiceSummary {
   currency: string;
+  /** 052 (v1.50): absent on answers from before v1.50 (read as `coverage`). */
+  bill_as?: BillAs;
   /** `visit_category` names the consultation line in the interface language (its stored description is English). */
   encounter: { id: string; encounter_number: string; encounter_date: string; visit_category?: 'new_consultation' | 'follow_up'; status?: string } | null;
   discount_pct: number | null;
@@ -161,6 +168,8 @@ export interface InvoiceHeaderInput {
   notes?: string | null;
   discount_type?: DiscountType | null;
   discount_amount?: number | string | null;
+  /** 052 (MVP v1.50 §12 rule 16): the desk switches a draft cash ↔ coverage (re-snapshotted on the server). */
+  bill_as?: BillAs;
 }
 
 const clean = (q: InvoiceQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null && v !== false));
@@ -197,6 +206,72 @@ export interface VisitConsultation {
 
 export const visitConsultation = async (encounterId: string): Promise<VisitConsultation> =>
   (await api.get<VisitConsultation>(`/encounters/${encounterId}/consultation`)).data;
+
+/** 052 (MVP v1.50 §12 rule 38): what *Send bill* did — the invoice in the reader's scope, with how it came to be. */
+export interface SentBill {
+  invoice: Invoice;
+  /** A new draft: the visit's first invoice, or a supplementary one (rule 39). */
+  created: boolean;
+  supplementary: boolean;
+  /** Only issued invoices and nothing new to bill: the newest, as it is. */
+  unchanged: boolean;
+  /** The sent draft no longer billed anything: it was withdrawn. */
+  cancelled: boolean;
+  /** `billing.route_frozen` when an issued invoice keeps its route. */
+  warnings: string[];
+}
+
+/**
+ * Invoices Send (052, MVP v1.50 §12 rule 38): *Send insurance bill* (`coverage`) / *Send cash bill* (`cash`) — the open visit's draft
+ * prepared for the desk; the visit stays open. 409 `invoice.nothing_to_bill_reason.*` (`error.reason`) when nothing is billable.
+ */
+export const sendBill = async (encounterId: string, billAs: BillAs): Promise<SentBill> =>
+  (await api.post<SentBill>(`/encounters/${encounterId}/bill`, { bill_as: billAs })).data;
+
+/** 052 (rule 35, *Collected by*): who recorded an invoice's patient payments — one entry per person, net of refunds. */
+export interface Collector {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  employee_number: string | null;
+  amount: string;
+  method: string;
+  last_paid_at: string;
+  count: number;
+}
+
+/** 052: an invoice that bills some of a visit's services. */
+export interface VisitBillingInvoice {
+  id: string;
+  invoice_number: string | null;
+  status: InvoiceStatus;
+  bill_as: BillAs;
+  source: 'visit' | 'check_in' | 'plan' | 'other';
+  /** A visit invoice after its first one (rule 39). */
+  supplementary: boolean;
+  patient_balance: string;
+  insurer_balance: string;
+  /** `null` without Payments Read (a doctor sees the state only). */
+  collected_by: Collector[] | null;
+}
+
+/** 052 (MVP v1.50 §12 rules 35, 38): a visit's services and the invoices that bill them. */
+export interface VisitBilling {
+  encounter_status: 'in_progress' | 'completed' | 'cancelled';
+  /** *Send insurance bill* applies: an insurance coverage in force on the visit day. */
+  can_bill_insurance: boolean;
+  /** Completed services with a price on no invoice. */
+  unbilled_count: number;
+  /** The visit is open, its bill was sent and services were added since (*Send again*). */
+  bill_out_of_date: boolean;
+  invoices: VisitBillingInvoice[];
+  consultation: VisitConsultation;
+  /** Each completed service → the invoice that bills it (`null` = not billed yet). */
+  rows: Record<string, { invoice_id: string | null; via_plan: boolean }>;
+}
+
+/** Invoices Read (a doctor's own visits): the visit's services and their collection. */
+export const visitBilling = async (encounterId: string): Promise<VisitBilling> => (await api.get<VisitBilling>(`/encounters/${encounterId}/billing`)).data;
 
 /**
  * MVP v1.17 §12 rule 27 (revised 2026-10-08): why a completed visit has no invoice — `free_follow_up` and `covered_by_plan` are the

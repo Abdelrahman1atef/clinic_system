@@ -79,6 +79,14 @@ describe('<BillingTab>', () => {
     expect(screen.getByText('PAY-00001')).toBeInTheDocument();
   });
 
+  // 052 (MVP v1.50 §12 rule 35): every payment of the patient names who received it.
+  it('names who received each payment (*Received by*)', async () => {
+    renderTab(accounts as typeof adminUser);
+    expect(await screen.findByText('PAY-00001')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Received by' })).toBeInTheDocument();
+    expect(screen.getByTestId('received-by')).toHaveTextContent('Rana');
+  });
+
   it('Record payment is offered on an open invoice only; Create invoice makes a draft and opens it', async () => {
     const user = userEvent.setup();
     renderTab(accounts as typeof adminUser);

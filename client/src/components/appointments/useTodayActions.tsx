@@ -124,7 +124,11 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const showCall = mayUpdate && isToday && status === 'checked_in';
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
   const canReadInvoices = can('invoices', 'read');
-  const showOpenInvoice = status === 'completed' && !!encounter && canReadInvoices && !!card.invoice;
+  // 052 (MVP v1.50 §8 rules 21, 27; §12 rule 38): an open visit whose doctor sent the bill — *Bill sent* with its state, *Open invoice*
+  // and *Take payment* (a draft is reviewed and issued in the payment dialog). The appointment stays In progress until *Close visit*;
+  // the consultation paid at check-in (`source: check_in`) keeps its own chip.
+  const sentBill = status === 'in_progress' && encounter?.status === 'in_progress' && card.invoice?.source === 'visit';
+  const showOpenInvoice = (status === 'completed' || sentBill) && !!encounter && canReadInvoices && !!card.invoice;
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): a visit with no invoice is *No charge* or *Not invoiced* (with *Create invoice*).
   const billing = status === 'completed' && !!encounter && canReadInvoices && !card.invoice ? (card.billing_state ?? null) : null;
   const chip = billing ? billingChip(billing, t) : null;
@@ -297,7 +301,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   const invoiceChip: TodayChip | null =
     showOpenInvoice && card.invoice
-      ? { variant: INVOICE_STATUS_VARIANT[card.invoice.status as invoicesApi.InvoiceStatus] ?? 'neutral', label: t('today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) }) }
+      ? {
+          variant: INVOICE_STATUS_VARIANT[card.invoice.status as invoicesApi.InvoiceStatus] ?? 'neutral',
+          label: t(sentBill ? 'today.bill_sent_chip' : 'today.invoice_chip', { status: t(`invoice.status.${card.invoice.status}`) }),
+        }
       : null;
 
   const dialogs: ReactNode = (

@@ -502,6 +502,10 @@ model Organization {
   services_need_diagnosis      Boolean            @default(false)
   /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
   follow_up_window_days        Int                @default(14) @db.SmallInt
+  /// 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
+  /// consultation; NULL = no limit (clinics that existed before v1.50). 1–20 is a hand-written CHECK in the bill_handoff
+  /// migration; the application creates new clinics with 1 (no database default).
+  free_follow_ups              Int?               @db.SmallInt
   /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
   vat_rate                     Decimal            @default(15) @db.Decimal(5, 2)
   vat_exempt_citizens          Boolean            @default(true)
@@ -2237,6 +2241,12 @@ enum DiscountType {
   percentage
 }
 
+/// 052 (MVP v1.50 §12 rule 16): `coverage` = the patient's coverage on the invoice day (rule 16); `cash` = billed as cash.
+enum InvoiceBillAs {
+  coverage
+  cash
+}
+
 enum PaymentMethod {
   cash
   card
@@ -2305,7 +2315,8 @@ model ServiceCategory {
 }
 
 /// `invoice_number` is NULL until issued; unique per organisation. Hand-written: partial UNIQUE
-/// `invoices_encounter_live_key (encounter_id) WHERE status <> 'cancelled'`.
+/// `invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` — 052 (MVP v1.50 §12 rule 39): at most one draft per
+/// visit; a visit may hold several live invoices (the supplementary invoice). It replaced `invoices_encounter_live_key`.
 model Invoice {
   id                   String          @id @default(uuid()) @db.Uuid
   organization_id      String          @db.Uuid
@@ -2321,6 +2332,9 @@ model Invoice {
   due_date             DateTime?       @db.Date
   status               InvoiceStatus   @default(draft)
   file_type            FileType        @default(cash)
+  /// 052 (MVP v1.50 §12 rule 16): the route the invoice is billed by — the patient's coverage (rule 16) or cash (no insurer,
+  /// copay or file discount, whatever coverage is on file). Kept by refresh and completion; the desk switches it on a draft.
+  bill_as              InvoiceBillAs   @default(coverage)
   insurance_company_id String?         @db.Uuid
   discount_pct         Decimal?        @db.Decimal(5, 2)
   copay_pct            Decimal?        @db.Decimal(5, 2)
@@ -2375,6 +2389,8 @@ model Invoice {
   @@index([insurance_company_id, status])
   @@index([treatment_plan_id])
   @@index([appointment_id])
+  /// 052 (MVP v1.50 §19): a visit's invoices (the draft index is partial and hand-written).
+  @@index([encounter_id])
   /// Spec §19 (v1.20): billed by issue day (reports)
   @@index([organization_id, issued_at])
   @@map("invoices")

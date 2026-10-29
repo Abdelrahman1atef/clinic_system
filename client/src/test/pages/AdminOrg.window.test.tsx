@@ -65,6 +65,55 @@ describe('<AdminOrg> — follow-up window', () => {
   });
 });
 
+/**
+ * 052 (MVP v1.50 §5, §9 rule 23; owner decisions 2026-10-28 D1a–c): free follow-ups in the window — beside the window, empty = no
+ * limit (a clinic from before v1.50), a whole number 1–20 otherwise; checked before sending.
+ */
+describe('<AdminOrg> — free follow-ups in the window', () => {
+  const allowanceField = () => screen.getByLabelText(/Free follow-ups in the window/) as HTMLInputElement;
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    invalidateOrgLogo('org1');
+    vi.mocked(organizationsApi.get).mockReset().mockResolvedValue(organization({ free_follow_ups: null }));
+    vi.mocked(organizationsApi.update).mockReset().mockImplementation(async (_id, input) => organization(input as Partial<organizationsApi.Organization>));
+    vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
+  });
+
+  it('shows no limit as an empty field with what it decides, sets 1 and clears it again', async () => {
+    renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });
+    await waitFor(() => expect(windowField()).toHaveValue(14));
+    expect(allowanceField()).toHaveValue(null);
+    expect(allowanceField()).toHaveAccessibleDescription(/the next visit is a new consultation with its fee/);
+
+    fireEvent.change(allowanceField(), { target: { value: '1' } });
+    await save();
+    await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ free_follow_ups: 1 })));
+    expect(await screen.findByText('Settings saved successfully')).toBeInTheDocument();
+
+    fireEvent.change(allowanceField(), { target: { value: '' } });
+    await save();
+    await waitFor(() => expect(organizationsApi.update).toHaveBeenLastCalledWith('org1', expect.objectContaining({ free_follow_ups: null })));
+  });
+
+  it('refuses 0, 21 and fractions before sending', async () => {
+    renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });
+    await waitFor(() => expect(windowField()).toHaveValue(14));
+    for (const value of ['0', '21', '1.5']) {
+      fireEvent.change(allowanceField(), { target: { value } });
+      await save();
+      expect(await screen.findByText('Enter a whole number from 1 to 20, or leave it empty for no limit')).toBeInTheDocument();
+    }
+    expect(organizationsApi.update).not.toHaveBeenCalled();
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });
+    expect(await screen.findByLabelText(/المتابعات المجانية خلال المدة/)).toBeInTheDocument();
+  });
+});
+
 /** 028 (MVP v1.23 §6 rule 22): the Owner requires two-step sign-in for everyone. */
 describe('<AdminOrg> — require two-step sign-in', () => {
   beforeEach(async () => {

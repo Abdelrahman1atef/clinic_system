@@ -110,6 +110,10 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('invoices', 'update',                       true,  true,  false,      false,     false,     true),
   // 037 (MVP v1.33 §12 rule 30, §20 (d)): setting a discount on a draft; switchable per role (Receptionist off by default).
   row('invoices', 'discount',                     true,  true,  false,      false,     false,     true),
+  // 052 (MVP v1.50 §12 rules 38–39, §20 (a)): *Send cash / insurance bill* — prepares an open visit's draft (or a supplementary
+  // draft) with the chosen route for the desk; the doctor their own visits. Existing organisations get it from the bill_handoff
+  // migration's data step (system roles only).
+  row('invoices', 'send',                         true,  true,  'own',      false,     false,     false),
   // 050 (MVP v1.48 §12 rule 37, §20 (a)): the Receptionist reads the payments and refunds she recorded in the work lists
   // (the payment list, the cash summary, *My collections*); a patient's or an invoice's payments stay whole.
   row('payments', 'read',                         true,  true,  false,      false,     'own',     true),

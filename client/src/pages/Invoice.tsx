@@ -306,9 +306,32 @@ export default function Invoice() {
       )}
       <div data-testid="coverage-banner" className="mb-ds-4">
         <Alert variant="info">
-          {coverageText()}
+          {/* 052 (MVP v1.50 §12 rule 16): a bill sent (or switched) as cash says the insurance on file was not used. */}
+          {invoice.bill_as === 'cash' ? t('invoice.coverage.billed_as_cash') : coverageText()}
           {invoice.vat_exempt_reason === 'citizen' && <span className="block">{t('invoice.coverage.citizen_exempt')}</span>}
         </Alert>
+        {/* 052 (§12 rule 16, §21 Billing 31): the desk switches a draft between the patient's coverage and cash (Invoices Create). */}
+        {canEdit && (
+          <div className="mt-ds-3" data-testid="bill-as">
+            <SegmentedControl
+              name="bill-as"
+              label={t('invoice.bill_as.label')}
+              hint={t('invoice.bill_as.hint')}
+              size="sm"
+              value={invoice.bill_as ?? 'coverage'}
+              disabled={busy === 'route'}
+              onChange={(v) => {
+                if ((v === 'coverage' || v === 'cash') && v !== (invoice.bill_as ?? 'coverage')) {
+                  void run('route', () => invoicesApi.update(invoice.id, { bill_as: v }), t('invoice.bill_as.saved'));
+                }
+              }}
+              options={[
+                { value: 'coverage', label: t('invoice.bill_as.coverage') },
+                { value: 'cash', label: t('invoice.bill_as.cash') },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       <div className="mb-ds-5 grid grid-cols-1 gap-ds-5 md:grid-cols-2">
@@ -445,6 +468,8 @@ export default function Invoice() {
                   <TableHeaderCell>{t('invoice.date')}</TableHeaderCell>
                   <TableHeaderCell>{t('invoice.method')}</TableHeaderCell>
                   <TableHeaderCell>{t('invoice.amount')}</TableHeaderCell>
+                  {/* 052 (MVP v1.50 §12 rule 35): who recorded each payment or refund. */}
+                  <TableHeaderCell>{t('payment.received_by')}</TableHeaderCell>
                   <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
                 </TableRow>
               </TableHead>
@@ -455,6 +480,7 @@ export default function Invoice() {
                     <TableCell><span dir="ltr">{p.payment_date}</span></TableCell>
                     <TableCell>{t(`payment.method.${p.payment_method}`)}</TableCell>
                     <TableCell>{p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}</TableCell>
+                    <TableCell data-testid="received-by">{p.received_by_user ? personName(p.received_by_user, i18n.language) : '—'}</TableCell>
                     <TableCell>
                       {p.kind === 'payment' && canRefund && Number(paymentsApi.refundableOf(p, units.digits)) > 0 && (
                         <Button

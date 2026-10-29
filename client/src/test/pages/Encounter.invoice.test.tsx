@@ -16,7 +16,7 @@ import * as providersApi from '../../api/providers';
 import * as invoicesApi from '../../api/invoices';
 import { intakeApi } from '../../api/intake';
 import { renderPage } from '../render';
-import { doctorUser } from '../mocks/api';
+import { doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/dental');
@@ -330,5 +330,124 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
     await switchLanguage('ar');
     renderVisit(desk);
     expect(await screen.findByText('بدون رسوم — متابعة مجانية')).toBeInTheDocument();
+  });
+});
+
+/**
+ * 052 (MVP v1.50 §12 rules 38–39, §9 rule 28; owner decision D3a): the doctor hands the open visit's bill to the desk from
+ * *Services* — *Send insurance bill* and *Send cash bill* with an insurance coverage in force, else one *Send bill* — and the visit
+ * stays open; then the sent bill's chip and *Open invoice*, and *Send again* (the route already sent) when services are not on it.
+ */
+describe('<Encounter> — 052: send the bill while the visit is open', () => {
+  const sender = {
+    ...doctorUser,
+    permissions: [...doctorUser.permissions, 'invoices:read', 'invoices:send'],
+    scopes: { ...doctorUser.scopes, 'invoices:read': 'summary', 'invoices:send': 'own' },
+  };
+  const consultation: invoicesApi.VisitConsultation = { visit_category: 'new_consultation', fee: '150.00', amount: '150.00', state: 'pending', invoice: null, no_charge_reason: null };
+  const billing = (over: Partial<invoicesApi.VisitBilling> = {}): invoicesApi.VisitBilling => ({
+    encounter_status: 'in_progress', can_bill_insurance: false, unbilled_count: 0, bill_out_of_date: false, invoices: [], consultation, rows: {}, ...over,
+  });
+  const sentDraft = (over: Partial<invoicesApi.VisitBillingInvoice> = {}): invoicesApi.VisitBillingInvoice => ({
+    id: 'inv5', invoice_number: null, status: 'draft', bill_as: 'cash', source: 'visit', supplementary: false, patient_balance: '172.50', insurer_balance: '0.00', collected_by: null, ...over,
+  });
+  const sent = (over: Partial<invoicesApi.SentBill> = {}): invoicesApi.SentBill => ({
+    invoice: { ...summary({ id: 'inv5' }) } as invoicesApi.Invoice, created: true, supplementary: false, unchanged: false, cancelled: false, warnings: [], ...over,
+  });
+  const services = () => within(document.getElementById('step-procedures') as HTMLElement);
+  const renderServices = (user: typeof doctorUser) =>
+    renderPage(<Encounter />, {
+      route: '/encounters/e1?panel=procedures',
+      path: '/encounters/:id',
+      user,
+      extraRoutes: <Route path="/billing/invoices/:id" element={<Where />} />,
+    });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    sessionStorage.clear();
+    vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+    vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
+    vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue(null);
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
+    vi.mocked(providersApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
+    vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
+    vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 5 });
+    vi.mocked(invoicesApi.visitConsultation).mockReset().mockResolvedValue(consultation);
+    vi.mocked(invoicesApi.visitBilling).mockReset().mockResolvedValue(billing());
+    vi.mocked(invoicesApi.sendBill).mockReset().mockResolvedValue(sent());
+  });
+  afterEach(() => sessionStorage.clear());
+
+  it('an insured patient: Send insurance bill and Send cash bill; one click sends the cash bill and the bill is read again', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.visitBilling).mockResolvedValue(billing({ can_bill_insurance: true }));
+    renderServices(sender);
+    await screen.findByText('Visit ENC-00001');
+    expect(await services().findByRole('button', { name: 'Send insurance bill' })).toBeInTheDocument();
+    expect(services().getByText(/Send the bill to reception while the visit stays open/)).toBeInTheDocument();
+    await user.click(services().getByRole('button', { name: 'Send cash bill' }));
+    await waitFor(() => expect(invoicesApi.sendBill).toHaveBeenCalledWith('e1', 'cash'));
+    expect(await screen.findByText('Bill sent to reception')).toBeInTheDocument();
+    await waitFor(() => expect(vi.mocked(invoicesApi.visitBilling).mock.calls.length).toBeGreaterThanOrEqual(2));
+    // The visit stays open: it is never completed by a send.
+    expect(encountersApi.complete).not.toHaveBeenCalled();
+    expect(services().getByRole('button', { name: 'Close visit' })).toBeInTheDocument();
+  });
+
+  it('a patient without insurance in force: one Send bill (coverage, billed as cash by the rule)', async () => {
+    const user = userEvent.setup();
+    renderServices(sender);
+    await screen.findByText('Visit ENC-00001');
+    await user.click(await services().findByRole('button', { name: 'Send bill' }));
+    await waitFor(() => expect(invoicesApi.sendBill).toHaveBeenCalledWith('e1', 'coverage'));
+    expect(services().queryByRole('button', { name: 'Send insurance bill' })).toBeNull();
+  });
+
+  it('after sending: the chip and Open invoice; Send again with the services not on the bill, by the route already sent', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.visitBilling).mockResolvedValue(billing({ invoices: [sentDraft()], unbilled_count: 1, bill_out_of_date: true }));
+    renderServices(sender);
+    await screen.findByText('Visit ENC-00001');
+    expect(await services().findByText('Cash bill sent — Draft')).toBeInTheDocument();
+    expect(services().getByText('Services not on the bill: 1 — send again so reception collects them.')).toBeInTheDocument();
+    expect(services().queryByRole('button', { name: 'Send cash bill' })).toBeNull();
+    await user.click(services().getByRole('button', { name: 'Send again' }));
+    await waitFor(() => expect(invoicesApi.sendBill).toHaveBeenCalledWith('e1', 'cash'));
+    await user.click(services().getByRole('button', { name: 'Open invoice' }));
+    expect(await screen.findByText('target /billing/invoices/inv5')).toBeInTheDocument();
+  });
+
+  it('nothing to bill: the server\'s reason is shown and nothing changes', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.sendBill).mockRejectedValue(makeApiError(409, 'Nothing to bill: a free follow-up with no service to charge'));
+    renderServices(sender);
+    await screen.findByText('Visit ENC-00001');
+    await user.click(await services().findByRole('button', { name: 'Send bill' }));
+    expect(await screen.findByText('Nothing to bill: a free follow-up with no service to charge')).toBeInTheDocument();
+  });
+
+  it('without Invoices Send (a reader) there is no Send button: the invoice is prepared when the visit is closed', async () => {
+    renderServices(reader);
+    await screen.findByText('Visit ENC-00001');
+    expect(await services().findByText(/prepared for reception when the visit is closed/)).toBeInTheDocument();
+    expect(services().queryByRole('button', { name: /Send/ })).toBeNull();
+  });
+
+  it('reads in Arabic', async () => {
+    vi.mocked(invoicesApi.visitBilling).mockResolvedValue(billing({ can_bill_insurance: true }));
+    await switchLanguage('ar');
+    renderServices(sender);
+    // The page loads first (the services step appears once the visit is read).
+    await waitFor(() => expect(document.getElementById('step-procedures')).not.toBeNull());
+    expect(await services().findByRole('button', { name: 'إرسال فاتورة التأمين' })).toBeInTheDocument();
+    expect(services().getByRole('button', { name: 'إرسال فاتورة نقدية' })).toBeInTheDocument();
   });
 });

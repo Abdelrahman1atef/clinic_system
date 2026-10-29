@@ -17,7 +17,7 @@ import { ReportMenu } from '../reports/ReportMenu';
 import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { CreditDueAmount } from './CreditDueAmount';
-import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath } from './status';
+import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from './status';
 import { loadOrganizationHeader, printPdf } from './reportHeaders';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
@@ -225,11 +225,13 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                   <TableHeaderCell>{t('payment.invoice')}</TableHeaderCell>
                   <TableHeaderCell>{t('invoice.method')}</TableHeaderCell>
                   <TableHeaderCell>{t('invoice.amount')}</TableHeaderCell>
+                  {/* 052 (MVP v1.50 §12 rule 35): who recorded each payment or refund. */}
+                  <TableHeaderCell>{t('payment.received_by')}</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {payments.length === 0 ? (
-                  <TableEmpty message={t('payment.empty')} colSpan={5} icon={<Inbox />} />
+                  <TableEmpty message={t('payment.empty')} colSpan={6} icon={<Inbox />} />
                 ) : (
                   payments.map((p) => (
                     <TableRow key={p.id}>
@@ -238,6 +240,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                       <TableCell><span dir="ltr">{p.invoice_number ?? '—'}</span></TableCell>
                       <TableCell>{t(`payment.method.${p.payment_method}`)}</TableCell>
                       <TableCell>{p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}</TableCell>
+                      <TableCell data-testid="received-by">{p.received_by_user ? personName(p.received_by_user, i18n.language) : '—'}</TableCell>
                     </TableRow>
                   ))
                 )}

@@ -38,6 +38,7 @@ import * as platformAuditService from '../platform-audit/platform-audit.service'
 import * as tenantDeletionService from '../tenant-deletion/tenant-deletion.service';
 import { isReservedSlug } from '../tenant-address/tenant-address.service';
 import * as hostsDirectory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
+import { NEW_CLINIC_FREE_FOLLOW_UPS } from '../organization/organization.constants';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
 const CACHE_TTL_SECONDS = 60;
@@ -450,6 +451,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     status_changed_at: now,
     trial_ends_at: trial ? new Date(now.getTime() + env.TRIAL_DAYS * DAY_MS) : null,
     plan_id: plan?.id ?? ENTERPRISE_PLAN_ID,
+    // 052 (MVP v1.50 §5, §9 rule 23): one free follow-up per consultation until the Owner chooses otherwise.
+    free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS,
     ...(signup ? { signup_at: now } : {}),
   });
   try {

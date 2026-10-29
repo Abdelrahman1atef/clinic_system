@@ -347,8 +347,12 @@ export interface TodayCard {
   visit_category?: VisitCategory | null;
   /** 021 US20: completed follow-ups with the provider since the anchoring consultation (0 for a new consultation). */
   follow_ups_since_consultation?: number;
-  /** 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). */
-  invoice?: { id: string; status: string; patient_balance: string } | null;
+  /**
+   * 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). 052 (MVP v1.50 §8 rule
+   * 21): the one a visit shows among several (its draft first); `source` — the visit's own (`visit`, an open visit's sent bill too)
+   * or the appointment's check-in invoice (`check_in`).
+   */
+  invoice?: { id: string; status: string; patient_balance: string; source?: 'visit' | 'check_in' } | null;
   /**
    * MVP v1.17 §12 rule 27 (revised 2026-10-08): a completed visit's billing state — invoiced, no charge (with its reason) or not
    * invoiced (`null` = not completed or no Invoices Read; absent on answers from before the change).
@@ -442,6 +446,8 @@ export interface VisitCategoryInfo {
   /** The follow-up date the provider set on their last visit, if any. */
   last_follow_up_date: string | null;
   window_days: number;
+  /** 052 (MVP v1.50 §9 rule 23): the clinic's free follow-ups in the window (`null` = no limit; absent before v1.50). */
+  free_follow_ups?: number | null;
   /** 037 (MVP v1.33 §8 rule 21): the provider's fee for this category (`"0.00"` = nothing to collect; 049: `null` = not set). */
   consultation_fee?: string | null;
   /** 039 (MVP v1.35 §8 rule 22): the clinic collects the consultation before the waiting room (with a fee above 0, it is due). */

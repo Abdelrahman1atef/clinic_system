@@ -8,6 +8,11 @@
  * "Follow-ups since the consultation" counts the provider's completed `follow_up` visits after the anchoring
  * consultation; the last follow-up date is the one the provider set on their last visit (when it asked for one).
  *
+ * 052 (MVP v1.50 §9 rule 23, *Allowance*): with `Organization.free_follow_ups` set, once the anchoring consultation has that
+ * many completed follow-ups of the provider **without a completed service** after it, the next visit is a new consultation
+ * (it anchors the next window once completed). Treatment sessions (a follow-up with a service) never use the allowance;
+ * in-progress and cancelled visits are not counted. `null` (or absent) = no limit — the rule as it was before v1.50.
+ *
  * The encounter service fixes the answer on a visit when it is created (never recomputed); the booking dialog, the
  * pre-visit box and the Today board read it for a day. Reference cases: `tests/fixtures/visit-category-reference.json`.
  */
@@ -28,6 +33,8 @@ export interface VisitHistoryEntry {
   follow_up_needed: boolean;
   /** `YYYY-MM-DD` (or the UTC-midnight Date of a DATE column). */
   follow_up_date: Date | string | null;
+  /** 052 (v1.50): the visit has at least one completed service — such a follow-up does not use the allowance (absent = none). */
+  has_procedures?: boolean;
 }
 
 export interface VisitCategoryInput {
@@ -41,6 +48,8 @@ export interface VisitCategoryInput {
   encounters: readonly VisitHistoryEntry[];
   /** A visit left out of the history — a Today card's own visit once it has started. */
   excludeEncounterId?: string | null;
+  /** 052 (v1.50): `Organization.free_follow_ups` (1–20) — `null` / absent = no limit. */
+  freeFollowUps?: number | null;
 }
 
 export interface VisitCategoryResult {
@@ -84,10 +93,15 @@ export const visitCategoryFor = (input: VisitCategoryInput): VisitCategoryResult
   const since = dated.slice(anchorAt);
   if (since.some((e) => e.entry.case_closed)) return none;
 
+  const followUps = since.slice(1).filter((e) => e.entry.status === 'completed' && e.entry.visit_category === 'follow_up');
+  // 052 (v1.50 §9 rule 23): the allowance is used up by the completed review visits (no service done) — the next is paid.
+  const reviews = followUps.filter((e) => !e.entry.has_procedures).length;
+  if (input.freeFollowUps !== null && input.freeFollowUps !== undefined && reviews >= input.freeFollowUps) return none;
+
   return {
     category: 'follow_up',
     anchor: { encounter_id: anchor.entry.id, date: anchor.date },
-    follow_ups_since: since.slice(1).filter((e) => e.entry.status === 'completed' && e.entry.visit_category === 'follow_up').length,
+    follow_ups_since: followUps.length,
     last_follow_up_date,
   };
 };

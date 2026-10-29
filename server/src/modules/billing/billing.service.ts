@@ -332,11 +332,14 @@ export interface VisitsQuery {
 }
 
 const presentVisit = (state: VisitListState) => (r: repo.VisitRow) => {
-  const invoice = r.invoices[0] ?? null;
+  // 052 (MVP v1.50 §12 rule 39): with several live invoices the visit's draft is the one listed (a stale draft is the point).
+  const invoice = r.invoices.find((i) => i.status === 'draft') ?? r.invoices[0] ?? null;
   return {
     encounter_id: r.id,
     encounter_number: r.encounter_number,
     encounter_date: isoDate(r.encounter_date),
+    // 052: `in_progress` for an open visit whose sent bill waits at the desk.
+    encounter_status: r.status,
     completed_at: r.end_time,
     visit_category: r.visit_category,
     patient: { ...personRef(r.patient), patient_number: r.patient.patient_number, status: r.patient.status },

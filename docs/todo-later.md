@@ -44,9 +44,10 @@ feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/ow
 - [ ] **Documents in backups (AUD-10)**: they are mirrored to the backup remote unencrypted, while the runbook promises
   the server cannot read backups. Choose: encrypt each file with `age` (recommended — keeps that promise) or require an
   rclone `crypt` remote (a symmetric key then lives on the server).
-- [ ] **Work added to a reopened visit after its invoice was issued (A8-2)**: today it is never billed nor flagged.
+- [x] **Work added to a reopened visit after its invoice was issued (A8-2)**: today it is never billed nor flagged.
   Choose: show such visits as *unbilled work* in *Visits to invoice* (recommended first step) and/or create a
-  supplementary draft (needs a spec rule and an index change).
+  supplementary draft (needs a spec rule and an index change). — *Answered 2026-10-28 (decision D3b): a supplementary
+  draft (MVP v1.50 §12 rule 39, one draft per visit), built by 052 on `052-bill-handoff` — see the 052 block below.*
 - [ ] **Three-decimal currencies** (KWD, BHD, OMR, JOD): money is two-decimal everywhere — confirm the pilot countries
   or plan the change.
 - [ ] **Behaviour changes to tell staff**: Admins can no longer edit Owners; doctors and assistants see the whole patient
@@ -180,6 +181,46 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
   *Admin → Audit log*); the walk-in dialog with the locked box; the doctor's view (no *Start visit* while awaiting).
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
+
+## 052 bill hand-off (owner — the dentist's feedback of 2026-10-27 items 1–3; your decisions of 2026-10-28)
+
+Written on `052-bill-handoff` (MVP v1.50), stacked on 051, uncommitted; the local gate has not been run — run it, then merge
+on your go after 051. Your decisions (final): *Send cash bill* / *Send insurance bill* on the doctor's open visit, the desk
+collects, *Close visit* at the end; the route kept on the invoice (`bill_as`), *Send insurance bill* only with an insurance
+coverage in force, the desk switches cash ↔ insurance on the draft; services added after the bill was issued go on a
+supplementary draft (one draft per visit — A8-2 closed); a visit with an issued, uncredited invoice cannot be cancelled;
+*Collected by* (names for Payments Read holders, the doctor sees the state) and *Received by*; new grant *Invoices — Send*
+(Owner, Admin, Doctor own visits); *Free follow-ups in the window* 1–20 — new clinics start with 1, existing clinics keep no
+limit until they choose (recommended in *Finish setup*); after the allowance the next visit is a new consultation; only
+follow-ups with no service done use it; exceptions by the 100 % discount or *Mark no charge*. Walks, in English and Arabic,
+as `clinic_app`, with the dentist:
+
+- [ ] **Your clinic's allowance** — *Administration → Organisation → Free follow-ups in the window* = 1 (your clinic existed
+      before v1.50, so it has no limit until you set it; the *Finish setup* card recommends it).
+- [ ] **Send while open** — an insured patient: the doctor records two fillings, *Services* shows *Send insurance bill* and
+      *Send cash bill*; *Send cash bill* (1 click) → the card / waiting-table row reads *Bill sent — Draft* with *Take payment*;
+      the desk takes the payment (the draft is reviewed and issued in the dialog); the visit is still open for the doctor.
+- [ ] **Forgotten service** — the doctor adds an X-ray after the bill was paid: *Services not on the bill: 1* and *Send
+      again* → a supplementary draft with the X-ray only (no consultation again); the paid invoice is unchanged; *Close visit*
+      then leaves both alone. Also: Owner *Reopen* → add a service → *Close visit* → supplementary draft.
+- [ ] **Switch the route** — on the invoice page of a draft, *Bill as* coverage ↔ cash (the shares change; the audit log shows
+      the switch); an issued invoice offers no switch.
+- [ ] **Collected by** — the visit's *Services* list: each row's invoice and state; as the receptionist / accountant / Owner
+      the names ("Mona +1", click for amounts); as the doctor the state only. *Received by* on the invoice page and the
+      patient's Billing tab.
+- [ ] **Free follow-ups** — with 1: a consultation, a review (no service), then a third visit within 14 days → the booking
+      dialog, the walk-in fee and the board say *New consultation* with its fee; a treatment session (a service done) in the
+      window stays a follow-up.
+- [ ] **Cancel a billed visit** — an open visit whose bill was issued: *Cancel visit* is refused naming the invoice; cancel
+      the invoice (or refund and credit it in full) and the visit can be cancelled.
+- [ ] **Later (your call)** — a bell notice to the desk when a bill is sent; splitting one visit between cash and insurance per
+      line (brief D3a B); a paid-follow-up fee (D1b B); per-doctor allowances; e2e `reception.spec.ts` gains a *Send bill*
+      step when the machine allows the stack.
+- [ ] **Edges the review left open (your call)** — (1) the visit's first invoice cancelled while a supplementary one stands: a
+      rebuilt first bill has no consultation line (the visit's *Services* row says *Not on invoice*; the desk adds the line) —
+      say if the consultation should come back automatically; (2) cancelling a visit needs its invoice cancelled or credited in
+      full (credit notes); say if a refund must also be recorded first; (3) a *Cancel visit* landing in the same instant as a
+      first *Send bill* can leave a draft that can never be issued — the desk cancels it.
 
 ## 051 doctor's visit flow (owner — clinic feedback of 2026-10-27, G3; your decisions of 2026-10-28)
 

@@ -80,11 +80,14 @@ export default function AdminOrg() {
   const [success, setSuccess] = useState<string | null>(null);
   // 021 US20 (FR-122): the follow-up window as typed — checked to be a whole number of days, 1–365, before sending.
   const [windowDays, setWindowDays] = useState('');
+  // 052 (MVP v1.50 §5, §9 rule 23): the free follow-ups in the window as typed — empty = no limit, else a whole number 1–20.
+  const [freeFollowUps, setFreeFollowUps] = useState('');
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   const loaded = (organization: organizationsApi.Organization) => {
     setOrg(organization);
     setWindowDays(String(organization.follow_up_window_days ?? DEFAULT_WINDOW_DAYS));
+    setFreeFollowUps(organization.free_follow_ups == null ? '' : String(organization.free_follow_ups));
   };
 
   useEffect(() => {
@@ -113,6 +116,13 @@ export default function AdminOrg() {
       setFromError(new ApiError(400, t('errors.validation_failed'), { follow_up_window_days: t('organization.follow_up_window_invalid') }));
       return;
     }
+    const allowanceText = freeFollowUps.trim();
+    const allowance = allowanceText === '' ? null : Number(allowanceText);
+    const limits = organizationsApi.FREE_FOLLOW_UPS;
+    if (allowance !== null && (!/^\d+$/.test(allowanceText) || allowance < limits.min || allowance > limits.max)) {
+      setFromError(new ApiError(400, t('errors.validation_failed'), { free_follow_ups: t('organization.free_follow_ups_invalid') }));
+      return;
+    }
     setSaving(true);
     try {
       const updated = await organizationsApi.update(user.organization_id, {
@@ -121,6 +131,7 @@ export default function AdminOrg() {
         phone: org.phone ?? undefined,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
         follow_up_window_days: days,
+        free_follow_ups: allowance,
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
         services_need_diagnosis: org.services_need_diagnosis ?? false,
@@ -185,6 +196,26 @@ export default function AdminOrg() {
               onChange={(e) => {
                 setWindowDays(e.target.value);
                 clearField('follow_up_window_days');
+                setSuccess(null);
+              }}
+            />
+            {/* 052 (MVP v1.50 §5, §9 rule 23): after this many review visits (no service done) the next visit is a new consultation. */}
+            <Input
+              type="number"
+              dir="ltr"
+              inputMode="numeric"
+              name="free_follow_ups"
+              min={organizationsApi.FREE_FOLLOW_UPS.min}
+              max={organizationsApi.FREE_FOLLOW_UPS.max}
+              step={1}
+              label={t('organization.free_follow_ups')}
+              hint={t('organization.free_follow_ups_hint')}
+              placeholder={t('organization.free_follow_ups_none')}
+              value={freeFollowUps}
+              error={fieldErrors.free_follow_ups}
+              onChange={(e) => {
+                setFreeFollowUps(e.target.value);
+                clearField('free_follow_ups');
                 setSuccess(null);
               }}
             />

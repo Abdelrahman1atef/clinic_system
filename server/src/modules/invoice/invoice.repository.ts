@@ -20,8 +20,12 @@ const DETAIL_INCLUDE = {
   appointment: { select: { id: true, start_time: true, provider_id: true, provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
   items: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
-  // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have.
-  payments: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }], include: { refunds: { select: { amount: true } } } },
+  // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have. 052 (MVP v1.50 §12
+  // rule 35): `receiver` — who recorded it (*Received by* on the invoice page and the Billing tab).
+  payments: {
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+    include: { refunds: { select: { amount: true } }, receiver: { select: { ...PERSON_SELECT, employee_number: true } } },
+  },
   credit_notes: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.InvoiceInclude;
 
@@ -81,9 +85,52 @@ export const findMany = (f: ListFilters, skip: number, take: number) =>
 
 export const count = (f: ListFilters) => prisma.invoice.count({ where: whereOf(f) });
 
-/** The invoice that stands for a visit: the one that is not cancelled (partial unique index). */
-export const findLiveByEncounter = (encounter_id: string, tx?: Tx) =>
-  (tx ?? prisma).invoice.findFirst({ where: { encounter_id, status: { not: 'cancelled' } } });
+/** What billing reads of each live invoice of a visit (052, MVP v1.50 §12 rules 38–39: a visit may hold several). */
+const VISIT_INVOICE_SELECT = {
+  id: true, encounter_id: true, branch_id: true, invoice_number: true, status: true, bill_as: true, total: true, patient_balance: true, insurer_balance: true,
+  created_at: true,
+} satisfies Prisma.InvoiceSelect;
+
+export type VisitInvoice = Prisma.InvoiceGetPayload<{ select: typeof VISIT_INVOICE_SELECT }>;
+
+/**
+ * 052 (MVP v1.50 §12 rule 39): a visit's live (not cancelled) invoices, newest first — at most one draft (partial unique index
+ * `invoices_encounter_draft_key`) and any number issued: its first invoice and the supplementary ones.
+ */
+export const findVisitInvoices = (encounter_id: string, tx?: Tx) =>
+  (tx ?? prisma).invoice.findMany({ where: { encounter_id, status: { not: 'cancelled' } }, select: VISIT_INVOICE_SELECT, orderBy: [{ created_at: 'desc' }, { id: 'desc' }] });
+
+/** 052: the visit's open draft (one at most — partial unique index). */
+export const findDraftByEncounter = (encounter_id: string, tx?: Tx) =>
+  (tx ?? prisma).invoice.findFirst({ where: { encounter_id, status: 'draft' }, select: VISIT_INVOICE_SELECT });
+
+/** A visit's live invoice locked for the transaction, with whether credit notes cover its whole total. */
+export interface LockedVisitInvoice {
+  id: string;
+  status: string;
+  invoice_number: string | null;
+  bill_as: string;
+  branch_id: string;
+  fully_credited: boolean;
+}
+
+/**
+ * 052 (MVP v1.50 §12 rules 19, 38): locks a visit's live invoices (`FOR UPDATE`, newest first) — *Send bill* decides on them and
+ * the visit's cancel checks them inside its own transaction, so an *Issue* running at the same moment either waits and then
+ * refuses the cancelled visit, or wins and the cancel sees it issued.
+ */
+export const lockVisitInvoices = (tx: Tx, encounter_id: string, organization_id: string) =>
+  tx.$queryRaw<LockedVisitInvoice[]>`
+    SELECT "id", "status"::text AS "status", "invoice_number", "bill_as"::text AS "bill_as", "branch_id",
+           ("credit_patient" + "credit_insurer" >= "total") AS "fully_credited"
+    FROM "invoices"
+    WHERE "encounter_id" = ${encounter_id}::uuid AND "organization_id" = ${organization_id}::uuid AND "status" <> 'cancelled'
+    ORDER BY "created_at" DESC, "id" DESC
+    FOR UPDATE`;
+
+/** 052: whether a visit has a live invoice other than these — the consultation goes only on its first one (§12 rule 14). */
+export const hasOtherVisitInvoice = async (encounter_id: string, except: readonly string[], tx?: Tx) =>
+  (await (tx ?? prisma).invoice.count({ where: { encounter_id, status: { not: 'cancelled' }, ...(except.length ? { id: { notIn: [...except] } } : {}) } })) > 0;
 
 /** 037 (MVP v1.33 §12 rule 28): the live check-in invoice of an appointment (partial unique index). */
 export const findLiveByAppointment = (appointment_id: string, tx?: Tx) =>
@@ -110,6 +157,50 @@ export const visitHasConsultation = async (encounter_id: string) =>
 export const findConsultationLine = (invoice_id: string) =>
   prisma.invoiceItem.findFirst({ where: { invoice_id, line_kind: 'consultation' }, select: { total: true }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
 
+/** 052 (MVP v1.50 §12 rule 35): the consultation line on any live invoice of a visit, with that invoice (its first one, rule 14). */
+export const findVisitConsultationLine = (encounter_id: string) =>
+  prisma.invoiceItem.findFirst({
+    where: { line_kind: 'consultation', invoice: { encounter_id, status: { not: 'cancelled' } } },
+    select: { total: true, invoice_id: true },
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+  });
+
+/**
+ * 052 (MVP v1.50 §12 rule 35, *Collected by*): the live invoice lines that bill these procedures directly or these plan items (a
+ * plan invoice), with their invoice — the visit's services list names the invoice of each row.
+ */
+export const findLineOwners = (procedure_ids: string[], planned_ids: string[]) =>
+  procedure_ids.length === 0 && planned_ids.length === 0
+    ? Promise.resolve([])
+    : prisma.invoiceItem.findMany({
+        where: {
+          OR: [...(procedure_ids.length ? [{ procedure_id: { in: procedure_ids } }] : []), ...(planned_ids.length ? [{ planned_procedure_id: { in: planned_ids } }] : [])],
+          invoice: { status: { not: 'cancelled' } },
+        },
+        select: {
+          procedure_id: true, planned_procedure_id: true,
+          invoice: { select: { id: true, invoice_number: true, status: true, bill_as: true, encounter_id: true, treatment_plan_id: true, appointment_id: true, patient_balance: true, insurer_balance: true, created_at: true } },
+        },
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+      });
+
+/**
+ * 052 (MVP v1.50 §12 rule 35, *Collected by*): the patient payments of these invoices (not refund rows), oldest first, with what was
+ * refunded of each and who recorded it — for Payments Read holders only (the service checks the grant).
+ */
+export const findInvoicePayments = (invoice_ids: string[]) =>
+  invoice_ids.length === 0
+    ? Promise.resolve([])
+    : prisma.payment.findMany({
+        where: { invoice_id: { in: invoice_ids }, kind: 'payment' },
+        select: {
+          id: true, invoice_id: true, amount: true, payment_method: true, created_at: true,
+          refunds: { select: { amount: true } },
+          receiver: { select: { ...PERSON_SELECT, employee_number: true } },
+        },
+        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+      });
+
 /**
  * 041 (MVP v1.40 §8 rule 25): the payments and refunds of each appointment's live check-in invoice, oldest first, with the account
  * that recorded each one (`received_by`) — the board's *Fee taken by*.
@@ -127,9 +218,9 @@ export const findCheckInPayments = (appointment_ids: string[]) =>
         orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
       });
 
-/** Today board: the live invoice of each of these visits. */
+/** Today board: every live invoice of these visits (052: a visit may hold several — the service picks the one it shows). */
 export const findLiveByEncounters = (encounter_ids: string[]) =>
-  prisma.invoice.findMany({ where: { encounter_id: { in: encounter_ids }, status: { not: 'cancelled' } }, select: { id: true, encounter_id: true, status: true, patient_balance: true } });
+  prisma.invoice.findMany({ where: { encounter_id: { in: encounter_ids }, status: { not: 'cancelled' } }, select: VISIT_INVOICE_SELECT, orderBy: [{ created_at: 'desc' }, { id: 'desc' }] });
 
 /** Locks the invoice row for the transaction (`FOR UPDATE`); returns its status, or `null` when it is not the organisation's. */
 export const lock = async (tx: Tx, id: string, organization_id: string) => {
@@ -313,21 +404,29 @@ export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = pri
 
 export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
 
-/** Procedures already on a live (not cancelled) invoice line, other than those of `exceptInvoiceId`. */
-export const findBilledProcedureIds = async (procedure_ids: string[], exceptInvoiceId?: string, tx?: Tx) => {
+/** The invoices a "billed elsewhere" read leaves out — one id or (052, a visit's own invoices) several. */
+export type ExceptInvoices = string | readonly string[] | undefined;
+
+const exceptWhere = (except: ExceptInvoices) => {
+  const ids = except === undefined ? [] : typeof except === 'string' ? [except] : [...except];
+  return ids.length > 0 ? { id: { notIn: ids } } : {};
+};
+
+/** Procedures already on a live (not cancelled) invoice line, other than those of the `except` invoices. */
+export const findBilledProcedureIds = async (procedure_ids: string[], except?: ExceptInvoices, tx?: Tx) => {
   if (procedure_ids.length === 0) return new Set<string>();
   const rows = await (tx ?? prisma).invoiceItem.findMany({
-    where: { procedure_id: { in: procedure_ids }, invoice: { status: { not: 'cancelled' }, ...(exceptInvoiceId ? { id: { not: exceptInvoiceId } } : {}) } },
+    where: { procedure_id: { in: procedure_ids }, invoice: { status: { not: 'cancelled' }, ...exceptWhere(except) } },
     select: { procedure_id: true },
   });
   return new Set(rows.map((r) => r.procedure_id as string));
 };
 
-/** Plan items already on a live invoice line (plan invoices), other than those of `exceptInvoiceId`. */
-export const findBilledPlannedIds = async (planned_ids: string[], exceptInvoiceId?: string, tx?: Tx) => {
+/** Plan items already on a live invoice line (plan invoices), other than those of the `except` invoices. */
+export const findBilledPlannedIds = async (planned_ids: string[], except?: ExceptInvoices, tx?: Tx) => {
   if (planned_ids.length === 0) return new Set<string>();
   const rows = await (tx ?? prisma).invoiceItem.findMany({
-    where: { planned_procedure_id: { in: planned_ids }, invoice: { status: { not: 'cancelled' }, ...(exceptInvoiceId ? { id: { not: exceptInvoiceId } } : {}) } },
+    where: { planned_procedure_id: { in: planned_ids }, invoice: { status: { not: 'cancelled' }, ...exceptWhere(except) } },
     select: { planned_procedure_id: true },
   });
   return new Set(rows.map((r) => r.planned_procedure_id as string));

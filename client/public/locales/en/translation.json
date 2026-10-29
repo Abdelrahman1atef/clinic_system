@@ -204,6 +204,10 @@
     "follow_up_window_days": "Follow-up window (days)",
     "follow_up_window_hint": "A visit is a follow-up when the patient saw the same doctor for a new consultation within this many days (1–365). Visits already started keep their category.",
     "follow_up_window_invalid": "Enter a whole number of days from 1 to 365",
+    "free_follow_ups": "Free follow-ups in the window",
+    "free_follow_ups_hint": "Review visits (no service done) that stay free after a consultation, within the follow-up window. After that many, the next visit is a new consultation with its fee and starts a new window. Treatment sessions never count. Leave empty for no limit.",
+    "free_follow_ups_none": "No limit",
+    "free_follow_ups_invalid": "Enter a whole number from 1 to 20, or leave it empty for no limit",
     "voice_dictation_enabled": "Allow voice dictation",
     "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone.",
     "services_need_diagnosis": "Services need a diagnosis",
@@ -1452,9 +1456,40 @@
       "keep": "Keep them",
       "credit_note_hint": "Some of these services are on an issued invoice — create a credit note from the invoice.",
       "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is closed; reception then takes the payment from the waiting room.",
+      "invoice_send_or_close": "Send the bill to reception while the visit stays open — reception collects it from the waiting room. Close visit when you are done; services added later go on the bill when you send again.",
       "diagnosis_reminder": "This visit has no diagnosis yet — link each service to the diagnosis it treats.",
       "diagnosis_reminder_required": "Record a diagnosis first — this clinic saves a service only with the diagnosis it treats.",
       "open_diagnosis": "Open Diagnosis"
+    },
+    "bill": {
+      "send": "Send bill",
+      "send_insurance": "Send insurance bill",
+      "send_cash": "Send cash bill",
+      "send_again": "Send again",
+      "sent": "Bill sent to reception",
+      "sent_supplementary": "A new bill with the added services was sent to reception",
+      "unchanged": "The bill is already issued and nothing new was added",
+      "withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
+      "chip_coverage": "Bill sent — {{state}}",
+      "chip_cash": "Cash bill sent — {{state}}",
+      "chip_added_coverage": "Added bill — {{state}}",
+      "chip_added_cash": "Added cash bill — {{state}}",
+      "out_of_date": "Services not on the bill: {{n}} — send again so reception collects them."
+    },
+    "collected": {
+      "column": "Collected by",
+      "not_billed": "Not billed yet",
+      "state": {
+        "draft": "Draft",
+        "to_pay": "To pay",
+        "part_paid": "Part paid",
+        "paid": "Paid",
+        "refunded": "Refunded"
+      },
+      "names_more": "{{name}} +{{more}}",
+      "title": "Who collected {{invoice}}",
+      "employee": "No. {{number}}",
+      "detail": "{{method}} · last {{date}}"
     },
     "consultation": {
       "state": {
@@ -3220,6 +3255,7 @@
       "close_visit": "Close visit"
     },
     "invoice_chip": "Invoice: {{status}}",
+    "bill_sent_chip": "Bill sent — {{status}}",
     "checkin_chip": {
       "paid": "Paid",
       "part_paid": "Part paid",
@@ -3987,7 +4023,8 @@
     "warnings": {
       "card_expired": "The insurance card is expired; the visit is billed as cash.",
       "no_nationality": "The patient has no nationality recorded, so VAT is charged.",
-      "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed."
+      "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed.",
+      "route_frozen": "The bill is already issued and keeps how it is billed; reception corrects an issued invoice with a credit note."
     },
     "chip": "Owes {{amount}}",
     "chip_clear": "Nothing owed",
@@ -4084,7 +4121,15 @@
       "discount": "Discount file: {{pct}} % off the patient's share.",
       "insurance": "Insurance: {{company}}. The patient pays {{pct}} %, the insurer the rest.",
       "expired": "The insurance card was expired on the visit day: billed as cash.",
-      "citizen_exempt": "Citizen: no VAT is charged."
+      "citizen_exempt": "Citizen: no VAT is charged.",
+      "billed_as_cash": "Billed as cash — the insurance on file is not used: the patient pays the full amount."
+    },
+    "bill_as": {
+      "label": "Bill as",
+      "hint": "While the invoice is a draft, switch between the patient's insurance (as on file) and cash.",
+      "coverage": "Patient's coverage",
+      "cash": "Cash",
+      "saved": "Billing route changed"
     },
     "details": "Invoice",
     "totals": "Totals",
@@ -5262,6 +5307,7 @@
       "hours": "Working hours in every branch",
       "branch_providers": "A doctor working in every branch",
       "profile": "Clinic profile — logo or VAT number",
+      "free_follow_ups": "Choose how many free follow-ups a consultation includes",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
       "staff": "Invite your staff",

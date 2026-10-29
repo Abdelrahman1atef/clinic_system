@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
-  XCircle,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Receipt, RefreshCw, RotateCcw, ScanFace, Send, Smile, Stethoscope,
+  Syringe, XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
 import * as treatmentPlansApi from '../api/treatment-plans';
@@ -33,7 +33,7 @@ import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
 import { backLink } from '../components/patients/backLink';
-import { invoicePath } from '../components/billing/status';
+import { INVOICE_STATUS_VARIANT, invoicePath, warningKey } from '../components/billing/status';
 import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
 import { NoChargeDialog } from '../components/billing/NoChargeDialog';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
@@ -322,6 +322,32 @@ export default function Encounter() {
     };
   }, [id, canReadInvoices, encounter?.status, noChargeNow, visitInvoiceId, completionInvoiceId]);
 
+  // 052 (MVP v1.50 §12 rules 35, 38): the visit's services with the invoices that bill them — *Send insurance bill* only with a
+  // coverage in force, the sent bill's chips, *Send again* and *Collected by* — read again after a send and whenever services change.
+  const [billingInfo, setBillingInfo] = useState<invoicesApi.VisitBilling | null>(null);
+  const [billingVersion, setBillingVersion] = useState(0);
+  const [sendingBill, setSendingBill] = useState<invoicesApi.BillAs | null>(null);
+  const procedureKey = encounter?.procedures.map((p) => `${p.id}:${p.status}:${p.total_price}`).join(',') ?? '';
+  const visitCancelled = encounter?.status === 'cancelled';
+  useEffect(() => {
+    if (!id || !canReadInvoices || visitCancelled) {
+      setBillingInfo(null);
+      return;
+    }
+    let live = true;
+    void (async () => {
+      try {
+        const info = await invoicesApi.visitBilling(id);
+        if (live) setBillingInfo(info ?? null);
+      } catch {
+        if (live) setBillingInfo(null);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [id, canReadInvoices, visitCancelled, encounter?.status, procedureKey, noChargeNow, visitInvoiceId, completionInvoiceId, billingVersion]);
+
   const canChart = can('dental_chart', 'read');
 
   if (loading) {
@@ -587,17 +613,81 @@ export default function Encounter() {
   const hasDiagnosis = encounter.diagnoses.some((d) => d.kind === 'diagnosis');
   const needsDiagnosis = diagnosisLinks.required;
 
+  // 052 (MVP v1.50 §12 rules 38–39, §9 rule 28): *Send insurance bill* / *Send cash bill* (one *Send bill* without a coverage in
+  // force) hands the open visit's bill to the desk — the visit stays open; then the sent bill's state, *Open invoice* and, when
+  // services were added since, *Send again* (the route of the bill already sent; a paid bill gets a supplementary one).
+  const canSendBill = isOpen && can('invoices', 'send');
+  const sentInvoices = (billingInfo?.invoices ?? []).filter((i) => i.source === 'visit');
+  const sentDraft = sentInvoices.find((i) => i.status === 'draft');
+  const shownSent = sentDraft ?? sentInvoices[sentInvoices.length - 1];
+  const sendBill = async (billAs: invoicesApi.BillAs) => {
+    setSendingBill(billAs);
+    try {
+      const sent = await invoicesApi.sendBill(encounter.id, billAs);
+      const key = sent.cancelled ? 'encounter.bill.withdrawn' : sent.unchanged ? 'encounter.bill.unchanged' : sent.supplementary ? 'encounter.bill.sent_supplementary' : 'encounter.bill.sent';
+      toast.show({ variant: sent.cancelled || sent.unchanged ? 'info' : 'success', message: t(key) });
+      for (const warning of sent.warnings) toast.show({ variant: 'warning', message: t(warningKey(warning)) });
+      setBillingVersion((v) => v + 1);
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setSendingBill(null);
+    }
+  };
+  const sendButton = (billAs: invoicesApi.BillAs, labelKey: string, variant: 'primary' | 'secondary' = 'primary') => (
+    <Button size="sm" variant={variant} isLoading={sendingBill === billAs} disabled={!!sendingBill} onClick={() => void sendBill(billAs)}>
+      <Send className="h-4 w-4" aria-hidden="true" />
+      {t(labelKey)}
+    </Button>
+  );
+  const sendButtons = !canSendBill ? null : sentInvoices.length === 0 ? (
+    billingInfo?.can_bill_insurance ? (
+      <>
+        {sendButton('coverage', 'encounter.bill.send_insurance')}
+        {sendButton('cash', 'encounter.bill.send_cash', 'secondary')}
+      </>
+    ) : (
+      sendButton('coverage', 'encounter.bill.send')
+    )
+  ) : billingInfo?.bill_out_of_date && shownSent ? (
+    <Button size="sm" isLoading={!!sendingBill} disabled={!!sendingBill} onClick={() => void sendBill(shownSent.bill_as)}>
+      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+      {t('encounter.bill.send_again')}
+    </Button>
+  ) : null;
+
   // Reception notes N6 (2026-10-21): the services list says where the invoice comes from — an open visit's invoice is made when
   // the visit is completed (§12 rule 13) and reception collects it; a finished visit links its invoice (or creates it).
   const servicesBilling = isOpen ? (
-    <div className="flex flex-wrap items-center justify-between gap-ds-3">
-      <p className="text-sm text-text-secondary">{t('encounter.services.invoice_on_complete')}</p>
-      {isProvider && (
-        <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
-          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          {t('encounter.actions.complete')}
-        </Button>
+    <div className="space-y-ds-2">
+      <div className="flex flex-wrap items-center justify-between gap-ds-3">
+        <p className="text-sm text-text-secondary">{t(canSendBill ? 'encounter.services.invoice_send_or_close' : 'encounter.services.invoice_on_complete')}</p>
+        <div className="flex flex-wrap items-center gap-ds-2">
+          {sendButtons}
+          {isProvider && (
+            <Button size="sm" variant={canSendBill ? 'secondary' : 'primary'} isLoading={busy} onClick={() => setConfirmAction('complete')}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {t('encounter.actions.complete')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {sentInvoices.length > 0 && (
+        <div className="flex flex-wrap items-center gap-ds-2" data-testid="sent-bill">
+          {sentInvoices.map((i) => (
+            <Badge key={i.id} variant={INVOICE_STATUS_VARIANT[i.status]}>
+              {t(`encounter.bill.chip_${i.supplementary ? 'added_' : ''}${i.bill_as}`, { state: t(`invoice.status.${i.status}`) })}
+            </Badge>
+          ))}
+          {canReadInvoices && shownSent && (
+            <Button variant="secondary" size="sm" onClick={() => navigate(invoicePath(shownSent.id))}>
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              {t('encounter.actions.open_invoice')}
+            </Button>
+          )}
+        </div>
       )}
+      {billingInfo?.bill_out_of_date && <Alert variant="warning">{t('encounter.bill.out_of_date', { n: billingInfo.unbilled_count })}</Alert>}
     </div>
   ) : isCompleted && canReadInvoices ? (
     <div className="flex flex-wrap items-center gap-ds-2">
@@ -1042,6 +1132,7 @@ export default function Encounter() {
               consultation={encounter.status === 'cancelled' ? null : consultation}
               completed={isCompleted}
               onOpenInvoice={(invoiceId) => navigate(invoicePath(invoiceId))}
+              collection={encounter.status === 'cancelled' ? null : billingInfo}
             />
           </section>
 

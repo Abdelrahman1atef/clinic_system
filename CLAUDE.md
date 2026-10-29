@@ -721,6 +721,46 @@ server/src/
                                      #   (procedureTeethOf) + *Linked to*; PatientVisitHistory *Visits* (this visit first, count all, FileTrigger →
                                      #   DocumentUploadDialog xray per row); AdminOrg toggle; help topic record_diagnosis (was record_complaint_notes
                                      #   + record_findings). 052 builds *Send cash / insurance bill* on the Services billing slot.
+  # 052 (bill hand-off — the dentist's feedback of 2026-10-27 items 1–3, owner decisions 2026-10-28; MVP v1.50 §5, §8 rules 21 /
+                                     #   27, §9 rules 9 / 21 / 23 / 28, §12 rules 13 / 14 / 16 / 19 / 27 / 29 / 35 / 38–39, §19, §20, §21 Encounter 2,
+                                     #   Clinic Workspace 12–15, Billing 24–31 — see specs/052-bill-handoff/): migration 20261029130000_bill_handoff
+                                     #   (enum InvoiceBillAs + invoices.bill_as default coverage; invoices_encounter_live_key → unique
+                                     #   invoices_encounter_draft_key (encounter_id) WHERE status = 'draft' + invoices_encounter_id_idx;
+                                     #   organizations.free_follow_ups SMALLINT NULL CHECK 1–20, no default; per-organisation data step: invoices:send →
+                                     #   system Owner / Admin all, Doctor own; rollback prisma/rollback/20261029130000_bill_handoff.sql, only before
+                                     #   the first supplementary invoice; tests/migrations/bill-handoff-grants.test.ts). §20 pair `invoices:send`
+                                     #   (core.billing). invoice.service: sendVisitBill (POST /encounters/:encounterId/bill, encounterBillRoutes,
+                                     #   validateSendBill, self-audited `bill`; lockVisitInvoices FOR UPDATE then lockPatientBilling — the refresh's
+                                     #   lock order; a draft made between the two answers `raced`; draft rebuilt
+                                     #   with the route / new draft 201 / supplementary 201 / unchanged + billing.route_frozen / 409
+                                     #   invoice.nothing_to_bill_reason.{covered_by_plan,paid_at_check_in,free_follow_up,no_fee} details {code,
+                                     #   reason}; closed visit 409 invoice.visit_closed); snapshotOn(…, billAs) + snapshotColumns (cash = no insurer /
+                                     #   copay / file discount); refresh / redo / completion keep bill_as; PUT /invoices/:id bill_as on a draft
+                                     #   (routeSnapshot); encounterLines `except` = one or several invoices, no consultation when another live visit
+                                     #   invoice exists (repo.hasOtherVisitInvoice — the supplementary invoice, rule 39); draftOnCompletion →
+                                     #   completionFor → redoDraft (reason over all the visit's invoices) / draftOrReason (re-reads the visit's
+                                     #   invoices under the billing lock) / supplementOnCompletion; invoiceForEncounter makes a supplementary draft for unbilled work;
+                                     #   shownInvoice (draft → newest owing → newest) behind todayInvoices (+ source visit / check_in in the hook),
+                                     #   todayBillingStates, completion fallbacks; visitConsultation reads the invoice holding the consultation line
+                                     #   (repo.findVisitConsultationLine); waiveVisit refuses any live invoice; repo.findVisitInvoices /
+                                     #   findDraftByEncounter (findLiveByEncounter removed); visitBilling (GET /encounters/:encounterId/billing,
+                                     #   encounterBillingRoutes — rows → invoice by line or plan chain, can_bill_insurance, unbilled_count,
+                                     #   bill_out_of_date, collected_by per person net of refunds via repo.findInvoicePayments, null without Payments
+                                     #   Read); presentDetail payments received_by_user. Cancel guard: shared/clinical-hooks beforeEncounterCancel /
+                                     #   runBeforeEncounterCancel (inside encounter.service cancelEncounter's updateAlongside transaction) →
+                                     #   invoice.hooks assertVisitCancellable (409 encounter.has_issued_invoice { invoice_id, invoice_number }).
+                                     #   billing.repository stale_draft also lists in-progress visits (+ encounter_status, draft first). Free follow-ups:
+                                     #   shared/visit-category freeFollowUps + VisitHistoryEntry.has_procedures (encounter.repository findVisitHistory
+                                     #   counts completed procedures → VisitHistoryRow); callers categoryOfNewVisit / visitCategoryOf (+ free_follow_ups
+                                     #   in the answer) / loadBoardCategories; organization constants FREE_FOLLOW_UPS + NEW_CLINIC_FREE_FOLLOW_UPS = 1
+                                     #   (createOrganization, platform-tenant provisionTenant, scripts/seed.ts); onboarding recommended item
+                                     #   free_follow_ups (/admin/org, done once chosen). Client: api/invoices sendBill / visitBilling / BillAs /
+                                     #   VisitBilling, InvoicePayment.received_by_user, Invoice.bill_as; Encounter.tsx Services slot (Send insurance /
+                                     #   cash bill or Send bill, chips encounter.bill.chip_*, Open invoice, Send again, out-of-date Alert);
+                                     #   components/encounters/CollectedByCell (VisitServicesCard `collection` prop, *Collected by* column);
+                                     #   Invoice.tsx *Bill as* SegmentedControl + billed-as-cash line + *Received by*; BillingTab *Received by*;
+                                     #   useTodayActions sentBill (*Bill sent — …*, Open invoice, Take payment on an In-progress card); AdminOrg *Free
+                                     #   follow-ups in the window*; help topic complete_visit.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

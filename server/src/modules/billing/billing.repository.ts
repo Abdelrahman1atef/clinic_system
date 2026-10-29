@@ -133,12 +133,12 @@ const LIVE_INVOICE = { status: { not: 'cancelled' as const } };
 
 /**
  * Rule 27 (R3, R8): the completed visits of one list — *Not invoiced* (no live invoice, no reason, completed since billing), *No
- * charge* (a reason and no live invoice) or *Stale draft* (the live invoice is a draft prepared before the cut-off).
+ * charge* (a reason and no live invoice) or *Stale draft* (a draft of the visit prepared before the cut-off). 052 (MVP v1.50 §12
+ * rule 27): *Stale draft* also lists open visits whose bill was sent (*Send bill*) and left unissued.
  */
 const visitWhere = (f: VisitListFilters): Prisma.EncounterWhereInput => {
   const base: Prisma.EncounterWhereInput = {
     branch: { organization_id: f.organization_id },
-    status: 'completed',
     ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
     ...(f.provider_id ? { provider_id: f.provider_id } : {}),
     ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
@@ -147,18 +147,21 @@ const visitWhere = (f: VisitListFilters): Prisma.EncounterWhereInput => {
   if (f.state === 'not_invoiced') {
     return {
       ...base,
+      status: 'completed',
       end_time: { gte: f.completed_since },
       no_charge_reason: null,
       invoices: { none: LIVE_INVOICE },
       OR: [{ appointment_id: null }, { appointment: { invoices: { none: LIVE_INVOICE } } }],
     };
   }
-  if (f.state === 'no_charge') return { ...base, no_charge_reason: f.reason ?? { not: null }, invoices: { none: LIVE_INVOICE } };
-  return { ...base, invoices: { some: { status: 'draft', created_at: { lt: f.draft_before } } } };
+  if (f.state === 'no_charge') return { ...base, status: 'completed', no_charge_reason: f.reason ?? { not: null }, invoices: { none: LIVE_INVOICE } };
+  return { ...base, status: { in: ['completed', 'in_progress'] }, invoices: { some: { status: 'draft', created_at: { lt: f.draft_before } } } };
 };
 
 const VISIT_ROW_SELECT = {
   id: true,
+  // 052 (v1.50): an open visit's sent draft is listed too — the row says the visit is still open.
+  status: true,
   encounter_number: true,
   encounter_date: true,
   end_time: true,
@@ -169,7 +172,8 @@ const VISIT_ROW_SELECT = {
   patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, status: true } },
   provider: { select: PERSON_SELECT },
   no_charge_setter: { select: PERSON_SELECT },
-  invoices: { where: LIVE_INVOICE, select: { id: true, invoice_number: true, status: true, created_at: true, total: true }, take: 1 },
+  // 052 (MVP v1.50 §12 rule 39): a visit may hold several live invoices — the newest few; the service shows the draft first.
+  invoices: { where: LIVE_INVOICE, select: { id: true, invoice_number: true, status: true, created_at: true, total: true }, orderBy: [{ created_at: 'desc' as const }, { id: 'desc' as const }], take: 5 },
 } satisfies Prisma.EncounterSelect;
 
 export type VisitRow = Prisma.EncounterGetPayload<{ select: typeof VISIT_ROW_SELECT }>;

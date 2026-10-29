@@ -575,6 +575,83 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-29 | bugfix/setup-after-changes (owner request 2026-10-29: "any update that needs setup — users of any role, a branch — must show in the to-do"; MVP v1.47 §5 SR10, §21 *Setup readiness* 13–16; no migration, no new route or permission): the *Finish setup* list adds the required `branch_providers` (a doctor working in every active branch), lists the branches without rooms or services and the members invited and not joined or holding the Doctor role without *Is provider*, and a branch or member added after *Hide* that still needs setup brings the card back; a listed branch opens *Branches* at that branch's hours or rooms (`?branch=<id>#hours`) | yes (2026-10-29, `git merge --no-ff` — on the owner's request) | server tests/onboarding 13/13; client OnboardingChecklist, AdminBranchSettings, SetupBanner, Dashboard, ClinicDashboard, locales 93/93 + architecture, tokens, design system 33/33; server + client typecheck green |
 | 2026-10-28 | 050 reception-money (the dentist's feedback of 2026-10-27, G2; the owner's answers D1–D6 of 2026-10-28, Lane 3 — H1 §20, H5 data step; MVP v1.48 §12 rules 22, 25, 37, §20; migration `20261029110000_reception_money` — index `payments (organization_id, received_by, created_at)`, permission `income:read` and a per-organisation data step (system Owner / Admin / Accountant all, Doctor own; custom roles reading invoices at the matching scope; system Receptionist `payments:read` all → own) with a rollback script: the front desk never reads the doctors' income or the insurers' money (API 403), its payment lists are its own, *My collections* + the hand-over slip) | no — branch `050-reception-money` (stacked on 049), merge on the owner's go after 049 | GATE050 |
 | 2026-10-28 | 051 doctor-visit-flow (clinic feedback of 2026-10-27, G3 points 1–8; the owner's answers of 2026-10-28, Lane 3 — H1 new rules, field and setting; MVP v1.49 §5, §8 rules 18 and 27, §9 rules 8, 10, 16, 21, 26–27, §19, §20, §21 Encounter 5–11, §22; migration `20261029120000_doctor_visit_flow` — `procedures.diagnosis_id` (FK → diagnoses, SET NULL, index) and `organizations.services_need_diagnosis` (default false), additive, no data step: *Open visit* / *Close visit*, the doctor's *Open* / *Closed visits* waiting room, one *Diagnosis* section, services linked to a diagnosis (required by the setting), one procedure per tooth, *Tooth* / *Linked to*, *Visits* with an upload per visit) | no — branch `051-doctor-visit-flow` (stacked on 050), merge on the owner's go after 050 | GATE051 |
+| 2026-10-28 | 052 bill-handoff (the dentist's feedback of 2026-10-27 items 1–3; the owner's decisions of 2026-10-28, Lane 3 — H1 new rules, field, permission; H4 coverage snapshot, invoices per visit, consultation fee; H8 closes A8-2; MVP v1.50 §5, §8 rules 21 / 27, §9 rules 9, 21, 23, 28, §12 rules 13, 14, 16, 19, 27, 29, 35, 38–39, §15, §19, §20, §21 Encounter 2, Clinic Workspace 12–15, Billing 24–31, §22; migration `20261029130000_bill_handoff` — enum `InvoiceBillAs` + `invoices.bill_as` (default coverage), the live index replaced by "one draft per visit" + a plain index, `organizations.free_follow_ups` (NULL, CHECK 1–20, no default — existing clinics keep no limit, new clinics get 1 from the application), permission `invoices:send` with a per-organisation data step (system Owner / Admin all, Doctor own) and a rollback script: *Send insurance / cash bill* on an open visit, the supplementary invoice, free follow-ups, *Collected by* / *Received by*, no cancel of a billed visit) | no — branch `052-bill-handoff` (stacked on 051), uncommitted; merge on the owner's go after 051 | GATE052 |
+
+### 052 bill-handoff — hand-off (2026-10-28, MVP v1.50 — on its branch, uncommitted, not merged)
+
+The dentist's feedback of 2026-10-27 items 1–3 (design brief `specs/052-bill-handoff/research.md`), the owner's decisions of
+2026-10-28 (final; the free-follow-ups default overrides the spec draft). Spec / plan / tasks / amendment / quickstart:
+`specs/052-bill-handoff/`. Stacked on 051 (and 045's money helpers, 047's branch scope, 049's *Finish setup*, 050's Payments
+Read (a)) — merge 046–051 first. Renumbered to the next free numbers: §9 rule **28**, §12 rules **38–39**, §21 Billing
+**24–31**, Clinic Workspace **12–15**; migration timestamp after 051's.
+
+**Written by the agent** (tests first; none run — the agent had no test runner; see *Gate*)
+- **Send the bill** (§12 rule 38, §9 rule 28) — `POST /encounters/:encounterId/bill` `{ bill_as }`, new §20 pair
+  `invoices:send` (Owner, Admin all; Doctor (a); module `core.billing`). `invoice.service sendVisitBill`: open visits only
+  (closed → 409 `invoice.visit_closed`, cancelled → 409, inactive patient → 409, another doctor / branch → 404); the visit's
+  invoices locked (`repo.lockVisitInvoices`, `FOR UPDATE`) then the patient's billing lock — the lock order of *Refresh* and
+  re-completion, so the two never deadlock: the draft is rebuilt with the route (hand lines and the
+  invoice discount kept; emptied → cancelled `invoice.nothing_to_bill`, `cancelled: true`), else a new draft (201), a
+  supplementary draft while the visit's invoices are issued, the newest `unchanged` (+ `billing.route_frozen` for another
+  route), or 409 `invoice.nothing_to_bill_reason.{covered_by_plan,paid_at_check_in,free_follow_up,no_fee}` (nothing stored;
+  an undecided fee → `setup_required`). Self-audited (`audit.registry` encounters `selfAudited` + `bill`). The visit and the
+  appointment never move.
+- **Route** (§12 rule 16) — `invoices.bill_as`; `snapshotOn(…, billAs)` (cash = no insurer, copay or file discount);
+  `snapshotColumns` written by every draft path; *Refresh*, re-completion and *Close visit* keep it; `PUT /invoices/:id`
+  `bill_as` on a draft (Invoices Create; `routeSnapshot` → re-snapshot + re-price; issued → 409).
+- **Supplementary invoice** (§12 rule 39, A8-2) — index `invoices_encounter_draft_key` (one draft per visit) + plain index;
+  `encounterLines` leaves the consultation off when another live visit invoice exists (`hasOtherVisitInvoice`; `except` takes
+  several invoices); `draftOnCompletion` → `redoDraft` / `draftOrReason` / `supplementOnCompletion`; `invoiceForEncounter`
+  makes a supplementary draft for unbilled work; `assertConsultationDecided` never waits on a supplementary one; plural
+  readers: `shownInvoice` (draft → newest owing → newest) for the completion, `todayInvoices` (+ `source`),
+  `todayBillingStates`, `visitConsultation` (the invoice holding the consultation line), `waiveVisit` (any live invoice),
+  *Visits to invoice* `stale_draft` (+ open visits, `encounter_status`, the draft first).
+- **Free follow-ups** (§5, §9 rule 23) — `organizations.free_follow_ups` (1–20, NULL = no limit); `visitCategoryFor`
+  `freeFollowUps` + history `has_procedures` (`findVisitHistory` counts completed services); every caller passes the setting
+  (new visit, booking answer + `free_follow_ups`, board); `PUT /organizations/:id` accepts it; new clinics get 1
+  (`NEW_CLINIC_FREE_FOLLOW_UPS` in `createOrganization`, `provisionTenant`, `scripts/seed.ts`), existing clinics keep NULL and
+  see the recommended *Finish setup* item `free_follow_ups` (`/admin/org`).
+- **Collected by / Received by** (§12 rule 35) — `GET /encounters/:encounterId/billing` (`visitBilling`: rows → invoice by line
+  or plan chain, `can_bill_insurance`, `unbilled_count`, `bill_out_of_date`, `collected_by` per person net of refunds — `null`
+  without Payments Read); invoice detail payments `received_by_user`.
+- **Cancel guard** (§12 rule 19) — clinical-hooks `beforeEncounterCancel` run inside `cancelEncounter`'s `updateAlongside`
+  transaction; `invoice.hooks` → `assertVisitCancellable` (locks the visit's invoices; issued and not fully credited → 409
+  `encounter.has_issued_invoice` with the number).
+- **Client** — `Encounter.tsx` *Services*: *Send insurance bill* / *Send cash bill* (or *Send bill*), the sent bill's chips,
+  *Open invoice*, *Send again* with "Services not on the bill: n"; `VisitServicesCard` *Collected by* column
+  (`CollectedByCell.tsx`, kit `Modal` list); `Invoice.tsx` *Bill as* switch on a draft + "Billed as cash" line + *Received by*;
+  `BillingTab` *Received by*; `useTodayActions` *Bill sent — …* with *Open invoice* / *Take payment* on an In-progress card
+  (card and waiting table); `AdminOrg` *Free follow-ups in the window*; Finish setup item label; help topic `complete_visit`.
+
+**Independent review (T040, a fresh agent reading the code only)** — fixed: a re-completion over an emptied supplementary draft
+worked out the rule-27 reason as if the visit's issued first invoice were "billed elsewhere" (stored *covered by plan* / *free
+follow-up*, answered *No charge*) — `redoDraft` now reasons over all of the visit's invoices and answers with the first invoice
+(new case in `supplementary-invoice.test.ts`); `sendVisitBill` took the billing lock before the invoice rows (the reverse of
+*Refresh* / re-completion — a deadlock) and now also reads the visit's status again inside its transaction; a completion racing a
+*Send* re-reads the visit's invoices under the billing lock (`completionFor`), and a draft issued as the visit closes falls
+through to the supplementary path. Left as known edges (`docs/todo-later.md` *052*): the first invoice cancelled while a
+supplementary one stands — a rebuilt first invoice has no consultation line (the rule-35 row shows *Not on invoice*; the desk adds
+it); "fully credited" counts credit notes only (FR-017 as written), so a credited invoice whose payment is not refunded yet lets
+the visit be cancelled (the credit due stays on the patient); a cancel committing in the milliseconds between a first *Send*'s
+status read and its commit can leave a draft on a cancelled visit (it can never be issued or refreshed).
+
+**Gate** — the feature-log row (GATE052: not run; the agent had no test runner and the machine was busy). Tests to see red on
+051 first: `server/tests/billing/{send-bill,bill-as,supplementary-invoice,free-follow-ups,visit-billing}.test.ts`,
+`server/tests/encounters/cancel-billed-visit.test.ts`, `server/tests/migrations/bill-handoff-grants.test.ts`, the new
+`visit-category-reference.json` cases and allowance block in `server/tests/workspace/visit-category.test.ts`; changed:
+`server/tests/billing/{invoice-from-visit,provider-income}.test.ts`, `server/tests/{rbac/matrix,architecture/auth-matrix,audit/registry,onboarding/onboarding,platform/provision}.test.ts`;
+client `test/pages/{Encounter.invoice,Invoice,AdminOrg.window}.test.tsx`,
+`test/components/{encounters/VisitServicesCard,billing/BillingTab,appointments/useTodayActions.052}.test.tsx`. Then
+`npx prisma generate`, typecheck, lint, the server folders billing / encounters / workspace / rbac / audit / migrations /
+architecture / appointments / reports / onboarding / platform / cli (heavy ones file by file), the client shards and
+`build:check`, `node scripts/check-migration-safety.mjs`.
+
+**Not verified here** — every test run, typecheck, lint, build and `prisma generate` / `migrate`; the 390 px / 1366 px checks;
+the browser walks; e2e `reception.spec.ts` gained no *Send bill* step yet (`docs/todo-later.md` *052*).
+
+**Owner** — run the gate, then merge after 051, on your go; your clinic existed before v1.50, so set *Free follow-ups in the
+window* to 1 in *Administration → Organisation* (`docs/owner-actions.md`); the walk of `docs/todo-later.md` *052* with the
+dentist.
 
 ### 051 doctor-visit-flow — hand-off (2026-10-28, MVP v1.49 — on its branch, not merged)
 

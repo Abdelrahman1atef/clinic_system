@@ -87,6 +87,8 @@ describe('POST /platform/tenants', () => {
     expect((await prisma.user.findFirstOrThrow({ where: { email } })).is_provider).toBe(true);
     const org = await prisma.organization.findUniqueOrThrow({ where: { slug } });
     expect(org).toMatchObject({ default_new_consultation_fee: null, default_follow_up_fee: null, billing_confirmed_at: null });
+    // 052 (MVP v1.50 §5, owner decision 2026-10-28): a clinic created from v1.50 on starts with one free follow-up per consultation.
+    expect(org.free_follow_ups).toBe(1);
   });
 
   it('creates the Owner without *Is provider* by default, and refuses an answer that is not yes or no', async () => {

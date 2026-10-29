@@ -13,6 +13,8 @@ export const findState = (organization_id: string) =>
       id: true, created_at: true, logo: true, tax_id: true, signup_at: true, first_appointment_at: true, onboarding_hidden_at: true,
       // 049 (§5 SR2–SR3): NULL = not chosen / not confirmed.
       default_new_consultation_fee: true, default_follow_up_fee: true, billing_confirmed_at: true,
+      // 052 (MVP v1.50 §5): NULL = the free follow-ups were never chosen (a clinic from before v1.50 — no limit).
+      free_follow_ups: true,
     },
   });
 
