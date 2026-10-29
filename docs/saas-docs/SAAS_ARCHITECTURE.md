@@ -351,4 +351,4 @@ dry-run, dependency audit, container image build.
 | ADR-007 | Static-first public site in its own workspace | D20, D23 |
 | ADR-008 | Per-tenant secrets with envelope encryption | D6 |
 | ADR-009 | Outbox for integrations | — |
-| ADR-010 | Hosting region and providers | D3 |
+| ADR-010 | Hosting region and providers — options, prices and residency rules: `docs/operations/hosting.md` | D3 |

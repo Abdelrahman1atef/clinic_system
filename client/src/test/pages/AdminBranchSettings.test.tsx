@@ -260,6 +260,22 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.queryByLabelText('Branch to configure')).toBeNull();
   });
 
+  it('opens the branch the Finish setup list names, at the section it lacks (§5 SR10)', async () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(this.id);
+    };
+    try {
+      renderPage(<ToastProvider><AdminBranchSettings /></ToastProvider>, { route: '/admin/branch?branch=br2#hours', path: '/admin/branch' });
+      expect(await screen.findByText('Rooms — North')).toBeInTheDocument();
+      expect(branchesApi.listRooms).toHaveBeenLastCalledWith('br2', false);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledWith('hours'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   // ---- 014 US6 (S006-5, S006-4a) — series entry -----------------------------------------------------------
   it('adds rooms in a series with the next name and code filled in', async () => {
     vi.mocked(branchesApi.createRoom).mockImplementation(async (_b, input) => ({ ...rooms[0], id: `r-${input.name}`, name: input.name, code: input.code ?? null }));

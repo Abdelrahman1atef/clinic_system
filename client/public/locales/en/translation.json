@@ -2264,6 +2264,10 @@
     "inline_phase_label": "Next phase"
   },
   "ui": {
+    "input": {
+      "show_password": "Show password",
+      "hide_password": "Hide password"
+    },
     "file_picker": {
       "choose": "Choose files",
       "drop_here": "or drop files here",
@@ -5242,6 +5246,11 @@
       "follow_up": "follow-up"
     },
     "missing_branch": "{{name}} — no working hours",
+    "missing_branch_provider": "{{name}} — no doctor works in this branch yet",
+    "missing_branch_rooms": "{{name}} — no rooms or chairs yet",
+    "missing_branch_services": "{{name}} — no services yet (switch to this branch, then add them)",
+    "missing_member_invited": "{{name}} — invited, has not joined yet",
+    "missing_member_not_provider": "{{name}} — has the Doctor role but is not marked as treating patients",
     "invited": "Invited",
     "treat_myself": "I treat patients myself",
     "add_doctor": "Add a doctor",
@@ -5251,6 +5260,7 @@
       "consultation_fees": "Each doctor's consultation fees (0 = free)",
       "billing": "Review the billing settings and press Save",
       "hours": "Working hours in every branch",
+      "branch_providers": "A doctor working in every branch",
       "profile": "Clinic profile — logo or VAT number",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
