@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, moneyBody, msg, optionalBoolean, optionalString, requiredString, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, optionalBoolean, optionalString, requiredString, uuidParam } from '../../shared/validation';
 import { DENTAL_KINDS, SERVICE_LINE_KINDS, SERVICE_STATUSES } from './service.constants';
 
 export const validateListServices = [
@@ -15,7 +15,7 @@ const common = [
   optionalString('description', 2000),
   optionalString('specialty', 50),
   body('duration').optional({ values: 'null' }).isInt({ min: 1, max: 1440 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),
-  moneyBody('default_price'),
+  clinicMoney('default_price'),
   enumIn('status', SERVICE_STATUSES),
   enumIn('line_kind', SERVICE_LINE_KINDS),
   optionalBoolean('vat_exempt').toBoolean(true),

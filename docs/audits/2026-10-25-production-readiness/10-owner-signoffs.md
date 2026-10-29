@@ -15,6 +15,11 @@ Legend — **OWNER / LEGAL / CLINICIAN / PROVIDER / ACCOUNTANT ACTION REQUIRED**
 > *display* call mode no longer needs to be kept off in the pilot. Owner follow-ups: `docs/todo-later.md` *044 launch
 > blockers follow-ups*.
 >
+> **Status note, 2026-10-27 (feature 045, MVP v1.43)** — **F-6** answered by the owner on 2026-10-26: full three-decimal
+> support, not a sign-up restriction. 045 stores, computes, validates and shows KWD / BHD / OMR / JOD clinic money in fils
+> (§12 rule 36); sign the row once 045 is merged and a test clinic in one of those currencies has been walked
+> (`docs/todo-later.md` *045 three-decimal currencies*).
+>
 > **Status note, 2026-10-27 (feature 046, MVP v1.44)** — **C-7** answered by the owner: a check-in before (or after) the
 > booked day is allowed after a warning — the appointment moves to today and is paid before the visit — and a no-show before
 > its time asks first and can be undone (CLN-03); a reopened visit leaves its appointment Completed (CLN-12); a doctor's day

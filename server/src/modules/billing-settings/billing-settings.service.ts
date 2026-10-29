@@ -1,4 +1,5 @@
 import { AppError, notFound } from '../../shared/errors';
+import { currencyChanged } from '../../shared/currency-context';
 import { money } from '../../shared/money';
 import * as auditService from '../audit/audit.service';
 import * as repo from './billing-settings.repository';
@@ -20,13 +21,14 @@ type Settings = NonNullable<Awaited<ReturnType<typeof repo.findSettings>>>;
 type FeeUser = NonNullable<Awaited<ReturnType<typeof repo.findUser>>>;
 
 const settingsOf = (o: Settings) => ({
-  vat_rate: money(o.vat_rate.toString()),
+  // Percentages keep two decimals whatever the currency (045: `money` follows the clinic currency's digits).
+  vat_rate: Number(o.vat_rate.toString()).toFixed(2),
   vat_exempt_citizens: o.vat_exempt_citizens,
   default_new_consultation_fee: money(o.default_new_consultation_fee.toString()),
   default_follow_up_fee: money(o.default_follow_up_fee.toString()),
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
-  max_discount_pct: o.max_discount_pct === null ? null : money(o.max_discount_pct.toString()),
+  max_discount_pct: o.max_discount_pct === null ? null : Number(o.max_discount_pct.toString()).toFixed(2),
   // 039 (MVP v1.35 §12 rule 33): payment before the waiting room — on by default, the full patient share or any payment.
   checkin_payment_required: o.checkin_payment_required,
   checkin_payment_rule: o.checkin_payment_rule,
@@ -95,6 +97,8 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   // 037: the maximum discount may be cleared (`null` = no cap).
   if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
   const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
+  // 045 (§12 rule 36): a new currency's digits apply to this answer and every later request at once.
+  if (after.currency !== before.currency) await currencyChanged(actor.organization_id, after.currency);
   // Every save is recorded, a confirming one too (`changes` null): the onboarding checklist counts a recorded save
   // (MVP §26 G22) — an Owner who reviewed the defaults and pressed *Save* has done that step.
   await auditService.record({

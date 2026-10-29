@@ -1,11 +1,16 @@
+import { minorDigits } from './currencyUnits';
+
 /**
- * 022 research R14: one money formatter for every billing view — two decimals, the organisation's currency and the
- * interface language's digits (Arabic-Indic in Arabic). Takes a number or a decimal string ("12.50").
+ * 022 research R14: one money formatter for every billing view — the organisation's currency and the interface language's
+ * digits (Arabic-Indic in Arabic). Takes a number or a decimal string ("12.50"). 045 (MVP v1.43 §12 rule 36): with the
+ * currency's own decimals — three for KWD / BHD / OMR / JOD, two for SAR and the others.
  */
 export const formatMoney = (amount: number | string, currency: string, language: string): string => {
   const value = Number(amount);
   const locale = language === 'ar' ? 'ar-SA-u-nu-arab' : 'en-GB';
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: currency || 'SAR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+  const code = currency || 'SAR';
+  const digits = minorDigits(code);
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: code, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
     Number.isFinite(value) ? value : 0
   );
 };

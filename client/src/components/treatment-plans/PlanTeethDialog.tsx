@@ -6,6 +6,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Input, Modal, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import type { Tooth } from '../../api/dental';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface PlanTeethDialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ const NEW = '__new__';
  */
 export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, onSaved }: PlanTeethDialogProps) {
   const { t } = useTranslation();
+  const units = useCurrency();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
   const [draftPlans, setDraftPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
@@ -190,7 +192,7 @@ export function PlanTeethDialog({ open, patientId, teeth, encounterId, onClose, 
           options={[{ value: '', label: '—' }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
         />
         <Input
-          type="number" name="discount" dir="ltr" min={0} step="0.01"
+          type="number" name="discount" dir="ltr" min={0} step={units.step}
           label={t('dental.planned.dialog.discount')} value={discount} error={form.fieldErrors.discount}
           onChange={(e) => setDiscount(e.target.value)}
         />

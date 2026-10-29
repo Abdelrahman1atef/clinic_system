@@ -1,6 +1,6 @@
 import { AppError, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
@@ -10,6 +10,7 @@ import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './insurer-payment.repository';
 import { INSURER_PAYMENT_PREFIX, RECEIVABLE_STATUSES, ageingBucket } from './insurer-payment.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 022 US8 (MVP v1.17 §12 rules 18, 22): what the insurance companies owe (with its ageing) and the payments they make. One payment
@@ -42,7 +43,7 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
   let creditDue = 0;
   const invoices = rows.map((r) => {
     const age_days = Math.max(0, Math.round((Date.parse(today) - Date.parse(isoDate(r.invoice_date))) / DAY_MS));
-    const balance = toCents(r.insurer_balance.toString());
+    const balance = toUnits(r.insurer_balance.toString());
     if (balance > 0) {
       ageing[ageingBucket(age_days)] += balance;
       total += balance;
@@ -66,10 +67,10 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
   return {
     company,
     invoices,
-    ageing: { d0_30: fromCents(ageing.d0_30), d31_60: fromCents(ageing.d31_60), d61_90: fromCents(ageing.d61_90), d90_plus: fromCents(ageing.d90_plus) },
-    total: fromCents(total),
-    credit_due: fromCents(creditDue),
-    net: fromCents(total - creditDue),
+    ageing: { d0_30: fromUnits(ageing.d0_30), d31_60: fromUnits(ageing.d31_60), d61_90: fromUnits(ageing.d61_90), d90_plus: fromUnits(ageing.d90_plus) },
+    total: fromUnits(total),
+    credit_due: fromUnits(creditDue),
+    net: fromUnits(total - creditDue),
     currency,
   };
 };
@@ -106,8 +107,8 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
   if (!company) throw notFound('errors.not_found');
   const allocations = [...(input.allocations ?? [])].sort((a, b) => a.invoice_id.localeCompare(b.invoice_id));
   if (new Set(allocations.map((a) => a.invoice_id)).size !== allocations.length) throw fieldError('allocations', 'validation.invalid_value');
-  const amount = toCents(input.amount);
-  if (allocations.reduce((sum, a) => sum + toCents(a.amount), 0) > amount) throw fieldError('allocations', 'billing.allocation_exceeds');
+  const amount = toUnits(input.amount);
+  if (allocations.reduce((sum, a) => sum + toUnits(a.amount), 0) > amount) throw fieldError('allocations', 'billing.allocation_exceeds');
   const today = await invoiceService.organizationToday(actor.organization_id);
 
   // 025 (research R7): the payment's branch and every allocated invoice's branch — their dashboards change.
@@ -132,7 +133,7 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
       const invoice = await invoiceRepo.findPlain(tx, allocation.invoice_id);
       // 047 (MVP v1.45 §6 rule 35): only invoices of the member's branches.
       if (invoice.insurance_company_id !== company.id || !worksIn(invoice.branch_id)) throw fieldError('allocations', 'validation.invalid_value');
-      if (toCents(allocation.amount) > toCents(invoice.insurer_balance.toString())) throw fieldError('allocations', 'billing.allocation_exceeds');
+      if (toUnits(allocation.amount) > toUnits(invoice.insurer_balance.toString())) throw fieldError('allocations', 'billing.allocation_exceeds');
       await repo.createAllocation(tx, { insurer_payment_id: payment.id, invoice_id: invoice.id, amount: money(allocation.amount) });
       await invoiceService.settle(tx, invoice.id);
       branches.add(invoice.branch_id);

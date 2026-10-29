@@ -5,6 +5,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface RefundDialogProps {
   open: boolean;
@@ -21,6 +22,7 @@ export interface RefundDialogProps {
  */
 export function RefundDialog({ open, payment, currency, onClose, onSaved }: RefundDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -72,7 +74,7 @@ export function RefundDialog({ open, payment, currency, onClose, onSaved }: Refu
           label={t('invoice.amount')}
           type="number"
           min="0"
-          step="0.01"
+          step={units.step}
           inputMode="decimal"
           dir="ltr"
           required

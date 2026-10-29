@@ -7,6 +7,7 @@ import { Button, Chip, Combobox, Input, SegmentedControl, Select, cn } from '../
 import { SEGMENT_FIELDS, type SegmentField, type SegmentOperator, type SegmentScalar } from './filters';
 import { FIELD_GROUPS, FIELD_GROUP_NAMES, unitOf, withField, withOperator, type DraftCondition } from './conditions';
 import { monthName, valueLabel } from './describe';
+import { useCurrency } from '../../hooks/useCurrency';
 
 /**
  * 024 contracts/ui.md `ConditionRow`: one condition of the segment builder — the field (grouped: Patient, Visits, Money,
@@ -108,13 +109,14 @@ function ValuePicker({ name, label, values, multiple, suggestions, allowFree, la
 
 export default function ConditionRow({ index, condition, options, error, readOnly, onChange, onRemove }: ConditionRowProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const language = i18n.language;
   const { field, operator, value } = condition;
   const rule = SEGMENT_FIELDS[field];
   const invalid = !!error;
   const unit = unitOf(field, operator);
   const errorId = nameOf(index, 'error');
-  const lookups = { branches: options?.branches };
+  const lookups = { branches: options?.branches, moneyDigits: units.digits };
   const labelOf = (v: SegmentScalar) => valueLabel(field, v, t, language, lookups);
 
   const fieldOptions = FIELD_GROUP_NAMES.flatMap((group) =>
@@ -152,7 +154,7 @@ export default function ConditionRow({ index, condition, options, error, readOnl
       aria-label={ariaLabel}
       dir="ltr"
       inputMode={rule.kind === 'money' ? 'decimal' : 'numeric'}
-      step={rule.kind === 'money' ? '0.01' : '1'}
+      step={rule.kind === 'money' ? units.step : '1'}
       min={unit === 'days' ? 1 : (rule.min ?? 0)}
       max={unit === 'days' ? 3650 : rule.max}
       value={current === '' || current === undefined || current === null ? '' : String(current)}

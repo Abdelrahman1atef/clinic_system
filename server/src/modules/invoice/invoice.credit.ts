@@ -1,11 +1,12 @@
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
-import { fromCents, toCents } from '../../shared/billing-math';
+
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import * as repo from './invoice.repository';
 import * as invoiceService from './invoice.service';
 import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
 import { worksIn } from '../branch/branch.service';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
@@ -25,7 +26,7 @@ export interface CreditNoteInput {
 /** round-half-up of a x b / d in integer cents (non-negative); 0 when there is nothing to divide by. */
 const scale = (a: number, b: number, d: number): number => (d > 0 ? Math.floor((2 * a * b + d) / (2 * d)) : 0);
 
-const cents = (d: { toString(): string }) => toCents(d.toString());
+const cents = (d: { toString(): string }) => toUnits(d.toString());
 
 /**
  * What an issued invoice charged per share, from its frozen totals and lines (review fixes 3, 6): the patient's tax after the
@@ -76,8 +77,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
       patient = Math.min(patientShare + patientTax, remainingPatient);
       insurer = Math.min(cents(item.insurer_share) + insurerTax, remainingInsurer);
     } else {
-      patient = input.patient_amount ? toCents(input.patient_amount) : 0;
-      insurer = input.insurer_amount ? toCents(input.insurer_amount) : 0;
+      patient = input.patient_amount ? toUnits(input.patient_amount) : 0;
+      insurer = input.insurer_amount ? toUnits(input.insurer_amount) : 0;
       if (patient <= 0 && insurer <= 0) throw fieldError('patient_amount', 'validation.required');
       // The tax inside an amount is the share's own ratio of tax to total — 0 when the invoice charged none (exempt lines, citizens).
       patientTax = scale(patient, charged.patientTax, cents(invoice.patient_total));
@@ -94,15 +95,15 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
       credit_number: `${CREDIT_PREFIX}-${year}-${padSequence(sequence)}`,
       reason: input.reason,
       procedure_id: procedureId,
-      patient_amount: fromCents(patient),
-      insurer_amount: fromCents(insurer),
-      patient_tax: fromCents(Math.min(patientTax, patient)),
-      insurer_tax: fromCents(Math.min(insurerTax, insurer)),
+      patient_amount: fromUnits(patient),
+      insurer_amount: fromUnits(insurer),
+      patient_tax: fromUnits(Math.min(patientTax, patient)),
+      insurer_tax: fromUnits(Math.min(insurerTax, insurer)),
       created_by: actor.id,
     });
     await repo.updateInvoice(tx, invoiceId, {
-      credit_patient: fromCents(toCents(invoice.credit_patient.toString()) + patient),
-      credit_insurer: fromCents(toCents(invoice.credit_insurer.toString()) + insurer),
+      credit_patient: fromUnits(toUnits(invoice.credit_patient.toString()) + patient),
+      credit_insurer: fromUnits(toUnits(invoice.credit_insurer.toString()) + insurer),
     });
     await invoiceService.settle(tx, invoiceId);
     return { created, after: await repo.findPlain(tx, invoiceId) };

@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { clinicMoney, enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
   PROCEDURE_STATUSES,
@@ -191,8 +191,9 @@ export const validateProcedure = [
   toothNumber,
   toothSurface,
   body('quantity').optional({ values: 'null' }).isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'quantity')).toInt(),
-  body('unit_price').optional({ values: 'null' }).isFloat({ min: 0 }).withMessage(msg('validation.invalid_value', 'unit_price')).toFloat(),
-  body('discount').optional({ values: 'null' }).isFloat({ min: 0 }).withMessage(msg('validation.invalid_value', 'discount')).toFloat(),
+  // 045 (§12 rule 36): in the clinic currency's digits — more is refused, never rounded away.
+  clinicMoney('unit_price'),
+  clinicMoney('discount'),
   uuidBody('treatment_plan_id', true),
   uuidBody('planned_procedure_id', true),
   optionalString('notes', 2000),

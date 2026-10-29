@@ -66,8 +66,8 @@ export const UPCOMING_WINDOW_MINUTES = 60;
 export const REPEAT_NO_SHOW_THRESHOLD = NO_SHOW_FLAG_THRESHOLD;
 export const REPEAT_PATIENTS_LIMIT = 50;
 
-/** Rule 11: the default minimum outstanding of a listed patient. */
-export const DEFAULT_MIN_BALANCE = '0.01';
+/** Rule 11: the default minimum outstanding of a listed patient — one minor unit of the clinic currency (045, §12 rule 36). */
+export const DEFAULT_MIN_BALANCE_UNITS = 1;
 
 /** List pages (`skip` / `take`, `pagination()`). */
 export const DEFAULT_PAGE_SIZE = 20;
