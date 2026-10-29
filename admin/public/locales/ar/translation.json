@@ -32,6 +32,10 @@
     "completed": "مكتمل"
   },
   "ui": {
+    "input": {
+      "show_password": "إظهار كلمة المرور",
+      "hide_password": "إخفاء كلمة المرور"
+    },
     "bar_chart": {
       "empty": "لا توجد بيانات لهذه الفترة"
     },
