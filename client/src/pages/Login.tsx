@@ -263,6 +263,7 @@ export default function Login() {
 
         <Input
           type="password"
+          revealable
           name="password"
           autoComplete="current-password"
           required

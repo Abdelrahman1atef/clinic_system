@@ -27,6 +27,8 @@ export const KIT_I18N_KEYS = [
   'theme.dark',
   'theme.system',
   'ui.bar_chart.empty',
+  'ui.input.show_password',
+  'ui.input.hide_password',
   'ui.file_picker.choose',
   'ui.file_picker.drop_here',
   'ui.modal.discard_message',

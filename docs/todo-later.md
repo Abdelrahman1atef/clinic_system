@@ -398,7 +398,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 
 ### Legal (counsel)
 - [ ] **L-1** Lawful basis and controller/processor roles for patient data; DPA signed with the pilot clinic.
-- [ ] **L-2** Hosting provider and region (D3) — **including the backup remote's region**.
+- [ ] **L-2** Hosting provider and region (D3) — **including the backup remote's region**. See `docs/operations/hosting.md`
+      for options and prices.
 - [ ] **L-4** Retention schedule: data after cancellation (`TENANT_RETENTION_DAYS`, placeholder 90 days), clinical records,
       invoices, audit logs (immutable, hold clinical values), backups of deleted clinics.
 - [ ] **L-8** Breach-notification duty and a named contact (regulator, clinics, patients).
