@@ -18,6 +18,7 @@ import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import * as repo from './appointment.repository';
 import { NO_SHOW_FLAG_THRESHOLD } from './appointment.constants';
 import type { Actor, Scope } from './appointment.service';
+import { worksIn } from '../branch/branch.service';
 
 export interface TodayQuery {
   /** `YYYY-MM-DD`; the clinic's today when omitted. */
@@ -143,7 +144,8 @@ export type TodayCard = ReturnType<typeof toCard>;
 const boardSelection = async (q: TodayQuery, actor: Actor, scope: Scope) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
-  if (!branch) throw notFound('errors.branch_not_found');
+  // 047 (MVP v1.45 §6 rule 35): the member's branches only.
+  if (!branch || !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   const date = q.date ?? nowInZone(branch.organization.timezone).date;
   const own = scope === 'own';
   return { branch_id, date, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id, call_mode: branch.call_mode };

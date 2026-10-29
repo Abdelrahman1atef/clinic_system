@@ -21,6 +21,7 @@ import { buildAlerts } from './user.alerts';
 import * as invitation from './user.invitation';
 import { logEvent } from '../../shared/log/events';
 import { runAsOrganization } from '../../shared/request-context';
+import { checkMemberBranches, setMemberBranches } from '../branch/branch.service';
 
 const HASH_ROUNDS = 10;
 
@@ -108,11 +109,15 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor) =>
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
+  // 047 (MVP v1.45 §6 rule 35): the branches the new member works in — the default alone unless the admin chose more.
+  const branchIds = await checkMemberBranches(actor.organization_id, Array.isArray(body.branch_ids) ? (body.branch_ids as string[]) : [data.branch_id], data.branch_id);
   const password_hash = await bcrypt.hash(String(body.password), HASH_ROUNDS);
   // 028 (P36): an active user (and a provider) counts against the plan.
   const active = data.status === undefined || data.status === 'active';
   const needs = active ? [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider === true ? 1 : 0 }] : [];
-  return limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)])));
+  const created = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)])));
+  await setMemberBranches(created.id, branchIds);
+  return getUser(created.id, actor.organization_id);
 };
 
 // ---- 031 staff invitations (MVP v1.26 §6 rule 25; research R13) -------------------------------------------------
@@ -277,7 +282,20 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
     { kind: 'users' as const, add: nextActive && !holdsSeat ? 1 : 0 },
     { kind: 'providers' as const, add: nextActive && nextProvider && !heldProvider ? 1 : 0 },
   ];
+  // 047 (MVP v1.45 §6 rule 35): the branches the member works in — checked before the write (the default always among them).
+  const nextDefault = (typeof data.branch_id === 'string' ? data.branch_id : existing.branch_id) as string;
+  const currentBranches = existing.branch_ids;
+  // Without a list, a new default replaces the old one in the set (a member "moved" to another branch no longer works in the old).
+  const nextBranches = Array.isArray(body.branch_ids)
+    ? (body.branch_ids as string[])
+    : [...new Set([...currentBranches.filter((b) => b !== existing.branch_id), nextDefault])];
+  const branchesChange = Array.isArray(body.branch_ids) || nextDefault !== existing.branch_id;
+  const checkedBranches = branchesChange ? await checkMemberBranches(actor.organization_id, nextBranches, nextDefault) : [];
   let updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
+  if (branchesChange) {
+    await setMemberBranches(id, checkedBranches);
+    updated = await getUser(id, actor.organization_id);
+  }
   if (identityId && emailChange) {
     await identityService.changeEmail(identityId, emailChange);
     updated = await getUser(id, actor.organization_id);

@@ -99,6 +99,8 @@ export interface VisitListFilters {
   provider_id?: string;
   from?: Date;
   to?: Date;
+  /** 047 (MVP v1.45 §6 rule 35): a branch-limited member's work list — their branches' visits. */
+  branch_ids?: readonly string[];
 }
 
 const LIVE_INVOICE = { status: { not: 'cancelled' as const } };
@@ -111,6 +113,7 @@ const visitWhere = (f: VisitListFilters): Prisma.EncounterWhereInput => {
   const base: Prisma.EncounterWhereInput = {
     branch: { organization_id: f.organization_id },
     status: 'completed',
+    ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
     ...(f.provider_id ? { provider_id: f.provider_id } : {}),
     ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
   };

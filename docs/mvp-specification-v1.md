@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.44 (1.44 — 2026-10-27, feature 046 (reception and visit decisions, production readiness audit
+> **Document Version:** 1.45 (1.45 — 2026-10-27, feature 047 (branch access, production readiness audit 2026-10-25 Wave 2
+> TEN-02; owner decisions 2026-10-27): §6 rule 4 and rule 35 — a member works in the branches they are assigned to (one
+> default, the active one switched in the header and sent as `X-Branch-Id`); the work lists and every action are limited to
+> them; the patient file stays clinic-wide (every branch, read); `branches:access_all` (Owner, Admin, Accountant) sees
+> every branch; §19 `user_branches`; §20 note; §21 Branch access edge cases.)
+> (1.44 — 2026-10-27, feature 046 (reception and visit decisions, production readiness audit
 > 2026-10-25 Wave 2 — CLN-03, CLN-12, CLN-14; owner decisions 2026-10-27): §8 rules 28–31 — an early (or late) arrival is
 > checked in after a warning and moves to today, paid before the visit; a no-show before its time asks first and can be
 > undone (the count lowered); a doctor's day moved or cancelled in bulk with the patients told; a date move clears the
@@ -901,7 +906,8 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 1. Every organization has default system roles created on setup (Owner, Admin, Doctor, Assistant, Receptionist, Accountant).
 2. System roles (`is_system = true`) cannot be deleted but their permissions can be customized.
 3. A user must have at least one role.
-4. A user belongs to one primary branch but can be granted access to other branches (future).
+4. A user belongs to one primary branch but can be granted access to other branches (*v1.45*: rule 35 — assigned
+   branches, the primary one their default).
 5. Provider-specific fields (`specialty`, `license_number`, `ProviderSchedule`) only apply when `is_provider = true`.
 6. Provider schedules must fall within the branch's working hours.
 7. Passwords must meet minimum complexity requirements (min 8 chars, mixed case, number).
@@ -1060,6 +1066,26 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     session and signs the person in (the second factor first when they have or must set one up, rule 22). Any other way
     of setting the password (forgot password, change password) clears the mark too. A wrong password, the lock-out and the
     rate limits behave as for every sign-in.
+35. *v1.45* — **Branch access** (audit 2026-10-25 TEN-02; owner decisions 2026-10-27). A member works in the branches they
+    are **assigned** to (`user_branches`, at least one; `users.branch_id` is the **default** and always one of them).
+    Users Write sets them (`PUT /users/:id { branch_ids, branch_id }`, Admin → Users *Branches* and *Default branch*); the
+    set is read per request (never from the token), so a change applies at once without a new sign-in. A request's
+    **active branch** is the header `X-Branch-Id` (the header's branch switcher, remembered in that browser) or the
+    default. The permission **`branches:access_all`** (default: Owner, Admin, Accountant; editable per role) works in every
+    branch of the clinic. For anyone else:
+    - **Work lists** cover their branches only — the calendar, slots and next available, the Today board and its
+      statistics and calls, the waitlist, the visit and treatment-plan lists, the follow-ups, the invoices, payments,
+      insurer payments and receivables, cash summary, visits to invoice and provider income, the message log, the
+      reports and dashboards: the active branch by default, an explicit `branch_id` among theirs, never another
+      (another branch → 404 `errors.branch_not_found`, as another clinic's).
+    - **Actions** on a record of another branch — a check-in or other transition, an edit, a cancel, a call, a visit
+      write, an invoice, payment, refund or credit note, a plan write, a bulk reschedule — answer 404 ("not one of
+      yours"); what they create (a booking, a walk-in, a visit, a plan) is in the active branch; a manual or plan
+      invoice is filed in the patient's branch when they work there, else in the active branch.
+    - The **patient file stays clinic-wide**: the patient list and search (no home-branch filter), the patient hub,
+      summary and timeline, the patient's appointments, visits, documents, invoices, payments and messages, and any
+      single record read by id — every branch.
+    Notices sent "to a branch" (the daily failure summary) go to the members of that branch.
 
 ### Authentication Flow
 
@@ -4700,6 +4726,16 @@ migrations/
 | 11 | *v1.44* — Patient arrives on another day than booked | After a warning the appointment moves to today and is paid before the visit (§8 rule 28) |
 | 12 | *v1.44* — No-show marked by mistake | *Undo no-show*; the patient's count is lowered again (§8 rule 29) |
 | 13 | *v1.44* — A bulk move that does not fit (clash, day off, holiday) | That appointment is skipped with the reason; the others move (§8 rule 30) |
+
+### Branch access (*v1.45*, §6 rule 35)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | A receptionist asks for another branch's calendar (a link with `branch_id`) | 404 `errors.branch_not_found` |
+| 2 | A patient seen in two branches | The whole file (both branches) to everyone who reads patients; actions only in one's own branches |
+| 3 | A member's branches change while they are signed in | The next request uses the new set; the switcher falls back to the default when the active branch was removed |
+| 4 | The default branch is removed from a member's set | Refused — the default is always one of them (choose another default first) |
+| 5 | A clinic with one branch | Nothing changes: no switcher, every list is that branch |
 
 ### Encounter
 

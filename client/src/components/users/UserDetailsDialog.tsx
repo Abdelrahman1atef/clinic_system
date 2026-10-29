@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as usersApi from '../../api/users';
+import * as branchesApi from '../../api/branches';
 import { isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { Alert, Button, Input, Modal, Select, useToast } from '../ui';
+import { Alert, Button, Checkbox, Input, Modal, Select, useToast } from '../ui';
 import { PhotoPicker } from '../PhotoPicker';
 import { useBranchRooms } from './useBranchRooms';
 import { personNames } from '../../utils/names';
@@ -19,7 +20,8 @@ export interface UserDetailsDialogProps {
 /**
  * 021 US18 (FR-116; MVP v1.16 §6 rule 13; contracts/ui.md §11): an administrator keeps a user's employee number (unique
  * in the organisation — a taken one is shown on its field), default room (a room of the user's branch) and photo. Only
- * the changed fields are sent; the photo is uploaded after them.
+ * the changed fields are sent; the photo is uploaded after them. 047 (MVP v1.45 §6 rule 35): in a clinic with several
+ * branches, also the branches the user works in and their default branch (one of them; the room follows the default).
  */
 export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogProps) {
   const { t, i18n } = useTranslation();
@@ -30,12 +32,34 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
   const [photo, setPhoto] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [photoError, setPhotoError] = useState<string | undefined>();
-  const rooms = useBranchRooms(user?.branch_id, user?.default_room ?? null);
+  const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
+  const [memberBranches, setMemberBranches] = useState<string[]>([]);
+  const [defaultBranch, setDefaultBranch] = useState('');
+  const rooms = useBranchRooms(defaultBranch || user?.branch_id, defaultBranch && defaultBranch !== user?.branch_id ? null : (user?.default_room ?? null));
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await branchesApi.list();
+        if (!cancelled) setBranches(Array.isArray(list) ? list : []);
+      } catch {
+        if (!cancelled) setBranches([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   useEffect(() => {
     reset();
     setEmployeeNumber(user?.employee_number ?? '');
     setRoomId(user?.default_room_id ?? '');
+    setDefaultBranch(user?.branch_id ?? '');
+    setMemberBranches(user?.branch_ids ?? (user?.branch_id ? [user.branch_id] : []));
     setPhoto(null);
     setPhotoError(undefined);
     // Reset only when another user is opened.
@@ -45,15 +69,19 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
   if (!user) return null;
   // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
   const name = personNames(user, i18n.language).primary;
+  const branchName = (branch: branchesApi.Branch) => (i18n.language === 'ar' && branch.name_ar) || branch.name;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     reset();
     setPhotoError(undefined);
-    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id'>> = {};
+    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id' | 'branch_id' | 'branch_ids'>> = {};
     const number = employeeNumber.trim();
     if (number !== (user.employee_number ?? '')) patch.employee_number = number || null;
     if (roomId !== (user.default_room_id ?? '')) patch.default_room_id = roomId || null;
+    const before = [...(user.branch_ids ?? (user.branch_id ? [user.branch_id] : []))].sort().join(',');
+    if ([...memberBranches].sort().join(',') !== before) patch.branch_ids = memberBranches;
+    if (defaultBranch && defaultBranch !== user.branch_id) patch.branch_id = defaultBranch;
     setSaving(true);
     try {
       if (Object.keys(patch).length > 0) await usersApi.update(user.id, patch);
@@ -119,6 +147,43 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
             }}
           />
         </div>
+        {branches.length > 1 && (
+          <fieldset className="space-y-ds-2">
+            <legend className="text-sm font-semibold text-text">{t('users.branches')}</legend>
+            <p className="text-sm text-text-secondary">{t('users.branches_hint')}</p>
+            <div className="grid grid-cols-1 gap-ds-2 sm:grid-cols-2">
+              {branches.map((branch) => (
+                <Checkbox
+                  key={branch.id}
+                  name="branch_ids"
+                  label={branchName(branch)}
+                  checked={memberBranches.includes(branch.id)}
+                  disabled={branch.id === defaultBranch}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setMemberBranches((current) => (checked ? [...new Set([...current, branch.id])] : current.filter((id) => id !== branch.id)));
+                    clearField('branch_ids');
+                  }}
+                />
+              ))}
+            </div>
+            {fieldErrors.branch_ids && <p className="text-sm text-danger">{fieldErrors.branch_ids}</p>}
+            <Select
+              name="branch_id"
+              label={t('users.default_branch')}
+              hint={t('users.default_branch_hint')}
+              value={defaultBranch}
+              error={fieldErrors.branch_id}
+              options={branches.filter((branch) => memberBranches.includes(branch.id)).map((branch) => ({ value: branch.id, label: branchName(branch) }))}
+              onChange={(e) => {
+                setDefaultBranch(e.target.value);
+                // The default room is a room of the default branch.
+                if (e.target.value !== user.branch_id) setRoomId('');
+                clearField('branch_id');
+              }}
+            />
+          </fieldset>
+        )}
         <PhotoPicker
           name="user_photo"
           label={t('users.photo')}

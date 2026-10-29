@@ -181,6 +181,19 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 047 branch access (owner — audit Wave 2 TEN-02, your answers of 2026-10-27)
+
+Built on `047-branch-access` (MVP v1.45 §6 rule 35), stacked on 046; merges on your go after 046. To check after the merge,
+in a clinic with two branches:
+
+- [ ] **Assign** — Admin → Users → a receptionist's *Details*: tick both branches, pick the *Default branch*, save.
+- [ ] **Switch** — sign in as that receptionist: the header shows the branch switcher; the calendar, Today board and
+      invoices follow the branch picked; untick a branch as Admin and the receptionist can no longer open it (no new
+      sign-in needed).
+- [ ] **Patient file** — search a patient registered in the other branch: found, and the file shows its visits, invoices and
+      appointments from both branches.
+- [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
+
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 
 Built on `046-reception-visit-decisions` (MVP v1.44 §8 rules 28–31, §9 rule 25); merges on your go. To check after the merge:

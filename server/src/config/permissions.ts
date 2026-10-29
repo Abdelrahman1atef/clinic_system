@@ -49,6 +49,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('organization', 'write',                    true,  false, false,      false,     false,     false),
   row('branches', 'read',                         true,  true,  true,       true,      true,      true),
   row('branches', 'write',                        true,  true,  false,      false,     false,     false),
+  // 047 (MVP v1.45 §6 rule 35): works in every branch of the clinic; everyone else in the branches they are assigned to.
+  row('branches', 'access_all',                   true,  true,  false,      false,     false,     true),
   row('users', 'read',                            true,  true,  false,      false,     false,     false),
   row('users', 'write',                           true,  true,  false,      false,     false,     false),
   row('roles', 'read',                            true,  true,  false,      false,     false,     false),

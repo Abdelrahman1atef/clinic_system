@@ -10,8 +10,12 @@ const APPOINTMENT_SELECT = {
 
 export const create = (data: Prisma.PatientUncheckedCreateInput) => prisma.patient.create({ data });
 
-export const findMany = (branch_id: string, skip: number, take: number) =>
-  prisma.patient.findMany({ where: { branch_id, status: 'active' }, skip, take, orderBy: { created_at: 'desc' } });
+/** 047 (MVP v1.45 §6 rule 35): one branch's patients, or — `null` — the clinic's (the patient file is clinic-wide). */
+const inBranch = (branch_id: string | null, organization_id: string): Prisma.PatientWhereInput =>
+  branch_id ? { branch_id } : { branch: { organization_id } };
+
+export const findMany = (branch_id: string | null, organization_id: string, skip: number, take: number) =>
+  prisma.patient.findMany({ where: { ...inBranch(branch_id, organization_id), status: 'active' }, skip, take, orderBy: { created_at: 'desc' } });
 
 /** Full profile, scoped to the organisation, with the five most recent appointments. */
 export const findById = (id: string, organization_id: string) =>
@@ -84,10 +88,10 @@ const matchArms = (query: string, phoneNeedle: string | null | undefined): Prism
 };
 
 /** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
-export const search = (branch_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
+export const search = (branch_id: string | null, organization_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
   prisma.patient.findMany({
     where: {
-      branch_id,
+      ...inBranch(branch_id, organization_id),
       status: 'active',
       OR: matchArms(query, phoneNeedle),
     },
@@ -95,7 +99,9 @@ export const search = (branch_id: string, query: string, phoneNeedle?: string | 
   });
 
 export interface AdvancedFilters {
-  branch_id: string;
+  /** 047: `null` = the whole clinic. */
+  branch_id: string | null;
+  organization_id: string;
   q?: string;
   tags?: string[];
   gender?: Prisma.PatientWhereInput['gender'];
@@ -119,7 +125,7 @@ export interface AdvancedFilters {
 }
 
 const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
-  branch_id: f.branch_id,
+  ...inBranch(f.branch_id, f.organization_id),
   ...(f.status === 'all' ? {} : { status: f.status ?? 'active' }),
   ...(f.gender ? { gender: f.gender } : {}),
   ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),

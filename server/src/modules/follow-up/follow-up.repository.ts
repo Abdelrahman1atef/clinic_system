@@ -14,6 +14,8 @@ const PROVIDER_SELECT = { id: true, first_name: true, last_name: true } as const
 /** Only what a row needs: no complaint, note, finding or any other visit content leaves the repository (FR-014). */
 const CANDIDATE_SELECT = {
   id: true,
+  // 047 (MVP v1.45 §6 rule 35): the visit's branch — a branch-limited member's list keeps their branches' rows.
+  branch_id: true,
   patient_id: true,
   provider_id: true,
   start_time: true,

@@ -6,6 +6,7 @@ import { setSupportContact } from '../api/connection';
 import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 import { clearImageCache } from '../components/imageStore';
+import { withActiveBranch } from './activeBranch';
 
 /** 026 (R5): `restoring` while the bootstrap refresh is in flight — protected routes show a skeleton, never a
  * redirect to /login, so a reload or a new tab never flashes the sign-in page before the cookie is checked. */
@@ -92,7 +93,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
       try {
         const result = await authApi.refresh();
         if (cancelled) return;
-        setUser(result.user);
+        setUser(withActiveBranch(result.user));
         setSupport(result.support);
         setStatus('signed-in');
         hydratePreferences(result.user.preferences ?? {});
@@ -109,7 +110,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   }, []);
 
   const login = useCallback((result: LoginResult) => {
-    setUser(result.user);
+    setUser(withActiveBranch(result.user));
     setSupport(result.support);
     setStatus('signed-in');
     setSessionExpired(false);

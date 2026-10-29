@@ -2,6 +2,7 @@ import { logger } from '../../config/logger';
 import { nowInZone, parseDate } from '../../shared/time';
 import * as repo from './follow-up.repository';
 import { followUpSources, rowsOf, type Actor, type FollowUpRow, type Scope } from './follow-up.sources';
+import { allowedBranchIds } from '../branch/branch.service';
 
 /**
  * Spec §9 rule 19 (v1.15) — the read-only follow-up list. Rows come from the registered sources (020 research R7):
@@ -59,10 +60,15 @@ export const list = async (q: ListQuery, actor: Actor, scope: Scope): Promise<Fo
     }
   }
 
-  const filtered = (q.not_booked ? rows.filter((row) => row.booking === null) : rows).sort(byDateThenName);
+  // 047 (MVP v1.45 §6 rule 35): a work list — a branch-limited member keeps the rows of their branches' visits.
+  const allowed = allowedBranchIds();
+  const mine = allowed ? rows.filter((row) => !row.branch_id || allowed.includes(row.branch_id)) : rows;
+  const filtered = (q.not_booked ? mine.filter((row) => row.booking === null) : mine).sort(byDateThenName);
   const skip = q.skip ?? 0;
   const take = q.take ?? DEFAULT_TAKE;
-  return { items: filtered.slice(skip, skip + take), total: filtered.length, skip, take };
+  // The branch only filters; the row answered keeps its documented keys (FollowUpRow).
+  const items = filtered.slice(skip, skip + take).map(({ branch_id: _branch, ...row }) => row);
+  return { items, total: filtered.length, skip, take };
 };
 
 /**

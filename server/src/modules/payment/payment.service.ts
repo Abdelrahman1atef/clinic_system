@@ -9,6 +9,7 @@ import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
 import { PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { toUnits } from '../../shared/currency-context';
 
 /**
@@ -53,6 +54,8 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
   const today = await invoiceService.organizationToday(actor.organization_id);
   const payment = await invoiceRepo.transaction(async (tx) => {
     const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('billing.invoice_cancelled');
     if (!PAYABLE_STATUSES.includes(locked.status)) throw conflict('billing.payment_not_allowed');
@@ -107,6 +110,8 @@ export const listPayments = async (q: ListQuery, actor: Actor) => {
     received_by: q.received_by,
     patient_id: q.patient_id,
     invoice_id: q.invoice_id,
+    // 047 (MVP v1.45 §6 rule 35): a work list; a patient's or an invoice's payments are their file.
+    branch_ids: q.patient_id || q.invoice_id ? undefined : allowedBranchIds(),
   };
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
@@ -144,6 +149,8 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
   const today = await invoiceService.organizationToday(actor.organization_id);
   const result = await invoiceRepo.transaction(async (tx) => {
     const locked = await invoiceRepo.lock(tx, original.invoice_id, actor.organization_id);
+    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     const refundable = toUnits(original.amount.toString()) - toUnits(await repo.sumRefunded(tx, original.id));
     if (toUnits(input.amount) > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);

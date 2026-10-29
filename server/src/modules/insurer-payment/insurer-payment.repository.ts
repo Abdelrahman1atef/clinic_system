@@ -26,11 +26,13 @@ const BILLED = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as co
  * invoice) and what the clinic owes it back (below zero — a credit note on a share it had already paid, rule 20). `own_provider_id`
  * is a doctor's summary scope.
  */
-export const findReceivables = (insurance_company_id: string, organization_id: string, own_provider_id?: string) =>
+export const findReceivables = (insurance_company_id: string, organization_id: string, own_provider_id?: string, branch_ids?: readonly string[]) =>
   prisma.invoice.findMany({
     where: {
       organization_id,
       insurance_company_id,
+      // 047 (MVP v1.45 §6 rule 35): a member limited to their branches sees those branches' invoices.
+      ...(branch_ids ? { branch_id: { in: [...branch_ids] } } : {}),
       OR: [
         { status: { in: [...RECEIVABLE] }, insurer_balance: { gt: 0 } },
         { status: { in: [...BILLED] }, insurer_balance: { lt: 0 } },
@@ -52,6 +54,8 @@ export const findPayment = (id: string, tx?: Tx) => (tx ?? prisma).insurerPaymen
 
 export interface ListFilters {
   organization_id: string;
+  /** 047 (MVP v1.45 §6 rule 35): the payments recorded in these branches (absent = every branch). */
+  branch_ids?: readonly string[];
   insurance_company_id?: string;
   from?: Date;
   to?: Date;
@@ -59,6 +63,7 @@ export interface ListFilters {
 
 const whereOf = (f: ListFilters): Prisma.InsurerPaymentWhereInput => ({
   organization_id: f.organization_id,
+  ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
   ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
   ...(f.from || f.to ? { payment_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });

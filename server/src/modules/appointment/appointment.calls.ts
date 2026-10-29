@@ -3,6 +3,7 @@ import { personRef } from '../../shared/person';
 import { nowInZone, parseDate } from '../../shared/time';
 import * as repo from './appointment.repository';
 import type { Actor, Scope } from './appointment.service';
+import { worksIn } from '../branch/branch.service';
 
 export interface CallsQuery {
   branch_id?: string;
@@ -32,7 +33,8 @@ const hallEntry = (row: CallRow) => ({
 export const callsFeed = async (q: CallsQuery, actor: Actor, scope: Scope) => {
   const branch_id = q.branch_id ?? actor.branch_id;
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
-  if (!branch) throw notFound('errors.branch_not_found');
+  // 047 (MVP v1.45 §6 rule 35): the member's branches only.
+  if (!branch || !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   const date = q.date ?? nowInZone(branch.organization.timezone).date;
   const rows = await repo.findCalls(branch_id, actor.organization_id, parseDate(date), scope === 'own' ? actor.id : undefined, CALLS_LIMIT);
   return { call_mode: branch.call_mode, calls: rows.map((row) => ({ ...hallEntry(row), called_by_id: row.called_by })) };

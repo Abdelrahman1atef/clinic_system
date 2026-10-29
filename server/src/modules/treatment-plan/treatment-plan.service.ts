@@ -258,7 +258,8 @@ export interface ListQuery {
 }
 
 export const listPlans = async (q: ListQuery, actor: Actor) => {
-  const where: Prisma.TreatmentPlanWhereInput = { branch_id: actor.branch_id };
+  // 047 (MVP v1.45 §6 rule 35): the active branch's plans; one patient's plans from every branch (the patient file).
+  const where: Prisma.TreatmentPlanWhereInput = q.patient_id ? { branch: { organization_id: actor.organization_id } } : { branch_id: actor.branch_id };
   if (q.status) where.status = { in: q.status.split(',').map((s) => s.trim()) as PlanStatus[] };
   if (q.patient_id) where.patient_id = q.patient_id;
   if (q.provider_id) where.provider_id = q.provider_id;

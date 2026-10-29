@@ -11,6 +11,7 @@ import TenantStatusBanner from './TenantStatusBanner';
 import AnnouncementBanner from './AnnouncementBanner';
 import EntitlementRefusal from './EntitlementRefusal';
 import SupportSessionBanner from './SupportSessionBanner';
+import { useAuth } from '../context/AuthContext';
 
 /**
  * The control bar across the top (021 US17 — it stays visible on every page, visits included), the side menu under
@@ -22,6 +23,8 @@ export default function AppShell() {
   const wide = useMediaQuery('(min-width: 768px)');
   const collapsed = usePreference('sidebar_collapsed');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // 047 (MVP v1.45 §6 rule 35): switching branch reloads the page in view for the new branch.
+  const branchId = useAuth().user?.branch_id;
 
   useEffect(() => {
     document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr';
@@ -44,7 +47,7 @@ export default function AppShell() {
       <div className="flex min-h-0 flex-1">
         <Sidebar collapsed={collapsed} wide={wide} drawerOpen={drawerOpen && !wide} onDrawerClose={() => setDrawerOpen(false)} />
         <main id="app-main" className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-7">
-          <div className="mx-auto max-w-content">
+          <div key={branchId} className="mx-auto max-w-content">
             <CookieNotice />
             <Outlet />
           </div>

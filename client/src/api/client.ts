@@ -207,6 +207,7 @@ export const clearSession = (options: { broadcast?: boolean } = {}) => {
     options = { broadcast: false };
   }
   accessToken = null;
+  activeBranch = null;
   expiresAtMonotonic = null;
   lastRefreshedMonotonic = null;
   if (proactiveTimer) {
@@ -225,8 +226,16 @@ const SAME_SITE_HEADERS = { 'X-Requested-With': 'clinic-web' };
 
 export const api = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
 
+/** 047 (MVP v1.45 §6 rule 35): the branch picked in the header's switcher — `null` = the member's default branch. */
+let activeBranch: string | null = null;
+export const setActiveBranchHeader = (branchId: string | null) => {
+  activeBranch = branchId;
+};
+
 api.interceptors.request.use((config) => {
   config.headers.set('Accept-Language', i18n.language || 'en');
+  if (activeBranch) config.headers.set('X-Branch-Id', activeBranch);
+  else config.headers.delete('X-Branch-Id');
   const token = currentToken();
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);

@@ -18,6 +18,8 @@ export type Scope = 'all' | 'own';
 
 /** One row of the list (data-model *Response shapes*). It carries no visit content; `id` is only the row key. */
 export interface FollowUpRow {
+  /** 047 (MVP v1.45 §6 rule 35): the branch of the row's visit, when it has one (the list is limited to the member's branches). */
+  branch_id?: string;
   /** `follow_up` for the built-in source; 021 adds `recall`. */
   kind: string;
   id: string;
@@ -115,6 +117,7 @@ export const rowsOf = async (organization_id: string, candidates: repo.Candidate
       return {
         kind: 'follow_up',
         id: c.id,
+        branch_id: c.branch_id,
         follow_up_date: date,
         follow_up_notes: c.follow_up_notes,
         overdue: date !== null && date < today,

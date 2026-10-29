@@ -10,6 +10,7 @@ import {
   type HeaderRecognition, type RuleFailure, type RowMatch,
 } from './patient-import.rows';
 import { IMPORT_COLUMNS, IMPORT_MAX_CELL_LENGTH, IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS, PREVIEW_EXPIRY_HOURS, UNDO_WINDOW_DAYS } from './patient-import.constants';
+import { worksIn } from '../branch/branch.service';
 
 export interface Actor {
   id: string;
@@ -128,7 +129,8 @@ export const previewImport = async (input: PreviewInput, actor: Actor): Promise<
   }
 
   const branch = await repo.findBranchOfOrg(input.branch_id, actor.organization_id);
-  if (!branch) throw notFound('errors.branch_not_found');
+  // 047 (MVP v1.45 §6 rule 35): into a branch the member works in.
+  if (!branch || !worksIn(branch.id)) throw notFound('errors.branch_not_found');
 
   const header: HeaderRecognition = recognizeHeader(input.header);
   if (header.missing.length) throw new AppError(422, 'patient_import.missing_columns', { columns: header.missing });

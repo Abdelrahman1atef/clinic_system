@@ -307,7 +307,8 @@ describe('report CSV files (format=csv)', () => {
       expect(entry).toMatchObject({ organization_id: ctx.organizationId, user_id: ctx.userId, entity_id: ctx.organizationId, branch_id: ctx.branchId });
       expect(await expectNoAudit({ action: 'export', description })).toBe(1);
 
-      const doctorDescription = `export revenue_by_doctor/rows csv ${day}..${day} branch all provider ${ctx.doctor.id}`;
+      // 047 (MVP v1.45 §6 rule 35): a doctor works in their branches — the report defaults to their active branch.
+      const doctorDescription = `export revenue_by_doctor/rows csv ${day}..${day} branch ${ctx.branchId} provider ${ctx.doctor.id}`;
       await ok(`reports/revenue/by-doctor?${period}&format=csv`, 'en', ctx.doctor.token);
       await waitForAudit({ action: 'export', entity_type: 'report', description: doctorDescription, user_id: ctx.doctor.id });
     });

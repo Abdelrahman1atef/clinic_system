@@ -28,6 +28,8 @@ export interface ListFilters {
   received_by?: string;
   patient_id?: string;
   invoice_id?: string;
+  /** 047 (MVP v1.45 §6 rule 35): a branch-limited member's work list — the payments of their branches' invoices. */
+  branch_ids?: readonly string[];
 }
 
 const whereOf = (f: ListFilters): Prisma.PaymentWhereInput => ({
@@ -38,6 +40,7 @@ const whereOf = (f: ListFilters): Prisma.PaymentWhereInput => ({
   ...(f.received_by ? { received_by: f.received_by } : {}),
   ...(f.patient_id ? { patient_id: f.patient_id } : {}),
   ...(f.invoice_id ? { invoice_id: f.invoice_id } : {}),
+  ...(f.branch_ids ? { invoice: { branch_id: { in: [...f.branch_ids] } } } : {}),
 });
 
 export const findMany = (f: ListFilters, skip: number, take: number) =>

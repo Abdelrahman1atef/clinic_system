@@ -542,6 +542,10 @@
     "no_roles": "No roles",
     "employee_number": "Employee number",
     "default_room": "Default room",
+    "branches": "Branches",
+    "branches_hint": "The branches this user works in. Owners, administrators and accountants work in every branch.",
+    "default_branch": "Default branch",
+    "default_branch_hint": "Where the user starts after signing in.",
     "no_room": "No default room",
     "photo": "Photo",
     "edit_details": "Edit details",
@@ -874,7 +878,8 @@
     "manage": "Manage",
     "delete_confirm": "Confirm deletion",
     "discount": "Discount",
-    "observe": "Observe and photograph"
+    "observe": "Observe and photograph",
+    "access_all": "Work in every branch"
   },
   "audit": {
     "title": "Audit log",
@@ -3665,6 +3670,7 @@
     }
   },
   "topbar": {
+    "branch": "Branch",
     "menu": "Main menu",
     "queue": "Waiting room",
     "queue_title": "Today's waiting room",

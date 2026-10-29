@@ -9,6 +9,7 @@ import * as invoiceService from '../invoice/invoice.service';
 import * as messageService from '../message/message.service';
 import * as notificationService from '../notification/notification.service';
 import * as permissionService from '../permission/permission.service';
+import * as branchService from '../branch/branch.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
@@ -303,7 +304,7 @@ const summaryMarkKey = (organization_id: string, day: string) => `comm:failed-su
 /**
  * One organisation's summary of `day`: the automatic messages created that day (local) that failed, counted per branch,
  * to the grant holders of that branch — the message log they open is their branch's (FR-025), so the number they read
- * is the number of rows its link shows. Nothing for a branch without a failure. Returns the notifications created.
+ * is the number of rows its link shows. 047 (MVP v1.45 §6 rule 35): "of that branch" = its members (assigned, or their default). Nothing for a branch without a failure. Returns the notifications created.
  */
 const summarise = async (org: communicationRepository.ActiveOrganization, day: string): Promise<number> => {
   const failedByBranch = await messageService.failedAutomaticByBranch(
@@ -313,7 +314,8 @@ const summarise = async (org: communicationRepository.ActiveOrganization, day: s
   const holders = await permissionService.holdersOf(org.id, SUMMARY_GRANT.resource, SUMMARY_GRANT.action);
   let created = 0;
   for (const [branch_id, count] of failedByBranch) {
-    const users = holders.filter((h) => h.branch_id === branch_id).map((h) => h.id);
+    const members = new Set(await branchService.branchMemberIds(branch_id));
+    const users = holders.filter((h) => members.has(h.id)).map((h) => h.id);
     if (count > 0 && users.length > 0) created += await notificationService.notifyFailedSummary(users, org.id, day, count);
   }
   return created;

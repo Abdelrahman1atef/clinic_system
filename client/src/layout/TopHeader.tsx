@@ -8,6 +8,7 @@ import OrgLogo from './OrgLogo';
 import AlertsBell from './AlertsBell';
 import QueueDrawerButton from './QueueDrawerButton';
 import UserMenu from './UserMenu';
+import BranchSwitcher from './BranchSwitcher';
 import HelpButton from '../components/help/HelpButton';
 
 export interface TopHeaderProps {
@@ -39,6 +40,8 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
       </div>
       <div className="flex-1 sm:hidden" aria-hidden="true" />
       <div className="flex shrink-0 items-center gap-ds-1 md:gap-ds-2">
+        {/* 047 (MVP v1.45 §6 rule 35): only for someone who works in more than one branch. */}
+        <BranchSwitcher className="hidden md:block" />
         <QueueDrawerButton />
         <AlertsBell />
         <TimeFormatToggle className="hidden lg:block" />

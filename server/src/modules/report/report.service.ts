@@ -15,6 +15,7 @@ import {
   CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE_UNITS, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
   csvLimits, reportClock, type CsvReport, type ReportKey, type ReportScope, type ServiceGroup,
 } from './report.constants';
+import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
@@ -124,7 +125,8 @@ export const assertAllowed = (report: ReportKey, scope: ReportScope, query: Pick
 
 /** A branch of the caller's organisation, or 404 `errors.branch_not_found` (rule 12, contracts *Common query parameters*). */
 export const branchOf = async (branch_id: string, actor: Pick<Actor, 'organization_id'>): Promise<string> => {
-  if (!(await repo.findBranch(branch_id, actor.organization_id))) throw notFound('errors.branch_not_found');
+  // 047 (MVP v1.45 §6 rule 35): a branch the member does not work in reads as another clinic's.
+  if (!(await repo.findBranch(branch_id, actor.organization_id)) || !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   return branch_id;
 };
 
@@ -147,7 +149,8 @@ export const resolveFilters = async (query: ReportQuery, actor: Actor, scope: Re
   const errors = validatePeriod(from, to, query.group_by);
   if (errors.length) throw new AppError(422, 'errors.validation_error', errors.map(({ field, key }) => ({ field, key })));
   const [branch_id, provider_id] = await Promise.all([
-    query.branch_id ? branchOf(query.branch_id, actor) : null,
+    // 047: "every branch" is every branch only for `branches:access_all`; a branch-limited member reads their active one.
+    query.branch_id ? branchOf(query.branch_id, actor) : allowedBranchIds() ? actor.branch_id : null,
     scope === 'summary' ? actor.id : query.provider_id ? providerOf(query.provider_id, actor) : null,
   ]);
   return { context, filters: { from, to, group_by: query.group_by ?? defaultGrouping(from, to), branch_id, provider_id } };
@@ -426,7 +429,7 @@ export const getPatients = async (query: ReportQuery, actor: Actor, scope: Repor
 export const getOutstanding = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> => {
   assertAllowed('outstanding', scope, query, actor);
   const context = await organizationContext(actor.organization_id);
-  const branch_id = query.branch_id ? await branchOf(query.branch_id, actor) : null;
+  const branch_id = query.branch_id ? await branchOf(query.branch_id, actor) : allowedBranchIds() ? actor.branch_id : null;
   const min_cents = query.min_balance === undefined || query.min_balance === null ? DEFAULT_MIN_BALANCE_UNITS : toUnits(query.min_balance);
   if (query.format === 'csv') {
     const everything = await outstandingAnswer({ organization_id: actor.organization_id, branch_id, today: context.today, min_cents, skip: 0, take: csvLimits.maxRows + 1 });

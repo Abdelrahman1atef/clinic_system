@@ -84,6 +84,8 @@ export const invalidatePatient = async (id: string, branch_id: string, organizat
   await Promise.all([
     invalidatePrefix(patientPrefix(org, id)),
     invalidatePrefix(patientSearchPrefix(org, branch_id)),
+    // 047: the clinic-wide searches too.
+    invalidatePrefix(patientSearchPrefix(org, ALL_BRANCHES)),
     // 025 (research R7, FR-032): patient and encounter writes of a branch also clear its dashboard figures.
     invalidateDashboard(org, branch_id),
   ]);
@@ -163,10 +165,23 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   return { ...serialize(created), possible_duplicates };
 };
 
-/** `requested` = the client's `branch_id` filter: the caller's own branch by default, never another organisation's (404). */
+/**
+ * 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — the list and the searches cover every branch unless the client
+ * names one (any branch of the clinic, never another organisation's: 404); branch access does not narrow them.
+ */
+const patientBranch = async (requested: string | undefined, actor: branchService.BranchActor): Promise<string | null> => {
+  if (!requested) return null;
+  await branchService.getBranch(requested, actor.organization_id);
+  return requested;
+};
+
+/** The cache key part of a clinic-wide search. */
+const ALL_BRANCHES = 'all';
+
+/** `requested` = the client's `branch_id` filter: the whole clinic by default (047), never another organisation's (404). */
 export const listPatients = async (actor: branchService.BranchActor, requested: string | undefined, skip = 0, take = 20) => {
-  const branch_id = await branchService.branchInScope(requested, actor);
-  return (await patientRepository.findMany(branch_id, skip, take)).map(serialize);
+  const branch_id = await patientBranch(requested, actor);
+  return (await patientRepository.findMany(branch_id, actor.organization_id, skip, take)).map(serialize);
 };
 
 /** 026 (R17): every cache key carries the organisation (no `'any'` fallback); 027: the organisation is required. */
@@ -213,10 +228,11 @@ const needleFor = async (branch_id: string, query: string | undefined) =>
   query && query.replace(/\D/g, '').length >= MIN_PHONE_SEARCH_DIGITS ? phoneSearchNeedle(query, await countryOfBranch(branch_id)) : null;
 
 export const searchPatients = async (actor: branchService.BranchActor, requested: string | undefined, query: string) => {
-  const branch_id = await branchService.branchInScope(requested, actor);
+  const branch_id = await patientBranch(requested, actor);
   const digest = crypto.createHash('sha1').update(`q:${query.toLowerCase()}`).digest('hex').slice(0, 16);
-  return remember(patientSearchKey(actor.organization_id, branch_id, digest), SEARCH_TTL, async () =>
-    (await patientRepository.search(branch_id, query, await needleFor(branch_id, query))).map(serialize),
+  // A phone number is read in the country of the branch searched, else of the member's active branch.
+  return remember(patientSearchKey(actor.organization_id, branch_id ?? ALL_BRANCHES, digest), SEARCH_TTL, async () =>
+    (await patientRepository.search(branch_id, actor.organization_id, query, await needleFor(branch_id ?? actor.branch_id, query))).map(serialize),
   );
 };
 
@@ -250,19 +266,19 @@ const dobBounds = (min_age?: number, max_age?: number) => {
 
 /** POST /patients/search — filters + pagination, cached 2 minutes per branch and filter set. */
 export const advancedSearch = async (actor: branchService.BranchActor, requested: string | undefined, input: AdvancedSearchInput) => {
-  const branch_id = await branchService.branchInScope(requested, actor);
+  const branch_id = await patientBranch(requested, actor);
   const skip = input.skip ?? 0;
   const take = input.take ?? 20;
   const filters = {
-    branch_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source,
+    branch_id, organization_id: actor.organization_id, q: input.q, tags: input.tags, gender: input.gender, status: input.status, city: input.city, referral_source: input.referral_source,
     nationality: input.nationality, file_type: input.file_type, insurance_company_id: input.insurance_company_id,
     last_visit_from: input.last_visit_from ? new Date(`${input.last_visit_from}T00:00:00.000Z`) : undefined,
     last_visit_to: input.last_visit_to ? new Date(`${input.last_visit_to}T00:00:00.000Z`) : undefined,
     ...dobBounds(input.min_age, input.max_age),
   };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
-  return remember(patientSearchKey(actor.organization_id, branch_id, digest), SEARCH_TTL, async () => {
-    const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id, input.q) }, skip, take);
+  return remember(patientSearchKey(actor.organization_id, branch_id ?? ALL_BRANCHES, digest), SEARCH_TTL, async () => {
+    const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id ?? actor.branch_id, input.q) }, skip, take);
     return { items: items.map(serialize), total, skip, take };
   });
 };

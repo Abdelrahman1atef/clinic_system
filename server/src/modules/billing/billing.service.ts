@@ -8,7 +8,7 @@ import * as invoiceRepo from '../invoice/invoice.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
 import { asOrganization } from '../../shared/jobs';
-import { branchInScope } from '../branch/branch.service';
+import { allowedBranchIds, branchInScope } from '../branch/branch.service';
 import { runAsOrganization } from '../../shared/request-context';
 import { amount, fromUnits, toUnits, zero } from '../../shared/currency-context';
 
@@ -263,6 +263,8 @@ export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope
     provider_id: scope === 'summary' ? actor.id : q.provider_id,
     from: q.from ? parseDate(q.from) : undefined,
     to: q.to ? parseDate(q.to) : undefined,
+    // 047 (MVP v1.45 §6 rule 35): a work list — the member's branches.
+    branch_ids: allowedBranchIds(),
   };
   if (filters.from && filters.to && filters.from > filters.to) throw fieldError('to', 'validation.invalid_value');
   const skip = q.skip ?? 0;
