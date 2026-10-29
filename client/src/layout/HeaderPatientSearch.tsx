@@ -129,7 +129,7 @@ export default function HeaderPatientSearch() {
                   onMouseEnter={() => setActive(index)}
                   onClick={() => openPatient(p)}
                 >
-                  <ImageAvatar size="sm" name={displayName(p, i18n.language)} src={p.photo_url} />
+                  <ImageAvatar size="sm" name={displayName(p, i18n.language)} gender={p.gender} src={p.photo_url} />
                   <span className="flex min-w-0 flex-col">
                     <span className="flex w-full items-center gap-ds-2">
                       <span className="font-medium text-text">{displayName(p, i18n.language)}</span>

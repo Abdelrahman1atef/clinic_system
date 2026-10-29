@@ -11,6 +11,7 @@ import {
 } from './patient-import.rows';
 import { IMPORT_COLUMNS, IMPORT_MAX_CELL_LENGTH, IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS, PREVIEW_EXPIRY_HOURS, UNDO_WINDOW_DAYS } from './patient-import.constants';
 import { worksIn } from '../branch/branch.service';
+import { dateInZone } from '../../shared/time';
 
 export interface Actor {
   id: string;
@@ -119,8 +120,11 @@ const duplicateCandidatesInBatches = async (
   return [...byId.values()];
 };
 
-/** `POST /patient-imports` (FR-045, FR-046, §7 rules 15–16): check every row, sort it, and store the result. */
-export const previewImport = async (input: PreviewInput, actor: Actor): Promise<PatientImportSummary> => {
+/**
+ * `POST /patient-imports` (FR-045, FR-046, §7 rules 15–16): check every row, sort it, and store the result. 048 (MVP v1.46
+ * §7 rule 15): the rows' dates are bounded by the clinic's today in its time zone, worked out once from `now`.
+ */
+export const previewImport = async (input: PreviewInput, actor: Actor, now = new Date()): Promise<PatientImportSummary> => {
   if (!Array.isArray(input.rows) || input.rows.length === 0) throw fieldError(422, 'patient_import.empty', 'rows');
   if (input.rows.length > IMPORT_MAX_ROWS) throw fieldError(422, 'patient_import.too_many_rows', 'rows');
   if (!Array.isArray(input.header) || input.header.length === 0 || input.header.length > IMPORT_MAX_COLUMNS) throw fieldError(422, 'patient_import.missing_columns', 'header');
@@ -131,6 +135,7 @@ export const previewImport = async (input: PreviewInput, actor: Actor): Promise<
   const branch = await repo.findBranchOfOrg(input.branch_id, actor.organization_id);
   // 047 (MVP v1.45 §6 rule 35): into a branch the member works in.
   if (!branch || !worksIn(branch.id)) throw notFound('errors.branch_not_found');
+  const rowOptions = { country: branch.country, today: dateInZone(now, branch.organization.timezone) };
 
   const header: HeaderRecognition = recognizeHeader(input.header);
   if (header.missing.length) throw new AppError(422, 'patient_import.missing_columns', { columns: header.missing });
@@ -145,7 +150,7 @@ export const previewImport = async (input: PreviewInput, actor: Actor): Promise<
   input.rows.forEach((cells, idx) => {
     const n = idx + 2; // the header is row 1
     const values = normalizeRow(header, cells);
-    const { incomplete, reasons, canonicalPhone } = checkRowValues(values, { country: branch.country });
+    const { incomplete, reasons, canonicalPhone } = checkRowValues(values, rowOptions);
     if (reasons.length > 0) {
       checked.push({ n, group: 'refused', incomplete: false, values, reasons });
       return;
@@ -171,7 +176,7 @@ export const previewImport = async (input: PreviewInput, actor: Actor): Promise<
   const index = buildIndex(candidates);
   for (const row of checked) {
     if (row.group !== 'ready') continue;
-    const { canonicalPhone } = checkRowValues(row.values, { country: branch.country });
+    const { canonicalPhone } = checkRowValues(row.values, rowOptions);
     const match = findExistingMatch(row.values, canonicalPhone, index);
     if (match) {
       row.group = 'duplicate';

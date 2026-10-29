@@ -1,4 +1,5 @@
 import type * as patientsApi from '../../api/patients';
+import { localToday } from '../../utils/date';
 
 /** Values of the registration/edit form (013 B008-2, research R12) — lists are comma-separated text. */
 export interface PatientFormValues {
@@ -67,6 +68,12 @@ export const splitList = (value: string) =>
     .filter(Boolean);
 
 const toIsoDate = (date: string) => new Date(date).toISOString();
+
+/**
+ * 048 (MVP v1.46 §7 `date_of_birth` row): a typed `YYYY-MM-DD` after the clinic's today (the device's calendar day, as every
+ * date field's `max`) — compared as text, so no time zone moves it. Empty is not after today.
+ */
+export const isAfterToday = (value: string, today: string = localToday()): boolean => value !== '' && value > today;
 
 /** Stored patient → form values. */
 export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({

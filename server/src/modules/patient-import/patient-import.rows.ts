@@ -104,6 +104,11 @@ export const normalizeRow = (header: HeaderRecognition, cells: readonly string[]
 export interface RowCheckOptions {
   /** The branch's dialling country (ISO 3166-1 alpha-2), for canonicalising the phone. */
   country: string | null;
+  /**
+   * 048 (MVP v1.46 §7 rule 15): the clinic's today (`YYYY-MM-DD`, its organisation's time zone), worked out once per
+   * preview — no date of birth or registration date may be after it.
+   */
+  today: string;
 }
 
 export interface RowCheckResult {
@@ -152,11 +157,11 @@ export const checkRowValues = (values: Record<string, string>, options: RowCheck
   push(rules.checkOptionalString(values.previous_file_number, 'previous_file_number', 50));
 
   // D21: present but invalid still refuses the row; missing marks it incomplete instead.
-  const dobFailure = values.date_of_birth ? rules.checkDateOfBirth(values.date_of_birth, 'date_of_birth', true) : null;
+  const dobFailure = values.date_of_birth ? rules.checkDateOfBirth(values.date_of_birth, 'date_of_birth', true, options.today) : null;
   if (dobFailure) push(dobFailure);
   const genderFailure = values.gender ? rules.checkGender(values.gender, 'gender') : null;
   if (genderFailure) push(genderFailure);
-  if (values.registration_date) push(rules.checkDateOfBirth(values.registration_date, 'registration_date', true));
+  if (values.registration_date) push(rules.checkDateOfBirth(values.registration_date, 'registration_date', true, options.today));
 
   const incomplete = reasons.length === 0 && (!values.date_of_birth || !values.gender);
   const canonical = values.phone ? canonicalPhoneOf(values.phone, options.country) : null;

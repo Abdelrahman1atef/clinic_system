@@ -8,6 +8,17 @@ import {
 import { MAX_TIMELINE_LIMIT, decodeCursor } from '../../shared/timeline-page';
 import { isValidToothNumber } from '../../shared/teeth';
 import { FILE_TYPES } from '../../shared/coverage';
+import { addDays, isoDate } from '../../shared/time';
+
+/**
+ * 048 (MVP v1.46 §7 `date_of_birth` row): a coarse bound only — not after tomorrow in UTC. The clinics' time zones are
+ * UTC+2 to UTC+4 (`shared/operating-countries.ts`), so the clinic's today is never later; the exact check against the
+ * organisation's own day is the service's (`patient.service.ts` `assertBirthDateNotAfterToday`).
+ */
+const notAfterUtcTomorrow = (value: string) => {
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && isoDate(date) <= addDays(isoDate(new Date()), 1);
+};
 
 /** Date of birth is required to register a patient (age drives the chart type and minor rules); an update may omit it but never blank it. */
 const requiredPastDate = (field: string) =>
@@ -18,7 +29,7 @@ const requiredPastDate = (field: string) =>
     .isISO8601()
     .withMessage(msg('validation.invalid_date', field))
     .bail()
-    .custom((value: string) => new Date(value).getTime() <= Date.now())
+    .custom(notAfterUtcTomorrow)
     .withMessage(msg('validation.future_date', field))
     .toDate();
 
@@ -76,7 +87,7 @@ export const validateUpdatePatient = [
   body('last_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'last_name')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'last_name', { max: 100 })),
   phone('phone', 'when-present'),
-  body('date_of_birth').optional().notEmpty().withMessage(msg('validation.required', 'date_of_birth')).bail().isISO8601().withMessage(msg('validation.invalid_date', 'date_of_birth')).bail().custom((v: string) => new Date(v).getTime() <= Date.now()).withMessage(msg('validation.future_date', 'date_of_birth')).toDate(),
+  body('date_of_birth').optional().notEmpty().withMessage(msg('validation.required', 'date_of_birth')).bail().isISO8601().withMessage(msg('validation.invalid_date', 'date_of_birth')).bail().custom(notAfterUtcTomorrow).withMessage(msg('validation.future_date', 'date_of_birth')).toDate(),
   // Gender is required to register (MVP v1.14); an update may omit it but never blank it.
   body('gender').optional().notEmpty().withMessage(msg('validation.required', 'gender')),
   ...optionalFields,

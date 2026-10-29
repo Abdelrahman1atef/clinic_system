@@ -71,7 +71,7 @@
       "summary": "A new patient needs at least a first and last name and a phone number before anything else can be booked for them.",
       "steps": [
         "Open Patients and choose New patient (or Register and book from the booking dialog).",
-        "Fill in the name, phone number and, when you know them, the date of birth and gender.",
+        "Fill in the name, phone number, date of birth (today or earlier) and gender — until a photo is added, the man or woman figure is the patient's picture.",
         "Watch for a possible-duplicate warning — it shows an existing patient with a similar name and phone before you register a second record by mistake.",
         "Set the communication choices (WhatsApp, SMS, e-mail, marketing) and choose Register Patient."
       ],

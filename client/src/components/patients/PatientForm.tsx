@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { localToday } from '../../utils/date';
 import { Alert, Button, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
 import { NATIONAL_ID_TYPES } from './identity';
-import { splitList, type PatientFormValues } from './form-values';
+import { isAfterToday, splitList, type PatientFormValues } from './form-values';
+import { genderOptions } from './gender';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
 import { CountryField } from './CountryField';
 import { ConsentChoices } from './ConsentChoices';
@@ -48,8 +51,6 @@ export interface PatientFormProps {
 
 type SecondarySubmit = { label: string; onSubmit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void> };
 
-const GENDERS = ['male', 'female'] as const;
-
 /** The patient registration form, shared by *Add patient* and *Edit patient* (013 B008-2, research R12). */
 export default function PatientForm({
   initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent, requireDob = true, requireGender = true, focusField,
@@ -84,6 +85,11 @@ export default function PatientForm({
 
   const run = async (which: string, submit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>) => {
     reset();
+    // 048 (MVP v1.46 §7 `date_of_birth` row): a typed date after today is refused on the field before anything is sent.
+    if (isAfterToday(values.date_of_birth)) {
+      setFromError(new ApiError(400, t('errors.validation_failed'), { date_of_birth: t('add_patient.dob_future') }));
+      return;
+    }
     setLoading(which);
     try {
       await submit(values, { photo: photoFile, consent: consent ? consentChoices : null });
@@ -136,18 +142,21 @@ export default function PatientForm({
       <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
         <Input required type="tel" dir="ltr" label={t('add_patient.phone')} name="phone" value={values.phone} error={fieldErrors.phone} onChange={handleChange} />
         <Input type="email" dir="ltr" label={t('add_patient.email')} name="email" value={values.email} error={fieldErrors.email} onChange={handleChange} />
+        {/* 048 (MVP v1.46, owner decision D2): the browser's calendar stays; it offers no day after today. */}
         <Input
           ref={dobRef}
           required={requireDob}
           type="date"
           label={t('add_patient.dob')}
           name="date_of_birth"
+          max={localToday()}
           value={values.date_of_birth}
           error={fieldErrors.date_of_birth}
           onChange={handleChange}
         />
         {/* 014 P2 (S001-2): one click, nothing preselected (013 B001-2); required to register (MVP v1.14).
-            026 (D21, FR-048a): not required on an edit when the patient had no gender recorded (incomplete). */}
+            026 (D21, FR-048a): not required on an edit when the patient had no gender recorded (incomplete).
+            048 (MVP v1.46 §7 `gender` row): a man / woman figure before each label. */}
         <div ref={genderGroupRef}>
           <SegmentedControl
             label={t('add_patient.gender')}
@@ -156,7 +165,7 @@ export default function PatientForm({
             value={values.gender || null}
             error={fieldErrors.gender}
             onChange={(value) => setField('gender', value ?? '')}
-            options={GENDERS.map((g) => ({ value: g, label: t(`add_patient.${g}`) }))}
+            options={genderOptions(t)}
           />
         </div>
         {/* 021 US18 (FR-115): a country of the ISO list, named in English and Arabic. */}
@@ -175,11 +184,13 @@ export default function PatientForm({
           error={fieldErrors.previous_file_number}
           onChange={handleChange}
         />
+        {/* 048 (MVP v1.46 §7 rule 12): without a photo the box shows the figure of the gender picked, live. */}
         {photo && (
           <PhotoPicker
             name="patient_photo"
             label={t('add_patient.photo')}
             personName={[values.first_name, values.last_name].filter(Boolean).join(' ')}
+            gender={values.gender || null}
             currentUrl={photo.currentUrl}
             file={photoFile}
             onFile={setPhotoFile}

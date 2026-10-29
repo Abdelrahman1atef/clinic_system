@@ -59,6 +59,18 @@ describe('<HeaderPatientSearch>', () => {
     expect(await screen.findByText('Profile page')).toBeInTheDocument();
   });
 
+  // 048 (MVP v1.46 §7 rule 12): a match without a photo shows the man or woman figure; initials when the gender is other.
+  it('shows the gender figure of a match without a photo', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([patient('1', 'Sara', { gender: 'female' }), patient('2', 'Samir', { gender: 'other' })]);
+    renderSearch();
+    await userEvent.type(screen.getByRole('combobox', { name: 'Find a patient' }), 'Sa');
+    await screen.findByRole('option', { name: /Sara Patient/ });
+    const sara = screen.getByRole('img', { name: 'Sara Patient' });
+    expect(sara.querySelector('svg')).not.toBeNull();
+    expect(sara.textContent).toBe('');
+    expect(screen.getByRole('img', { name: 'Samir Patient' })).toHaveTextContent('SP');
+  });
+
   it('opens a patient on click', async () => {
     vi.mocked(patientsApi.search).mockResolvedValue([patient('1', 'Sara')]);
     renderSearch();

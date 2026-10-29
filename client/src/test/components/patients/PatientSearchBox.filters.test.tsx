@@ -80,4 +80,16 @@ describe('<PatientSearchBox> — 021 US21 filters', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Sara Ali/ }));
     expect(onSelect).toHaveBeenCalledWith(SARA);
   });
+
+  // 048 (MVP v1.46 §7 rule 12): a result without a photo shows the figure of the patient's gender, initials without one.
+  it('shows the gender figure of a result without a photo, the initials when no gender is recorded', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([{ ...SARA, gender: 'female' }, { ...SARA, id: 'p3', first_name: 'Ziad', last_name: 'Omar', patient_number: 'P-00003' }]));
+    renderBox();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patients' }), 'sa');
+    const results = await screen.findByRole('list', { name: 'Matching patients' });
+    const sara = within(results).getByRole('img', { name: 'Sara Ali' });
+    expect(sara.querySelector('svg')).not.toBeNull();
+    expect(sara.textContent).toBe('');
+    expect(within(results).getByRole('img', { name: 'Ziad Omar' })).toHaveTextContent('ZO');
+  });
 });

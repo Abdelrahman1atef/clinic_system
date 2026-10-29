@@ -21,7 +21,7 @@ export {
 export { FilterBar, FilterBarItem } from './FilterBar';
 export { Modal, type ModalProps } from './Modal';
 export { Pagination, pageWindow, type PaginationProps } from './Pagination';
-export { Avatar, initialsOf, type AvatarProps } from './Avatar';
+export { Avatar, PersonFigure, initialsOf, type AvatarProps, type PersonFigureProps } from './Avatar';
 export { Timeline, TimelineItem, type TimelineItemProps, type TimelineMarker } from './Timeline';
 export { DetailCard, DetailRow, type DetailCardProps, type DetailRowProps } from './DetailCard';
 export { ToastProvider, useToast, type ToastOptions, type ToastVariant, MAX_TOASTS, DEFAULT_TOAST_DURATION } from './Toast';

@@ -1,7 +1,7 @@
 import { AppError, notFound } from '../../shared/errors';
 import { coverageFailures, coverageStatus, normaliseCoverage, type CoverageFailure, type CoverageInput, type NormalisedCoverage } from '../../shared/coverage';
 import { personRef } from '../../shared/person';
-import { isoDate, nowInZone, parseDate } from '../../shared/time';
+import { dateInZone, isoDate, parseDate } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
 import * as insuranceCompanyService from '../insurance-company/insurance-company.service';
 import * as patientRepository from './patient.repository';
@@ -64,9 +64,12 @@ export type Coverage = ReturnType<typeof toCoverage>;
 
 // ---- helpers ------------------------------------------------------------------------------------------------
 
-/** The organisation's calendar day — the coverage dates and the expiry status follow it. */
-export const organizationToday = async (organization_id: string) =>
-  nowInZone((await repo.findOrganizationTimezone(organization_id))?.timezone ?? 'UTC').date;
+/**
+ * The organisation's calendar day — the coverage dates and the expiry status follow it. 048 (MVP v1.46 §7): also the
+ * bound of a date of birth; `now` lets a test stand at 00:30 in Riyadh.
+ */
+export const organizationToday = async (organization_id: string, now: Date = new Date()) =>
+  dateInZone(now, (await repo.findOrganizationTimezone(organization_id))?.timezone ?? 'UTC');
 
 const assertPatient = async (patientId: string, organization_id: string) => {
   if (!(await patientRepository.findRecord(patientId, organization_id))) throw notFound('errors.patient_not_found');

@@ -570,6 +570,37 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-27 | 045 three-decimal-currencies (audit 2026-10-25 FIN-04, the owner's choice of full support; MVP v1.43 §12 rule 36, §19; migration `20261027100000_money_three_decimals` — 42 clinic money columns widened to `numeric(13,3)`, additive: KWD / BHD / OMR / JOD clinics price, bill, collect, report, export and message in fils; two-decimal clinics unchanged; platform billing SAR) | yes (2026-10-28, `git merge --no-ff` — on the owner's go) | server 374 units / 7,801 tests (10 conditional skips; 12 units that timed out or lost their database password mid-run — a scratch file older than a day was cleaned away — re-run alone: all green); clinic 305 files / 2,965 (1 existing skip), build:check 253.3 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere (no new warning); migration safety OK (one additive widening); e2e not re-run |
 | 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | server 372 processes / 7,793 tests (10 conditional skips; 27 units that timed out under memory pressure re-run alone: all green, `channels/settings` needs ~85 s of set-up on this machine); clinic 305 files / 2,930 (1 existing skip), build:check 253.4 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK. The gate found two defects, fixed here: cancelling a visit whose appointment was completed by other means moved it back to Checked-in (only a reopened visit's appointment returns now — §21 Appointment cycle 2); a Today-board test still expected the old no-show call |
 | 2026-10-27 | 047 branch-access (audit 2026-10-25 Wave 2 TEN-02; the owner's answers of 2026-10-27; MVP v1.45 §6 rule 35; migration `20261027210000_branch_access` — additive: `user_branches` under forced RLS filled with every member's default branch, permission `branches:access_all` granted to Owner / Admin / Accountant) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | combined local gate of 045–049 on the 049 branch (2026-10-28): server 385 processes / 7,924 tests (10 conditional skips; the 6 units fixed during the run re-run alone: green); clinic 3,025 tests (1 existing skip; 2 text-suggestion tests slow under memory pressure pass alone 15 / 15), build:check 255.6 / 267 KB; console 258, build:check 196.4 / 200 KB; kit 222; site 91 + build; lint, typecheck and migration safety clean. The gate found and fixed: follow-up rows answering an internal `branch_id`; manual and plan invoices filed in the member's active branch (now the patient's branch when the member works there); two tests updated for branch access (a doctor's CSV export defaults to their branch; the ticket tests assign the desk to its branches) |
+| 2026-10-28 | 048 registration-polish (the clinic's feedback of 2026-10-27, G1; the owner's answers D1–D4 of 2026-10-28; MVP v1.46 §7 rows and rules 12 / 15, §8 rule 18, §21 Patient 6–7; no migration: kit `PersonFigure` — the man / woman figure on the gender buttons and as the picture of a patient without a photo; a date of birth never after the clinic's today — `max` on both forms, refused before sending, the server on the organisation's own day for create / update / import (the UTC-midnight bug); Arabic «قائمة الانتظار» / «قائمة انتظار الحجز», server messages included; quick registration gender required) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | combined local gate of 045–049 on the 049 branch (2026-10-28): server 385 processes / 7,924 tests (10 conditional skips; the 6 units fixed during the run re-run alone: green); clinic 3,025 tests (1 existing skip; 2 text-suggestion tests slow under memory pressure pass alone 15 / 15), build:check 255.6 / 267 KB; console 258, build:check 196.4 / 200 KB; kit 222; site 91 + build; lint, typecheck and migration safety clean. The gate found and fixed: follow-up rows answering an internal `branch_id`; manual and plan invoices filed in the member's active branch (now the patient's branch when the member works there); two tests updated for branch access (a doctor's CSV export defaults to their branch; the ticket tests assign the desk to its branches) |
+
+### 048 registration-polish — hand-off (2026-10-28, MVP v1.46 — merged 2026-10-29 on the owner's go)
+
+The clinic's feedback of 2026-10-27 (brief `feedback-briefs-2026-10-28/g1-registration-labels.md`, points 1–3), the owner's
+answers of 2026-10-28 (D1 = B, D2 = C, D3 = none, D4 = A). Spec / plan / research / tasks: `specs/048-registration-polish/`.
+Stacked on 047 — merge 046 and 047 first.
+
+**Written by an agent, then compiled and tested in the combined 045–049 gate** (tests first)
+- **Gender figure** — the kit exports `PersonFigure` (the two figures `Avatar` already drew); `components/patients/gender.tsx`
+  `genderOptions(t)` puts it before *Male* / *Female* on the registration and edit form and the booking dialog's quick
+  registration (the radio names stay "Male" / «ذكر»). `ImageAvatar` now keeps `gender`, so a male or female patient without
+  a photo (or while it loads, or when it cannot be read) shows the figure on the hub header (full and condensed), the
+  header search, the dashboard search and the pre-visit card; the form's photo box follows the gender as it is picked.
+  Initials stay for `other`, no gender, and staff. Gallery: *PersonFigure* section and gender avatars.
+- **Date of birth** — `max` = today on both birth-date fields (the browser calendar stays); a later date typed by hand is
+  refused under the field (`add_patient.dob_future`) before any request. Server: `checkDateOfBirth(value, field, required,
+  today)` compares the calendar day with the organisation's today (`organizationToday(org, now)`, its `timezone`); create and
+  update assert it (`validation.future_date`, 400 on the field), the validator keeps only a coarse UTC-tomorrow bound, and an
+  import preview works out the clinic's today once for the date of birth and the registration date. Today's date is now
+  accepted at 00:30 in Riyadh (it was refused until 03:00). No lower limit.
+- **Arabic names** — 13 client values and the top-bar title («قائمة انتظار اليوم») move from «غرفة الانتظار» to «قائمة
+  الانتظار» («قبل الدخول إلى قائمة الانتظار» for the check-in payment); 6 server queue messages likewise; the 5 server
+  waitlist messages now say «قائمة انتظار الحجز». English unchanged. User stories EN / AR and the Help topic updated.
+- **Quick registration** — Gender carries the required mark and a second click keeps the choice.
+
+**Gate** — the feature-log row (the combined 045–049 gate).
+
+**Not verified here** — the Arabic browser walk (`docs/todo-later.md` *048*).
+
+**Owner** — merge after 047, on your go; the Arabic walk.
 
 ### 047 branch-access — hand-off (2026-10-27, MVP v1.45 — merged 2026-10-29 on the owner's go)
 

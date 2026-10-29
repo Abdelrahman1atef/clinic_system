@@ -161,7 +161,8 @@ describe('<AdminBillingSettings>', () => {
     renderAdmin();
     expect(await screen.findByRole('heading', { name: 'إعدادات الفوترة' })).toBeInTheDocument();
     expect(screen.getByText('دينا الطبيبة')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'الدفع قبل غرفة الانتظار' })).toBeChecked();
+    // 048 (MVP v1.46 §8 rule 18, D4): the day's queue is «قائمة الانتظار» in Arabic.
+    expect(screen.getByRole('checkbox', { name: 'الدفع قبل الدخول إلى قائمة الانتظار' })).toBeChecked();
     expect(screen.getByRole('option', { name: 'حصة المريض كاملة' })).toBeInTheDocument();
   });
 

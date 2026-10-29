@@ -280,7 +280,7 @@ export function PatientHubHeader({
     return (
       <div className="space-y-ds-2 pb-ds-2">
         <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-2">
-          <ImageAvatar name={names.primary} size="sm" src={patient.photo_url} />
+          <ImageAvatar name={names.primary} size="sm" gender={patient.gender} src={patient.photo_url} />
           <h1 className="min-w-0 truncate text-lg font-semibold text-text">{names.primary}</h1>
           {statusBadge}
           {incompleteBadge}
@@ -305,8 +305,9 @@ export function PatientHubHeader({
   return (
     <div className="space-y-ds-3 pb-ds-3">
       <div className="flex flex-wrap items-start gap-ds-4">
-        {/* 021 US18 (FR-001): the patient's photo; the initials without one. */}
-        <ImageAvatar name={names.primary} size="lg" src={patient.photo_url} />
+        {/* 021 US18 (FR-001): the patient's photo; 048 (MVP v1.46 §7 rule 12): the gender figure without one (initials
+            when no gender is recorded). */}
+        <ImageAvatar name={names.primary} size="lg" gender={patient.gender} src={patient.photo_url} />
         <div className="min-w-0 flex-1 space-y-ds-2">
           <div>
             <div className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">

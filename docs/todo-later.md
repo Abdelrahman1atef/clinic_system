@@ -181,6 +181,24 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 048 registration polish (owner — the clinic's feedback of 2026-10-27, your answers of 2026-10-28)
+
+Written on `048-registration-polish` (MVP v1.46), stacked on 047; the local gate has not been run yet — run it, then merge on
+your go after 047. To check in Arabic after the merge, signed in as a receptionist (`clinic_app`):
+
+- [ ] **Registration** — *Add patient*: «ذكر» / «أنثى» each show a figure; picking one turns the *Photo* box from initials
+      into that figure; a chosen photo replaces it. The calendar of *تاريخ الميلاد* stops at today; a later date typed by
+      hand is refused under the field. Also *Register and book*, *Register and check in* and *Edit patient*.
+- [ ] **Quick registration** — booking dialog → *New patient*: the gender carries the required mark, a second click keeps it.
+- [ ] **Patient pictures** — a patient without a photo shows the figure on the file header (also once scrolled), the header
+      search, the dashboard search and the pre-visit card; a patient imported without a gender still shows initials.
+- [ ] **Names** — the dashboard card, the top-bar button and its dialog («قائمة انتظار اليوم»), the waiting table, the
+      billing setting «الدفع قبل الدخول إلى قائمة الانتظار»; adding / removing a waitlist entry says «قائمة انتظار الحجز».
+- [ ] **Just after midnight** (optional) — register a newborn with today's date between 00:00 and 03:00: accepted.
+- [ ] **Still open (your call)** — figures in the visits, plans and waitlist tables and the Today board (their lists carry
+      no gender today); an oldest allowed year of birth (D3 = none for now); the native calendar's day / month / year order
+      follows the browser's language (D2 = C).
+
 ## 047 branch access (owner — audit Wave 2 TEN-02, your answers of 2026-10-27)
 
 Built on `047-branch-access` (MVP v1.45 §6 rule 35), stacked on 046; merges on your go after 046. To check after the merge,

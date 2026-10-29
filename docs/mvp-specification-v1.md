@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.45 (1.45 — 2026-10-27, feature 047 (branch access, production readiness audit 2026-10-25 Wave 2
+> **Document Version:** 1.46 (1.46 — 2026-10-28, feature 048 (registration polish, the clinic's feedback of 2026-10-27;
+> owner decisions 2026-10-28): §7 rule 12 — a patient without a photo shows a man or woman figure for a male or female
+> patient, initials only when the gender is not recorded or `other`; `gender` row — the Male / Female choice carries the
+> same figure; `date_of_birth` row and rule 15 — a date of birth (and an import's registration date) is never after the
+> clinic's today in its own time zone (§5), today itself accepted at any hour, no lower limit; §8 rule 18 — Arabic
+> names: the waiting room «قائمة الانتظار», the appointment waitlist «قائمة انتظار الحجز»; §21 Patient 6–7.)
+> (1.45 — 2026-10-27, feature 047 (branch access, production readiness audit 2026-10-25 Wave 2
 > TEN-02; owner decisions 2026-10-27): §6 rule 4 and rule 35 — a member works in the branches they are assigned to (one
 > default, the active one switched in the header and sent as `X-Branch-Id`); the work lists and every action are limited to
 > them; the patient file stays clinic-wide (every branch, read); `branches:access_all` (Owner, Admin, Accountant) sees
@@ -1171,8 +1177,8 @@ PUT    /api/v1/providers/:id/schedule               # Set provider schedule
 | first_name_ar          | String    | Optional             |                                    |
 | middle_name_ar         | String    | Optional             | (v1.13)                            |
 | last_name_ar           | String    | Optional             |                                    |
-| date_of_birth          | Date      | Required on create   | Cannot be blanked later (v1.13); *v1.21*: may be missing on an imported patient (rule 19) |
-| gender                 | Enum      | male/female/other    | Required on create; cannot be blanked later (v1.14); *v1.21*: may be missing on an imported patient (rule 19) |
+| date_of_birth          | Date      | Required on create   | Cannot be blanked later (v1.13); *v1.21*: may be missing on an imported patient (rule 19); *v1.46*: never after the clinic's today — its own calendar day in the organisation's time zone (§5), today accepted at any hour; no lower limit |
+| gender                 | Enum      | male/female/other    | Required on create; cannot be blanked later (v1.14); *v1.21*: may be missing on an imported patient (rule 19); *v1.46*: the Male / Female choice shows a man / woman figure beside its label, also as the patient's default picture (rule 12) |
 | national_id            | String    | Optional             | National/Iqama ID                  |
 | nationality            | String(2) | Optional, ISO 3166-1 alpha-2 | *v1.16* — shown with its English/Arabic country name |
 | photo_key              | String    | Optional             | *v1.16* — storage key of the patient's photo (JPEG/PNG ≤ 2 MB, rule 12) |
@@ -1298,7 +1304,10 @@ Patient Hub
     (default 50, at most 100) and returns `next_cursor`; there is no overall cap. Appointment items carry their id.
 12. *v1.16* — **Photo**: a patient photo is uploaded (Patients Update) as JPEG or PNG of at most 2 MB, content
     checked as in §16 rule 13, stored with the storage abstraction outside the documents list, replacing the
-    previous one (the replacement is audited); shown on every patient card, initials when none.
+    previous one (the replacement is audited); shown on every patient card. *v1.46*: when there is none (or while it
+    loads, or when it cannot be read), a male or female patient shows a man or woman figure instead: the hub header,
+    the pre-visit card, the search results, the patient list and the registration form's photo box, which follows the
+    gender as it is picked. Initials remain when the gender is not recorded or is `other`, and for staff.
 13. *v1.16* — **Coverage**: a patient has at most one current `PatientCoverage`; none means cash. Recording a new one
     (Patients Update) ends the current one (`valid_to` = today) in the same transaction; earlier ones are kept and
     never deleted. `discount` needs `discount_pct`; `insurance` needs `insurance_company_id` (an active company of
@@ -1328,12 +1337,13 @@ Patient Hub
     *first name*, *last name* and *phone* columns is refused. Every row is checked with the registration rules of this
     section — names, phone (canonical form of rule 3 with the branch's country), and every optional field's format —
     except that a missing date of birth or gender does not refuse the row (rule 19); a value that is present but
-    invalid (a date in the future, an unknown gender, a malformed e-mail, an unknown nationality code) refuses it.
+    invalid (a date after the clinic's today — *v1.46*: its own calendar day, as the `date_of_birth` row —, an unknown
+    gender, a malformed e-mail, an unknown nationality code) refuses it.
     Values are stored as plain text (never evaluated); dates are `YYYY-MM-DD` or `DD/MM/YYYY`; Arabic-Indic digits are
     accepted. Optional columns: middle names, Arabic names, date of birth, gender, national id, nationality, secondary
     and WhatsApp numbers, e-mail, address, city, blood type, emergency contact (name, phone, relation), preferred
     language, occupation, allergies / chronic conditions / medications / tags (separated by `;`), medical notes,
-    previous file number and registration date (not in the future; the import date when missing). A holder may send at
+    previous file number and registration date (not after the clinic's today; the import date when missing). A holder may send at
     most 10 previews an hour (429 `errors.too_many_attempts`, as §6 rule 17).
 16. *v1.21* — **Preview**: every row is placed in exactly one group — **ready** (with *incomplete* marked when the date
     of birth or gender is missing), **possible duplicate** (it matches an existing patient of the organisation, or an
@@ -1612,7 +1622,9 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     appointments readable by the caller (own scope applies) with patient (name, number, alert flags), provider,
     room, status, `check_in_time`, the encounter's status and start time, and whether an intake exists (feature 020).
     The board groups them *Not arrived* (Scheduled, Confirmed), *At the desk — awaiting payment* (*v1.35*, Awaiting
-    payment — rule 22), *Waiting* (Checked-in), *In chair* (In-progress), *Done* (Completed) and *No-show / Cancelled*. It is the waiting list of the **clinic dashboard**, the home page
+    payment — rule 22), *Waiting* (Checked-in), *In chair* (In-progress), *Done* (Completed) and *No-show / Cancelled*. It is the waiting list of the **clinic dashboard** (*v1.46*: named «قائمة الانتظار» in Arabic and
+    *Waiting room* in English; the appointment waitlist of this section is «قائمة انتظار الحجز» / *Waitlist* on every
+    screen and server message, so the two never share a name), the home page
     of every user with Appointments Read; others keep the dashboard (§15). It refreshes at least once a minute and
     on demand (its title is a refresh button). Each card also carries the visit category (§9 rule 23 — the fixed
     category once the encounter started, else the rule's answer for that day), the follow-ups since the last new
@@ -4708,6 +4720,8 @@ migrations/
 | 3 | Patient has allergies/chronic conditions | Display prominent alert on all clinical screens |
 | 4 | Patient requests data deletion | Soft-delete only; medical records retained for legal compliance |
 | 5 | Minor patient (< 18) | Emergency contact is mandatory |
+| 6 | Today's date of birth entered just after midnight (before 03:00 at UTC+3, 04:00 at UTC+4) | *v1.46*: accepted — "today" is the clinic's calendar day in its time zone (§5), never UTC; a later date is refused with `validation.future_date` on create, update and import; the form's calendar offers no later day |
+| 7 | Patient without a photo | *v1.46*: the man / woman figure for a male / female patient; initials when the gender is not recorded or `other` (§7 rule 12) |
 
 ### Appointment
 

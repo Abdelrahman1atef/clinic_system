@@ -108,8 +108,9 @@ export const applyChunk = <T extends { n: number; group: string; values: Record<
     return results;
   });
 
+/** The target branch, with its organisation's time zone (048: the clinic's today bounds the rows' dates). */
 export const findBranchOfOrg = (branch_id: string, organization_id: string) =>
-  prisma.branch.findFirst({ where: { id: branch_id, organization_id }, select: { id: true, country: true } });
+  prisma.branch.findFirst({ where: { id: branch_id, organization_id }, select: { id: true, country: true, organization: { select: { timezone: true } } } });
 
 const sqlList = (values: readonly string[]) => Prisma.join(values.map((v) => Prisma.sql`${v}`));
 

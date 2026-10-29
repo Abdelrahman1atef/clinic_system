@@ -23,6 +23,8 @@ export interface PhotoPickerProps {
   label: string;
   /** Whose photo — the initials when there is none. */
   personName: string;
+  /** 048 (MVP v1.46 §7 rule 12): a patient's gender — the man / woman figure instead of the initials when there is no photo. */
+  gender?: string | null;
   /** The stored photo's address (`photo_url` / `avatar_url`). */
   currentUrl?: string | null;
   /** The file chosen and not saved yet (shown instead of the stored photo). */
@@ -35,10 +37,11 @@ export interface PhotoPickerProps {
 }
 
 /**
- * 021 US18 (FR-115, FR-116): choose a person's photo — the stored one (or the initials), the chosen one as a preview, and
- * a refusal of other formats or sizes before anything is sent. The owner saves the file (with its form, or at once).
+ * 021 US18 (FR-115, FR-116): choose a person's photo — the stored one (or the initials; 048: a patient's gender figure),
+ * the chosen one as a preview, and a refusal of other formats or sizes before anything is sent. The owner saves the file
+ * (with its form, or at once).
  */
-export function PhotoPicker({ name, label, personName, currentUrl, file, onFile, error, disabled }: PhotoPickerProps) {
+export function PhotoPicker({ name, label, personName, gender, currentUrl, file, onFile, error, disabled }: PhotoPickerProps) {
   const { t } = useTranslation();
   const preview = usePreview(file);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -58,7 +61,7 @@ export function PhotoPicker({ name, label, personName, currentUrl, file, onFile,
         {preview ? (
           <Avatar size="lg" name={personName} src={preview} alt={label} />
         ) : (
-          <ImageAvatar size="lg" name={personName} src={currentUrl} alt={label} />
+          <ImageAvatar size="lg" name={personName} gender={gender} src={currentUrl} alt={label} />
         )}
         <div className="space-y-ds-1">
           <FileTrigger name={name} accept={IMAGE_TYPES.join(',')} disabled={disabled} onFiles={choose}>
