@@ -1,12 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VisitServicesCard } from '../../../components/encounters/VisitServicesCard';
 import * as encountersApi from '../../../api/encounters';
 import type { VisitConsultation } from '../../../api/invoices';
+import { resetPreferences } from '../../../preferences/store';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
-import { makeApiError } from '../../mocks/api';
+import { adminUser, makeApiError } from '../../mocks/api';
 
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), updateProcedure: vi.fn() }));
 
@@ -150,6 +151,61 @@ describe('<VisitServicesCard>', () => {
       await switchLanguage('ar');
       renderCard({ consultation: consultation({ state: 'no_charge', amount: '0.00', no_charge_reason: 'waived' }) });
       expect(within(screen.getByTestId('visit-consultation')).getByText('استشارة جديدة')).toBeInTheDocument();
+    });
+  });
+
+  /** 051 (MVP v1.49 §9 rules 26–27; spec FR-016, US6 scenario 3): each row's teeth and the diagnosis it treats. */
+  describe('Tooth and Linked to (051)', () => {
+    afterEach(() => resetPreferences());
+
+    const fdiUser = { ...adminUser, preferences: { ...adminUser.preferences, tooth_label_mode: 'fdi' } };
+    const linked = (over: Partial<encountersApi.LinkedDiagnosis> = {}): encountersApi.LinkedDiagnosis => ({
+      id: 'd1', code: 'K02.52', name: 'Dentin caries', name_ar: 'تسوس العاج', encounter_id: 'e1', ...over,
+    });
+    const TEETH_ROWS = [
+      procedure('pr1', 'Filling', { tooth_number: 18, tooth_surface: ['M', 'O'], diagnosis_id: 'd1', diagnosis: linked() }),
+      procedure('pr2', 'Partial denture', {
+        tooth_number: 4, dental: { tooth_procedure_id: 'tp', kind: 'removable_partial_denture', material: null, covered_teeth: [4, 5, 12], shade: null, notes: null },
+        diagnosis_id: 'd2', diagnosis: linked({ id: 'd2', code: null, name: 'Edentulism', name_ar: null, encounter_id: 'e0' }),
+      }),
+      procedure('pr3', 'Oral hygiene advice'),
+    ];
+    const cellsOf = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement);
+
+    it("shows each row's tooth with its surfaces in the reader's notation, the covered teeth of spanning work, or —", () => {
+      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />, { user: fdiUser });
+      expect(screen.getByRole('columnheader', { name: 'Tooth' })).toBeInTheDocument();
+      expect(cellsOf('Filling').getByTestId('service-teeth')).toHaveTextContent('37 (M, O)');
+      expect(cellsOf('Partial denture').getByTestId('service-teeth')).toHaveTextContent('15, 14, 24');
+      expect(cellsOf('Oral hygiene advice').getByTestId('service-teeth')).toHaveTextContent('—');
+    });
+
+    it('names the linked diagnosis with its code, marks one from an earlier visit, and — without one', () => {
+      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
+      expect(screen.getByRole('columnheader', { name: 'Linked to' })).toBeInTheDocument();
+      const filling = cellsOf('Filling').getByTestId('service-diagnosis');
+      expect(filling).toHaveTextContent('K02.52');
+      expect(filling).toHaveTextContent('Dentin caries');
+      expect(filling).not.toHaveTextContent('Earlier visit');
+      expect(cellsOf('Partial denture').getByTestId('service-diagnosis')).toHaveTextContent('Edentulism');
+      expect(cellsOf('Partial denture').getByTestId('service-diagnosis')).toHaveTextContent('Earlier visit');
+      expect(cellsOf('Oral hygiene advice').getByTestId('service-diagnosis')).toHaveTextContent('—');
+    });
+
+    it('names the diagnosis in Arabic for an Arabic reader', async () => {
+      await switchLanguage('ar');
+      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
+      expect(screen.getByText('تسوس العاج')).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: 'السن' })).toBeInTheDocument();
+    });
+
+    it('lists the tooth beside each name when cancelling the selected services', async () => {
+      const user = userEvent.setup();
+      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />, { user: fdiUser });
+      await user.click(screen.getByRole('checkbox', { name: 'Select Filling' }));
+      await user.click(screen.getByRole('button', { name: 'Cancel selected (1)' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Cancel the selected services?' });
+      expect(within(dialog).getByRole('listitem')).toHaveTextContent('Filling · 37 (M, O)');
     });
   });
 });

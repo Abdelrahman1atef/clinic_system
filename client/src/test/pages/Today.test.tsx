@@ -214,9 +214,9 @@ describe('<Today>', () => {
       renderToday(frontDesk);
       const sara = await cardOf('Sara Ali');
       for (const name of ['Check in', 'Record intake', 'No-show', 'Open patient']) expect(within(sara).getByRole('button', { name })).toBeInTheDocument();
-      expect(within(sara).queryByRole('button', { name: 'Start visit' })).toBeNull();
+      expect(within(sara).queryByRole('button', { name: 'Open visit' })).toBeNull();
       expect(within(await cardOf('Patient a2')).getByRole('button', { name: 'Edit intake' })).toBeInTheDocument();
-      expect(within(await cardOf('Patient a2')).queryByRole('button', { name: 'Start visit' })).toBeNull();
+      expect(within(await cardOf('Patient a2')).queryByRole('button', { name: 'Open visit' })).toBeNull();
       expect(within(await cardOf('Patient a3')).queryByRole('button', { name: 'Open visit' })).toBeNull();
       expect(within(await cardOf('Patient a4')).getByRole('button', { name: 'Book follow-up' })).toBeInTheDocument();
 
@@ -248,9 +248,25 @@ describe('<Today>', () => {
       const waiting = await cardOf('Patient a2');
       expect(within(waiting).queryByRole('button', { name: 'Check in' })).toBeNull();
       expect(within(await cardOf('Patient a3')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
-      await userEvent.click(within(waiting).getByRole('button', { name: 'Start visit' }));
+      // 051 (MVP v1.49 §8 rule 27): one *Open visit* — on a waiting patient it starts the visit.
+      await userEvent.click(within(waiting).getByRole('button', { name: 'Open visit' }));
       expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a2' });
       expect(await screen.findByText('target /encounters/e9?from=today')).toBeInTheDocument();
+    });
+
+    it('doctor (051, MVP v1.49 §8 rule 18): Done is folded behind Show closed visits (n); a closed visit opens from it', async () => {
+      renderToday(doctorUser);
+      const dina = await column('Dina Doctor');
+      expect(within(dina).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Not arrived', 'Waiting', 'In chair']);
+      expect(screen.queryByRole('article', { name: /Patient a4/ })).toBeNull();
+      const fold = within(dina).getByRole('button', { name: 'Show closed visits (1)' });
+      expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await userEvent.click(fold);
+      const done = within(dina).getByRole('group', { name: 'Done' });
+      const closed = within(done).getByRole('article', { name: /Patient a4/ });
+      await userEvent.click(within(closed).getByRole('button', { name: 'Open visit' }));
+      expect(await screen.findByText('target /encounters/e4?from=today')).toBeInTheDocument();
+      expect(encountersApi.create).not.toHaveBeenCalled();
     });
 
     it('doctor: sees only their own board — no provider filter (own scope)', async () => {

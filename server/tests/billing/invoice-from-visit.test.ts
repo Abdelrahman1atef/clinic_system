@@ -105,8 +105,11 @@ describe('billing: invoice from a visit', () => {
     it('takes completed procedures only, at their snapshots (quantity and discount included)', async () => {
       const v = await completeVisit({
         complete: false,
-        procedures: [{ name: 'Crown', unit_price: '500.00', quantity: 2, discount: '100.00', tooth_number: 14 }, { name: 'Dropped', unit_price: '70.00' }],
+        procedures: [{ name: 'Crown', unit_price: '500.00', discount: '100.00', tooth_number: 14 }, { name: 'Dropped', unit_price: '70.00' }],
       });
+      // 051 (MVP v1.49 §9 rule 27): the API records a toothed service as quantity 1; a row recorded before v1.49 keeps its
+      // quantity 2, and billing takes it at its snapshot.
+      await prisma.procedure.update({ where: { id: v.procedureIds[0] }, data: { quantity: 2, total_price: 900 } });
       await prisma.procedure.update({ where: { id: v.procedureIds[1] }, data: { status: 'cancelled' } });
       const done = await post(ctx.doctor.token, `encounters/${v.id}/complete`);
       const crown = (await invoiceOf(done.body.data.invoice_id)).items.find((i) => i.description === 'Crown') as Line & { tooth_number: number };

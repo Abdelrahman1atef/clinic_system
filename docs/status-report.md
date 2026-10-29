@@ -574,6 +574,69 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-28 | 049 setup-readiness (owner request and decisions of 2026-10-28, Lane 3; D1 = A; MVP v1.47 §5 SR1–SR9 and the rules it amends; migration `20261029100000_setup_readiness` — `organizations` default fees nullable without default + `billing_confirmed_at`, `pending_signups.owner_is_provider`, a per-organisation data step (default 0 → not set, the confirmation from history) and a rollback script: the *Finish setup* list for every clinic (card + bar), a fee not set is not 0, only the action that needs it refused with `setup_required` and a link, the Owner as provider at creation) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | GATE049 |
 | 2026-10-29 | bugfix/setup-after-changes (owner request 2026-10-29: "any update that needs setup — users of any role, a branch — must show in the to-do"; MVP v1.47 §5 SR10, §21 *Setup readiness* 13–16; no migration, no new route or permission): the *Finish setup* list adds the required `branch_providers` (a doctor working in every active branch), lists the branches without rooms or services and the members invited and not joined or holding the Doctor role without *Is provider*, and a branch or member added after *Hide* that still needs setup brings the card back; a listed branch opens *Branches* at that branch's hours or rooms (`?branch=<id>#hours`) | yes (2026-10-29, `git merge --no-ff` — on the owner's request) | server tests/onboarding 13/13; client OnboardingChecklist, AdminBranchSettings, SetupBanner, Dashboard, ClinicDashboard, locales 93/93 + architecture, tokens, design system 33/33; server + client typecheck green |
 | 2026-10-28 | 050 reception-money (the dentist's feedback of 2026-10-27, G2; the owner's answers D1–D6 of 2026-10-28, Lane 3 — H1 §20, H5 data step; MVP v1.48 §12 rules 22, 25, 37, §20; migration `20261029110000_reception_money` — index `payments (organization_id, received_by, created_at)`, permission `income:read` and a per-organisation data step (system Owner / Admin / Accountant all, Doctor own; custom roles reading invoices at the matching scope; system Receptionist `payments:read` all → own) with a rollback script: the front desk never reads the doctors' income or the insurers' money (API 403), its payment lists are its own, *My collections* + the hand-over slip) | no — branch `050-reception-money` (stacked on 049), merge on the owner's go after 049 | GATE050 |
+| 2026-10-28 | 051 doctor-visit-flow (clinic feedback of 2026-10-27, G3 points 1–8; the owner's answers of 2026-10-28, Lane 3 — H1 new rules, field and setting; MVP v1.49 §5, §8 rules 18 and 27, §9 rules 8, 10, 16, 21, 26–27, §19, §20, §21 Encounter 5–11, §22; migration `20261029120000_doctor_visit_flow` — `procedures.diagnosis_id` (FK → diagnoses, SET NULL, index) and `organizations.services_need_diagnosis` (default false), additive, no data step: *Open visit* / *Close visit*, the doctor's *Open* / *Closed visits* waiting room, one *Diagnosis* section, services linked to a diagnosis (required by the setting), one procedure per tooth, *Tooth* / *Linked to*, *Visits* with an upload per visit) | no — branch `051-doctor-visit-flow` (stacked on 050), merge on the owner's go after 050 | GATE051 |
+
+### 051 doctor-visit-flow — hand-off (2026-10-28, MVP v1.49 — on its branch, not merged)
+
+Clinic feedback of 2026-10-27, G3 points 1–8 (design brief `specs/051-doctor-visit-flow/research.md`), the owner's decisions
+of 2026-10-28 (final). Spec / plan / tasks / amendment: `specs/051-doctor-visit-flow/`. Stacked on 050 (and 045's money
+helpers) — merge 046–050 first. The spec's §9 rules 26–27 were still free in v1.48 (§9 ended at rule 25), so they kept their
+numbers; §21 *Encounter* gained rows 5–11.
+
+**Written by the agent** (tests first; none run yet — the gate is the owner's next step, see *Gate*)
+- **Open visit / Close visit** (§8 rule 27, §9 rule 8) — `useTodayActions` has one *Open visit* (start, or resume on 409, a
+  Checked-in patient — providers; open an In-progress visit; open a completed one read-only with Encounters Read and its
+  scope; never while Awaiting payment) and *Close visit* on an In-progress row (providers, Encounters Update with its scope, a
+  kit `Modal` confirmation → `POST /encounters/:id/complete`, toast, board refresh; an empty visit shows the server's
+  refusal). The label key `appointments.actions.start_visit` is gone (`AppointmentDialog`, `PreVisitPanel`, `PatientHub`
+  read *Open visit*); `encounter.actions.complete` reads *Close visit* / «إغلاق الزيارة», its confirmation names the invoice
+  and *Treatment finished*.
+- **Doctor's waiting room** (§8 rules 18, 27) — `isDoctorBoard` (todayGroups.ts): a provider whose Appointments Read is own.
+  `WaitingTable` opens on *Open* (awaiting payment, waiting, in chair) beside *Closed visits (n)* and *All*; `TodayBoard` folds
+  *Done* behind *Show closed visits (n)*. Reception, the Owner and the Admin keep *All* and every group (they take payments on
+  *Done* rows) — the owner may want the treating Owner on the doctor's view too (`docs/todo-later.md` *051*).
+- **Diagnosis section** (§9 rule 16) — `Encounter.tsx` sections `history, diagnosis, procedures, chart, skin, perio, plan,
+  documents, summary`; `?panel=complaint|findings` open *Diagnosis*; an open visit and the strip's intake open it; the section
+  holds the intake, the chief complaint, `EncounterFindingsCard kinds={['symptom','sign']}`, the notes with one *Save notes*,
+  and `EncounterFindingsCard kinds={['diagnosis','chronic_condition']}` (new `kinds` / `title` / `searchLabel` props). Mark =
+  a diagnosis-kind finding (`visitSteps`); count = all findings. Help topic `record_diagnosis` replaces
+  `record_complaint_notes` + `record_findings`.
+- **Services and diagnoses** (§9 rule 26) — server: `diagnosis_id` on create / update (validator, `PROCEDURE_CREATE_FIELDS`),
+  `assertDiagnosisLink` (diagnosis kind, same patient, not removed, visit not cancelled, own scope → this visit or the
+  caller's), `errors.procedure_diagnosis_required` with the setting on (an edit may change, not clear; status-only cancel
+  free; an unchanged link is not re-checked), `removeDiagnosis` → 409 `errors.diagnosis_linked_to_service` `{ services }`,
+  `GET /encounters/:id` + `services_need_diagnosis`, `earlier_diagnoses` (in progress only, reader's scope, ≤ 50), procedures
+  carry `diagnosis`. Client: `DiagnosisPicker` (this visit's then earlier visits' diagnoses, `autoPickDiagnosis` by tooth →
+  only one, the reminder, *Open Diagnosis*, inline *Add diagnosis*), `ProcedureDialog` props, the Services reminder Alert,
+  `AdminOrg` toggle *Services need a diagnosis*.
+- **One procedure per tooth** (§9 rule 27) — server `quantity_per_tooth` (field `quantity`) for a toothed non-spanning new
+  procedure above 1, an edit raising a toothed row or setting a tooth on a row above 1; older rows kept. Client: the box reads
+  *N (one per tooth)* (read-only), each per-tooth save quantity 1; spanning work, toothless services and older multi-unit rows
+  keep the box. `VisitServicesCard` *Tooth* (`toothWithSurfacesOf` / covered teeth / "—") and *Linked to* (code, name in the
+  reader's language, *Earlier visit*), the tooth in the *Cancel selected* list.
+- **Visits** (§9 rule 16) — `PatientVisitHistory` lists this visit first (*This visit*), counts every row, and offers *Add photo
+  or X-ray* (`FileTrigger` beside the row's link → `DocumentUploadDialog` with that visit, category X-ray, the picked files)
+  to Documents Upload holders on rows that are not cancelled.
+- **Migration** `20261029120000_doctor_visit_flow` — additive (two columns, one FK `ON DELETE SET NULL`, one index); no data
+  step, no new table / permission / route / audit entry (the link rides the audited procedure writes, the setting the
+  organisation update). Demo CLIs link their services to the diagnoses they record (`demo-clinic`, `--showcase`).
+- **Left for 052** — *Send cash / insurance bill* beside *Close visit*: the Services billing slot
+  (`data-testid="visit-services-billing"`) and the row actions are unchanged; *Close visit* = `POST /encounters/:id/complete`.
+
+**Gate** — the feature-log row (GATE051: not run by the writing agent, which had no test runner; tests to see red on 050
+first: `server/tests/encounters/{procedure-diagnosis,procedure-quantity}.test.ts`,
+`server/tests/modules/organization-diagnosis-setting.test.ts`, changed `server/tests/encounters/procedures.test.ts`,
+`server/tests/billing/invoice-from-visit.test.ts`, `server/tests/cli/{demo-clinic,demo-showcase}.test.ts`;
+`client/src/test/components/appointments/useTodayActions.051.test.tsx`, `client/src/test/pages/{Encounter.051,AdminOrg.diagnosis}.test.tsx`,
+`client/src/test/components/encounters/{DiagnosisPicker,ProcedureDialog.diagnosis}.test.tsx` and the changed visit, waiting-room,
+label and help suites; `node scripts/check-migration-safety.mjs`; `tests/architecture/{tenant-tables,rls,migrations}.test.ts`;
+e2e `critical-path` / `arabic` with the new labels).
+
+**Not verified here** — every test run, typecheck, lint, build and `prisma generate` / `migrate`; the 390 px / 1366 px checks;
+the browser walks (`docs/todo-later.md` *051*).
+
+**Owner** — run the gate, then merge after 050, on your go; turn on *Services need a diagnosis* for your clinic in
+*Organization* when the doctors are ready; the walks of `docs/todo-later.md` *051*.
 
 ### 050 reception-money — hand-off (2026-10-28, MVP v1.48 — on its branch, not merged)
 

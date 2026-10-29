@@ -32,6 +32,8 @@ const OPTIONAL_FIELDS = [
   // 028 (rule 22): the Owner requires a second factor of every staff member.
   body('mfa_required_for_all').optional().isBoolean().withMessage(msg('validation.invalid_value', 'mfa_required_for_all')).toBoolean(),
   body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
+  // 051 (MVP v1.49 §5, §9 rule 26): services need a diagnosis — off by default, the Owner's choice.
+  body('services_need_diagnosis').optional().isBoolean().withMessage(msg('validation.invalid_value', 'services_need_diagnosis')).toBoolean(),
 ];
 
 export const validateUpdateOrganization = [

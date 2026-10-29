@@ -101,7 +101,7 @@ describe('<AppointmentDialog> (021)', () => {
     expect(screen.queryByRole('button', { name: 'Start visit' })).toBeNull();
   });
 
-  it('still offers *Start visit* on a checked-in appointment without a visit, carrying the caller\'s way back', async () => {
+  it('offers *Open visit* (051: was Start visit) on a checked-in appointment without a visit, carrying the caller\'s way back', async () => {
     vi.mocked(encountersApi.create).mockReset().mockResolvedValue({ id: 'e9' } as encountersApi.EncounterDetail);
     const onClose = vi.fn();
     renderPage(<AppointmentDialog appointment={appt({ status: 'checked_in', encounter: null })} from="today" onClose={onClose} onChanged={vi.fn()} />, {
@@ -109,7 +109,7 @@ describe('<AppointmentDialog> (021)', () => {
       path: '/today',
       extraRoutes: <Route path="/encounters/:id" element={<Where />} />,
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Start visit' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open visit' }));
     expect(await screen.findByText('target /encounters/e9?from=today')).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
   });
@@ -136,7 +136,8 @@ describe('<AppointmentDialog> (021)', () => {
     renderDialog(appt({ status: 'checked_in', encounter: null }));
     await screen.findByRole('dialog');
     expect(screen.queryByText(/^Visit ENC/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open visit' })).toBeNull();
+    // 051 (§8 rule 27): one *Open visit* starts the visit too, so a checked-in arrival offers exactly one — the action, no visit line.
+    expect(screen.getAllByRole('button', { name: 'Open visit' })).toHaveLength(1);
   });
 
   it('refuses *Complete* while the visit is open, with the reason and a link to the visit', async () => {

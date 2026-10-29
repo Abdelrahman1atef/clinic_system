@@ -147,7 +147,7 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
     vi.mocked(encountersApi.complete).mockResolvedValue(completed({ invoice_id: 'inv1' }));
     renderVisit(reader);
     await screen.findByText('Visit ENC-00001');
-    await user.click(screen.getAllByRole('button', { name: 'Complete visit' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Close visit' })[0]);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
     const panel = within(await screen.findByRole('region', { name: 'Next steps' }));
@@ -215,8 +215,8 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
       vi.mocked(encountersApi.complete).mockResolvedValue(completed({ invoice_id: 'inv1' }));
       renderServices(reader);
       await screen.findByText('Visit ENC-00001');
-      expect(await services().findByText(/prepared for reception when the visit is completed/)).toBeInTheDocument();
-      await user.click(services().getByRole('button', { name: 'Complete visit' }));
+      expect(await services().findByText(/prepared for reception when the visit is closed/)).toBeInTheDocument();
+      await user.click(services().getByRole('button', { name: 'Close visit' }));
       await user.click(screen.getByRole('button', { name: 'Confirm' }));
       await waitFor(() => expect(encountersApi.complete).toHaveBeenCalled());
     });
@@ -266,7 +266,7 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
 
   const completeNow = async (user: ReturnType<typeof userEvent.setup>) => {
     await screen.findByText('Visit ENC-00001');
-    await user.click(screen.getAllByRole('button', { name: 'Complete visit' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Close visit' })[0]);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     return within(await screen.findByRole('region', { name: 'Next steps' }));
   };

@@ -1,8 +1,11 @@
 import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, Banknote, CalendarPlus, DoorOpen, LogIn, Megaphone, Receipt, Stethoscope, User, UserX, type LucideIcon } from 'lucide-react';
+import {
+  Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, LogIn, Megaphone, Receipt, Stethoscope, User, UserX, type LucideIcon,
+} from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
+import * as encountersApi from '../../api/encounters';
 import * as patientsApi from '../../api/patients';
 import * as invoicesApi from '../../api/invoices';
 import { intakeApi, type Intake } from '../../api/intake';
@@ -10,7 +13,7 @@ import { isApiError, isSetupRefusal } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
-import { useToast, type BadgeVariant } from '../ui';
+import { Button, Modal, useToast, type BadgeVariant } from '../ui';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
@@ -82,6 +85,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [admitting, setAdmitting] = useState(false);
   // 046 (MVP v1.44 §8 rule 29): a no-show before the appointment's time waits for the desk's confirmation.
   const [confirmNoShow, setConfirmNoShow] = useState(false);
+  // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row waits for the doctor's confirmation, as on the visit page.
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
@@ -100,11 +105,21 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const showCheckIn = mayUpdate && isToday && appointmentsApi.offersCheckIn(status) && !feeMissing;
   const showNoShow = mayUpdate && appointmentsApi.canTransition(status, 'no_show');
   const showIntake = writable && canRecordOnAppointment(can, { status, date: boardDate }, today);
-  // §9 rule 8: only providers open visits — their own patients, or any with full appointment access.
-  const showStart =
+  // 051 (MVP v1.49 §8 rule 27): one *Open visit*. It starts the visit of a checked-in patient (or resumes its open one) — §9
+  // rule 8: providers only, their own patients or any with full appointment access —, opens an in-progress visit, and opens a
+  // completed one read-only (Encounters Read with its scope). Never while the patient pays at the desk (rule 22) — the card's
+  // visit is never a cancelled one. Another day's board only opens visits (reception notes N11/N19): starting needs today's.
+  const atDesk = status === 'awaiting_payment';
+  const mayStart =
     writable && isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
-  const showOpenVisit =
+  const mayOpenInProgress =
     encounter?.status === 'in_progress' && can('encounters', 'read') && (own || canFully('encounters', 'read') || canFully('encounters', 'record_findings'));
+  const mayOpenCompleted = encounter?.status === 'completed' && can('encounters', 'read') && (own || canFully('encounters', 'read'));
+  const openVisitMode: 'start' | 'open' | null = atDesk ? null : mayStart ? 'start' : mayOpenInProgress || mayOpenCompleted ? 'open' : null;
+  // 051 (§8 rule 27, §9 rule 8): *Close visit* — the §9 completion of an in-progress visit from the row, after a confirmation, by
+  // a provider with Encounters Update and its scope. Not *Treatment finished* (§9 rule 24): the case stays open.
+  const showCloseVisit =
+    writable && isProvider && encounter?.status === 'in_progress' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
   // 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient, by whoever may update the appointment (a doctor: their own).
   const showCall = mayUpdate && isToday && status === 'checked_in';
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
@@ -130,7 +145,6 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const sameAsVisitInvoice = !!checkInInvoice && showOpenInvoice && card.invoice?.id === checkInInvoice.id;
   const checkInChip = canReadInvoices && checkInInvoice && !sameAsVisitInvoice ? checkInChipOf(checkInInvoice.status, t) : null;
   // 039 (MVP v1.35 §8 rule 22): a patient paying at the desk — *Take payment* and *Let in without payment*.
-  const atDesk = status === 'awaiting_payment';
   const deskInvoiceOwes = !!checkInInvoice && ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status);
   const showDeskPay = atDesk && writable && isToday && can('payments', 'create') && (deskInvoiceOwes || can('invoices', 'create'));
   // 046 (rule 28): an arrival on another day than booked is paid before the visit — never let in without payment.
@@ -226,9 +240,20 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       setIntake({ open: true, initial });
     });
 
-  const startVisit = () =>
-    act('start', async () => {
-      navigate(`/encounters/${await startVisitFromAppointment(appointment.id)}?from=today`);
+  // 051: *Open visit* — start (or resume on a 409) the visit of a checked-in patient; any other visit opens as it is.
+  const openVisit = () =>
+    act('open_visit', async () => {
+      const id = openVisitMode === 'start' ? await startVisitFromAppointment(appointment.id) : encounter?.id;
+      if (id) navigate(`/encounters/${id}?from=today`);
+    });
+
+  // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row — the page's completion (billing draft, empty visit refused).
+  const closeVisit = () =>
+    act('close_visit', async () => {
+      if (!encounter) return;
+      await encountersApi.complete(encounter.id);
+      toast.show({ variant: 'success', message: t('today.visit_closed', { name }) });
+      onChanged();
     });
 
   const createInvoice = () =>
@@ -251,8 +276,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   // The card's order (021's, with 022, 037, 039 and 041's actions where they belong).
   const actions: TodayAction[] = [
-    ...(showStart ? [entry('start', t('appointments.actions.start_visit'), Stethoscope, () => void startVisit(), 'primary', true)] : []),
-    ...(showOpenVisit && encounter ? [entry('open_visit', t('appointments.actions.open_visit'), Stethoscope, () => navigate(`/encounters/${encounter.id}?from=today`), 'primary', true)] : []),
+    ...(openVisitMode ? [entry('open_visit', t('appointments.actions.open_visit'), Stethoscope, () => void openVisit(), 'primary', true)] : []),
+    ...(showCloseVisit ? [entry('close_visit', t('today.actions.close_visit'), CheckCircle2, () => setConfirmClose(true), 'secondary', true)] : []),
     ...(showCall ? [entry('call', t('waiting.actions.call'), Megaphone, () => void callPatient(), 'secondary', true)] : []),
     ...(showCheckInPay ? [entry('check_in_pay', t('today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
     ...(showCheckIn ? [entry('check_in', t('appointments.actions.check_in'), LogIn, () => void checkIn(), showCheckInPay ? 'secondary' : 'primary', true)] : []),
@@ -287,6 +312,30 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
         }}
         onClose={() => setConfirmNoShow(false)}
       />
+      {confirmClose && (
+        <Modal
+          open
+          onClose={() => setConfirmClose(false)}
+          title={t('today.close_visit_title', { name })}
+          size="sm"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmClose(false)}>{t('common.cancel')}</Button>
+              <Button
+                isLoading={busy === 'close_visit'}
+                onClick={() => {
+                  setConfirmClose(false);
+                  void closeVisit();
+                }}
+              >
+                {t('encounter.actions.complete')}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-md text-text">{t('encounter.complete_confirm')}</p>
+        </Modal>
+      )}
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount
           the dialog and its receipt step if it happened while it is still open. */}
       {payingId && (

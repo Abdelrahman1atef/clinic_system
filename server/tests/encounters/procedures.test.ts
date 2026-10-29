@@ -29,11 +29,15 @@ describe('encounters: procedures', () => {
   afterAll(disconnectDb);
 
   it('snapshots name/price from the service, computes the total, and survives a later price change', async () => {
-    const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ service_id: serviceId, tooth_number: 14, tooth_surface: ['M', 'O'], quantity: 2, discount: '50.00' });
+    // 051 (MVP v1.49 §9 rule 27): a service on a tooth is quantity 1 — the quantity × price total is checked on a toothless row.
+    const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ service_id: serviceId, tooth_number: 14, tooth_surface: ['M', 'O'], discount: '50.00' });
     expect(res.status).toBe(201);
     expect(res.body.data.name).toBe('Composite filling');
     expect(res.body.data.unit_price).toBe('350.00');
-    expect(res.body.data.total_price).toBe('650.00');
+    expect(res.body.data.total_price).toBe('300.00');
+    const twice = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ service_id: serviceId, quantity: 2, discount: '50.00' });
+    expect(twice.status).toBe(201);
+    expect(twice.body.data.total_price).toBe('650.00');
 
     await prisma.service.update({ where: { id: serviceId }, data: { default_price: 999 } });
     const list = await request(app).get(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token));

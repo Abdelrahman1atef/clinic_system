@@ -510,7 +510,7 @@ describe('<PatientHub>', () => {
       renderHub({ user: doctorUser });
       const card = await screen.findByTestId('todays-appointment');
       expect(card).toHaveTextContent('Checked in 10:30 · Dina Doctor');
-      await user.click(within(card).getByRole('button', { name: 'Start visit' }));
+      await user.click(within(card).getByRole('button', { name: 'Open visit' }));
       expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a7' });
       expect(await screen.findByText('target /encounters/e7?from=overview')).toBeInTheDocument();
     });

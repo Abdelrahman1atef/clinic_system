@@ -12,6 +12,19 @@ import {
   Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../ui';
 import { useCurrency } from '../../hooks/useCurrency';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { toothLabelOf, toothWithSurfacesOf, type LabelMode } from '../dental/teeth';
+import { namesOf } from './findings/FindingRow';
+
+/**
+ * 051 (MVP v1.49 §9 rule 27): a service's teeth in the reader's notation — its tooth with the surfaces, the covered teeth of
+ * work spanning several (§10 rule 15), or nothing (the list shows "—").
+ */
+export const procedureTeethOf = (p: Pick<encountersApi.Procedure, 'tooth_number' | 'tooth_surface' | 'dental'>, mode: LabelMode): string | null => {
+  const covered = p.dental?.covered_teeth ?? [];
+  if (covered.length > 0) return covered.map((n) => toothLabelOf(n, mode)).join(', ');
+  return p.tooth_number != null ? toothWithSurfacesOf(p.tooth_number, p.tooth_surface ?? [], mode) : null;
+};
 
 export interface VisitServicesCardProps {
   procedures: encountersApi.Procedure[];
@@ -45,9 +58,10 @@ export interface VisitServicesCardProps {
 export function VisitServicesCard({
   procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice,
 }: VisitServicesCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const units = useCurrency();
   const toast = useToast();
+  const [labelMode] = useToothLabelMode();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -144,6 +158,9 @@ export function VisitServicesCard({
                   </TableHeaderCell>
                 )}
                 <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
+                {/* 051 (MVP v1.49 §9 rules 26–27): each service's teeth and the diagnosis it treats. */}
+                <TableHeaderCell>{t('encounter.procedure.tooth_column')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.procedure.linked_to')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
@@ -174,6 +191,18 @@ export function VisitServicesCard({
                       <Badge variant="info" className="ms-ds-2">
                         {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
                       </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums" data-testid="service-teeth">{procedureTeethOf(p, labelMode) ?? '—'}</TableCell>
+                  <TableCell data-testid="service-diagnosis">
+                    {p.diagnosis ? (
+                      <span className="flex flex-wrap items-center gap-ds-1">
+                        {p.diagnosis.code && <Badge variant="secondary"><span dir="ltr">{p.diagnosis.code}</span></Badge>}
+                        <span dir="auto">{namesOf(p.diagnosis, i18n.language).main}</span>
+                        {p.diagnosis.encounter_id !== p.encounter_id && <Badge variant="neutral">{t('encounter.procedure.earlier_visit')}</Badge>}
+                      </span>
+                    ) : (
+                      '—'
                     )}
                   </TableCell>
                   <TableCell className="tabular-nums">{p.quantity}</TableCell>
@@ -216,9 +245,16 @@ export function VisitServicesCard({
         <div className="space-y-ds-3">
           <Alert variant="warning">{t('encounter.services.cancel_selected_confirm', { count: chosen.length })}</Alert>
           <ul className="list-inside list-disc text-md text-text">
-            {chosen.map((p) => (
-              <li key={p.id}>{p.name}</li>
-            ))}
+            {chosen.map((p) => {
+              // 051 (§9 rule 27): the tooth goes with the name, so the right one of several fillings is cancelled.
+              const teeth = procedureTeethOf(p, labelMode);
+              return (
+                <li key={p.id}>
+                  {p.name}
+                  {teeth && <span className="text-text-secondary"> · {teeth}</span>}
+                </li>
+              );
+            })}
           </ul>
         </div>
       </Modal>
@@ -258,6 +294,8 @@ function ConsultationRow({ consultation: c, editable, completed, onOpenInvoice }
       <TableCell>
         {t(`invoice.consultation_line.${c.visit_category}`)}
       </TableCell>
+      <TableCell>—</TableCell>
+      <TableCell>—</TableCell>
       <TableCell className="tabular-nums">1</TableCell>
       <TableCell><span dir="ltr">{c.amount}</span></TableCell>
       <TableCell>

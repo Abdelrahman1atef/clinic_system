@@ -159,10 +159,11 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
         <FolderOpen className="h-4 w-4" aria-hidden="true" />
         {t('previsit.actions.open_file')}
       </Link>
+      {/* 051 (MVP v1.49 §8 rule 27): one label — *Open visit* starts the visit or resumes its open one. */}
       {showStart && (
         <Button size="sm" isLoading={busy} onClick={() => void startVisit()}>
           <Stethoscope className="h-4 w-4" aria-hidden="true" />
-          {t('appointments.actions.start_visit')}
+          {t('appointments.actions.open_visit')}
         </Button>
       )}
       {showOpenVisit && encounter && (

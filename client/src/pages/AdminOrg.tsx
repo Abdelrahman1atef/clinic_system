@@ -123,6 +123,7 @@ export default function AdminOrg() {
         follow_up_window_days: days,
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
+        services_need_diagnosis: org.services_need_diagnosis ?? false,
       });
       loaded(updated);
       setSuccess(t('organization.saved'));
@@ -198,6 +199,22 @@ export default function AdminOrg() {
                 checked={!!org.voice_dictation_enabled}
                 onChange={(next) => {
                   setOrg((prev) => (prev ? { ...prev, voice_dictation_enabled: next } : prev));
+                  setSuccess(null);
+                }}
+              />
+            </div>
+            {/* 051 (MVP v1.49 §5, §9 rule 26): every new service names the diagnosis it treats — off by default. */}
+            <div className="flex items-center justify-between gap-ds-4 rounded-md border border-border bg-surface-subtle p-ds-4">
+              <div>
+                <p className="text-md font-medium text-text">{t('organization.services_need_diagnosis')}</p>
+                <p className="text-sm text-text-secondary">{t('organization.services_need_diagnosis_hint')}</p>
+              </div>
+              <Toggle
+                name="services_need_diagnosis"
+                aria-label={t('organization.services_need_diagnosis')}
+                checked={!!org.services_need_diagnosis}
+                onChange={(next) => {
+                  setOrg((prev) => (prev ? { ...prev, services_need_diagnosis: next } : prev));
                   setSuccess(null);
                 }}
               />

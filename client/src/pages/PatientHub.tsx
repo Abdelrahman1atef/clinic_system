@@ -261,7 +261,8 @@ export default function PatientHub() {
           time: fmt(waiting.start_time),
           provider: i18n.language.startsWith('ar') && waiting.provider.name_ar ? waiting.provider.name_ar : waiting.provider.name,
         }),
-        label: waiting.status === 'in_progress' ? t('hub.actions.open_visit') : t('appointments.actions.start_visit'),
+        // 051 (MVP v1.49 §8 rule 27): one *Open visit* — it starts the visit or resumes the open one.
+        label: waiting.status === 'in_progress' ? t('hub.actions.open_visit') : t('appointments.actions.open_visit'),
         busy: startingVisit,
         onStart: () => void startVisit(() => startVisitFromAppointment(waiting.id)),
       }

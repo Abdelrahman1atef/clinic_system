@@ -205,7 +205,9 @@
     "follow_up_window_hint": "A visit is a follow-up when the patient saw the same doctor for a new consultation within this many days (1–365). Visits already started keep their category.",
     "follow_up_window_invalid": "Enter a whole number of days from 1 to 365",
     "voice_dictation_enabled": "Allow voice dictation",
-    "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone."
+    "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone.",
+    "services_need_diagnosis": "Services need a diagnosis",
+    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. Off by default."
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -446,7 +448,6 @@
       "cancel": "Cancel appointment",
       "reschedule": "Reschedule",
       "rebook": "Re-book",
-      "start_visit": "Start visit",
       "open_visit": "Open visit",
       "undo_no_show": "Undo no-show"
     },
@@ -1211,6 +1212,7 @@
     "examination_notes": "Examination notes",
     "save_notes": "Save notes",
     "notes_saved": "Notes saved",
+    "notes_title": "Notes",
     "follow_up": "Follow-up",
     "follow_up_needed": "Follow-up needed",
     "follow_up_date": "Follow-up date",
@@ -1223,7 +1225,7 @@
     "add_procedure": "Add procedure",
     "no_procedures": "No procedures recorded",
     "actions": {
-      "complete": "Complete visit",
+      "complete": "Close visit",
       "cancel": "Cancel visit",
       "reopen": "Reopen visit",
       "reassign": "Reassign provider",
@@ -1232,7 +1234,7 @@
     },
     "cancel_reason": "Cancellation reason",
     "cancel_confirm": "Cancel this visit?",
-    "complete_confirm": "Complete this visit?",
+    "complete_confirm": "Close this visit? It is completed and its invoice goes to reception. The treatment case stays open unless you switch on Treatment finished.",
     "reopen_confirm": "Reopen this visit?",
     "created": "Visit started",
     "completed": "Visit completed",
@@ -1277,7 +1279,19 @@
       "tooth_numbers": "Tooth numbers",
       "surfaces_each": "With several teeth these surfaces apply to each one (the biting surface is occlusal or incisal by tooth).",
       "total_teeth": "{{total}} ({{count}} × {{each}})",
-      "saved_some": "Saved for {{teeth}}. The teeth still in the field were not saved — fix the error and save again."
+      "saved_some": "Saved for {{teeth}}. The teeth still in the field were not saved — fix the error and save again.",
+      "quantity_per_tooth": "{{count}} (one per tooth)",
+      "quantity_per_tooth_hint": "A service on teeth is saved once per tooth, each of quantity 1.",
+      "tooth_column": "Tooth",
+      "linked_to": "Linked to",
+      "earlier_visit": "Earlier visit",
+      "for_diagnosis": "For diagnosis",
+      "choose_diagnosis": "Choose the diagnosis",
+      "no_diagnosis": "No diagnosis",
+      "diagnosis_this_visit": "This visit",
+      "diagnosis_earlier_visits": "Earlier visits",
+      "add_diagnosis": "Add diagnosis",
+      "diagnosis_required": "Choose the diagnosis this service treats — the clinic links every service to one."
     },
     "dental_chart": "Dental chart",
     "plans": {
@@ -1307,6 +1321,10 @@
     "findings": {
       "title": "Clinical findings",
       "search_label": "Search findings",
+      "signs_symptoms": "Signs and symptoms",
+      "search_signs_symptoms": "Search signs and symptoms",
+      "diagnosis_title": "Diagnosis",
+      "search_diagnoses": "Search diagnoses",
       "search_placeholder": "Search by code or name…",
       "add_free_text": "Add \"{{text}}\" as free text",
       "on_this_visit": "On this visit",
@@ -1403,8 +1421,7 @@
     "age": "Age",
     "panels": {
       "label": "Visit sections",
-      "complaint": "Complaint and notes",
-      "findings": "Diagnosis",
+      "diagnosis": "Diagnosis",
       "procedures": "Services",
       "chart": "Dental chart",
       "perio": "Periodontal chart",
@@ -1412,16 +1429,18 @@
       "documents": "Documents",
       "summary": "Summary",
       "skin": "Skin",
-      "history": "Earlier visits"
+      "history": "Visits"
     },
     "history": {
-      "title": "Earlier visits",
+      "title": "Visits",
       "all": "All visits",
-      "failed": "Earlier visits could not be loaded.",
-      "none": "No earlier visits",
+      "failed": "The visits could not be loaded.",
+      "none": "No visits yet",
       "no_complaint": "No complaint recorded",
       "counts": "{{findings}} findings · {{services}} services",
-      "show_more": "Show more ({{count}})"
+      "show_more": "Show more ({{count}})",
+      "this_visit": "This visit",
+      "add_file": "Add photo or X-ray to {{number}}"
     },
     "services": {
       "select_all": "Select all services",
@@ -1432,7 +1451,10 @@
       "cancelled_selected": "Selected services cancelled ({{count}})",
       "keep": "Keep them",
       "credit_note_hint": "Some of these services are on an issued invoice — create a credit note from the invoice.",
-      "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is completed; reception then takes the payment from the waiting room."
+      "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is closed; reception then takes the payment from the waiting room.",
+      "diagnosis_reminder": "This visit has no diagnosis yet — link each service to the diagnosis it treats.",
+      "diagnosis_reminder_required": "Record a diagnosis first — this clinic saves a service only with the diagnosis it treats.",
+      "open_diagnosis": "Open Diagnosis"
     },
     "consultation": {
       "state": {
@@ -3167,6 +3189,9 @@
       "closed": "No-show / cancelled"
     },
     "closed_toggle": "No-show / cancelled ({{count}})",
+    "closed_visits_toggle": "Show closed visits ({{count}})",
+    "close_visit_title": "Close {{name}}'s visit?",
+    "visit_closed": "{{name}}'s visit is closed",
     "none": "None",
     "empty": "No appointments on this day",
     "waiting_for_one": "Waiting {{count}} min",
@@ -3191,7 +3216,8 @@
       "open_patient": "Open patient",
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
-      "check_in_and_pay": "Check in and pay"
+      "check_in_and_pay": "Check in and pay",
+      "close_visit": "Close visit"
     },
     "invoice_chip": "Invoice: {{status}}",
     "checkin_chip": {
@@ -5869,7 +5895,9 @@
       "awaiting_payment": "At the desk",
       "waiting": "Waiting",
       "in_chair": "In chair",
-      "done": "Done"
+      "done": "Done",
+      "open": "Open",
+      "closed": "Closed visits"
     },
     "columns": {
       "ticket": "Ticket",

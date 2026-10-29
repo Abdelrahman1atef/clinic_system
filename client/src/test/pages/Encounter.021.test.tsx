@@ -178,7 +178,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       expect(intakeApi.getForEncounter).toHaveBeenCalledTimes(1);
     });
 
-    it('offers Record intake when there is none, which goes to the Complaint step (no second editor)', async () => {
+    it('offers Record intake when there is none, which goes to the Diagnosis section (051) (no second editor)', async () => {
       const user = userEvent.setup();
       const scrollSpy = vi.fn();
       Element.prototype.scrollIntoView = scrollSpy;
@@ -186,7 +186,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       await screen.findByText('Visit ENC-00001');
       expect(await strip().findByText('No intake')).toBeInTheDocument();
       await user.click(strip().getByRole('button', { name: 'Record intake' }));
-      expect(scrollSpy.mock.contexts[0]).toBe(document.getElementById('step-complaint'));
+      expect(scrollSpy.mock.contexts[0]).toBe(document.getElementById('step-diagnosis'));
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
@@ -267,7 +267,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       expect(summaryRow('Documents')).toHaveTextContent('None');
       const warnings = screen.queryByTestId('summary-warnings')?.textContent ?? '';
       expect(warnings).not.toMatch(/perio|document/i);
-      expect(step('summary').getByRole('button', { name: 'Complete visit' })).toBeEnabled();
+      expect(step('summary').getByRole('button', { name: 'Close visit' })).toBeEnabled();
     });
 
     it('lists the exams linked to the visit', async () => {
@@ -372,7 +372,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
   // ---- FR-030: next steps ---------------------------------------------------------------------------------------
   describe('next steps', () => {
     const completeVisit = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(step('summary').getByRole('button', { name: 'Complete visit' }));
+      await user.click(step('summary').getByRole('button', { name: 'Close visit' }));
       await user.click(screen.getByRole('button', { name: 'Confirm' }));
       await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e1'));
     };
@@ -395,7 +395,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       expect(panel.queryByRole('button', { name: /invoice/i })).toBeNull();
       // At the top: before the first step.
       const region = screen.getByRole('region', { name: 'Next steps' });
-      expect(region.compareDocumentPosition(document.getElementById('step-complaint')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(region.compareDocumentPosition(document.getElementById('step-diagnosis')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       // 021 US13 (T123): *Print* now lives in the report menu (Print / Save PDF / Save to documents).
       await user.click(panel.getByRole('button', { name: 'Print / Save' }));

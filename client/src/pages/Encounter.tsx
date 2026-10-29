@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, MessageSquareText, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
+  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Receipt, RotateCcw, ScanFace, Smile, Stethoscope, Syringe,
   XCircle,
 } from 'lucide-react';
 import * as encountersApi from '../api/encounters';
@@ -69,12 +69,15 @@ const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chie
 /** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
 // 038 (MVP v1.34 §27.3 DM9): a clinic holding Dermatology gets the *Skin* step (the body map) after the chart.
 // Owner 2026-10-23: *Earlier visits* is a section of the bar too (first — the patient's history before this visit's work).
+// 051 (MVP v1.49 §9 rule 16): *Visits* (every visit, this one too) and one *Diagnosis* section — intake, complaint, signs and
+// symptoms, notes, diagnoses — in place of *Complaint and notes* and *Diagnosis* (findings).
 type PanelId = StepId | 'history' | 'skin' | 'perio' | 'documents';
-const PANEL_ORDER: readonly PanelId[] = ['history', 'complaint', 'findings', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
+const PANEL_ORDER: readonly PanelId[] = ['history', 'diagnosis', 'procedures', 'chart', 'skin', 'perio', 'plan', 'documents', 'summary'];
+/** 051: the former sections' addresses (`?panel=complaint`, `?panel=findings`) open *Diagnosis*. */
+const PANEL_ALIASES: Readonly<Record<string, PanelId>> = { complaint: 'diagnosis', findings: 'diagnosis' };
 const PANEL_ICONS: Record<PanelId, ReactNode> = {
   history: <History className="h-5 w-5" />,
-  complaint: <MessageSquareText className="h-5 w-5" />,
-  findings: <ClipboardCheck className="h-5 w-5" />,
+  diagnosis: <ClipboardCheck className="h-5 w-5" />,
   procedures: <Syringe className="h-5 w-5" />,
   chart: <Smile className="h-5 w-5" />,
   skin: <ScanFace className="h-5 w-5" />,
@@ -86,6 +89,10 @@ const PANEL_ICONS: Record<PanelId, ReactNode> = {
 /** 038: the skin record is its own chunk — dental clinics never download it. */
 const SkinWorkspace = lazy(() => import('../components/derm/SkinWorkspace'));
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
+const panelOf = (value: string | null): PanelId | null => (isPanelId(value) ? value : value ? (PANEL_ALIASES[value] ?? null) : null);
+/** 051: the *Diagnosis* section's two finding cards. */
+const SIGN_KINDS: readonly encountersApi.FindingKind[] = ['symptom', 'sign'];
+const DIAGNOSIS_KINDS: readonly encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -104,10 +111,7 @@ export default function Encounter() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // Reception walk 2026-10-19: the open section (`?panel=`); none chosen yet = the default for the visit's status.
-  const [panelChoice, setPanelChoice] = useState<PanelId | null>(() => {
-    const fromAddress = searchParams.get('panel');
-    return isPanelId(fromAddress) ? fromAddress : null;
-  });
+  const [panelChoice, setPanelChoice] = useState<PanelId | null>(() => panelOf(searchParams.get('panel')));
   const selectPanel = (panel: PanelId) => {
     setPanelChoice(panel);
     const next = new URLSearchParams(searchParams);
@@ -179,6 +183,9 @@ export default function Encounter() {
   const [plansVersion, setPlansVersion] = useState(0);
   // Lets *Book follow-up* leave right after it saved, without the unsaved-changes prompt.
   const bypassGuard = useRef(false);
+  // 051 (MVP v1.49 §9 rule 26): whether the clinic requires a diagnosis on every new service, and the earlier diagnoses a service
+  // may name — read with the visit.
+  const [diagnosisLinks, setDiagnosisLinks] = useState<{ required: boolean; earlier: encountersApi.EarlierDiagnosis[] }>({ required: false, earlier: [] });
 
   // 013 B009-1 / B009-3: the one full load. Later saves patch the page in place, so they can neither wipe
   // unsaved notes nor swap the page for a skeleton. Not keyed on `t` — a language switch keeps the drafts.
@@ -191,6 +198,8 @@ export default function Encounter() {
       .then((data) => {
         if (cancelled) return;
         setEncounter(data);
+        // 051: only the visit's own read carries these — later write answers (notes, follow-up) leave them out.
+        setDiagnosisLinks({ required: !!data.services_need_diagnosis, earlier: data.earlier_diagnoses ?? [] });
         setNotes(notesOf(data));
         setFollowUp(followUpOf(data));
         setError(null);
@@ -470,6 +479,11 @@ export default function Encounter() {
       setEncounter(updated);
       setCompletionInvoiceId(null);
       setAnsweredBilling(null);
+      // 051: an open visit offers the earlier diagnoses — read them for the reopened visit.
+      encountersApi
+        .get(encounter.id)
+        .then((fresh) => setDiagnosisLinks({ required: !!fresh.services_need_diagnosis, earlier: fresh.earlier_diagnoses ?? [] }))
+        .catch(() => undefined);
       toast.show({ variant: 'success', message: t('encounter.reopened') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
@@ -569,6 +583,9 @@ export default function Encounter() {
   const followUpOpen = followUp.follow_up_needed && !(upcoming && isFollowUpBooked(upcoming));
 
   const activeProcedures = encounter.procedures.filter((p) => p.status !== 'cancelled');
+  // 051 (MVP v1.49 §9 rule 26): does this visit have a diagnosis yet, and does the clinic require one on every new service?
+  const hasDiagnosis = encounter.diagnoses.some((d) => d.kind === 'diagnosis');
+  const needsDiagnosis = diagnosisLinks.required;
 
   // Reception notes N6 (2026-10-21): the services list says where the invoice comes from — an open visit's invoice is made when
   // the visit is completed (§12 rule 13) and reception collects it; a finished visit links its invoice (or creates it).
@@ -630,8 +647,8 @@ export default function Encounter() {
   );
 
   const steps = visitSteps({ encounter, findings: encounter.diagnoses, teeth, plans, reviewed: chartReviewed, canSee: { chart: canChart, plan: canReadPlans } });
-  // An open visit starts on Complaint, a finished one on its Summary (unless the address names a section).
-  const activePanel: PanelId = panelChoice ?? (isOpen ? 'complaint' : 'summary');
+  // An open visit starts on Diagnosis (051), a finished one on its Summary (unless the address names a section).
+  const activePanel: PanelId = panelChoice ?? (isOpen ? 'diagnosis' : 'summary');
 
   /**
    * Reception walk 2026-10-19: one section at a time, chosen from the button bar (kept in the address as `?panel=`).
@@ -656,7 +673,8 @@ export default function Encounter() {
 
   const panelCounts: Partial<Record<PanelId, number>> = {
     history: historyCount,
-    findings: encounter.diagnoses.length,
+    // 051 (§9 rule 16): the section's mark needs a diagnosis; its count is every finding.
+    diagnosis: encounter.diagnoses.length,
     procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
     perio: linkedExams.length,
     documents: documents.length,
@@ -772,7 +790,7 @@ export default function Encounter() {
         patient={encounter.patient}
         hubTab="visits"
         intake={intakeLoaded ? intake : undefined}
-        onRecordIntake={canRecordInVisit(can, encounter) ? () => goToStep('complaint') : undefined}
+        onRecordIntake={canRecordInVisit(can, encounter) ? () => goToStep('diagnosis') : undefined}
         appointment={encounter.appointment}
         onOpenAppointment={canReadAppointments ? openAppointment : undefined}
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
@@ -880,11 +898,14 @@ export default function Encounter() {
       <div className="space-y-ds-5">
           {showHistory && (
             <section {...sectionProps('history')}>
-              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} onCount={setHistoryCount} />
+              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} patientDateOfBirth={encounter.patient.date_of_birth} onCount={setHistoryCount} />
             </section>
           )}
 
-          <section {...sectionProps('complaint')}>
+          {/* 051 (MVP v1.49 §9 rule 16): one *Diagnosis* section in the clinic's order — the intake, the chief complaint, signs and
+              symptoms, the clinical and examination notes (one *Save notes* for the complaint and both notes), then the diagnoses
+              with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
+          <section {...sectionProps('diagnosis')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
             <EncounterIntakeCard
               encounter={encounter}
@@ -896,9 +917,27 @@ export default function Encounter() {
             />
 
             <Card title={t('encounter.chief_complaint')}>
-              <div className="space-y-ds-4 md:col-span-2">
+              <div className="md:col-span-2">
                 {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
                 <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
+              </div>
+            </Card>
+
+            {/* 017: symptoms and signs — catalogue search, teeth. */}
+            <EncounterFindingsCard
+              encounter={encounter}
+              kinds={SIGN_KINDS}
+              title={t('encounter.findings.signs_symptoms')}
+              searchLabel={t('encounter.findings.search_signs_symptoms')}
+              onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+              onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+              onChronicSaved={refreshAlerts}
+              onChartChanged={() => setChartVersion((v) => v + 1)}
+              chartKey={teeth}
+            />
+
+            <Card title={t('encounter.notes_title')}>
+              <div className="space-y-ds-4 md:col-span-2">
                 <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={3} />
                 <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={3} />
                 {isOpen && canUpdate && (
@@ -907,12 +946,12 @@ export default function Encounter() {
               </div>
             </Card>
 
-          </section>
-
-          {/* 017: diagnoses, symptoms, signs and chronic conditions — catalogue search, one-click role/certainty, teeth. */}
-          <section {...sectionProps('findings')}>
+            {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
             <EncounterFindingsCard
               encounter={encounter}
+              kinds={DIAGNOSIS_KINDS}
+              title={t('encounter.findings.diagnosis_title')}
+              searchLabel={t('encounter.findings.search_diagnoses')}
               onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
               onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
               onChronicSaved={refreshAlerts}
@@ -971,6 +1010,21 @@ export default function Encounter() {
           {documentsCard && <section {...sectionProps('documents')}>{documentsCard}</section>}
 
           <section {...sectionProps('procedures')}>
+            {/* 051 (MVP v1.49 §9 rule 26): a reminder while the visit has no diagnosis — a warning when the clinic requires one on
+                every service, a note otherwise — with the way to the *Diagnosis* section. */}
+            {isOpen && canUpdate && !hasDiagnosis && (
+              <div data-testid="services-diagnosis-reminder">
+                <Alert variant={needsDiagnosis ? 'warning' : 'info'}>
+                  <span className="flex flex-wrap items-center gap-ds-2">
+                    <span>{t(needsDiagnosis ? 'encounter.services.diagnosis_reminder_required' : 'encounter.services.diagnosis_reminder')}</span>
+                    <Button size="sm" variant="secondary" onClick={() => goToStep('diagnosis')}>
+                      <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                      {t('encounter.services.open_diagnosis')}
+                    </Button>
+                  </span>
+                </Alert>
+              </div>
+            )}
             {/* Reception notes N6/N7: select, select all, cancel the selected services; where the invoice comes from. */}
             <VisitServicesCard
               procedures={encounter.procedures}
@@ -1076,6 +1130,15 @@ export default function Encounter() {
         procedure={procedureDialog.item}
         initialPlannedItem={procedureDialog.planned}
         initialTooth={procedureDialog.item ? null : treatTooth}
+        diagnoses={encounter.diagnoses}
+        earlierDiagnoses={diagnosisLinks.earlier}
+        diagnosisRequired={needsDiagnosis}
+        onDiagnosisAdded={(diagnosis) => setEncounter((e) => e && { ...e, diagnoses: upsertById(e.diagnoses, diagnosis) })}
+        onOpenDiagnosis={() => {
+          setProcedureDialog({ open: false, item: null });
+          setTreatTooth(null);
+          goToStep('diagnosis');
+        }}
         onCreateCreditNote={(procedureId) => {
           void invoicesApi
             .list({ encounter_id: encounter.id })

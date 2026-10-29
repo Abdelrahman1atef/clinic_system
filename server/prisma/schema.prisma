@@ -498,6 +498,8 @@ model Organization {
   patient_number_prefix        String             @default("P-") @db.VarChar(6)
   /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
   voice_dictation_enabled      Boolean            @default(false)
+  /// 051 (MVP v1.49 §5, §9 rule 26): a new service must be linked to a diagnosis of the patient — Owner only, off by default.
+  services_need_diagnosis      Boolean            @default(false)
   /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
   follow_up_window_days        Int                @default(14) @db.SmallInt
   /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
@@ -1325,6 +1327,8 @@ model Diagnosis {
   encounter    Encounter            @relation(fields: [encounter_id], references: [id])
   patient      Patient              @relation(fields: [patient_id], references: [id])
   catalog_item ClinicalCatalogItem? @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
+  /// 051 (MVP v1.49 §9 rule 26): the services that name this diagnosis.
+  procedures   Procedure[]          @relation("ProcedureDiagnosis")
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -1381,6 +1385,8 @@ model Procedure {
   provider_id          String          @db.Uuid
   treatment_plan_id    String?         @db.Uuid
   planned_procedure_id String?         @db.Uuid
+  /// 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — a finding of kind diagnosis of the same patient.
+  diagnosis_id         String?         @db.Uuid
   name                 String          @db.VarChar(255)
   description          String?         @db.Text
   tooth_number         Int?
@@ -1403,6 +1409,7 @@ model Procedure {
   treatment_plan    TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
   planned_procedure PlannedProcedure? @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
   completes_planned PlannedProcedure? @relation("PlannedProcedureCompletedBy")
+  diagnosis         Diagnosis?        @relation("ProcedureDiagnosis", fields: [diagnosis_id], references: [id], onDelete: SetNull)
   invoice_items     InvoiceItem[]
   credit_notes      CreditNote[]
 
@@ -1414,6 +1421,7 @@ model Procedure {
   @@index([service_id])
   @@index([treatment_plan_id])
   @@index([planned_procedure_id])
+  @@index([diagnosis_id])
   @@map("procedures")
 }
 

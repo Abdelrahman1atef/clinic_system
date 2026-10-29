@@ -1,30 +1,54 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { History } from 'lucide-react';
+import { History, ImagePlus } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
+import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
-import { Badge, Button, Card, EmptyState, Skeleton, type BadgeVariant } from '../ui';
+import { DocumentUploadDialog } from '../documents/DocumentUploadDialog';
+import { useDocumentsRefresh } from '../documents/documents-refresh';
+import { ACCEPT } from '../documents/documents';
+import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { EditedMark } from './EditedMark';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
-/** Owner 2026-10-23: every earlier visit, a page at a time (the 037 fold to two rows is gone — the list is its own section now). */
+/** Owner 2026-10-23: every visit, a page at a time (the 037 fold to two rows is gone — the list is its own section now). */
 const PAGE = 20;
 
+/** This visit first, the rest in the server's order (newest first). */
+const currentFirst = (rows: encountersApi.EncounterListItem[], currentId: string) => [
+  ...rows.filter((row) => row.id === currentId),
+  ...rows.filter((row) => row.id !== currentId),
+];
+
+export interface PatientVisitHistoryProps {
+  patientId: string;
+  currentId: string;
+  /** Presets the upload dialog's *Pick on chart* dentition. */
+  patientDateOfBirth?: string | null;
+  onCount?: (count: number) => void;
+}
+
 /**
- * Reception walk 2026-10-19: the patient's earlier visits — date, provider, complaint, how many findings and services —
- * each opening that visit; *All visits* opens the patient file's Visits tab. Owner 2026-10-23: a section of the visit's
- * button bar (*Earlier visits*) listing all of them, *Show more* fetching the next page. Applies the reader's own scope,
- * as the Visits list does; `onCount` reports how many earlier visits the reader may see (the button's count).
+ * Reception walk 2026-10-19: the patient's visits — date, provider, complaint, how many findings and services — each opening
+ * that visit; *All visits* opens the patient file's Visits tab. Owner 2026-10-23: a section of the visit's button bar, *Show
+ * more* fetching the next page. Applies the reader's own scope, as the Visits list does.
+ * 051 (MVP v1.49 §9 rule 16, owner decision D7): *Visits* — this visit too, first and marked *This visit* (a first visit read
+ * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
+ * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, onCount }: { patientId: string; currentId: string; onCount?: (count: number) => void }) {
+export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
+  const { bump } = useDocumentsRefresh();
   const [rows, setRows] = useState<encountersApi.EncounterListItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [upload, setUpload] = useState<{ encounterId: string; files: File[] } | null>(null);
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
+  const canUpload = can('documents', 'upload');
 
   useEffect(() => {
     let cancelled = false;
@@ -45,11 +69,9 @@ export function PatientVisitHistory({ patientId, currentId, onCount }: { patient
     };
   }, [patientId]);
 
-  const currentSeen = !!rows?.some((item) => item.id === currentId);
-  const earlierCount = Math.max(0, total - (currentSeen ? 1 : 0));
   useEffect(() => {
-    if (rows) onCount?.(earlierCount);
-  }, [rows, earlierCount, onCount]);
+    if (rows) onCount?.(total);
+  }, [rows, total, onCount]);
 
   const loadMore = useCallback(async () => {
     if (!rows) return;
@@ -65,7 +87,7 @@ export function PatientVisitHistory({ patientId, currentId, onCount }: { patient
     }
   }, [rows, patientId]);
 
-  const items = rows?.filter((item) => item.id !== currentId) ?? null;
+  const items = rows ? currentFirst(rows, currentId) : null;
 
   return (
     <Card
@@ -87,15 +109,29 @@ export function PatientVisitHistory({ patientId, currentId, onCount }: { patient
         <>
           <ul className="divide-y divide-border">
             {items!.map((item) => (
-              <li key={item.id}>
-                <Link to={`/encounters/${item.id}`} className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
+              // The row's link and its upload button sit side by side — never one control inside the other.
+              <li key={item.id} className="flex items-center gap-ds-2" data-current={item.id === currentId ? 'true' : undefined}>
+                <Link to={`/encounters/${item.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
                   <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
+                  {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
                   <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
                   <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint ?? t('encounter.history.no_complaint')}</span>
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
                   <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} />
                 </Link>
+                {canUpload && item.status !== 'cancelled' && (
+                  <FileTrigger
+                    name={`visit-upload-${item.id}`}
+                    variant="ghost"
+                    accept={ACCEPT}
+                    multiple
+                    aria-label={t('encounter.history.add_file', { number: item.encounter_number })}
+                    onFiles={(files) => setUpload({ encounterId: item.id, files })}
+                  >
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  </FileTrigger>
+                )}
               </li>
             ))}
           </ul>
@@ -105,6 +141,20 @@ export function PatientVisitHistory({ patientId, currentId, onCount }: { patient
             </Button>
           )}
         </>
+      )}
+
+      {upload && (
+        <DocumentUploadDialog
+          open
+          onClose={() => setUpload(null)}
+          // 013 B012-1: the dialog closes itself once every file has succeeded; the documents views reload.
+          onUploaded={() => bump()}
+          patientId={patientId}
+          patientDateOfBirth={patientDateOfBirth}
+          encounterId={upload.encounterId}
+          defaultCategory="xray"
+          initialFiles={upload.files}
+        />
       )}
     </Card>
   );

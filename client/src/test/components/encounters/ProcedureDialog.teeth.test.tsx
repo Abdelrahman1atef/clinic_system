@@ -93,12 +93,14 @@ describe('ProcedureDialog — several teeth at once (owner 2026-10-23)', () => {
     expect(screen.getByText('Teeth: 2 — one entry per tooth')).toBeInTheDocument();
     await u.click(await screen.findByRole('button', { name: 'Occlusal' }));
     expect(screen.getByTestId('procedure-total')).toHaveTextContent('Total: 200.00 (2 × 100.00)');
+    // 051 (MVP v1.49 §9 rule 27): the quantity follows the teeth — one per tooth, not a box to type in.
+    expect(screen.getByLabelText(/^Quantity/)).toHaveValue('2 (one per tooth)');
 
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(encountersApi.addProcedure).mock.calls.map(([, input]) => input);
     expect(calls.map((c) => [c.tooth_number, c.tooth_surface])).toEqual([[3, ['O']], [8, ['I']]]);
-    expect(calls.every((c) => c.name === 'Filling' && c.unit_price === '100')).toBe(true);
+    expect(calls.every((c) => c.name === 'Filling' && c.unit_price === '100' && c.quantity === 1)).toBe(true);
     // The page sees the first tooth at once; the last one closes the dialog.
     expect(onSaved.mock.calls.map(([saved, options]) => [saved.tooth_number, options])).toEqual([[3, { partial: true }], [8, { again: false }]]);
   });

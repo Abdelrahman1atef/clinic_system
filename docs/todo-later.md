@@ -181,6 +181,35 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 051 doctor's visit flow (owner — clinic feedback of 2026-10-27, G3; your decisions of 2026-10-28)
+
+Written on `051-doctor-visit-flow` (MVP v1.49), stacked on 050; the local gate has not been run yet — run it, then merge on
+your go after 050. Your decisions (final): *Open visit* replaces *Start visit* (start / resume / open, a closed visit
+read-only); *Close visit* = *Complete visit* renamed, also on the doctor's row, apart from *Treatment finished*; reopening
+stays Owner / Admin; one *Diagnosis* section; *Services need a diagnosis* off by default; `procedures.diagnosis_id`; a
+service may link this visit's or an earlier visit's diagnosis; *Visits* with this visit and an upload per visit; one
+service per tooth. Walks, in English and Arabic, as `clinic_app`:
+
+- [ ] **Turn the setting on** — *Organization → Services need a diagnosis* for your clinic once the doctors know it (off by
+      default; services recorded before stay unlinked).
+- [ ] **Doctor's path** (spec *Click count*) — a checked-in patient: *Open visit* on the row starts the visit on *Diagnosis*;
+      type the complaint, a sign, the notes (*Save notes*), pick a diagnosis on tooth 30; *Services → Add procedure* on tooth 30:
+      *For diagnosis* is already picked; three teeth read *Quantity: 3 (one per tooth)* and save three rows; the list shows
+      each *Tooth* and *Linked to*; *Close visit* on the row (*Confirm*) moves it to *Closed visits (n)*; *Open visit* there
+      opens it read-only (upload, follow-up and *Treatment finished* still work).
+- [ ] **Setting on** — with no diagnosis *Add procedure* shows the warning, *Open Diagnosis* and *Add diagnosis* (search or
+      free text) — record one there and save; a service is never saved without one. Removing a linked diagnosis is refused,
+      naming the service, until that service is cancelled.
+- [ ] **Root canal stage 2** — a second visit of the same patient offers the first visit's diagnosis under *Earlier visits*.
+- [ ] **Visits** — a first visit lists itself as *This visit*; *Add photo or X-ray* on an earlier row files an X-ray to that
+      visit without leaving this one.
+- [ ] **Reception and the Owner** — their waiting room keeps *All* and every status (payments live on *Done* rows). Say if the
+      Owner who treats patients should get the doctor's *Open / Closed visits* view too (today it follows the own-scope
+      Appointments Read of the Doctor role).
+- [ ] **Later (your call)** — a `procedure_diagnoses` join table with up to four diagnoses per service (ADA / NPHIES claims),
+      FHIR `Procedure.reasonReference` in the clinical export, grouped per-tooth rows in the Services list ("Filling × 3 — 14,
+      15, 16"), a document count per row of *Visits*; 052 adds *Send cash / insurance bill* next to *Close visit*.
+
 ## 050 reception money (owner — the dentist's feedback of 2026-10-27, your answers D1–D6 of 2026-10-28)
 
 Written on `050-reception-money` (MVP v1.48), stacked on 049; the local gate has not been run yet — run it, then merge on

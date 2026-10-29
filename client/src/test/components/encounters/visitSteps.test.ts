@@ -14,20 +14,16 @@ const proc = (over: Record<string, unknown> = {}) => ({ id: 'p', status: 'comple
 const done = (input: VisitStepsInput) => Object.fromEntries(visitSteps(input).map((s) => [s.id, s.done]));
 
 describe('visitSteps', () => {
-  it('lists the six steps in order, none done on a fresh visit', () => {
+  it('lists the five steps in order, none done on a fresh visit (051: complaint and findings are one Diagnosis step)', () => {
     const steps = visitSteps(base());
-    expect(steps.map((s) => s.id)).toEqual(['complaint', 'findings', 'chart', 'procedures', 'plan', 'summary']);
+    expect(steps.map((s) => s.id)).toEqual(['diagnosis', 'chart', 'procedures', 'plan', 'summary']);
     expect(steps.every((s) => !s.done)).toBe(true);
   });
 
-  it('complaint: saved complaint or notes', () => {
-    expect(done(base({ encounter: { ...base().encounter, chief_complaint: 'Pain' } })).complaint).toBe(true);
-    expect(done(base({ encounter: { ...base().encounter, clinical_notes: 'Notes' } })).complaint).toBe(true);
-    expect(done(base({ encounter: { ...base().encounter, chief_complaint: '  ' } })).complaint).toBe(false);
-  });
-
-  it('findings: any finding', () => {
-    expect(done(base({ findings: [{ id: 'f' }] })).findings).toBe(true);
+  it('diagnosis (051, MVP v1.49 §9 rule 16): marked by a finding of kind diagnosis — not by a complaint, notes or a symptom', () => {
+    expect(done(base({ findings: [{ id: 'f', kind: 'diagnosis' }] })).diagnosis).toBe(true);
+    expect(done(base({ findings: [{ id: 's', kind: 'symptom' }, { id: 'c', kind: 'chronic_condition' }] })).diagnosis).toBe(false);
+    expect(done(base({ encounter: { ...base().encounter, chief_complaint: 'Pain', clinical_notes: 'Notes' } })).diagnosis).toBe(false);
   });
 
   it('chart: a condition added in this visit, a tooth procedure, or reviewed', () => {
@@ -57,6 +53,6 @@ describe('visitSteps', () => {
 
   it('drops chart and plan when the user cannot see them', () => {
     const ids = visitSteps(base({ canSee: { chart: false, plan: false } })).map((s) => s.id);
-    expect(ids).toEqual(['complaint', 'findings', 'procedures', 'summary']);
+    expect(ids).toEqual(['diagnosis', 'procedures', 'summary']);
   });
 });

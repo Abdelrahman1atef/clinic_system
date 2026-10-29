@@ -51,7 +51,8 @@ describe('help guide content (US9)', () => {
     owner: ['setup_rooms_hours', 'setup_users_roles', 'setup_services', 'read_dashboard', 'review_audit_log', 'import_patients'],
     admin: ['setup_rooms_hours', 'setup_users_roles', 'setup_services', 'read_dashboard', 'review_audit_log', 'import_patients'],
     receptionist: ['register_patient', 'book_appointment', 'confirm_remind', 'check_in_patient', 'book_follow_up', 'issue_invoice', 'take_payment', 'send_payment_reminder'],
-    doctor: ['open_visit', 'record_complaint_notes', 'record_findings', 'update_dental_chart', 'create_treatment_plan', 'record_procedures', 'upload_xray', 'complete_visit', 'book_follow_up'],
+    // 051 (MVP v1.49 §9 rule 16): *Record the complaint and notes* and *Record findings* became *Record the diagnosis*.
+    doctor: ['open_visit', 'record_diagnosis', 'update_dental_chart', 'create_treatment_plan', 'record_procedures', 'upload_xray', 'complete_visit', 'book_follow_up'],
     assistant: ['record_intake', 'record_symptoms_signs', 'update_dental_chart'],
     accountant: ['issue_invoice', 'take_payment', 'cash_summary', 'read_reports'],
   };

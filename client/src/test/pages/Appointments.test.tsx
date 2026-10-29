@@ -195,8 +195,8 @@ describe('<Appointments>', () => {
     // 046 (MVP v1.44 §8 rule 28): the fixture's appointment is on another day than today — the desk confirms the move to today.
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Please confirm' })).getByRole('button', { name: 'Check in today' }));
     await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1', { early: true }));
-    // 013 B009-8: a provider gets the one start-of-care action, Start visit.
-    expect(await within(dialog).findByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+    // 013 B009-8: a provider gets the one start-of-care action, Open visit (051: was Start visit).
+    expect(await within(dialog).findByRole('button', { name: 'Open visit' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
   });
 
@@ -301,16 +301,16 @@ describe('<Appointments>', () => {
     vi.mocked(encountersApi.create).mockReset().mockRejectedValue(makeApiError(409, 'A visit is already open', {}, { encounter_id: 'e9' }));
     renderPage(<Appointments />, { route: '/appointments', path: '/appointments', extraRoutes: <Route path="/encounters/:id" element={<p>visit e9 page</p>} /> });
     await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start visit' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open visit' }));
     expect(await screen.findByText('visit e9 page')).toBeInTheDocument();
   });
 
-  it('offers no Start visit to a non-provider owner (B009-6)', async () => {
+  it('offers no Open visit to a non-provider owner (B009-6)', async () => {
     vi.mocked(appointmentsApi.calendar).mockResolvedValue(checkedIn());
     renderAppointments(ownerNonProvider);
     await userEvent.click(await screen.findByRole('button', { name: /Sara Ali · Checked in/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: 'Start visit' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Open visit' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 

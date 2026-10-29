@@ -169,34 +169,25 @@
     },
     "open_visit": {
       "title": "Open a visit",
-      "summary": "Starting a visit from a checked-in appointment opens the patient's chart for that encounter.",
+      "summary": "Open visit starts the visit of a checked-in patient, takes you back to one already under way, and opens a closed one to read.",
       "steps": [
-        "Find the checked-in appointment on Today or Visits and choose Start visit (or Resume visit if it was already started).",
-        "The visit page opens with numbered steps down the side — complaint, findings, chart, plan, procedures and the summary.",
-        "Any step already saved gets a tick; nothing here blocks you from skipping ahead and coming back."
+        "On your waiting room (Today or the dashboard), choose Open visit on the patient's row — the visit starts and its timer runs. The same button takes you back to it later.",
+        "The visit opens on Diagnosis; the buttons across the page lead to Visits, Services, the chart, the plan, Documents and the Summary.",
+        "A section already saved gets a tick; nothing here blocks you from skipping ahead and coming back.",
+        "Your list opens on Open. Closed visits (n) shows the visits you closed today; Open visit there opens one to read, add a file or set its follow-up."
       ],
-      "related": ["check_in_patient", "record_complaint_notes"]
+      "related": ["check_in_patient", "record_diagnosis"]
     },
-    "record_complaint_notes": {
-      "title": "Record the complaint and notes",
-      "summary": "The chief complaint and the doctor's notes are the first thing recorded on an open visit.",
+    "record_diagnosis": {
+      "title": "Record the diagnosis",
+      "summary": "The Diagnosis section holds the intake, the chief complaint, signs and symptoms, your notes and the diagnoses — on one page.",
       "steps": [
-        "On the open visit, scroll to the Complaint step.",
-        "Type the patient's chief complaint and any notes for the visit.",
-        "The field saves as you leave it — there is no separate save button for this step."
+        "On the open visit, open Diagnosis (it is where the visit starts).",
+        "Type the chief complaint, search the catalogue for signs and symptoms, and write the clinical and examination notes; Save notes keeps the complaint and both notes.",
+        "Search the catalogue (English or Arabic) under Diagnosis, set the role, the certainty and the tooth or teeth; add it to the chart with one click when it should also show there.",
+        "A chronic condition is added to the patient's record once, for every future visit to see. A diagnosis a service is linked to cannot be removed until that service is cancelled."
       ],
-      "related": ["open_visit", "record_findings"]
-    },
-    "record_findings": {
-      "title": "Record findings",
-      "summary": "A finding is a diagnosis, symptom, sign or chronic condition, recorded from the clinical catalogue.",
-      "steps": [
-        "On the open visit, open the Findings step and search the catalogue (English or Arabic).",
-        "Pick the finding, set its certainty and, for a tooth-specific finding, the tooth or teeth.",
-        "Add it to the chart with one click when it should also appear as a chart condition.",
-        "A chronic condition is added to the patient's record once, for every future visit to see."
-      ],
-      "related": ["record_complaint_notes", "update_dental_chart"]
+      "related": ["open_visit", "record_procedures"]
     },
     "update_dental_chart": {
       "title": "Update the dental chart",
@@ -207,7 +198,7 @@
         "Choose a condition or a surface and save it — existing work, planned work and both can be shown separately.",
         "Switch label mode (Universal, FDI or Palmer) and the Advanced chart view from Chart settings if your team prefers them."
       ],
-      "related": ["record_findings", "create_treatment_plan", "upload_xray"]
+      "related": ["record_diagnosis", "create_treatment_plan", "upload_xray"]
     },
     "create_treatment_plan": {
       "title": "Create a treatment plan",
@@ -224,10 +215,10 @@
       "title": "Record a procedure",
       "summary": "A procedure recorded on a visit is what later appears as a line on the invoice.",
       "steps": [
-        "On the open visit, open the Procedures step and choose Add procedure.",
-        "Pick the service — its name and price fill in automatically — and the tooth if it needs one.",
-        "Link it to a planned item from the patient's treatment plan when it completes one.",
-        "Save; the visit's running total updates as you add procedures."
+        "On the open visit, open Services and choose Add procedure.",
+        "Pick the service — its name and price fill in automatically — and the tooth or teeth if it needs them: one service is saved per tooth, so three teeth read Quantity: 3 (one per tooth).",
+        "For diagnosis is chosen for you from the diagnosis of that tooth (or the visit's only one); an earlier visit's diagnosis can be picked for a later stage of the same work. When the clinic requires it, a service is not saved without one — record it right there with Add diagnosis.",
+        "Link it to a planned item from the patient's treatment plan when it completes one. Save; the list shows each service's tooth and the diagnosis it is linked to."
       ],
       "related": ["create_treatment_plan", "complete_visit"]
     },
@@ -235,7 +226,7 @@
       "title": "Upload an X-ray or photo",
       "summary": "X-rays, photos and other files attach to the visit, the patient or a specific tooth.",
       "steps": [
-        "On the open visit, or from a tooth on the chart, choose Upload.",
+        "On the open visit, or from a tooth on the chart, choose Upload — or, under Visits, the photo button on the row of the visit the file belongs to.",
         "Pick the file (image, PDF, DICOM or TIFF) and, if it is for one tooth, the tooth number.",
         "Mark it private if only clinical staff should see it.",
         "It appears under Documents on the visit and the patient's profile from then on."
@@ -243,13 +234,13 @@
       "related": ["update_dental_chart", "open_visit"]
     },
     "complete_visit": {
-      "title": "Complete the visit",
-      "summary": "Completing the visit closes it, checks for anything missed and creates its invoice if something is billable.",
+      "title": "Close the visit",
+      "summary": "Closing the visit completes it, checks for anything missed and creates its invoice if something is billable. The treatment case stays open.",
       "steps": [
-        "On the open visit, check the Summary step — it lists what was saved and any soft warnings for what was not.",
+        "On the open visit, check the Summary — it lists what was saved and any soft warnings for what was not.",
         "Say whether the patient needs a follow-up, and when.",
-        "Choose Complete visit and confirm.",
-        "A billable visit now has a draft invoice waiting; one with nothing to bill is marked No charge instead."
+        "Choose Close visit and confirm — on the visit, or on the patient's row of your waiting room.",
+        "A billable visit now has a draft invoice waiting for reception; one with nothing to bill is marked No charge instead. Switch on Treatment finished only when the whole course of treatment is over."
       ],
       "related": ["record_procedures", "issue_invoice", "book_follow_up"]
     },
@@ -257,7 +248,7 @@
       "title": "Record intake measurements",
       "summary": "Intake (weight, height, blood pressure, temperature and more) can be recorded before or during the visit.",
       "steps": [
-        "Open the appointment before the visit, or the open visit's Complaint step, and choose Record intake.",
+        "Open the appointment before the visit, or the open visit's Diagnosis section, and choose Record intake.",
         "Enter whichever values you measured — blood pressure, pulse, temperature, weight, height, glucose and oxygen saturation.",
         "The BMI is calculated for you from weight and height.",
         "Save; the values appear on the visit and the patient's file for any doctor to see."
@@ -268,12 +259,12 @@
       "title": "Record symptoms and signs",
       "summary": "An assistant can record a symptom or a sign from the clinical catalogue before the doctor sees the patient.",
       "steps": [
-        "On the open visit, open the Findings step and search the catalogue.",
+        "On the open visit, open Diagnosis and search the catalogue under Signs and symptoms.",
         "Pick a symptom or a sign (not a diagnosis — that is the doctor's own finding).",
         "Set the tooth if it applies and save.",
         "The doctor sees it already recorded when they open the same visit."
       ],
-      "related": ["record_findings", "record_intake"]
+      "related": ["record_diagnosis", "record_intake"]
     },
     "cash_summary": {
       "title": "Read the cash summary",
@@ -338,7 +329,7 @@
         "To keep a text you write often, type it in the field and choose Save current text as my suggestion; nobody else sees it, and you can edit or delete it from the same dialog.",
         "Owners and Admins keep the clinic's sentences under Administration → Text suggestions: add, edit, reorder, switch off and delete, per kind of field and language."
       ],
-      "related": ["record_complaint_notes", "record_procedures"]
+      "related": ["record_diagnosis", "record_procedures"]
     },
     "report_a_problem": {
       "title": "Report a problem",

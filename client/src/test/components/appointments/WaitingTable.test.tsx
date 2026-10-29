@@ -74,8 +74,36 @@ describe('<WaitingTable>', () => {
 
   it('a doctor starts the visit of their own waiting patient from the row', () => {
     renderTable([waitingCard('w', 'checked_in', { ticket: 4 })], { user: { ...doctorUser, permissions: [...doctorUser.permissions, 'appointments:update'], scopes: { ...doctorUser.scopes, 'appointments:update': 'own' } } });
-    expect(screen.getByRole('button', { name: 'Start visit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+  });
+
+  // 051 (MVP v1.49 §8 rule 27; spec FR-003): the doctor's table opens on the visits still open; reception keeps every status.
+  it("a doctor's table opens on Open, beside Closed visits (n) and All; a closed visit opens from there", async () => {
+    const user = userEvent.setup();
+    renderTable(four(), { user: doctorUser });
+    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveTextContent('3');
+    expect(screen.getByRole('radio', { name: /^Closed visits/ })).toHaveTextContent('1');
+    expect(screen.queryByRole('radio', { name: /^Waiting/ })).toBeNull();
+    expect(rows()).toHaveLength(3);
+    expect(screen.queryByText('Patient b', { selector: 'span' })).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+    expect(within(rows()[0]).queryByRole('button', { name: 'Close visit' })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('reception keeps All and the per-status filters (its payment actions live on Done rows)', () => {
+    renderTable(four());
+    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^Done/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /^Open/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /^Closed visits/ })).toBeNull();
+    expect(rows()).toHaveLength(4);
   });
 
   it('Call marks the patient called and reloads; a called row shows the time and the count', async () => {

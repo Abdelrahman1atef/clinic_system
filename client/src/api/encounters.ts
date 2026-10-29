@@ -68,6 +68,27 @@ export interface Diagnosis {
   created_at: string;
 }
 
+/** 051 (MVP v1.49 §9 rule 26): what a service shows of its diagnosis (*Linked to*). */
+export interface LinkedDiagnosis {
+  id: string;
+  code: string | null;
+  name: string;
+  name_ar: string | null;
+  encounter_id: string;
+}
+
+/** 051 (rule 26): a diagnosis of the patient's other visits a service of an open visit may name (newest first). */
+export interface EarlierDiagnosis {
+  id: string;
+  code: string | null;
+  name: string;
+  name_ar: string | null;
+  tooth_numbers: number[];
+  encounter_id: string;
+  encounter_number: string;
+  encounter_date: string;
+}
+
 export interface Procedure {
   id: string;
   encounter_id: string;
@@ -85,6 +106,9 @@ export interface Procedure {
   status: ProcedureStatus;
   treatment_plan_id: string | null;
   planned_procedure_id: string | null;
+  /** 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — absent on answers from before 051. */
+  diagnosis_id?: string | null;
+  diagnosis?: LinkedDiagnosis | null;
   notes: string | null;
   performed_at: string;
   dental: {
@@ -165,6 +189,10 @@ export interface EncounterDetail {
   no_charge_at?: string | null;
   /** Rule 27: only in the completion response — the billing state the completion left. */
   billing_state?: VisitBillingState;
+  /** 051 (MVP v1.49 §9 rule 26): the clinic requires a diagnosis on every new service (on the detail answer). */
+  services_need_diagnosis?: boolean;
+  /** 051 (rule 26): an open visit's earlier diagnoses within the reader's scope (empty otherwise; on the detail answer). */
+  earlier_diagnoses?: EarlierDiagnosis[];
 }
 
 export interface ListResult {
@@ -234,6 +262,8 @@ export interface ProcedureInput {
   discount?: number | string;
   treatment_plan_id?: string | null;
   planned_procedure_id?: string | null;
+  /** 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats; null clears it (refused while the clinic requires one). */
+  diagnosis_id?: string | null;
   notes?: string;
   status?: ProcedureStatus;
   provider_id?: string;

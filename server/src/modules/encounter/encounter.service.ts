@@ -18,10 +18,11 @@ import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
 import { runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
-  ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, MAX_FINDING_TEETH, OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS,
-  PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
+  ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, LINKABLE_DIAGNOSIS_KINDS, MAX_EARLIER_DIAGNOSES, MAX_FINDING_TEETH,
+  OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
 import { worksIn } from '../branch/branch.service';
+import { COVERED_TEETH_KINDS } from '../../shared/dental-rules';
 
 export interface Actor {
   id: string;
@@ -152,8 +153,8 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
   return grant?.scope === 'own' ? 'own' : 'all';
 };
 
-/** MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected). */
-export const DEFAULT_CATEGORY_SETTINGS = { timezone: 'UTC', follow_up_window_days: 14 } as const;
+/** MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected); 051: services need no diagnosis. */
+export const DEFAULT_CATEGORY_SETTINGS = { timezone: 'UTC', follow_up_window_days: 14, services_need_diagnosis: false } as const;
 
 export const categorySettings = async (organization_id: string) =>
   (await repo.findCategorySettings(organization_id)) ?? DEFAULT_CATEGORY_SETTINGS;
@@ -304,8 +305,32 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, w
   return { items: items.map(serializeListItem), total, skip, take };
 };
 
-export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope, widen = false) =>
-  serializeDetail(await getEncounter(id, actor, scope, widen));
+/**
+ * 051 (MVP v1.49 §9 rule 26): the visit with whether its clinic requires a diagnosis on every new service and — for an open
+ * visit — the patient's diagnoses of their other visits a service may name, within the reader's Encounters Read scope (own:
+ * the reader's visits; an assistant reading an open branch visit gets none — she records no services). Doctors hold no
+ * Organization Read, so the setting rides on the visit.
+ */
+export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope, widen = false) => {
+  const row = await getEncounter(id, actor, scope, widen);
+  const settings = await categorySettings(actor.organization_id);
+  const earlier =
+    row.status !== 'in_progress' || (scope === 'own' && widen)
+      ? []
+      : await repo.findEarlierDiagnoses(
+          row.patient_id, actor.organization_id, row.id, LINKABLE_DIAGNOSIS_KINDS, scope === 'own' ? actor.id : undefined, MAX_EARLIER_DIAGNOSES
+        );
+  return {
+    ...serializeDetail(row),
+    services_need_diagnosis: settings.services_need_diagnosis,
+    earlier_diagnoses: earlier.map(({ encounter, ...diagnosis }) => ({
+      ...diagnosis,
+      encounter_id: encounter.id,
+      encounter_number: encounter.encounter_number,
+      encounter_date: encounter.encounter_date,
+    })),
+  };
+};
 
 // ---- update / lifecycle --------------------------------------------------------------------------
 
@@ -592,6 +617,12 @@ export const removeDiagnosis = async (diagnosisId: string, actor: Actor, access:
   const { diagnosis, encounter } = await loadDiagnosisEncounter(diagnosisId, actor, access);
   assertKindAllowed(diagnosis.kind, access);
   assertEditable(encounter);
+  // 051 (MVP v1.49 §9 rule 26, §21 Encounter 5): a diagnosis a live service names stays — cancel those services first.
+  const linked = await repo.findLiveProceduresLinkedTo(diagnosisId);
+  if (linked.length > 0) {
+    const services = linked.map((p) => p.name);
+    throw new AppError(409, 'errors.diagnosis_linked_to_service', { services }, { services: services.join(', ') });
+  }
   await repo.softDeleteDiagnosis(diagnosisId);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return { id: diagnosisId };
@@ -696,6 +727,31 @@ const computeTotal =(unit_price: number, quantity: number, discount: number) => 
   return roundMoney(subtotal - discount);
 };
 
+type ProcedureEncounter = Pick<EncounterDetailRow, 'id' | 'patient_id'>;
+
+/**
+ * 051 (MVP v1.49 §9 rule 26): the diagnosis a service may name — a live finding of kind diagnosis of the visit's patient, from
+ * a visit that is not cancelled (this one or another), and for an own-scope caller from this visit or one of theirs. Anything
+ * else — another patient, another kind, a removed finding, another organisation's id — is the same field refusal.
+ */
+const assertDiagnosisLink = async (diagnosisId: string, encounter: ProcedureEncounter, actor: Actor, scope: Scope) => {
+  const diagnosis = await repo.findLinkableDiagnosis(diagnosisId, actor.organization_id);
+  const valid =
+    !!diagnosis &&
+    LINKABLE_DIAGNOSIS_KINDS.includes(diagnosis.kind) &&
+    diagnosis.patient_id === encounter.patient_id &&
+    diagnosis.encounter.status !== 'cancelled' &&
+    (scope !== 'own' || diagnosis.encounter_id === encounter.id || diagnosis.encounter.provider_id === actor.id);
+  if (!valid) throw validationError([{ field: 'diagnosis_id', key: 'errors.diagnosis_link_invalid' }]);
+};
+
+const procedureDiagnosisRequired = () => validationError([{ field: 'diagnosis_id', key: 'errors.procedure_diagnosis_required' }]);
+
+/** Work spanning several teeth (§10 rule 15 `covered_teeth` kinds) keeps a free quantity. */
+const isSpanningKind = (kind: string | null | undefined) => !!kind && (COVERED_TEETH_KINDS as readonly string[]).includes(kind);
+
+const quantityPerToothError = () => validationError([{ field: 'quantity', key: 'errors.quantity_per_tooth' }]);
+
 export const addProcedure = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const encounter = await getEncounterForAction(encounterId, actor, scope);
   assertEditable(encounter);
@@ -717,12 +773,20 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
 
   const quantity = (data.quantity as number | undefined) ?? 1;
   const discount = data.discount !== undefined ? Number(data.discount) : 0;
-  const total_price = computeTotal(unit_price, quantity, discount);
 
   const tooth_number = (data.tooth_number as number | undefined) ?? null;
   const tooth_surface = (data.tooth_surface as string[] | undefined) ?? [];
   const dental = (body.dental as Record<string, unknown> | undefined) ?? null;
   const planned_procedure_id = (data.planned_procedure_id as string | undefined) ?? null;
+
+  // 051 (MVP v1.49 §9 rule 27): one procedure per tooth — a toothed service of a kind that does not span teeth is quantity 1.
+  if (tooth_number !== null && quantity > 1 && !isSpanningKind(dental?.kind as string | undefined)) throw quantityPerToothError();
+  const total_price = computeTotal(unit_price, quantity, discount);
+
+  // 051 (rule 26): the diagnosis the service treats — checked when sent, required when the clinic says so.
+  const diagnosis_id = (data.diagnosis_id as string | null | undefined) ?? null;
+  if (diagnosis_id) await assertDiagnosisLink(diagnosis_id, encounter, actor, scope);
+  else if ((await categorySettings(actor.organization_id)).services_need_diagnosis) throw procedureDiagnosisRequired();
   const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
   const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
 
@@ -738,6 +802,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     provider_id: encounter.provider_id,
     treatment_plan_id: derived.treatment_plan_id ?? null,
     planned_procedure_id,
+    diagnosis_id,
     name,
     description: (data.description as string | undefined) ?? null,
     tooth_number,
@@ -799,7 +864,25 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   const quantity = data.quantity !== undefined ? Number(data.quantity) : Number(existing.quantity);
   const unit_price = data.unit_price !== undefined ? Number(data.unit_price) : Number(existing.unit_price);
   const discount = data.discount !== undefined ? Number(data.discount) : Number(existing.discount);
+
+  // 051 (MVP v1.49 §9 rule 27): an edit may not raise a toothed procedure above 1 nor put a tooth on one above 1; rows
+  // recorded before v1.49 keep what they have. Spanning work keeps a free quantity (its kind sent, else the stored one).
+  const nextTooth = data.tooth_number !== undefined ? (data.tooth_number as number | null) : existing.tooth_number;
+  const raised = data.quantity !== undefined && quantity > Number(existing.quantity);
+  const toothSet = data.tooth_number != null && existing.tooth_number == null;
+  if (nextTooth != null && quantity > 1 && (raised || toothSet)) {
+    const sentKind = (body.dental as { kind?: string } | undefined)?.kind;
+    const kind = sentKind ?? (await repo.findProcedureDetail(existing.id))?.tooth_procedure?.kind;
+    if (!isSpanningKind(kind)) throw quantityPerToothError();
+  }
   const total_price = computeTotal(unit_price, quantity, discount);
+
+  // 051 (rule 26): a new link is checked; with the clinic's setting on an edit may change the link but not clear it. A
+  // status-only cancel is free, and a link kept as it is is not checked again (its visit may since have been cancelled).
+  if (!isStatusOnly && data.diagnosis_id !== undefined && data.diagnosis_id !== existing.diagnosis_id) {
+    if (data.diagnosis_id) await assertDiagnosisLink(data.diagnosis_id as string, encounter, actor, scope);
+    else if ((await categorySettings(actor.organization_id)).services_need_diagnosis) throw procedureDiagnosisRequired();
+  }
 
   const update: Prisma.ProcedureUncheckedUpdateInput = {
     ...(data.service_id !== undefined ? { service_id: data.service_id as string | null } : {}),
@@ -810,6 +893,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
     ...(data.status !== undefined ? { status: data.status as never } : {}),
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
+    ...(data.diagnosis_id !== undefined ? { diagnosis_id: data.diagnosis_id as string | null } : {}),
     quantity,
     unit_price,
     discount,

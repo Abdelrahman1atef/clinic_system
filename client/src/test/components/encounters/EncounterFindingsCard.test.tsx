@@ -46,9 +46,13 @@ interface HarnessProps {
   status?: encountersApi.EncounterStatus;
   onRemove?: (f: encountersApi.Diagnosis) => void;
   onChronicSaved?: () => void;
+  /** 051: the kinds the card holds, its title and its search box's name. */
+  kinds?: encountersApi.FindingKind[];
+  title?: string;
+  searchLabel?: string;
 }
 
-function Harness({ initial = [], status = 'in_progress', onRemove = () => undefined, onChronicSaved }: HarnessProps) {
+function Harness({ initial = [], status = 'in_progress', onRemove = () => undefined, onChronicSaved, kinds, title, searchLabel }: HarnessProps) {
   const [diagnoses, setDiagnoses] = useState(initial);
   return (
     <EncounterFindingsCard
@@ -56,6 +60,9 @@ function Harness({ initial = [], status = 'in_progress', onRemove = () => undefi
       onChange={(update) => setDiagnoses(update)}
       onRemove={onRemove}
       onChronicSaved={onChronicSaved}
+      kinds={kinds}
+      title={title}
+      searchLabel={searchLabel}
     />
   );
 }
@@ -304,6 +311,61 @@ describe('<EncounterFindingsCard>', () => {
       renderCard({ initial: [row], status }, user);
       await screen.findByText(row.name);
       expect(screen.queryByRole('button', { name: 'Add to chart' })).toBeNull();
+    });
+  });
+
+  /** 051 (MVP v1.49 §9 rule 16; spec FR-006): the *Diagnosis* section shows two cards of this one, each limited to its kinds. */
+  describe('kinds prop (051)', () => {
+    const mixed = () => [
+      finding(),
+      finding({ id: 'd2', kind: 'symptom', name: 'Toothache', type: null, certainty: null }),
+      finding({ id: 'd3', kind: 'chronic_condition', name: 'Diabetes', type: null, certainty: null }),
+    ];
+    const signs: encountersApi.FindingKind[] = ['symptom', 'sign'];
+    const diagnoses: encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
+
+    it('lists only its kinds, under its own title and search name', async () => {
+      renderCard({ initial: mixed(), kinds: signs, title: 'Signs and symptoms', searchLabel: 'Search signs and symptoms' });
+      expect(await screen.findByText('Toothache')).toBeInTheDocument();
+      expect(screen.queryByText('Pulpitis')).toBeNull();
+      expect(screen.queryByText('Diabetes')).toBeNull();
+      expect(screen.getByText('Signs and symptoms')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Diagnosis' })).toBeNull();
+      expect(screen.getByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
+    });
+
+    it('searches its kinds only, one request per kind when all are chosen', async () => {
+      const user = userEvent.setup();
+      renderCard({ kinds: diagnoses, searchLabel: 'Search diagnoses' });
+      await user.click(await screen.findByRole('combobox', { name: 'Search diagnoses' }));
+      await waitFor(() => expect(catalogApi.mostUsed).toHaveBeenCalledWith('diagnosis'));
+      expect(catalogApi.mostUsed).toHaveBeenCalledWith('chronic_condition');
+      expect(catalogApi.mostUsed).not.toHaveBeenCalledWith('symptom');
+      expect(catalogApi.mostUsed).not.toHaveBeenCalledWith(undefined);
+    });
+
+    it('records typed text as the card’s first kind — a symptom on the signs card, a diagnosis on the diagnosis card', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderCard({ kinds: signs, searchLabel: 'Search signs and symptoms' });
+      await user.type(await screen.findByRole('combobox', { name: 'Search signs and symptoms' }), 'Throbbing');
+      await user.click(await screen.findByRole('option', { name: 'Add "Throbbing" as free text' }));
+      expect(await screen.findByRole('dialog')).toHaveTextContent('Add: Symptom');
+      unmount();
+
+      renderCard({ kinds: diagnoses, searchLabel: 'Search diagnoses' });
+      await user.type(await screen.findByRole('combobox', { name: 'Search diagnoses' }), 'Abscess');
+      await user.click(await screen.findByRole('option', { name: 'Add "Abscess" as free text' }));
+      expect(await screen.findByRole('dialog')).toHaveTextContent('Add: Diagnosis');
+    });
+
+    it('gives an assistant a writable signs card and a read-only diagnosis card', async () => {
+      const { unmount } = renderCard({ initial: mixed(), kinds: signs, searchLabel: 'Search signs and symptoms' }, assistantUser);
+      expect(await screen.findByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+      unmount();
+      renderCard({ initial: mixed(), kinds: diagnoses, searchLabel: 'Search diagnoses' }, assistantUser);
+      expect(await screen.findByText('Pulpitis')).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
     });
   });
 });
