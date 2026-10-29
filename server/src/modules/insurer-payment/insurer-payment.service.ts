@@ -19,7 +19,12 @@ import { fromUnits, toUnits } from '../../shared/currency-context';
  */
 
 export type Actor = invoiceService.Actor;
-export type Scope = invoiceService.Scope;
+/**
+ * 050 (MVP v1.48 §20, FR-004): Income Read — `all` = every insurer receivable and payment; `self` = a doctor's (a) (or any
+ * narrower custom grant): the receivables of their attributed invoices and no insurer-payment rows. Mapped explicitly by the
+ * controller, so a narrower scope never reads as everyone's.
+ */
+export type Scope = 'all' | 'self';
 
 const moneyOf = (d: { toString(): string }) => money(d.toString());
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
@@ -34,7 +39,7 @@ export const receivables = async (companyId: string, actor: Actor, scope: Scope)
   const company = await repo.findCompany(companyId, actor.organization_id);
   if (!company) throw notFound('errors.not_found');
   const [rows, today, currency] = await Promise.all([
-    repo.findReceivables(company.id, actor.organization_id, scope === 'summary' ? actor.id : undefined, allowedBranchIds()),
+    repo.findReceivables(company.id, actor.organization_id, scope === 'all' ? undefined : actor.id, allowedBranchIds()),
     invoiceService.organizationToday(actor.organization_id),
     invoiceRepo.organizationCurrency(actor.organization_id),
   ]);
@@ -152,11 +157,11 @@ export interface ListQuery {
   take?: number;
 }
 
-/** `GET /insurer-payments` — a doctor's summary scope sees no money movements. */
+/** `GET /insurer-payments` — Income Read; a doctor's (a) scope sees no money movements (050: any scope but `all`). */
 export const listInsurerPayments = async (q: ListQuery, actor: Actor, scope: Scope) => {
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
-  if (scope === 'summary') return { items: [], total: 0, skip, take };
+  if (scope !== 'all') return { items: [], total: 0, skip, take };
   const filters: repo.ListFilters = { organization_id: actor.organization_id, branch_ids: allowedBranchIds(), insurance_company_id: q.insurance_company_id, from: q.from ? parseDate(q.from) : undefined, to: q.to ? parseDate(q.to) : undefined };
   const [rows, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
   return { items: rows.map(presentInsurerPayment), total, skip, take };

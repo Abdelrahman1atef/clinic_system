@@ -24,6 +24,7 @@
    - [US-REC-10: Patient Direct Messaging (WhatsApp / SMS)](#us-rec-10-patient-direct-messaging-whatsapp--sms)
    - [US-REC-11: Front-Desk Workspace — Dashboard Tabs, Waiting Room & Appointment Waitlist](#us-rec-11-front-desk-workspace--dashboard-tabs-waiting-room--appointment-waitlist)
    - [US-REC-12: The Waiting-Hall Screen](#us-rec-12-the-waiting-hall-screen)
+   - [US-REC-13: Counting My Collections and Handing Over the Cash](#us-rec-13-counting-my-collections-and-handing-over-the-cash-v148)
 4. [Persona 2: Dental Assistant / Chairside Nurse](#4-persona-2-dental-assistant--chairside-nurse)
    - [US-AST-01: Operatory Preparation & Daily Queue Inspection](#us-ast-01-operatory-preparation--daily-queue-inspection)
    - [US-AST-02: Chairside Clinical Intake Recording](#us-ast-02-chairside-clinical-intake-recording)
@@ -558,6 +559,24 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - The screen never shows a patient's name, file number or phone — only tickets, doctors and rooms. *(v1.42)* Its link opens nothing else: no patient file, no appointment list.
   - When the branch is not on the screen mode, the page says the waiting-hall screen is off and who can turn it on.
   - *(v1.42)* **Remove** in *Hall screens* stops that TV within seconds; it then says its link was removed.
+
+---
+
+### US-REC-13: Counting My Collections and Handing Over the Cash *(v1.48)*
+- **User Story:**
+  > *As a receptionist, I want to see only the money I took today and print a slip to hand it over, so that I can close my shift without seeing my colleagues' collections or the doctors' income.*
+- **Permissions Required:** `payments:read` — the Receptionist's is *own* (a) since v1.48: her own payments and refunds in the lists; a patient's or an invoice's payments stay whole
+- **UI Route:** `/billing/collections` (sidebar **Billing → My collections**)
+- **How to Do the Job (Step-by-Step):**
+  1. Click **My collections**. It opens on today and on the branch you are working in (the header's branch switcher changes it).
+  2. Check **Cash to hand over** (cash received less cash refunded) and the totals **By payment method** against your drawer; the received tile also says how many invoices you collected on.
+  3. Read the **Payments** and **Refunds** lists: each row has the time it was recorded, the payment number, the invoice (a link), the patient, the method and the amount. A payment saved today with an earlier payment date carries **Dated …** — it still counts today.
+  4. Click **Print hand-over slip**. Count the cash with whoever receives it; both sign the slip (*Handed over by* / *Received by* — name, signature, time).
+- **Expected Outcome & System Side Effects:**
+  - The day is the day the payment was **recorded** in the clinic's time zone (a payment at 23:59 belongs to that day, one at 00:01 to the next); a back-dated payment date never moves a row out of it.
+  - A refund counts in the collections of whoever recorded it, not the original payment's.
+  - The receptionist's Billing section has two entries — **Invoices** and **My collections**. Provider income, insurer receivables, the payment list and the cash summary are not hers: the API refuses them (403) even if typed. *Check in and pay* and *Take payment* work as before.
+  - Nothing is recorded in the audit log for reading it (as the cash summary). The Accountant opens any person's collections from the cash summary's **By receiver** card (US-ACC-06).
 
 ---
 
@@ -1112,7 +1131,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-ACC-06: End-of-Day Cash Register Closing (Cash Summary)
 - **User Story:**
   > *As an Accountant, I want to see everything received and refunded on a day, by payment method and by staff member, and print it, so that I can check the cash drawer against the system at the end of each day.*
-- **Permissions Required:** `payments:read`
+- **Permissions Required:** `payments:read` at full scope *(v1.48 — the Receptionist's (a) has *My collections* instead, US-REC-13)*
 - **UI Route:** `/billing/cash-summary`
 - **How to Do the Job (Step-by-Step):**
   1. Open **Billing -> Cash summary** (`/billing/cash-summary`).
@@ -1121,9 +1140,11 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   4. Check the two tables **By payment method** and **By receiver** (received, refunded and net for each).
   5. Review the list of the day's payments and refunds: payment number, invoice (opens it), patient, method, received by and amount (refunds shown as negative amounts).
   6. Click **Print** to produce the day's PDF with the clinic's letterhead.
+  7. *(v1.48)* To check one receptionist's drawer, click their name in **By receiver**: their collections of that day and branch open, keyed on the time each payment was recorded, with **Print hand-over slip**.
 - **Expected Outcome & System Side Effects:**
   - The page reports only: counting the physical drawer and any difference is done outside the system, and nothing is locked or closed.
   - A day row of the revenue report opens this page on that day and branch.
+  - The cash summary places a payment on its **payment date**; *My collections* places it on the day it was **recorded** (a back-dated payment appears on both, each on its own day).
 
 ---
 

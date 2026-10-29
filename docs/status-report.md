@@ -573,6 +573,60 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-28 | 048 registration-polish (the clinic's feedback of 2026-10-27, G1; the owner's answers D1–D4 of 2026-10-28; MVP v1.46 §7 rows and rules 12 / 15, §8 rule 18, §21 Patient 6–7; no migration: kit `PersonFigure` — the man / woman figure on the gender buttons and as the picture of a patient without a photo; a date of birth never after the clinic's today — `max` on both forms, refused before sending, the server on the organisation's own day for create / update / import (the UTC-midnight bug); Arabic «قائمة الانتظار» / «قائمة انتظار الحجز», server messages included; quick registration gender required) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | combined local gate of 045–049 on the 049 branch (2026-10-28): server 385 processes / 7,924 tests (10 conditional skips; the 6 units fixed during the run re-run alone: green); clinic 3,025 tests (1 existing skip; 2 text-suggestion tests slow under memory pressure pass alone 15 / 15), build:check 255.6 / 267 KB; console 258, build:check 196.4 / 200 KB; kit 222; site 91 + build; lint, typecheck and migration safety clean. The gate found and fixed: follow-up rows answering an internal `branch_id`; manual and plan invoices filed in the member's active branch (now the patient's branch when the member works there); two tests updated for branch access (a doctor's CSV export defaults to their branch; the ticket tests assign the desk to its branches) |
 | 2026-10-28 | 049 setup-readiness (owner request and decisions of 2026-10-28, Lane 3; D1 = A; MVP v1.47 §5 SR1–SR9 and the rules it amends; migration `20261029100000_setup_readiness` — `organizations` default fees nullable without default + `billing_confirmed_at`, `pending_signups.owner_is_provider`, a per-organisation data step (default 0 → not set, the confirmation from history) and a rollback script: the *Finish setup* list for every clinic (card + bar), a fee not set is not 0, only the action that needs it refused with `setup_required` and a link, the Owner as provider at creation) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | GATE049 |
 | 2026-10-29 | bugfix/setup-after-changes (owner request 2026-10-29: "any update that needs setup — users of any role, a branch — must show in the to-do"; MVP v1.47 §5 SR10, §21 *Setup readiness* 13–16; no migration, no new route or permission): the *Finish setup* list adds the required `branch_providers` (a doctor working in every active branch), lists the branches without rooms or services and the members invited and not joined or holding the Doctor role without *Is provider*, and a branch or member added after *Hide* that still needs setup brings the card back; a listed branch opens *Branches* at that branch's hours or rooms (`?branch=<id>#hours`) | yes (2026-10-29, `git merge --no-ff` — on the owner's request) | server tests/onboarding 13/13; client OnboardingChecklist, AdminBranchSettings, SetupBanner, Dashboard, ClinicDashboard, locales 93/93 + architecture, tokens, design system 33/33; server + client typecheck green |
+| 2026-10-28 | 050 reception-money (the dentist's feedback of 2026-10-27, G2; the owner's answers D1–D6 of 2026-10-28, Lane 3 — H1 §20, H5 data step; MVP v1.48 §12 rules 22, 25, 37, §20; migration `20261029110000_reception_money` — index `payments (organization_id, received_by, created_at)`, permission `income:read` and a per-organisation data step (system Owner / Admin / Accountant all, Doctor own; custom roles reading invoices at the matching scope; system Receptionist `payments:read` all → own) with a rollback script: the front desk never reads the doctors' income or the insurers' money (API 403), its payment lists are its own, *My collections* + the hand-over slip) | no — branch `050-reception-money` (stacked on 049), merge on the owner's go after 049 | GATE050 |
+
+### 050 reception-money — hand-off (2026-10-28, MVP v1.48 — on its branch, not merged)
+
+The dentist's feedback of 2026-10-27 (brief `feedback-briefs-2026-10-28/g2-reception-money.md`), the owner's answers D1–D6 of
+2026-10-28 (final). Spec / plan / research / tasks / amendment: `specs/050-reception-money/`. Stacked on 049 (and 045's money
+helpers, 047's branch scope) — merge 046–049 first. The spec's rule 38 and §21 Billing #20–#26 became **§12 rule 37** and
+**§21 Billing #17–#23** (048 added no §12 rule).
+
+**Written by the agent** (tests first; none run yet — the gate is the owner's next step, see *Gate*)
+- **§20** — new pair `income:read` (`true, true, 'own', false, false, true`; module `core.billing`, a records module); the
+  Receptionist's Payments Read is `'own'`, so the role editor offers `own` on `payments:read`. `GET /billing/provider-income`,
+  `GET /insurance-companies/:id/receivables` and `GET /insurer-payments` need Income Read (`POST /insurer-payments` stays
+  Invoices Update).
+- **Scope mapping (the fail-open)** — `billing.controller.ts`, `insurer-payment.controller.ts` and `payment.controller.ts`
+  map the grant scope explicitly: only `all` reads everyone's; any other scope reads the caller's own (`'all' | 'self'`).
+  Before, every scope but `summary` read as `all`, so a doctor's (a) Income Read would have opened every doctor's income;
+  the cash summary and the payment list passed no scope at all.
+- **Payments (a)** — `GET /payments` without `patient_id` / `invoice_id` adds `own_receiver` (ANDed with `received_by`, so
+  naming a colleague gives `[]`); with either it is whole. The cash summary under (a) holds only the reader's rows and
+  `by_receiver` = the reader. `fee_payments`, the invoice detail and receipts unchanged.
+- **Collections** — `GET /billing/collections` (`date`, `branch_id`, `received_by`; 422 on a bad value): one person's payment
+  and refund rows whose `created_at` falls in the clinic's local day (never the back-datable payment date), on invoices of
+  the active branch (`branchInScope`, a branch outside the set → 404); (a) naming someone else → 403, full scope any member
+  (unknown → 404); by method with a count, totals, `cash_to_hand_over`, `invoice_count`, each row's `recorded_time`,
+  `payment_date` and `back_dated`; minor-unit maths (045); no audit entry, no report event.
+- **Migration** `20261029110000_reception_money` — the index, the permission row and, per organisation under row-level
+  security, the grants (system defaults; custom roles holding `invoices:read`: `all` → all, narrower → own; the system
+  Receptionist's `payments:read` all → own only while still `all`). Rollback: `prisma/rollback/20261029110000_reception_money.sql`.
+- **Client** — sidebar: the Receptionist sees *Invoices* and *My collections* (`narrowScope`), Owner / Admin / Accountant
+  their five (*Payments* and *Cash summary* `fullScope`; *Receivables* and *Provider income* `income:read`); route guards
+  follow (`/billing/receivables`, `/billing/income` → `income:read`; `/billing/payments`, `/billing/cash-summary` full scope).
+  `pages/MyCollections.tsx` (day filter, totals, *Cash to hand over*, by method, payments and refunds with *Dated …*,
+  *Print hand-over slip*), `reports/CollectionsSlipReport.tsx` (clinic header, cashier and employee number, branch, day,
+  print time, totals, rows, *Handed over by* / *Received by* — name, signature, time). The cash summary's receiver names open
+  their collections. `income:read` now decides *My income* (MyCard, Today at a glance, Revenue tab, Finance dashboard), the
+  receivables links and the Invoices doctor filter. Help topic *Count your collections and print the hand-over slip*.
+- **Release note** — *Review custom roles*: custom roles copied from the Receptionist keep Payments Read `all` until the Owner
+  narrows them in *Roles*; custom roles that read invoices now read income at the matching scope.
+
+**Gate** — the feature-log row (GATE050: not run by the writing agent, which had no test runner; tests to see red on 049
+first: `server/tests/billing/{income-read,payments-own-scope,collections,insurer}.test.ts`,
+`server/tests/migrations/reception-money-grants.test.ts`, `server/tests/rbac/matrix.test.ts`,
+`server/tests/architecture/auth-matrix.test.ts`, `server/tests/tenancy/branch-scope.test.ts`;
+`client/src/test/layout/navigation.050.test.ts`, `client/src/test/pages/{MyCollections,CashSummary,MyIncome,Invoices,InsurerReceivables,Payments,ClinicDashboard}.test.tsx`,
+`client/src/test/reports/CollectionsSlipReport.test.tsx`, `client/src/test/components/dashboard/FinanceDashboard.test.tsx`;
+must stay green unedited: the 037/039 check-in-and-pay suites, `TodayCard.checkin` / `.awaiting`, `permission-labels`, locale
+parity; `node scripts/check-migration-safety.mjs`; e2e reception / account journeys).
+
+**Not verified here** — every test run, typecheck, lint, build and `prisma generate` / `migrate`; the browser walks
+(`docs/todo-later.md` *050*).
+
+**Owner** — run the gate, then merge after 049, on your go; review custom roles after the upgrade; the walks of
+`docs/todo-later.md` *050*.
 
 ### 049 setup-readiness — hand-off (2026-10-28, MVP v1.47 — merged 2026-10-29 on the owner's go)
 

@@ -2439,6 +2439,8 @@ model Payment {
   @@index([invoice_id])
   /// Spec §19 (v1.20): collected by payment day (reports)
   @@index([organization_id, payment_date])
+  /// Spec §19 (v1.48): one person's collections by the recorded instant (§12 rule 37)
+  @@index([organization_id, received_by, created_at])
   @@map("payments")
 }
 

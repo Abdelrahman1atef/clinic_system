@@ -85,7 +85,23 @@ describe('<FinanceDashboard>', () => {
     render(clerk);
     const links = await screen.findByRole('region', { name: t('dashboard.finance.quick_links') });
     expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/reports']);
-    // *Insurers owe* is shown but leads nowhere without Invoices Read.
+    // *Insurers owe* is shown but leads nowhere without Income Read (050; was Invoices Read).
+    const region = await figures();
+    await waitFor(() => expect(within(region).getByText('Insurers owe')).toBeInTheDocument());
+    expect(within(region).getByText('Insurers owe').closest('a')).toBeNull();
+  });
+
+  // 050 (MVP v1.48 §20, §12 rule 37): the whole day's cash needs full Payments Read; below it the link is *My collections*.
+  // Provider income and the receivables follow Income Read, not Invoices Read.
+  it('050: Payments Read (a) gets My collections instead of the cash summary; Invoices Read without Income Read opens no receivables', async () => {
+    const cashier = {
+      ...accountantUser,
+      permissions: ['reports:read', 'invoices:read', 'payments:read'],
+      scopes: { 'reports:read': 'financial', 'invoices:read': 'all', 'payments:read': 'own' },
+    };
+    render(cashier);
+    const links = await screen.findByRole('region', { name: t('dashboard.finance.quick_links') });
+    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/reports', '/billing/collections', '/billing/invoices']);
     const region = await figures();
     await waitFor(() => expect(within(region).getByText('Insurers owe')).toBeInTheDocument());
     expect(within(region).getByText('Insurers owe').closest('a')).toBeNull();

@@ -192,12 +192,15 @@ describe('billing: insurer receivables', () => {
       expect(row.user_id).toBe(ctx.accountant.id);
     });
 
-    it('permissions: Invoices Update records (receptionist, doctor, assistant 403); Invoices Read lists (assistant 403)', async () => {
+    it('permissions: Invoices Update records (receptionist, doctor, assistant 403); Income Read lists (receptionist, assistant 403 — 050)', async () => {
       expect((await insurerPay(ctx.receptionist.token, { amount: '1', allocations: [] })).status).toBe(403);
       expect((await insurerPay(ctx.doctor.token, { amount: '1', allocations: [] })).status).toBe(403);
       expect((await insurerPay(assistant.token, { amount: '1', allocations: [] })).status).toBe(403);
       expect((await get(assistant.token, 'insurer-payments')).status).toBe(403);
-      expect((await get(ctx.receptionist.token, 'insurer-payments')).status).toBe(200);
+      // 050 (MVP v1.48 §12 rule 22, §20 *Income*): the front desk no longer reads the insurers' money.
+      expect((await get(ctx.receptionist.token, 'insurer-payments')).status).toBe(403);
+      expect((await get(ctx.receptionist.token, `insurance-companies/${companyId}/receivables`)).status).toBe(403);
+      expect((await get(ctx.accountant.token, 'insurer-payments')).status).toBe(200);
       expect((await insurerPay(ctx.ownerToken, { amount: '1', allocations: [] })).status).toBe(201);
     });
   });

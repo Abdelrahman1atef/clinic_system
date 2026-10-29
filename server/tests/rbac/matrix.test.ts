@@ -264,11 +264,14 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', reason: 'matrix probe' }) },
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:read' },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
-  { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'invoices:read' },
-  { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'invoices:read' },
-  // no provider_id: a doctor reads themselves, the others are refused by the missing field (422), never by grant
+  // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
+  { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
+  { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'income:read' },
   { method: 'get', path: () => '/api/v1/billing/cash-summary', permission: 'payments:read' },
-  { method: 'get', path: () => '/api/v1/billing/provider-income', permission: 'invoices:read' },
+  // 050 (§12 rule 37): one's collections — Payments Read of any scope (the Receptionist's (a) reads her own).
+  { method: 'get', path: () => '/api/v1/billing/collections', permission: 'payments:read' },
+  // no provider_id: a doctor reads themselves, the others get the picker list — 050: Income Read (was Invoices Read).
+  { method: 'get', path: () => '/api/v1/billing/provider-income', permission: 'income:read' },
   // 025 US1-US2 (MVP v1.20 §15 rule 3, contracts/endpoints.md *Auth matrix*): Reports Read — the dashboard and the
   // revenue reports answer every scope (`all`, the doctor's `summary`, the accountant's `financial`).
   { method: 'get', path: () => '/api/v1/reports/dashboard', permission: 'reports:read', allowed: readsRevenueReports },
@@ -825,6 +828,15 @@ describe('spec §20 permission matrix', () => {
     expect(DEFAULT_ROLE_GRANTS.doctor.find((g) => g.resource === 'appointments' && g.action === 'read')?.scope).toBe('own');
     expect(DEFAULT_ROLE_GRANTS.receptionist.find((g) => g.resource === 'treatment_plans' && g.action === 'read')?.scope).toBe('summary');
     expect(DEFAULT_ROLE_GRANTS.accountant.find((g) => g.resource === 'reports')?.scope).toBe('financial');
+    // 050 (§20 v1.48): Income Read — Owner, Admin, Accountant; the Doctor (a); never the Receptionist or the Assistant. The
+    // Receptionist's Payments Read is (a), so the role editor offers `own` on it.
+    const scopeOf = (slug: (typeof SYSTEM_ROLE_SLUGS)[number], resource: string, action: string) =>
+      DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'income', 'read'))).toEqual(['all', 'all', 'own', null, null, 'all']);
+    expect(scopeOf('receptionist', 'payments', 'read')).toBe('own');
+    expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);
   });
 
   // The DELETE probe soft-deletes the patient; run it last so the read/update probes see an active record.

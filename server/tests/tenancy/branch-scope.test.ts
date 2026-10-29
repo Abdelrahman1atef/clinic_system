@@ -59,6 +59,8 @@ describe('tenant isolation: client-supplied branch ids', () => {
     ['GET /appointments/today', (branch) => get(`/appointments/today?branch_id=${branch}`)],
     ['GET /appointments/today/stats', (branch) => get(`/appointments/today/stats?branch_id=${branch}`)],
     ['GET /billing/cash-summary', (branch) => get(`/billing/cash-summary?branch_id=${branch}`)],
+    // 050 (MVP v1.48 §12 rule 37): one person's collections of a branch.
+    ['GET /billing/collections', (branch) => get(`/billing/collections?branch_id=${branch}`)],
     ['GET /providers', (branch) => get(`/providers?branch_id=${branch}`)],
     ['GET /providers/:id/schedule', (branch) => get(`/providers/${a.userId}/schedule?branch_id=${branch}`)],
     ['PUT /providers/:id/schedule', (branch) => put(`/providers/${a.userId}/schedule`, { branch_id: branch, entries: [] })],
@@ -104,6 +106,14 @@ describe('tenant isolation: client-supplied branch ids', () => {
   it('leaves the other organisation\'s waitlist untouched (no expiry written through a foreign branch id)', async () => {
     await get(`/waitlist?branch_id=${b.branchId}`);
     expect((await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: bWaitlistId } })).status).toBe('waiting');
+  });
+
+  // 050 (MVP v1.48 §12 rule 37): a full Payments Read names any member of its own organisation — another clinic's is unknown.
+  it('never reads the collections of another organisation\'s member (404)', async () => {
+    const res = await get(`/billing/collections?received_by=${b.userId}`);
+    expect(res.status).toBe(404);
+    expect(res.body.data).toBeUndefined();
+    expect((await get(`/billing/collections?received_by=${a.userId}`)).status).toBe(200);
   });
 
   it('refuses a malformed branch filter on the patient list and quick search (400)', async () => {

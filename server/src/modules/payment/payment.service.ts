@@ -99,8 +99,17 @@ export interface ListQuery {
   take?: number;
 }
 
-/** `GET /payments`: payments and refunds, newest first. */
-export const listPayments = async (q: ListQuery, actor: Actor) => {
+/**
+ * 050 (MVP v1.48 §20 (a), FR-004): the Payments Read scope mapped explicitly — only `all` lists everyone's payments; `own` (a
+ * Receptionist's) or any other narrower scope lists the reader's own in the work list.
+ */
+export type ListScope = 'all' | 'self';
+
+/**
+ * `GET /payments`: payments and refunds, newest first. 050 (MVP v1.48 §20 (a)): under a narrower scope the list without a patient
+ * or an invoice holds only the rows the reader recorded; a patient's or an invoice's payments are their file and stay whole.
+ */
+export const listPayments = async (q: ListQuery, actor: Actor, scope: ListScope) => {
   const filters: repo.ListFilters = {
     organization_id: actor.organization_id,
     from: q.from ? parseDate(q.from) : undefined,
@@ -112,6 +121,7 @@ export const listPayments = async (q: ListQuery, actor: Actor) => {
     invoice_id: q.invoice_id,
     // 047 (MVP v1.45 §6 rule 35): a work list; a patient's or an invoice's payments are their file.
     branch_ids: q.patient_id || q.invoice_id ? undefined : allowedBranchIds(),
+    own_receiver: scope === 'all' || q.patient_id || q.invoice_id ? undefined : actor.id,
   };
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;

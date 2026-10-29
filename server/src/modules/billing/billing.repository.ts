@@ -27,10 +27,13 @@ export const markOverdueIn = async (organization_id: string, today: string) =>
     })
   ).count;
 
-/** The day's payment and refund rows of a branch's invoices. */
-export const findDayPayments = (organization_id: string, branch_id: string, day: string) =>
+/**
+ * The day's payment and refund rows of a branch's invoices. 050 (MVP v1.48 §12 rule 25): `received_by` keeps one person's
+ * rows only (a Payments Read (a) reader's own).
+ */
+export const findDayPayments = (organization_id: string, branch_id: string, day: string, received_by?: string) =>
   prisma.payment.findMany({
-    where: { organization_id, payment_date: parseDate(day), invoice: { branch_id } },
+    where: { organization_id, payment_date: parseDate(day), invoice: { branch_id }, ...(received_by ? { received_by } : {}) },
     include: {
       receiver: { select: PERSON_SELECT },
       invoice: { select: { id: true, invoice_number: true } },
@@ -38,6 +41,29 @@ export const findDayPayments = (organization_id: string, branch_id: string, day:
     },
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
   });
+
+/**
+ * 050 (MVP v1.48 §12 rule 37, §19 `(organization_id, received_by, created_at)`): the payment and refund rows one person
+ * recorded in `[from, to)` — the instant of recording, never the payment date — on a branch's invoices, oldest first.
+ */
+export const findCollections = (organization_id: string, received_by: string, branch_id: string, from: Date, to: Date) =>
+  prisma.payment.findMany({
+    where: { organization_id, received_by, created_at: { gte: from, lt: to }, invoice: { branch_id } },
+    include: {
+      invoice: { select: { id: true, invoice_number: true } },
+      patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+      refund_of: { select: { id: true, payment_number: true } },
+    },
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+  });
+
+/** 050: the person whose collections are read — a member of the organisation (any status), with their employee number. */
+export const findCashier = (id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id, organization_id }, select: { ...PERSON_SELECT, employee_number: true } });
+
+/** 050: the branch named on the collections and the hand-over slip. */
+export const findBranch = (id: string, organization_id: string) =>
+  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, name: true, name_ar: true } });
 
 export const findProvider = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: PERSON_SELECT });

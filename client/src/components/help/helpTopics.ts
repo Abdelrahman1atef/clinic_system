@@ -47,6 +47,9 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'record_symptoms_signs', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },
 
   { id: 'cash_summary', roles: ['accountant', 'owner', 'admin'], screens: ['billing/cash-summary'] },
+  // 050 (MVP v1.48 §12 rule 37): the front desk's own collections and the hand-over slip; the accounts desk opens one
+  // person's from the cash summary.
+  { id: 'my_collections', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/collections'] },
   { id: 'read_reports', roles: ['accountant', 'doctor', 'owner', 'admin'], screens: ['reports'] },
 
   { id: 'change_password', roles: [], screens: [] },

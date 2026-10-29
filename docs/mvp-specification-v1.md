@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.47 (1.47 — 2026-10-28, feature 049 (setup readiness; owner request and decisions 2026-10-28): §5
+> **Document Version:** 1.48 (1.48 — 2026-10-28, feature 050 (reception money; the dentist's feedback of 2026-10-27, owner
+> decisions 2026-10-28 D1–D6): §20 new row **Income — Read** (Owner, Admin, Accountant; Doctor (a) own; never the
+> Receptionist or the Assistant) covering provider income, insurer receivables and the insurer-payment list; Payments Read
+> for the Receptionist becomes (a) — the payments and refunds the user recorded, in the work lists only (a patient's or an
+> invoice's payments, receipts and the Today board stay whole); §12 rule 37 *Own collections* — *My collections* and the
+> hand-over slip, keyed on the recorded instant, never the payment date (`GET /billing/collections`); §12 rules 22 and 25
+> and §15 rule 16 amended; §8 rule 25 note; §6 *Default Roles* Receptionist and Doctor lines; §19 payments index; §20 notes
+> and a data step for existing organisations; §21 *Billing* 17–23.)
+> (1.47 — 2026-10-28, feature 049 (setup readiness; owner request and decisions 2026-10-28): §5
 > *Setup Readiness Amendment* SR1–SR10 (SR10 added 2026-10-29: what a new branch or member still needs) — a *Finish setup* list for the Owner and Admins (a dashboard card, and a bar on every
 > screen until the required steps are done), computed from the clinic's data, for every clinic (not only sign-ups): a
 > provider, each provider's consultation fees, the billing settings confirmed, working hours in every branch; a consultation
@@ -975,10 +983,11 @@ identity modules through the audited cross-organisation client).
 Owner         → Full access to everything
 Admin         → Full access except organization-level settings
 Doctor        → Patients (read), Clinical (full), Treatment Plans (full),
-                Billing (read), own schedule
+                Billing (read), own income, own schedule
 Assistant     → Patients (read), Clinical (read/assist), limited write
 Receptionist  → Patients (CRUD), Appointments (CRUD), Clinical (none),
-                Billing (read/create invoices)
+                Billing (read/create invoices, collect payments; own collections only —
+                no doctors' income or insurer receivables)   (v1.48)
 Accountant    → Billing (full), Reports (financial), Patients (read)
 ```
 
@@ -1797,7 +1806,8 @@ payment readers only.
     Read** only, `fee_payments`: each payment of the appointment's check-in invoice (rule 21 — amount, kind payment or
     refund, method, date and time, recorded by: id, name, employee number). *Recorded by* is the account that recorded the
     payment (`payments.received_by`); the board never infers it from the booking, the doctor or the check-in. Users
-    without Payments Read see only the payment state (rule 21's chip).
+    without Payments Read see only the payment state (rule 21's chip). *v1.48*: any Payments Read scope, including (a),
+    receives `fee_payments` — it is one appointment's payments (the patient file), not a work list (§12 rule 37).
 26. **Calling a patient.** `POST /appointments/:id/call` (Appointments Update with its scope — a doctor calls their own
     patients) marks a **Checked-in** appointment called: `called_at` (now), `called_by`, `call_count` + 1; calling again
     is allowed. It never starts the visit, changes the status or touches the payment rule; any other status answers 409
@@ -3294,6 +3304,8 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     insurer payments (Invoices Update) are allocated to those invoices, never above each `insurer_balance`.
     *2026-10-08*: invoices with `insurer_balance` < 0 (rule 20) are listed too as a credit due to the insurer — out of the
     ageing and the total owed, summed as `credit_due` with the `net`; they take no allocation.
+    *v1.48*: the receivables and the insurer-payment list need **Income Read** (§20). Doctors (a) see the receivables of
+    their attributed invoices (rule 32) and no insurer-payment rows. Recording an insurer payment still needs Invoices Update.
 23. **Overdue**: an invoice past `due_date` with a patient balance is `overdue`, whether or not part of it was paid;
     a part payment keeps it `overdue`, full payment makes it `paid`; applied when invoices are read or listed
     and by a daily job.
@@ -3302,8 +3314,10 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     positive amount, *2026-10-08*, rule 20), insurer pending (Σ `insurer_balance` > 0).
     Shown in the hub header, the pre-visit patient card, the hub Overview and a *Billing* tab; booking a patient with
     an outstanding balance warns (§21 Patient #2).
-25. **Summaries**: daily cash summary (`GET /billing/cash-summary`, Payments Read) by method and receiver for a day
-    and branch; provider income (`GET /billing/provider-income`, Invoices Read — doctors only their own) billed by
+25. **Summaries**: daily cash summary (`GET /billing/cash-summary`, Payments Read) by method and receiver for a day (the
+    payment date) and branch — *v1.48*: under Payments Read (a) only the reader's own rows, and `by_receiver` holds only
+    the reader; provider income (`GET /billing/provider-income`, **Income Read** (*v1.48*; was Invoices Read) — doctors
+    (a) only their own; naming another provider → 403) billed by
     issue date and collected by payment date, by day and by service, for encounters of that provider.
     *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
@@ -3355,11 +3369,12 @@ POST   /api/v1/treatment-plans/:id/invoices              # draft from a plan (ru
 GET    /api/v1/treatment-plans/:id/invoices              # the plan's invoices with billed / paid / remaining (rule 21)
 POST   /api/v1/invoices/:id/credit-notes                 # rule 20
 GET    /api/v1/invoices/:id/credit-notes
-GET    /api/v1/insurance-companies/:id/receivables       # rule 22 (Invoices Read)
+GET    /api/v1/insurance-companies/:id/receivables       # rule 22 (Income Read — v1.48; was Invoices Read)
 POST   /api/v1/insurer-payments                          # rule 22 (Invoices Update) with allocations
-GET    /api/v1/insurer-payments
-GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Read)
-GET    /api/v1/billing/provider-income                   # rule 25
+GET    /api/v1/insurer-payments                          # rule 22 (Income Read — v1.48)
+GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Read; (a) own rows — v1.48)
+GET    /api/v1/billing/provider-income                   # rule 25 (Income Read — v1.48; was Invoices Read)
+GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48)
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
@@ -3473,6 +3488,24 @@ desk before waiting for the doctor (§8 rule 22).
     two decimals whatever the currency. Screens, PDFs, CSV exports, reports, the dashboard, segment
     filters and message placeholders show the currency's digits; money inputs step by its smallest unit. Platform (SaaS)
     billing stays SAR with two decimals (§25).
+37. **Own collections** (*v1.48*, owner decisions 2026-10-28). `GET /billing/collections` (Payments Read; `date`,
+    `branch_id`, `received_by`) lists the payment and refund rows **recorded** by one person (`received_by`) whose
+    **`created_at` falls in that local day** of the organisation's time zone (default today), on invoices of the branch
+    (§6 rule 35's active branch by default; a branch outside the reader's set → 404).
+    - **Scope**: under (a) the person is always the reader, and `received_by` naming anyone else → 403. A full Payments
+      Read may name any member (default: the reader; unknown → 404).
+    - **Figures**: received, refunded and net **by method** with a count, totals, **cash to hand over** (cash received −
+      cash refunded), the number of invoices collected on, and each row's recorded time and payment date, in the
+      currency's minor digits (rule 36). A row whose payment date differs from its recorded day is marked *back-dated*.
+      A back-dated `payment_date` never moves a row out of the day it was recorded (the cash summary, rule 25, still
+      places it on its payment date).
+    - A refund belongs to the collections of the user who recorded it, not the original payment's.
+    - **Screen**: *My collections* («تحصيلاتي») is the sidebar entry of holders of Payments Read below full scope. Full
+      holders reach any person's collections from the cash summary's *By receiver* card.
+    - **Slip**: a bilingual *hand-over slip* PDF (§10 X5 report framework). It shows the clinic header, cashier (name,
+      employee number), branch, day, print time, totals by method, cash to hand over and the rows, with signature blocks
+      *Handed over by* / *Received by* (name, signature, time).
+    - Read-only: not audited, no report event (it is about no patient). A recorded and confirmed hand-over is not in v1.48.
 
 ---
 
@@ -4172,7 +4205,7 @@ from the records at read time and cached for minutes (rule 14); only indexes are
     patient) as `print`. Reading a report on screen is not recorded: §17's sensitive reads are reads of one record
     (a patient file, an invoice); reports are lists and aggregates, like the invoice list and *Visits to invoice*
     (§17 v1.17 note) — the data leaving the system (CSV, print) is what is recorded.
-16. **Provider income** (§12 rule 25, amended): billed and collected are attributed per the definition above — plan
+16. **Provider income** (§12 rule 25, amended; *v1.48*: Income Read — doctors (a) their own): billed and collected are attributed per the definition above — plan
     invoices count for the plan's provider — so a doctor's provider income equals their row of rule 6.
 
 **Endpoints (v1.20)**
@@ -4531,6 +4564,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | invoice_items   | (procedure_id), (planned_procedure_id)         | B-Tree (*v1.17*) |
 | payments        | (patient_id, payment_date)                     | B-Tree (*v1.17*) |
 | payments        | (organization_id, payment_date)                | B-Tree (*v1.20* — revenue reports, §15) |
+| payments        | (organization_id, received_by, created_at)     | B-Tree (*v1.48* — own collections, §12 rule 37) |
 | invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
 | credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
 | patients        | (branch_id, registration_date)                 | B-Tree (*v1.20* — registrations, §15) |
@@ -4673,9 +4707,10 @@ migrations/
 | Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
-| Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
+| Income *(v1.48)*  | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ✅          |
 | Documents         | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
 | Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
@@ -4688,7 +4723,11 @@ migrations/
 
 **Notes:**
 - (a) = Own records only (their own appointments/encounters). *v1.29*: except on one patient's hub (§7 rule 8), where
-  a Doctor or Assistant reads all of that patient's visits and appointments (clinical continuity).
+  a Doctor or Assistant reads all of that patient's visits and appointments (clinical continuity). *v1.48*: for
+  **Payments**, (a) = the payments and refunds the user recorded (`received_by`), in the work lists — `GET /payments`
+  without a patient or an invoice, the cash summary and *My collections*. A patient's or an invoice's payments, the
+  invoice page, receipts and the Today board's `fee_payments` stay whole (the patient file, §6 rule 35). For **Income**,
+  (a) = the user's own attributed income (§12 rule 32).
 - (b) = Limited view (summary only, not detailed financial data)
 - (c) = Financial reports only
 - (d) = *v1.10*: in-progress encounters of the user's branch, symptoms and signs only (§9 rule 14)
@@ -4717,8 +4756,8 @@ migrations/
 - *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
   and plans, editing a draft and issuing it need Invoices Create; cancelling, credit notes and insurer payments need
   Invoices Update;
-  payments need Payments Create and refunds Payments Refund; receivables need Invoices Read; the cash summary needs
-  Payments Read; provider income needs Invoices Read — doctors (b) only their own encounters, summary figures; the
+  payments need Payments Create and refunds Payments Refund; receivables need Income Read (*v1.48*; was Invoices Read);
+  the cash summary needs Payments Read; provider income needs Income Read (*v1.48*) — doctors (a) only their own; the
   patient balance needs Invoices Read (doctors summary only). The automatic draft on completion is created by the
   system for the completing provider (no Invoices grant needed). *2026-10-08* (§12 rule 27): a system no-charge reason
   is likewise set on completion without an Invoices grant; *Mark no charge* needs Invoices Update (Owner, Admin,
@@ -4804,6 +4843,17 @@ migrations/
   Admin); fixing it uses existing grants — Services Write (fees, billing settings), Branches Write (hours), Users Write
   (*I treat patients myself*, *Add a doctor*). A `setup_required` refusal is not a permission refusal: it answers every role
   the same way. The Today card field `fee_missing` is read by every board reader (it says nothing about money).
+- *v1.48* (feature 050, §12 rules 22, 25, 37; owner decisions 2026-10-28):
+  - **Income Read** covers `GET /billing/provider-income`, `GET /insurance-companies/:id/receivables` and
+    `GET /insurer-payments` (module `core.billing`, a records module — reads survive a plan change);
+  - `GET /billing/collections` needs Payments Read (full: anyone's; (a): one's own);
+  - collecting (*Check in and pay*, *Take payment*, *Pay* on the invoice list) still needs Invoices Create and Payments
+    Create only;
+  - the server maps every grant scope explicitly — a scope other than `all` never reads as everyone's.
+  - **Data step**: existing organisations' system Owner, Admin and Accountant roles receive Income Read, and the Doctor
+    receives (a). Every custom role holding Invoices Read receives Income Read at the matching scope (`all` → all,
+    narrower → (a)). The system Receptionist's Payments Read becomes (a) where it is still `all`. Custom roles keep
+    their Payments Read — the Owner reviews them in *Roles*.
 
 ---
 
@@ -5041,6 +5091,13 @@ migrations/
 | 14 | *v1.17 (2026-10-08)*: Free follow-up, or a visit whose only work is already billed on a plan invoice | No draft; the visit is *no charge* (`free_follow_up` / `covered_by_plan`) — a later fee change never alters it |
 | 15 | *v1.17 (2026-10-08)*: A reopened visit's only procedure is cancelled and the visit completed again | Its draft (visit lines only) is cancelled as `invoice.nothing_to_bill`; a draft with hand-added lines is kept |
 | 16 | *v1.17 (2026-10-08)*: A no-charge visit is charged anyway, then that invoice is cancelled | The visit is *no charge* again with its stored reason |
+| 17 | *v1.48*: Payment recorded today with a back-dated payment date | In today's collections of its recorder, marked *back-dated*; the cash summary still places it on its payment date |
+| 18 | *v1.48*: Payment recorded at 23:59 / 00:01 local time | Belongs to that local day of the organisation's time zone |
+| 19 | *v1.48*: Refund of a payment another user took | In the refunder's collections; the original payment stays in its recorder's |
+| 20 | *v1.48*: Receptionist (Payments Read (a)) asks for a colleague's payments or collections | `GET /payments?received_by=` → empty list; `GET /billing/collections?received_by=` → 403 |
+| 21 | *v1.48*: Receptionist opens a patient's Billing tab or an invoice | Every payment of it, whoever took it, with receipts |
+| 22 | *v1.48*: Receptionist working in two branches | Collections of the active branch; another branch's after switching; a branch outside her set → 404 |
+| 23 | *v1.48*: Receptionist asks for provider income, receivables or the insurer-payment list | Refused (403) |
 
 ### Reporting (*v1.20*)
 

@@ -55,13 +55,15 @@ const AuthHandoff = lazy(() => import('./pages/AuthHandoff'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Invoice = lazy(() => import('./pages/Invoice'));
-// 022 US3: payments (Payments Read — Owner, Admin, Receptionist, Accountant).
+// 022 US3: payments (Payments Read at full scope — Owner, Admin, Accountant; 050: not the Receptionist's (a)).
 const Payments = lazy(() => import('./pages/Payments'));
-// 022 US8: insurer receivables (Invoices Read).
+// 022 US8: insurer receivables (050: Income Read).
 const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
-// 022 US9-US10: the daily cash summary (Payments Read) and provider income (Invoices Read).
+// 022 US9-US10: the daily cash summary (Payments Read, full scope since 050) and provider income (050: Income Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
+// 050 (MVP v1.48 §12 rule 37): one person's collections of a day and the hand-over slip (Payments Read).
+const MyCollections = lazy(() => import('./pages/MyCollections'));
 // 025 (MVP v1.20 §15): the reports — Reports Read (Owner, Admin, Doctor own practice, Accountant money only).
 const Reports = lazy(() => import('./pages/Reports'));
 // 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
@@ -199,10 +201,11 @@ export function AppRoutes() {
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
-        <Route path="billing/payments" element={<RequirePermission permission="payments:read"><LazyPage><Payments /></LazyPage></RequirePermission>} />
-        <Route path="billing/receivables" element={<RequirePermission permission="invoices:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
-        <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read"><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
-        <Route path="billing/income" element={<RequirePermission permission="invoices:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
+        <Route path="billing/payments" element={<RequirePermission permission="payments:read" fullScope><LazyPage><Payments /></LazyPage></RequirePermission>} />
+        <Route path="billing/receivables" element={<RequirePermission permission="income:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
+        <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read" fullScope><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
+        <Route path="billing/collections" element={<RequirePermission permission="payments:read"><LazyPage><MyCollections /></LazyPage></RequirePermission>} />
+        <Route path="billing/income" element={<RequirePermission permission="income:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
         <Route path="marketing/segments" element={<RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission>} />
         <Route path="marketing/segments/new" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="new" /></LazyPage></RequirePermission>} />
         <Route path="marketing/segments/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="saved" /></LazyPage></RequirePermission>} />

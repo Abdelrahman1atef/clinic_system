@@ -94,8 +94,8 @@ describe('<Payments>', () => {
     expect(screen.queryByRole('button', { name: 'Refund payment PAY-00001' })).toBeNull();
   });
 
-  it('is reachable from the sidebar: a Payments item behind payments:read', () => {
+  it('is reachable from the sidebar: a Payments item behind payments:read at full scope (050 — the Receptionist has My collections)', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/payments');
-    expect(item).toMatchObject({ labelKey: 'nav.payments', permissions: ['payments:read'] });
+    expect(item).toMatchObject({ labelKey: 'nav.payments', permissions: ['payments:read'], fullScope: true });
   });
 });

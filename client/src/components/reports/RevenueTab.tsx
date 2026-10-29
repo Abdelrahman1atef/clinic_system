@@ -75,7 +75,8 @@ function ByDoctorSection({ filters, register, own, onFilter }: SectionProps & { 
         aria-label={title}
         actions={
           <>
-            {own && can('invoices', 'read') && (
+            {/* 050 (MVP v1.48 §20): *My income* follows Income Read. */}
+            {own && can('income', 'read') && (
               <Link className="text-sm text-primary underline-offset-2 hover:underline" to="/billing/income">
                 {t('reports.revenue.open_my_income')}
               </Link>

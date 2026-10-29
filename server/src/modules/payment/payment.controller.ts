@@ -3,6 +3,7 @@ import { matchedData } from 'express-validator';
 import * as paymentService from './payment.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
+import { resolvedPermission } from '../../middleware/role.middleware';
 import { clientIp, userAgent } from '../../shared/request-meta';
 
 const actorOf = (req: Request): paymentService.Actor => {
@@ -16,8 +17,11 @@ const requestMeta = (req: Request): paymentService.RequestMeta => ({ ip_address:
 export const createPayment = async (req: Request, res: Response) =>
   createdResponse(res, await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req)), 'messages.payment_recorded');
 
+/** 050 (MVP v1.48 §20 note, FR-004): only a full Payments Read lists everyone's payments — a narrower grant lists the reader's own. */
+const scopeOf = (req: Request): paymentService.ListScope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'self');
+
 export const listPayments = async (req: Request, res: Response) =>
-  successResponse(res, await paymentService.listPayments(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req)));
+  successResponse(res, await paymentService.listPayments(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req), scopeOf(req)));
 
 export const refundPayment = async (req: Request, res: Response) =>
   createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');

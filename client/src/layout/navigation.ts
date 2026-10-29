@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, HandCoins, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -12,6 +12,11 @@ export interface NavItem {
   permissions?: string[];
   /** 023: the grant must be held with full scope — own-records / summary holders (a doctor's Messages Read) do not see the item. */
   fullScope?: boolean;
+  /**
+   * 050 (MVP v1.48 §12 rule 37): the item is for holders **below** full scope only — *My collections* for a Payments Read (a)
+   * holder; a full holder reaches anyone's collections from the cash summary instead.
+   */
+  narrowScope?: boolean;
   /** Reception walk: the item also shows as current on these paths (and below them) — the workspace tabs. */
   activeFor?: string[];
 }
@@ -41,18 +46,22 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     // 022 (billing): the invoices, payments, receivables, cash summary and provider income items are added by their pages.
+    // 050 (MVP v1.48, owner decisions 2026-10-28): the Receptionist sees two — *Invoices* and *My collections*; Owner, Admin and
+    // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
     labelKey: 'nav.billing',
     items: [
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
-      // 022 US3: the payments — Payments Read (Owner, Admin, Receptionist, Accountant).
-      { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'] },
-      // 022 US8: what the insurance companies owe - Invoices Read.
-      { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['invoices:read'] },
-      // 022 US9: the day's cash - Payments Read.
-      { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'] },
-      // 022 US10: provider income - Invoices Read (a doctor reads their own, the accounts desk anyone's).
-      { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['invoices:read'] },
+      // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).
+      { to: '/billing/collections', labelKey: 'nav.my_collections', icon: HandCoins, permissions: ['payments:read'], narrowScope: true },
+      // 022 US3: the payments — Payments Read at full scope (Owner, Admin, Accountant; 050: not the Receptionist's (a)).
+      { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'], fullScope: true },
+      // 022 US8: what the insurance companies owe — 050: Income Read (never the Receptionist).
+      { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'] },
+      // 022 US9: the day's cash — Payments Read at full scope (050).
+      { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
+      // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
+      { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
     ],
   },
   {
@@ -121,12 +130,20 @@ export const visibleWorkspaceTabs = (canAny: (pairs: string[]) => boolean): Work
 /** True when `pathname` is `base` or a page below it (`/encounters/123` is under `/encounters`). */
 export const isUnder = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
+/** Whether one item's grants allow it: `fullScope` asks `canFullyAny` (023), `narrowScope` a grant below full scope (050). */
+const itemVisible = (item: NavItem, canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean): boolean => {
+  if (!item.permissions) return true;
+  if (item.fullScope) return canFullyAny(item.permissions);
+  if (item.narrowScope) return canAny(item.permissions) && !canFullyAny(item.permissions);
+  return canAny(item.permissions);
+};
+
 /**
  * Sections and items the given grants allow (sections with no visible item disappear). A `fullScope` item asks
- * `canFullyAny` (023); without it the item is judged by `canAny` alone.
+ * `canFullyAny` (023); a `narrowScope` item shows only below full scope (050); otherwise the item is judged by `canAny` alone.
  */
 export const visibleSections = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): NavSection[] =>
   NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => !item.permissions || (item.fullScope ? canFullyAny(item.permissions) : canAny(item.permissions))),
+    items: section.items.filter((item) => itemVisible(item, canAny, canFullyAny)),
   })).filter((section) => section.items.length > 0);
