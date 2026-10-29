@@ -10,6 +10,7 @@ import { recipientFor } from '../message/message.recipient';
 import * as segmentRepository from './segment.repository';
 import { DEFAULT_PAGE_SIZE, SEGMENT_ENTITY_TYPE, SEGMENT_LIMITS } from './segment.constants';
 import { buildCsv, fileNameOf, type Translate } from './segment.export';
+import { clinicDigits } from '../../shared/currency-context';
 
 export { SEGMENT_LIMITS } from './segment.constants';
 export type { EvaluationContext } from './segment.repository';
@@ -238,7 +239,7 @@ const segmentOrThrow = async (id: string, organization_id: string) => {
 
 /** A stored filter, checked again (it was valid when saved; the catalogue is the authority at every evaluation). */
 const storedFilter = (row: segmentRepository.SegmentRow): SegmentFilter => {
-  const result = validateFilter(row.filters);
+  const result = validateFilter(row.filters, { moneyDigits: clinicDigits() });
   if (!result.ok) {
     throw new AppError(422, 'errors.validation_error', result.errors.map((e) => ({ field: filterErrorField(e), key: e.key, ...(e.params ? { params: e.params } : {}) })));
   }

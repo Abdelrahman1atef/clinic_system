@@ -1,5 +1,5 @@
 import { body, query, type ValidationChain } from 'express-validator';
-import { enumIn, moneyBody, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import { DISCOUNT_TYPES, INVOICE_STATUSES, LINE_KINDS, PLAN_SCOPES } from './invoice.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
@@ -31,8 +31,8 @@ export const validateListInvoices = [
 const itemRules = (at: string): ValidationChain[] => [
   body(`${at}description`).optional({ values: 'null' }).trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'description', { max: 255 })),
   body(`${at}quantity`).optional({ values: 'null' }).isInt({ min: 1, max: 100000 }).withMessage(msg('validation.invalid_value', 'quantity')).toInt(),
-  moneyBody(`${at}unit_price`),
-  moneyBody(`${at}discount`),
+  clinicMoney(`${at}unit_price`),
+  clinicMoney(`${at}discount`),
   enumIn(`${at}line_kind`, LINE_KINDS),
   body(`${at}service_id`).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'service_id')),
   body(`${at}tooth_number`).optional({ values: 'null' }).isInt({ min: 1, max: 85 }).withMessage(msg('validation.invalid_value', 'tooth_number')).toInt(),
@@ -59,7 +59,7 @@ export const validateUpdateInvoice = [
   uuidParam('id'),
   optionalDateBody('due_date'),
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
-  moneyBody('discount_amount'),
+  clinicMoney('discount_amount'),
   enumIn('discount_type', DISCOUNT_TYPES),
 ];
 
@@ -84,6 +84,6 @@ export const validateCreateCreditNote = [
   uuidParam('id'),
   reasonText('reason'),
   body('procedure_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'procedure_id')),
-  moneyBody('patient_amount'),
-  moneyBody('insurer_amount'),
+  clinicMoney('patient_amount'),
+  clinicMoney('insurer_amount'),
 ];

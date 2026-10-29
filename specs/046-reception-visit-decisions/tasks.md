@@ -31,4 +31,4 @@ time on this machine.
 ## Phase 6: Polish
 - [X] T014 Full local gate (server, clinic, console, kit, site; lint, types, builds, migration checks)
 - [X] T015 Docs: phases, specs/README, status report, CLAUDE.md, todo-later
-- [ ] T016 Report to the owner — merge on "merge"
+- [X] T016 Report to the owner — merged 2026-10-29 on "merge"

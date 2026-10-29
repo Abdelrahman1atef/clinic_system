@@ -1,0 +1,60 @@
+import { prisma, disconnectDb } from '../setup/db';
+
+/**
+ * 045 (MVP v1.43 §12 rule 36, §19): every clinic money column is `numeric(13,3)` — three decimals for KWD / BHD / OMR / JOD,
+ * a two-decimal currency's values unchanged. Every other `numeric` column must be on the list below with its reason, so a
+ * new clinic money column at two decimals fails here instead of rounding fils away.
+ */
+const NOT_CLINIC_MONEY: Record<string, string> = {
+  // Percentages (two decimals whatever the currency).
+  'invoices.copay_pct': '5,2', 'invoices.discount_pct': '5,2', 'invoices.medication_copay_pct': '5,2', 'invoices.vat_rate': '5,2',
+  'organizations.max_discount_pct': '5,2', 'organizations.vat_rate': '5,2',
+  'patient_coverages.copay_pct': '5,2', 'patient_coverages.discount_pct': '5,2', 'patient_coverages.medication_copay_pct': '5,2',
+  // Clinical measurements.
+  'derm_lesion_observations.size_mm': '4,1', 'derm_lesions.pos_x': '4,3', 'derm_lesions.pos_y': '4,3', 'derm_lesions.size_mm': '4,1',
+  'perio_assessments.hba1c': '4,1', 'visit_intakes.height': '4,1', 'visit_intakes.temperature': '3,1', 'visit_intakes.weight': '5,2',
+  // Platform (SaaS) billing — SAR, two decimals (FR-007).
+  'plans.price_monthly': '12,2', 'plans.price_yearly': '12,2',
+  'platform_credit_notes.subtotal': '12,2', 'platform_credit_notes.total': '12,2', 'platform_credit_notes.vat_amount': '12,2',
+  'platform_invoice_lines.amount': '12,2', 'platform_invoice_lines.quantity': '10,4', 'platform_invoice_lines.unit_amount': '12,2',
+  'platform_invoices.amount_paid': '12,2', 'platform_invoices.subtotal': '12,2', 'platform_invoices.total': '12,2',
+  'platform_invoices.vat_amount': '12,2', 'platform_invoices.vat_rate': '5,2',
+  'platform_payments.amount': '12,2', 'platform_payments.refunded_amount': '12,2',
+  'revenue_movements.mrr_after': '12,2', 'revenue_movements.mrr_before': '12,2',
+};
+
+interface NumericColumn { name: string; size: string }
+
+describe('migration money_three_decimals: clinic money columns carry three decimals', () => {
+  let columns: NumericColumn[];
+
+  beforeAll(async () => {
+    columns = await prisma.$queryRaw<NumericColumn[]>`
+      SELECT table_name || '.' || column_name AS name, numeric_precision || ',' || numeric_scale AS size
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND data_type = 'numeric'
+      ORDER BY 1`;
+  });
+  afterAll(disconnectDb);
+
+  it('widens the 42 clinic money columns to numeric(13,3)', () => {
+    const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
+    expect(widened).toHaveLength(42);
+    expect(widened).toEqual(expect.arrayContaining([
+      'organizations.default_new_consultation_fee', 'users.new_consultation_fee', 'services.default_price', 'procedures.total_price',
+      'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',
+      'payments.amount', 'credit_notes.patient_amount', 'insurer_payments.amount', 'insurer_payment_allocations.amount',
+    ]));
+  });
+
+  it('leaves no other numeric column off the list of percentages, measurements and platform money', () => {
+    const others = Object.fromEntries(columns.filter((c) => c.size !== '13,3').map((c) => [c.name, c.size]));
+    expect(others).toEqual(NOT_CLINIC_MONEY);
+  });
+
+  it('keeps a stored value exactly and holds a fils amount', async () => {
+    const [row] = await prisma.$queryRaw<{ two: string; three: string; big: string }[]>`
+      SELECT 12.5::numeric(13,3)::text AS two, 12.345::numeric(13,3)::text AS three, 9999999999.999::numeric(13,3)::text AS big`;
+    expect(row).toEqual({ two: '12.500', three: '12.345', big: '9999999999.999' });
+  });
+});

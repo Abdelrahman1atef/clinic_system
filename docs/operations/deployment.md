@@ -13,6 +13,9 @@ row **D3**: an in-Kingdom region or a local provider, confirmed with legal/couns
 **before any real clinic's data is stored**. Record the answer (provider, region, who approved it, date) in
 `docs/operations/go-live-checklist.md` before continuing — the checklist blocks on it.
 
+Provider options per market and tier, prices, the residency rules in plain words, the account-to-first-clinic steps and
+the scaling roadmap: `docs/operations/hosting.md` (checked 2026-10-28). It informs D3; it does not decide it.
+
 Once the region is decided, you need:
 
 - One virtual server (2 vCPU / 4 GB is the Phase 9 performance reference) with Docker Engine + Compose v2, reachable

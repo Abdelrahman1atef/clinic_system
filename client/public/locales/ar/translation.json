@@ -2249,6 +2249,10 @@
     "inline_phase_label": "المرحلة التالية"
   },
   "ui": {
+    "input": {
+      "show_password": "إظهار كلمة المرور",
+      "hide_password": "إخفاء كلمة المرور"
+    },
     "file_picker": {
       "choose": "اختر الملفات",
       "drop_here": "أو أفلت الملفات هنا",

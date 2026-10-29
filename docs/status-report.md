@@ -567,9 +567,10 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-18 | 029 production-observability (MVP v1.24, no migration — logs live outside the application database; `shared/log/{events,error-fields,route,outbound,jobs,heartbeat,process}.ts`, extended `shared/redact.ts`, platform drill route `health:drill`, `deploy/observability/*` optional Loki + Alloy + Grafana stack, `admin` Health page drill button) | yes (2026-10-18, `git merge --no-ff`) | server 362 suites / 6 532 tests (10 skipped: S3/MinIO-only, segmentation perf), admin 216 (all green, folder by folder); lint, typecheck, builds, migration safety clean; SC-003 debug sweep 0 hits; D14 perf within budget; all seven alerts drilled on a staging stack |
 | 2026-10-26 | 043 pilot-blockers (Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41; no migration: the backup image builds (per-Dockerfile allow-list) and `deploy.sh` stops without backups; dump + manifest from one snapshot; `restore.sh` onto a new server with guards, `--no-privileges`, `db-roles`, `rls-check` as `clinic_app`, documents from `--files`; libpq-safe database URLs (found here: `?schema=public` broke every backup); `rehearse-local.sh`; Express 5.3 / body-parser 2.4, multer 2.5, nodemailer 10.2; one tooth notation on screens and prints; medical notes as an alert; `BACKUP_HEARTBEAT_URL` required + backup / disk / readiness alert rules; `identity-check` through the bypass role; ten runbook fixes) | yes (2026-10-26, `git merge --no-ff`, f59e103 — on the owner's go) | server 321 processes / 7,949 tests (10 conditional skips), `npm audit --omit=dev` 0 high; clinic 300 files / 2,908 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 253, build:check 195.9 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; local backup → restore rehearsal passed |
 | 2026-10-27 | 044 launch-blockers (Wave 1 of the 2026-10-25 production readiness audit, MVP v1.42; migrations `20261026100000_platform_einvoice_provider`, `20261026110000_waiting_displays` (forced RLS), `20261026120000_platform_payment_applied` — all additive: hall-screen links for the waiting-hall TV, never a staff session (TEN-01); WhatsApp webhooks for hand-connected numbers (app secret required, address + verify token in the console) and for Embedded Signup numbers (shared route on with `META_APP_SECRET`), a number's route acts on its clinic only (MSG-01/02/06); a confirmed platform payment applied — never charged again — and an upgrade charge without an answer resumed under its own key (FIN-01/02); no *Tax invoice* from the e-invoicing sandbox in production (FIN-03); certificate / queue alerts and a paging webhook; a hardened CI workflow, still off; browser journeys + three bugs they found) | yes (2026-10-27, `git merge --no-ff` — on the owner's go) | server 336 processes / 7,718 tests (10 conditional skips; 8 units that timed out under memory pressure re-run alone: 21 / 21 green); clinic 302 files / 2,916 (1 existing skip), build:check 252.8 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK (3 additive migrations); e2e on the real built images: 10 passed (`specs/044-launch-blockers/evidence/e2e-run.txt`) |
-| 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | no — branch `046-reception-visit-decisions`, merge on the owner's go | server 372 processes / 7,793 tests (10 conditional skips; 27 units that timed out under memory pressure re-run alone: all green, `channels/settings` needs ~85 s of set-up on this machine); clinic 305 files / 2,930 (1 existing skip), build:check 253.4 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK. The gate found two defects, fixed here: cancelling a visit whose appointment was completed by other means moved it back to Checked-in (only a reopened visit's appointment returns now — §21 Appointment cycle 2); a Today-board test still expected the old no-show call |
+| 2026-10-27 | 045 three-decimal-currencies (audit 2026-10-25 FIN-04, the owner's choice of full support; MVP v1.43 §12 rule 36, §19; migration `20261027100000_money_three_decimals` — 42 clinic money columns widened to `numeric(13,3)`, additive: KWD / BHD / OMR / JOD clinics price, bill, collect, report, export and message in fils; two-decimal clinics unchanged; platform billing SAR) | yes (2026-10-28, `git merge --no-ff` — on the owner's go) | server 374 units / 7,801 tests (10 conditional skips; 12 units that timed out or lost their database password mid-run — a scratch file older than a day was cleaned away — re-run alone: all green); clinic 305 files / 2,965 (1 existing skip), build:check 253.3 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere (no new warning); migration safety OK (one additive widening); e2e not re-run |
+| 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | server 372 processes / 7,793 tests (10 conditional skips; 27 units that timed out under memory pressure re-run alone: all green, `channels/settings` needs ~85 s of set-up on this machine); clinic 305 files / 2,930 (1 existing skip), build:check 253.4 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK. The gate found two defects, fixed here: cancelling a visit whose appointment was completed by other means moved it back to Checked-in (only a reopened visit's appointment returns now — §21 Appointment cycle 2); a Today-board test still expected the old no-show call |
 
-### 046 reception-visit-decisions — hand-off (2026-10-27, MVP v1.44 — on its branch, not merged)
+### 046 reception-visit-decisions — hand-off (2026-10-27, MVP v1.44 — merged 2026-10-29 on the owner's go)
 
 Wave 2 of `docs/audits/2026-10-25-production-readiness/`, the four items that needed the owner first (answered 2026-10-27 in two
 rounds of questions): CLN-03, CLN-12, CLN-14 here; TEN-02 (branch access) follows as 047. Spec / plan / tasks:
@@ -605,7 +606,45 @@ rounds of questions): CLN-03, CLN-12, CLN-14 here; TEN-02 (branch access) follow
 
 **Not verified here** — a browser walk of the four flows (the owner's, `docs/todo-later.md` *046*); the e2e run.
 
-**Owner** — merge on your go; the walk; sign C-7.
+**Owner** — merged 2026-10-29; the walk; sign C-7.
+
+### 045 three-decimal-currencies — hand-off (2026-10-27, MVP v1.43 — merged 2026-10-28 on the owner's go)
+
+Audit FIN-04 (`docs/audits/2026-10-25-production-readiness/`), the owner's decision of 2026-10-26: full support, not a sign-up
+restriction. Built in its own worktree while 044's gate ran. Spec / plan / tasks: `specs/045-three-decimal-currencies/`.
+
+**Built and verified by the agent** (the new tests fail on `master` and pass here)
+- **Stored** — the 42 clinic money columns are `numeric(13,3)` (prices, provider and default fees, procedures, plans, invoices
+  and their lines, payments, credit notes, insurer payments and allocations); a guard test lists every other numeric column
+  (percentages, measurements, platform SAR money) so a new two-decimal money column fails.
+- **Computed** — the billing rules work in the currency's own minor units: a KWD invoice of 12.345 with a 20 % co-pay and 5 % VAT
+  splits 2.469 / 9.876, taxes 0.123 / 0.494, totals 12.962; a 1.125 payment, a 0.005 refund and a 1.155 credit note leave the
+  balance exact to the fils. The SAR results are those of before (the 022 parity fixture is unchanged).
+- **Validated and answered** — a clinic amount takes at most its currency's digits (a fourth decimal for KWD, a third for SAR is
+  refused with the field named — 422 on the billing routes); answers carry the digits ("12.345", "12.50"). The digits are read
+  once per request from the organisation's currency (cached five minutes) and follow a currency change at once — the change's
+  own answer already shows the new digits (found while testing the cache: it showed two).
+- **Shown** — the clinic app's money inputs step by 0.001 or 0.01, `formatMoney`, the PDFs, reports and their CSV files,
+  segment filters (*Outstanding balance* > 0.005) and message placeholders use the currency's digits.
+- **An independent review** of the branch found seven issues, fixed with tests: the credit-note PDF rounded its VAT to two
+  decimals; a clinic made by `bootstrap` cached "no currency" for five minutes (two decimals for a KWD clinic's first
+  set-up); a percentage discount took three decimals that billing then rounded (percentages keep two); a fee saved with a
+  currency change was checked in the old currency's digits, and cached report answers outlived the change (a change now
+  drops the clinic's cached answers); "12.500" typed as a procedure price was refused for a SAR clinic (sent as 12.5 now);
+  a console request read the clinic's currency before the operator was signed in; a currency with fewer than two digits
+  (JPY) would have lost decimals already stored (two at least now).
+
+**Gate** — the feature-log row (full local gate, 2026-10-27). The browser journeys (e2e) were not re-run for 045: the
+SAR money paths are covered unchanged by the billing, report and client suites, and a KWD clinic is the owner's walk.
+
+**Not verified here** — a browser walk of a KWD clinic (the owner's, `docs/todo-later.md` *045*); an accountant's view of
+half-up rounding per share at 0.001; cash rounding (5-fils coins) is out of scope.
+
+**Known limits** — a currency change (only before the first issued invoice) keeps prices already typed: fils typed before
+switching from KWD to SAR stay stored with three decimals until re-entered (re-pricing is needed anyway — a different
+currency); other signed-in screens pick up the new digits on their next load.
+
+**Owner** — merged 2026-10-28; the walk and the F-6 signature (`docs/todo-later.md` *045 three-decimal currencies*).
 
 ### 044 launch-blockers — hand-off (2026-10-27, MVP v1.42 — merged on the owner's go)
 

@@ -1,4 +1,5 @@
 import api from './client';
+import { fromMinor, toMinor } from '../utils/currencyUnits';
 
 /**
  * 022 US3 (contracts/endpoints.md *Payments*): patient payments. Money arrives as 2-decimal strings, dates as `YYYY-MM-DD`.
@@ -94,5 +95,6 @@ export const refund = async (paymentId: string, input: RefundInput): Promise<Rec
  * What can still be refunded of a payment: its amount less what the server says was refunded of it (the refund rows may not
  * be on the same page). The server checks again.
  */
-export const refundableOf = (payment: { amount: string; refunded?: string | null }): string =>
-  (Math.max(0, Math.round(Number(payment.amount) * 100) - Math.round(Number(payment.refunded ?? 0) * 100)) / 100).toFixed(2);
+export const refundableOf = (payment: { amount: string; refunded?: string | null }, digits = 2): string =>
+  // 045 (MVP v1.43 §12 rule 36): in the clinic currency's minor units (fils for KWD).
+  fromMinor(Math.max(0, toMinor(payment.amount, digits) - toMinor(payment.refunded ?? 0, digits)), digits);

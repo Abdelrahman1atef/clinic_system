@@ -24,6 +24,8 @@ import {
 import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { toothLabelOf } from '../components/dental/teeth';
+import { useCurrency } from '../hooks/useCurrency';
+import { PERCENT_STEP } from '../utils/currencyUnits';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -35,6 +37,7 @@ import { toothLabelOf } from '../components/dental/teeth';
 export default function Invoice() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   // Audit 2026-10-25 CLN-02: a line's tooth in the reader's notation.
   const [labelMode] = useToothLabelMode();
   const navigate = useNavigate();
@@ -55,7 +58,7 @@ export default function Invoice() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [details, setDetails] = useState({ due_date: '', notes: '', discount_type: '' as '' | invoicesApi.DiscountType, discount_amount: '0.00' });
+  const [details, setDetails] = useState({ due_date: '', notes: '', discount_type: '' as '' | invoicesApi.DiscountType, discount_amount: units.zero });
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   const load = useCallback(async () => {
@@ -353,7 +356,7 @@ export default function Invoice() {
           {Number(invoice.discount_amount) > 0 && (
             <DetailRow
               label={t('invoice.invoice_discount')}
-              value={invoice.discount_type === 'percentage' ? `${invoice.discount_amount} %` : money(invoice.discount_amount)}
+              value={invoice.discount_type === 'percentage' ? `${Number(invoice.discount_amount).toFixed(2)} %` : money(invoice.discount_amount)}
             />
           )}
           <DetailRow label={t('invoice.tax', { rate: invoice.vat_rate })} value={money(invoice.tax_amount)} />
@@ -406,7 +409,7 @@ export default function Invoice() {
                   <TableCell>{money(item.total)}</TableCell>
                   <TableCell>{money(item.patient_share)}</TableCell>
                   {hasInsurer && <TableCell>{money(item.insurer_share)}</TableCell>}
-                  <TableCell>{item.vat_exempt ? t('invoice.exempt') : money((Number(item.patient_tax) + Number(item.insurer_tax)).toFixed(2))}</TableCell>
+                  <TableCell>{item.vat_exempt ? t('invoice.exempt') : money(String(Number(item.patient_tax) + Number(item.insurer_tax)))}</TableCell>
                   {canEdit && (
                     <TableCell>
                       <TableActions>
@@ -452,11 +455,11 @@ export default function Invoice() {
                     <TableCell>{t(`payment.method.${p.payment_method}`)}</TableCell>
                     <TableCell>{p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}</TableCell>
                     <TableCell>
-                      {p.kind === 'payment' && canRefund && Number(paymentsApi.refundableOf(p)) > 0 && (
+                      {p.kind === 'payment' && canRefund && Number(paymentsApi.refundableOf(p, units.digits)) > 0 && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => setRefunding({ id: p.id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p) })}
+                          onClick={() => setRefunding({ id: p.id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p, units.digits) })}
                         >
                           {t('refund.action')}
                         </Button>
@@ -500,7 +503,7 @@ export default function Invoice() {
                   <TableRow key={c.id}>
                     <TableCell><span dir="ltr">{c.credit_number}</span></TableCell>
                     <TableCell>{c.reason}</TableCell>
-                    <TableCell>{money((Number(c.patient_amount) + Number(c.insurer_amount)).toFixed(2))}</TableCell>
+                    <TableCell>{money(String(Number(c.patient_amount) + Number(c.insurer_amount)))}</TableCell>
                     <TableCell>
                       <ReportMenu
                         label={t('creditNote.print')}
@@ -603,7 +606,7 @@ export default function Invoice() {
               label={t('invoice.discount_amount')}
               type="number"
               min="0"
-              step="0.01"
+              step={details.discount_type === 'percentage' ? PERCENT_STEP : units.step}
               inputMode="decimal"
               value={details.discount_amount}
               error={fieldErrors.discount_amount}

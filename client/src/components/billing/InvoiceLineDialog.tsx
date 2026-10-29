@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Input, Modal, Select, Toggle, useToast } from '../ui';
 import ToothNumberInput from '../dental/ToothNumberInput';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface InvoiceLineDialogProps {
   open: boolean;
@@ -31,12 +32,12 @@ interface Form {
   vat_exempt: boolean;
 }
 
-const formOf = (item: invoicesApi.InvoiceItem | null): Form => ({
+const formOf = (item: invoicesApi.InvoiceItem | null, zero: string): Form => ({
   service_id: item?.service_id ?? '',
   description: item?.description ?? '',
   quantity: String(item?.quantity ?? 1),
-  unit_price: item?.unit_price ?? '0.00',
-  discount: item?.discount ?? '0.00',
+  unit_price: item?.unit_price ?? zero,
+  discount: item?.discount ?? zero,
   line_kind: item?.line_kind ?? 'procedure',
   tooth_number: item?.tooth_number ?? null,
   vat_exempt: item?.vat_exempt ?? false,
@@ -48,9 +49,10 @@ const formOf = (item: invoicesApi.InvoiceItem | null): Form => ({
  */
 export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: InvoiceLineDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const { can } = usePermissions();
   const toast = useToast();
-  const [form, setForm] = useState<Form>(formOf(item));
+  const [form, setForm] = useState<Form>(formOf(item, units.zero));
   const [services, setServices] = useState<servicesApi.Service[]>([]);
   const [saving, setSaving] = useState(false);
   // Audit 2026-10-25 CLN-02: the tooth is typed in the reader's notation ("37" in FDI is stored 18), as on the visit.
@@ -61,7 +63,7 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
   useEffect(() => {
     if (!open) return;
     reset();
-    setForm(formOf(item));
+    setForm(formOf(item, units.zero));
     setToothInvalid(false);
     let cancelled = false;
     servicesApi
@@ -153,10 +155,10 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
         <Input name="description" label={t('invoice.description')} required maxLength={255} value={form.description} error={fieldErrors.description} onChange={(e) => set('description', e.target.value)} />
         <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-3">
           <Input name="quantity" label={t('invoice.quantity')} type="number" min="1" step="1" value={form.quantity} error={fieldErrors.quantity} onChange={(e) => set('quantity', e.target.value)} />
-          <Input name="unit_price" label={t('invoice.unit_price')} type="number" min="0" step="0.01" inputMode="decimal" value={form.unit_price} error={fieldErrors.unit_price} onChange={(e) => set('unit_price', e.target.value)} />
+          <Input name="unit_price" label={t('invoice.unit_price')} type="number" min="0" step={units.step} inputMode="decimal" value={form.unit_price} error={fieldErrors.unit_price} onChange={(e) => set('unit_price', e.target.value)} />
           {/* 037 (MVP v1.33 §12 rule 30): a line discount is set by Invoices Discount holders only. */}
           {can('invoices', 'discount') && (
-            <Input name="discount" label={t('invoice.discount')} type="number" min="0" step="0.01" inputMode="decimal" value={form.discount} error={fieldErrors.discount} onChange={(e) => set('discount', e.target.value)} />
+            <Input name="discount" label={t('invoice.discount')} type="number" min="0" step={units.step} inputMode="decimal" value={form.discount} error={fieldErrors.discount} onChange={(e) => set('discount', e.target.value)} />
           )}
         </div>
         <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2">

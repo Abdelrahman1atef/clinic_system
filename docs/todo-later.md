@@ -220,6 +220,19 @@ Engineering of Wave 1 is on `044-launch-blockers` (MVP v1.42); FIN-04 (three-dec
 - [ ] **CI (REL-01)** — the workflow is hardened but stays off (your decision 2026-10-26); switch it on when you want the
       cloud gate (`docs/operations/release-rollback.md`).
 
+## 045 three-decimal currencies (owner — audit FIN-04, your decision 2026-10-26: full support)
+
+Built on `045-three-decimal-currencies` (MVP v1.43 §12 rule 36); merges on your go. What only you can do:
+
+- [ ] **Walk a fils clinic** — a test clinic in KWD (or BHD / OMR / JOD) before its first invoice (*Billing settings → Currency*):
+      a service at 12.345, a visit billed with an insurer split and VAT, a part payment of 1.125, a refund of 0.005, a credit
+      note; the invoice, receipt and statement PDFs, *Reports* (revenue, outstanding + its CSV), a segment *Outstanding balance
+      greater than 0.005*, and a payment-reminder message — every amount with three decimals, in English and Arabic.
+- [ ] **Accountant check** — shares and taxes round half-up to 0.001 per share (as rules 14–18 do to 0.01 today); confirm that
+      is what a Kuwaiti / Bahraini / Omani / Jordanian clinic's accountant expects, and whether cash rounding (5-fils coins)
+      is ever wanted (left out: no legal requirement found).
+- [ ] **Sign F-6** in `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md` after the walk.
+
 ## Wave 0 — your checklist before the first real clinic (audit 2026-10-25)
 
 The engineering part of Wave 0 is merged (043, f59e103, 2026-10-26). What is left can only be done by you, counsel, a
@@ -229,7 +242,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 
 ### Legal (counsel)
 - [ ] **L-1** Lawful basis and controller/processor roles for patient data; DPA signed with the pilot clinic.
-- [ ] **L-2** Hosting provider and region (D3) — **including the backup remote's region**.
+- [ ] **L-2** Hosting provider and region (D3) — **including the backup remote's region**. See `docs/operations/hosting.md`
+      for options and prices.
 - [ ] **L-4** Retention schedule: data after cancellation (`TENANT_RETENTION_DAYS`, placeholder 90 days), clinical records,
       invoices, audit logs (immutable, hold clinical values), backups of deleted clinics.
 - [ ] **L-8** Breach-notification duty and a named contact (regulator, clinics, patients).

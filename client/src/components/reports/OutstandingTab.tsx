@@ -19,14 +19,16 @@ import { clockTime, formatNumber, formatPercent } from './format';
 import { ReportTotals } from './ReportTotals';
 import type { ReportTabProps } from './reportTabs';
 import { useReport } from './useReport';
+import { useCurrency } from '../../hooks/useCurrency';
+import { hasAtMostDigits } from '../../utils/currencyUnits';
 
 /** Rows per page (the server's default). */
 export const OUTSTANDING_PAGE_SIZE = 20;
 /** The minimum amount is sent once the user stops typing for this long. */
 export const MIN_BALANCE_DEBOUNCE_MS = 400;
 
-/** A minimum the server accepts: money ≥ 0 with at most two decimals (empty = the default 0.01). */
-const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
+/** A minimum the server accepts: money ≥ 0 with at most the clinic currency's digits (empty = one smallest unit; 045). */
+const isMinimum = (typed: string, digits: number) => hasAtMostDigits(typed, digits) && Number(typed) <= 9999999999.999;
 
 const BUCKETS: readonly reportsApi.AgeBucket[] = ['not_due', 'd1_30', 'd31_60', 'd61_90', 'over_90'];
 
@@ -43,6 +45,7 @@ const COLUMNS = 12;
  */
 export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: ReportTabProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const language = i18n.language;
   const formatTime = useFormatTime();
   const { can } = usePermissions();
@@ -54,12 +57,12 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
   const [minInput, setMinInput] = useState('');
   const [minBalance, setMinBalance] = useState('');
   const typed = minInput.trim();
-  const minInvalid = typed !== '' && !MONEY.test(typed);
+  const minInvalid = typed !== '' && !isMinimum(typed, units.digits);
   useEffect(() => {
-    if (typed !== '' && !MONEY.test(typed)) return;
+    if (minInvalid) return;
     const timer = setTimeout(() => setMinBalance(typed), MIN_BALANCE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, minInvalid]);
 
   // A new branch or minimum starts again at page 1 (derived from the list it pages — no effect).
   const listKey = `${filters.branch_id ?? ''}|${minBalance}`;
@@ -120,7 +123,7 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
           dir="ltr"
           inputMode="decimal"
           min={0}
-          step="0.01"
+          step={units.step}
           label={t('reports.outstanding.min_balance')}
           hint={minInvalid ? undefined : t('reports.outstanding.min_hint')}
           error={minInvalid ? t('reports.outstanding.min_invalid') : undefined}

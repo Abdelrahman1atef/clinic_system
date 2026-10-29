@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, moneyBody, msg, pagination, reasonText, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, pagination, reasonText, uuidParam } from '../../shared/validation';
 import { PAYMENT_METHODS } from './payment.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
@@ -9,7 +9,7 @@ const optionalEnumQuery = (field: string, values: readonly string[]) => query(fi
 /** `POST /invoices/:id/payments`: an amount above zero and one of the patient-payment methods. */
 export const validateCreatePayment = [
   uuidParam('id'),
-  moneyBody('amount', false),
+  clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   enumIn('payment_method', PAYMENT_METHODS, false),
   body('payment_date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'payment_date')),
@@ -31,7 +31,7 @@ export const validateListPayments = [
 /** `POST /payments/:id/refund`: an amount above zero and a reason. */
 export const validateRefundPayment = [
   uuidParam('id'),
-  moneyBody('amount', false),
+  clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   reasonText('reason'),
 ];

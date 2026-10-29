@@ -1,0 +1,47 @@
+{
+  "description": "045 (MVP v1.43 §12 rule 36, audit FIN-04): minor digits per currency and the minor-unit conversions. Shared by the server and the client tests (client copy: client/src/test/fixtures/currency-units.json — keep both identical).",
+  "minorDigits": [
+    { "currency": "SAR", "expected": 2 },
+    { "currency": "AED", "expected": 2 },
+    { "currency": "QAR", "expected": 2 },
+    { "currency": "EGP", "expected": 2 },
+    { "currency": "KWD", "expected": 3 },
+    { "currency": "BHD", "expected": 3 },
+    { "currency": "OMR", "expected": 3 },
+    { "currency": "JOD", "expected": 3 },
+    { "currency": "kwd", "expected": 3 },
+    { "currency": "USD", "expected": 2 },
+    { "currency": "JPY", "expected": 2 },
+    { "currency": "KRW", "expected": 2 },
+    { "currency": "", "expected": 2 }
+  ],
+  "toMinor": [
+    { "value": "12.50", "digits": 2, "expected": 1250 },
+    { "value": "12.345", "digits": 3, "expected": 12345 },
+    { "value": "12.5", "digits": 3, "expected": 12500 },
+    { "value": 0.005, "digits": 3, "expected": 5 },
+    { "value": "1.015", "digits": 3, "expected": 1015 },
+    { "value": "9999999999.999", "digits": 3, "expected": 9999999999999 },
+    { "value": "0", "digits": 3, "expected": 0 },
+    { "value": "7", "digits": 0, "expected": 7 }
+  ],
+  "fromMinor": [
+    { "minor": 1250, "digits": 2, "expected": "12.50" },
+    { "minor": 12345, "digits": 3, "expected": "12.345" },
+    { "minor": 12500, "digits": 3, "expected": "12.500" },
+    { "minor": -5, "digits": 3, "expected": "-0.005" },
+    { "minor": 0, "digits": 3, "expected": "0.000" },
+    { "minor": 7, "digits": 0, "expected": "7" }
+  ],
+  "hasAtMostDigits": [
+    { "value": "12.345", "digits": 3, "expected": true },
+    { "value": "12.3456", "digits": 3, "expected": false },
+    { "value": "12.345", "digits": 2, "expected": false },
+    { "value": "12.34", "digits": 2, "expected": true },
+    { "value": "12", "digits": 2, "expected": true },
+    { "value": 0.125, "digits": 3, "expected": true },
+    { "value": "12.5", "digits": 0, "expected": false },
+    { "value": "-1.5", "digits": 2, "expected": false },
+    { "value": "abc", "digits": 3, "expected": false }
+  ]
+}

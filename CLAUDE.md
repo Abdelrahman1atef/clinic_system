@@ -597,6 +597,25 @@ server/src/
                                      #   off). e2e: reception.spec.ts + account.spec.ts (project `journeys` after `platform`), factor secrets
                                      #   and recovery codes in e2e/.auth/factors.json, compose.e2e.yaml PUBLIC_SITE_ADDRESS=http://site.localhost
                                      #   (the localhost:8443 default made Caddy redirect plain-HTTP localhost — the stack never got ready).
+  # 045 (three-decimal currencies, MVP v1.43 §12 rule 36, §19 — audit FIN-04; see specs/045-three-decimal-currencies/):
+                                     #   migration 20261027100000_money_three_decimals widens the 42 clinic money columns to numeric(13,3)
+                                     #   (tests/migrations/money-three-decimals.test.ts = every other numeric column listed with its reason);
+                                     #   shared/currency-units.ts (minorDigits / toMinor / fromMinor / formatAmount / hasAtMostDigits; client mirror
+                                     #   utils/currencyUnits.ts + moneyStep; fixture currency-units.json in both); shared/currency-context.ts = the
+                                     #   clinic's digits in the request context: setOrganizationLoader (request-context.ts loadOrganizationContext,
+                                     #   called by authenticate, the console's tenant scope and runAsOrganization), cached 5 min under
+                                     #   cache.ts currencyKey, currencyChanged() on a Billing settings / organisation currency change; clinicDigits /
+                                     #   toUnits / fromUnits / amount / zero — a clinic context without loaded digits throws under test. billing-math
+                                     #   stays unit-agnostic (callers convert with toUnits); shared/money.ts follows the context; validation.ts
+                                     #   clinicMoney (clinic routes) vs moneyBody (platform, two decimals); segment filters take { moneyDigits },
+                                     #   segment SQL rounds to clinicDigits(); message placeholders format by currency. tests/architecture/money-digits.test.ts
+                                     #   refuses toCents / fromCents / '0.00' / toFixed(2) / numeric(1x,2) under the clinic money modules (client twin
+                                     #   client/src/test/money-digits.test.ts). A null currency (no row yet) is never cached (cache.ts forget);
+                                     #   currencyChanged drops all of the clinic's cached answers; console requests load digits in
+                                     #   authenticatePlatform; a percentage discount keeps two decimals (invoice.service). Client:
+                                     #   hooks/useCurrency (currency, digits, step, zero, fixed), formatMoney by the currency's digits, every money
+                                     #   input step={units.step} (PERCENT_STEP for a percentage), plainAmount for typed procedure amounts,
+                                     #   refundableOf(payment, digits), DescribeLookups.moneyDigits. Platform billing stays SAR.
   # 046 (reception and visit decisions — audit Wave 2 CLN-03 / CLN-12 / CLN-14, MVP v1.44 §8 rules 28–31, §9 rule 25 — see
                                      #   specs/046-reception-visit-decisions/): migration 20261027200000_reception_decisions (appointments.early_from_date,
                                      #   encounters.reopened_at / reopened_by → users). appointment.service transition: check-in on another day needs { early }

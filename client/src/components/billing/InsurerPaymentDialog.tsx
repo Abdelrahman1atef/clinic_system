@@ -4,6 +4,8 @@ import * as insurerApi from '../../api/insurer-payments';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
+import { useCurrency } from '../../hooks/useCurrency';
+import { fromMinor, toMinor } from '../../utils/currencyUnits';
 
 export interface InsurerPaymentDialogProps {
   open: boolean;
@@ -13,16 +15,16 @@ export interface InsurerPaymentDialogProps {
   onSaved: (payment: insurerApi.InsurerPayment) => void;
 }
 
-const cents = (v: string) => Math.round(Number(v || 0) * 100);
-const fromCents = (c: number) => (c / 100).toFixed(2);
+// 045 (MVP v1.43 §12 rule 36): amounts in the clinic currency's minor units (fils for KWD).
+const unitsOf = (v: string, digits: number) => toMinor(v || 0, digits);
 
 /** Spreads an amount over the invoices oldest first, each up to its insurer balance. */
-const distribute = (amount: string, invoices: insurerApi.ReceivableInvoice[]): Record<string, string> => {
-  let left = cents(amount);
+const distribute = (amount: string, invoices: insurerApi.ReceivableInvoice[], digits: number): Record<string, string> => {
+  let left = unitsOf(amount, digits);
   const out: Record<string, string> = {};
   for (const inv of invoices) {
-    const take = Math.min(left, cents(inv.insurer_balance));
-    out[inv.id] = fromCents(Math.max(0, take));
+    const take = Math.min(left, unitsOf(inv.insurer_balance, digits));
+    out[inv.id] = fromMinor(Math.max(0, take), digits);
     left -= take;
   }
   return out;
@@ -35,6 +37,7 @@ const distribute = (amount: string, invoices: insurerApi.ReceivableInvoice[]): R
  */
 export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: InsurerPaymentDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<insurerApi.InsurerPaymentMethod>('bank_transfer');
   const [reference, setReference] = useState('');
@@ -52,17 +55,17 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
     setMethod('bank_transfer');
     setReference('');
     setAmount(receivables.total);
-    setAllocations(distribute(receivables.total, insurerApi.owedRows(receivables.invoices)));
+    setAllocations(distribute(receivables.total, insurerApi.owedRows(receivables.invoices), units.digits));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, receivables?.company.id]);
 
-  const allocated = Object.values(allocations).reduce((sum, v) => sum + cents(v), 0);
-  const unallocated = cents(amount) - allocated;
+  const allocated = Object.values(allocations).reduce((sum, v) => sum + unitsOf(v, units.digits), 0);
+  const unallocated = unitsOf(amount, units.digits) - allocated;
 
   const changeAmount = (value: string) => {
     setAmount(value);
     clearField('amount');
-    setAllocations(distribute(value, invoices));
+    setAllocations(distribute(value, invoices, units.digits));
   };
 
   const submit = async (e: FormEvent) => {
@@ -77,7 +80,7 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
           amount,
           method,
           reference_number: reference.trim() || null,
-          allocations: invoices.filter((i) => cents(allocations[i.id] ?? '0') > 0).map((i) => ({ invoice_id: i.id, amount: allocations[i.id] })),
+          allocations: invoices.filter((i) => unitsOf(allocations[i.id] ?? '0', units.digits) > 0).map((i) => ({ invoice_id: i.id, amount: allocations[i.id] })),
         })
       );
     } catch (err) {
@@ -107,7 +110,7 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
           label={t('invoice.amount')}
           type="number"
           min="0"
-          step="0.01"
+          step={units.step}
           inputMode="decimal"
           dir="ltr"
           required
@@ -146,7 +149,7 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
                     aria-label={t('receivables.allocate_named', { number: inv.invoice_number ?? '' })}
                     type="number"
                     min="0"
-                    step="0.01"
+                    step={units.step}
                     inputMode="decimal"
                     dir="ltr"
                     value={allocations[inv.id] ?? ''}
@@ -158,7 +161,7 @@ export function InsurerPaymentDialog({ open, receivables, onClose, onSaved }: In
           </TableBody>
         </Table>
         <p className={unallocated < 0 ? 'text-sm text-danger' : 'text-sm text-text-secondary'}>
-          {unallocated < 0 ? t('receivables.over_allocated', { amount: formatMoney(fromCents(-unallocated), currency, i18n.language) }) : t('receivables.on_account', { amount: formatMoney(fromCents(unallocated), currency, i18n.language) })}
+          {unallocated < 0 ? t('receivables.over_allocated', { amount: formatMoney(fromMinor(-unallocated, units.digits), currency, i18n.language) }) : t('receivables.on_account', { amount: formatMoney(fromMinor(unallocated, units.digits), currency, i18n.language) })}
         </p>
       </form>
     </Modal>

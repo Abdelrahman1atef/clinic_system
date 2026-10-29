@@ -5,6 +5,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export interface CreditNoteDialogProps {
   open: boolean;
@@ -23,6 +24,7 @@ type Mode = 'procedure' | 'amount';
  */
 export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved }: CreditNoteDialogProps) {
   const { t, i18n } = useTranslation();
+  const units = useCurrency();
   const [mode, setMode] = useState<Mode>('amount');
   const [procedure, setProcedure] = useState('');
   const [patientAmount, setPatientAmount] = useState('');
@@ -51,7 +53,7 @@ export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved 
 
   const money = (value: string) => formatMoney(value, invoice?.currency ?? 'SAR', i18n.language);
   const line = creditable.find((i) => i.procedure_id === procedure);
-  const lineAmount = line ? (Number(line.patient_share) + Number(line.patient_tax) + Number(line.insurer_share) + Number(line.insurer_tax)).toFixed(2) : null;
+  const lineAmount = line ? units.fixed(Number(line.patient_share) + Number(line.patient_tax) + Number(line.insurer_share) + Number(line.insurer_tax)) : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -112,7 +114,7 @@ export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved 
               label={t('creditNote.patient_amount')}
               type="number"
               min="0"
-              step="0.01"
+              step={units.step}
               inputMode="decimal"
               dir="ltr"
               value={patientAmount}
@@ -128,7 +130,7 @@ export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved 
                 label={t('creditNote.insurer_amount')}
                 type="number"
                 min="0"
-                step="0.01"
+                step={units.step}
                 inputMode="decimal"
                 dir="ltr"
                 value={insurerAmount}
