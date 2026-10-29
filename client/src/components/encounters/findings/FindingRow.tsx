@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Trash2 } from 'lucide-react';
+import { Pill, Trash2 } from 'lucide-react';
 import * as encountersApi from '../../../api/encounters';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { PickOnChartButton } from '../../dental/picker/PickOnChartButton';
@@ -35,11 +35,13 @@ export interface FindingRowProps {
   onAddToChart: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  /** 053 (MVP v1.51 §9 rule 16): *Prescribe* — given on a diagnosis row while the visit takes prescriptions. */
+  onPrescribe?: () => void;
 }
 
 /** One finding of the visit (contracts/ui.md §2). Role and certainty save on a click; teeth show in the user's notation. */
 export function FindingRow({
-  finding, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove,
+  finding, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
 }: FindingRowProps) {
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
@@ -58,12 +60,22 @@ export function FindingRow({
         {finding.laterality && (
           <Badge variant="info" data-testid="finding-side">{t(`encounter.findings.side_named.${finding.laterality}`)}</Badge>
         )}
-        {editable && (
+        {(editable || onPrescribe) && (
           <span className="ms-auto flex items-center gap-ds-1">
-            <Button variant="ghost" size="sm" onClick={onEdit}>{t('common.edit')}</Button>
-            <Button variant="ghost" size="sm" className="hover:text-danger" aria-label={t('common.delete')} onClick={onRemove}>
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </Button>
+            {onPrescribe && (
+              <Button variant="secondary" size="sm" onClick={onPrescribe} data-testid="prescribe-diagnosis">
+                <Pill className="h-4 w-4" aria-hidden="true" />
+                {t('prescriptions.prescribe')}
+              </Button>
+            )}
+            {editable && (
+              <>
+                <Button variant="ghost" size="sm" onClick={onEdit}>{t('common.edit')}</Button>
+                <Button variant="ghost" size="sm" className="hover:text-danger" aria-label={t('common.delete')} onClick={onRemove}>
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </>
+            )}
           </span>
         )}
       </div>

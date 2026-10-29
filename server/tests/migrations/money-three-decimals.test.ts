@@ -13,6 +13,12 @@ const NOT_CLINIC_MONEY: Record<string, string> = {
   // Clinical measurements.
   'derm_lesion_observations.size_mm': '4,1', 'derm_lesions.pos_x': '4,3', 'derm_lesions.pos_y': '4,3', 'derm_lesions.size_mm': '4,1',
   'perio_assessments.hba1c': '4,1', 'visit_intakes.height': '4,1', 'visit_intakes.temperature': '3,1', 'visit_intakes.weight': '5,2',
+  // 053 (§28): drug strengths, doses and weights — measurements, not money.
+  'drug_catalog_items.default_dose': '8,2', 'drug_catalog_items.max_daily_mg_adult': '10,2', 'drug_catalog_items.min_age_years': '4,1',
+  'drug_catalog_items.paed_max_mg_per_kg_day': '8,2', 'drug_catalog_items.paed_max_single_mg': '8,2',
+  'drug_catalog_items.paed_mg_per_kg_dose_max': '8,2', 'drug_catalog_items.paed_mg_per_kg_dose_min': '8,2',
+  'drug_catalog_items.strength_mg': '10,3', 'drug_catalog_items.strength_per_ml': '10,3',
+  'prescription_items.dose': '8,2', 'prescription_items.mg_per_kg': '6,2', 'prescription_items.quantity': '8,2', 'prescriptions.weight_kg': '5,2',
   // Platform (SaaS) billing — SAR, two decimals (FR-007).
   'plans.price_monthly': '12,2', 'plans.price_yearly': '12,2',
   'platform_credit_notes.subtotal': '12,2', 'platform_credit_notes.total': '12,2', 'platform_credit_notes.vat_amount': '12,2',

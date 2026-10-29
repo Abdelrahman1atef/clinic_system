@@ -8,6 +8,7 @@ import type { DocumentDto } from '../../api/documents';
 import type { PlanSummary } from '../../api/treatment-plans';
 import type { PerioExamRow } from '../../api/perio';
 import type { Intake } from '../../api/intake';
+import type { Prescription } from '../../api/prescriptions';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel, toothLabelOf } from '../dental/teeth';
@@ -27,6 +28,8 @@ export interface VisitSummaryCardProps {
   documents: DocumentDto[];
   /** 021 FR-028: the periodontal exams linked to the visit; absent when the user may not read them (no row then). */
   perioExams?: PerioExamRow[] | null;
+  /** 053 (MVP v1.51 §9 rule 16): the visit's prescriptions; absent without Prescriptions Read (no row then). Never a warning. */
+  prescriptions?: Pick<Prescription, 'id' | 'number' | 'status' | 'items'>[] | null;
   /** 020: the visit's intake (`null` or absent = none recorded, or not loaded yet). */
   intake?: Intake | null;
   notesDirty: boolean;
@@ -37,7 +40,8 @@ export interface VisitSummaryCardProps {
   canComplete: boolean;
   onComplete: () => void;
   onBookFollowUp?: () => void;
-  onGoTo: (step: StepId) => void;
+  /** 053: `prescription` opens the visit's *Prescription* section. */
+  onGoTo: (step: StepId | 'prescription') => void;
 }
 
 const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
@@ -48,7 +52,8 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  * no requests of its own.
  */
 export function VisitSummaryCard({
-  encounter, findings, teeth, plans, documents, perioExams, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete, onBookFollowUp, onGoTo,
+  encounter, findings, teeth, plans, documents, perioExams, prescriptions, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete,
+  onBookFollowUp, onGoTo,
 }: VisitSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
@@ -72,7 +77,7 @@ export function VisitSummaryCard({
   const planIds = new Set([...plans.filter((p) => p.encounter_id === encounter.id).map((p) => p.id), ...active.flatMap((p) => (p.treatment_plan_id ? [p.treatment_plan_id] : []))]);
   const visitPlans = plans.filter((p) => planIds.has(p.id));
 
-  const row = (step: StepId, label: string, value: ReactNode) => (
+  const row = (step: StepId | 'prescription', label: string, value: ReactNode) => (
     <div key={step + label} className="flex items-start justify-between gap-ds-3 border-b border-border py-ds-3 last:border-b-0">
       <div className="min-w-0">
         <p className="text-sm font-semibold text-text-secondary">{label}</p>
@@ -134,6 +139,18 @@ export function VisitSummaryCard({
 
           {row('chart', t('encounter.summary.conditions_added'), added.length === 0 ? none : (
             <ul className="space-y-ds-1">{added.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
+          ))}
+
+          {/* 053 (MVP v1.51 §9 rule 16): "RX-… (n drugs)" per prescription not cancelled — a row, never a warning. */}
+          {prescriptions != null && row('prescription', t('prescriptions.summary.row'), prescriptions.filter((p) => p.status !== 'cancelled').length === 0 ? none : (
+            <ul className="space-y-ds-1" data-testid="summary-prescriptions">
+              {prescriptions.filter((p) => p.status !== 'cancelled').map((p) => (
+                <li key={p.id}>
+                  {p.number ? <span dir="ltr">{p.number}</span> : t('prescriptions.statuses.draft')}
+                  <span className="text-text-secondary"> · {t('prescriptions.summary.drugs', { count: p.items.length })}</span>
+                </li>
+              ))}
+            </ul>
           ))}
 
           {row('procedures', t('encounter.procedures'), active.length === 0 ? none : (

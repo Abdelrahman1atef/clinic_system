@@ -1,0 +1,98 @@
+{
+  "_about": "053 (MVP v1.51 §28 RX9-RX10, RX14, RX21): the safety table's reference cases, run by server/src/shared/prescription-safety.ts and its client mirror (an identical copy lives in client/src/test/fixtures). Each case is `base` with the case's `input` on top; `items` name a drug of `drugs` and its position (plus overrides). `expected` lists `severity|key` in the evaluated order (high, caution, info; then line; then key). Phase 1b adds the allergy status, the dated pregnancy flag and the child's weight checks. Clinical numbers are placeholders the named reviewer confirms.",
+  "base": {
+    "allergies": ["Latex / اللاتكس"],
+    "chronic_conditions": [],
+    "current_medications": [],
+    "age_years": 35,
+    "items": [],
+    "running_courses": [],
+    "payment_route": "cash",
+    "diagnosis_count": 1,
+    "coverage_expired": false,
+    "allergy_status": "listed",
+    "pregnancy_status": null,
+    "pregnancy_recorded_days": null,
+    "weight_kg": null,
+    "weight_age_days": null
+  },
+  "drugs": {
+    "amoxicillin": { "generic_name": "Amoxicillin", "safety_classes": ["penicillin", "beta_lactam"], "free_text": false, "daily_mg": 1500, "single_mg": 500, "max_daily_mg_adult": 3000, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "cefalexin": { "generic_name": "Cefalexin", "safety_classes": ["cephalosporin", "beta_lactam"], "free_text": false, "daily_mg": 2000, "single_mg": 500, "max_daily_mg_adult": 4000, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "ibuprofen": { "generic_name": "Ibuprofen", "safety_classes": ["nsaid"], "free_text": false, "daily_mg": 1200, "single_mg": 400, "max_daily_mg_adult": 2400, "min_age_years": null, "pregnancy": "avoid", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "naproxen": { "generic_name": "Naproxen", "safety_classes": ["nsaid"], "free_text": false, "daily_mg": 1000, "single_mg": 500, "max_daily_mg_adult": 1500, "min_age_years": 12, "pregnancy": "avoid", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "metronidazole": { "generic_name": "Metronidazole", "safety_classes": ["nitroimidazole"], "free_text": false, "daily_mg": 1200, "single_mg": 400, "max_daily_mg_adult": 4000, "min_age_years": null, "pregnancy": "caution", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "paracetamol": { "generic_name": "Paracetamol", "safety_classes": ["paracetamol"], "free_text": false, "daily_mg": 3000, "single_mg": 1000, "max_daily_mg_adult": 4000, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "doxycycline": { "generic_name": "Doxycycline", "safety_classes": ["tetracycline"], "free_text": false, "daily_mg": 100, "single_mg": 100, "max_daily_mg_adult": 200, "min_age_years": null, "pregnancy": "avoid", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "clarithromycin": { "generic_name": "Clarithromycin", "safety_classes": ["macrolide"], "free_text": false, "daily_mg": 500, "single_mg": 250, "max_daily_mg_adult": 1000, "min_age_years": null, "pregnancy": "caution", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "azithromycin": { "generic_name": "Azithromycin", "safety_classes": ["macrolide"], "free_text": false, "daily_mg": 500, "single_mg": 500, "max_daily_mg_adult": 500, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "fluconazole": { "generic_name": "Fluconazole", "safety_classes": ["azole"], "free_text": false, "daily_mg": 50, "single_mg": 50, "max_daily_mg_adult": null, "min_age_years": null, "pregnancy": "avoid", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null },
+    "amoxicillin_suspension": { "generic_name": "Amoxicillin", "safety_classes": ["penicillin", "beta_lactam"], "free_text": false, "daily_mg": 1800, "single_mg": 600, "max_daily_mg_adult": 3000, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": 10, "paed_mg_per_kg_dose_max": 30, "paed_max_mg_per_kg_day": 90, "paed_max_single_mg": 1000 },
+    "ibuprofen_suspension": { "generic_name": "Ibuprofen", "safety_classes": ["nsaid"], "free_text": false, "daily_mg": 600, "single_mg": 200, "max_daily_mg_adult": 2400, "min_age_years": 0.5, "pregnancy": "avoid", "paed_mg_per_kg_dose_min": 5, "paed_mg_per_kg_dose_max": 10, "paed_max_mg_per_kg_day": 30, "paed_max_single_mg": 400 },
+    "typed": { "generic_name": "Herbal mouth rinse", "safety_classes": [], "free_text": true, "daily_mg": null, "single_mg": null, "max_daily_mg_adult": null, "min_age_years": null, "pregnancy": "none", "paed_mg_per_kg_dose_min": null, "paed_mg_per_kg_dose_max": null, "paed_max_mg_per_kg_day": null, "paed_max_single_mg": null }
+  },
+  "cases": [
+    { "name": "nothing to say", "input": { "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": [] },
+    { "name": "penicillin allergy (bilingual entry)", "input": { "allergies": ["Penicillin / البنسلين"], "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": ["high|allergy_class:1:penicillin"] },
+    { "name": "penicillin allergy written in Arabic only", "input": { "allergies": ["حساسية من البنسلين"], "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": ["high|allergy_class:1:penicillin"] },
+    { "name": "penicillin allergy and a cephalosporin (cross-reactivity)", "input": { "allergies": ["Penicillin"], "items": [{ "drug": "cefalexin", "position": 1 }] }, "expected": ["caution|allergy_cross:1:cephalosporin"] },
+    { "name": "warfarin and metronidazole", "input": { "current_medications": ["Warfarin / وارفارين"], "items": [{ "drug": "metronidazole", "position": 1 }] }, "expected": ["high|interaction:1:anticoagulant"] },
+    { "name": "warfarin and ibuprofen", "input": { "current_medications": ["Warfarin"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["high|interaction:1:anticoagulant"] },
+    { "name": "clopidogrel and ibuprofen", "input": { "current_medications": ["Clopidogrel / كلوبيدوجريل"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["high|interaction:1:antiplatelet"] },
+    { "name": "an ACE inhibitor and ibuprofen", "input": { "current_medications": ["Lisinopril 10 mg"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["caution|interaction:1:ace_arb_diuretic"] },
+    { "name": "atorvastatin and clarithromycin", "input": { "current_medications": ["Atorvastatin 20 mg"], "items": [{ "drug": "clarithromycin", "position": 1 }] }, "expected": ["high|interaction:1:statin"] },
+    { "name": "atorvastatin and azithromycin (not named by the rule)", "input": { "current_medications": ["Atorvastatin 20 mg"], "items": [{ "drug": "azithromycin", "position": 1 }] }, "expected": [] },
+    { "name": "asthma and ibuprofen", "input": { "chronic_conditions": ["Asthma / الربو"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["caution|condition:1:asthma"] },
+    { "name": "kidney disease and ibuprofen (Arabic folded)", "input": { "chronic_conditions": ["مرض الكلى المزمن"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["high|condition:1:kidney"] },
+    { "name": "liver disease and paracetamol", "input": { "chronic_conditions": ["Liver disease"], "items": [{ "drug": "paracetamol", "position": 1 }] }, "expected": ["caution|condition:1:liver"] },
+    { "name": "pregnancy (condition text) and ibuprofen", "input": { "chronic_conditions": ["Pregnancy / الحمل"], "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["high|pregnancy:1"] },
+    { "name": "pregnancy and metronidazole (caution)", "input": { "chronic_conditions": ["Pregnancy / الحمل"], "items": [{ "drug": "metronidazole", "position": 1 }] }, "expected": ["caution|pregnancy:1"] },
+    { "name": "heart valve: consider prophylaxis", "input": { "chronic_conditions": ["Heart valve / صمام القلب"], "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": ["info|heart_valve"] },
+    { "name": "two NSAIDs in one prescription", "input": { "items": [{ "drug": "ibuprofen", "position": 1 }, { "drug": "naproxen", "position": 2 }] }, "expected": ["high|duplicate_class:2:nsaid"] },
+    {
+      "name": "an NSAID course still running",
+      "input": { "items": [{ "drug": "ibuprofen", "position": 1 }], "running_courses": [{ "number": "RX-2026-00007", "generic_name": "Diclofenac", "safety_classes": ["nsaid"], "ends_on": "2026-11-03" }] },
+      "expected": ["high|duplicate_course:1:nsaid"]
+    },
+    { "name": "above the adult daily maximum", "input": { "items": [{ "drug": "paracetamol", "position": 1, "daily_mg": 6000 }] }, "expected": ["high|max_daily:1"] },
+    { "name": "no adult maximum in the catalogue", "input": { "items": [{ "drug": "fluconazole", "position": 1 }] }, "expected": ["info|max_unknown:1"] },
+    { "name": "a tetracycline under 8 years", "input": { "age_years": 6, "items": [{ "drug": "doxycycline", "position": 1 }] }, "expected": ["high|min_age:1"] },
+    { "name": "under the entry's minimum age", "input": { "age_years": 10, "items": [{ "drug": "naproxen", "position": 1 }] }, "expected": ["high|min_age:1"] },
+    { "name": "a typed drug is not checked", "input": { "allergies": ["Penicillin"], "items": [{ "drug": "typed", "position": 1 }] }, "expected": ["info|not_checked:1"] },
+    { "name": "no allergy recorded and nobody asked (status unknown, 1b)", "input": { "allergies": [], "allergy_status": "unknown", "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": ["caution|allergy_unknown"] },
+    { "name": "no known allergies (the patient said so)", "input": { "allergies": [], "allergy_status": "none_known", "items": [{ "drug": "amoxicillin", "position": 1 }] }, "expected": [] },
+    {
+      "name": "insurance route without a diagnosis and with an expired card",
+      "input": { "payment_route": "insurance", "diagnosis_count": 0, "coverage_expired": true, "items": [{ "drug": "amoxicillin", "position": 1 }] },
+      "expected": ["caution|insurance_card_expired", "caution|insurance_no_diagnosis"]
+    },
+    {
+      "name": "several warnings in their order",
+      "input": { "allergies": ["Penicillin"], "current_medications": ["Warfarin"], "items": [{ "drug": "amoxicillin", "position": 1 }, { "drug": "ibuprofen", "position": 2 }, { "drug": "typed", "position": 3 }] },
+      "expected": ["high|allergy_class:1:penicillin", "high|interaction:2:anticoagulant", "info|not_checked:3"]
+    },
+    { "name": "the pregnancy flag (recorded ten days ago) and ibuprofen", "input": { "pregnancy_status": "pregnant", "pregnancy_recorded_days": 10, "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["high|pregnancy:1"] },
+    { "name": "a pregnancy flag older than 42 weeks is ignored and said", "input": { "pregnancy_status": "pregnant", "pregnancy_recorded_days": 300, "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["info|pregnancy_confirm"] },
+    { "name": "the breastfeeding flag and a drug to avoid", "input": { "pregnancy_status": "breastfeeding", "pregnancy_recorded_days": 400, "items": [{ "drug": "ibuprofen", "position": 1 }] }, "expected": ["caution|breastfeeding:1"] },
+    { "name": "a child of 20 kg weighed today: 12 mL of amoxicillin 250 mg/5 mL is inside the range", "input": { "age_years": 6, "weight_kg": 20, "weight_age_days": 0, "items": [{ "drug": "amoxicillin_suspension", "position": 1 }] }, "expected": [] },
+    { "name": "a child without a weight", "input": { "age_years": 6, "items": [{ "drug": "amoxicillin_suspension", "position": 1 }] }, "expected": ["caution|weight_missing"] },
+    { "name": "a child weighed 45 days ago", "input": { "age_years": 6, "weight_kg": 20, "weight_age_days": 45, "items": [{ "drug": "amoxicillin_suspension", "position": 1 }] }, "expected": ["caution|weight_stale"] },
+    {
+      "name": "a child's mg/kg above the range and the daily maximum",
+      "input": { "age_years": 6, "weight_kg": 15, "weight_age_days": 3, "items": [{ "drug": "amoxicillin_suspension", "position": 1 }] },
+      "expected": ["high|paed_daily_max:1", "high|paed_dose_range:1"]
+    },
+    {
+      "name": "a child's dose above the adult single dose",
+      "input": { "age_years": 10, "weight_kg": 40, "weight_age_days": 1, "items": [{ "drug": "ibuprofen_suspension", "position": 1, "single_mg": 500, "daily_mg": 1500 }] },
+      "expected": ["high|paed_daily_max:1", "high|paed_dose_range:1", "high|paed_single_max:1"]
+    },
+    { "name": "a child's typed drug needs no weight", "input": { "age_years": 6, "items": [{ "drug": "typed", "position": 1 }] }, "expected": ["info|not_checked:1"] }
+  ],
+  "acknowledgement": {
+    "warnings": ["high|allergy_class:1:penicillin", "high|interaction:2:anticoagulant", "caution|condition:2:asthma", "info|no_allergies"],
+    "acknowledged": ["allergy_class:1:penicillin"],
+    "high_keys": ["allergy_class:1:penicillin", "interaction:2:anticoagulant"],
+    "unacknowledged": ["interaction:2:anticoagulant"]
+  }
+}

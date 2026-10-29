@@ -15,6 +15,7 @@ import { toothLabelOf } from '../../dental/teeth';
 import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
 import type { HubTab } from './hubTabs';
 import { dateLocale } from '../../../utils/date';
+import { RecentPrescriptionsCard } from '../../prescriptions/RecentPrescriptionsCard';
 
 export interface OverviewTabProps {
   summary: patientsApi.PatientSummary;
@@ -134,7 +135,22 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
             ))}
           </dl>
         )}
+        {/* 053 phase 1b (RX21): what the patient said about allergies when none are listed. */}
+        {!patient.allergies?.length && (
+          <p className="mt-ds-3 text-sm text-text-secondary" data-testid="allergy-status-line">
+            {t('prescriptions.panel.allergies')}: {t(patient.allergy_status === 'none_known' ? 'patients.allergy_status.none_known' : 'patients.allergy_status.unknown')}
+          </p>
+        )}
       </Card>
+
+      {/* 053 phase 1b (MVP v1.51 §28 RX19–RX20): the last prescriptions with *Print* and *Repeat* (Prescriptions Read). */}
+      {has('prescriptions') && (
+        <RecentPrescriptionsCard
+          summary={summary.prescriptions ?? null}
+          canPrint={can('prescriptions', 'print')}
+          canWrite={can('prescriptions', 'write')}
+        />
+      )}
 
       {has('open_findings') && (
         <Card title={t('hub.overview.findings')}>

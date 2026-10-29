@@ -70,6 +70,8 @@ interface Related extends RelatedRef {
   appointment?: messageRepository.AppointmentRow;
   encounter?: messageRepository.EncounterRow;
   invoice?: messageRepository.InvoiceRow;
+  /** 053 phase 1b (§28 RX17): an issued prescription (sent from the prescription only — the manual routes refuse the type). */
+  prescription?: messageRepository.PrescriptionRow;
 }
 
 const patientOrThrow = async (patient_id: string, organization_id: string): Promise<PatientRow> => {
@@ -97,6 +99,11 @@ const loadRelated = async (related: RelatedRef | null | undefined, patient: Pati
       const invoice = await messageRepository.findPatientInvoice(related.id, patient.id, patient.branch.organization_id);
       if (!invoice) throw missing();
       return { ...related, branch_id: invoice.branch_id, invoice };
+    }
+    case 'prescription': {
+      const prescription = await messageRepository.findPatientPrescription(related.id, patient.id, patient.branch.organization_id);
+      if (!prescription) throw missing();
+      return { ...related, branch_id: prescription.branch_id, prescription };
     }
   }
 };
@@ -167,7 +174,7 @@ const renderData = async (args: {
   let followUp = related?.encounter ?? null;
   const wantsDoctor = needs.has('doctor_name');
   const followUpFirst = source.type === 'follow_up';
-  if (!appointment && (wants('appointment_date', 'appointment_time') || (wantsDoctor && !followUpFirst && !related?.encounter))) {
+  if (!appointment && (wants('appointment_date', 'appointment_time') || (wantsDoctor && !followUpFirst && !related?.encounter && !related?.prescription))) {
     appointment = await nextAppointment(patient.id, org.timezone, now);
   }
   if (!followUp && (needs.has('follow_up_date') || (wantsDoctor && followUpFirst && !related?.appointment))) {
@@ -178,7 +185,8 @@ const renderData = async (args: {
   // or the next appointment.
   let doctor: NameParts | null = null;
   if (wantsDoctor) {
-    doctor = related?.appointment?.provider ?? related?.encounter?.provider ??
+    // 053 phase 1b (RX17): a prescription's message names its prescriber.
+    doctor = related?.prescription?.prescriber ?? related?.appointment?.provider ?? related?.encounter?.provider ??
       (followUpFirst ? (followUp?.provider ?? appointment?.provider) : (appointment?.provider ?? followUp?.provider)) ?? null;
   }
 
@@ -206,6 +214,13 @@ const renderData = async (args: {
     invoice_amount: invoiceAmount,
     outstanding_balance: outstanding,
     custom_message: args.custom_message,
+    prescription: related?.prescription
+      ? {
+          number: related.prescription.number,
+          verification_code: related.prescription.verification_code,
+          lines: related.prescription.items.map((item) => ({ ...item, dose: Number(item.dose) })),
+        }
+      : null,
   };
 };
 

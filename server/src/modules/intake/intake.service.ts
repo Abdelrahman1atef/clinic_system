@@ -198,6 +198,15 @@ export const latestForPatient = async (patientId: string): Promise<Intake | null
   return row ? toIntake(row) : null;
 };
 
+/**
+ * 053 (MVP v1.51 §28 RX7, RX14): the patient's latest weight in kg and when it was recorded, or `null` — the prescription
+ * module copies it at issue (one-way import: intake never imports prescriptions).
+ */
+export const latestWeightForPatient = async (patientId: string): Promise<{ weight_kg: number; recorded_at: Date } | null> => {
+  const row = await repo.latestWeightForPatient(patientId);
+  return row && row.weight !== null ? { weight_kg: Number(row.weight), recorded_at: row.updated_at } : null;
+};
+
 // ---- appointment routes -------------------------------------------------------------------------------------
 
 /** GET /appointments/:id/intake — a returned intake is recorded as a `read` of `visit_intake` (research R6). */

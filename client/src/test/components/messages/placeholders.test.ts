@@ -6,8 +6,8 @@ import en from '../../../../public/locales/en/translation.json';
 import ar from '../../../../public/locales/ar/translation.json';
 import {
   ALLOWED_BY_TYPE, BODY_LIMITS, COMMON, PLACEHOLDERS, SUBJECT_LIMIT,
-  bodyLimit, extractPlaceholders, formatAmount, formatDate, formatTime, invalidPlaceholders, render, renderSample, sampleValues,
-  type MessageChannelName, type MessageLanguage, type PlaceholderValues, type SampleLabels, type TemplateType,
+  bodyLimit, extractPlaceholders, formatAmount, formatDate, formatPrescriptionLines, formatTime, invalidPlaceholders, render, renderSample, sampleValues,
+  type MessageChannelName, type MessageLanguage, type PlaceholderValues, type PrescriptionLine, type SampleLabels, type TemplateType,
 } from '../../../components/messages/placeholders';
 
 const SERVER_FIXTURE = path.resolve(__dirname, '../../../../../server/tests/fixtures/message-placeholders-reference.json');
@@ -18,7 +18,7 @@ describe('message placeholders (client mirror)', () => {
     expect(JSON.parse(fs.readFileSync(SERVER_FIXTURE, 'utf8'))).toEqual(fixture);
   });
 
-  it('lists the twelve §13 placeholders, the common set and each type’s allowed set', () => {
+  it('lists the fifteen §13 placeholders (053: + the prescription’s three), the common set and each type’s allowed set', () => {
     expect(PLACEHOLDERS).toEqual(fixture.placeholders);
     expect(COMMON).toEqual(fixture.common);
     expect(ALLOWED_BY_TYPE).toEqual(fixture.allowedByType);
@@ -52,6 +52,13 @@ describe('message placeholders (client mirror)', () => {
 
   it.each(fixture.formatAmount)('formatAmount($amount, $currency, $lang)', (c) => {
     expect(formatAmount(c.amount as number | string, c.currency, c.lang as MessageLanguage)).toBe(c.expected);
+  });
+
+  // 053 phase 1b (MVP v1.51 §28 RX17): one line of text, joined by " ؛ " — never a line break (WhatsApp template parameters).
+  it.each(fixture.prescriptionLines)('formatPrescriptionLines: $name', (c) => {
+    const text = formatPrescriptionLines(c.lines as PrescriptionLine[], c.lang as MessageLanguage);
+    expect(text).toBe(c.expected);
+    expect(text).not.toMatch(/[\n\r\t]| {5,}/);
   });
 
   describe('renderSample (template editor preview)', () => {

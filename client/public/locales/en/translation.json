@@ -211,7 +211,15 @@
     "voice_dictation_enabled": "Allow voice dictation",
     "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone.",
     "services_need_diagnosis": "Services need a diagnosis",
-    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. Off by default."
+    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. Off by default.",
+    "license_number": "Clinic licence number",
+    "license_number_hint": "Printed on the letterhead of every prescription.",
+    "prescription_paper_size": "Prescription paper",
+    "prescription_paper_size_hint": "A5 is the usual prescription pad; choose A4 if the clinic prints prescriptions on full pages.",
+    "paper": {
+      "a5": "A5",
+      "a4": "A4"
+    }
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -275,6 +283,21 @@
         "passport": "Passport",
         "border_number": "Border number"
       }
+    },
+    "allergy_status": {
+      "none_known": "No known allergies",
+      "unknown": "Not recorded",
+      "hint": "Tick when the patient says they have no allergies — prescriptions then stop asking. An allergy added later replaces it."
+    },
+    "pregnancy": {
+      "label": "Pregnancy or breastfeeding",
+      "statuses": {
+        "pregnant": "Pregnant",
+        "breastfeeding": "Breastfeeding"
+      },
+      "recorded_on": "Recorded on",
+      "recorded_on_hint": "Prescriptions ask to confirm it again after 42 weeks.",
+      "due_on": "Due date"
     }
   },
   "patient_profile": {
@@ -546,6 +569,9 @@
     "roles_saved": "Roles updated",
     "no_roles": "No roles",
     "employee_number": "Employee number",
+    "specialty": "Specialty",
+    "license_number": "Licence number",
+    "license_hint": "A provider needs it to issue prescriptions; it is printed with their name.",
     "default_room": "Default room",
     "branches": "Branches",
     "branches_hint": "The branches this user works in. Owners, administrators and accountants work in every branch.",
@@ -670,6 +696,8 @@
     "treatment_plans": "Treatment plans",
     "clinical_catalog": "Clinical catalogue",
     "text_suggestions": "Text suggestions",
+    "drug_catalog": "Drug list",
+    "prescription_sets": "Prescription sets",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "clinical_export": "Clinical data export",
@@ -792,7 +820,8 @@
       "payment_reminder": "Payment reminder",
       "general": "General",
       "report": "Report",
-      "marketing": "Marketing"
+      "marketing": "Marketing",
+      "prescription": "Prescription"
     },
     "reasons": {
       "opted_out": "The patient has opted out of these messages",
@@ -819,7 +848,10 @@
       "invoice_amount": "Invoice amount",
       "outstanding_balance": "Outstanding balance",
       "follow_up_date": "Follow-up date",
-      "custom_message": "Your text"
+      "custom_message": "Your text",
+      "prescription_number": "Prescription number",
+      "prescription_lines": "Prescription medicines",
+      "verify_code": "Verification code"
     },
     "sample": {
       "patient_name": "Sara Ahmed Al-Qahtani",
@@ -864,7 +896,9 @@
     "tenant_data": "Clinic data",
     "data_requests": "Data requests",
     "domains": "Address and domains",
-    "derm_chart": "Dermatology chart"
+    "derm_chart": "Dermatology chart",
+    "prescriptions": "Prescriptions",
+    "drug_catalog": "Drug list"
   },
   "actions": {
     "read": "Read",
@@ -887,7 +921,8 @@
     "delete_confirm": "Confirm deletion",
     "discount": "Discount",
     "observe": "Observe and photograph",
-    "access_all": "Work in every branch"
+    "access_all": "Work in every branch",
+    "print": "Print"
   },
   "audit": {
     "title": "Audit log",
@@ -1426,6 +1461,7 @@
     "panels": {
       "label": "Visit sections",
       "diagnosis": "Diagnosis",
+      "prescription": "Prescription",
       "procedures": "Services",
       "chart": "Dental chart",
       "perio": "Periodontal chart",
@@ -2161,7 +2197,9 @@
     "derm_observation": "Lesion #{{number}} observed on {{date}} (photographs: {{photos}})",
     "derm_biopsy_taken": "Biopsy of lesion #{{number}} taken on {{date}}",
     "derm_biopsy_resulted": "Biopsy result for lesion #{{number}}: {{diagnosis}}",
-    "derm_biopsy_cancelled": "Biopsy of lesion #{{number}} cancelled"
+    "derm_biopsy_cancelled": "Biopsy of lesion #{{number}} cancelled",
+    "prescription_issued": "Prescription {{number}} issued: {{drugs}}",
+    "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})"
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -2618,7 +2656,9 @@
       "derm_notes": "Skin notes",
       "document_notes": "Document descriptions",
       "message_text": "Message text",
-      "billing_notes": "Billing notes and reasons"
+      "billing_notes": "Billing notes and reasons",
+      "prescription_instructions": "Prescription directions",
+      "prescription_notes": "Prescription notes"
     },
     "admin": {
       "title": "Text suggestions",
@@ -3208,7 +3248,8 @@
         "encounter": "Visits",
         "treatment_plan": "Plans",
         "perio_exam": "Periodontal exams",
-        "document": "Documents"
+        "document": "Documents",
+        "prescription": "Prescriptions"
       }
     }
   },
@@ -3252,8 +3293,12 @@
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
       "check_in_and_pay": "Check in and pay",
-      "close_visit": "Close visit"
+      "close_visit": "Close visit",
+      "print_prescription": "Print prescription",
+      "send_prescription": "Send prescription"
     },
+    "prescription_ready_one": "Prescription ready",
+    "prescription_ready_other": "{{count}} prescriptions ready",
     "invoice_chip": "Invoice: {{status}}",
     "bill_sent_chip": "Bill sent — {{status}}",
     "checkin_chip": {
@@ -3345,7 +3390,9 @@
       "print": "Print visit summary",
       "dismiss": "Dismiss next steps",
       "open_invoice": "Open invoice",
-      "create_invoice": "Create invoice"
+      "create_invoice": "Create invoice",
+      "print_prescription": "Print prescription",
+      "send_prescription": "Send prescription"
     },
     "back": {
       "patient": "Back to patient",
@@ -3413,7 +3460,8 @@
       "findings": "Findings",
       "procedures": "Procedures",
       "plan": "Treatment plan",
-      "follow_up": "Follow-up"
+      "follow_up": "Follow-up",
+      "prescriptions": "Prescriptions"
     },
     "stability": {
       "title": "Stability report",
@@ -5113,6 +5161,9 @@
       "plans": {
         "name": "Treatment plans"
       },
+      "prescriptions": {
+        "name": "Prescriptions"
+      },
       "billing": {
         "name": "Billing",
         "insurance": {
@@ -5594,6 +5645,363 @@
     },
     "complete_confirm": "Mark this request as completed? A completed request is closed for good — it cannot be reopened, changed or extended.",
     "complete_yes": "Yes, mark as completed"
+  },
+  "prescriptions": {
+    "prescribe": "Prescribe",
+    "panel": {
+      "add_drug": "Add a drug",
+      "search_drug": "The clinic's most used — or type a name",
+      "typed_option": "Add \"{{name}}\" as a typed drug",
+      "no_match": "No drug of the clinic's list matches",
+      "controlled_hint": "Controlled drugs are prescribed through the national platform, not here.",
+      "warnings_title": "Safety warnings",
+      "ack_reason": "Reason for issuing anyway (optional)",
+      "ack_hint": "Issue anyway records that you saw the high warnings, with this reason.",
+      "payment_route": "Paid by",
+      "print_language": "Print language",
+      "notes": "Notes on the prescription",
+      "discard": "Discard draft",
+      "save_draft": "Save draft",
+      "issue_anyway": "Issue anyway",
+      "issue_and_print": "Issue and print",
+      "issue": "Issue",
+      "issued_toast": "Prescription {{number}} issued",
+      "max_lines": "A prescription holds at most {{max}} drugs",
+      "allergies": "Allergies",
+      "allergies_none": "Not recorded",
+      "allergies_none_known": "None known",
+      "draft_title": "Draft prescription",
+      "new_prescription": "New prescription",
+      "license_hint": "Issuing needs your licence number — ask an administrator to add it in Administration → Users → staff details. You can save the draft meanwhile.",
+      "not_provider": "Only a provider issues prescriptions — you can prepare the draft.",
+      "diagnoses": "Diagnoses on the prescription",
+      "no_diagnoses": "No diagnosis recorded in this visit yet.",
+      "window_closed": "The visit is closed — its prescriptions are read-only. Prescriptions are written while the visit is open or on the day it was closed.",
+      "empty": "No prescription in this visit",
+      "visit_cancelled": "Visit cancelled",
+      "cancelled_because": "Cancelled: {{reason}}",
+      "print": "Print",
+      "more": "Save",
+      "correct": "Correct",
+      "cancel": "Cancel prescription",
+      "corrected_toast": "Prescription {{number}} cancelled — the corrected copy is open as a draft",
+      "cancelled_toast": "Prescription {{number}} cancelled"
+    },
+    "item": {
+      "typed": "Typed drug — not checked",
+      "remove": "Remove drug {{position}}",
+      "generic_name": "Generic name",
+      "form": "Form",
+      "strength": "Strength",
+      "route": "Route",
+      "choose": "Choose…",
+      "dose": "Dose",
+      "dose_unit": "Unit",
+      "frequency": "How often",
+      "duration_days": "Days",
+      "quantity": "Quantity",
+      "quantity_unit": "Quantity unit",
+      "prn": "When needed",
+      "prn_reason": "When needed for",
+      "substitution_allowed": "Allow substitution",
+      "instructions_en": "Directions (English)",
+      "instructions_ar": "Directions (Arabic)",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "when_needed": "when needed: {{reason}}"
+    },
+    "forms": {
+      "tablet": "Tablet",
+      "capsule": "Capsule",
+      "suspension": "Suspension",
+      "syrup": "Syrup",
+      "solution": "Solution",
+      "mouthwash": "Mouthwash",
+      "gel": "Gel",
+      "paste": "Paste",
+      "ointment": "Ointment",
+      "cream": "Cream",
+      "drops": "Drops",
+      "lozenge": "Lozenge",
+      "spray": "Spray",
+      "other": "Other"
+    },
+    "routes": {
+      "oral": "By mouth",
+      "oromucosal": "In the mouth",
+      "topical": "On the skin",
+      "sublingual": "Under the tongue",
+      "other": "Other"
+    },
+    "units": {
+      "mg": "mg",
+      "g": "g",
+      "ml": "mL",
+      "tablet": "tablet",
+      "capsule": "capsule",
+      "drop": "drop",
+      "application": "application",
+      "puff": "puff",
+      "lozenge": "lozenge",
+      "sachet": "sachet",
+      "other": "unit"
+    },
+    "quantity_units": {
+      "tablet": "tablets",
+      "capsule": "capsules",
+      "ml": "mL",
+      "bottle": "bottle",
+      "tube": "tube",
+      "pack": "pack",
+      "sachet": "sachets",
+      "other": "units"
+    },
+    "frequencies": {
+      "once_daily": "once a day",
+      "bid": "twice a day",
+      "tid": "three times a day",
+      "qid": "four times a day",
+      "q4h": "every 4 hours",
+      "q6h": "every 6 hours",
+      "q8h": "every 8 hours",
+      "q12h": "every 12 hours",
+      "at_bedtime": "at bedtime",
+      "stat": "single dose"
+    },
+    "payment_routes": {
+      "cash": "Cash",
+      "insurance": "Insurance"
+    },
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "statuses": {
+      "draft": "Draft",
+      "issued": "Issued",
+      "cancelled": "Cancelled"
+    },
+    "severities": {
+      "info": "Note",
+      "caution": "Caution",
+      "high": "High"
+    },
+    "classes": {
+      "penicillin": "penicillins",
+      "beta_lactam": "beta-lactams",
+      "cephalosporin": "cephalosporins",
+      "macrolide": "macrolides",
+      "lincosamide": "lincosamides",
+      "nitroimidazole": "nitroimidazoles",
+      "tetracycline": "tetracyclines",
+      "nsaid": "NSAIDs",
+      "paracetamol": "paracetamol",
+      "azole": "azole antifungals",
+      "antiviral": "antivirals",
+      "chlorhexidine": "chlorhexidine",
+      "corticosteroid": "corticosteroids",
+      "local_anaesthetic": "local anaesthetics",
+      "fluoride": "fluoride"
+    },
+    "warnings": {
+      "allergy_class": "{{drug}} — the patient's allergy \"{{with}}\" covers {{class}}.",
+      "allergy_cross": "{{drug}} — possible cross-reaction with the allergy \"{{with}}\" ({{class}}).",
+      "interaction": "{{drug}} interacts with the patient's medicine \"{{with}}\".",
+      "condition": "{{drug}} — take care with the patient's condition \"{{with}}\".",
+      "pregnancy": "{{drug}} in pregnancy (\"{{with}}\").",
+      "breastfeeding": "{{drug}} while breastfeeding (\"{{with}}\").",
+      "duplicate_class": "{{drug}} and {{with}} are both {{class}}.",
+      "duplicate_course": "{{drug}} — the patient is still on {{with}} ({{class}}, {{number}}) until {{until}}.",
+      "max_daily": "{{drug}}: {{daily}} mg a day is above the adult maximum of {{max}} mg.",
+      "max_unknown": "{{drug}}: no adult maximum in the clinic's list — the dose was not checked.",
+      "min_age": "{{drug}} is not for patients under {{min}} years.",
+      "not_checked": "{{drug}} is typed by hand — it was not checked against the patient's allergies and medicines.",
+      "no_allergies": "No allergies are recorded for this patient — ask before prescribing.",
+      "allergy_unknown": "The patient's allergies are not recorded — ask, then record them or tick \"No known allergies\" in the patient's details.",
+      "pregnancy_flag": "{{drug}} — the patient is recorded as pregnant.",
+      "breastfeeding_flag": "{{drug}} — the patient is recorded as breastfeeding.",
+      "pregnancy_confirm": "The pregnancy was recorded {{days}} days ago — confirm it is still current.",
+      "weight_missing": "No weight recorded in the last 30 days — child doses by weight were not checked. Record the weight first.",
+      "weight_stale": "The last weight is {{days}} days old — record today's weight to check the child doses.",
+      "paed_dose_range": "{{drug}}: {{mg_per_kg}} mg/kg a dose is outside the child range of {{min}}–{{max}} mg/kg.",
+      "paed_daily_max": "{{drug}}: {{mg_per_kg}} mg/kg a day is above the child maximum of {{max}} mg/kg a day.",
+      "paed_single_max": "{{drug}}: {{mg}} mg in one dose is above the child maximum of {{max}} mg.",
+      "heart_valve": "The patient has \"{{with}}\" — consider prophylaxis according to the guideline.",
+      "insurance_no_diagnosis": "An insurance prescription needs a diagnosis — link one, or choose cash.",
+      "insurance_card_expired": "The patient's insurance card has expired — the pharmacy may refuse it; consider cash."
+    },
+    "child": {
+      "no_weight": "Child: no weight in the last 30 days",
+      "old_weight": "Child: the last weight is {{days}} days old",
+      "record_weight": "Record weight",
+      "mg_per_kg": "mg per kg a dose",
+      "weight": "Weight {{kg}} kg ({{date}})",
+      "dose": "{{mg}} mg = {{dose}} {{unit}} a dose",
+      "capped": "capped at the child maximum",
+      "use_dose": "Use weight dose"
+    },
+    "sets": {
+      "title": "Sets",
+      "use": "Use set {{name}}: {{drugs}}",
+      "skipped_one": "Not added: {{drugs}}",
+      "skipped_other": "{{count}} drugs not added: {{drugs}}",
+      "skip_reasons": {
+        "inactive": "switched off",
+        "controlled": "controlled",
+        "missing": "no longer in the list"
+      },
+      "save_as_mine": "Save as my set",
+      "save_title": "Save as a prescription set",
+      "save_hint_one": "The drug of this prescription, with its dose and directions, is kept for next time.",
+      "save_hint_other": "The {{count}} drugs of this prescription, with their doses and directions, are kept for next time.",
+      "name": "Name",
+      "name_ar": "Arabic name",
+      "codes": "Diagnosis codes",
+      "codes_hint": "ICD-10 codes separated by commas — a visit with one of them shows this set first (K04 matches K04.7).",
+      "scope": "Who sees it",
+      "scopes": {
+        "personal": "Only me",
+        "clinic": "Every prescriber of the clinic"
+      },
+      "save": "Save set",
+      "saved": "Prescription set saved",
+      "name_required": "Give the set a name",
+      "admin_title": "Prescription sets",
+      "admin_subtitle": "Ready prescriptions filled in one click in the visit — the clinic's sets and each prescriber's own",
+      "add": "Add set",
+      "edit": "Edit set",
+      "review_notice": "The starter sets, their doses and directions are a draft until a clinician of the clinic reviews them.",
+      "empty": "No prescription set yet",
+      "drugs": "Drugs",
+      "delete": "Delete",
+      "deleted": "Prescription set deleted",
+      "delete_title": "Delete the set",
+      "delete_confirm": "Delete the set \"{{name}}\"? Prescriptions already written from it are not changed.",
+      "delete_named": "Delete set {{name}}",
+      "mg_per_kg_hint": "For children under 12 — the dose is worked out from the weight. Leave empty for a fixed dose."
+    },
+    "send": {
+      "action": "Send to patient",
+      "title": "Send prescription {{number}}",
+      "channel": "Channel",
+      "send": "Send",
+      "sent": "Prescription {{number}} sent",
+      "to": "To",
+      "hint": "The prescription goes as text through the clinic's channel, with its number and verification code.",
+      "no_template": "No active prescription template in the patient's language — add one in Administration → Communication.",
+      "patient_inactive": "The patient is inactive or deceased"
+    },
+    "on_course": {
+      "label": "On {{drug}} until {{date}}",
+      "one": "{{drug}} until {{date}}",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more"
+    },
+    "recent": {
+      "title": "Recent prescriptions",
+      "empty": "No prescription issued yet",
+      "repeat": "Repeat",
+      "repeat_in": "Repeat prescription {{number}} in visit {{visit}}"
+    },
+    "cancel": {
+      "title": "Cancel prescription {{number}}",
+      "correct_title": "Correct prescription {{number}}",
+      "confirm": "Cancel prescription",
+      "correct_confirm": "Cancel and open a copy",
+      "hint": "The prescription stays in the patient's file marked cancelled; its number is never used again. A reprint says CANCELLED.",
+      "correct_hint": "The prescription is cancelled and a copy opens as a draft to change and issue again with a new number.",
+      "reason": "Reason",
+      "reason_length": "Give a reason of {{min}} to {{max}} characters"
+    },
+    "report": {
+      "title": "Prescription",
+      "number": "No.",
+      "date": "Date",
+      "branch": "Branch",
+      "details": "Details",
+      "patient": "Patient",
+      "age": "Age",
+      "age_years_one": "{{count}} year",
+      "age_years_other": "{{count}} years",
+      "age_months_one": "{{count}} month",
+      "age_months_other": "{{count}} months",
+      "gender": "Gender",
+      "genders": {
+        "male": "Male",
+        "female": "Female",
+        "other": "Other"
+      },
+      "id": "ID",
+      "weight": "Weight",
+      "weight_value": "{{kg}} kg ({{date}})",
+      "insurance": "Insurance",
+      "insurer": "Insurer",
+      "member_number": "Member number",
+      "policy": "Policy",
+      "card_expiry": "Card expiry",
+      "diagnoses": "Diagnosis (ICD-10)",
+      "allergies": "Allergies",
+      "allergies_none": "Not recorded",
+      "allergies_none_known": "None known",
+      "items": "Medicines",
+      "do_not_substitute": "Do not substitute",
+      "notes": "Notes",
+      "prescriber": "Prescriber",
+      "prescriber_name": "Name",
+      "specialty": "Specialty",
+      "license": "Licence",
+      "clinic_license": "Licence",
+      "signature": "Signature",
+      "stamp": "Stamp",
+      "cancelled": "CANCELLED"
+    },
+    "summary": {
+      "row": "Prescriptions",
+      "drugs_one": "{{count}} drug",
+      "drugs_other": "{{count}} drugs"
+    },
+    "admin": {
+      "title": "Drug list",
+      "total_one": "{{count}} drug",
+      "total_other": "{{count}} drugs",
+      "add": "Add drug",
+      "edit": "Edit drug",
+      "search": "Search the drug list",
+      "saved": "Drug saved",
+      "empty": "No drug matches",
+      "review_notice": "The starter list, its doses and the safety checks are a draft until a clinician of the clinic reviews them.",
+      "status": {
+        "active": "Active",
+        "inactive": "Switched off",
+        "all": "All"
+      },
+      "generic_name": "Generic name (English)",
+      "generic_name_ar": "Arabic name",
+      "brand_names": "Brand names",
+      "brand_names_hint": "Separated by commas — used for search only, never printed.",
+      "strength_mg": "mg per unit",
+      "strength_mg_hint": "mg in one tablet or capsule, or in the volume below for a liquid — used for the dose checks.",
+      "strength_per_ml": "per mL (liquids)",
+      "default_regimen": "Usual dose",
+      "max_daily": "Adult maximum a day (mg)",
+      "min_age": "Minimum age (years)",
+      "pregnancy": "In pregnancy",
+      "pregnancy_values": {
+        "none": "No warning",
+        "caution": "Caution",
+        "avoid": "Avoid"
+      },
+      "classes": "Safety classes",
+      "classes_hint": "The warnings compare these with the patient's allergies, conditions, medicines and other drugs.",
+      "controlled": "Controlled",
+      "controlled_label": "Controlled drug (never offered to prescribers)",
+      "starter": "Starter",
+      "clinic": "Added by the clinic",
+      "starter_hint": "A starter drug keeps its generic name, form, strength and route; change its usual dose, directions and limits, or switch it off.",
+      "regimen": "Usual dose",
+      "deactivate": "Switch off",
+      "activate": "Switch on"
+    }
   },
   "derm": {
     "none": "None",

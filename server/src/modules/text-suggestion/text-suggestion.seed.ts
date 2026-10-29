@@ -148,6 +148,24 @@ const SETS: Readonly<Record<TextSuggestionContext, readonly Pair[]>> = {
     [['Procedure not done', 'Refunded because the procedure was not done.'], ['إجراء لم يُنفذ', 'تم الاسترداد لأن الإجراء لم يُنفذ.']],
     [['Free follow-up visit', 'Free follow-up visit within the clinic\'s follow-up period.'], ['مراجعة مجانية', 'زيارة مراجعة مجانية ضمن فترة المراجعة في العيادة.']],
   ],
+  // 053 (MVP v1.51 §28): a prescription line's directions and a prescription's notes (clinical wording reviewed with the drug list).
+  prescription_instructions: [
+    [['After food', 'Take after food.'], ['بعد الأكل', 'بعد الأكل.']],
+    [['Complete the course', 'Complete the full course, even if you feel better.'], ['أكمل الكورس', 'أكمل الكورس كاملًا حتى لو تحسنت.']],
+    [['Rinse and spit', 'Rinse for 30 seconds, then spit out; do not swallow.'], ['مضمضة دون بلع', 'مضمضة لمدة ٣٠ ثانية ثم البصق دون البلع.']],
+    [['No food after rinsing', 'Nothing to eat or drink for 30 minutes after using it.'], ['لا أكل بعده', 'لا تأكل ولا تشرب لمدة ٣٠ دقيقة بعد استعماله.']],
+    [['When needed for pain', 'Only when needed for pain, at least four hours apart.'], ['عند اللزوم للألم', 'عند اللزوم للألم فقط، بفاصل أربع ساعات على الأقل.']],
+    [['No alcohol', 'No alcohol during the course and for 48 hours after.'], ['لا كحول', 'لا كحول أثناء العلاج وحتى ٤٨ ساعة بعده.']],
+    [['Apply to the sore area', 'Apply a thin layer to the sore area after meals and at bedtime.'], ['يوضع على المنطقة', 'يوضع بطبقة رقيقة على المنطقة المؤلمة بعد الوجبات وقبل النوم.']],
+  ],
+  prescription_notes: [
+    [['Cold compresses', 'Cold compresses on the face for the first day after the extraction.'], ['كمادات باردة', 'كمادات باردة على الوجه في اليوم الأول بعد الخلع.']],
+    [['Warm salt water', 'Warm salt-water rinses from the day after the extraction.'], ['ماء دافئ وملح', 'مضمضة بماء دافئ وملح ابتداءً من اليوم التالي للخلع.']],
+    [['Return if swelling', 'Return to the clinic if the swelling or the pain increases.'], ['المراجعة عند التورم', 'راجع العيادة إذا زاد التورم أو الألم.']],
+    [['Soft diet', 'Soft food and no chewing on the treated side for 24 hours.'], ['طعام لين', 'طعام لين وعدم المضغ على الجهة المعالجة لمدة ٢٤ ساعة.']],
+    [['No smoking', 'No smoking for at least 72 hours.'], ['عدم التدخين', 'عدم التدخين لمدة ٧٢ ساعة على الأقل.']],
+    [['Follow-up visit', 'Follow-up visit after the course ends.'], ['زيارة متابعة', 'زيارة متابعة بعد انتهاء الكورس.']],
+  ],
 };
 
 const LANGUAGES = ['en', 'ar'] as const;

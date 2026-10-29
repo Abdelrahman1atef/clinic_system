@@ -17,6 +17,25 @@ export type PatientStatus = 'active' | 'inactive' | 'deceased';
 export type Gender = 'male' | 'female' | 'other';
 export type ReferralSource = 'walk_in' | 'social_media' | 'referral' | 'insurance' | 'advertising' | 'other';
 export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
+/** 053 phase 1b (MVP v1.51 §7, §28 RX21). */
+export type AllergyStatus = 'unknown' | 'none_known' | 'listed';
+export type PregnancyStatus = 'pregnant' | 'breastfeeding';
+
+/** 053 phase 1b (MVP v1.51 §28 RX20): the hub's summary key `prescriptions`. */
+export interface SummaryPrescriptions {
+  recent: {
+    id: string;
+    number: string | null;
+    status: 'issued' | 'cancelled';
+    issued_at: string | null;
+    encounter_id: string;
+    prescriber: { name: string; name_ar: string | null };
+    items: { generic_name: string; strength: string | null; form: string }[];
+  }[];
+  on_course: { number: string; generic_name: string; ends_on: string }[];
+  /** Where *Repeat* puts the new draft — `null` when the reader has no open visit to prescribe in. */
+  open_visit: { id: string; encounter_number: string } | null;
+}
 
 /** 037 (MVP v1.33 §7 rule 13): national ID, Iqama, passport or border number. */
 export type NationalIdType = 'national_id' | 'iqama' | 'passport' | 'border_number';
@@ -58,6 +77,12 @@ export interface Patient {
   referred_by_patient_id?: string | null;
   medical_notes?: string | null;
   allergies?: string[];
+  /** 053 phase 1b (MVP v1.51 §7, §28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so. */
+  allergy_status?: AllergyStatus;
+  /** 053 phase 1b (RX21): a female patient's pregnancy flag, the day it was recorded and the expected due date. */
+  pregnancy_status?: PregnancyStatus | null;
+  pregnancy_status_on?: string | null;
+  pregnancy_due_on?: string | null;
   chronic_conditions?: string[];
   current_medications?: string[];
   tags?: string[];
@@ -118,6 +143,12 @@ export interface CreatePatientInput {
   tags?: string[];
   /** 026 (D21, FR-048): the clinic's old file number, kept and searchable — trimmed, ≤ 50. */
   previous_file_number?: string;
+  /** 053 phase 1b (RX21): *No known allergies* (`none_known`); the server keeps `listed` / `unknown` in step with the list. */
+  allergy_status?: AllergyStatus;
+  /** 053 phase 1b (RX21): female patients only; the day defaults to the clinic's today. */
+  pregnancy_status?: PregnancyStatus | null;
+  pregnancy_status_on?: string | null;
+  pregnancy_due_on?: string | null;
 }
 
 /** Spec §7 update (013 B008-2): every registration field except the branch; `null` clears an optional one. */
@@ -289,6 +320,8 @@ export interface PatientSummary {
   coverage?: Coverage | null;
   /** 022 US5: the balance (the header's chip and the Overview card); absent without Invoices Read. */
   balance?: Balance | null;
+  /** 053 phase 1b (RX20): *Recent prescriptions* and the *On course* chip — absent without Prescriptions Read, `null` with none. */
+  prescriptions?: SummaryPrescriptions | null;
 }
 
 // ---- 021 tooth history (MVP v1.16 §7 rule 10) ------------------------------------------------------------

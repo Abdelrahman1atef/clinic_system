@@ -4,6 +4,11 @@ import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplate
 /** 023 (MVP v1.18 §13 Message): the enum values the validators accept. */
 export const MESSAGE_CHANNELS = Object.values($Enums.MessageChannel) as readonly MessageChannel[];
 export const RELATED_TYPES = Object.values($Enums.MessageRelatedType) as readonly MessageRelatedType[];
+/**
+ * 053 phase 1b (MVP v1.51 §28 RX17): what a manual message (`POST /messages/preview|send`) may name as its record — not a
+ * prescription: its text goes out only from the prescription (`POST /prescriptions/:id/send`, Prescriptions Print + Messages Send).
+ */
+export const MANUAL_RELATED_TYPES = RELATED_TYPES.filter((type) => type !== 'prescription');
 export const MESSAGE_STATUS_VALUES = Object.values($Enums.MessageStatus) as readonly MessageStatus[];
 export const TEMPLATE_TYPES = Object.values($Enums.MessageTemplateType) as readonly MessageTemplateType[];
 

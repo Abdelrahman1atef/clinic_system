@@ -10,6 +10,8 @@ import { hubPath, type HubTab } from './hub/hubTabs';
 import type { StripPatient } from './stripPatient';
 import { personNames } from '../../utils/names';
 import { IncompleteBadge } from './IncompleteBadge';
+import type { OnCourse } from '../../api/prescriptions';
+import { OnCourseChip } from '../prescriptions/OnCourseChip';
 
 export interface PatientStripProps {
   patient: StripPatient;
@@ -26,6 +28,8 @@ export interface PatientStripProps {
   notice?: ReactNode;
   /** 021 US20: the visit-category badge is placed here, next to the name. */
   badges?: ReactNode;
+  /** 053 phase 1b (MVP v1.51 §28 RX20): the patient's courses still running — "On course: <drug> until <date>". */
+  onCourse?: readonly OnCourse[];
   className?: string;
 }
 
@@ -43,7 +47,7 @@ const Separator = () => <span aria-hidden="true" className="h-3 w-px bg-border" 
  * name (to the hub), number, age, gender and the clinical alerts (§21 Patient #3); on a visit also the intake and the
  * appointment. Reads what the page already loaded; it makes no request of its own.
  */
-export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointment, onOpenAppointment, notice, badges, className }: PatientStripProps) {
+export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointment, onOpenAppointment, notice, badges, onCourse, className }: PatientStripProps) {
   const { t, i18n } = useTranslation();
   // Smoke walk 1: the name in the reader's language (the Arabic name in Arabic, English without one).
   const name = personNames(patient, i18n.language).primary;
@@ -98,6 +102,8 @@ export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointm
             ))}
           </ul>
         )}
+
+        {onCourse && onCourse.length > 0 && <OnCourseChip courses={onCourse} />}
 
         {intake !== undefined && (
           <div className="flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1">

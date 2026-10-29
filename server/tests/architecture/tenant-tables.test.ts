@@ -95,4 +95,28 @@ describe('tenant table classification', () => {
     expect(at('VisitIntake')).toBeLessThan(at('Appointment'));
     expect(at('VisitIntake')).toBeLessThan(at('Encounter'));
   });
+
+  it('exports and deletes the drug list and prescriptions with the clinic, lines and links first (053, §28 RX22)', () => {
+    for (const model of ['DrugCatalogItem', 'Prescription', 'PrescriptionItem', 'PrescriptionDiagnosis']) {
+      expect(DELETE).toContain(model);
+      expect(NOT_EXPORTED).not.toContain(model);
+      expect(exportedModels()).toContain(model);
+    }
+    const order = deletionOrder();
+    const at = (name: string) => order.indexOf(name);
+    expect(at('PrescriptionItem')).toBeLessThan(at('Prescription'));
+    expect(at('PrescriptionItem')).toBeLessThan(at('DrugCatalogItem'));
+    expect(at('PrescriptionDiagnosis')).toBeLessThan(at('Prescription'));
+    expect(at('PrescriptionDiagnosis')).toBeLessThan(at('Diagnosis'));
+    expect(at('Prescription')).toBeLessThan(at('Encounter'));
+    // *Correct*'s link to the prescription it replaced is emptied first (a link inside the same table).
+    expect(optionalLinksToClear()).toEqual(expect.arrayContaining([{ model: 'Prescription', columns: ['supersedes_id'] }]));
+  });
+
+  it('exports and deletes the prescription sets with the clinic (053 phase 1b, §28 RX18, RX22)', () => {
+    expect(DELETE).toContain('PrescriptionSet');
+    expect(NOT_EXPORTED).not.toContain('PrescriptionSet');
+    expect(exportedModels()).toContain('PrescriptionSet');
+    expect(deletionOrder()).toContain('PrescriptionSet');
+  });
 });

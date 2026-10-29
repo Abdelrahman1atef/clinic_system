@@ -28,6 +28,7 @@ export const VisitReport = ({ source, can, rtl, t }: VisitReportProps) => {
       <ReportSection title={t('reports.visit.procedures')} lines={sections.procedures} rtl={rtl} />
       <ReportSection title={t('reports.visit.plan')} lines={sections.plan} rtl={rtl} />
       <ReportSection title={t('reports.visit.follow_up')} lines={sections.followUp} rtl={rtl} />
+      {sections.prescriptions && sections.prescriptions.length > 0 && <ReportSection title={t('reports.visit.prescriptions')} lines={sections.prescriptions} rtl={rtl} />}
     </ReportDocument>
   );
 };

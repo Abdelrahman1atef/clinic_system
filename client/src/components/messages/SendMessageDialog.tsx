@@ -80,7 +80,9 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
       .then(([all, probe]) => {
         if (cancelled) return;
         // 024 (FR-024, MVP v1.19 §14 rule 13): marketing templates are for campaigns only — never offered here.
-        const list = all.filter((tpl) => tpl.type !== 'marketing');
+        // 053 phase 1b (MVP v1.51 §28 RX17): a prescription template is sent only from the prescription's own *Send* — the
+        // manual message routes refuse the prescription related type.
+        const list = all.filter((tpl) => tpl.type !== 'marketing' && tpl.type !== 'prescription');
         const first = firstAllowedChannel(probe.channels);
         setTemplates(list);
         setChannels(probe.channels);

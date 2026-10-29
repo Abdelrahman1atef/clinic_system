@@ -37,6 +37,9 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),
   mod('core.plans', 'records', 'core', ['treatment_plans']),
+  // 053 (MVP v1.51 §28 RX1, D8): prescriptions and the clinic's drug list — on every plan; when not entitled the prescriptions
+  // stay readable and every other action is refused (P33).
+  mod('core.prescriptions', 'records', 'core', ['prescriptions', 'drug_catalog']),
   // 050 (MVP v1.48 §20): Income Read — provider income, insurer receivables and the insurer-payment list.
   mod('core.billing', 'records', 'core', ['services', 'invoices', 'payments', 'income']),
   mod('core.billing.insurance', 'records', 'core', ['insurance_companies']),

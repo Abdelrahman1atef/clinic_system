@@ -19,7 +19,12 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
   'services_need_diagnosis',
   // 052 (MVP v1.50 §5, §9 rule 23): free follow-ups in the window (1–20; null = no limit).
   'free_follow_ups',
+  // 053 (MVP v1.51 §5, §28 RX15): the paper a prescription prints on (a5 by default, or a4).
+  'prescription_paper_size',
 ] as const;
+
+/** 053 (MVP v1.51 §5): the prescription paper sizes. */
+export const PRESCRIPTION_PAPER_SIZES = Object.values($Enums.PrescriptionPaperSize) as readonly $Enums.PrescriptionPaperSize[];
 
 /** MVP v1.16 §5 / §9 rule 23 (FR-122): the follow-up window, in days (the hub_cycle migration's CHECK holds the same). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;

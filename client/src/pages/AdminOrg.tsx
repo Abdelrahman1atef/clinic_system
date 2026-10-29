@@ -7,7 +7,7 @@ import { ApiError, isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { usePermissions } from '../hooks/usePermissions';
 import { invalidateOrgLogo, useOrgLogo } from '../layout/logoStore';
-import { Alert, Button, Card, FileTrigger, Input, PageHeader, Skeleton, Toggle } from '../components/ui';
+import { Alert, Button, Card, FileTrigger, Input, PageHeader, SegmentedControl, Skeleton, Toggle } from '../components/ui';
 
 /** MVP v1.16 §5: the follow-up window of an organisation that never set one. */
 const DEFAULT_WINDOW_DAYS = 14;
@@ -135,6 +135,9 @@ export default function AdminOrg() {
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
         services_need_diagnosis: org.services_need_diagnosis ?? false,
+        // 053 (MVP v1.51 §5, §28 RX15): the clinic's licence on the prescription letterhead, and its paper.
+        license_number: org.license_number?.trim() || null,
+        prescription_paper_size: org.prescription_paper_size ?? 'a5',
       });
       loaded(updated);
       setSuccess(t('organization.saved'));
@@ -172,6 +175,29 @@ export default function AdminOrg() {
             <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
             <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
             <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
+            {/* 053 (MVP v1.51 §5, §28 RX15): printed on the prescription letterhead. */}
+            <Input
+              dir="ltr"
+              name="license_number"
+              maxLength={50}
+              label={t('organization.license_number')}
+              hint={t('organization.license_number_hint')}
+              value={org.license_number || ''}
+              error={fieldErrors.license_number}
+              onChange={handleChange}
+            />
+            <SegmentedControl<'a5' | 'a4'>
+              name="prescription_paper_size"
+              label={t('organization.prescription_paper_size')}
+              hint={t('organization.prescription_paper_size_hint')}
+              value={org.prescription_paper_size ?? 'a5'}
+              options={organizationsApi.PRESCRIPTION_PAPER_SIZES.map((size) => ({ value: size, label: t(`organization.paper.${size}`) }))}
+              onChange={(size) => {
+                if (!size) return;
+                setOrg((prev) => (prev ? { ...prev, prescription_paper_size: size } : prev));
+                setSuccess(null);
+              }}
+            />
             <Input
               dir="ltr"
               name="patient_number_prefix"

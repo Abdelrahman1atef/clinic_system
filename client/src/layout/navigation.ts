@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, HandCoins, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -89,6 +89,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'] },
       // 040 (MVP v1.36 §3 S7): the clinic's text suggestions for long text fields — Text Suggestions Write (Owner, Admin).
       { to: '/admin/text-suggestions', labelKey: 'nav.text_suggestions', icon: TextQuote, permissions: ['text_suggestions:write'] },
+      // 053 (MVP v1.51 §28 RX13): the clinic's drug list for prescriptions — Drug Catalog Write (Owner, Admin).
+      { to: '/admin/drugs', labelKey: 'nav.drug_catalog', icon: Pill, permissions: ['drug_catalog:write'] },
+      // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
+      { to: '/admin/prescription-sets', labelKey: 'nav.prescription_sets', icon: Layers, permissions: ['drug_catalog:write'] },
       // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
       { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
       // 032 (MVP v1.27 §25 part 3): the subscription — plan, payment, card and invoices — Subscription Read (Owner).

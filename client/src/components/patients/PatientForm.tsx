@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { localToday } from '../../utils/date';
-import { Alert, Button, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
+import { Alert, Button, Checkbox, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
 import { NATIONAL_ID_TYPES } from './identity';
 import { isAfterToday, splitList, type PatientFormValues } from './form-values';
 import { genderOptions } from './gender';
-import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, TAG_OPTIONS } from './medical-options';
+import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, PREGNANCY_STATUSES, TAG_OPTIONS } from './medical-options';
 import { CountryField } from './CountryField';
 import { ConsentChoices } from './ConsentChoices';
 import { PhotoPicker } from '../PhotoPicker';
@@ -76,6 +76,8 @@ export default function PatientForm({
 
   const setField = (name: string, value: string) => {
     const next = { ...values, [name]: value };
+    // 053 phase 1b (MVP v1.51 §28 RX21): allergies on the list end *No known allergies* (the server would refuse both).
+    if (name === 'allergies' && splitList(value).length > 0) next.allergy_status = '';
     setValues(next);
     onValuesChange?.(next, name);
     clearField(name);
@@ -242,6 +244,57 @@ export default function PatientForm({
             />
           ))}
         </div>
+        {/* 053 phase 1b (MVP v1.51 §7, §28 RX21): an empty allergy list says whether the patient was asked — *No known
+            allergies* is the answer; any allergy on the list makes the patient *listed* (the choice is not offered then). */}
+        {splitList(values.allergies).length === 0 && (
+          <Checkbox
+            name="allergy_status"
+            className="mt-ds-3"
+            label={t('patients.allergy_status.none_known')}
+            hint={t('patients.allergy_status.hint')}
+            checked={values.allergy_status === 'none_known'}
+            onChange={(e) => setField('allergy_status', e.target.checked ? 'none_known' : '')}
+          />
+        )}
+        {fieldErrors.allergy_status && <p className="mt-ds-1 text-sm text-danger-text">{fieldErrors.allergy_status}</p>}
+        {/* 053 phase 1b (RX21): a female patient's pregnancy flag — the prescription checks read it; the day it was recorded
+            (today when left empty) and the expected due date for *Pregnant*. */}
+        {values.gender === 'female' && (
+          <div className="mt-ds-5 grid grid-cols-1 gap-ds-5 md:grid-cols-3" data-testid="pregnancy-fields">
+            <SegmentedControl
+              name="pregnancy_status"
+              label={t('patients.pregnancy.label')}
+              allowDeselect
+              value={values.pregnancy_status || null}
+              error={fieldErrors.pregnancy_status}
+              onChange={(value) => setField('pregnancy_status', value ?? '')}
+              options={PREGNANCY_STATUSES.map((value) => ({ value, label: t(`patients.pregnancy.statuses.${value}`) }))}
+            />
+            {values.pregnancy_status && (
+              <Input
+                type="date"
+                name="pregnancy_status_on"
+                label={t('patients.pregnancy.recorded_on')}
+                hint={t('patients.pregnancy.recorded_on_hint')}
+                max={localToday()}
+                value={values.pregnancy_status_on}
+                error={fieldErrors.pregnancy_status_on}
+                onChange={handleChange}
+              />
+            )}
+            {values.pregnancy_status === 'pregnant' && (
+              <Input
+                type="date"
+                name="pregnancy_due_on"
+                label={t('patients.pregnancy.due_on')}
+                min={values.pregnancy_status_on || undefined}
+                value={values.pregnancy_due_on}
+                error={fieldErrors.pregnancy_due_on}
+                onChange={handleChange}
+              />
+            )}
+          </div>
+        )}
         {/* MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): imported notes landed here unseen — now shown as an alert. */}
         <Textarea
           name="medical_notes"

@@ -7,6 +7,8 @@ import api from './client';
 export const TEXT_SUGGESTION_CONTEXTS = [
   'chief_complaint', 'clinical_notes', 'examination_notes', 'follow_up_notes', 'procedure_notes', 'plan_notes', 'intake_note',
   'appointment_notes', 'cancellation_reason', 'perio_notes', 'derm_notes', 'document_notes', 'message_text', 'billing_notes',
+  // 053 (MVP v1.51 §28): a prescription line's directions and a prescription's notes.
+  'prescription_instructions', 'prescription_notes',
 ] as const;
 export type TextSuggestionContext = (typeof TEXT_SUGGESTION_CONTEXTS)[number];
 

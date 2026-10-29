@@ -121,3 +121,44 @@ export const checkPhoneFormat = (value: unknown, field: string, required = true)
 
 /** The canonical (E.164-ish) form used for matching — `shared/phone.ts`, re-exported so callers need one import. */
 export const canonicalPhoneOf = (raw: string, countryIso?: string | null): string | null => canonicalPhone(raw, countryIso);
+
+// ---- 053 phase 1b (MVP v1.51 §7, §28 RX21): the allergy status and the pregnancy flag -----------------------------------
+
+export type AllergyStatusValue = 'unknown' | 'none_known' | 'listed';
+export type PregnancyStatusValue = 'pregnant' | 'breastfeeding';
+
+/**
+ * RX21: the allergy status a patient ends up with after a write — `listed` whenever allergies exist, `none_known` only when it
+ * is asked for (or kept) with an empty list, `unknown` otherwise (so clearing the list returns to it). `requested` = the status
+ * sent with this write (`undefined` = not sent), `current` = the stored one (`undefined` on registration). `null` = refused:
+ * *No known allergies* sent with allergies (422).
+ */
+export const resolveAllergyStatus = (
+  allergies: readonly string[],
+  requested: AllergyStatusValue | undefined,
+  current: AllergyStatusValue | undefined,
+): AllergyStatusValue | null => {
+  if (allergies.length > 0) return requested === 'none_known' ? null : 'listed';
+  return (requested ?? current) === 'none_known' ? 'none_known' : 'unknown';
+};
+
+export interface PregnancyValue {
+  status: PregnancyStatusValue | null;
+  /** `YYYY-MM-DD` — the day the flag was recorded. */
+  on: string | null;
+  /** `YYYY-MM-DD` — the expected due date (pregnant only). */
+  due: string | null;
+}
+
+/**
+ * RX21: the pregnancy flag is offered for female patients only; the day it was recorded is never after the clinic's today; a due
+ * date goes with *Pregnant* and is not before the day it was recorded. `today` is the clinic's calendar day.
+ */
+export const checkPregnancy = (gender: string | null | undefined, value: PregnancyValue, today: string): { field: string; key: string } | null => {
+  if (value.status === null) return null;
+  if (gender !== 'female') return { field: 'pregnancy_status', key: 'patient.pregnancy_female_only' };
+  if (value.on !== null && value.on > today) return { field: 'pregnancy_status_on', key: 'validation.future_date' };
+  if (value.due !== null && value.status !== 'pregnant') return { field: 'pregnancy_due_on', key: 'patient.due_date_pregnant_only' };
+  if (value.due !== null && value.on !== null && value.due < value.on) return { field: 'pregnancy_due_on', key: 'patient.due_before_recorded' };
+  return null;
+};

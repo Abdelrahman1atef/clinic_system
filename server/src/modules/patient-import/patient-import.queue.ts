@@ -86,6 +86,8 @@ const patientDataFrom = (row: StoredRow, branch: BranchInfo, patient_number: str
   for (const field of LIST_FIELDS) {
     if (v[field]) data[field] = v[field].split(';').filter(Boolean);
   }
+  // 053 phase 1b (MVP v1.51 §7, §28 RX21): an imported patient with allergies is `listed`; without, `unknown` (the default).
+  if (Array.isArray(data.allergies) && data.allergies.length > 0) data.allergy_status = 'listed';
   if (v.date_of_birth) data.date_of_birth = new Date(`${v.date_of_birth}T00:00:00.000Z`);
   if (v.gender) data.gender = v.gender;
   if (v.blood_type) data.blood_type = BLOOD_TYPE_TO_ENUM[v.blood_type as BloodTypeLiteral];

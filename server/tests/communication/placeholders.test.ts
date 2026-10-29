@@ -1,14 +1,14 @@
 import fixture from '../fixtures/message-placeholders-reference.json';
 import {
   ALLOWED_BY_TYPE, BODY_LIMITS, COMMON, PLACEHOLDERS, SUBJECT_LIMIT, TEMPLATE_TYPES,
-  bodyLimit, extractPlaceholders, formatAmount, formatDate, formatTime, invalidPlaceholders, render,
-  type MessageChannelName, type MessageLanguage, type PlaceholderValues, type TemplateType,
+  bodyLimit, extractPlaceholders, formatAmount, formatDate, formatPrescriptionLines, formatTime, invalidPlaceholders, render,
+  type MessageChannelName, type MessageLanguage, type PlaceholderValues, type PrescriptionLine, type TemplateType,
 } from '../../src/shared/message-placeholders';
 import { MessageTemplateType } from '@prisma/client';
 
 /** 023 research R2 (MVP v1.18 §13 placeholders, rules 10, 11, 19) — the client mirror runs the same fixture. */
 describe('message placeholders', () => {
-  it('lists the twelve §13 placeholders, the common set and each type’s allowed set', () => {
+  it('lists the fifteen §13 placeholders (053: + the prescription’s three), the common set and each type’s allowed set', () => {
     expect(PLACEHOLDERS).toEqual(fixture.placeholders);
     expect(COMMON).toEqual(fixture.common);
     expect(ALLOWED_BY_TYPE).toEqual(fixture.allowedByType);
@@ -48,6 +48,14 @@ describe('message placeholders', () => {
 
   it.each(fixture.formatAmount)('formatAmount($amount, $currency, $lang)', (c) => {
     expect(formatAmount(c.amount as number | string, c.currency, c.lang as MessageLanguage)).toBe(c.expected);
+  });
+
+  // 053 phase 1b (MVP v1.51 §28 RX17): the prescription's lines are one line of text — never a line break, a tab or a run of
+  // more than four spaces (a WhatsApp template parameter refuses them, error 132018).
+  it.each(fixture.prescriptionLines)('formatPrescriptionLines: $name', (c) => {
+    const text = formatPrescriptionLines(c.lines as PrescriptionLine[], c.lang as MessageLanguage);
+    expect(text).toBe(c.expected);
+    expect(text).not.toMatch(/[\n\r\t]| {5,}/);
   });
 
   it('writes the same date as the platform’s Gregorian calendar with Latin digits (no ICU dependency in the result)', () => {

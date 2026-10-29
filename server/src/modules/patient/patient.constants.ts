@@ -23,6 +23,10 @@ export const PREFERRED_LANGUAGES = ['en', 'ar'] as const;
 /** 037 (MVP v1.33 §7 rule 13): the identity documents a patient's `national_id` comes from. */
 export const NATIONAL_ID_TYPES = ['national_id', 'iqama', 'passport', 'border_number'] as const;
 
+/** 053 phase 1b (MVP v1.51 §7, §28 RX21): what the patient said about allergies, and the female patient's pregnancy flag. */
+export const ALLERGY_STATUSES = Object.values($Enums.AllergyStatus) as readonly $Enums.AllergyStatus[];
+export const PREGNANCY_STATUSES = Object.values($Enums.PregnancyStatus) as readonly $Enums.PregnancyStatus[];
+
 export const PATIENT_CREATE_FIELDS = [
   'branch_id', 'first_name', 'middle_name', 'last_name', 'first_name_ar', 'middle_name_ar', 'last_name_ar', 'date_of_birth', 'gender', 'national_id',
   // 037 (MVP v1.33 §7 rule 13): the document the ID number is from.
@@ -36,6 +40,8 @@ export const PATIENT_CREATE_FIELDS = [
   'nationality',
   // 026 (D21, FR-048): the clinic's old file number, kept and searchable alongside the new one.
   'previous_file_number',
+  // 053 phase 1b (MVP v1.51 §7, §28 RX21): the allergy status (worked out with the list by the service) and the pregnancy flag.
+  'allergy_status', 'pregnancy_status', 'pregnancy_status_on', 'pregnancy_due_on',
 ] as const;
 export const PATIENT_UPDATABLE_FIELDS = PATIENT_CREATE_FIELDS.filter((f) => f !== 'branch_id');
 

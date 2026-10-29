@@ -561,6 +561,17 @@
     "derm_settings_saved": "Procedure settings saved",
     "derm_consent_saved": "Photo consent recorded",
     "derm_consent_withdrawn": "Photo consent withdrawn",
+    "prescription_saved": "Prescription saved",
+    "prescription_discarded": "Draft prescription discarded",
+    "prescription_issued": "Prescription issued",
+    "prescription_cancelled": "Prescription cancelled",
+    "prescription_corrected": "Prescription cancelled and a corrected copy opened",
+    "drug_saved": "Drug saved",
+    "drug_activated": "Drug switched on",
+    "drug_deactivated": "Drug switched off",
+    "prescription_sent": "Prescription sent to the patient",
+    "prescription_set_saved": "Prescription set saved",
+    "prescription_set_deleted": "Prescription set deleted",
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
     "patient_called": "Patient called",
     "display_created": "Hall screen added",
@@ -820,7 +831,26 @@
     "previous_file_number": "Previous file number",
     "registration_date": "Registration date",
     "checkin_payment_required": "Payment before the waiting room",
-    "checkin_payment_rule": "Amount due at check-in"
+    "checkin_payment_rule": "Amount due at check-in",
+    "generic_name": "Generic name",
+    "generic_name_ar": "Arabic name",
+    "brand_names": "Brand names",
+    "strength": "Strength",
+    "dose": "Dose",
+    "dose_unit": "Dose unit",
+    "frequency": "How often",
+    "duration_days": "Days",
+    "prn_reason": "When needed for",
+    "items": "Drugs",
+    "drug_catalog_item_id": "Drug",
+    "diagnosis_ids": "Diagnoses",
+    "expected_updated_at": "Version",
+    "payment_route": "Paid by",
+    "print_language": "Print language",
+    "ack_reason": "Reason",
+    "safety_classes": "Safety classes",
+    "default_duration_days": "Usual days",
+    "prescription_paper_size": "Prescription paper"
   },
   "timeline": {
     "document": "Document uploaded: {{title}}"
@@ -999,7 +1029,11 @@
   },
   "patient": {
     "nationality_unknown": "Choose the nationality from the country list",
-    "photo_missing": "The patient has no photo"
+    "photo_missing": "The patient has no photo",
+    "allergies_none_known_conflict": "\"No known allergies\" cannot go with allergies on the list — remove them first",
+    "pregnancy_female_only": "Pregnancy and breastfeeding are recorded for female patients only",
+    "due_date_pregnant_only": "A due date goes with \"Pregnant\" only",
+    "due_before_recorded": "The due date cannot be before the day the pregnancy was recorded"
   },
   "patient_import": {
     "empty": "The file has no rows",
@@ -1571,6 +1605,37 @@
     "storage_bytes": "stored files and images"
   },
   "upgrade_hint": "To change your plan, contact support: {{contact}}.",
+  "prescription": {
+    "not_found": "Prescription not found",
+    "visit_closed": "Prescriptions are written while the visit is open, or on the day it was closed",
+    "license_required": "Issuing needs your licence number — an administrator adds it in Administration → Users → staff details",
+    "not_draft": "This prescription is issued — it cannot be changed; cancel it or correct it",
+    "not_issued": "Only an issued prescription can be cancelled or corrected",
+    "stale_update": "This prescription was changed by someone else — reload and try again",
+    "warnings_unacknowledged": "Review the safety warnings and choose Issue anyway to issue this prescription",
+    "no_items": "Add at least one drug before issuing",
+    "drug_unavailable": "A drug of this prescription is switched off or controlled — remove it first",
+    "patient_inactive": "Prescriptions are not issued for an inactive or deceased patient",
+    "diagnosis_not_in_visit": "Only diagnoses recorded in this visit can be linked",
+    "too_many_items": "A prescription holds at most {{max}} drugs",
+    "controlled_drug": "Controlled drugs are prescribed through the national platform, not here",
+    "drug_inactive": "This drug is switched off in the clinic's list",
+    "duration_required": "Enter the number of days (or choose a single dose)",
+    "prn_reason_required": "Say when the drug is needed",
+    "repeat_other_patient": "Only a prescription of this patient can be repeated in this visit",
+    "one_source": "Start a prescription from its drugs, a set or an earlier prescription — one of them",
+    "no_template": "The clinic has no prescription message on this channel — add one in Administration → Communication, or choose another channel"
+  },
+  "prescription_set": {
+    "not_found": "Prescription set not found",
+    "items_count": "A set holds 1 to {{max}} drugs",
+    "personal_limit": "You can keep at most {{max}} sets of your own — delete one first",
+    "name_required": "Give the set a name"
+  },
+  "drug_catalog": {
+    "not_found": "Drug not found",
+    "identity_locked": "A starter drug keeps its generic name, form, strength and route — add a new drug instead"
+  },
   "modules": {
     "core": {
       "patients": {
@@ -1596,6 +1661,9 @@
       },
       "plans": {
         "name": "Treatment plans"
+      },
+      "prescriptions": {
+        "name": "Prescriptions"
       },
       "billing": {
         "name": "Billing and payments",

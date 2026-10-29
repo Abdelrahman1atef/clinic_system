@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, CheckCircle2, Info, LayoutList, Receipt, X } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, Info, LayoutList, Pill, Receipt, Send, X } from 'lucide-react';
 import { Button } from '../ui';
 
 export interface NextStepsPanelProps {
@@ -17,6 +17,10 @@ export interface NextStepsPanelProps {
   onCreateInvoice?: () => void;
   /** Rule 27: the visit was completed with no charge — the panel offers no invoice and reminds the doctor of unrecorded work. */
   noCharge?: boolean;
+  /** 053 (MVP v1.51 §9 rule 21): *Print prescription* — the visit's latest issued prescription, for a Prescriptions Print holder. */
+  onPrintPrescription?: () => void;
+  /** 053 phase 1b (§9 rule 21, §28 RX17): *Send to patient* — the latest issued prescription as text (Prescriptions Print + Messages Send). */
+  onSendPrescription?: () => void;
   /** 021 US13 (T123): the visit report's `<ReportMenu>` (Print / Save PDF / Save to documents). */
   reportMenu: ReactNode;
   onDismiss: () => void;
@@ -29,7 +33,10 @@ export interface NextStepsPanelProps {
  * *Back to Today*, *Open invoice* (022: the draft the completion made) or *Create invoice*, *Print visit summary*. A visit
  * completed with nothing to bill (v1.17 rule 27) gets no invoice button but the hint to add a procedure that was done.
  */
-export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, onCreateInvoice, noCharge = false, reportMenu, onDismiss, busy = false, invoiceBusy = false }: NextStepsPanelProps) {
+export function NextStepsPanel({
+  onBookFollowUp, onBackToToday, onOpenInvoice, onCreateInvoice, noCharge = false, onPrintPrescription, onSendPrescription, reportMenu, onDismiss, busy = false,
+  invoiceBusy = false,
+}: NextStepsPanelProps) {
   const { t } = useTranslation();
   return (
     <section
@@ -79,6 +86,18 @@ export function NextStepsPanel({ onBookFollowUp, onBackToToday, onOpenInvoice, o
           <Button size="sm" variant="secondary" isLoading={invoiceBusy} onClick={onCreateInvoice}>
             <Receipt className="h-4 w-4" aria-hidden="true" />
             {t('visit.nextSteps.create_invoice')}
+          </Button>
+        )}
+        {onPrintPrescription && (
+          <Button size="sm" variant="secondary" onClick={onPrintPrescription}>
+            <Pill className="h-4 w-4" aria-hidden="true" />
+            {t('visit.nextSteps.print_prescription')}
+          </Button>
+        )}
+        {onSendPrescription && (
+          <Button size="sm" variant="secondary" onClick={onSendPrescription}>
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {t('visit.nextSteps.send_prescription')}
           </Button>
         )}
         {reportMenu}

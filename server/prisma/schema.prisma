@@ -462,6 +462,13 @@ model Organization {
   waiting_displays          WaitingDisplay[]
   /// 047 (MVP v1.45 §6 rule 35): the branches each member works in.
   user_branches             UserBranch[]
+  /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table but `prescription_paper_size`).
+  drug_catalog_items        DrugCatalogItem[]
+  prescriptions             Prescription[]
+  prescription_items        PrescriptionItem[]
+  prescription_diagnoses    PrescriptionDiagnosis[]
+  /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
+  prescription_sets         PrescriptionSet[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -521,6 +528,8 @@ model Organization {
   /// of it — the full patient share or any payment.
   checkin_payment_required     Boolean            @default(true)
   checkin_payment_rule         CheckinPaymentRule @default(full_share)
+  /// 053 (MVP v1.51 §5, §28 RX15): the paper a prescription prints on — A5 unless the clinic chooses A4 (Organization Write).
+  prescription_paper_size      PrescriptionPaperSize @default(a5)
   /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start         String             @default("08:00") @db.VarChar(5)
@@ -652,6 +661,8 @@ model Branch {
   waiting_displays   WaitingDisplay[]
   /// 047 (MVP v1.45 §6 rule 35): the members who work in this branch.
   members            UserBranch[]
+  /// 053 (MVP v1.51 §28): the branch's prescriptions (the visit's branch).
+  prescriptions      Prescription[]
   users              User[]
   rooms              Room[]
   working_hours      WorkingHours[]
@@ -716,6 +727,14 @@ model User {
   derm_consents_recorded DermPhotoConsent[]      @relation("DermConsentRecordedBy")
   /// 040 (MVP v1.36 §3 S6): the user's own text suggestions.
   text_suggestions       TextSuggestion[]
+  /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table).
+  prescriptions_prescribed  Prescription[]    @relation("PrescriptionPrescriber")
+  prescriptions_created     Prescription[]    @relation("PrescriptionCreatedBy")
+  prescriptions_cancelled   Prescription[]    @relation("PrescriptionCancelledBy")
+  drug_catalog_items_created DrugCatalogItem[] @relation("DrugCatalogItemCreatedBy")
+  /// 053 phase 1b (RX18): the user's own prescription sets, and the sets they created.
+  prescription_sets_owned   PrescriptionSet[] @relation("PrescriptionSetOwner")
+  prescription_sets_created PrescriptionSet[] @relation("PrescriptionSetCreatedBy")
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -991,6 +1010,8 @@ model Patient {
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions        DermLesion[]
   derm_photo_consents DermPhotoConsent[]
+  /// 053 (MVP v1.51 §28): the patient's prescriptions.
+  prescriptions       Prescription[]
   branch_id                  String          @db.Uuid
   organization_id            String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_number             String
@@ -1035,6 +1056,14 @@ model Patient {
   referred_by_patient_id     String?         @db.Uuid
   medical_notes              String?         @db.Text
   allergies                  String[]
+  /// 053 phase 1b (MVP v1.51 §7, §28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so,
+  /// `unknown` otherwise (clearing the list returns to it). Backfilled by the prescriptions_speed migration.
+  allergy_status             AllergyStatus   @default(unknown)
+  /// 053 phase 1b (RX21): offered for female patients — pregnant or breastfeeding, with the day it was recorded and an
+  /// optional due date; a pregnancy recorded more than 42 weeks ago is ignored by the checks (info "confirm").
+  pregnancy_status           PregnancyStatus?
+  pregnancy_status_on        DateTime?       @db.Date
+  pregnancy_due_on           DateTime?       @db.Date
   chronic_conditions         String[]
   current_medications        String[]
   tags                       String[]
@@ -1232,6 +1261,8 @@ model Encounter {
   derm_lesions_first     DermLesion[]            @relation("DermLesionFirstEncounter")
   derm_observations      DermLesionObservation[] @relation("DermObservationEncounter")
   derm_biopsies          DermBiopsy[]            @relation("DermBiopsyEncounter")
+  /// 053 (MVP v1.51 §28 RX4): the visit's prescriptions (several per visit).
+  prescriptions          Prescription[]
   branch_id         String          @db.Uuid
   organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
@@ -1333,6 +1364,8 @@ model Diagnosis {
   catalog_item ClinicalCatalogItem? @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
   /// 051 (MVP v1.49 §9 rule 26): the services that name this diagnosis.
   procedures   Procedure[]          @relation("ProcedureDiagnosis")
+  /// 053 (MVP v1.51 §28 RX5): the prescriptions that name this diagnosis.
+  prescription_links PrescriptionDiagnosis[]
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -2556,6 +2589,9 @@ enum MessageTemplateType {
   report
   /// 024 (MVP v1.19 §14 rule 13): used only by campaigns — common placeholders only.
   marketing
+  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): an issued prescription sent to the patient as text (own migration —
+  /// `20261029160000_prescriptions_speed_enum`).
+  prescription
 }
 
 enum MessageChannel {
@@ -2588,6 +2624,8 @@ enum MessageRelatedType {
   appointment
   invoice
   encounter
+  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): the prescription a message carries (sent from the prescription only).
+  prescription
 }
 
 enum NotificationType {
@@ -4564,6 +4602,9 @@ enum TextSuggestionContext {
   document_notes
   message_text
   billing_notes
+  /// 053 (MVP v1.51 §28): a prescription line's directions and the prescription's notes (own migration — enum values).
+  prescription_instructions
+  prescription_notes
 }
 
 enum TextSuggestionLanguage {
@@ -4637,4 +4678,311 @@ model UserBranch {
   @@unique([user_id, branch_id])
   @@index([organization_id, branch_id])
   @@map("user_branches")
+}
+
+// ---- 053 (MVP v1.51 §28 Prescriptions, phase 1a): the drug catalogue and prescriptions issued in a visit --------------
+
+/// §28 DrugCatalogItem `form` (the identity of a seeded entry, with its name, strength and route).
+enum DrugForm {
+  tablet
+  capsule
+  suspension
+  syrup
+  solution
+  mouthwash
+  gel
+  paste
+  ointment
+  cream
+  drops
+  lozenge
+  spray
+  other
+}
+
+enum DrugRoute {
+  oral
+  oromucosal
+  topical
+  sublingual
+  other
+}
+
+enum DoseUnit {
+  mg
+  g
+  ml
+  tablet
+  capsule
+  drop
+  application
+  puff
+  lozenge
+  sachet
+  other
+}
+
+/// Doses a day: 1, 2, 3, 4, 6, 4, 3, 2, 1, 1 (`shared/dose.ts` TIMES_PER_DAY).
+enum DoseFrequency {
+  once_daily
+  bid
+  tid
+  qid
+  q4h
+  q6h
+  q8h
+  q12h
+  at_bedtime
+  stat
+}
+
+enum QuantityUnit {
+  tablet
+  capsule
+  ml
+  bottle
+  tube
+  pack
+  sachet
+  other
+}
+
+enum DrugPregnancyAdvice {
+  none
+  caution
+  avoid
+}
+
+/// §28 RX8: draft → issued → cancelled (a draft is discarded with `deleted_at`).
+enum PrescriptionStatus {
+  draft
+  issued
+  cancelled
+}
+
+enum PrescriptionPaymentRoute {
+  cash
+  insurance
+}
+
+enum PrescriptionPaperSize {
+  a5
+  a4
+}
+
+/// §28 DrugCatalogItem — one generic of the clinic's drug list (RX13). Seeded rows (`is_system`, `seed_key`) are insert-only and
+/// keep their identity (generic name, form, strength, route); entries are deactivated, never deleted. `search_text` is the
+/// folded names and brands (service-derived, never returned). `controlled` entries are never offered nor issued (RX12).
+model DrugCatalogItem {
+  id                      String              @id @default(uuid()) @db.Uuid
+  organization_id         String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  seed_key                String?             @db.VarChar(80)
+  generic_name            String              @db.VarChar(150)
+  generic_name_ar         String?             @db.VarChar(150)
+  brand_names             String[]            @default([])
+  search_text             String              @default("")
+  form                    DrugForm
+  route                   DrugRoute
+  /// Display text, e.g. "250 mg/5 mL".
+  strength                String              @db.VarChar(60)
+  /// mg in one unit (tablet / capsule) or in `strength_per_ml` mL of a liquid — the dose arithmetic.
+  strength_mg             Decimal?            @db.Decimal(10, 3)
+  strength_per_ml         Decimal?            @db.Decimal(10, 3)
+  atc_code                String?             @db.VarChar(10)
+  default_dose            Decimal?            @db.Decimal(8, 2)
+  dose_unit               DoseUnit?
+  default_frequency       DoseFrequency?
+  default_duration_days   Int?                @db.SmallInt
+  default_instructions_en String?             @db.VarChar(300)
+  default_instructions_ar String?             @db.VarChar(300)
+  max_daily_mg_adult      Decimal?            @db.Decimal(10, 2)
+  min_age_years           Decimal?            @db.Decimal(4, 1)
+  /// Phase 1b (RX14): child dosing by weight.
+  paed_mg_per_kg_dose_min Decimal?            @db.Decimal(8, 2)
+  paed_mg_per_kg_dose_max Decimal?            @db.Decimal(8, 2)
+  paed_max_mg_per_kg_day  Decimal?            @db.Decimal(8, 2)
+  paed_max_single_mg      Decimal?            @db.Decimal(8, 2)
+  /// ⊆ SAFETY_CLASSES (`shared/prescription-safety.ts`), checked by the service.
+  safety_classes          String[]            @default([])
+  pregnancy               DrugPregnancyAdvice @default(none)
+  controlled              Boolean             @default(false)
+  is_system               Boolean             @default(false)
+  is_active               Boolean             @default(true)
+  created_by              String?             @db.Uuid
+  created_at              DateTime            @default(now())
+  updated_at              DateTime            @updatedAt
+
+  organization       Organization       @relation(fields: [organization_id], references: [id])
+  creator            User?              @relation("DrugCatalogItemCreatedBy", fields: [created_by], references: [id])
+  prescription_items PrescriptionItem[]
+
+  @@unique([organization_id, seed_key])
+  @@index([organization_id, is_active])
+  @@index([search_text(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("drug_catalog_items")
+}
+
+/// §28 Prescription — one prescription of a visit (several per visit, RX4). Numbered `RX-YYYY-NNNNN` and given its verification
+/// code at issue (RX7); immutable once issued (RX8); a draft is discarded with `deleted_at`. Snapshots are taken at issue.
+model Prescription {
+  id                      String                   @id @default(uuid()) @db.Uuid
+  organization_id         String                   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id               String                   @db.Uuid
+  patient_id              String                   @db.Uuid
+  encounter_id            String                   @db.Uuid
+  /// The creator while a draft; the issuing provider from issue on (RX3).
+  prescriber_id           String                   @db.Uuid
+  status                  PrescriptionStatus       @default(draft)
+  number                  String?                  @db.VarChar(20)
+  verification_code       String?                  @db.Char(8)
+  issued_at               DateTime?
+  cancelled_at            DateTime?
+  cancelled_by            String?                  @db.Uuid
+  cancel_reason           String?                  @db.VarChar(300)
+  /// *Correct* (RX8): the cancelled prescription this draft replaces.
+  supersedes_id           String?                  @unique @db.Uuid
+  payment_route           PrescriptionPaymentRoute @default(cash)
+  coverage_snapshot       Json?
+  patient_age_months      Int?
+  weight_kg               Decimal?                 @db.Decimal(5, 2)
+  weight_on               DateTime?                @db.Date
+  allergies_snapshot      String[]                 @default([])
+  /// Phase 1b (RX7, RX21): the patient's allergy status at issue (`null` on prescriptions issued before 1b).
+  allergy_status_snapshot AllergyStatus?
+  prescriber_snapshot     Json?
+  print_language          String                   @default("ar") @db.VarChar(2)
+  notes                   String?                  @db.VarChar(500)
+  /// RX10: `{ shown: Warning[], acknowledged: string[], reason: string | null }`, written at issue.
+  safety_acknowledgements Json?
+  created_by              String                   @db.Uuid
+  deleted_at              DateTime?
+  created_at              DateTime                 @default(now())
+  updated_at              DateTime                 @updatedAt
+
+  organization  Organization            @relation(fields: [organization_id], references: [id])
+  branch        Branch                  @relation(fields: [branch_id], references: [id])
+  patient       Patient                 @relation(fields: [patient_id], references: [id])
+  encounter     Encounter               @relation(fields: [encounter_id], references: [id])
+  prescriber    User                    @relation("PrescriptionPrescriber", fields: [prescriber_id], references: [id])
+  creator       User                    @relation("PrescriptionCreatedBy", fields: [created_by], references: [id])
+  canceller     User?                   @relation("PrescriptionCancelledBy", fields: [cancelled_by], references: [id])
+  supersedes    Prescription?           @relation("PrescriptionSupersedes", fields: [supersedes_id], references: [id])
+  superseded_by Prescription?           @relation("PrescriptionSupersedes")
+  items         PrescriptionItem[]
+  diagnoses     PrescriptionDiagnosis[]
+
+  @@unique([organization_id, number])
+  @@unique([organization_id, verification_code])
+  @@index([organization_id, patient_id, issued_at(sort: Desc)])
+  @@index([encounter_id])
+  @@index([organization_id, branch_id, issued_at])
+  @@map("prescriptions")
+}
+
+/// §28 PrescriptionItem — one line (1–10): a catalogue entry (optional — free text is allowed) and the snapshots of its identity
+/// and classes (RX6), so catalogue edits never change a prescription.
+model PrescriptionItem {
+  id                   String        @id @default(uuid()) @db.Uuid
+  organization_id      String        @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  prescription_id      String        @db.Uuid
+  position             Int           @db.SmallInt
+  drug_catalog_item_id String?       @db.Uuid
+  generic_name         String        @db.VarChar(150)
+  generic_name_ar      String?       @db.VarChar(150)
+  form                 DrugForm
+  strength             String?       @db.VarChar(60)
+  route                DrugRoute     @default(oral)
+  safety_classes       String[]      @default([])
+  dose                 Decimal       @db.Decimal(8, 2)
+  dose_unit            DoseUnit
+  frequency            DoseFrequency
+  prn                  Boolean       @default(false)
+  prn_reason           String?       @db.VarChar(120)
+  duration_days        Int?          @db.SmallInt
+  quantity             Decimal?      @db.Decimal(8, 2)
+  quantity_unit        QuantityUnit?
+  /// Phase 1b (RX14): the mg/kg dose of a child.
+  mg_per_kg            Decimal?      @db.Decimal(6, 2)
+  instructions_en      String?       @db.VarChar(300)
+  instructions_ar      String?       @db.VarChar(300)
+  substitution_allowed Boolean       @default(true)
+  indication           String?       @db.VarChar(200)
+  created_at           DateTime      @default(now())
+  updated_at           DateTime      @updatedAt
+
+  organization Organization     @relation(fields: [organization_id], references: [id])
+  prescription Prescription     @relation(fields: [prescription_id], references: [id])
+  drug         DrugCatalogItem? @relation(fields: [drug_catalog_item_id], references: [id])
+
+  @@unique([prescription_id, position])
+  @@index([organization_id])
+  @@index([drug_catalog_item_id, created_at])
+  @@map("prescription_items")
+}
+
+/// §28 PrescriptionDiagnosis — a diagnosis-kind finding of the same visit the prescription is for (RX5), with its code and names
+/// copied; a finding removed later is dropped from a draft at read and issue, an issued prescription keeps the copy.
+model PrescriptionDiagnosis {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  prescription_id String   @db.Uuid
+  diagnosis_id    String   @db.Uuid
+  code            String?  @db.VarChar(32)
+  name            String   @db.VarChar(255)
+  name_ar         String?  @db.VarChar(255)
+  created_at      DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  prescription Prescription @relation(fields: [prescription_id], references: [id])
+  diagnosis    Diagnosis    @relation(fields: [diagnosis_id], references: [id])
+
+  @@unique([prescription_id, diagnosis_id])
+  @@index([organization_id])
+  @@index([diagnosis_id])
+  @@map("prescription_diagnoses")
+}
+
+// ---- 053 phase 1b (MVP v1.51 §28 RX14, RX18, RX21): prescribing speed ---------------------------------------------------
+
+/// §7 Patient.allergy_status (RX21).
+enum AllergyStatus {
+  unknown
+  none_known
+  listed
+}
+
+/// §7 Patient.pregnancy_status (RX21) — female patients only.
+enum PregnancyStatus {
+  pregnant
+  breastfeeding
+}
+
+/// §28 PrescriptionSet (RX18) — a favourite prescription: personal (`owner_user_id`, its owner only, ≤ 50 each) or clinic-wide
+/// (no owner, Drug Catalog Write). `items` holds 1–10 validated lines (`{ drug_seed_key | drug_catalog_item_id | generic_name +
+/// form, dose, dose_unit, frequency, duration_days, prn, prn_reason, mg_per_kg, instructions_en, instructions_ar }`); a seeded
+/// clinic-wide set (`seed_key`) is inserted once, never overwritten. Sets whose `diagnosis_codes` match the visit's come first.
+model PrescriptionSet {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  owner_user_id   String?   @db.Uuid
+  name            String?   @db.VarChar(80)
+  name_ar         String?   @db.VarChar(80)
+  diagnosis_codes String[]  @default([])
+  items           Json
+  seed_key        String?   @db.VarChar(80)
+  position        Int       @default(0)
+  is_active       Boolean   @default(true)
+  created_by      String?   @db.Uuid
+  deleted_at      DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  /// A personal set goes with its person (as a personal text suggestion, 040 S6).
+  owner        User?        @relation("PrescriptionSetOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  creator      User?        @relation("PrescriptionSetCreatedBy", fields: [created_by], references: [id])
+
+  @@unique([organization_id, seed_key])
+  @@index([organization_id, owner_user_id, is_active])
+  @@map("prescription_sets")
 }

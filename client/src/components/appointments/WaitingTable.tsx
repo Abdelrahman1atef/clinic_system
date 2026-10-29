@@ -254,6 +254,8 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
               {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
             </span>
           )}
+          {/* 053 phase 1b (MVP v1.51 §28 RX16): the visit's prescription is issued — *Print* / *Send* are the row's actions. */}
+          {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
       </TableCell>
       <TableCell>{payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : '—'}</TableCell>

@@ -25,6 +25,7 @@
    - [US-REC-11: Front-Desk Workspace — Dashboard Tabs, Waiting Room & Appointment Waitlist](#us-rec-11-front-desk-workspace--dashboard-tabs-waiting-room--appointment-waitlist)
    - [US-REC-12: The Waiting-Hall Screen](#us-rec-12-the-waiting-hall-screen)
    - [US-REC-13: Counting My Collections and Handing Over the Cash](#us-rec-13-counting-my-collections-and-handing-over-the-cash-v148)
+   - [US-REC-14: Handing Over Today's Prescription](#us-rec-14-handing-over-todays-prescription-v151)
 4. [Persona 2: Dental Assistant / Chairside Nurse](#4-persona-2-dental-assistant--chairside-nurse)
    - [US-AST-01: Operatory Preparation & Daily Queue Inspection](#us-ast-01-operatory-preparation--daily-queue-inspection)
    - [US-AST-02: Chairside Clinical Intake Recording](#us-ast-02-chairside-clinical-intake-recording)
@@ -50,6 +51,8 @@
    - [US-DOC-15: Biopsies Until the Patient Is Told](#us-doc-15-biopsies-until-the-patient-is-told)
    - [US-DOC-16: Dermatology Procedures, Settings and Courses](#us-doc-16-dermatology-procedures-settings-and-courses)
    - [US-DOC-17: Recording Periodontal Microbiology Samples](#us-doc-17-recording-periodontal-microbiology-samples)
+   - [US-DOC-18: Writing and Printing a Prescription](#us-doc-18-writing-and-printing-a-prescription)
+   - [US-DOC-19: Prescribing Faster — Sets, Repeat and Child Doses](#us-doc-19-prescribing-faster--sets-repeat-and-child-doses)
 6. [Persona 4: Accountant / Billing Specialist](#6-persona-4-accountant--billing-specialist)
    - [US-ACC-01: Unbilled Visits Inspection & Invoice Generation](#us-acc-01-unbilled-visits-inspection--invoice-generation)
    - [US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits](#us-acc-02-invoice-adjustments-discounts--insurance-splits)
@@ -74,6 +77,8 @@
    - [US-ADM-13: Inviting Someone Who Already Has an Account](#us-adm-13-inviting-someone-who-already-has-an-account)
    - [US-ADM-14: Staff Who Also Work in Another Clinic](#us-adm-14-staff-who-also-work-in-another-clinic)
    - [US-ADM-15: Managing the Clinic's Text Suggestions](#us-adm-15-managing-the-clinics-text-suggestions)
+   - [US-ADM-16: Keeping the Clinic's Drug List](#us-adm-16-keeping-the-clinics-drug-list)
+   - [US-ADM-17: Keeping the Clinic's Prescription Sets](#us-adm-17-keeping-the-clinics-prescription-sets)
 8. [Persona 6: Clinic Owner / Medical Director](#8-persona-6-clinic-owner--medical-director)
    - [US-OWN-01: Organization Identity & Legal Setup](#us-own-01-organization-identity--legal-setup)
    - [US-OWN-02: Role-Based Access Control (RBAC) Customization](#us-own-02-role-based-access-control-rbac-customization)
@@ -312,9 +317,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - **Gender** (`male`, `female`) — *(v1.46)* each button shows a man or woman figure beside its word, and until a photo is added the *Photo* box shows the same figure (the hub header, the searches and the pre-visit card too). In the booking dialog's short form the gender is marked required, and clicking the chosen button again keeps it.
      - *ID number* and *ID type* — *National ID*, *Iqama*, *Passport* or *Border number* (both optional at registration; an insurance file needs them, see step 6).
   3. Enter medical risk flags:
-     - **Allergies** (e.g., *Penicillin*, *Latex*, *NSAIDs*).
+     - **Allergies** (e.g., *Penicillin*, *Latex*, *NSAIDs*) — *(v1.51)* or, when the patient says they have none, tick **No known allergies** (it cannot go with allergies on the list; clearing the list later makes it *not recorded* again). Prescriptions warn while nobody has asked.
      - **Chronic Conditions** (e.g., *Hypertension*, *Type 2 Diabetes*).
      - **Current Medications**.
+     - *(v1.51)* For a female patient, **Pregnant** or **Breastfeeding** with the day it was recorded (today by default, never later) and, when pregnant, the expected due date. The prescription checks use it; a pregnancy recorded more than 42 weeks ago is ignored and the doctor is asked to confirm it.
   4. Select **Marketing & Communication Consent**:
      - Service notices (Appointment reminders via WhatsApp/SMS): Enabled by default.
      - Marketing opt-in: Explicit checkbox with recorded source (`in_person`, `phone`, `written_form`).
@@ -578,6 +584,21 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - A refund counts in the collections of whoever recorded it, not the original payment's.
   - The receptionist's Billing section has two entries — **Invoices** and **My collections**. Provider income, insurer receivables, the payment list and the cash summary are not hers: the API refuses them (403) even if typed. *Check in and pay* and *Take payment* work as before.
   - Nothing is recorded in the audit log for reading it (as the cash summary). The Accountant opens any person's collections from the cash summary's **By receiver** card (US-ACC-06).
+
+### US-REC-14: Handing Over Today's Prescription *(v1.51)*
+- **User Story:**
+  > *As a receptionist, I want to print or send the prescription the doctor issued today when the patient reaches the desk, so that the patient leaves with it without waiting for the doctor.*
+- **Permissions Required:** `prescriptions:print` (the Receptionist's reaches only **issued** prescriptions of **today's** visits in her branches); sending also needs `messages:send`. Module `core.prescriptions`.
+- **UI Route:** `/today` (the Today board, the waiting-room table and the appointment dialog)
+- **How to Do the Job (Step-by-Step):**
+  1. On the patient's card the chip **Prescription ready** shows once the doctor has issued a prescription in today's visit.
+  2. Click **Print prescription** — the A5 print opens in the print dialog (the doctor's language choice; Latin generic names; a QR with the number and code).
+  3. Or click **Send prescription**: the dialog shows each channel (WhatsApp, SMS, e-mail) with the patient's number or address and whether it can be used (consent, contact, set up), and the text as the patient will read it. Pick the channel and click **Send**.
+- **Expected Outcome & System Side Effects:**
+  - Print or send in 2 clicks from the board. The message carries the number, the drugs on one line (separated by " ؛ "), the verification code and the doctor's name — never an attachment or a link.
+  - A prescription of yesterday's visit, a draft, a cancelled one or one of another branch is not reachable from the front desk (it is "not found").
+  - The message appears in the patient's message history; the print and the send are in the audit log (the message is recorded without its text).
+  - WhatsApp outside the 24-hour window needs the clinic's approved template (an owner step); until then send by SMS.
 
 ---
 
@@ -1029,6 +1050,42 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 > Gap (final walk 2026-10-23): §10 rule P23 lists editing and (soft) deleting a sample (`PUT` / `DELETE /microbiology-samples/:id`), but the card offers neither — a wrong sample cannot be corrected or removed on screen.
 
+### US-DOC-18: Writing and Printing a Prescription
+- **User Story:**
+  > *As a Doctor, I want to write a prescription inside the visit, see safety warnings for this patient and print a bilingual A5 prescription, so that the patient leaves with clear, checked instructions.*
+- **Permissions Required:** `prescriptions:read` (to see), `prescriptions:write` (to write — a Doctor on the visits they provide), `prescriptions:print` (to print); issuing also needs **Provider** status and a **licence number** on your staff details. Module `core.prescriptions` (every plan).
+- **UI Route:** `/encounters/:id?panel=prescription` (the visit's **Prescription** section, right after **Diagnosis**)
+- **How to Do the Job (Step-by-Step):**
+  1. In **Diagnosis**, click **Prescribe** on a diagnosis row — the **Prescription** section opens with that diagnosis linked (or open the section from the section buttons).
+  2. Click **Add a drug**: the clinic's most used drugs are listed; pick one, or type a name to search (Arabic, English or a brand name). A name not on the list can be added as a *typed drug* (it is not checked).
+  3. The line is filled with the drug's usual dose, frequency, days, quantity and directions (in the print language first). Change what you need; **When needed** asks for its reason; **Do not substitute** prints on the line.
+  4. Read **Safety warnings** (allergy, cross-allergy, the patient's medicines, conditions, pregnancy text, two drugs of one class or a running course, daily maximum, age). Info and caution need nothing.
+  5. Click **Issue and print**. With a **High** warning the button reads **Issue anyway** — type an optional reason and click it; your acknowledgement is recorded.
+  6. The prescription gets its number `RX-YYYY-NNNNN` and opens the A5 print (Arabic or English by the patient's language, the generic names in Latin, a QR of the number and the verification code). **Print** reprints it; the menu saves the PDF or files it in the patient's documents (category *Prescription*).
+  7. A wrong prescription: **Correct** (while the visit is open or on the day it was closed) cancels it and opens a copy as a draft; **Cancel prescription** asks for a reason (3–300 characters).
+- **Expected Outcome & System Side Effects:**
+  - Several prescriptions per visit, each numbered on its own at issue; an issued prescription never changes — a reprint of a cancelled one says *CANCELLED*.
+  - Prescriptions are written only while the visit is open or on the day it was closed; afterwards the section is read-only.
+  - Without a licence number the draft can be saved but not issued (the section says where the licence is added).
+  - The section shows its count and a tick once one is issued; the visit **Summary** lists them; **Next steps** offers **Print prescription**; the patient's timeline shows issued and cancelled prescriptions.
+  - Controlled drugs are never offered (the national platform is used for them). Every draft, issue, acknowledgement, cancel and correction is in the audit log.
+
+### US-DOC-19: Prescribing Faster — Sets, Repeat and Child Doses
+- **User Story:**
+  > *As a Doctor, I want to prescribe my usual combinations in one click, repeat an earlier prescription, and have a child's dose worked out from the weight, so that prescribing takes seconds and children are dosed safely.*
+- **Permissions Required:** `prescriptions:write` (your own sets and drafts); sending also needs `prescriptions:print` and `messages:send`.
+- **UI Route:** `/encounters/:id?panel=prescription` (sets, child doses, *Send*); the patient file's **Overview** (*Recent prescriptions*, *Repeat*)
+- **How to Do the Job (Step-by-Step):**
+  1. **A set:** in the **Prescription** section the set chips sit above **Add a drug** — the sets for this visit's diagnoses first, then your own, then the clinic's. Click one: the draft opens with its drugs (their usual dose unless the set says otherwise) and the visit's confirmed diagnosis linked. **Issue and print** — section, chip, issue = 3 clicks. A drug of the set that was switched off or is controlled is left out and named in a notice.
+  2. **Save as my set:** on a draft, click **Save as my set**, give it a name (Arabic and / or English) and, if you like, the diagnosis codes it is for. You keep up to 50 sets; nobody else sees them.
+  3. **A child (under 12):** with a weight recorded in the last 30 days, each drug with a children's range shows its hint — *20 kg · 30 mg/kg = 600 mg → 12 mL* — and **Use weight dose** sets the line (mL rounded to half a millilitre, never above the adult single dose). Without a recent weight a caution asks for one: **Record weight** takes you to the visit's intake. A set or a repeat is dosed from the weight by itself. A dose outside the drug's range for the weight raises a **High** warning.
+  4. **Repeat:** in the patient file's **Overview**, the **Recent prescriptions** card lists the last three (**Print** on each); **Repeat** (shown while you have an open visit with the patient) makes a draft there with the same drugs — checked again, the child's doses worked out again, no diagnosis copied.
+  5. **Send to patient:** on an issued prescription (or **Next steps → Send prescription**), pick the channel and send — the text has the number, the drugs on one line, the verification code and your name.
+- **Expected Outcome & System Side Effects:**
+  - While a course runs, the patient's header and the visit strip show **On course: Amoxicillin until 3 Nov** — the patient's medicine list is not changed. Two drugs of one class (or one the patient is still taking) raise a **High** warning.
+  - The patient's **No known allergies** silences the allergy caution; *not recorded* keeps it. A pregnancy or breastfeeding flag is checked like the condition text.
+  - Every set change, draft, issue and send is in the audit log.
+
 ---
 
 ## 6. Persona 4: Accountant / Billing Specialist
@@ -1462,6 +1519,35 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - A new clinic starts with a bilingual starter set (6–8 sentences per kind of field and language); a sentence you edit, switch off or delete is never brought back by an update.
   - Everyone's personal suggestions (US-ALL-11) stay private and are not listed here.
   - Every add, edit, reorder, switch and delete is in the audit log (*Text suggestion*).
+
+### US-ADM-16: Keeping the Clinic's Drug List
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to keep the list of drugs our doctors prescribe from, with their usual doses and safety details, so that prescribing is quick and the warnings are right.*
+- **Permissions Required:** `drug_catalog:write` (Owner, Admin)
+- **UI Route:** `/admin/drugs` (**Administration → Drug list**)
+- **How to Do the Job (Step-by-Step):**
+  1. Search the list or filter **Active** / **Switched off** / **All**. A dental clinic starts with about 30 *Starter* drugs.
+  2. **Add drug**: generic name (English) and Arabic name, brand names (search only, never printed), form, strength (and mg per unit for the dose checks), route, the **Usual dose** (dose, unit, frequency, days, directions in both languages), **Adult maximum a day**, **Minimum age**, **In pregnancy**, **Safety classes**.
+  3. **Edit**: a *Starter* drug keeps its generic name, form, strength and route; its usual dose, directions and limits can be changed.
+  4. **Switch off** takes a drug out of the prescribers' list (it is never deleted; issued prescriptions keep their copy); **Switch on** brings it back.
+- **Expected Outcome & System Side Effects:**
+  - The starter list, its doses and the safety checks are a draft until a clinician of the clinic reviews them (notice on the page).
+  - A controlled drug is never offered to prescribers. Every add, edit and switch is in the audit log.
+  - The licence numbers printed on prescriptions are edited in **Administration → Users** (staff details: licence, specialty) and **Administration → Organisation** (the clinic's licence and the paper size A5 / A4).
+
+### US-ADM-17: Keeping the Clinic's Prescription Sets
+- **User Story:**
+  > *As a Clinic Administrator (or Owner), I want to keep the clinic's ready prescription sets, so that every doctor prescribes the clinic's usual combinations in one click.*
+- **Permissions Required:** `drug_catalog:write` (Owner, Admin)
+- **UI Route:** `/admin/prescription-sets` (**Administration → Prescription sets**)
+- **How to Do the Job (Step-by-Step):**
+  1. A dental clinic starts with six *Starter* sets: *After extraction*, *Dental abscess*, *Dental abscess — penicillin allergy*, *Pericoronitis*, *Dry socket*, *Child — after extraction*.
+  2. **Add set**: names (Arabic, English), the diagnosis codes it is for (e.g. *K04.7* — a visit with that diagnosis shows it first; *K04* covers every code that starts with it), and up to 10 drugs of the clinic's list with their dose, how often and days (left empty: the drug's usual dose); a children's line may carry its mg/kg.
+  3. **Edit**, reorder, **Switch off** / **Switch on**, or **Delete** a set (deleted sets are kept in the record, hidden).
+- **Expected Outcome & System Side Effects:**
+  - Doctors see the clinic's sets after their own; a doctor's personal sets are never listed here.
+  - A starter set you change or delete is never put back by a later release.
+  - The starter sets are a draft until a clinician of the clinic reviews them. Every add, edit and delete is in the audit log.
 
 ---
 

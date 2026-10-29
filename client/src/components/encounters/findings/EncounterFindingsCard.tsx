@@ -37,6 +37,8 @@ export interface EncounterFindingsCardProps {
   /** 051: the card's title and its search box's name (default *Findings* / *Search findings*). */
   title?: string;
   searchLabel?: string;
+  /** 053 (MVP v1.51 §9 rule 16): *Prescribe* on each diagnosis row — opens the *Prescription* section with it linked. */
+  onPrescribe?: (finding: encountersApi.Diagnosis) => void;
 }
 
 const upsert = (rows: encountersApi.Diagnosis[], row: encountersApi.Diagnosis) =>
@@ -50,7 +52,7 @@ const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'to
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
 export function EncounterFindingsCard({
-  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel,
+  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, onPrescribe,
 }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -319,6 +321,7 @@ export function EncounterFindingsCard({
                       onAddToChart={() => toChart(f)}
                       onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
                       onRemove={() => onRemove(f)}
+                      onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
                     />
                   ))}
                 </ul>

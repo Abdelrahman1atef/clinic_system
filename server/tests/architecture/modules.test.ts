@@ -26,10 +26,10 @@ const keysIn = (sql: string): string[] => [...sql.matchAll(/'([a-z]+(?:\.[a-z0-9
 const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((m) => m[1]);
 
 describe('module registry (P31)', () => {
-  // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd).
-  it('has 22 modules with unique keys and a locale name key each', () => {
-    expect(MODULES).toHaveLength(22);
-    expect(new Set(MODULE_KEYS).size).toBe(22);
+  // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd), 053 core.prescriptions (the 23rd).
+  it('has 23 modules with unique keys and a locale name key each', () => {
+    expect(MODULES).toHaveLength(23);
+    expect(new Set(MODULE_KEYS).size).toBe(23);
     expect(MODULES.every((m) => m.name_key === `modules.${m.key}.name`)).toBe(true);
   });
 
@@ -95,5 +95,12 @@ describe('module registry (P31)', () => {
   it('lists only the dermatology module for the Dermatology specialty (038)', () => {
     expect(MODULES.filter((m) => m.specialty === 'dermatology').map((m) => m.key)).toEqual(['derm.chart']);
     expect(moduleOf('derm_chart', 'observe')).toBe('derm.chart');
+  });
+
+  it('puts prescriptions and the drug list in core.prescriptions, a records module of every plan (053, §28 RX1)', () => {
+    for (const action of ['read', 'write', 'print']) expect(moduleOf('prescriptions', action)).toBe('core.prescriptions');
+    expect(moduleOf('drug_catalog', 'write')).toBe('core.prescriptions');
+    expect(MODULES.find((m) => m.key === 'core.prescriptions')).toMatchObject({ kind: 'records', specialty: 'core' });
+    expect(LATER_MIGRATIONS).toMatch(/array_append\("module_keys", 'core\.prescriptions'\)\s*WHERE NOT \('core\.prescriptions' = ANY\("module_keys"\)\)/);
   });
 });

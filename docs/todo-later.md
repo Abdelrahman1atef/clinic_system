@@ -182,10 +182,58 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 053 prescriptions, phases 1a and 1b (owner — clinic feedback and your decisions of 2026-10-28)
+
+Merged 2026-10-29 (MVP v1.51 §28, phases 1a and 1b) after the combined 045–053 gate (`docs/status-report.md` *053*
+hand-offs).
+
+- [ ] **Clinical review before release (blocking for real patients)** — a named clinician (dentist or clinical pharmacist)
+  reviews and signs off: the 30 seeded drugs (`server/src/modules/drug-catalog/drug-catalog.seed.ts` — strengths, default
+  dose / frequency / days, Arabic and English directions, adult daily maximum, minimum age, pregnancy advice, safety
+  classes), the safety table (`server/src/shared/prescription-safety.ts` — allergy groups and cross-reactions, condition and
+  medicine terms in Arabic and English, interactions, condition rules, severities) and the quantity rule
+  (`server/src/shared/dose.ts`). Until then keep the module off with the console's global flag `core.prescriptions`
+  (*Feature flags*), or on for your own clinic only with a per-clinic override.
+- [ ] **Print fields per country** — confirm with the clinician what a Saudi (MOH / SCFHS) and an Egyptian prescription
+  must carry beyond the A5 layout (clinic licence, prescriber licence, national ID line, stamp box, validity days); the print
+  is `client/src/reports/PrescriptionReport.tsx`.
+- [ ] **Packaging and price** — the module is on every plan (owner decision); decide whether a later plan change moves it.
+- [ ] **Licences** — add your licence number (Administration → Users → staff details) and the clinic's licence and paper
+  size (Administration → Organisation) before the first issue; issuing without a licence is refused.
+- [ ] **e2e journey (T021)** — `e2e/prescription.spec.ts` (one drug, a high warning acknowledged, printed; Arabic print) is
+  not written yet; the critical path keeps its 23 steps.
+- [ ] **Walk with the dentist** (`specs/053-prescriptions/quickstart.md`): open a visit → *Prescribe* on a diagnosis → pick
+  a most-used drug → *Issue and print* (3 clicks after the section); a patient with a penicillin allergy → *Issue anyway* with
+  a reason (then *Admin → Audit log*); *Correct* and *Cancel*; the Arabic A5 print and its QR; *Administration → Drug
+  list* add / edit / switch off; the timeline entry.
+
+Phase 1b:
+
+- [ ] **Clinical review of the sets and the child doses (blocking for real patients, with the review above)** — the six
+  starter sets (`server/src/modules/prescription-set/prescription-set.seed.ts`: *After extraction*, *Dental abscess*,
+  *Dental abscess — penicillin allergy*, *Pericoronitis*, *Dry socket*, *Child — after extraction*), their drugs and their
+  ICD-10 codes (K04.6, K04.7, K05.5 for the abscess sets, K10.3 for dry socket; *Pericoronitis* has no code until the
+  reviewer names one); the paediatric mg/kg ranges, daily maxima and single-dose caps of the seeded suspensions and the
+  starting-dose rule (`defaultMgPerKg` in `server/src/shared/dose.ts`: the top of the per-dose range, never above the
+  daily maximum spread over the day's doses — the reviewer may prefer the middle of the range); the child warnings
+  (`weight_missing` / `weight_stale` after 30 days, `paed_dose_range`, `paed_daily_max`, `paed_single_max`).
+- [ ] **Pregnancy flag rule** — the clinician confirms that a *Pregnant* flag older than 42 weeks (294 days) should be ignored
+  with a "confirm" note, and that *Breastfeeding* has no expiry (`server/src/shared/prescription-safety.ts`).
+- [ ] **WhatsApp template approval (owner action)** — six `prescription` templates are seeded (WhatsApp, SMS, e-mail ×
+  Arabic, English; Administration → Communication → Templates). A WhatsApp message outside the 24-hour customer window needs
+  a template approved by Meta: submit the WhatsApp ones from your Meta Business account (body as seeded — `{{prescription_lines}}`
+  is one line, never a line break), then enter the approved name in each template's *WhatsApp template name*. Until then
+  *Send to patient* on WhatsApp reaches only a patient who wrote to the clinic in the last 24 hours — use SMS (or e-mail).
+- [ ] **e2e journeys (T039)** — `e2e/prescription.spec.ts`: a set printed in 3 clicks; the Receptionist prints and sends
+  from the Today board — not written yet (needs the built stack).
+- [ ] **Walk the 1b scenarios** (`specs/053-prescriptions/quickstart.md`): a set from the chips (3 clicks); *Save as my set*;
+  a child weighed today (20 kg, amoxicillin 250 mg/5 mL → 12 mL) and one never weighed (*Record weight*); *Repeat* from the
+  hub; the Receptionist's *Prescription ready* → *Print* / *Send* (2 clicks) and nothing for yesterday's; *No known
+  allergies* and the pregnancy flag on the patient form; *Administration → Prescription sets*.
+
 ## 052 bill hand-off (owner — the dentist's feedback of 2026-10-27 items 1–3; your decisions of 2026-10-28)
 
-Written on `052-bill-handoff` (MVP v1.50), stacked on 051, uncommitted; the local gate has not been run — run it, then merge
-on your go after 051. Your decisions (final): *Send cash bill* / *Send insurance bill* on the doctor's open visit, the desk
+Merged 2026-10-29 (MVP v1.50) after the combined 045–053 gate. Your decisions (final): *Send cash bill* / *Send insurance bill* on the doctor's open visit, the desk
 collects, *Close visit* at the end; the route kept on the invoice (`bill_as`), *Send insurance bill* only with an insurance
 coverage in force, the desk switches cash ↔ insurance on the draft; services added after the bill was issued go on a
 supplementary draft (one draft per visit — A8-2 closed); a visit with an issued, uncredited invoice cannot be cancelled;
@@ -195,7 +243,7 @@ limit until they choose (recommended in *Finish setup*); after the allowance the
 follow-ups with no service done use it; exceptions by the 100 % discount or *Mark no charge*. Walks, in English and Arabic,
 as `clinic_app`, with the dentist:
 
-- [ ] **Your clinic's allowance** — *Administration → Organisation → Free follow-ups in the window* = 1 (your clinic existed
+- [x] **Your clinic's allowance** (set to 1 in the 2026-10-29 walk) — *Administration → Organisation → Free follow-ups in the window* = 1 (your clinic existed
       before v1.50, so it has no limit until you set it; the *Finish setup* card recommends it).
 - [ ] **Send while open** — an insured patient: the doctor records two fillings, *Services* shows *Send insurance bill* and
       *Send cash bill*; *Send cash bill* (1 click) → the card / waiting-table row reads *Bill sent — Draft* with *Take payment*;
@@ -224,8 +272,7 @@ as `clinic_app`, with the dentist:
 
 ## 051 doctor's visit flow (owner — clinic feedback of 2026-10-27, G3; your decisions of 2026-10-28)
 
-Written on `051-doctor-visit-flow` (MVP v1.49), stacked on 050; the local gate has not been run yet — run it, then merge on
-your go after 050. Your decisions (final): *Open visit* replaces *Start visit* (start / resume / open, a closed visit
+Merged 2026-10-29 (MVP v1.49) after the combined 045–053 gate. Your decisions (final): *Open visit* replaces *Start visit* (start / resume / open, a closed visit
 read-only); *Close visit* = *Complete visit* renamed, also on the doctor's row, apart from *Treatment finished*; reopening
 stays Owner / Admin; one *Diagnosis* section; *Services need a diagnosis* off by default; `procedures.diagnosis_id`; a
 service may link this visit's or an earlier visit's diagnosis; *Visits* with this visit and an upload per visit; one
@@ -253,8 +300,7 @@ service per tooth. Walks, in English and Arabic, as `clinic_app`:
 
 ## 050 reception money (owner — the dentist's feedback of 2026-10-27, your answers D1–D6 of 2026-10-28)
 
-Written on `050-reception-money` (MVP v1.48), stacked on 049; the local gate has not been run yet — run it, then merge on
-your go after 049. Your decisions (final): **D1** the Receptionist never sees the doctors' income — a new grant *Income —
+Merged 2026-10-29 (MVP v1.48) after the combined 045–053 gate. Your decisions (final): **D1** the Receptionist never sees the doctors' income — a new grant *Income —
 Read* (Owner, Admin, Accountant; a doctor their own), refused by the API; **D2** *My collections* = only the money she
 recorded today (by the time it was recorded, never the payment date), with a printable hand-over slip; **D3** other
 receptionists' payments are hidden from her work lists (Payments Read (a)) while a patient's or an invoice's payments and

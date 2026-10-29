@@ -4,7 +4,9 @@ import api from './client';
 export type ReportKind =
   | 'chart' | 'perio_exam' | 'visit' | 'stability' | 'chart_image' | 'perio_image' | 'invoice' | 'receipt' | 'credit_note' | 'statement' | 'business_report'
   // 038 (MVP v1.34 §27.3 DM10): the dermatology lesion summary and the photo consent form.
-  | 'skin_summary' | 'photo_consent';
+  | 'skin_summary' | 'photo_consent'
+  // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
+  | 'prescription';
 export type ReportFormat = 'pdf' | 'png' | 'svg';
 
 export interface ReportEventInput {

@@ -1,7 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ScanFace, ShieldAlert, Stethoscope, StickyNote, UserX, Wallet } from 'lucide-react';
+import {
+  AlertTriangle, Baby, CalendarClock, ChevronDown, ChevronUp, MoreHorizontal, Pill, ScanFace, ShieldAlert, ShieldCheck, Stethoscope, StickyNote, UserX, Wallet,
+} from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import { useFormatTime } from '../../../utils/time';
 import { ageParts, localToday, dateLocale } from '../../../utils/date';
@@ -16,6 +18,7 @@ import { BalanceChip } from '../../billing/BalanceChip';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { IncompleteBadge } from '../IncompleteBadge';
+import { OnCourseChip } from '../../prescriptions/OnCourseChip';
 
 /** One quick action of the header (FR-009) — a button, or a file picker for *Upload document*. */
 export interface HubAction {
@@ -240,12 +243,31 @@ export function PatientHubHeader({
       {t('patients.complete_details')}
     </Link>
   );
+  // 053 phase 1b (MVP v1.51 §7, §28 RX20–RX21): "No known allergies" when the patient said so (never shown with allergies on the
+  // list), the dated pregnancy flag, and "On course: <drug> until <date>" while an issued course runs.
+  const noKnownAllergies = patient.allergy_status === 'none_known' && !patient.allergies?.length;
+  const pregnancy = patient.pregnancy_status ?? null;
+  const onCourse = summary.prescriptions?.on_course ?? [];
   const alertChips = (
     <>
       {alerts.map((alert) => (
         <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
       ))}
       {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+      {noKnownAllergies && (
+        <Badge variant="success" className="inline-flex items-center gap-ds-1" data-testid="no-known-allergies">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          {t('patients.allergy_status.none_known')}
+        </Badge>
+      )}
+      {pregnancy && (
+        <Badge variant="warning" className="inline-flex items-center gap-ds-1" data-testid="pregnancy-flag">
+          <Baby className="h-3.5 w-3.5" aria-hidden="true" />
+          {t(`patients.pregnancy.statuses.${pregnancy}`)}
+          {patient.pregnancy_status_on && ` · ${new Date(`${patient.pregnancy_status_on.slice(0, 10)}T00:00:00`).toLocaleDateString(locale)}`}
+        </Badge>
+      )}
+      {onCourse.length > 0 && <OnCourseChip courses={onCourse} />}
     </>
   );
   const moreMenu = actions.length > 0 && (

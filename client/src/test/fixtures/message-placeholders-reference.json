@@ -1,5 +1,5 @@
 {
-  "_comment": "023 research R2 (MVP v1.18 §13 placeholders, rules 10, 11, 19): reference cases for server/src/shared/message-placeholders.ts and its client mirror client/src/components/messages/placeholders.ts. The client keeps an identical copy in client/src/test/fixtures/. Dates: Gregorian, Latin digits, weekday + day + month + year; times: 12-hour; amounts: thousands separators, 2 decimals, currency after the number.",
+  "_comment": "023 research R2 (MVP v1.18 §13 placeholders, rules 10, 11, 19): reference cases for server/src/shared/message-placeholders.ts and its client mirror client/src/components/messages/placeholders.ts. The client keeps an identical copy in client/src/test/fixtures/. Dates: Gregorian, Latin digits, weekday + day + month + year; times: 12-hour; amounts: thousands separators, 2 decimals, currency after the number. 053 phase 1b (MVP v1.51 §28 RX17): the prescription type, its three placeholders and its lines as one line of text (no line break — WhatsApp template parameters), joined by ' ؛ '.",
   "placeholders": [
     "patient_name",
     "patient_first_name",
@@ -12,7 +12,10 @@
     "invoice_amount",
     "outstanding_balance",
     "follow_up_date",
-    "custom_message"
+    "custom_message",
+    "prescription_number",
+    "prescription_lines",
+    "verify_code"
   ],
   "common": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
   "allowedByType": {
@@ -22,7 +25,8 @@
     "payment_reminder": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "invoice_amount", "outstanding_balance"],
     "general": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
     "report": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
-    "marketing": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"]
+    "marketing": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message"],
+    "prescription": ["patient_name", "patient_first_name", "clinic_name", "branch_name", "branch_phone", "custom_message", "prescription_number", "prescription_lines", "verify_code", "doctor_name"]
   },
   "bodyLimit": { "sms": 1000, "whatsapp": 4096, "email": 10000 },
   "subjectLimit": 200,
@@ -80,6 +84,18 @@
       "body": "{{patient_first_name}}, {{custom_message}} — {{clinic_name}} {{invoice_amount}} {{appointment_date}}",
       "type": "marketing",
       "expected": { "unknown": [], "notAllowed": ["invoice_amount", "appointment_date"] }
+    },
+    {
+      "name": "a prescription template (053) allows its number, lines, code and the doctor",
+      "body": "{{patient_first_name}}: {{prescription_number}} — {{prescription_lines}} ({{verify_code}}), {{doctor_name}} {{appointment_date}}",
+      "type": "prescription",
+      "expected": { "unknown": [], "notAllowed": ["appointment_date"] }
+    },
+    {
+      "name": "the prescription placeholders belong to the prescription type only",
+      "body": "{{custom_message}} {{prescription_lines}} {{verify_code}}",
+      "type": "general",
+      "expected": { "unknown": [], "notAllowed": ["prescription_lines", "verify_code"] }
     }
   ],
   "render": [
@@ -193,5 +209,53 @@
     { "amount": 40, "currency": "sar", "lang": "ar", "expected": "40.00 ريال" },
     { "amount": "-92", "currency": "SAR", "lang": "en", "expected": "-92.00 SAR" },
     { "amount": "abc", "currency": "SAR", "lang": "en", "expected": "0.00 SAR" }
+  ],
+  "prescriptionLines": [
+    {
+      "name": "two lines, English, one of them when needed",
+      "lang": "en",
+      "lines": [
+        { "generic_name": "Amoxicillin", "strength": "500 mg", "dose": 1, "dose_unit": "capsule", "frequency": "tid", "duration_days": 5, "prn": false },
+        { "generic_name": "Ibuprofen", "strength": "400 mg", "dose": 1, "dose_unit": "tablet", "frequency": "tid", "duration_days": 3, "prn": true }
+      ],
+      "expected": "Amoxicillin 500 mg: 1 capsule three times a day for 5 days ؛ Ibuprofen 400 mg: 1 tablet three times a day for 3 days, when needed"
+    },
+    {
+      "name": "the same in Arabic (Latin generic names and digits)",
+      "lang": "ar",
+      "lines": [
+        { "generic_name": "Amoxicillin", "strength": "500 mg", "dose": 1, "dose_unit": "capsule", "frequency": "tid", "duration_days": 5, "prn": false },
+        { "generic_name": "Ibuprofen", "strength": "400 mg", "dose": 1, "dose_unit": "tablet", "frequency": "tid", "duration_days": 3, "prn": true }
+      ],
+      "expected": "Amoxicillin 500 mg: 1 كبسولة ثلاث مرات يوميًا لمدة 5 أيام ؛ Ibuprofen 400 mg: 1 قرص ثلاث مرات يوميًا لمدة 3 أيام، عند اللزوم"
+    },
+    {
+      "name": "a single dose in mL needs no days",
+      "lang": "en",
+      "lines": [{ "generic_name": "Paracetamol", "strength": "120 mg/5 mL", "dose": 7.5, "dose_unit": "ml", "frequency": "stat", "duration_days": null, "prn": false }],
+      "expected": "Paracetamol 120 mg/5 mL: 7.5 mL as a single dose"
+    },
+    {
+      "name": "plural units and one day in English",
+      "lang": "en",
+      "lines": [{ "generic_name": "Paracetamol", "strength": "500 mg", "dose": 2, "dose_unit": "tablet", "frequency": "qid", "duration_days": 1, "prn": false }],
+      "expected": "Paracetamol 500 mg: 2 tablets four times a day for 1 day"
+    },
+    {
+      "name": "two days and eleven days in Arabic",
+      "lang": "ar",
+      "lines": [
+        { "generic_name": "Metronidazole", "strength": "400 mg", "dose": 1, "dose_unit": "tablet", "frequency": "q8h", "duration_days": 2, "prn": false },
+        { "generic_name": "Fluconazole", "strength": "50 mg", "dose": 1, "dose_unit": "capsule", "frequency": "once_daily", "duration_days": 11, "prn": false }
+      ],
+      "expected": "Metronidazole 400 mg: 1 قرص كل 8 ساعات لمدة يومين ؛ Fluconazole 50 mg: 1 كبسولة مرة يوميًا لمدة 11 يومًا"
+    },
+    {
+      "name": "a typed name with a line break and no strength stays on one line",
+      "lang": "en",
+      "lines": [{ "generic_name": "Herbal\n  mouth\trinse", "strength": null, "dose": 10, "dose_unit": "ml", "frequency": "bid", "duration_days": 7, "prn": false }],
+      "expected": "Herbal mouth rinse: 10 mL twice a day for 7 days"
+    },
+    { "name": "no line, no text", "lang": "ar", "lines": [], "expected": "" }
   ]
 }

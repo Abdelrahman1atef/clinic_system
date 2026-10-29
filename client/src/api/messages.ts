@@ -3,8 +3,11 @@ import type { MessageTrigger } from './communication';
 import type { MessageStatus } from '../components/messages/channels';
 import type { MessageChannelName, MessageLanguage, TemplateType } from '../components/messages/placeholders';
 
-/** What a manual message is about (`related`): its placeholders are filled from that record. */
-export type RelatedType = 'appointment' | 'invoice' | 'encounter';
+/**
+ * What a message is about (`related`): its placeholders are filled from that record. 053 phase 1b: a `prescription` is only ever
+ * sent from the prescription itself (`prescriptionsApi.send`) — the manual routes refuse it.
+ */
+export type RelatedType = 'appointment' | 'invoice' | 'encounter' | 'prescription';
 
 export interface RelatedRef {
   type: RelatedType;

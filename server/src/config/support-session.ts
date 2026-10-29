@@ -32,6 +32,11 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   { methods: null, pattern: /^\/clinical-imports(\/|$)/, why: 'clinical import' },
   { methods: WRITES, pattern: /^\/campaigns(\/|$)/, why: 'campaigns' },
   { methods: WRITES, pattern: /^\/segments\/[^/]+\/send-message(\/|$)/, why: 'campaigns' },
+  // 053 (MVP v1.51 §28 RX22): support may read prescriptions but never create, issue, cancel or correct one.
+  { methods: WRITES, pattern: /^\/prescriptions(\/|$)/, why: 'prescriptions' },
+  { methods: WRITES, pattern: /^\/encounters\/[^/]+\/prescriptions(\/|$)/, why: 'prescriptions' },
+  // 053 phase 1b (RX17, RX18, RX22): nor send one to the patient (`/prescriptions/:id/send`, covered above), nor keep sets.
+  { methods: WRITES, pattern: /^\/prescription-sets(\/|$)/, why: 'prescriptions' },
 ];
 
 /** A `?format=csv` read (reports, audit log, lists) is an export wherever it is. */

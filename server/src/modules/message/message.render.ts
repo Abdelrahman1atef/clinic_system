@@ -1,5 +1,6 @@
 import {
-  extractPlaceholders, formatAmount, formatDate, formatTime, render, type MessageLanguage, type PlaceholderValues,
+  extractPlaceholders, formatAmount, formatDate, formatPrescriptionLines, formatTime, render, type MessageLanguage, type PlaceholderValues,
+  type PrescriptionLine,
 } from '../../shared/message-placeholders';
 import { isoDate } from '../../shared/time';
 
@@ -34,6 +35,8 @@ export interface RenderData {
   /** Rule 11: the patient's balance, positive part (decimal). */
   outstanding_balance: string | number | null;
   custom_message: string | null;
+  /** 053 phase 1b (§28 RX17): the related issued prescription — its number, verification code and lines (absent otherwise). */
+  prescription?: { number: string | null; verification_code: string | null; lines: readonly PrescriptionLine[] } | null;
 }
 
 const blank = (value: string | null | undefined) => !value || value.trim() === '';
@@ -72,6 +75,10 @@ export const placeholderValues = (data: RenderData): PlaceholderValues => {
     invoice_amount: amount(data.invoice_amount, data),
     outstanding_balance: amount(data.outstanding_balance, data),
     custom_message: data.custom_message,
+    // 053 phase 1b (RX17): the lines are one line of text (a WhatsApp template parameter holds no line break).
+    prescription_number: data.prescription?.number ?? null,
+    prescription_lines: data.prescription ? formatPrescriptionLines(data.prescription.lines, lang) : null,
+    verify_code: data.prescription?.verification_code ?? null,
   };
 };
 

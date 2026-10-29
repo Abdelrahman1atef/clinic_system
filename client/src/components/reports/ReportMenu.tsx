@@ -22,12 +22,17 @@ export interface ReportMenuProps {
   buildPdfBlob: () => Promise<Blob>;
   /** Browser print (research R27: "stays as a no-download option"); omit to hide the item. */
   onPrint?: () => void;
+  /**
+   * 053 (MVP v1.51 §16, §28 RX15): the documents category *Save to documents* files the PDF in — `report` by default, a
+   * prescription's print goes to `prescription`.
+   */
+  category?: 'report' | 'prescription';
 }
 
 /** US13 (FR-084–FR-087): Print / Save PDF / Save to documents, shared by the chart tab, the perio
  * exam page and the visit header's *Next steps*. Every action records `POST /report-events` first
  * (audit `print`), per the §16 contract. */
-export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fileName, buildPdfBlob, onPrint }: ReportMenuProps) => {
+export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fileName, buildPdfBlob, onPrint, category = 'report' }: ReportMenuProps) => {
   const { t } = useTranslation();
   const toast = useToast();
   const { can } = usePermissions();
@@ -68,7 +73,7 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
       await record('pdf');
       const form = new FormData();
       form.append('patient_id', patientId);
-      form.append('category', 'report');
+      form.append('category', category);
       if (encounterId) form.append('encounter_id', encounterId);
       form.append('file', blob, fileName);
       await documentsApi.upload(form);

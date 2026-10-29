@@ -724,6 +724,9 @@
       "plans": {
         "name": "خطط العلاج"
       },
+      "prescriptions": {
+        "name": "الوصفات الطبية"
+      },
       "billing": {
         "name": "الفوترة",
         "insurance": {

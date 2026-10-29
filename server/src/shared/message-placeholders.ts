@@ -11,7 +11,10 @@
  */
 import { minorDigits } from './currency-units';
 
-/** §13: the twelve placeholders a template body may contain, written `{{name}}`. */
+/**
+ * §13: the fifteen placeholders a template body may contain, written `{{name}}` — 053 phase 1b (MVP v1.51 §28 RX17) added the
+ * prescription's number, lines and verification code.
+ */
 export const PLACEHOLDERS = [
   'patient_name',
   'patient_first_name',
@@ -25,6 +28,9 @@ export const PLACEHOLDERS = [
   'outstanding_balance',
   'follow_up_date',
   'custom_message',
+  'prescription_number',
+  'prescription_lines',
+  'verify_code',
 ] as const;
 export type Placeholder = (typeof PLACEHOLDERS)[number];
 
@@ -37,6 +43,7 @@ export const TEMPLATE_TYPES = [
   'general',
   'report',
   'marketing',
+  'prescription',
 ] as const;
 export type TemplateType = (typeof TEMPLATE_TYPES)[number];
 
@@ -50,7 +57,8 @@ const APPOINTMENT: readonly Placeholder[] = [...COMMON, 'appointment_date', 'app
 
 /**
  * Rule 10: the common placeholders plus each type's own; `general`, `report` and `marketing` (024, MVP v1.19 §14 rule 13 —
- * campaigns only) the common ones only.
+ * campaigns only) the common ones only; `prescription` (053, §28 RX17 — sent from an issued prescription only) its number,
+ * lines, verification code and prescriber.
  */
 export const ALLOWED_BY_TYPE: Readonly<Record<TemplateType, readonly Placeholder[]>> = {
   appointment_reminder: APPOINTMENT,
@@ -60,6 +68,7 @@ export const ALLOWED_BY_TYPE: Readonly<Record<TemplateType, readonly Placeholder
   general: COMMON,
   report: COMMON,
   marketing: COMMON,
+  prescription: [...COMMON, 'prescription_number', 'prescription_lines', 'verify_code', 'doctor_name'],
 };
 
 /** Rule 19: the longest body each channel accepts (characters). */
@@ -188,3 +197,69 @@ export const formatAmount = (amount: number | string, currency: string, lang: Me
   const fraction = digits > 0 ? `.${String(abs % factor).padStart(digits, '0')}` : '';
   return `${sign}${whole}${fraction} ${currencyName(currency, lang)}`;
 };
+
+// ---- 053 phase 1b (MVP v1.51 §28 RX17): an issued prescription's lines as one line of text -----------------------------
+
+/** One prescription line as the message names it (the Latin generic name and strength stay as printed, D6). */
+export interface PrescriptionLine {
+  generic_name: string;
+  strength: string | null;
+  dose: number;
+  dose_unit: string;
+  frequency: string;
+  duration_days: number | null;
+  prn: boolean;
+}
+
+/** RX17: lines are joined by an Arabic semicolon — a WhatsApp template parameter may hold no line break (error 132018). */
+export const PRESCRIPTION_LINE_SEPARATOR = ' ؛ ';
+
+const DOSE_UNIT_WORDS: Readonly<Record<MessageLanguage, Readonly<Record<string, readonly [one: string, many: string]>>>> = {
+  en: {
+    mg: ['mg', 'mg'], g: ['g', 'g'], ml: ['mL', 'mL'], tablet: ['tablet', 'tablets'], capsule: ['capsule', 'capsules'], drop: ['drop', 'drops'],
+    application: ['application', 'applications'], puff: ['puff', 'puffs'], lozenge: ['lozenge', 'lozenges'], sachet: ['sachet', 'sachets'], other: ['unit', 'units'],
+  },
+  ar: {
+    mg: ['ملغ', 'ملغ'], g: ['غ', 'غ'], ml: ['مل', 'مل'], tablet: ['قرص', 'قرص'], capsule: ['كبسولة', 'كبسولة'], drop: ['قطرة', 'قطرة'],
+    application: ['دهان', 'دهان'], puff: ['بخة', 'بخة'], lozenge: ['قرص استحلاب', 'قرص استحلاب'], sachet: ['كيس', 'كيس'], other: ['وحدة', 'وحدة'],
+  },
+};
+
+const FREQUENCY_WORDS: Readonly<Record<MessageLanguage, Readonly<Record<string, string>>>> = {
+  en: {
+    once_daily: 'once a day', bid: 'twice a day', tid: 'three times a day', qid: 'four times a day', q4h: 'every 4 hours', q6h: 'every 6 hours',
+    q8h: 'every 8 hours', q12h: 'every 12 hours', at_bedtime: 'at bedtime', stat: 'as a single dose',
+  },
+  ar: {
+    once_daily: 'مرة يوميًا', bid: 'مرتين يوميًا', tid: 'ثلاث مرات يوميًا', qid: 'أربع مرات يوميًا', q4h: 'كل 4 ساعات', q6h: 'كل 6 ساعات',
+    q8h: 'كل 8 ساعات', q12h: 'كل 12 ساعة', at_bedtime: 'قبل النوم', stat: 'جرعة واحدة',
+  },
+};
+
+/** "for 5 days" / "لمدة 5 أيام" (Arabic: one, two, three to ten, eleven on). */
+const daysWords = (days: number, lang: MessageLanguage): string => {
+  if (lang === 'en') return days === 1 ? 'for 1 day' : `for ${days} days`;
+  if (days === 1) return 'لمدة يوم واحد';
+  if (days === 2) return 'لمدة يومين';
+  return days <= 10 ? `لمدة ${days} أيام` : `لمدة ${days} يومًا`;
+};
+
+/** A dose in Latin digits without trailing zeros ("0.5", "15"). */
+const doseNumber = (value: number): string => String(Math.round(value * 100) / 100);
+
+/** Any run of white space (a typed name may hold a line break or a tab) becomes one space. */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** One line: "Amoxicillin 500 mg: 1 capsule three times a day for 5 days" / "Amoxicillin 500 mg: 1 كبسولة ثلاث مرات يوميًا لمدة 5 أيام". */
+export const formatPrescriptionLine = (line: PrescriptionLine, lang: MessageLanguage): string => {
+  const name = oneLine([line.generic_name, line.strength ?? ''].join(' '));
+  const unit = DOSE_UNIT_WORDS[lang][line.dose_unit] ?? DOSE_UNIT_WORDS[lang].other;
+  const parts = [`${doseNumber(line.dose)} ${line.dose === 1 ? unit[0] : unit[1]}`, FREQUENCY_WORDS[lang][line.frequency] ?? line.frequency];
+  if (line.frequency !== 'stat' && line.duration_days !== null && line.duration_days > 0) parts.push(daysWords(line.duration_days, lang));
+  const text = `${name}: ${parts.join(' ')}`;
+  return oneLine(line.prn ? `${text}${lang === 'ar' ? '، عند اللزوم' : ', when needed'}` : text);
+};
+
+/** RX17: every line of an issued prescription as one line of text (no line break), joined by " ؛ ". */
+export const formatPrescriptionLines = (lines: readonly PrescriptionLine[], lang: MessageLanguage): string =>
+  lines.map((line) => formatPrescriptionLine(line, lang)).join(PRESCRIPTION_LINE_SEPARATOR);
