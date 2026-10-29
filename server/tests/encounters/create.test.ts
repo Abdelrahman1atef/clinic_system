@@ -42,7 +42,7 @@ describe('encounters: create', () => {
   it('opens a visit from a checked-in appointment, moving it to in_progress', async () => {
     const appt = await book({ start_time: '10:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
 
     const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id, chief_complaint: 'Toothache' });
     expect(res.status).toBe(201);
@@ -59,7 +59,7 @@ describe('encounters: create', () => {
     await prisma.patient.update({ where: { id: patientId }, data: { first_name_ar: 'سارة', last_name_ar: 'علي' } });
     const appt = await book({ date: nextDate(1, 12), start_time: '09:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
     expect(created.status).toBe(201);
     const res = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
@@ -73,7 +73,7 @@ describe('encounters: create', () => {
     });
     const appt = await book({ patient_id: noted.id, date: nextDate(1, 20), start_time: '09:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
     expect(created.status).toBe(201);
     const res = await request(app).get(`/api/v1/encounters/${created.body.data.id}`).set(bearer(provider.token));
@@ -87,7 +87,7 @@ describe('encounters: create', () => {
   it('opens a visit from an already in_progress appointment', async () => {
     const appt = await book({ start_time: '10:30' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     await request(app).post(`/api/v1/appointments/${appt.id}/start`).set(bearer(token));
 
     const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
@@ -97,7 +97,7 @@ describe('encounters: create', () => {
   it('refuses a second active encounter for the same appointment', async () => {
     const appt = await book({ start_time: '11:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const first = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
     expect(first.status).toBe(201);
 
@@ -110,7 +110,7 @@ describe('encounters: create', () => {
   it('refuses when the given patient does not match the appointment', async () => {
     const appt = await book({ start_time: '11:30' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const other = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-OTHER-1', first_name: 'Other', last_name: 'P', phone: '+966500002000' } });
 
     const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id, patient_id: other.id });
@@ -149,7 +149,7 @@ describe('encounters: create', () => {
   it('404s when a doctor with own-scope tries to open a colleague\'s appointment, but the owner may', async () => {
     const appt = await book({ start_time: '09:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
-    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token));
+    await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
 
     const otherDoctor = await seedProvider(app, ctx, { schedule: false, email: 'other-doc@test.clinic' });
     const foreign = await request(app).post('/api/v1/encounters').set(bearer(otherDoctor.token)).send({ appointment_id: appt.id });

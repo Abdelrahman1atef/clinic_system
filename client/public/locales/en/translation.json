@@ -447,7 +447,8 @@
       "reschedule": "Reschedule",
       "rebook": "Re-book",
       "start_visit": "Start visit",
-      "open_visit": "Open visit"
+      "open_visit": "Open visit",
+      "undo_no_show": "Undo no-show"
     },
     "from": "From",
     "to": "To",
@@ -479,7 +480,45 @@
     },
     "owes_warning": "This patient owes {{amount}}.",
     "no_providers": "No doctor can be booked yet. An Owner or Admin can switch on “Is Provider” for each doctor under Users → Edit roles.",
-    "no_providers_link": "Open Users"
+    "no_providers_link": "Open Users",
+    "early": {
+      "title": "Please confirm",
+      "check_in_warning": "This appointment is booked for {{date}}. Checking the patient in now moves it to today, at the current time — the patient pays before the visit (no letting in without payment).",
+      "check_in_today": "Check in today",
+      "no_show_warning": "This appointment is on {{date}} at {{time}} and has not started yet. Mark it a no-show anyway?",
+      "no_show_confirm": "Mark no-show",
+      "moved_from": "Booked for {{date}} — checked in early",
+      "overlap": "Moved to now — it overlaps another appointment of the doctor today.",
+      "undo_overlap": "Back at its time — it overlaps another appointment of the doctor."
+    },
+    "bulk": {
+      "open": "Reschedule day",
+      "title": "Reschedule {{name}} — {{date}}",
+      "intro": "Move the doctor's open appointments of the day to another doctor or day at the same times, or cancel them. Check first: the ones that do not fit stay for you to move one by one.",
+      "action": "What to do",
+      "move": "Move",
+      "cancel": "Cancel",
+      "move_to_doctor": "To doctor",
+      "same_doctor": "Same doctor",
+      "move_to_date": "To day",
+      "reason": "Reason for cancelling",
+      "notify": "Tell the patients",
+      "notify_move_hint": "Each patient gets the appointment confirmation with the new day, time and doctor.",
+      "message": "Message to the patients",
+      "message_default": "We are sorry: your appointment had to be cancelled because the doctor is unavailable. Please call us to book a new time.",
+      "check": "Check",
+      "apply_move": "Move {{count}}",
+      "apply_cancel": "Cancel {{count}}",
+      "list": "The doctor's appointments",
+      "result_moved": "Moves",
+      "result_cancelled": "Cancelled",
+      "result_skipped": "Does not fit",
+      "not_sent": "The patient could not be messaged (no channel, contact or consent).",
+      "preview_summary": "{{moved}} can move, {{cancelled}} would be cancelled, {{skipped}} do not fit.",
+      "summary": "Done: {{moved}} moved, {{cancelled}} cancelled, {{skipped}} left for you; {{sent}} patients told, {{not_sent}} could not be messaged.",
+      "none_open": "The doctor has no open appointments this day.",
+      "message_hint": "Sent as written — write it in the language your patients read."
+    }
   },
   "users": {
     "title": "Users Management",
@@ -1397,7 +1436,10 @@
         "pending": "Added to the invoice when the visit is completed"
       },
       "open_draft": "Open draft"
-    }
+    },
+    "edited_after_completion": "Edited after completion",
+    "edited_by": "Reopened by {{name}} on {{date}}",
+    "edited_on": "Reopened on {{date}}"
   },
   "dental": {
     "set_status": "Set status",

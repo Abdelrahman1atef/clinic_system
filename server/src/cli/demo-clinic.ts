@@ -278,7 +278,7 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
     { branch_id: ctx.branchId, patient_id: patientId, provider_id, room_id: ctx.roomId, date: bookingDate, start_time, duration: 30, type: 'new' },
     ctx.ownerActor
   );
-  await appointmentService.transition(appointment.id, 'checked_in', ctx.ownerActor, 'all');
+  await appointmentService.transition(appointment.id, 'checked_in', ctx.ownerActor, 'all', { keepDay: true });
   const encounter = await encounterService.createEncounter({ appointment_id: appointment.id, chief_complaint: 'Tooth pain, upper right' }, doctorActor);
 
   await encounterService.addDiagnosis(encounter.id, { kind: 'diagnosis', name: 'Dental caries', name_ar: 'تسوس الأسنان', tooth_numbers: [14] }, doctorActor, {

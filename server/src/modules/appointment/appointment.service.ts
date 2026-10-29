@@ -648,7 +648,12 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       end_time: fromMinutes(candidate.end),
       duration,
       ...(rebooking
-        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null }
+        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, early_from_date: null }
+        : {}),
+      // 046 (MVP v1.44 §8 rule 31): a move to another day clears the ticket (and an early arrival's booked day); its next arrival
+      // takes that day's number — an appointment that already arrived is numbered on its new day at once (the trigger runs again).
+      ...(date !== isoDate(existing.date)
+        ? { ticket_number: null, early_from_date: null, ...(!rebooking && existing.check_in_time ? { check_in_time: existing.check_in_time } : {}) }
         : {}),
     });
   }
@@ -662,7 +667,8 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       existing.updated_at,
       update as Prisma.AppointmentUncheckedUpdateManyInput,
       recheck ? { provider_id: merged.provider_id, date } : null,
-      recheck ?? (async () => null)
+      recheck ?? (async () => null),
+      rebooking && existing.status === 'no_show' ? existing.patient_id : null
     );
   } catch (err) {
     if (err instanceof repo.BookingConflict) throw conflict(err.key);
@@ -677,9 +683,36 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
 };
 
 /** One action endpoint = one transition with its spec §8 side effects (rules 4–7). */
-export const transition = async (id: string, to: AppointmentStatus, actor: Actor, scope: Scope, extra: { cancellation_reason?: string } = {}) => {
+export const transition = async (
+  id: string,
+  to: AppointmentStatus,
+  actor: Actor,
+  scope: Scope,
+  extra: {
+    cancellation_reason?: string;
+    early?: boolean;
+    warnings?: string[];
+    /** The demo-data CLIs only: their story books a later day and checks in there (no rule 28 / 29 — the history is made up). */
+    keepDay?: boolean;
+  } = {}
+) => {
   const existing = await getAppointment(id, actor, scope);
   assertTransition(existing.status, to);
+  // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, only once the desk confirmed.
+  let moveToToday: Prisma.AppointmentUncheckedUpdateManyInput | null = null;
+  if ((to === 'checked_in' || to === 'no_show') && !extra.keepDay) {
+    const now = nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id));
+    const day = isoDate(existing.date);
+    // Also an Awaiting-payment patient left from an earlier day: confirmed again today, they move to today (still at the desk).
+    if (to === 'checked_in' && day !== now.date) {
+      if (!extra.early) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
+      moveToToday = await todaysSlot(existing, now, extra.warnings);
+    }
+    const notYet = day > now.date || (day === now.date && toMinutes(existing.start_time) > now.minutes);
+    if (to === 'no_show' && notYet && !extra.early) {
+      throw new AppError(409, 'appointment.no_show_early', { date: day, time: existing.start_time }, { date: day, time: existing.start_time });
+    }
+  }
   // 021 research R7 (MVP v1.16 §8 rule 16): while the visit is open, the appointment completes with the visit, not here.
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
@@ -687,11 +720,15 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
   // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
   let target = to;
-  if (to === 'checked_in' && (await checkInPaymentDue({ appointment_id: existing.id, organization_id: actor.organization_id, actor }))) {
-    if (existing.status === 'awaiting_payment') throw conflict('appointment.payment_required');
+  // 046 (rule 28): an early arrival pays first whatever the clinic's setting (and is never let in unpaid).
+  const force = !extra.keepDay && (moveToToday !== null || existing.early_from_date !== null);
+  if (to === 'checked_in' && (await checkInPaymentDue({ appointment_id: existing.id, organization_id: actor.organization_id, actor, ...(force ? { force } : {}) }))) {
+    if (existing.status === 'awaiting_payment' && !moveToToday) throw conflict('appointment.payment_required');
     target = 'awaiting_payment';
   }
-  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target };
+  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target, ...(moveToToday ?? {}) };
+  // 046: a patient already at the desk who moved to today arrives again today — the trigger gives today's ticket (rule 31).
+  if (moveToToday && existing.status === 'awaiting_payment') data.check_in_time = new Date();
   // Rule 4: the check-in time is the arrival — set on the way to the desk or the waiting room, kept when the desk admits.
   if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') {
     data.check_in_time = new Date();
@@ -708,8 +745,53 @@ export const transition = async (id: string, to: AppointmentStatus, actor: Actor
   if (to === 'no_show') data.no_show_marked_by = actor.id;
   const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  if (moveToToday) await invalidate(actor.organization_id, updated.branch_id, updated.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
+  // §13 rule 23 (a): the provider hears that the appointment moved to today.
+  if (moveToToday) announce('updated', updated, actor, previousOf(existing));
   return serialize(updated);
+};
+
+/** The organisation's time zone, read through the appointment's branch. */
+const organizationTimeZone = async (branch_id: string, organization_id: string) => {
+  const branch = await repo.findBranchWithOrganization(branch_id, organization_id);
+  if (!branch) throw notFound('errors.branch_not_found');
+  return branch.organization.timezone;
+};
+
+/**
+ * 046 (MVP v1.44 §8 rule 28): today's slot for an arrival on another day — the current minute (capped like a walk-in) for
+ * its own length, room and ticket cleared (rule 31), the day it was booked for kept. No booking check applies (the patient is
+ * at the desk); a clash with the provider's other bookings today is only a warning.
+ */
+const todaysSlot = async (
+  existing: { id: string; provider_id: string; date: Date; duration: number },
+  now: { date: string; minutes: number },
+  warnings?: string[]
+): Promise<Prisma.AppointmentUncheckedUpdateManyInput> => {
+  const start = Math.min(now.minutes, LAST_MINUTE_OF_DAY - 1);
+  const end = Math.min(start + existing.duration, LAST_MINUTE_OF_DAY);
+  const bookings = await repo.findProviderBookings(existing.provider_id, parseDate(now.date), existing.id);
+  if (availability.clashes(bookings, { start, end })) warnings?.push('appointment.early_overlap');
+  return { date: parseDate(now.date), start_time: fromMinutes(start), end_time: fromMinutes(end), duration: end - start, room_id: null, early_from_date: existing.date, ticket_number: null };
+};
+
+/**
+ * 046 (MVP v1.44 §8 rule 29): *Undo no-show* — back to Scheduled at its own day and time with no booking check (it only
+ * reverses a mark), the patient's no-show count lowered. Appointments Update with its scope; audited as an update.
+ */
+export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
+  const existing = await getAppointment(id, actor, scope);
+  if (existing.status !== 'no_show') throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'scheduled' });
+  // A no-show already replaced by a booking (rule 17) is not brought back — the patient would have two appointments.
+  const replacement = await repo.findLiveRebookOf(id);
+  if (replacement) throw new AppError(409, 'appointment.undo_rebooked', { appointment_id: replacement.id }, { number: replacement.appointment_number });
+  const warnings: string[] = [];
+  const bookings = await repo.findProviderBookings(existing.provider_id, existing.date, existing.id);
+  if (availability.clashes(bookings, { start: toMinutes(existing.start_time), end: toMinutes(existing.end_time) })) warnings.push('appointment.undo_overlap');
+  const updated = await repo.undoNoShow(id, existing.patient_id);
+  await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  return { appointment: serialize(updated), warnings };
 };
 
 // ---- Call patient (041, MVP v1.40 §8 rule 26) ---------------------------------------------------------------------
@@ -737,6 +819,11 @@ export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
 export const admitUnpaid = async (id: string, reason: string, actor: Actor, scope: Scope) => {
   const existing = await getAppointment(id, actor, scope);
   if (existing.status !== 'awaiting_payment') throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'checked_in' });
+  // 046 (MVP v1.44 §8 rule 28): an arrival on another day is paid before the visit — never let in without payment.
+  if (existing.early_from_date) throw new AppError(409, 'appointment.early_payment_required');
+  // 046 (review): letting in is for today's waiting room — a patient left at the desk on an earlier day is checked in again today.
+  const day = isoDate(existing.date);
+  if (day !== nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id)).date) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
   const updated = await repo.updateFromStatus(id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   return serialize(updated);
@@ -790,21 +877,32 @@ export interface EncounterTransitionResult {
 
 export type EncounterDrivenStatus = 'in_progress' | 'completed' | 'checked_in';
 
+// 046 (MVP v1.44 §9 rule 25): reopening a completed visit no longer reopens its appointment — Completed stays terminal.
 const ENCOUNTER_SOURCES: Record<EncounterDrivenStatus, readonly AppointmentStatus[]> = {
-  in_progress: ['checked_in', 'completed'],
+  in_progress: ['checked_in'],
   completed: ['in_progress'],
+  // Rule 15. A Completed appointment returns only for a reopened visit (`fromCompleted`, below) — §21 Appointment cycle 2.
   checked_in: ['in_progress'],
 };
 
 /**
  * `db` (021): run inside the encounter's transaction. The caller then clears the caches after the commit
  * (`afterEncounterTransition`), so a concurrent read cannot cache the uncommitted row.
+ * `fromCompleted` (046, §9 rule 25): the visit being cancelled was reopened after completion — its appointment stayed
+ * Completed, so it returns to Checked-in too. Any other Completed appointment never changes (§21 *Appointment cycle* 2).
  */
-export const applyEncounterTransition = async (appointment_id: string, to: EncounterDrivenStatus, actor: Actor, db?: Db): Promise<EncounterTransitionResult> => {
+export const applyEncounterTransition = async (
+  appointment_id: string,
+  to: EncounterDrivenStatus,
+  actor: Actor,
+  db?: Db,
+  opts: { fromCompleted?: boolean } = {}
+): Promise<EncounterTransitionResult> => {
   const existing = await repo.findById(appointment_id, actor.organization_id, db);
   if (!existing) return { appointment: null, applied: false };
   if (existing.status === to) return { appointment: existing, applied: true };
-  if (!ENCOUNTER_SOURCES[to].includes(existing.status)) return { appointment: existing, applied: false };
+  const sources: readonly AppointmentStatus[] = to === 'checked_in' && opts.fromCompleted ? [...ENCOUNTER_SOURCES[to], 'completed'] : ENCOUNTER_SOURCES[to];
+  if (!sources.includes(existing.status)) return { appointment: existing, applied: false };
 
   const data: Prisma.AppointmentUncheckedUpdateInput = { status: to };
   if (to === 'in_progress') {
@@ -1013,3 +1111,137 @@ export const reschedule = async (id: string, body: Record<string, unknown>, acto
     }
   );
 };
+
+// ---- a doctor's day in one go (046, MVP v1.44 §8 rule 30) ----------------------------------------------------------------
+
+export interface BulkRescheduleInput {
+  provider_id: string;
+  date: string;
+  appointment_ids: string[];
+  action: 'move' | 'cancel';
+  target_provider_id?: string | null;
+  target_date?: string | null;
+  reason?: string | null;
+  preview?: boolean;
+}
+
+export interface BulkRescheduleItem {
+  id: string;
+  result: 'moved' | 'cancelled' | 'skipped';
+  refusal?: string;
+  /** The appointment after the move or cancel (not in a preview) — whom to tell. */
+  appointment?: { id: string; patient_id: string };
+}
+
+const BULK_SELECTABLE: readonly AppointmentStatus[] = ['scheduled', 'confirmed'];
+const AUDIT_BULK = 'appointment.bulk_reschedule';
+
+/** The key of a refused move: a booking refusal (rule 1) or a clash, as the single move would answer it. */
+const refusalOf = (err: unknown): string | null => {
+  if (err instanceof repo.BookingConflict) return err.key;
+  if (err instanceof AppError && err.status < 500) {
+    const first = Array.isArray(err.details) ? (err.details[0] as { key?: string } | undefined) : undefined;
+    return first?.key ?? err.messageKey;
+  }
+  return null;
+};
+
+/**
+ * 046 (MVP v1.44 §8 rule 30; §21 Appointment 5 and 13): a doctor's open appointments of one day moved (to another doctor
+ * and / or day, same start and length) or cancelled in one go — full scope only. Each is checked, in the order of its time,
+ * as a booking of its new slot (rule 1, counting the appointments this run already moved) and never forced; a preview
+ * writes nothing. Each move or cancel is its own transaction and audited as the single action would be; a refusal never
+ * stops the others. Doctor notices and patient messages are the caller's (`appointment.bulk.ts`).
+ */
+export const bulkReschedule = async (input: BulkRescheduleInput, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
+  if (scope !== 'all') throw forbidden('errors.forbidden');
+  const targetProvider = input.target_provider_id ?? input.provider_id;
+  const targetDate = input.target_date ?? input.date;
+  if (input.action === 'move' && targetProvider === input.provider_id && targetDate === input.date) {
+    throw validationError([{ field: 'target_provider_id', key: 'appointment.bulk_same_target' }]);
+  }
+  const rows = await repo.findManyForBulk(input.appointment_ids, actor.organization_id);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const items: BulkRescheduleItem[] = [];
+  const open = [];
+  for (const id of [...new Set(input.appointment_ids)]) {
+    const row = byId.get(id);
+    if (!row || row.provider_id !== input.provider_id || isoDate(row.date) !== input.date || !BULK_SELECTABLE.includes(row.status)) {
+      items.push({ id, result: 'skipped', refusal: 'appointment.bulk_not_selectable' });
+    } else open.push(row);
+  }
+  open.sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+
+  // The slots this run already gave out (a preview writes none, so its later rows check against these).
+  const taken: availability.BookingRow[] = [];
+  const touched = new Set<string>();
+  for (const [n, row] of open.entries()) {
+    const note = `${AUDIT_BULK}:${n + 1}/${open.length}`;
+    try {
+      if (input.action === 'cancel') {
+        if (input.preview) {
+          items.push({ id: row.id, result: 'cancelled' });
+          continue;
+        }
+        const reason = (input.reason ?? '').trim();
+        const updated = await repo.updateFromStatus(row.id, row.status, { status: 'cancelled', cancellation_reason: reason, cancelled_by: actor.id }, null);
+        await recordBulk(actor, meta, row, note, { status: { before: row.status, after: 'cancelled' }, cancellation_reason: { before: null, after: reason } });
+        touched.add(`${row.branch_id}:${row.patient_id}`);
+        items.push({ id: row.id, result: 'cancelled', appointment: { id: updated.id, patient_id: updated.patient_id } });
+        continue;
+      }
+      const ctx = await loadContext(
+        { branch_id: row.branch_id, patient_id: row.patient_id, provider_id: targetProvider, room_id: row.room_id, service_id: row.service_id },
+        actor.organization_id
+      );
+      const candidate: Interval = { start: toMinutes(row.start_time), end: toMinutes(row.start_time) + row.duration };
+      await assertBookable(ctx, targetDate, candidate, row.id);
+      if (availability.clashes(taken, candidate)) throw new repo.BookingConflict('errors.provider_double_booked');
+      const clash = await conflictKey(ctx, targetDate, candidate, false, row.id);
+      if (clash) throw new repo.BookingConflict(clash);
+      if (input.preview) {
+        taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
+        items.push({ id: row.id, result: 'moved' });
+        continue;
+      }
+      const updated = await repo.updateLocked(
+        row.id,
+        row.updated_at,
+        { provider_id: targetProvider, date: parseDate(targetDate), ...(targetDate !== input.date ? { ticket_number: null, early_from_date: null } : {}) },
+        { provider_id: targetProvider, date: targetDate },
+        (tx) => conflictKey(ctx, targetDate, candidate, false, row.id, tx)
+      );
+      taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
+      const changes: Record<string, { before: unknown; after: unknown }> = {};
+      if (targetProvider !== row.provider_id) changes.provider_id = { before: row.provider_id, after: targetProvider };
+      if (targetDate !== input.date) changes.date = { before: input.date, after: targetDate };
+      await recordBulk(actor, meta, row, note, changes);
+      touched.add(`${row.branch_id}:${row.patient_id}`);
+      items.push({ id: row.id, result: 'moved', appointment: { id: updated.id, patient_id: updated.patient_id } });
+    } catch (err) {
+      const refusal = refusalOf(err);
+      if (!refusal) throw err;
+      items.push({ id: row.id, result: 'skipped', refusal });
+    }
+  }
+  for (const key of touched) {
+    const [branch_id, patient_id] = key.split(':');
+    await invalidate(actor.organization_id, branch_id, patient_id);
+  }
+  return { items, target_provider_id: targetProvider, target_date: targetDate };
+};
+
+/** One appointment of a bulk run, audited as the single update would be (who, what changed, `appointment.bulk_reschedule:n/m`). */
+const recordBulk = (actor: Actor, meta: RequestMeta, row: { id: string; branch_id: string }, description: string, changes: Record<string, { before: unknown; after: unknown }>) =>
+  auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: row.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'appointment',
+    entity_id: row.id,
+    description,
+    changes,
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });

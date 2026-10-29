@@ -20,6 +20,7 @@ import AppointmentList from '../components/appointments/AppointmentList';
 import { ProviderScheduleDialog } from '../components/appointments/ProviderScheduleDialog';
 import { checkedInMessageKey } from '../components/appointments/checkIn';
 import { addDays, localToday as today, dateLocale } from '../utils/date';
+import { BulkRescheduleDialog } from '../components/appointments/BulkRescheduleDialog';
 
 /** Router state other pages send to open a booking here (patient profile, visit *Book follow-up*, *Rebook*, Today). */
 interface BookingRequest {
@@ -51,6 +52,8 @@ export default function Appointments() {
   const navigate = useNavigate();
   const isProviderOnly = roles.includes('doctor') || roles.includes('assistant');
   const [view, setView] = useState<'day' | 'week' | 'list'>('day');
+  // 046 (MVP v1.44 §8 rule 30): the doctor whose day is being moved or cancelled in one go.
+  const [bulk, setBulk] = useState<{ id: string; label: string } | null>(null);
   // Bumped after an appointment changes so the list view reloads its current page (013 B007-3).
   const [listVersion, setListVersion] = useState(0);
   // 013 B007-4: providers edit their own weekly schedule here — Admin → Users is out of their reach.
@@ -341,12 +344,32 @@ export default function Appointments() {
             canDrag={canDrag}
             canDrop={canDrop}
             onMove={(appointment, target) => setMove({ appointment, target })}
+            columnAction={
+              data.view === 'day' && data.group_by === 'provider' && canFully('appointments', 'update')
+                ? (key) => {
+                    const group = data.groups.find((g) => g.key === key);
+                    if (!group || key === 'unassigned' || !group.items.some((a) => a.status === 'scheduled' || a.status === 'confirmed')) return null;
+                    return { label: t('appointments.bulk.open'), onClick: () => setBulk({ id: key, label: i18n.language === 'ar' && group.label_ar ? group.label_ar : group.label }) };
+                  }
+                : undefined
+            }
             onSlotClick={can('appointments', 'create') ? (day, time, key, roomId) => setBooking({ open: true, initial: { date: day, start_time: time, room_id: roomId, provider_id: data.view === 'day' && data.group_by === 'provider' && key !== 'unassigned' ? key : providerId || undefined } }) : undefined}
           />
         ) : null}
       </Card>
       )}
 
+      {bulk && data && (
+        <BulkRescheduleDialog
+          open
+          provider={bulk}
+          date={data.from}
+          appointments={data.groups.find((g) => g.key === bulk.id)?.items ?? []}
+          providers={providers}
+          onClose={() => setBulk(null)}
+          onDone={() => void load()}
+        />
+      )}
       <BookAppointmentDialog
         open={booking.open}
         onClose={() => setBooking({ open: false })}

@@ -22,8 +22,9 @@ describe('appointment status changes at the same time (live walk)', () => {
 
   const book = (start_time: string) =>
     request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: sunday, start_time });
+  // 046 (MVP v1.44 §8 rules 28–29): these appointments are booked on later days — check-in and no-show confirm the early action.
   const act = (id: string, action: string, body: Record<string, unknown> = {}) =>
-    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(body);
+    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(['check-in', 'no-show'].includes(action) ? { early: true, ...body } : body);
   const noShows = async () => (await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).no_show_count;
 
   /** The next transition's read of `id` lets `meanwhile` finish before the transition goes on with what it read. */

@@ -9,6 +9,7 @@ import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
+import { runBulkReschedule, type BulkRescheduleBody } from './appointment.bulk';
 
 const actorOf = (req: Request): appointmentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -60,15 +61,32 @@ export const cancelAppointment = async (req: Request, res: Response) => {
 };
 
 const action = (to: 'in_progress' | 'completed' | 'no_show', messageKey: string) => async (req: Request, res: Response) => {
-  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req));
+  // 046 (MVP v1.44 §8 rule 29): `{ early: true }` — the desk confirmed a no-show before the appointment's time.
+  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req), { early: req.body?.early === true });
   return successResponse(res, (await presenterOf(req))(appointment), messageKey);
 };
 
 // 039 (MVP v1.35 §8 rule 22): the answer says whether the patient went to the waiting room or waits at the desk to pay.
 export const checkIn = async (req: Request, res: Response) => {
-  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req));
+  // 046 (MVP v1.44 §8 rule 28): `{ early: true }` — the desk confirmed an arrival on another day (moved to today).
+  const warnings: string[] = [];
+  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req), { early: req.body?.early === true, warnings });
   const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
-  return successResponse(res, (await presenterOf(req))(appointment), messageKey);
+  return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
+};
+
+/** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go (a preview first). */
+export const bulkReschedule = async (req: Request, res: Response) => {
+  const result = await runBulkReschedule(matchedData(req, { locations: ['body'] }) as BulkRescheduleBody, actorOf(req), scopeOf(req), requestMeta(req));
+  // Each refusal named in the reader's language (the keys are the single move's — booking rules, clashes).
+  const items = result.items.map((item) => (item.refusal ? { ...item, refusal_message: req.t(item.refusal) } : item));
+  return successResponse(res, { ...result, items }, result.preview ? 'messages.appointments_bulk_preview' : 'messages.appointments_bulk_done');
+};
+
+/** 046 (MVP v1.44 §8 rule 29): *Undo no-show*. */
+export const undoNoShow = async (req: Request, res: Response) => {
+  const { appointment, warnings } = await appointmentService.undoNoShow(req.params.id as string, actorOf(req), scopeOf(req));
+  return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, 'messages.appointment_no_show_undone');
 };
 
 // Owner 2026-10-23 (MVP v1.37 §8 rule 23): the walk-in check-in — booked at the clinic's current minute and checked in at once.

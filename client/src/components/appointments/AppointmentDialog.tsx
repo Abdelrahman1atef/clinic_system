@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFormatTime } from '../../utils/time';
-import { Banknote, BellRing, CalendarClock, CheckCircle2, DoorOpen, LogIn, Play, Stethoscope, UserX, XCircle } from 'lucide-react';
+import { Banknote, BellRing, CalendarClock, CheckCircle2, DoorOpen, LogIn, Play, Stethoscope, Undo2, UserX, XCircle } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
 import { startVisitFromAppointment } from '../encounters/startVisit';
@@ -20,6 +20,7 @@ import { withFrom } from '../patients/backLink';
 import { IncompleteBadge } from '../patients/IncompleteBadge';
 import { PaymentDialog } from '../billing/PaymentDialog';
 import { TimeRange } from '../TimeRange';
+import { EarlyActionConfirm } from './EarlyActionConfirm';
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
@@ -76,11 +77,17 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   // 039 (MVP v1.35 §8 rule 22): the check-in invoice being paid at the desk, and *Let in without payment*.
   const [payingId, setPayingId] = useState<string | null>(null);
   const [admitting, setAdmitting] = useState(false);
+  // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, waits for the desk's confirmation.
+  const [confirming, setConfirming] = useState<'check_in' | 'no_show' | null>(null);
+  // A warning the server gave with a done action (an early arrival's clash today, an undone no-show's taken time).
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setMode('view');
     setReason('');
     setVisitOpen(null);
+    setConfirming(null);
+    setNotice(null);
     form.reset();
     if (appointment) {
       setNewDate(appointment.date.slice(0, 10));
@@ -111,15 +118,23 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
   const canDelete = can('appointments', 'delete');
   const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
 
-  const run = async (fn: () => Promise<appointmentsApi.Appointment>) => {
+  const run = async (fn: () => Promise<appointmentsApi.Appointment & { warnings?: string[] }>, early?: 'check_in' | 'no_show') => {
     setBusy(true);
     form.reset();
     setVisitOpen(null);
+    setNotice(null);
     try {
       const updated = await fn();
+      const warnings = (updated.warnings ?? []).map((key) => t(appointmentsApi.WARNING_KEYS[key] ?? key));
+      if (warnings.length > 0) setNotice(warnings.join(' '));
       onChanged(updated);
       setMode('view');
     } catch (err) {
+      // 046: the server's clock says another day / not started yet — ask the desk, as the button would have.
+      if (early && isApiError(err) && err.status === 409 && appointmentsApi.needsEarlyConfirm(err.details)) {
+        setConfirming(early);
+        return;
+      }
       const encounterId = isApiError(err) && err.status === 409 ? (err.details as { encounter_id?: unknown } | undefined)?.encounter_id : undefined;
       if (isApiError(err) && typeof encounterId === 'string') setVisitOpen({ message: err.message, encounterId });
       else form.setFromError(err);
@@ -168,6 +183,13 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
 
   const next = a.status;
   const past = isPast(a);
+  const otherDay = appointmentsApi.isOtherDay(a, localToday());
+  const notStarted = appointmentsApi.notStartedNow(a);
+  const confirmEarly = () => {
+    const kind = confirming;
+    setConfirming(null);
+    void run(() => (kind === 'check_in' ? appointmentsApi.checkIn(a.id, { early: true }) : appointmentsApi.noShow(a.id, { early: true })));
+  };
   const canReadVisits = can('encounters', 'read');
   const visit = a.encounter;
   // 013 B007-2: every transition button follows the v1.5 §8 table the server enforces.
@@ -209,7 +231,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
         </Button>
       )}
       {canUpdate && appointmentsApi.offersCheckIn(next) && (
-        <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.checkIn(a.id))}>
+        <Button size="sm" isLoading={busy} onClick={() => (otherDay ? setConfirming('check_in') : void run(() => appointmentsApi.checkIn(a.id), 'check_in'))}>
           <LogIn className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.check_in')}
         </Button>
@@ -220,7 +242,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           {t('payment.take')}
         </Button>
       )}
-      {canUpdate && atDesk && (
+      {/* 046 (rule 28): an arrival on another day is paid before the visit — never let in without payment. */}
+      {canUpdate && atDesk && !a.early_from_date && (
         <Button size="sm" variant="secondary" onClick={() => setAdmitting(true)}>
           <DoorOpen className="h-4 w-4" aria-hidden="true" />
           {t('appointments.admit_unpaid.action')}
@@ -239,9 +262,16 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
         </Button>
       )}
       {canUpdate && allows('no_show') && (
-        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.noShow(a.id))}>
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => (notStarted ? setConfirming('no_show') : void run(() => appointmentsApi.noShow(a.id), 'no_show'))}>
           <UserX className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.no_show')}
+        </Button>
+      )}
+      {/* 046 (MVP v1.44 §8 rule 29): a no-show marked by mistake — back to Scheduled at its own time, the count lowered. */}
+      {canUpdate && next === 'no_show' && (
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.undoNoShow(a.id))}>
+          <Undo2 className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.actions.undo_no_show')}
         </Button>
       )}
       {canUpdate && (next === 'scheduled' || next === 'confirmed') && (
@@ -296,6 +326,15 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
     >
       <div className="space-y-ds-5">
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
+        {notice && <Alert variant="warning">{notice}</Alert>}
+        <EarlyActionConfirm
+          open={confirming !== null}
+          message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: a.date.slice(0, 10) }) : t('appointments.early.no_show_warning', { date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          confirmLabel={confirming === 'check_in' ? t('appointments.early.check_in_today') : t('appointments.early.no_show_confirm')}
+          busy={busy}
+          onConfirm={confirmEarly}
+          onClose={() => setConfirming(null)}
+        />
         {visitOpen && (
           <Alert variant="error">
             <span className="flex flex-wrap items-center gap-ds-2">
@@ -313,6 +352,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from }: App
           <Badge variant={a.priority === 'urgent' ? 'danger' : 'neutral'}>{t(`appointments.priorities.${a.priority}`)}</Badge>
           <Badge variant="secondary">{t(`appointments.types.${a.type}`)}</Badge>
           {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
+          {a.early_from_date && <Badge variant="warning">{t('appointments.early.moved_from', { date: a.early_from_date.slice(0, 10) })}</Badge>}
           <IncompleteBadge patient={a.patient} />
         </div>
 

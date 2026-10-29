@@ -379,6 +379,9 @@
     "appointment_checked_in": "تم تسجيل حضور المريض",
     "appointment_awaiting_payment": "وصل المريض — بانتظار الدفع قبل غرفة الانتظار",
     "appointment_admitted_unpaid": "أُدخل المريض دون دفع",
+    "appointment_no_show_undone": "أُلغي تسجيل الغياب — عاد الموعد مجدولاً",
+    "appointments_bulk_done": "أُعيدت جدولة المواعيد",
+    "appointments_bulk_preview": "ما سيحدث",
     "appointment_started": "بدأ الموعد",
     "appointment_completed": "تم إكمال الموعد",
     "appointment_no_show": "تم التسجيل كعدم حضور",
@@ -894,7 +897,15 @@
     "walk_in": "أُنشئ موعد حضور مباشر مع زيارته",
     "payment_required": "يجب دفع رسوم الكشف قبل غرفة الانتظار — استلم الدفعة، أو أدخل المريض دون دفع",
     "admitted_paid": "انتقل إلى غرفة الانتظار: فاتورة الوصول مدفوعة",
-    "not_callable": "يمكن استدعاء المريض المنتظر في غرفة الانتظار فقط"
+    "not_callable": "يمكن استدعاء المريض المنتظر في غرفة الانتظار فقط",
+    "not_today": "هذا الموعد محجوز يوم {{date}} — أكّد تسجيل الحضور اليوم: سينتقل الموعد إلى اليوم ويجب الدفع قبل الزيارة",
+    "early_overlap": "نُقل إلى الآن: يتداخل مع موعد آخر للطبيب اليوم",
+    "early_payment_required": "المريض الذي سُجّل حضوره في غير يوم موعده يدفع قبل الزيارة — خذ الدفعة",
+    "no_show_early": "هذا الموعد يوم {{date}} الساعة {{time}} ولم يبدأ بعد — أكّد لتسجيله غياباً",
+    "bulk_not_selectable": "ليس موعداً مفتوحاً لهذا الطبيب في هذا اليوم",
+    "bulk_same_target": "اختر طبيباً آخر أو يوماً آخر للنقل إليه",
+    "undo_rebooked": "استُبدل هذا الغياب بالموعد {{number}} — لا يمكن إلغاؤه",
+    "undo_overlap": "عاد إلى وقته: يتداخل مع موعد آخر للطبيب"
   },
   "coverage": {
     "discount_required": "أدخل نسبة الخصم",
@@ -1150,6 +1161,18 @@
     "appointment_updated": {
       "title": "تم تعديل موعد",
       "body": "عدّل {{user}} موعد المريض {{patient}} معك ليصبح يوم {{date}} الساعة {{time}}"
+    },
+    "appointment_bulk_moved": {
+      "title": "نُقلت مواعيد",
+      "body": "نقل {{user}} عدد {{count}} من مواعيدك يوم {{date}}"
+    },
+    "appointment_bulk_received": {
+      "title": "أُضيفت مواعيد إلى يومك",
+      "body": "نقل {{user}} عدد {{count}} من المواعيد إليك يوم {{date}}"
+    },
+    "appointment_bulk_cancelled": {
+      "title": "أُلغيت مواعيد",
+      "body": "ألغى {{user}} عدد {{count}} من مواعيدك يوم {{date}}"
     },
     "message_failed": {
       "title": "تعذّر إرسال رسالة",

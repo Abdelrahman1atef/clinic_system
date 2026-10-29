@@ -242,7 +242,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   const pastAppointment = await book({
     patient_id: patient.id, provider_id: doctor.id, start_time: '08:30', type: 'new', chief_complaint: 'Check-up and cleaning',
   });
-  await appointmentService.transition(pastAppointment.id, 'checked_in', reception, 'all');
+  await appointmentService.transition(pastAppointment.id, 'checked_in', reception, 'all', { keepDay: true });
   const pastVisit = await encounterService.createEncounter(
     {
       appointment_id: pastAppointment.id,
@@ -342,7 +342,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   const visitAppointment = await book({
     patient_id: patient.id, provider_id: doctor.id, start_time: '10:00', type: 'follow_up', chief_complaint: 'Sensitivity to cold, upper right',
   });
-  await appointmentService.transition(visitAppointment.id, 'checked_in', reception, 'all');
+  await appointmentService.transition(visitAppointment.id, 'checked_in', reception, 'all', { keepDay: true });
   const openVisit = await encounterService.createEncounter(
     {
       appointment_id: visitAppointment.id,
@@ -382,7 +382,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     const appointment = await book({
       patient_id: ctx.otherPatientIds[i], provider_id: doctorIds[row.doctor], start_time: row.time, type: row.type, chief_complaint: row.complaint,
     });
-    if (row.status !== 'scheduled') await appointmentService.transition(appointment.id, row.status, reception, 'all');
+    if (row.status !== 'scheduled') await appointmentService.transition(appointment.id, row.status, reception, 'all', { keepDay: true });
     boardIds.push(appointment.id);
   }
 

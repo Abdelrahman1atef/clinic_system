@@ -18,6 +18,8 @@ export interface TimelineItem {
   description?: string | null;
   /** Who acted, when known. */
   actor?: { id: string; name: string } | null;
+  /** 046 (MVP v1.44 §9 rule 25): a completed visit reopened later — *Edited after completion*, by whom and when. */
+  edited?: { at: string; by: { id: string; name: string } | null } | null;
   ref: { entity_type: string; id: string };
 }
 

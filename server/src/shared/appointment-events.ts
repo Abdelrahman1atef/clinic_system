@@ -72,6 +72,46 @@ export const emitAppointmentEvent = (event: AppointmentEvent): Promise<void> => 
 };
 
 /**
+ * 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go — one notice per doctor (the notification module
+ * listens), never one per appointment.
+ */
+export interface BulkAppointmentEvent {
+  action: 'move' | 'cancel';
+  organization_id: string;
+  actor_id: string;
+  /** The doctor whose day it was, and the doctor who now has the appointments (a move to another doctor). */
+  from_provider_id: string;
+  to_provider_id: string;
+  /** `YYYY-MM-DD`: the day, and the day they moved to. */
+  date: string;
+  target_date: string;
+  count: number;
+}
+
+export type BulkAppointmentListener = (event: BulkAppointmentEvent) => void | Promise<void>;
+
+const bulkListeners: BulkAppointmentListener[] = [];
+
+export const registerBulkAppointmentListener = (listener: BulkAppointmentListener): (() => void) => {
+  if (!bulkListeners.includes(listener)) bulkListeners.push(listener);
+  return () => {
+    const index = bulkListeners.indexOf(listener);
+    if (index >= 0) bulkListeners.splice(index, 1);
+  };
+};
+
+/** Runs every bulk listener; never rejects (a failing listener is logged). */
+export const emitBulkAppointmentEvent = async (event: BulkAppointmentEvent): Promise<void> => {
+  for (const listener of [...bulkListeners]) {
+    try {
+      await listener(event);
+    } catch (err) {
+      logger.error('Bulk appointment event listener failed', { action: event.action, error: (err as Error).message });
+    }
+  }
+};
+
+/**
  * Resolves once every emission started so far — and any started by their listeners — has finished. Lets a test (or a
  * shutdown) wait for the work a request handed off without awaiting it (023 T035: the notification of a booking).
  */

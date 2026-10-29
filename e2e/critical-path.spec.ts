@@ -175,6 +175,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
     await openAppointmentDialog(page, `${patientName.first} ${patientName.last}`);
     await page.getByRole('button', { name: 'Check in', exact: true }).click();
+    // 046 (MVP v1.44 §8 rule 28): the visit was booked two days ahead (step 5) — the desk confirms the early arrival and the
+    // appointment moves to today (no fee in this clinic, so straight to the waiting room).
+    const confirm = page.getByRole('dialog', { name: 'Please confirm' });
+    await confirm.getByRole('button', { name: 'Check in today' }).click();
     // A page filter's hidden <option value="checked_in"> shares this text with the visible status badge.
     await expect(page.getByText('Checked in').and(page.locator(':visible')).first()).toBeVisible();
     await closeDialog(page);

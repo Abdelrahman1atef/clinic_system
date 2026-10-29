@@ -10,6 +10,7 @@ import {
   buttonClassName, type BadgeVariant,
 } from '../../ui';
 import { dateLocale } from '../../../utils/date';
+import { EditedMark } from '../../encounters/EditedMark';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const TAKE = 20;
@@ -142,7 +143,10 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                   </TableCell>
                   <TableCell>{providersApi.providerName(e.provider, i18n.language)}</TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge>
+                    <span className="flex flex-wrap items-center gap-ds-1">
+                      <Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge>
+                      <EditedMark at={e.reopened_at} by={e.reopened_by_user ? providersApi.providerName(e.reopened_by_user, i18n.language) : null} />
+                    </span>
                   </TableCell>
                   <TableCell className="max-w-[260px] truncate">{e.chief_complaint ?? <span className="text-text-faint">—</span>}</TableCell>
                   <TableCell className="tabular-nums">{e.counts.diagnoses}</TableCell>

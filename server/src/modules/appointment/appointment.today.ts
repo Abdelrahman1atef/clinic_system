@@ -96,6 +96,8 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<s
       ticket_number: row.ticket_number,
       called_at: row.called_at,
       call_count: row.call_count,
+      // 046 (MVP v1.44 §8 rule 28): the day it was booked for, when it was checked in on another day.
+      early_from_date: row.early_from_date,
     },
     // 041 (rule 25): who made the arrival.
     checked_in_by: row.checked_in_by ? (staff.get(row.checked_in_by) ?? null) : null,

@@ -27,7 +27,9 @@ describe('appointments: state machine', () => {
     expect(res.status).toBe(201);
     return res.body.data as { id: string; status: string; updated_at: string; start_time: string; date: string };
   };
-  const act = (id: string, action: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(body);
+  // 046 (MVP v1.44 §8 rules 28–29): these appointments are booked on later days — check-in and no-show confirm the early action.
+  const act = (id: string, action: string, body: Record<string, unknown> = {}) =>
+    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(['check-in', 'no-show'].includes(action) ? { early: true, ...body } : body);
 
   beforeAll(async () => {
     await resetDb();

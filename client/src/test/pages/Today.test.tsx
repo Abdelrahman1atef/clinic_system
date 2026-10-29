@@ -14,7 +14,9 @@ import { localToday } from '../../utils/date';
 
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, today: vi.fn(), get: vi.fn(), checkIn: vi.fn(), noShow: vi.fn(), complete: vi.fn(), nextAvailable: vi.fn() };
+  // 046: the board's day is fixed, not the clock — a no-show is never "before its time" here (the early-action
+  // confirmation has its own tests), so the test does not depend on the hour it runs at.
+  return { ...actual, today: vi.fn(), get: vi.fn(), checkIn: vi.fn(), noShow: vi.fn(), complete: vi.fn(), nextAvailable: vi.fn(), notStartedNow: vi.fn(() => false) };
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
@@ -235,7 +237,8 @@ describe('<Today>', () => {
       vi.mocked(appointmentsApi.noShow).mockResolvedValue({} as appointmentsApi.Appointment);
       renderToday(frontDesk);
       await userEvent.click(within(await cardOf('Sara Ali')).getByRole('button', { name: 'No-show' }));
-      expect(appointmentsApi.noShow).toHaveBeenCalledWith('a1');
+      // 046: a no-show at or after its time sends no `early` confirmation.
+      expect(appointmentsApi.noShow).toHaveBeenCalledWith('a1', {});
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenCalledTimes(2));
     });
 

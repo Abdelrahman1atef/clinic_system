@@ -479,13 +479,15 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * not satisfy the clinic's rule yet and the consultation fee of its visit category is above 0. An appointment whose provider or
  * patient can no longer be resolved has no fee to wait for.
  */
-export const checkInPaymentDue = async ({ appointment_id, actor }: CheckInPaymentQuery): Promise<boolean> => {
+export const checkInPaymentDue = async ({ appointment_id, actor, force = false }: CheckInPaymentQuery): Promise<boolean> => {
   const settings = await settingsOrThrow(actor.organization_id);
-  if (!settings.checkin_payment_required) return false;
+  // 046 (MVP v1.44 §8 rule 28): an arrival on another day (moved to today) pays first even when the clinic does not ask it.
+  if (!settings.checkin_payment_required && !force) return false;
   const apt = await repo.findAppointment(appointment_id, actor.organization_id);
   if (!apt) return false;
   const day = nowInZone(settings.timezone).date;
-  if (isoDate(apt.date) !== day) return false;
+  // An early arrival (force) is checked in today: its booked date is moved in the same write.
+  if (!force && isoDate(apt.date) !== day) return false;
   const live = await repo.findLiveByAppointment(apt.id);
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   try {

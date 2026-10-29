@@ -62,6 +62,8 @@ export interface CalendarGridProps {
   onMove?: (appointment: Appointment, target: MoveTarget) => void;
   /** Blocks whose reschedule is on its way — not draggable meanwhile. */
   moving?: readonly string[];
+  /** 046 (MVP v1.44 §8 rule 30): an action in a column's header (a doctor's *Reschedule day*), or none for that column. */
+  columnAction?: (columnKey: string) => { label: string; onClick: () => void } | null;
 }
 
 export interface MoveTarget {
@@ -83,7 +85,7 @@ const localNow = () => {
 
 const inside = (intervals: Interval[], from: number, to: number) => intervals.some((i) => toMinutes(i.start_time) <= from && to <= toMinutes(i.end_time));
 
-export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSelect, onSlotClick, now, canCheckIn, onCheckIn, checkingIn = [], canDrag, canDrop, onMove, moving = [] }: CalendarGridProps) {
+export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSelect, onSlotClick, now, canCheckIn, onCheckIn, checkingIn = [], canDrag, canDrop, onMove, moving = [] , columnAction}: CalendarGridProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const [dragged, setDragged] = useState<Appointment | null>(null);
@@ -150,6 +152,14 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
           <div key={col.key} className="border-b border-s border-border px-ds-2 py-ds-2 text-center text-sm font-semibold text-text" role="columnheader">
             {col.label}
             {holidayOf(col.date) && <span className="block text-[11px] font-normal text-text-secondary">{t('appointments.holiday_column', { name: holidayOf(col.date) })}</span>}
+            {(() => {
+              const extra = columnAction?.(col.key);
+              return extra ? (
+                <Button size="sm" variant="ghost" className="mt-ds-1 font-normal" onClick={extra.onClick}>
+                  {extra.label}
+                </Button>
+              ) : null;
+            })()}
           </div>
         ))}
 

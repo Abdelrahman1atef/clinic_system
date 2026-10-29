@@ -31,6 +31,13 @@ export const APPOINTMENT_KEYS: Readonly<Record<AppointmentEventKind, { title_key
   updated: { title_key: 'notification.appointment_updated.title', body_key: 'notification.appointment_updated.body' },
 };
 
+/** 046 (MVP v1.44 §8 rule 30): a doctor's day moved or cancelled in one go. */
+export const BULK_KEYS = {
+  moved: { title_key: 'notification.appointment_bulk_moved.title', body_key: 'notification.appointment_bulk_moved.body' },
+  received: { title_key: 'notification.appointment_bulk_received.title', body_key: 'notification.appointment_bulk_received.body' },
+  cancelled: { title_key: 'notification.appointment_bulk_cancelled.title', body_key: 'notification.appointment_bulk_cancelled.body' },
+} as const;
+
 export const MESSAGE_FAILED_KEYS = { title_key: 'notification.message_failed.title', body_key: 'notification.message_failed.body' } as const;
 
 export const FAILED_SUMMARY_KEYS = { title_key: 'notification.failed_summary.title', body_key: 'notification.failed_summary.body' } as const;

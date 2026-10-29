@@ -115,6 +115,9 @@ export interface EncounterListItem {
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
+  /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion*. */
+  reopened_at?: string | null;
+  reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   created_at: string;
   updated_at: string;
 }
@@ -139,6 +142,10 @@ export interface EncounterDetail {
   case_closed?: boolean;
   case_closed_at?: string | null;
   case_closed_by?: string | null;
+  /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion* (its appointment stays Completed). */
+  reopened_at?: string | null;
+  reopened_by?: string | null;
+  reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;

@@ -762,6 +762,7 @@ model User {
   intakes_recorded            VisitIntake[]                @relation("VisitIntakeRecordedBy")
   intakes_updated             VisitIntake[]                @relation("VisitIntakeUpdatedBy")
   encounters_case_closed      Encounter[]                  @relation("EncounterCaseClosedBy")
+  encounters_reopened         Encounter[]                  @relation("EncounterReopenedBy")
   encounters_no_charge        Encounter[]                  @relation("EncounterNoChargeBy")
   suggestions_dismissed       FindingSuggestionDismissal[] @relation("FindingSuggestionDismissedBy")
   coverages_recorded          PatientCoverage[]            @relation("PatientCoverageRecordedBy")
@@ -1114,6 +1115,8 @@ model Appointment {
   called_at           DateTime?
   called_by           String?             @db.Uuid
   call_count          Int                 @default(0)
+  /// 046 (MVP v1.44 §8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
+  early_from_date     DateTime?           @db.Date
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
@@ -1236,6 +1239,9 @@ model Encounter {
   case_closed       Boolean         @default(false)
   case_closed_at    DateTime?
   case_closed_by    String?         @db.Uuid
+  /// 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — shown *Edited after completion*.
+  reopened_at       DateTime?
+  reopened_by       String?         @db.Uuid
   status            EncounterStatus @default(in_progress)
   cancel_reason     String?         @db.VarChar(500)
   /// Spec §12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
@@ -1255,6 +1261,7 @@ model Encounter {
   provider              User                         @relation("EncounterProvider", fields: [provider_id], references: [id])
   creator               User                         @relation("EncounterCreatedBy", fields: [created_by], references: [id])
   case_closer           User?                        @relation("EncounterCaseClosedBy", fields: [case_closed_by], references: [id])
+  reopened_by_user      User?                        @relation("EncounterReopenedBy", fields: [reopened_by], references: [id])
   no_charge_setter      User?                        @relation("EncounterNoChargeBy", fields: [no_charge_by], references: [id])
   suggestion_dismissals FindingSuggestionDismissal[]
   diagnoses             Diagnosis[]

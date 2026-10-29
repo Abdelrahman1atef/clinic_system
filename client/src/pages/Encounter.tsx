@@ -57,6 +57,7 @@ import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTexta
 import {
   Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
+import { EditedMark } from '../components/encounters/EditedMark';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 
@@ -711,6 +712,7 @@ export default function Encounter() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
+            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
