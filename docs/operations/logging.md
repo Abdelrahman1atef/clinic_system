@@ -80,6 +80,7 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `message.dispatch.failed` | warn | `message_id`, `channel`, `will_retry` | yes | — | Patient message send attempt failed |
 | `mail.not_configured` | warn | `kind`, `length` | — | — | SMTP not configured, e-mail not sent |
 | `client.error` | warn | `route`, `error_class`, `client_version` | — | — | Client error reported |
+| `setup.action_refused` | info | `item`, `route` | — | — | 049: an action refused until a setup step is done (`consultation_fees` / `billing`, MVP v1.47 §5 SR4) — never the provider or patient |
 | `billing.subscription_paid` | info | `organization_id`, `subscription_id`, `first` | — | — | Subscription payment confirmed |
 | `billing.payment_failed` | warn | `organization_id`, `subscription_id`, `decline`, `retry` | — | — | Subscription charge failed (dunning) |
 | `billing.clinic_status` | info | `organization_id`, `from`, `to` | — | — | Clinic status moved by its subscription |

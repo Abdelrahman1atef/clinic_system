@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Receipt } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -8,14 +9,16 @@ import { isApiError } from '../api/client';
 import { formatMoney } from '../utils/money';
 import { currencyOptions } from '../utils/currencies';
 import {
-  Alert, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell,
-  TableRow, Toggle, useToast,
+  Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
+  TableHeaderCell, TableRow, Toggle, useToast,
 } from '../components/ui';
 import { useCurrency } from '../hooks/useCurrency';
+import { notifySetupChanged } from '../components/setup/setupSignal';
 
 interface SettingsForm {
   vat_rate: string;
   vat_exempt_citizens: boolean;
+  /** 049 (MVP v1.47 §5 SR2): '' = not chosen yet (never sent); '0' = free. */
   default_new_consultation_fee: string;
   default_follow_up_fee: string;
   payment_terms_days: string;
@@ -31,8 +34,8 @@ interface SettingsForm {
 const formOf = (s: settingsApi.BillingSettings): SettingsForm => ({
   vat_rate: s.vat_rate,
   vat_exempt_citizens: s.vat_exempt_citizens,
-  default_new_consultation_fee: s.default_new_consultation_fee,
-  default_follow_up_fee: s.default_follow_up_fee,
+  default_new_consultation_fee: s.default_new_consultation_fee ?? '',
+  default_follow_up_fee: s.default_follow_up_fee ?? '',
   payment_terms_days: String(s.payment_terms_days),
   max_discount_pct: s.max_discount_pct ?? '',
   // An answer from before 039 has neither: the defaults (on, the full patient share).
@@ -47,17 +50,23 @@ const CHECKIN_PAYMENT_RULES: readonly settingsApi.CheckinPaymentRule[] = ['full_
 /** An empty fee box sends `null` (use the default); anything else is the amount typed. */
 const feeInput = (value: string) => (value.trim() === '' ? null : value.trim());
 
+
 /**
  * 022 US1 (MVP v1.17 §12 rule 12, contracts/ui.md *AdminBillingSettings*): VAT rate, the citizen exemption, the default
  * consultation fees and payment terms, and each provider's own fees. Services Write (Owner, Admin) changes them; the tax
  * number is read from the organisation. Owner 2026-10-23 (MVP v1.37 §12 rule 34): the currency is chosen here, from every
- * ISO 4217 code, until the clinic's first issued invoice or payment locks it.
+ * ISO 4217 code, until the clinic's first issued invoice or payment locks it. 049 (MVP v1.47 §5 SR2–SR3): a default fee left empty
+ * reads *Not set* (0 means free, chosen on purpose); each provider whose fee for a category is not set carries a *Not set* badge;
+ * `?provider=<id>` (the *Finish setup* links and the refusal's *Fix it*) focuses that provider's row; until the settings were saved
+ * once the page says invoices cannot be issued before — any *Save* confirms them.
  */
 export default function AdminBillingSettings() {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
   const { user, updateUser } = useAuth();
   const toast = useToast();
+  const [searchParams] = useSearchParams();
+  const focusProvider = searchParams.get('provider');
   const [settings, setSettings] = useState<settingsApi.BillingSettings | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [fees, setFees] = useState<Record<string, { new_consultation_fee: string; follow_up_fee: string }>>({});
@@ -87,6 +96,14 @@ export default function AdminBillingSettings() {
     void load();
   }, [load]);
 
+  // 049: the provider named in the address (a *Finish setup* link, a refusal's *Fix it*) — their first fee box, once listed.
+  const listed = !!settings?.providers?.some((p) => p.id === focusProvider);
+  useEffect(() => {
+    if (!focusProvider || !listed) return;
+    const box = document.getElementsByName(`new-fee-${focusProvider}`)[0];
+    if (box instanceof HTMLElement) box.focus();
+  }, [focusProvider, listed]);
+
   const set = <K extends keyof SettingsForm>(field: K, value: SettingsForm[K]) => {
     setForm((prev) => (prev ? { ...prev, [field]: value } : prev));
     clearField(field);
@@ -101,8 +118,9 @@ export default function AdminBillingSettings() {
       const saved = await settingsApi.update({
         vat_rate: form.vat_rate.trim(),
         vat_exempt_citizens: form.vat_exempt_citizens,
-        default_new_consultation_fee: form.default_new_consultation_fee.trim(),
-        default_follow_up_fee: form.default_follow_up_fee.trim(),
+        // 049 (§5 SR2): a default typed is sent; an empty box is left out — a chosen default is never cleared back to "not set".
+        ...(form.default_new_consultation_fee.trim() ? { default_new_consultation_fee: form.default_new_consultation_fee.trim() } : {}),
+        ...(form.default_follow_up_fee.trim() ? { default_follow_up_fee: form.default_follow_up_fee.trim() } : {}),
         payment_terms_days: Number(form.payment_terms_days),
         max_discount_pct: form.max_discount_pct.trim() === '' ? null : form.max_discount_pct.trim(),
         checkin_payment_required: form.checkin_payment_required,
@@ -114,6 +132,8 @@ export default function AdminBillingSettings() {
       setSettings((prev) => (prev ? { ...prev, ...saved } : prev));
       setForm(formOf({ ...(settings as settingsApi.BillingSettings), ...saved }));
       toast.show({ variant: 'success', message: t('billingSettings.saved') });
+      // 049 (§5 SR7): the *Finish setup* list may have changed (fees chosen, the settings confirmed).
+      notifySetupChanged();
     } catch (err) {
       setFromError(err);
     } finally {
@@ -129,8 +149,13 @@ export default function AdminBillingSettings() {
     setError(null);
     try {
       const f = fees[id];
-      await settingsApi.updateFees(id, { new_consultation_fee: feeInput(f.new_consultation_fee), follow_up_fee: feeInput(f.follow_up_fee) });
+      const saved = await settingsApi.updateFees(id, { new_consultation_fee: feeInput(f.new_consultation_fee), follow_up_fee: feeInput(f.follow_up_fee) });
+      // 049: the row's *Not set* badge follows what was saved.
+      setSettings((prev) =>
+        prev ? { ...prev, providers: (prev.providers ?? []).map((p) => (p.id === id ? { ...p, new_consultation_fee: saved.new_consultation_fee, follow_up_fee: saved.follow_up_fee } : p)) } : prev
+      );
       toast.show({ variant: 'success', message: t('billingSettings.fees_saved') });
+      notifySetupChanged();
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
@@ -140,6 +165,10 @@ export default function AdminBillingSettings() {
 
   const currency = settings?.currency ?? user?.organization?.currency ?? 'SAR';
   const providerName = (p: settingsApi.ProviderFees) => (ar && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`);
+  // 049 (§5 SR2): a provider's box shows the clinic default it falls back to, or *Not set* when the clinic has none either.
+  const defaultHint = (value: string | null) => (value === null ? t('billingSettings.not_set') : t('billingSettings.default_is', { amount: formatMoney(value, currency, i18n.language) }));
+  const feeNotSet = (p: settingsApi.ProviderFees) =>
+    (p.new_consultation_fee === null && settings?.default_new_consultation_fee === null) || (p.follow_up_fee === null && settings?.default_follow_up_fee === null);
 
   return (
     <div>
@@ -150,6 +179,8 @@ export default function AdminBillingSettings() {
         <Skeleton />
       ) : settings && form ? (
         <div className="flex flex-col gap-ds-6">
+          {/* 049 (§5 SR3, §12 rule 17): no invoice is issued before these settings were reviewed and saved once. */}
+          {settings.billing_confirmed_at === null && <Alert variant="warning">{t('billingSettings.unconfirmed')}</Alert>}
           <Card>
             <form id="billing-settings-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
               {banner && <Alert variant="error">{banner}</Alert>}
@@ -157,8 +188,26 @@ export default function AdminBillingSettings() {
                 <Input name="vat_rate" label={t('billingSettings.vat_rate')} type="number" min="0" max="100" step="0.01" inputMode="decimal" value={form.vat_rate} error={fieldErrors.vat_rate} onChange={(e) => set('vat_rate', e.target.value)} />
                 <Input name="payment_terms_days" label={t('billingSettings.payment_terms_days')} type="number" min="0" max="365" step="1" hint={t('billingSettings.payment_terms_hint')} value={form.payment_terms_days} error={fieldErrors.payment_terms_days} onChange={(e) => set('payment_terms_days', e.target.value)} />
                 <Input name="max_discount_pct" label={t('billingSettings.max_discount_pct')} type="number" min="0" max="100" step="0.01" dir="ltr" hint={t('billingSettings.max_discount_hint')} value={form.max_discount_pct} error={fieldErrors.max_discount_pct} onChange={(e) => set('max_discount_pct', e.target.value)} />
-                <Input name="default_new_consultation_fee" label={`${t('billingSettings.default_new_fee')} (${currency})`} type="number" min="0" step={units.step} inputMode="decimal" value={form.default_new_consultation_fee} error={fieldErrors.default_new_consultation_fee} onChange={(e) => set('default_new_consultation_fee', e.target.value)} />
-                <Input name="default_follow_up_fee" label={`${t('billingSettings.default_follow_up_fee')} (${currency})`} type="number" min="0" step={units.step} inputMode="decimal" value={form.default_follow_up_fee} error={fieldErrors.default_follow_up_fee} onChange={(e) => set('default_follow_up_fee', e.target.value)} />
+                <Input
+                  name="default_new_consultation_fee"
+                  label={`${t('billingSettings.default_new_fee')} (${currency})`}
+                  type="number" min="0" step={units.step} inputMode="decimal"
+                  placeholder={t('billingSettings.not_set')}
+                  hint={t('billingSettings.free_hint')}
+                  value={form.default_new_consultation_fee}
+                  error={fieldErrors.default_new_consultation_fee}
+                  onChange={(e) => set('default_new_consultation_fee', e.target.value)}
+                />
+                <Input
+                  name="default_follow_up_fee"
+                  label={`${t('billingSettings.default_follow_up_fee')} (${currency})`}
+                  type="number" min="0" step={units.step} inputMode="decimal"
+                  placeholder={t('billingSettings.not_set')}
+                  hint={t('billingSettings.free_hint')}
+                  value={form.default_follow_up_fee}
+                  error={fieldErrors.default_follow_up_fee}
+                  onChange={(e) => set('default_follow_up_fee', e.target.value)}
+                />
               </div>
               <div>
                 <Toggle name="vat_exempt_citizens" label={t('billingSettings.vat_exempt_citizens')} checked={form.vat_exempt_citizens} onChange={(v) => set('vat_exempt_citizens', v)} />
@@ -230,14 +279,19 @@ export default function AdminBillingSettings() {
                       const name = providerName(p);
                       const f = fees[p.id] ?? { new_consultation_fee: '', follow_up_fee: '' };
                       return (
-                        <TableRow key={p.id}>
-                          <TableCell>{name}</TableCell>
+                        <TableRow key={p.id} data-testid={`provider-fees-${p.id}`} className={p.id === focusProvider ? 'bg-warning-bg' : undefined}>
+                          <TableCell>
+                            <span className="flex flex-wrap items-center gap-ds-2">
+                              <span>{name}</span>
+                              {feeNotSet(p) && <Badge variant="warning">{t('billingSettings.not_set')}</Badge>}
+                            </span>
+                          </TableCell>
                           <TableCell>
                             <Input
                               name={`new-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.new_fee'), name })}
                               type="number" min="0" step={units.step} inputMode="decimal"
-                              placeholder={t('billingSettings.default_is', { amount: formatMoney(settings.default_new_consultation_fee, currency, i18n.language) })}
+                              placeholder={defaultHint(settings.default_new_consultation_fee)}
                               value={f.new_consultation_fee}
                               onChange={(e) => setFee(p.id, 'new_consultation_fee', e.target.value)}
                             />
@@ -247,7 +301,7 @@ export default function AdminBillingSettings() {
                               name={`follow-up-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.follow_up_fee'), name })}
                               type="number" min="0" step={units.step} inputMode="decimal"
-                              placeholder={t('billingSettings.default_is', { amount: formatMoney(settings.default_follow_up_fee, currency, i18n.language) })}
+                              placeholder={defaultHint(settings.default_follow_up_fee)}
                               value={f.follow_up_fee}
                               onChange={(e) => setFee(p.id, 'follow_up_fee', e.target.value)}
                             />

@@ -129,6 +129,15 @@ describe('<VisitServicesCard>', () => {
       expect(onOpenInvoice).toHaveBeenCalledWith('inv1');
     });
 
+    // 049 (MVP v1.47 §12 rule 35): a fee never chosen is not "no fee" — the consultation is undecided.
+    it('reads *Fee not set* when the category\'s fee was never chosen, with *Set the fee* for who may set fees', () => {
+      renderCard({ consultation: consultation({ fee: null, amount: '0.00', state: 'fee_not_set' }) });
+      const row = within(screen.getByTestId('visit-consultation'));
+      expect(row.getByText('Fee not set')).toBeInTheDocument();
+      // The default test user holds no Services Write: no link it could not use.
+      expect(row.queryByRole('link', { name: 'Set the fee' })).toBeNull();
+    });
+
     it('a visit with only the consultation shows the table, not the empty state; no fee and waived read so', async () => {
       renderCard({ procedures: [], consultation: consultation({ visit_category: 'follow_up', fee: '0.00', amount: '0.00', state: 'no_fee' }) });
       expect(within(screen.getByTestId('visit-consultation')).getByText('Follow-up consultation')).toBeInTheDocument();

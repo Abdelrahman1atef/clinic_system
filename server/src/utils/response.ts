@@ -113,6 +113,13 @@ const logAccessDenied = (res: Response, messageKey: string): void => {
   logEvent('access.denied', { reason, key, method: req?.method ?? '', route: req ? routeOf(req) : '' });
 };
 
+/** 049 (MVP v1.47 §5 SR4): one line per `setup_required` refusal — the step and the route pattern, no ids or names. */
+const logSetupRefusal = (res: Response, details: unknown): void => {
+  if (!details || typeof details !== 'object' || (details as { code?: unknown }).code !== 'setup_required') return;
+  const req = res.req;
+  logEvent('setup.action_refused', { item: String((details as { item?: unknown }).item ?? ''), route: req ? routeOf(req) : '' });
+};
+
 export const errorResponse = <E = unknown>(
   res: Response,
   status: number,
@@ -125,6 +132,7 @@ export const errorResponse = <E = unknown>(
   // 029 (FR-011): one place covers every 403 refusal as a named security event, whatever middleware or service
   // produced it — never a second event per refusal (role/entitlement/tenant-status/support/platform/step-up).
   if (status === 403) logAccessDenied(res, messageKey);
+  if (status === 409) logSetupRefusal(res, errorDetails);
   const body: ErrorEnvelope<E> = {
     status: 'error',
     message: translate(res, messageKey, params) ?? messageKey,

@@ -13,6 +13,11 @@
  *   --owner-email <email>        required
  *   --owner-first-name <name>    optional, default "Owner"
  *   --owner-last-name <name>     optional, default "Account"
+ *   --owner-is-provider          optional flag: the Owner also treats patients (049, MVP v1.47 §5 SR8 — created with
+ *                                *Is provider*, so a solo doctor-owner books and starts visits without visiting *Users*)
+ *
+ * 049 (MVP v1.47 §5 SR2): the clinic starts with its default consultation fees *not set* and its billing settings not
+ * confirmed — its Owner's *Finish setup* list asks for them.
  *
  * The password comes from `OWNER_PASSWORD_FILE` (a file path — it never appears in shell history) or, when that is
  * not set and the process is interactive, a hidden TTY prompt. Refuses: the organisation already has an active
@@ -47,6 +52,8 @@ export interface BootstrapArgs {
   ownerEmail: string;
   ownerFirstName: string;
   ownerLastName: string;
+  /** 049 (MVP v1.47 §5 SR8): `--owner-is-provider`. */
+  ownerIsProvider?: boolean;
 }
 
 export class BootstrapRefusal extends Error {}
@@ -108,6 +115,7 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
         first_name: args.ownerFirstName,
         last_name: args.ownerLastName,
         password_hash,
+        ...(args.ownerIsProvider ? { is_provider: true } : {}),
       },
       [ownerRole.id]
     );
@@ -152,6 +160,7 @@ export const parseArgs = (argv: string[]): BootstrapArgs => {
     ownerEmail,
     ownerFirstName: value('owner-first-name') ?? 'Owner',
     ownerLastName: value('owner-last-name') ?? 'Account',
+    ownerIsProvider: argv.includes('--owner-is-provider'),
   };
 };
 

@@ -14,9 +14,11 @@
  *   pay* has something to collect), and `invoice` falling back to the check-in invoice for a visit without its own.
  * - 039 (MVP v1.35 §8 rule 22, §12 rule 33): the appointment module's check-in gate — whether the consultation must be paid before
  *   the waiting room (a check-in then waits at the desk as Awaiting payment).
+ * - 049 (MVP v1.47 §5 SR4–SR5): those gates refuse a fee never chosen (`setup_required`); the walk-in check-in asks before its
+ *   appointment is made; the `fee_missing` card field tells the board why a card offers no *Check in*.
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
-import { registerCheckInPaymentGate, registerWalkInVisitGate } from '../../shared/checkin-payment';
+import { registerCheckInPaymentGate, registerWalkInFeeCheck, registerWalkInVisitGate } from '../../shared/checkin-payment';
 import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
@@ -90,6 +92,14 @@ registerTodayCardField({
   },
 });
 
+// 049 (MVP v1.47 §8 rule 22, §5 SR5 a): the card's provider has no fee chosen for its category while the clinic collects first —
+// its check-in would be refused, so every board shows why (a yes / no, nothing about money; `false` when unknown).
+registerTodayCardField({
+  key: 'fee_missing',
+  fallback: false,
+  load: async (appointments, actor) => invoiceService.todayFeesMissing(appointments, await boardCategories(appointments, actor), actor.organization_id),
+});
+
 // 041 (MVP v1.40 §8 rule 25): *Fee taken by* — who recorded each payment of the check-in fee, for Payments Read holders only
 // (`null` for everyone else: no recorder, amount or method reaches them).
 registerTodayCardField({
@@ -119,3 +129,5 @@ registerSummarySource({
 registerCheckInPaymentGate(invoiceService.checkInPaymentDue);
 // Owner 2026-10-23 (MVP v1.37 §8 rule 22): a doctor's walk-in visit passes the desk while the consultation is due.
 registerWalkInVisitGate(invoiceService.walkInVisitPaymentDue);
+// 049 (MVP v1.47 §8 rule 23): the desk's walk-in check-in is refused before its appointment is made when the fee was never chosen.
+registerWalkInFeeCheck(invoiceService.assertWalkInFeeSet);

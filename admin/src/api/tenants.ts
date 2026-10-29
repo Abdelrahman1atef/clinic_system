@@ -235,8 +235,11 @@ export const platformDefault = async (id: string, channel: ChannelName, enabled:
 export interface CreateTenantInput {
   organization: { name: string; name_ar: string | null; slug: string; type: TenantType; country: string; currency: string; timezone: string; locale: 'ar' | 'en' };
   branch: { name: string; code: string; country: string };
-  /** `temporary_password` (v1.39 §25 rule P61): a first-time password instead of the e-mailed set-password link. */
-  owner: { first_name: string; last_name: string; email: string; temporary_password?: string };
+  /**
+   * `temporary_password` (v1.39 §25 rule P61): a first-time password instead of the e-mailed set-password link. `is_provider` (049,
+   * MVP v1.47 §5 SR8): the Owner also treats patients.
+   */
+  owner: { first_name: string; last_name: string; email: string; temporary_password?: string; is_provider?: boolean };
   /** 028: start as a trial (ends after TRIAL_DAYS) and/or on an explicit plan. */
   trial?: boolean;
   plan_id?: string;

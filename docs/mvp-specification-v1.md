@@ -1,6 +1,19 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.46 (1.46 — 2026-10-28, feature 048 (registration polish, the clinic's feedback of 2026-10-27;
+> **Document Version:** 1.47 (1.47 — 2026-10-28, feature 049 (setup readiness; owner request and decisions 2026-10-28): §5
+> *Setup Readiness Amendment* SR1–SR9 — a *Finish setup* list for the Owner and Admins (a dashboard card, and a bar on every
+> screen until the required steps are done), computed from the clinic's data, for every clinic (not only sign-ups): a
+> provider, each provider's consultation fees, the billing settings confirmed, working hours in every branch; a consultation
+> fee **not set** is not 0 — the clinic's default fees are optional (NULL = not chosen), a fee of 0 is chosen on purpose
+> (free), and only the actions that need an undecided fee or unconfirmed billing settings are refused, with 409
+> `setup_required` and a link to fix them (check-in and walk-in check-in while the clinic collects first or the arrival is
+> early, a doctor's walk-in visit, the check-in invoice, issuing an invoice); `Organization.billing_confirmed_at`; the Owner
+> can be made a provider when the clinic is created (sign-up, console, `bootstrap --owner-is-provider`); §6 `is_provider`
+> row; §8 rules 22–23; §9 rule 8; §12 Organization row and rules 12, 14, 17, 27, 28, 35; §19; §20 note; §21 *Setup
+> readiness*; §22 step 0; §25 P15; §26 G21–G22. Existing clinics (owner decision D1 = A): a default fee of exactly 0 becomes
+> *not set* (asked once), other values and every provider's own fee stay; the billing settings count as confirmed from
+> their first recorded save, first issued invoice or first payment.)
+> (1.46 — 2026-10-28, feature 048 (registration polish, the clinic's feedback of 2026-10-27;
 > owner decisions 2026-10-28): §7 rule 12 — a patient without a photo shows a man or woman figure for a male or female
 > patient, initials only when the gender is not recorded or `other`; `gender` row — the Male / Female choice carries the
 > same figure; `date_of_birth` row and rule 15 — a date of birth (and an import's registration date) is never after the
@@ -653,6 +666,7 @@ erDiagram
 | signup_at          | Timestamp | Optional             | *v1.26* — set when the clinic was created by self-service sign-up (§26 G21) |
 | first_appointment_at | Timestamp | Optional           | *v1.26* — the first appointment booked in the clinic (funnel, §26 G23) |
 | onboarding_hidden_at | Timestamp | Optional           | *v1.26* — the Owner/Admin hid the onboarding checklist (§26 G22) |
+| billing_confirmed_at | Timestamp | Optional           | *v1.47* — the first save of the billing settings (§12 rule 12; §5 SR3) — no invoice is issued before it |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -753,6 +767,55 @@ erDiagram
     in the platform audit log).
 16. *v1.23*: an organisation has one or more specialties (§26 rule G7), set from the platform; dental clinics have
     Dentistry as their primary specialty.
+17. *v1.47*: a clinic is **ready for work** once the required steps of its setup list are done — *Setup Readiness
+    Amendment* below.
+
+### Setup Readiness Amendment (*v1.47*, feature 049)
+
+Owner request and decisions of 2026-10-28: a doctor started a visit for a patient with no appointment before any fee was
+taken, because the clinic had never set its fees — an undecided fee read as 0. *"The owner must set up this requirement
+first … make the system always check if there are settings that need setup before starting work."* A clinic may be one
+doctor who is also its Owner and Admin, and one receptionist.
+
+- **SR1 — The setup list.** Computed from the clinic's data, never ticked by hand. **Required**: `provider` (at least one
+  active user with `is_provider`), `consultation_fees` (every active or invited provider has a new-consultation and a
+  follow-up fee — their own, else the clinic default — chosen, 0 allowed), `billing` (`billing_confirmed_at` set), `hours`
+  (every active branch has an open working day). **Recommended**: profile, rooms, services, staff, messaging, first
+  patient, first appointment (§26 G22). A step of a module the clinic is not entitled to is left out (`core.billing` off →
+  no `consultation_fees`, no `billing`). The clinic is **ready** when every required step is done.
+- **SR2 — "Not set" is not 0.** `Organization.default_new_consultation_fee` / `default_follow_up_fee` are optional; NULL =
+  not chosen; a new clinic starts with both NULL. A chosen value (0 = free) can be changed, never cleared. A provider's own
+  fee NULL = the clinic default. A provider's fee for a category is their own, else the clinic's, else **not set** (§12 rule
+  14).
+- **SR3 — Billing settings confirmed.** The first `PUT /billing-settings` (any save, a confirming one too) sets
+  `billing_confirmed_at`, recorded in that save's audit entry; later saves keep it.
+- **SR4 — Refusal.** Only the actions of SR5 are refused, with 409, the message `setup.consultation_fee_not_set` (naming the
+  provider) or `setup.billing_not_confirmed`, and `{ code: 'setup_required', item, provider_id?, path }`; the app shows one
+  toast with *Fix it* (to `path`) for a holder of the grant that fixes it (Services Write for fees and billing settings),
+  else "Ask an owner or an admin". Each refusal is logged as `setup.action_refused` (the step and the route only). Fee and
+  billing refusals apply only to a clinic entitled to `core.billing`.
+- **SR5 — Gated actions.** (a) A check-in (§8 rule 22) or walk-in check-in (§8 rule 23) of a provider whose fee for the visit
+  category is not set, while the clinic collects first or the arrival is early (§8 rule 28) — before anything is written (no
+  walk-in appointment is created); (b) a doctor's walk-in visit with the same fee not set while the clinic collects first;
+  (c) the check-in invoice of such an appointment (§12 rule 28); (d) issuing any invoice while `billing_confirmed_at` is not
+  set, and issuing a visit's invoice whose consultation is not billed by a check-in invoice while its fee is not set (§12
+  rule 17).
+- **SR6 — Never refused for setup.** Everything else: registration, booking (§8 rule 1 decides), check-in while the clinic
+  does not collect first, *Let in without payment*, charting, completing a visit (§12 rules 13 and 27 decide its billing),
+  payments on issued invoices, reports, messages.
+- **SR7 — Who sees it.** `GET /api/v1/onboarding` (Organization Read — Owner, Admin) answers `ready` and each step with
+  `required`, `done`, `path`, `blocks` and `missing` (the providers and the fees they lack, invited ones included; the
+  branches without hours), for every clinic. A card on the dashboard; a bar on every other screen while not ready (not on a
+  suspended or cancelled clinic); *Hide* (G22) only once ready, and `hidden` holds only while ready — a required step undone
+  later (a new doctor without fees) shows card and bar again. The `provider` step offers *I treat patients myself* (the
+  user's own `PUT /users/:id`, Users Write) and *Add a doctor*. The Today card of an appointment whose fee is missing reads
+  *Fee not set* (card field `fee_missing`) instead of *Check in*; the walk-in dialog says the same and keeps *Check in* off.
+- **SR8 — The Owner who treats patients.** Every way a clinic is made (§25 P15 — console, sign-up G21, `bootstrap
+  --owner-is-provider`) asks whether the Owner treats patients; yes → the Owner is created with `is_provider = true`.
+- **SR9 — Upgrade.** On v1.47 an existing clinic's default fee of exactly 0 becomes NULL (not set) and any other value
+  stays; provider fees stay; `billing_confirmed_at` = the earliest of its first recorded billing-settings save, first issued
+  invoice or first payment (none → not confirmed). Rolling back past v1.47 runs `prisma/rollback/…_setup_readiness.sql`
+  first (NULL → 0).
 
 ### API Endpoints
 
@@ -812,7 +875,7 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 | avatar_bytes       | Integer   | Optional             | *v1.23* — stored size of the photo (storage limit, §25 rule P35) |
 | employee_number    | String    | Optional, max 30, unique per organisation | *v1.16* — staff number shown on the dashboard card |
 | default_room_id    | UUID      | FK → Room (opt., same branch) | *v1.16* — the provider's usual room, shown on cards |
-| is_provider        | Boolean   | Default: false       | Is this user a clinical provider?  |
+| is_provider        | Boolean   | Default: false       | Is this user a clinical provider? *v1.47*: the Owner gets `true` at creation when the creator says the Owner treats patients (§5 SR8) |
 | specialty          | String    | Optional             | Medical specialty (if provider)    |
 | license_number     | String    | Optional             | Professional license               |
 | status             | Enum      | active / inactive / suspended / invited | *v1.26* `invited`: created by an invitation, cannot sign in until it is accepted (rule 25) |
@@ -1663,7 +1726,9 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       payment** (`check_in_time` = the arrival) when the setting is on, the appointment is dated today (organisation
       calendar), the consultation fee of its visit category (§12 rule 14 — the provider's fee, else the clinic default;
       the fee §12 rule 28 charges) is above 0 and its live check-in invoice does not satisfy the clinic's rule (§12 rule
-      33); otherwise to Checked-in as before. The answer is the appointment (its `status` says which). A user without
+      33); otherwise to Checked-in as before. The answer is the appointment (its `status` says which). *v1.47*: when the
+      fee of the visit category is **not set** (§5 SR2) and the clinic collects first (or the arrival is early, rule 28),
+      the check-in is refused with `setup_required` (§5 SR4) and nothing changes. A user without
       Invoices Create checks patients in the same way; the payment then waits for a colleague, or the let-in below.
       Checking in an Awaiting-payment appointment again admits it only when no payment is due any more (the setting
       switched off, or the invoice paid); while one is due it is refused with 409 `appointment.payment_required`.
@@ -1689,7 +1754,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     so `POST /appointments/walk-in` (`patient_id`, `provider_id`, optional `chief_complaint` and `type`, default *new*;
     Appointments Update with its scope and Appointments Create) books the clinic's current minute (organisation time zone)
     for the provider's slot length at the branch (else 30), source *walk-in*, and checks the patient in at once — rule 22
-    still decides Checked-in or Awaiting payment. None of rule 1's booking checks apply: no working hours, holiday, day off
+    still decides Checked-in or Awaiting payment (*v1.47*: a fee not set while the clinic collects first →
+    `setup_required` before the appointment is made, §5 SR5). None of rule 1's booking checks apply: no working hours, holiday, day off
     or free slot is needed, also after the clinic's or the doctor's working time; a booking already in that time answers
     only the warning `appointment.walk_in_overlap`. A doctor with *own* scope checks in walk-ins for themselves only (another
     provider → 400 on `provider_id`). Audited as an appointment create and update `appointment.walk_in_checkin:<number>`.
@@ -1697,7 +1763,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     A doctor's **walk-in visit** (`POST /encounters` without an appointment, §9 rule 1) skips the desk, so while rule 22 makes
     the consultation due first (the setting on and today's fee of this patient with this provider above 0) it is refused
     with 409 `encounter.walk_in_payment_required`; the patient file then offers the doctor *Walk-in check-in* (themselves
-    chosen) instead of *Walk-in visit*, and the doctor starts the visit from the board once it is paid or let in.
+    chosen) instead of *Walk-in visit*, and the doctor starts the visit from the board once it is paid or let in. *v1.47*:
+    while the clinic collects first, a fee **not set** is refused with `setup_required` (it was let through as 0).
 
 ### Waiting-Room Amendment (*v1.40*, feature 041)
 
@@ -2031,7 +2098,9 @@ Appointment → Completed
 5. Diagnoses and procedures belong to an encounter, but also have a `patient_id` for timeline queries.
 6. Procedure `unit_price` is captured at the time of the procedure (snapshot), not a live reference to the service price.
 7. Procedures linked to a Treatment Plan should update the `PlannedProcedure` status to "completed".
-8. Only providers (users with `is_provider = true`) can create/complete encounters.
+8. Only providers (users with `is_provider = true`) can create/complete encounters. *v1.47*: an Owner who treats patients
+   marks themselves a provider in one click from the setup list (*I treat patients myself*, §5 SR7), or is created one
+   (§5 SR8).
 9. A completed encounter cannot be edited unless by an Admin (with audit trail).
 10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit*, and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
@@ -3133,7 +3202,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 |---|---|
 | Service | `is_active` is replaced by `status` (enum `active` / `inactive`); `default_price` is the stored price; + `line_kind` (enum `procedure` / `medication` / `other`, default `procedure`), `vat_exempt` (Boolean, default false); `code` unique per organisation when set; + `updated_at` |
 | ServiceCategory | + `created_at`, `updated_at`; services may have no category |
-| Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee` (Decimal, default 0), `default_follow_up_fee` (Decimal, default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
+| Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee`, `default_follow_up_fee` (Decimal, optional — *v1.47*: NULL = not chosen, a new clinic starts with both NULL, §5 SR2; before v1.47 default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
 | User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
 | Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` |
 | InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
@@ -3153,7 +3222,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 
 12. **Billing settings** (`GET`/`PUT /billing-settings`, Services Write — Owner and Admin): the Organization fields
     above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
-    issued invoices, and are audited.
+    issued invoices, and are audited. *v1.47*: the first save sets `billing_confirmed_at` (§5 SR3); a default fee left
+    empty stays *not set* and a chosen one is never cleared; the answer carries both (`null` = not set) and lists invited
+    providers with the active ones.
 13. **Automatic draft**: completing an encounter (§9 rule 4) creates its draft invoice in the same request, right
     after the completion is saved and in a transaction of its own, unless a non-cancelled invoice exists for it; the
     completion response carries the draft's `invoice_id`; failure to prepare the draft never blocks completion (the error is
@@ -3161,9 +3232,10 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     of its draft; an issued invoice is left alone. Encounters completed before v1.17 are invoiced on demand.
     *Revised 2026-10-08 (owner decision)*: **no draft is created when the encounter has nothing billable** (rule 27) — the
     completion response then carries no `invoice_id`, and the encounter takes its no-charge reason instead.
-14. **Lines from an encounter**: one `consultation` line when the fee is > 0 — `new_consultation` encounters use the
-    provider's `new_consultation_fee` else the organisation default; `follow_up` encounters use the provider's
-    `follow_up_fee` else `default_follow_up_fee` (0 by default, so no line) — plus one `procedure` (or the service's
+14. **Lines from an encounter**: one `consultation` line when the fee is **chosen** and > 0 — `new_consultation` encounters
+    use the provider's `new_consultation_fee` else the organisation default; `follow_up` encounters use the provider's
+    `follow_up_fee` else `default_follow_up_fee` (*v1.47*: not set by default; a chosen 0 means no line); a fee **not set**
+    (§5 SR2) adds no line and leaves the visit's consultation undecided (rule 17 refuses its issue) — plus one `procedure` (or the service's
     `line_kind`) line per completed procedure with its `unit_price`, `quantity`, `discount`, `tooth_number`,
     `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
     plan invoice of their planned item, are left out.
@@ -3182,7 +3254,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 17. **Issue and numbering**: issuing a draft (Invoices Create — the user who prepared and reviewed it) assigns
     `INV-YYYY-00001` (yearly per organisation, no gaps, under a lock), sets `issued_at/by` and `due_date` = issue date +
     `payment_terms_days`; lines are then frozen. Editing a draft's lines and header and refreshing it also need Invoices
-    Create. A zero-total invoice is issued directly as `paid` (§21 Billing #3).
+    Create. A zero-total invoice is issued directly as `paid` (§21 Billing #3). *v1.47*: refused with `setup_required`
+    (§5 SR4) while `billing_confirmed_at` is not set, and for a visit's invoice whose consultation is undecided (rule 14)
+    and not billed by a check-in invoice (rule 29) — after the fee is chosen, *Refresh* adds the line.
 18. **Payments and refunds**: payments (Payments Create) go to `issued`, `partially_paid` or `overdue` invoices, never
     above `patient_balance`; methods `cash` / `card` / `bank_transfer` / `other` (`insurance` is recorded through
     insurer payments). Each gets `PAY-00001` (per organisation). A refund (Payments Refund) is a `refund` row linked to
@@ -3230,8 +3304,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
       records the waiver).
     - **On completion** with nothing billable no draft is created and the encounter stores a system reason:
       `covered_by_plan` when it had completed procedures and every one was already billed elsewhere, else `free_follow_up`
-      for a `follow_up` encounter; otherwise (e.g. a new consultation at a fee of 0, or an inactive patient, whose draft
-      is skipped) no reason. A system reason records the completing provider and the time; a later fee change never
+      for a `follow_up` encounter whose follow-up fee was **chosen** 0; otherwise (*v1.47*: a fee not set — §5 SR2 — the
+      consultation is undecided; a new consultation at a fee of 0; an inactive patient, whose draft is skipped) no
+      reason, so the visit stays *Not invoiced*. A system reason records the completing provider and the time; a later fee change never
       alters a stored reason.
     - **Billing state** of a completed encounter, in this order: a live (non-cancelled) invoice → *invoiced* (with its
       status); else a reason → *no charge* (with the reason); else *not invoiced*.
@@ -3299,7 +3374,8 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     (rule 16) and one `consultation` line at the fee of rule 14 for the visit category of §9 rule 23 (the encounter's
     fixed category when one exists, else the rule's answer for the appointment's provider and day). It is refused with
     409 `invoice.appointment_not_billable` for an appointment of another day or in another status, with
-    422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect), and with 409
+    422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect; *v1.47*: with 409
+    `setup_required` when it is **not set**, §5 SR4), and with 409
     `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
     consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
     and credited (rule 20) as any other; an Invoices Read holder sees it on the patient's *Billing* tab and the
@@ -3367,7 +3443,8 @@ desk before waiting for the doctor (§8 rule 22).
     category; **where it is billed** — the appointment's live check-in invoice (rule 29) when it has a consultation line, else
     the visit's live invoice when it has one (`check_in_invoice` / `visit_invoice`, with the invoice id, number — none on a
     draft — and status), *not on the invoice* when a live invoice exists without that line (removed by hand), the encounter's
-    rule-27 no-charge reason (`no_charge`), `no_fee` when the fee is 0, else `pending` (added when the visit is completed;
+    rule-27 no-charge reason (`no_charge`), `no_fee` when the fee is 0, *v1.47* `fee_not_set` (with `fee: null`; who holds
+    Services Write gets *Set the fee* — §5 SR4) when it is not set and nothing bills it yet, else `pending` (added when the visit is completed;
     a completed visit without an invoice reads *Not invoiced*). The amount is the invoice line's total when it is on an
     invoice, the fee when pending, else 0. The row is read-only — the fee comes from the doctor's or the clinic's fees and is
     changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
@@ -4498,6 +4575,11 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | text_suggestions | (organization_id, context, is_active), (user_id) | B-Tree (*v1.36*) |
 | text_suggestions | (organization_id, seed_key)                    | Unique (*v1.36*) |
 
+*v1.47* (feature 049, §5 SR2–SR9): `organizations.default_new_consultation_fee` / `default_follow_up_fee` nullable without a
+default; + `organizations.billing_confirmed_at`; + `pending_signups.owner_is_provider` (Boolean, default false). No new table
+or index; no row-level-security change. Migration `…_setup_readiness` with the SR9 data step (one organisation at a time
+under its own policies) and a rollback script (`prisma/rollback/…_setup_readiness.sql`: NULL → 0, NOT NULL, default 0).
+
 ### Migrations
 
 All schema changes are managed through versioned migration files:
@@ -4706,6 +4788,10 @@ migrations/
   (Owner, Admin) creates, edits, reorders, deactivates and deletes the clinic-wide ones and opens the management list.
   Another user's personal suggestion reads as not found. Existing organisations' system roles receive the defaults
   once, on upgrade; custom roles receive neither.
+- *v1.47* (setup readiness, §5 SR1–SR9): no new permission and no new route. The setup list is Organization Read (Owner,
+  Admin); fixing it uses existing grants — Services Write (fees, billing settings), Branches Write (hours), Users Write
+  (*I treat patients myself*, *Add a doctor*). A `setup_required` refusal is not a permission refusal: it answers every role
+  the same way. The Today card field `fee_missing` is read by every board reader (it says nothing about money).
 
 ---
 
@@ -4750,6 +4836,23 @@ migrations/
 | 3 | A member's branches change while they are signed in | The next request uses the new set; the switcher falls back to the default when the active branch was removed |
 | 4 | The default branch is removed from a member's set | Refused — the default is always one of them (choose another default first) |
 | 5 | A clinic with one branch | Nothing changes: no switcher, every list is that branch |
+
+### Setup readiness (*v1.47*, §5 SR1–SR9)
+
+| # | Edge Case | Business Rule |
+|---|-----------|---------------|
+| 1 | Doctor's fee not set, clinic collects first, patient arrives | Check-in and walk-in check-in refused with the link (`setup_required`); nothing written, no walk-in appointment made |
+| 2 | Same, clinic does not collect first | Check-in allowed; at completion no consultation line and no `free_follow_up` (*Not invoiced*); the issue waits for the fee, then *Refresh* adds the line |
+| 3 | A fee of 0 chosen | Free: no line, `free_follow_up` for a follow-up, check-in invoice refused as `invoice.no_consultation_fee` |
+| 4 | A doctor's own fee cleared while the clinic default is not set | The doctor is *not set* again; card and bar return |
+| 5 | New doctor (ticked or invited) without own fees | Listed under consultation fees until covered by own or default fees |
+| 6 | First invoice before the billing settings were saved | Refused with the link; one *Save* confirms (the currency then locks at the first issue, §12 rule 34) |
+| 7 | Required step done, then undone | The hidden card and the bar come back |
+| 8 | Clinic without the billing module | No fee or billing steps; no setup refusal |
+| 9 | Existing clinic on upgrade | Default 0 → not set; other values kept; confirmation from its history (§5 SR9) |
+| 10 | Appointment already *Awaiting payment* when its fee is cleared | *Take payment* refused with the link; *Let in without payment* stays (§8 rule 22) |
+| 11 | Early arrival (§8 rule 28) with the fee not set | Refused even when the clinic does not collect first (an early arrival always pays first) |
+| 12 | Suspended or cancelled clinic | Its status bar wins; the setup bar is not shown |
 
 ### Encounter
 
@@ -5040,6 +5143,11 @@ The following end-to-end workflow must work without errors:
 22. Owner views daily dashboard with accurate metrics
 23. Admin views audit log showing all actions
 ```
+
+*v1.47* — step 0 note (§5 SR1–SR9): a clinic made by `bootstrap` (or the console, or sign-up) starts **not ready** — its
+default consultation fees are not set and its billing settings unconfirmed, so a check-in while the clinic collects first
+(step 8) and an issue (step 18) would be refused with `setup_required`. Before step 8 the Owner sees the *Finish setup* bar,
+chooses the fees (0 = free) and saves *Billing settings* once; the 23 steps then run as before.
 
 ### Module-Level Acceptance Criteria
 
@@ -5431,6 +5539,9 @@ unique per organisation and date.
   and automations, the service catalogue and billing defaults, and the Owner (no password); it then sends the Owner a
   set-password link (§6 rule 10's reset flow, organisation language) — or, *v1.39*, the Owner gets the first-time
   password of rule P61 instead. The seed and start-up provisioning use the same routine. A slug or Owner e-mail already used is refused before anything is created.
+  *v1.47*: the request may say the Owner treats patients (`owner.is_provider`, a strict yes / no — the console's *The owner
+  also treats patients*, §5 SR8): the Owner is then created with `is_provider = true`. A new clinic's default consultation
+  fees start not set and its billing settings unconfirmed (§5 SR2–SR3) — its *Finish setup* list asks for them.
 
 **Isolation**
 
@@ -6214,7 +6325,8 @@ remembered until it expires so it cannot be used twice.
 
 **PendingSignup** — `id`, `email_normalized` (unique), `clinic_name`, `clinic_name_ar`, `owner_first_name`,
 `owner_last_name`, `phone_e164`, `country`, `city`, `specialty_id`, `password_hash`, `terms_version`, `language`,
-`attribution` JSONB, `token_hash` (unique), `expires_at`, `created_at`. Platform-level (no organisation).
+`attribution` JSONB, `token_hash` (unique), `expires_at`, `created_at`; *v1.47* `owner_is_provider` (Boolean, default false
+— G21, §5 SR8). Platform-level (no organisation).
 
 **SiteEvent** — `id`, `name` (allow-listed), `props` JSONB (allow-listed keys, no personal data), `session_id` (random
 per tab), `language`, `path`, `occurred_on` (date), `created_at`. Platform-level; rows older than 13 months are removed
@@ -6250,13 +6362,19 @@ daily.
   token provisions the clinic through §25 rule P15 as a **trial** with the chosen specialty as primary, the owner's
   password from the sign-up (no set-password e-mail), `signup_at`, a lead with source `trial` linked to it (G9), deletes
   the PendingSignup and answers with the login payload (cookie session, §6 rule 14). A used or expired token is refused;
-  a token whose clinic already exists answers `already_verified`.
+  a token whose clinic already exists answers `already_verified`. *v1.47*: the form also asks *Do you also treat
+  patients?* (Yes / No, nothing preselected, required on the page; `owner_is_provider`, a strict yes / no, optional in the
+  API for older pages), stored on the PendingSignup (`owner_is_provider`, Boolean, default false) and passed to P15 (§5 SR8).
 - **G22** — **Onboarding checklist** (`GET /api/v1/onboarding`, Owner and Admin): items computed from the clinic's data
   — profile (logo or VAT number), working hours on at least one day, at least one room, at least one active service of
   the clinic's own (added, renamed or priced differently from the seeded default list, which every clinic starts with),
   another staff member (active or invited), billing settings saved (a recorded save), a messaging channel connected (optional), first
   patient, first appointment — each with its screen; `POST /api/v1/onboarding/hide` sets `onboarding_hidden_at`, allowed
-  once every required item is done.
+  once every required item is done. *v1.47*: it is the *Finish setup* list of §5 SR1 and SR7, for **every** clinic (not
+  only sign-ups): **required** — a provider, each provider's consultation fees, the billing settings confirmed
+  (`billing_confirmed_at`, not the audit trail) and working hours in every active branch; **recommended** — profile,
+  rooms, services, staff, messaging, first patient, first appointment. The answer adds `ready` and, per item, `blocks`
+  and `missing`; `hidden` holds only while ready; `hide` as before (409 `errors.onboarding_incomplete` while not ready).
 - **G23** — The first appointment booked in a clinic sets `first_appointment_at` once; the funnel reports minutes from
   `signup_at`.
 - **G24** — **Public site**: a static bilingual site (Arabic at `/`, English at `/en/`) built from snapshots of G14's

@@ -1,102 +1,207 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import app from '../../src/app';
+import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, bearer, createUserWithRoles, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, loginAs, bearer, createUserWithRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
+import { createClinic } from '../setup/identity';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { msg } from '../setup/i18n';
 import { seedBranchServices } from '../../src/modules/service/service.service';
 import { servicesReviewed } from '../../src/modules/onboarding/onboarding.service';
 import { DEFAULT_SERVICES } from '../../src/modules/service/service.seed';
 
-/** 031 (MVP v1.26 §26 G22–G23; contracts/clinic-api.md *Onboarding*). */
+/**
+ * 031 (MVP v1.26 §26 G22–G23; contracts/clinic-api.md *Onboarding*) and 049 (MVP v1.47 §5 SR1, SR7): the *Finish setup* list of
+ * every clinic — required steps (a provider, each provider's consultation fees, the billing settings confirmed, working hours in
+ * every branch) then the recommended ones — computed from the clinic's own data, never ticked by hand.
+ */
 const API = '/api/v1/onboarding';
 
-describe('onboarding checklist', () => {
+interface Item {
+  key: string;
+  required: boolean;
+  done: boolean;
+  path: string;
+  blocks: string[];
+  missing: { kind: string; id: string; invited?: boolean; fees?: string[] }[];
+}
+
+const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours'];
+const RECOMMENDED = ['profile', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
+
+describe('onboarding checklist — the Finish setup list', () => {
   let ctx: SeededContext;
   let token: string;
-  const doneOf = async () => {
-    const res = await request(app).get(API).set(bearer(token));
+  let invitedId: string;
+
+  const read = async (as?: string) => {
+    const res = await request(app).get(API).set(bearer(as ?? token));
     expect(res.status).toBe(200);
-    return { body: res.body.data, done: Object.fromEntries(res.body.data.items.map((i: { key: string; done: boolean }) => [i.key, i.done])) };
+    const items = res.body.data.items as Item[];
+    const byKey = new Map(items.map((i) => [i.key, i]));
+    return { body: res.body.data, items, item: (key: string) => byKey.get(key) as Item };
   };
+  const put = (url: string, body: Record<string, unknown>) => request(app).put(`/api/v1/${url}`).set(bearer(token)).send(body);
 
   beforeAll(async () => {
     await resetDb();
     await startAudit();
-    ctx = await seedOrgBranchAdmin();
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { signup_at: new Date(Date.now() - 12 * 60 * 1000) } });
+    // A clinic as the product makes it (§5 SR2): no default fee chosen, billing settings not confirmed — and made from the
+    // console (no `signup_at`): 049 lists the steps for every clinic, not only self-service sign-ups.
+    ctx = await seedOrgBranchAdmin({ setup: false });
     await seedBranchServices(ctx.branchId, ctx.organizationId);
     token = await loginAs(app);
   });
   afterAll(disconnectDb);
 
-  it('lists every item open for a fresh sign-up clinic, in order, each with its screen', async () => {
-    const { body } = await doneOf();
-    expect(body).toMatchObject({ hidden: false, first_appointment_at: null, minutes_to_first_appointment: null });
-    expect(body.items.map((i: { key: string }) => i.key)).toEqual(['profile', 'hours', 'rooms', 'services', 'staff', 'billing', 'messaging', 'first_patient', 'first_appointment']);
-    expect(body.items.every((i: { done: boolean }) => !i.done)).toBe(true);
-    expect(body.items.find((i: { key: string }) => i.key === 'messaging')).toMatchObject({ required: false, path: '/admin/communication' });
-    expect(body.items.find((i: { key: string }) => i.key === 'first_appointment')).toMatchObject({ required: true, path: '/appointments' });
+  it('is listed for a clinic made without sign-up: the required steps first, each with its screen and what it holds back', async () => {
+    const { body, items, item } = await read();
+    expect(body).toMatchObject({ ready: false, hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null });
+    expect(items.map((i) => i.key)).toEqual([...REQUIRED, ...RECOMMENDED]);
+    expect(items.filter((i) => i.required).map((i) => i.key)).toEqual(REQUIRED);
+    expect(item('provider')).toMatchObject({ done: false, path: '/admin/users', blocks: ['booking', 'visits'], missing: [] });
+    expect(item('billing')).toMatchObject({ done: false, path: '/admin/billing', blocks: ['issue_invoice'] });
+    expect(item('consultation_fees')).toMatchObject({ path: '/admin/billing', blocks: ['check_in', 'walk_in', 'visit_invoice'] });
+    expect(item('hours')).toMatchObject({ done: false, path: '/admin/branch', missing: [{ kind: 'branch', id: ctx.branchId, name: 'Main' }] });
+    expect(RECOMMENDED.every((key) => !item(key).done && item(key).blocks.length === 0)).toBe(true);
+    expect(item('messaging')).toMatchObject({ required: false, path: '/admin/communication' });
   });
 
-  it('refuses to hide while a required item is open', async () => {
+  it('refuses to hide while a required step is open', async () => {
     const res = await request(app).post(`${API}/hide`).set(bearer(token)).send({});
     expect(res.status).toBe(409);
+    expect(res.body.message).toBe(msg('errors.onboarding_incomplete'));
   });
 
-  it('is for Organization Read holders only', async () => {
+  it('is for Organization Read holders only — a receptionist cannot fix it', async () => {
     const receptionist = await createUserWithRoles(app, ctx, ['receptionist']);
     expect((await request(app).get(API).set(bearer(receptionist.token))).status).toBe(403);
     expect((await request(app).post(`${API}/hide`).set(bearer(receptionist.token)).send({})).status).toBe(403);
   });
 
-  // Live walk 2026-10-21 (owner's report): an Owner who reviewed the default billing settings and pressed *Save* without
-  // changing anything never saw *Billing settings* ticked — only a save that changed a value was recorded (G22 "a
-  // recorded save").
-  it('ticks billing settings when the defaults are saved unchanged', async () => {
-    const current = (await request(app).get('/api/v1/billing-settings').set(bearer(token))).body.data;
-    const { vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days } = current;
-    const saved = await request(app).put('/api/v1/billing-settings').set(bearer(token))
-      .send({ vat_rate, vat_exempt_citizens, default_new_consultation_fee, default_follow_up_fee, payment_terms_days });
-    expect(saved.status).toBe(200);
-    await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'billing_settings' });
-    expect((await doneOf()).done.billing).toBe(true);
+  it('lists each provider — an invited one too — with the fees not set, until their own fee or a clinic default covers them', async () => {
+    await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true } });
+    invitedId = (
+      await prisma.user.create({
+        data: {
+          organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'invited-dr@test.clinic', password_hash: '!invited',
+          first_name: 'Invited', last_name: 'Doctor', is_provider: true, status: 'invited',
+        },
+      })
+    ).id;
+    let { item } = await read();
+    expect(item('provider').done).toBe(true);
+    expect(item('consultation_fees').done).toBe(false);
+    expect(item('consultation_fees').missing).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'provider', id: ctx.userId, invited: false, fees: ['new_consultation', 'follow_up'] }),
+        expect.objectContaining({ kind: 'provider', id: invitedId, invited: true, fees: ['new_consultation', 'follow_up'] }),
+      ])
+    );
+
+    // The Owner's own new-consultation fee; the follow-up still falls back to a default that is not set.
+    expect((await put(`users/${ctx.userId}/fees`, { new_consultation_fee: 150 })).status).toBe(200);
+    ({ item } = await read());
+    expect(item('consultation_fees').missing.find((m) => m.id === ctx.userId)?.fees).toEqual(['follow_up']);
+
+    // A clinic default of 0 is a choice (free follow-ups): it covers both; the invited doctor still lacks a new-consultation fee.
+    expect((await put('billing-settings', { default_follow_up_fee: 0 })).status).toBe(200);
+    ({ item } = await read());
+    expect(item('consultation_fees').missing.map((m) => [m.id, m.fees])).toEqual([[invitedId, ['new_consultation']]]);
+
+    expect((await put('billing-settings', { default_new_consultation_fee: 100 })).status).toBe(200);
+    ({ item } = await read());
+    expect(item('consultation_fees')).toMatchObject({ done: true, missing: [] });
   });
 
-  it('ticks each item from the clinic data and records the first appointment once', async () => {
-    // A receptionist now exists (previous test) — another staff member.
-    let { done } = await doneOf();
-    expect(done.staff).toBe(true);
+  it('ticks billing from the first save of Billing settings (`billing_confirmed_at`), not from the audit trail', async () => {
+    expect((await read()).item('billing').done).toBe(true);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { billing_confirmed_at: null } });
+    expect((await read()).item('billing').done).toBe(false);
+    expect((await put('billing-settings', {})).status).toBe(200);
+    expect((await read()).item('billing').done).toBe(true);
+  });
 
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { tax_id: '300000000000003' } });
-    const { patient } = await seedBranchCalendar(ctx);
+  it('asks for working hours in every active branch, naming the ones without', async () => {
+    await seedBranchCalendar(ctx);
+    expect((await read()).item('hours')).toMatchObject({ done: true, missing: [] });
+    const north = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'North', name_ar: 'الشمال', code: 'NOR' } });
+    expect((await read()).item('hours')).toMatchObject({ done: false, missing: [{ kind: 'branch', id: north.id, name: 'North', name_ar: 'الشمال' }] });
+    await prisma.workingHours.create({ data: { branch_id: north.id, day_of_week: 0, start_time: '09:00', end_time: '17:00' } });
+    expect((await read()).item('hours').done).toBe(true);
+  });
+
+  it('ticks the recommended steps from the clinic data and records the first appointment once', async () => {
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { signup_at: new Date(Date.now() - 12 * 60 * 1000), tax_id: '300000000000003' } });
     const consultation = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, name: 'Consultation' } });
-    expect((await request(app).put(`/api/v1/services/${consultation.id}`).set(bearer(token)).send({ default_price: 150 })).status).toBe(200);
-    expect((await request(app).put('/api/v1/billing-settings').set(bearer(token)).send({ vat_rate: 5 })).status).toBe(200);
-    await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'billing_settings' });
-    ({ done } = await doneOf());
-    expect(done).toMatchObject({ profile: true, hours: true, rooms: true, services: true, billing: true, first_patient: true, first_appointment: false, messaging: false });
+    expect((await put(`services/${consultation.id}`, { default_price: 150 })).status).toBe(200);
+    let { item } = await read();
+    expect([item('profile').done, item('rooms').done, item('services').done, item('staff').done, item('first_patient').done]).toEqual([true, true, true, true, true]);
+    expect([item('first_appointment').done, item('messaging').done]).toEqual([false, false]);
 
     const provider = await seedProvider(app, ctx);
+    const patient = await prisma.patient.findFirstOrThrow({ where: { branch_id: ctx.branchId } });
     const date = nextDate(0);
     const book = (start_time: string) => request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patient.id, provider_id: provider.id, date, start_time });
     expect((await book('09:00')).status).toBe(201);
-    const first = await doneOf();
-    expect(first.done.first_appointment).toBe(true);
+    const first = await read();
+    ({ item } = first);
+    expect(item('first_appointment').done).toBe(true);
     expect(first.body.first_appointment_at).not.toBeNull();
     expect(first.body.minutes_to_first_appointment).toBeGreaterThanOrEqual(11);
     expect(first.body.minutes_to_first_appointment).toBeLessThanOrEqual(13);
 
     expect((await book('10:00')).status).toBe(201);
-    expect((await doneOf()).body.first_appointment_at).toBe(first.body.first_appointment_at);
+    expect((await read()).body.first_appointment_at).toBe(first.body.first_appointment_at);
   });
 
-  it('hides once the required items are done (messaging stays optional) and records it', async () => {
+  it('is ready once the required steps are done (messaging stays optional), hides, and comes back when a required step is undone', async () => {
+    expect((await read()).body.ready).toBe(true);
     const res = await request(app).post(`${API}/hide`).set(bearer(token)).send({});
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ hidden: true });
-    expect((await doneOf()).body.hidden).toBe(true);
+    expect((await read()).body.hidden).toBe(true);
     await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'organization', description: 'onboarding_hidden' });
+
+    // A default fee no longer chosen (as on an upgraded clinic, §5 SR9): the providers relying on it are listed again.
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_new_consultation_fee: null } });
+    try {
+      const { body, item } = await read();
+      expect(body).toMatchObject({ ready: false, hidden: false });
+      expect(item('consultation_fees').missing.map((m) => m.id)).toEqual(expect.arrayContaining([invitedId]));
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_new_consultation_fee: 100 } });
+    }
+    expect((await read()).body).toMatchObject({ ready: true, hidden: true });
+  });
+
+  it('leaves out the fee and billing steps in a clinic without the billing module', async () => {
+    await prisma.tenantFeatureOverride.create({
+      data: { organization_id: ctx.organizationId, key: 'core.billing', enabled: false, reason: 'test', ends_at: new Date(Date.now() + 86_400_000), set_by: '00000000-0000-4000-8000-000000000001' },
+    });
+    await entitlementService.bust(ctx.organizationId);
+    try {
+      expect((await read()).items.map((i) => i.key)).toEqual(['provider', 'hours', ...RECOMMENDED]);
+    } finally {
+      await prisma.tenantFeatureOverride.deleteMany({ where: { organization_id: ctx.organizationId, key: 'core.billing' } });
+      await entitlementService.bust(ctx.organizationId);
+    }
+  });
+
+  it('answers each clinic about its own providers and branches only (two organisations)', async () => {
+    const other = await createClinic('Second Onboarding');
+    await prisma.user.create({
+      data: {
+        organization_id: other.organizationId, branch_id: other.branchId, email: 'owner@second-onboarding.test', password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+        first_name: 'Second', last_name: 'Owner', is_provider: true, user_roles: { create: [{ role_id: other.roles.owner }] },
+      },
+    });
+    const theirs = await read(await loginAs(app, 'owner@second-onboarding.test'));
+    expect(theirs.item('hours').missing.map((m) => m.id)).toEqual([other.branchId]);
+    expect(theirs.item('consultation_fees')).toMatchObject({ done: true, missing: [] });
+    expect((await read()).item('hours').missing.map((m) => m.id)).not.toContain(other.branchId);
   });
 
   it('counts only a clinic-owned service as reviewed', () => {

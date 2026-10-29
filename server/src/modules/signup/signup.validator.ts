@@ -20,6 +20,8 @@ export const validateSignup = [
   body('accept_terms').custom((value) => value === true).withMessage(msg('errors.signup_accept_terms', 'accept_terms')),
   body('language').optional({ values: 'null' }).isIn(['ar', 'en']).withMessage(msg('validation.invalid_value', 'language')),
   body('attribution').optional({ values: 'null' }).isObject().withMessage(msg('validation.invalid_value', 'attribution')),
+  // 049 (MVP v1.47 §5 SR8, §26 G21): "Do you also treat patients?" — a strict yes / no (the page asks it; older pages omit it).
+  body('owner_is_provider').optional({ values: 'null' }).isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'owner_is_provider')),
 ];
 
 export const validateResend = [requiredUserEmail('email')];

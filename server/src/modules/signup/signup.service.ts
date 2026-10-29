@@ -47,6 +47,8 @@ export interface SignupInput {
   accept_terms: true;
   language?: 'ar' | 'en' | null;
   attribution?: Record<string, unknown> | null;
+  /** 049 (MVP v1.47 §5 SR8): "Do you also treat patients?" — the Owner is created a provider. */
+  owner_is_provider?: boolean | null;
 }
 
 /** `GET /api/public/signup` — what the sign-up page sends back unchanged (a stale copy is refused as `terms_version`). */
@@ -90,6 +92,8 @@ export const signup = async (input: SignupInput): Promise<{ status: 'check_email
     terms_version: input.terms_version,
     language,
     attribution: (input.attribution ?? {}) as object,
+    // 049 (§26 G21): kept until the link is opened, then passed to provisioning (§25 P15).
+    owner_is_provider: input.owner_is_provider === true,
     token_hash: hashOf(token),
     expires_at: new Date(Date.now() + TOKEN_TTL_HOURS * 60 * 60 * 1000),
   });
@@ -157,7 +161,7 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
       // Live walk 2026-10-20: the mobile and city asked at sign-up are the clinic's first contact details (they were
       // dropped — the clinic had no phone for `{{branch_phone}}` and the trial's lead none to call).
       branch: { name: pending.language === 'en' ? 'Main branch' : 'الفرع الرئيسي', code: 'MAIN', country: country.code, phone: pending.phone_e164, city: pending.city },
-      owner: { first_name: pending.owner_first_name, last_name: pending.owner_last_name, email: pending.email_normalized, phone: pending.phone_e164 },
+      owner: { first_name: pending.owner_first_name, last_name: pending.owner_last_name, email: pending.email_normalized, phone: pending.phone_e164, is_provider: pending.owner_is_provider },
       trial: true,
       specialties: [{ specialty_id: pending.specialty_id, is_primary: true }],
     },

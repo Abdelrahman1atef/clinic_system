@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { provisionRoles, loginAs, bearer, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
+import { provisionRoles, loginAs, bearer, setUpBilling, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { markOverdue } from '../../src/modules/billing/billing.service';
 import { parseDate } from '../../src/shared/time';
 import { createAdmin } from '../setup/platform';
@@ -13,7 +13,8 @@ import { createAdmin } from '../setup/platform';
  */
 const seedOrg = async (label: string): Promise<SeededContext> => {
   const email = `owner-${label}@isolation.test`;
-  const organization = await prisma.organization.create({ data: { name: `Isolation ${label}`, email, phone: '+966500000001' } });
+  // 049 (MVP v1.47 §5 SR3): both clinics issue invoices below — their billing settings are confirmed.
+  const organization = await prisma.organization.create({ data: { name: `Isolation ${label}`, email, phone: '+966500000001', ...setUpBilling() } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: `Main ${label}`, code: `M-${label}`, is_main: true } });
   const roles = await provisionRoles(organization.id);
   const user = await prisma.user.create({

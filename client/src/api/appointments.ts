@@ -359,8 +359,13 @@ export interface TodayCard {
    * no Invoices Read; a doctor's summary view has no `patient_balance`).
    */
   checkin_invoice?: { id: string; status: string; patient_balance?: string } | null;
-  /** 037: the consultation fee of the card's visit category (Invoices Create holders; `null` otherwise). */
+  /** 037: the consultation fee of the card's visit category (Invoices Create holders; `null` otherwise — 049: or not set). */
   consultation_fee?: string | null;
+  /**
+   * 049 (MVP v1.47 §8 rule 22, §5 SR5): the card's doctor has no fee chosen for its category while the clinic collects first — its
+   * check-in would be refused (`setup_required`), so the card says why instead of offering *Check in*.
+   */
+  fee_missing?: boolean;
   /** 041 (MVP v1.40 §8 rule 25): who made the arrival (name in both languages and employee number). */
   checked_in_by?: StaffRef | null;
   /** 041 (rule 25): each payment of the check-in invoice with its recorder — Payments Read holders only (`null` otherwise). */
@@ -437,8 +442,8 @@ export interface VisitCategoryInfo {
   /** The follow-up date the provider set on their last visit, if any. */
   last_follow_up_date: string | null;
   window_days: number;
-  /** 037 (MVP v1.33 §8 rule 21): the provider's fee for this category (`"0.00"` = nothing to collect). */
-  consultation_fee?: string;
+  /** 037 (MVP v1.33 §8 rule 21): the provider's fee for this category (`"0.00"` = nothing to collect; 049: `null` = not set). */
+  consultation_fee?: string | null;
   /** 039 (MVP v1.35 §8 rule 22): the clinic collects the consultation before the waiting room (with a fee above 0, it is due). */
   checkin_payment_required?: boolean;
 }

@@ -91,6 +91,7 @@
    - [US-OWN-15: Confirming or Withdrawing a Scheduled Deletion](#us-own-15-confirming-or-withdrawing-a-scheduled-deletion)
    - [US-OWN-16: The Clinic's Address Name](#us-own-16-the-clinics-address-name)
    - [US-OWN-17: Using Your Own Domain](#us-own-17-using-your-own-domain)
+   - [US-OWN-18: Finishing the Clinic's Setup Before Work](#us-own-18-finishing-the-clinics-setup-before-work-v147)
 9. [Persona 7: Patient (Patient Journey & Experience)](#9-persona-7-patient-patient-journey--experience)
    - [US-PAT-01: Appointment Confirmation & Pre-Visit Notice](#us-pat-01-appointment-confirmation--pre-visit-notice)
    - [US-PAT-02: WhatsApp 24-Hour & 2-Hour Arrival Reminders](#us-pat-02-whatsapp-24-hour--2-hour-arrival-reminders)
@@ -1752,6 +1753,25 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   - The domain is checked every day. If its record disappears three days in a row, it is turned off (*Turned off — record missing*) and the Owners are told.
   - **Remove** asks first, then stops using the domain at once; using it again means adding it again and verifying a new record. A domain belongs to one clinic only.
   - Without the module in the plan, the card explains that custom domains are not included (US-OWN-08), and a domain added earlier cannot be verified. Adding, verifying, removing and the daily check's changes are recorded in the audit log.
+
+---
+
+### US-OWN-18: Finishing the Clinic's Setup Before Work *(v1.47)*
+- **User Story:**
+  > *As a Clinic Owner (or Admin), I want the system to tell me what must be set before the clinic can work — and to refuse only what needs a missing setting, with a link to fix it — so that no patient is ever seen for free by mistake.*
+- **Permissions Required:** `organization:read` to see the list (Owner, Admin); fixing uses `services:write` (fees, billing settings), `branches:write` (hours), `users:write` (*I treat patients myself*, *Add a doctor*)
+- **UI Route:** the dashboard's **Finish setting up your clinic** card; the bar over every other screen links to it
+- **How to Do the Job (Step-by-Step):**
+  1. Read the bar: *Your clinic is not ready — N required steps are left*. Click **Finish setup**.
+  2. **Who treats patients** — if you treat patients yourself, click **I treat patients myself** (one click); otherwise **Add a doctor**. (Sign-up and the console's *New clinic* already ask *Do you also treat patients?*.)
+  3. **Each doctor's consultation fees** — the card names every doctor without a fee (invited ones too); each name opens **Billing settings** on that doctor's row. Choose the clinic's defaults or the doctor's own fees. **0 means free**; an empty box stays *Not set*.
+  4. **Billing settings** — press **Save** once, even without changes.
+  5. **Working hours** — every branch named without hours opens **Branch settings**.
+  6. Each step ticks itself. Once the steps needed before work are done the bar disappears; **Hide** removes the card.
+- **Expected Outcome & System Side Effects:**
+  - Until a doctor's fee is chosen and while the clinic collects the fee before the waiting room, that doctor's check-in, walk-in check-in, walk-in visit and check-in invoice are refused with the message *… consultation fee is not set yet* and **Fix it** (a receptionist reads *Ask an owner or an admin*); the Today card says *Fee not set* instead of *Check in*. Everything else works.
+  - No invoice is issued before the billing settings were saved once; a visit's invoice whose consultation fee is not set waits until it is chosen (then **Refresh** adds the consultation).
+  - A step undone later (a new doctor without fees) brings the card and the bar back. An existing clinic whose default fee was 0 is asked once after the upgrade.
 
 ---
 

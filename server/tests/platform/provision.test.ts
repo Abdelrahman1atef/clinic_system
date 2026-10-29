@@ -80,6 +80,26 @@ describe('POST /platform/tenants', () => {
     expect(await prisma.platformAuditLog.count({ where: { action: 'tenant.create', organization_id: org.id } })).toBe(1);
   });
 
+  // 049 (MVP v1.47 §5 SR2, SR8, §25 P15): "The owner also treats patients" makes the Owner a provider; a new clinic starts with its
+  // default consultation fees not set and its billing settings unconfirmed, whatever the answer.
+  it('creates the Owner a provider when asked, and the clinic starts with its fees not set and billing unconfirmed', async () => {
+    expect((await create(body({ owner: { is_provider: true } }))).status).toBe(201);
+    expect((await prisma.user.findFirstOrThrow({ where: { email } })).is_provider).toBe(true);
+    const org = await prisma.organization.findUniqueOrThrow({ where: { slug } });
+    expect(org).toMatchObject({ default_new_consultation_fee: null, default_follow_up_fee: null, billing_confirmed_at: null });
+  });
+
+  it('creates the Owner without *Is provider* by default, and refuses an answer that is not yes or no', async () => {
+    expect((await create(body())).status).toBe(201);
+    expect((await prisma.user.findFirstOrThrow({ where: { email } })).is_provider).toBe(false);
+    n += 1;
+    slug = `al-noor-${n}`;
+    email = `huda${n}@alnoor.test`;
+    const res = await create(body({ owner: { is_provider: 'yes' } }));
+    expect(res.status).toBe(400);
+    expect(await orgCount()).toBe(0);
+  });
+
   it('writes the mail in English for an English clinic', async () => {
     await create(body({ organization: { locale: 'en' } }));
     expect(outbox[0].subject).toBe('Your clinic is ready');

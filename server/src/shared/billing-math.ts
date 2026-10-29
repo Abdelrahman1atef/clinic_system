@@ -181,11 +181,15 @@ export const statusOf = (i: StatusInput): InvoiceStatusValue => {
 export interface ConsultationFeeInput {
   provider: { new_consultation_fee: number | null; follow_up_fee: number | null };
   category: VisitCategoryValue;
-  settings: { default_new_consultation_fee: number; default_follow_up_fee: number };
+  /** 049 (MVP v1.47 §5 SR2): `null` = the clinic never chose its default. */
+  settings: { default_new_consultation_fee: number | null; default_follow_up_fee: number | null };
 }
 
-/** Rule 14: the consultation fee of a visit in cents; 0 means no line. The provider's own fee (even 0) wins. */
-export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number =>
+/**
+ * Rule 14: the consultation fee of a visit in minor units; 0 means no line. The provider's own fee (even 0) wins, else the
+ * clinic default. 049 (MVP v1.47 §5 SR2): `null` when neither was chosen — the fee is **not set**, never read as 0.
+ */
+export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
   category === 'new_consultation'
     ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
     : (provider.follow_up_fee ?? settings.default_follow_up_fee);

@@ -28,6 +28,8 @@ vi.mock('../../api/organizations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/organizations')>();
   return { ...actual, fetchLogo: vi.fn() };
 });
+// 049: the shell's *Finish setup* bar reads the setup list — a ready clinic here (no bar); SetupBanner.test covers the bar.
+vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ ready: true, hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
 
 /** 021 US17: the user block moved from the sidebar to the top bar's user menu. */
 const openUserMenu = async (name = 'Admin User') => {

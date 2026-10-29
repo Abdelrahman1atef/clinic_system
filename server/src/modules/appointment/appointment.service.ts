@@ -3,7 +3,7 @@ import { AppError, badRequest, conflict, forbidden, notFound, validationError } 
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
-import { checkInPaymentDue } from '../../shared/checkin-payment';
+import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -1027,6 +1027,9 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
   const end = Math.min(start + availability.slotStep(schedule, DEFAULT_DURATION), LAST_MINUTE_OF_DAY);
   const bookings = await repo.findProviderBookings(ctx.provider.id, parseDate(now.date));
   const overlap = availability.clashes(bookings, { start, end });
+  // 049 (MVP v1.47 §8 rule 23, §5 SR5 a): a consultation fee never chosen while the clinic collects first is refused here,
+  // before the appointment is made (`setup_required`) — never a walk-in left behind by the check-in that follows.
+  await assertWalkInFeeSet({ patient_id: ctx.patient.id, provider_id: ctx.provider.id, actor });
 
   const created = await repo.createLocked(
     {

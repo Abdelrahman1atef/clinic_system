@@ -14,6 +14,7 @@ import * as usersApi from '../api/users';
 import * as rolesApi from '../api/roles';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { notifySetupChanged } from '../components/setup/setupSignal';
 import {
   Alert,
   Badge,
@@ -157,6 +158,8 @@ export default function AdminUsers() {
       setOpen(false);
       setFormData(emptyForm);
       toast.show({ variant: 'success', message: t('messages.user_created') });
+      // 049 (MVP v1.47 §5 SR7): a new provider (or member) changes the *Finish setup* list.
+      notifySetupChanged();
       await fetchUsers();
     } catch (err) {
       setFromError(err);
@@ -188,6 +191,7 @@ export default function AdminUsers() {
       await usersApi.setRoles(editing.id, editRoles);
       setEditing(null);
       toast.show({ variant: 'success', message: t('users.roles_saved') });
+      notifySetupChanged();
       await fetchUsers();
     } catch (err) {
       setEditError(isApiError(err) ? err.fieldErrors.role_ids ?? err.message : t('errors.unexpected'));

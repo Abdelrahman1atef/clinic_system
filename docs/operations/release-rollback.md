@@ -100,6 +100,7 @@ factors):
 | Release | Script (as the owner, before `rollback.sh`) | Runbook |
 |---|---|---|
 | 035 identity and memberships | `psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -1 -f server/prisma/rollback/20261022100000_identity_memberships.sql` | `docs/operations/identity.md` *Rolling back* |
+| 049 setup readiness (MVP v1.47) | `psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -1 -f server/prisma/rollback/20261029100000_setup_readiness.sql` — a default fee *not set* reads 0 again, the columns are NOT NULL / default 0, `billing_confirmed_at` and `pending_signups.owner_is_provider` are dropped (the previous release reads the fees as numbers) | `docs/operations/first-day-setup.md` |
 
 ## After either one
 

@@ -166,6 +166,52 @@ describe('<AdminBillingSettings>', () => {
     expect(screen.getByRole('option', { name: 'حصة المريض كاملة' })).toBeInTheDocument();
   });
 
+  // 049 (MVP v1.47 §5 SR2–SR3): "not set" is not 0.
+  describe('049: not set and free', () => {
+    const unset = () =>
+      settings({
+        default_new_consultation_fee: null, default_follow_up_fee: null, billing_confirmed_at: null,
+        providers: [
+          { id: 'p1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', new_consultation_fee: '300.00', follow_up_fee: '0.00' },
+          { id: 'p2', first_name: 'Omar', last_name: 'Smith', first_name_ar: null, last_name_ar: null, new_consultation_fee: null, follow_up_fee: null },
+        ],
+      });
+
+    it('reads an empty default as *Not set*, flags the providers left without a fee, and says invoices wait for a first Save', async () => {
+      vi.mocked(settingsApi.get).mockResolvedValue(unset());
+      renderAdmin();
+      const fee = await screen.findByLabelText(/^New consultation fee/);
+      expect(fee).toHaveValue(null);
+      expect(fee).toHaveAttribute('placeholder', 'Not set');
+      expect(screen.getAllByText(/0 means free/).length).toBeGreaterThan(0);
+      expect(screen.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Follow-up for Omar Smith')).toHaveAttribute('placeholder', 'Not set');
+      expect(within(screen.getByTestId('provider-fees-p2')).getByText('Not set')).toBeInTheDocument();
+      // Dina chose both her fees (0 for follow-ups is free): no badge.
+      expect(within(screen.getByTestId('provider-fees-p1')).queryByText('Not set')).not.toBeInTheDocument();
+    });
+
+    it('sends a default only when typed (an empty box is never sent), and 0 as a chosen free fee', async () => {
+      vi.mocked(settingsApi.get).mockResolvedValue(unset());
+      vi.mocked(settingsApi.update).mockResolvedValue({ ...unset(), default_follow_up_fee: '0.00', billing_confirmed_at: '2026-10-28T08:00:00.000Z', providers: undefined } as never);
+      renderAdmin();
+      await userEvent.type(await screen.findByLabelText(/^Follow-up fee/), '0');
+      await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(settingsApi.update).toHaveBeenCalled());
+      const sent = vi.mocked(settingsApi.update).mock.calls[0][0];
+      expect(sent).toMatchObject({ default_follow_up_fee: '0' });
+      expect(sent).not.toHaveProperty('default_new_consultation_fee');
+      await waitFor(() => expect(screen.queryByText(/invoices cannot be issued before/)).not.toBeInTheDocument());
+    });
+
+    it('focuses the provider named in the address (?provider=)', async () => {
+      vi.mocked(settingsApi.get).mockResolvedValue(unset());
+      renderPage(<AdminBillingSettings />, { route: '/admin/billing?provider=p2', path: '/admin/billing', user: billingAdmin as typeof adminUser });
+      const box = await screen.findByLabelText('New consultation for Omar Smith');
+      await waitFor(() => expect(box).toHaveFocus());
+    });
+  });
+
   // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
   it('puts the page in the administration menu for services:write', () => {
     const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');

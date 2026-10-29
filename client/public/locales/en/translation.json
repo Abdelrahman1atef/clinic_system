@@ -1439,6 +1439,7 @@
         "not_on_invoice": "Not on the invoice",
         "no_charge": "No charge",
         "no_fee": "No fee",
+        "fee_not_set": "Fee not set",
         "pending": "Added to the invoice when the visit is completed"
       },
       "open_draft": "Open draft"
@@ -4315,7 +4316,10 @@
     "currency_hint": "Shown on invoices, receipts, reports and messages. It can be changed until the first invoice is issued or a payment is recorded.",
     "currency_locked_hint": "Locked: this clinic already has issued invoices or payments in this currency.",
     "currency_common": "Common",
-    "currency_all": "All currencies"
+    "currency_all": "All currencies",
+    "not_set": "Not set",
+    "free_hint": "0 means free. Left empty, it stays not set — the fee is then asked before check-in.",
+    "unconfirmed": "Review these settings and press Save — invoices cannot be issued before."
   },
   "refund": {
     "title": "Refund payment",
@@ -5140,27 +5144,64 @@
     "ready_body": "This link was already used — your clinic exists. Sign in to continue.",
     "invalid_title": "This link no longer works",
     "invalid_body": "The link was used, replaced by a newer one, or is more than 24 hours old. Enter your e-mail for a new one.",
-    "start_again": "Start the sign-up again"
+    "start_again": "Start the sign-up again",
+    "treats_patients": "Do you also treat patients?",
+    "treats_patients_hint": "Yes makes you a provider, so you can book and start visits yourself.",
+    "treats_patients_required": "Choose whether you also treat patients."
   },
   "onboarding": {
-    "title": "Get your clinic ready",
-    "intro": "A few steps to your first appointment. Each one opens the screen where it is done and ticks itself.",
+    "title": "Finish setting up your clinic",
+    "intro": "Some actions are refused until the steps needed before work are done. Each step opens the screen where it is done and ticks itself.",
+    "intro_ready": "Your clinic is ready for work. The recommended steps help you get more from it.",
     "progress": "{{done}} of {{total}} done",
     "hide": "Hide",
     "done": "done",
     "open": "not done yet",
     "optional": "(optional)",
+    "required_title": "Needed before work",
+    "recommended_title": "Recommended",
+    "blocks_label": "Until then:",
+    "blocks": {
+      "booking": "booking",
+      "visits": "visits",
+      "check_in": "check-in",
+      "walk_in": "walk-ins",
+      "visit_invoice": "visit invoices",
+      "issue_invoice": "issuing invoices"
+    },
+    "missing_provider": "{{name}} — {{fees}} fee not set",
+    "missing_fees": {
+      "new_consultation": "new consultation",
+      "follow_up": "follow-up"
+    },
+    "missing_branch": "{{name}} — no working hours",
+    "invited": "Invited",
+    "treat_myself": "I treat patients myself",
+    "add_doctor": "Add a doctor",
+    "marked_provider": "You are now a provider — patients can be booked with you.",
     "items": {
+      "provider": "Who treats patients — at least one provider",
+      "consultation_fees": "Each doctor's consultation fees (0 = free)",
+      "billing": "Review the billing settings and press Save",
+      "hours": "Working hours in every branch",
       "profile": "Clinic profile — logo or VAT number",
-      "hours": "Working hours",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
       "staff": "Invite your staff",
-      "billing": "Billing settings",
       "messaging": "Connect WhatsApp or SMS",
       "first_patient": "Register your first patient",
       "first_appointment": "Book your first appointment"
     }
+  },
+  "setup": {
+    "banner_one": "Your clinic is not ready — {{count}} required step is left, and some actions are refused until it is done.",
+    "banner_other": "Your clinic is not ready — {{count}} required steps are left, and some actions are refused until they are done.",
+    "finish": "Finish setup",
+    "fix_it": "Fix it",
+    "ask_manager": "Ask an owner or an admin to set it.",
+    "set_fee": "Set the fee",
+    "fee_not_set_chip": "Fee not set",
+    "fee_missing_walk_in": "{{name}}'s consultation fee is not set, and this clinic collects it before the waiting room — the check-in would be refused."
   },
   "invite": {
     "title": "Join your clinic",

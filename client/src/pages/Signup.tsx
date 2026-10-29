@@ -8,7 +8,7 @@ import { countryName } from '../utils/countries';
 import { siteLink } from '../utils/public-site';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
-import { Alert, Button, Checkbox, Input, Select, Skeleton } from '../components/ui';
+import { Alert, Button, Checkbox, Input, SegmentedControl, Select, Skeleton } from '../components/ui';
 
 /**
  * 031 (MVP v1.26 §26 G21; spec US4): *Start free trial*. The public site links here with `?s=<specialty>&lang=<ar|en>`.
@@ -18,7 +18,10 @@ import { Alert, Button, Checkbox, Input, Select, Skeleton } from '../components/
  */
 const OPERATING_COUNTRIES = ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG', 'JO'];
 
-type Values = Omit<publicApi.SignupInput, 'terms_version' | 'accept_terms' | 'language' | 'attribution'>;
+type Values = Omit<publicApi.SignupInput, 'terms_version' | 'accept_terms' | 'language' | 'attribution' | 'owner_is_provider'>;
+
+/** 049 (MVP v1.47 §5 SR8): "Do you also treat patients?" — nothing chosen until the person answers. */
+type TreatsAnswer = 'yes' | 'no';
 
 const EMPTY: Values = { clinic_name: '', first_name: '', last_name: '', email: '', phone: '', password: '', country: 'SA', city: '', specialty: '' };
 
@@ -33,6 +36,8 @@ export default function Signup() {
   const [registry, setRegistry] = useState<publicApi.PublicSpecialty[]>([]);
   const [values, setValues] = useState<Values>(EMPTY);
   const [accept, setAccept] = useState(false);
+  const [treats, setTreats] = useState<TreatsAnswer | null>(null);
+  const [treatsError, setTreatsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resent, setResent] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -107,9 +112,17 @@ export default function Signup() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     reset();
+    // 049 (§5 SR8): the answer decides whether the Owner can book and start visits at once — it is never assumed.
+    if (treats === null) {
+      setTreatsError(t('signup.treats_patients_required'));
+      return;
+    }
     setLoading(true);
     try {
-      const result = await publicApi.signup({ ...values, terms_version: termsVersion, accept_terms: accept, language: arabic ? 'ar' : 'en' }, await takePow());
+      const result = await publicApi.signup(
+        { ...values, terms_version: termsVersion, accept_terms: accept, language: arabic ? 'ar' : 'en', owner_is_provider: treats === 'yes' },
+        await takePow()
+      );
       setPhase(result.status === 'check_email' ? { kind: 'check_email', email: values.email.trim() } : { kind: 'sign_in_instead', email: values.email.trim() });
     } catch (err) {
       setFromError(err);
@@ -244,6 +257,23 @@ export default function Signup() {
         <a href={siteLink('/specialties/request/', i18n.language)} className="block text-sm text-primary hover:underline">
           {t('signup.specialty_missing')}
         </a>
+        <SegmentedControl<TreatsAnswer>
+          name="owner_is_provider"
+          required
+          label={t('signup.treats_patients')}
+          hint={t('signup.treats_patients_hint')}
+          options={[
+            { value: 'yes', label: t('common.yes') },
+            { value: 'no', label: t('common.no') },
+          ]}
+          value={treats}
+          error={treatsError ?? fieldErrors.owner_is_provider}
+          onChange={(answer) => {
+            setTreats(answer);
+            setTreatsError(null);
+            clearField('owner_is_provider');
+          }}
+        />
         <Checkbox
           name="accept_terms"
           checked={accept}

@@ -156,7 +156,8 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const timer = timerOf(card, now);
   const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
-  const payment = chips.checkIn ?? chips.invoice ?? chips.billing;
+  // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
+  const payment = chips.feeMissing ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
   // 041: past days are read-only — no actions at all; today, the primary ones as icons and the rest under *More*.
   const live = readOnly ? [] : actions;

@@ -44,9 +44,15 @@ Help topic: **Add staff and assign roles**.
 3. Set their initial password; they sign in and change it themselves from the account menu (`docs/operations/
    support.md` covers the general *Change password* flow — no administrator help needed after the first sign-in).
 
-The dashboard's **Get your clinic ready** checklist (feature 031) tracks this set-up — profile, working hours, rooms,
-services, *Invite your staff*, billing, messaging, first patient, first appointment. Each line opens the screen where it
-is done and ticks itself; *Hide* removes the card once you no longer need it.
+The dashboard's **Finish setting up your clinic** card (feature 031, every clinic since 049 — MVP v1.47 §5 SR1–SR9) tracks
+this set-up in two lists. **Needed before work** — who treats patients (at least one provider; an Owner who treats patients
+presses *I treat patients myself*), each doctor's consultation fees (their own or the clinic default; 0 = free, an empty box
+is *not set*), the billing settings saved once, working hours in every branch. Until these are done a bar on every screen
+says how many are left, and only the actions that need them are refused with a link to fix them — a check-in or walk-in of
+a doctor whose fee is not set while the clinic collects first, that doctor's walk-in visit, the check-in invoice, issuing
+an invoice. **Recommended** — profile, rooms, services, *Invite your staff*, messaging, first patient, first appointment.
+Each line opens the screen where it is done and ticks itself; *Hide* removes the card once the clinic is ready (it comes
+back if a step is undone, e.g. a new doctor without fees).
 
 **Second factor for the Owner and Admins (feature 028).** The first time an Owner or Admin signs in they are taken to
 *Set up your authenticator*: scan the QR code with an authenticator app, type the 6-digit code, and **save the ten
@@ -71,7 +77,9 @@ on day one.
 
 **Administration → Billing settings.** Set VAT (rate and whether it is included or added), the citizen/exemption
 rule that applies to this clinic, any organisation-wide default fees, and the terms text that prints on invoices
-and receipts. If the clinic accepts insurance, add the insurer(s) under **Administration → Insurance companies**
+and receipts. *v1.47*: a new clinic's default consultation fees are **not set** — choose them (0 means free) or give every
+doctor their own, and press *Save* once even if nothing changes: no invoice is issued before the first save, and a doctor
+without a fee cannot be checked in while the clinic collects the fee first. If the clinic accepts insurance, add the insurer(s) under **Administration → Insurance companies**
 first (coverage rules are configured per plan there).
 
 ## 6. Communication settings and templates

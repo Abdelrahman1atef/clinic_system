@@ -11,6 +11,19 @@
     "back": "Back to Help"
   },
   "topics": {
+    "finish_setup": {
+      "title": "Finish setting up your clinic",
+      "summary": "Until the steps needed before work are done, the actions that need them are refused with a link to fix them: a doctor whose consultation fee is not set cannot be checked in while the clinic collects first, and no invoice is issued before the billing settings were saved once.",
+      "steps": [
+        "Open the dashboard: the Finish setup card lists the steps needed before work, then the recommended ones. The bar at the top of every screen counts the steps left.",
+        "Who treats patients: if you treat patients yourself, press I treat patients myself; otherwise add a doctor under Users.",
+        "Consultation fees: open Billing settings and choose the clinic's new-consultation and follow-up fees, or each doctor's own. 0 means free; an empty box stays not set.",
+        "Press Save in Billing settings once, even without changes — invoices can be issued from then on.",
+        "Set the working hours of every branch under Branch settings.",
+        "Each step ticks itself. Hide the card once the clinic is ready; it comes back if a step is undone (for example a new doctor without fees)."
+      ],
+      "related": ["setup_rooms_hours", "setup_users_roles", "setup_services", "check_in_patient"]
+    },
     "setup_rooms_hours": {
       "title": "Set up rooms and working hours",
       "summary": "Before the first appointment can be booked, the branch needs at least one room and its opening hours.",

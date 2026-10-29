@@ -61,6 +61,8 @@ const fill = async () => {
   await userEvent.type(screen.getByLabelText(/Mobile number/), '0503334455');
   await userEvent.type(screen.getByLabelText(/^Password/), 'Clinic-Pass9');
   await userEvent.type(screen.getByLabelText(/City/), 'Riyadh');
+  // 049 (MVP v1.47 §5 SR8): "Do you also treat patients?" — answered, never preselected.
+  await userEvent.click(screen.getByRole('radio', { name: 'Yes' }));
 };
 
 describe('<Signup>', () => {
@@ -87,7 +89,7 @@ describe('<Signup>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
     await waitFor(() =>
       expect(publicApi.signup).toHaveBeenCalledWith(
-        expect.objectContaining({ clinic_name: 'Bright Smile', email: 'huda@bright.test', country: 'SA', specialty: 'periodontics', terms_version: '2026-10-19', accept_terms: true, language: 'en' }),
+        expect.objectContaining({ clinic_name: 'Bright Smile', email: 'huda@bright.test', country: 'SA', specialty: 'periodontics', terms_version: '2026-10-19', accept_terms: true, language: 'en', owner_is_provider: true }),
         POW
       )
     );
@@ -119,6 +121,27 @@ describe('<Signup>', () => {
     expect(await screen.findByText(/already has an account/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Sign in' }));
     expect(await screen.findByLabelText(/Email address/)).toHaveValue('huda@bright.test');
+  });
+
+  // 049 (MVP v1.47 §5 SR8, §26 G21): the Owner who treats patients is a provider from the start — the question has no default.
+  it('asks "Do you also treat patients?" with nothing chosen, refuses to send without an answer, and sends a No as false', async () => {
+    vi.mocked(publicApi.signup).mockResolvedValue({ status: 'check_email' });
+    renderAt('/signup?s=periodontics');
+    await screen.findByLabelText(/^Specialty/);
+    const yes = screen.getByRole('radio', { name: 'Yes' });
+    const no = screen.getByRole('radio', { name: 'No' });
+    expect(yes).toHaveAttribute('aria-checked', 'false');
+    expect(no).toHaveAttribute('aria-checked', 'false');
+
+    await userEvent.type(screen.getByLabelText(/Clinic name/), 'Bright Smile');
+    await userEvent.click(screen.getByLabelText(/I accept the/));
+    await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
+    expect(await screen.findByText('Choose whether you also treat patients.')).toBeInTheDocument();
+    expect(publicApi.signup).not.toHaveBeenCalled();
+
+    await userEvent.click(no);
+    await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
+    await waitFor(() => expect(publicApi.signup).toHaveBeenCalledWith(expect.objectContaining({ owner_is_provider: false }), POW));
   });
 
   it('says sign-up is closed when the API has it switched off', async () => {

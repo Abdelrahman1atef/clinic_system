@@ -7,6 +7,8 @@ const SETTINGS_SELECT = {
   max_discount_pct: true,
   // 039 (MVP v1.35 §12 rule 33): payment before the waiting room.
   checkin_payment_required: true, checkin_payment_rule: true,
+  // 049 (MVP v1.47 §5 SR3): the first save of these settings.
+  billing_confirmed_at: true,
 } as const;
 
 export const findSettings = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
@@ -29,8 +31,13 @@ export const branchCountry = async (branch_id: string) => (await prisma.branch.f
 
 const FEE_SELECT = { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, is_provider: true, new_consultation_fee: true, follow_up_fee: true } as const;
 
+/** 049 (MVP v1.47 §5 SR1): invited providers too — the *Finish setup* list asks their fees before they join. */
 export const findProviders = (organization_id: string) =>
-  prisma.user.findMany({ where: { organization_id, is_provider: true, status: 'active' }, select: FEE_SELECT, orderBy: [{ first_name: 'asc' }, { id: 'asc' }] });
+  prisma.user.findMany({
+    where: { organization_id, is_provider: true, status: { in: ['active', 'invited'] } },
+    select: FEE_SELECT,
+    orderBy: [{ first_name: 'asc' }, { id: 'asc' }],
+  });
 
 export const findUser = (id: string, organization_id: string) => prisma.user.findFirst({ where: { id, organization_id }, select: FEE_SELECT });
 

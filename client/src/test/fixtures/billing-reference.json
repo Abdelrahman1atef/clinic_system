@@ -189,7 +189,12 @@
     { "name": "new consultation, default fee", "provider": { "new_consultation_fee": null, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 15000 },
     { "name": "follow-up, provider fee", "provider": { "new_consultation_fee": 20000, "follow_up_fee": 5000 }, "category": "follow_up", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 5000 },
     { "name": "follow-up, default 0 means no line", "provider": { "new_consultation_fee": 20000, "follow_up_fee": null }, "category": "follow_up", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 0 },
-    { "name": "a provider fee of 0 wins over the default", "provider": { "new_consultation_fee": 0, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 0 }
+    { "name": "a provider fee of 0 wins over the default", "provider": { "new_consultation_fee": 0, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": 0 }, "expected": 0 },
+    { "name": "049: no own fee and no default chosen is not set (null), never 0", "provider": { "new_consultation_fee": null, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": null, "default_follow_up_fee": null }, "expected": null },
+    { "name": "049: the provider's own fee with no default chosen", "provider": { "new_consultation_fee": 20000, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": null, "default_follow_up_fee": null }, "expected": 20000 },
+    { "name": "049: the provider's own 0 with no default chosen is free", "provider": { "new_consultation_fee": 0, "follow_up_fee": null }, "category": "new_consultation", "settings": { "default_new_consultation_fee": null, "default_follow_up_fee": null }, "expected": 0 },
+    { "name": "049: follow-up with a default of 0 chosen is free", "provider": { "new_consultation_fee": null, "follow_up_fee": null }, "category": "follow_up", "settings": { "default_new_consultation_fee": null, "default_follow_up_fee": 0 }, "expected": 0 },
+    { "name": "049: follow-up with no fee anywhere is not set", "provider": { "new_consultation_fee": 20000, "follow_up_fee": null }, "category": "follow_up", "settings": { "default_new_consultation_fee": 15000, "default_follow_up_fee": null }, "expected": null }
   ],
   "toCents": [
     { "value": "12.50", "expected": 1250 },

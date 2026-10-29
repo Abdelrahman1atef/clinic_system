@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Copy, RefreshCw } from 'lucide-react';
-import { Alert, Button, Card, Input, Modal, PageHeader, SegmentedControl, Select, Toggle, useToast } from '@clinic/ui';
+import { Alert, Button, Card, Checkbox, Input, Modal, PageHeader, SegmentedControl, Select, Toggle, useToast } from '@clinic/ui';
 import * as plansApi from '../api/plans';
 import type { Plan } from '../api/plans';
 import * as tenantsApi from '../api/tenants';
@@ -65,6 +65,8 @@ export default function TenantCreate() {
   const [firstSignIn, setFirstSignIn] = useState<'link' | 'temporary'>('link');
   const [temporaryPassword, setTemporaryPassword] = useState(() => generateTemporaryPassword());
   const [handover, setHandover] = useState<{ tenantId: string; email: string; password: string } | null>(null);
+  // 049 (MVP v1.47 §5 SR8, §25 P15): the Owner who also treats patients is created a provider (a solo doctor books at once).
+  const [ownerIsProvider, setOwnerIsProvider] = useState(false);
   useEffect(() => {
     plansApi
       .list('active')
@@ -101,7 +103,13 @@ export default function TenantCreate() {
     const input: CreateTenantInput = {
       organization: { name: v.name, name_ar: v.name_ar || null, slug: v.slug, type: v.type as TenantType, country: v.country, currency: v.currency, timezone: v.timezone, locale: v.locale as 'ar' | 'en' },
       branch: { name: v.branch_name, code: v.branch_code, country: v.country },
-      owner: { first_name: v.first_name, last_name: v.last_name, email: v.email, ...(firstSignIn === 'temporary' ? { temporary_password: temporaryPassword } : {}) },
+      owner: {
+        first_name: v.first_name,
+        last_name: v.last_name,
+        email: v.email,
+        ...(firstSignIn === 'temporary' ? { temporary_password: temporaryPassword } : {}),
+        ...(ownerIsProvider ? { is_provider: true } : {}),
+      },
       ...(trial ? { trial: true } : {}),
       ...(planId ? { plan_id: planId } : {}),
       ...(lead ? { lead_id: lead.id } : {}),
@@ -186,6 +194,15 @@ export default function TenantCreate() {
             {field('first_name', 'tenant_create.first_name', { required: true }, 'owner.first_name')}
             {field('last_name', 'tenant_create.last_name', { required: true }, 'owner.last_name')}
             {field('email', 'tenant_create.email', { required: true, type: 'email', dir: 'ltr' }, 'owner.email')}
+          </div>
+          <div className="mt-ds-4">
+            <Checkbox
+              name="owner_is_provider"
+              label={t('tenant_create.owner_is_provider')}
+              hint={t('tenant_create.owner_is_provider_hint')}
+              checked={ownerIsProvider}
+              onChange={(e) => setOwnerIsProvider(e.target.checked)}
+            />
           </div>
           <div className="mt-ds-4 flex flex-col gap-ds-3">
             <SegmentedControl

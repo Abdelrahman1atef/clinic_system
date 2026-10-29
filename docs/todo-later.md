@@ -181,6 +181,30 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 - [ ] **Tell the desk** — a patient who cannot pay is *let in* with a reason, or marked *No-show* if they leave; a
   refund after admission does not move the patient back.
 
+## 049 setup readiness (owner — your request and decisions of 2026-10-28)
+
+Written on `049-setup-readiness` (MVP v1.47), stacked on 048; the local gate has not been run yet — run it, then merge on
+your go after 048. **D1 = A** (your answer): an existing clinic's default fee of 0 becomes *not set* and is asked once;
+fees above 0 and every doctor's own fee stay; *billing confirmed* comes from past saves, invoices and payments. Walks,
+in English and Arabic, as `clinic_app`:
+
+- [ ] **Solo doctor sign-up** — sign up answering *Do you also treat patients?* = Yes: the bar says the clinic is not
+      ready; the dashboard card lists the steps needed before work; book yourself, then *Check in*: refused with *Set …'s
+      fee first* and *Fix it*; choose the fees (0 is fine) and press *Save* once in *Billing settings*: the bar goes, the
+      check-in, the visit and the invoice work — without visiting *Users*.
+- [ ] **Console** — *New clinic* with *The owner also treats patients* ticked: the Owner is a provider; unticked: the card
+      offers *I treat patients myself* (one click) and *Add a doctor*.
+- [ ] **Front desk** — a receptionist on a clinic whose doctor has no fee: the Today card reads *Fee not set* (no *Check in*),
+      the walk-in dialog says so and keeps *Check in* off, a refused action says "Ask an owner or an admin"; no bar for her.
+- [ ] **Upgraded clinic** — on a copy of a clinic whose defaults were 0: the card and bar appear once; one *Save* ends it.
+      A clinic with fees above 0 and issued invoices sees nothing new.
+- [ ] **Not set vs free** — in *Billing settings* an empty default reads *Not set*, a doctor's empty box reads the clinic
+      default or *Not set*, the rows without a fee carry a badge; `?provider=` from the card focuses that doctor.
+- [ ] **Still open (your call)** — a clinic without the billing module that still collects first (pre-existing: nothing is
+      collected there, the setting has no effect); seeded service prices stay a *recommended* step; per-branch fees.
+- [ ] **Rollback** — rolling back past v1.47 runs `server/prisma/rollback/20261029100000_setup_readiness.sql` first
+      (`docs/operations/release-rollback.md`).
+
 ## 048 registration polish (owner — the clinic's feedback of 2026-10-27, your answers of 2026-10-28)
 
 Written on `048-registration-polish` (MVP v1.46), stacked on 047; the local gate has not been run yet — run it, then merge on

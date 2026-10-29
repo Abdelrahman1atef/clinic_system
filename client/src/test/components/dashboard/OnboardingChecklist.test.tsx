@@ -1,61 +1,109 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OnboardingChecklist } from '../../../components/dashboard/OnboardingChecklist';
 import * as onboardingApi from '../../../api/onboarding';
+import * as usersApi from '../../../api/users';
 import { renderPage } from '../../render';
-import { adminUser, doctorUser } from '../../mocks/api';
+import { adminUser, doctorUser, ownerNonProvider } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
 
-/** 031 (MVP v1.26 §26 G22; spec US5): the new clinic's checklist on the dashboard. */
+/** 031 (MVP v1.26 §26 G22; spec US5) and 049 (MVP v1.47 §5 SR1, SR7): the *Finish setup* card on the dashboard. */
 vi.mock('../../../api/onboarding');
 
-const item = (key: onboardingApi.OnboardingItemKey, done: boolean, required = true, path = `/admin/${key}`): onboardingApi.OnboardingItem => ({ key, done, required, path });
-const KEYS: onboardingApi.OnboardingItemKey[] = ['profile', 'hours', 'rooms', 'services', 'staff', 'billing', 'first_patient', 'first_appointment'];
+type Item = onboardingApi.OnboardingItem;
+const item = (key: onboardingApi.OnboardingItemKey, done: boolean, required: boolean, path: string, extra: Partial<Item> = {}): Item => ({ key, done, required, path, ...extra });
+
+const requiredItems = (done: boolean): Item[] => [
+  item('provider', done, true, '/admin/users', { blocks: ['booking', 'visits'], missing: [] }),
+  item('consultation_fees', done, true, '/admin/billing', {
+    blocks: ['check_in', 'walk_in', 'visit_invoice'],
+    missing: done ? [] : [{ kind: 'provider', id: 'd1', first_name: 'Sara', last_name: 'Nasser', first_name_ar: 'سارة', last_name_ar: 'ناصر', invited: true, fees: ['new_consultation', 'follow_up'] }],
+  }),
+  item('billing', done, true, '/admin/billing', { blocks: ['issue_invoice'], missing: [] }),
+  item('hours', done, true, '/admin/branch', { blocks: ['booking'], missing: done ? [] : [{ kind: 'branch', id: 'b2', name: 'North', name_ar: 'الشمال' }] }),
+];
+const RECOMMENDED: Item[] = [
+  item('profile', false, false, '/admin/org'),
+  item('rooms', false, false, '/admin/branch'),
+  item('services', false, false, '/admin/services'),
+  item('staff', false, false, '/admin/users'),
+  item('messaging', false, false, '/admin/communication'),
+  item('first_patient', false, false, '/patients/new'),
+  item('first_appointment', false, false, '/appointments'),
+];
 const state = (over: Partial<onboardingApi.Onboarding> = {}, done = false): onboardingApi.Onboarding => ({
+  ready: done,
   hidden: false,
-  signup_at: '2026-10-19T08:00:00.000Z',
+  signup_at: null,
   first_appointment_at: null,
   minutes_to_first_appointment: null,
-  items: [...KEYS.map((k) => item(k, done, true, k === 'first_patient' ? '/patients/new' : `/admin/${k}`)), item('messaging', false, false, '/admin/communication')],
+  items: [...requiredItems(done), ...RECOMMENDED],
   ...over,
 });
 
-describe('<OnboardingChecklist>', () => {
+describe('<OnboardingChecklist> — Finish setup', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(onboardingApi.onboarding).mockReset();
     vi.mocked(onboardingApi.hideOnboarding).mockReset();
   });
 
-  it('lists every step with a link to its screen and the progress, without Hide while required steps are open', async () => {
+  it('shows for a clinic made without sign-up: the steps needed before work, what each holds back, and who or what is missing', async () => {
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(state());
     renderPage(<OnboardingChecklist />);
-    expect(await screen.findByText('Get your clinic ready')).toBeInTheDocument();
-    expect(screen.getByText('0 of 9 done')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Register your first patient/ })).toHaveAttribute('href', '/patients/new');
-    expect(screen.getByRole('link', { name: /Connect WhatsApp or SMS/ })).toHaveTextContent('(optional)');
+    expect(await screen.findByText('Finish setting up your clinic')).toBeInTheDocument();
+    const required = screen.getByRole('region', { name: 'Needed before work' });
+    expect(within(required).getByRole('link', { name: /Each doctor's consultation fees/ })).toHaveAttribute('href', '/admin/billing');
+    expect(within(required).getByRole('link', { name: 'Sara Nasser — new consultation, follow-up fee not set' })).toHaveAttribute('href', '/admin/billing?provider=d1');
+    expect(within(required).getByText('Invited')).toBeInTheDocument();
+    expect(within(required).getByRole('link', { name: 'North — no working hours' })).toHaveAttribute('href', '/admin/branch');
+    expect(within(screen.getByTestId('setup-step-billing')).getByText('issuing invoices')).toBeInTheDocument();
+    const recommended = screen.getByRole('region', { name: 'Recommended' });
+    expect(within(recommended).getByRole('link', { name: /Connect WhatsApp or SMS/ })).toHaveTextContent('(optional)');
     expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
   });
 
-  it('hides once the required steps are done (messaging optional)', async () => {
+  it('offers the Owner who is not a provider "I treat patients myself" and marks them a provider in one click', async () => {
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state());
+    const update = vi.spyOn(usersApi, 'update').mockResolvedValue({} as never);
+    try {
+      renderPage(<OnboardingChecklist />, { user: ownerNonProvider });
+      await userEvent.click(await screen.findByRole('button', { name: 'I treat patients myself' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith(ownerNonProvider.id, { is_provider: true }));
+      expect(await screen.findByText('You are now a provider — patients can be booked with you.')).toBeInTheDocument();
+      // The list is read again (the setup signal), so the provider step can tick itself.
+      await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalledTimes(2));
+    } finally {
+      update.mockRestore();
+    }
+  });
+
+  it('offers *Add a doctor* but not "I treat patients myself" to an Owner who already is a provider', async () => {
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state());
+    renderPage(<OnboardingChecklist />, { user: adminUser });
+    expect(await screen.findByRole('link', { name: 'Add a doctor' })).toHaveAttribute('href', '/admin/users');
+    expect(screen.queryByRole('button', { name: 'I treat patients myself' })).not.toBeInTheDocument();
+  });
+
+  it('hides once the clinic is ready (the recommended steps may stay open)', async () => {
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({}, true));
     vi.mocked(onboardingApi.hideOnboarding).mockResolvedValue({ hidden: true });
     renderPage(<OnboardingChecklist />);
-    expect(await screen.findByText('8 of 9 done')).toBeInTheDocument();
+    expect(await screen.findByText('4 of 11 done')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
-    await waitFor(() => expect(screen.queryByText('Get your clinic ready')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Finish setting up your clinic')).not.toBeInTheDocument());
     expect(onboardingApi.hideOnboarding).toHaveBeenCalledTimes(1);
   });
 
-  it('stays away for a clinic created before sign-up existed, once hidden, and without Organization Read', async () => {
-    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ signup_at: null }));
+  it('stays away once hidden, with no steps, and without Organization Read', async () => {
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ hidden: true }, true));
     const { unmount } = renderPage(<OnboardingChecklist />);
     await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalled());
     expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument();
     unmount();
 
-    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ hidden: true }));
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ items: [] }));
     renderPage(<OnboardingChecklist />, { user: adminUser });
     await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument();
@@ -69,7 +117,8 @@ describe('<OnboardingChecklist>', () => {
     await switchLanguage('ar');
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(state());
     renderPage(<OnboardingChecklist />);
-    expect(await screen.findByText('جهّز عيادتك')).toBeInTheDocument();
-    expect(screen.getByText('احجز أول موعد')).toBeInTheDocument();
+    expect(await screen.findByText('أكمل إعداد عيادتك')).toBeInTheDocument();
+    expect(screen.getByText('لازمة قبل العمل')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'سارة ناصر — رسوم الكشف الجديد، المتابعة غير محدَّدة' })).toBeInTheDocument();
   });
 });

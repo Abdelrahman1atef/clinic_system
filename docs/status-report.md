@@ -571,6 +571,53 @@ Open **http://localhost:5173**, sign in as `admin@clinic.com` / `password123`.
 | 2026-10-27 | 046 reception-visit-decisions (audit 2026-10-25 Wave 2 CLN-03, CLN-12, CLN-14; the owner's answers of 2026-10-27; MVP v1.44 §8 rules 28–31, §9 rule 25; migration `20261027200000_reception_decisions` — additive: `appointments.early_from_date`, `encounters.reopened_at` / `reopened_by`) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | server 372 processes / 7,793 tests (10 conditional skips; 27 units that timed out under memory pressure re-run alone: all green, `channels/settings` needs ~85 s of set-up on this machine); clinic 305 files / 2,930 (1 existing skip), build:check 253.4 / 267 KB; console 30 / 257, build:check 196.4 / 200 KB; kit 31 / 219; site 13 / 91 + build; lint and typecheck clean everywhere; migration safety OK. The gate found two defects, fixed here: cancelling a visit whose appointment was completed by other means moved it back to Checked-in (only a reopened visit's appointment returns now — §21 Appointment cycle 2); a Today-board test still expected the old no-show call |
 | 2026-10-27 | 047 branch-access (audit 2026-10-25 Wave 2 TEN-02; the owner's answers of 2026-10-27; MVP v1.45 §6 rule 35; migration `20261027210000_branch_access` — additive: `user_branches` under forced RLS filled with every member's default branch, permission `branches:access_all` granted to Owner / Admin / Accountant) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | combined local gate of 045–049 on the 049 branch (2026-10-28): server 385 processes / 7,924 tests (10 conditional skips; the 6 units fixed during the run re-run alone: green); clinic 3,025 tests (1 existing skip; 2 text-suggestion tests slow under memory pressure pass alone 15 / 15), build:check 255.6 / 267 KB; console 258, build:check 196.4 / 200 KB; kit 222; site 91 + build; lint, typecheck and migration safety clean. The gate found and fixed: follow-up rows answering an internal `branch_id`; manual and plan invoices filed in the member's active branch (now the patient's branch when the member works there); two tests updated for branch access (a doctor's CSV export defaults to their branch; the ticket tests assign the desk to its branches) |
 | 2026-10-28 | 048 registration-polish (the clinic's feedback of 2026-10-27, G1; the owner's answers D1–D4 of 2026-10-28; MVP v1.46 §7 rows and rules 12 / 15, §8 rule 18, §21 Patient 6–7; no migration: kit `PersonFigure` — the man / woman figure on the gender buttons and as the picture of a patient without a photo; a date of birth never after the clinic's today — `max` on both forms, refused before sending, the server on the organisation's own day for create / update / import (the UTC-midnight bug); Arabic «قائمة الانتظار» / «قائمة انتظار الحجز», server messages included; quick registration gender required) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | combined local gate of 045–049 on the 049 branch (2026-10-28): server 385 processes / 7,924 tests (10 conditional skips; the 6 units fixed during the run re-run alone: green); clinic 3,025 tests (1 existing skip; 2 text-suggestion tests slow under memory pressure pass alone 15 / 15), build:check 255.6 / 267 KB; console 258, build:check 196.4 / 200 KB; kit 222; site 91 + build; lint, typecheck and migration safety clean. The gate found and fixed: follow-up rows answering an internal `branch_id`; manual and plan invoices filed in the member's active branch (now the patient's branch when the member works there); two tests updated for branch access (a doctor's CSV export defaults to their branch; the ticket tests assign the desk to its branches) |
+| 2026-10-28 | 049 setup-readiness (owner request and decisions of 2026-10-28, Lane 3; D1 = A; MVP v1.47 §5 SR1–SR9 and the rules it amends; migration `20261029100000_setup_readiness` — `organizations` default fees nullable without default + `billing_confirmed_at`, `pending_signups.owner_is_provider`, a per-organisation data step (default 0 → not set, the confirmation from history) and a rollback script: the *Finish setup* list for every clinic (card + bar), a fee not set is not 0, only the action that needs it refused with `setup_required` and a link, the Owner as provider at creation) | yes (2026-10-29, `git merge --no-ff` — on the owner's go) | GATE049 |
+
+### 049 setup-readiness — hand-off (2026-10-28, MVP v1.47 — merged 2026-10-29 on the owner's go)
+
+The owner's request and decisions of 2026-10-28 (Lane 3: spec amendment, provisioning, the fee rule, a data step), D1 = A.
+Spec / plan / tasks / amendment: `specs/049-setup-readiness/`. Stacked on 048 (and 045's money helpers) — merge 046–048 first.
+
+**Written by the agent** (tests first; none run yet — the gate is the owner's next step, see *Gate*)
+- **Not set ≠ 0** — `organizations.default_new_consultation_fee` / `default_follow_up_fee` are NULL until chosen (a new clinic
+  starts with both NULL); `consultationFee` (server and client mirror, one fixture + 5 cases) answers `null` for a fee
+  chosen nowhere. One `feeFor` helper replaces the five copies in `invoice.service.ts`.
+- **Refusals** (`shared/errors.ts setupRequired`, 409, `{ code: 'setup_required', item, provider_id?, path }`, message naming
+  the doctor; `setup.action_refused` logged with the step and route only): check-in and the walk-in check-in (before the
+  appointment is made — new seam `assertWalkInFeeSet`) while the clinic collects first or the arrival is early; a doctor's
+  walk-in visit; the check-in invoice (a chosen 0 keeps 422 `invoice.no_consultation_fee`); issuing any invoice before
+  `billing_confirmed_at`, and a visit invoice whose consultation is undecided (*Refresh* adds it once the fee is chosen).
+  Completion with an undecided fee stores no `free_follow_up` (the visit stays *Not invoiced*); `GET /encounters/:id/
+  consultation` answers `fee_not_set`; the visit-category answer and the Today card carry `null`, the card a new
+  `fee_missing`. Only with `core.billing`.
+- **Billing settings** — the first save stamps `billing_confirmed_at` (in that save's audit entry); an empty default is never
+  sent and a chosen one never cleared; invited providers are listed; *Not set* placeholders and row badges, "0 means free",
+  the unconfirmed alert, `?provider=` focuses the row.
+- **Finish setup** — `GET /onboarding` for every clinic: required provider / consultation fees / billing / hours (with
+  `blocks` and the missing doctors and branches), then the recommended steps; `ready`; `hidden` only while ready. Clinic:
+  the card (two lists, links, *I treat patients myself*, *Add a doctor*), `layout/SetupBanner` (not on the dashboard or a
+  read-only clinic), `layout/SetupRefusal` (one toast, *Fix it* for Services Write, else "ask an owner or an admin"), the
+  `setup:changed` signal after Billing settings, Users and Branch settings saves; *Fee not set* on the Today card / walk-in
+  dialog / visit consultation row; Help topic *Finish setting up your clinic*.
+- **Owner as provider** — sign-up *Do you also treat patients?* (no default, required on the page; `owner_is_provider` on
+  the pending sign-up), the console's *The owner also treats patients* (`owner.is_provider`), `bootstrap
+  --owner-is-provider` (its own creation path — bootstrap does not use `provisionTenant`).
+- **Tests and fixtures** — the shared test clinic is set up (`setUpBilling()` in `seedOrgBranchAdmin`, `createClinic`,
+  `seedTenant`, the isolation suite's `seedOrg`); `seedOrgBranchAdmin({ setup: false })` gives the product's unset clinic.
+  The demo CLI confirms billing (fees 150 / 0) before any issue; `scripts/seed.ts` leaves the dev clinic unset. e2e step 3b.
+
+**Gate** — the feature-log row (GATE049: not run by the writing agent, which had no test runner; tests to see red on 048
+first: `server/tests/billing/{setup-gates,billing-confirmed,math}.test.ts`, `server/tests/onboarding/onboarding.test.ts`,
+`server/tests/migrations/setup-readiness.test.ts`, `server/tests/{signup/verify,platform/provision,cli/bootstrap}.test.ts`;
+`client/src/test/components/dashboard/OnboardingChecklist.test.tsx`, `client/src/test/layout/{SetupBanner,SetupRefusal}.test.tsx`,
+`client/src/test/components/appointments/{TodayCard.setup,WalkInCheckInDialog}.test.tsx`, `client/src/test/pages/{AdminBillingSettings,Signup}.test.tsx`,
+`client/src/test/components/encounters/VisitServicesCard.test.tsx`, `client/src/test/components/billing/math.test.ts`; `admin/src/test/TenantCreate.test.tsx`;
+`node scripts/check-migration-safety.mjs`; e2e critical path).
+
+**Not verified here** — every test run, typecheck, lint, build and `prisma generate` / `migrate`; the browser walks
+(`docs/todo-later.md` *049*).
+
+**Owner** — run the gate, then merge after 048, on your go; the walks of `docs/todo-later.md` *049*.
 
 ### 048 registration-polish — hand-off (2026-10-28, MVP v1.46 — merged 2026-10-29 on the owner's go)
 

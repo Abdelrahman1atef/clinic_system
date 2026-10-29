@@ -53,6 +53,19 @@ describe('<TenantCreate>', () => {
     });
   });
 
+  // 049 (MVP v1.47 §5 SR8, §25 P15): "The owner also treats patients" — off by default, sent only when ticked.
+  it('makes the Owner a provider only when the box is ticked', async () => {
+    vi.mocked(tenantsApi.create).mockResolvedValue({ tenant: { id: 'org-9' } as never, owner: { id: 'u', email: 'a@b.test' } });
+    renderPage(<TenantCreate />);
+    await userEvent.type(screen.getByLabelText(/Name \(English\)/), 'Al Noor');
+    const box = screen.getByRole('checkbox', { name: /The owner also treats patients/ });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
+    await waitFor(() => expect(tenantsApi.create).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(tenantsApi.create).mock.calls[0][0].owner).toMatchObject({ is_provider: true });
+  });
+
   it('starts the clinic as a trial on a chosen plan when asked', async () => {
     vi.mocked(plansApi.list).mockResolvedValue([{ id: 'p-pro', code: 'pro', name: 'Pro', name_ar: 'Pro' } as never]);
     vi.mocked(tenantsApi.create).mockResolvedValue({ tenant: { id: 'org-9' } as never, owner: { id: 'u', email: 'a@b.test' } });
@@ -74,6 +87,8 @@ describe('<TenantCreate>', () => {
     const sent = vi.mocked(tenantsApi.create).mock.calls[0][0];
     expect(sent).not.toHaveProperty('trial');
     expect(sent).not.toHaveProperty('plan_id');
+    // 049: the Owner is a provider only when the box was ticked.
+    expect(sent.owner).not.toHaveProperty('is_provider');
   });
 
   it('shows the server\'s refusal on the form and sends nothing further', async () => {
