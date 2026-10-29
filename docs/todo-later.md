@@ -184,10 +184,8 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 
 ## 053 prescriptions, phases 1a and 1b (owner — clinic feedback and your decisions of 2026-10-28)
 
-Written on `053-prescriptions` (MVP v1.51 §28), stacked on 052 — phase 1a committed there (4057cd7a), phase 1b (sets,
-repeat, child dosing, *Recent prescriptions* / *On course*, allergy status and pregnancy, the front desk's print and send —
-tasks T025–T041) uncommitted on top; the local gate has not been run — run it (`docs/status-report.md` *053* hand-offs),
-then merge on your go after 052.
+Merged 2026-10-29 (MVP v1.51 §28, phases 1a and 1b) after the combined 045–053 gate (`docs/status-report.md` *053*
+hand-offs).
 
 - [ ] **Clinical review before release (blocking for real patients)** — a named clinician (dentist or clinical pharmacist)
   reviews and signs off: the 30 seeded drugs (`server/src/modules/drug-catalog/drug-catalog.seed.ts` — strengths, default
@@ -235,8 +233,7 @@ Phase 1b:
 
 ## 052 bill hand-off (owner — the dentist's feedback of 2026-10-27 items 1–3; your decisions of 2026-10-28)
 
-Written on `052-bill-handoff` (MVP v1.50), stacked on 051, uncommitted; the local gate has not been run — run it, then merge
-on your go after 051. Your decisions (final): *Send cash bill* / *Send insurance bill* on the doctor's open visit, the desk
+Merged 2026-10-29 (MVP v1.50) after the combined 045–053 gate. Your decisions (final): *Send cash bill* / *Send insurance bill* on the doctor's open visit, the desk
 collects, *Close visit* at the end; the route kept on the invoice (`bill_as`), *Send insurance bill* only with an insurance
 coverage in force, the desk switches cash ↔ insurance on the draft; services added after the bill was issued go on a
 supplementary draft (one draft per visit — A8-2 closed); a visit with an issued, uncredited invoice cannot be cancelled;
@@ -246,7 +243,7 @@ limit until they choose (recommended in *Finish setup*); after the allowance the
 follow-ups with no service done use it; exceptions by the 100 % discount or *Mark no charge*. Walks, in English and Arabic,
 as `clinic_app`, with the dentist:
 
-- [ ] **Your clinic's allowance** — *Administration → Organisation → Free follow-ups in the window* = 1 (your clinic existed
+- [x] **Your clinic's allowance** (set to 1 in the 2026-10-29 walk) — *Administration → Organisation → Free follow-ups in the window* = 1 (your clinic existed
       before v1.50, so it has no limit until you set it; the *Finish setup* card recommends it).
 - [ ] **Send while open** — an insured patient: the doctor records two fillings, *Services* shows *Send insurance bill* and
       *Send cash bill*; *Send cash bill* (1 click) → the card / waiting-table row reads *Bill sent — Draft* with *Take payment*;
@@ -275,8 +272,7 @@ as `clinic_app`, with the dentist:
 
 ## 051 doctor's visit flow (owner — clinic feedback of 2026-10-27, G3; your decisions of 2026-10-28)
 
-Written on `051-doctor-visit-flow` (MVP v1.49), stacked on 050; the local gate has not been run yet — run it, then merge on
-your go after 050. Your decisions (final): *Open visit* replaces *Start visit* (start / resume / open, a closed visit
+Merged 2026-10-29 (MVP v1.49) after the combined 045–053 gate. Your decisions (final): *Open visit* replaces *Start visit* (start / resume / open, a closed visit
 read-only); *Close visit* = *Complete visit* renamed, also on the doctor's row, apart from *Treatment finished*; reopening
 stays Owner / Admin; one *Diagnosis* section; *Services need a diagnosis* off by default; `procedures.diagnosis_id`; a
 service may link this visit's or an earlier visit's diagnosis; *Visits* with this visit and an upload per visit; one
@@ -304,8 +300,7 @@ service per tooth. Walks, in English and Arabic, as `clinic_app`:
 
 ## 050 reception money (owner — the dentist's feedback of 2026-10-27, your answers D1–D6 of 2026-10-28)
 
-Written on `050-reception-money` (MVP v1.48), stacked on 049; the local gate has not been run yet — run it, then merge on
-your go after 049. Your decisions (final): **D1** the Receptionist never sees the doctors' income — a new grant *Income —
+Merged 2026-10-29 (MVP v1.48) after the combined 045–053 gate. Your decisions (final): **D1** the Receptionist never sees the doctors' income — a new grant *Income —
 Read* (Owner, Admin, Accountant; a doctor their own), refused by the API; **D2** *My collections* = only the money she
 recorded today (by the time it was recorded, never the payment date), with a printable hand-over slip; **D3** other
 receptionists' payments are hidden from her work lists (Payments Read (a)) while a patient's or an invoice's payments and
