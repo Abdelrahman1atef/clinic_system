@@ -124,6 +124,16 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(document.getElementById('step-findings')).toBeNull();
     });
 
+    // Clinic feedback 2026-10-30: smaller fields side by side — less scrolling while recording.
+    it('sets the complaint beside signs and symptoms and the notes beside the diagnoses, with two-line notes', async () => {
+      renderVisit();
+      await screen.findByText('Visit ENC-00001');
+      const grid = document.querySelector('#step-diagnosis [data-layout="diagnosis-grid"]') as HTMLElement;
+      expect(grid).toHaveClass('lg:grid-cols-2');
+      expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Notes', 'Diagnosis']);
+      for (const name of ['clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toHaveAttribute('rows', '2');
+    });
+
     it.each([['complaint'], ['findings']])('opens Diagnosis from an old ?panel=%s address', async (old) => {
       renderVisit(doctorUser, `/encounters/e1?panel=${old}`);
       await screen.findByText('Visit ENC-00001');
