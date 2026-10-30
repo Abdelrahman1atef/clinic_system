@@ -1,7 +1,7 @@
 # Feature 058 — Additional cost approval
 
 **Branch**: `058-additional-cost-approval` · **Lane**: 3 (H1 §11/§12/§20 — a new permission resource; H4 billing eligibility;
-H6 audit) · **Status: SPEC FOR THE OWNER'S REVIEW — no code until the owner approves it.** Order: 054 → 056 → 057 → **058**
+H6 audit) · **Status: APPROVED by the owner 2026-10-30 ("all three specs approved"), including its "Decided by the planner" list**. Order: 054 → 056 → 057 → **058**
 (needs 056's sessions and 057's agreement versions).
 
 **Source**: `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md` (§4.3, §7, §9.3 AdditionalCostApproval, §10
