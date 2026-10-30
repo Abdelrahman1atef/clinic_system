@@ -55,7 +55,7 @@ describe('<FollowUpPolicyCard>', () => {
     renderCard(onFeeSaved);
     await waitFor(() => expect(windowField()).toHaveValue(14));
     await userEvent.click(screen.getByRole('checkbox', { name: 'No limit' }));
-    fireEvent.change(screen.getByLabelText(/Default follow-up fee/), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText(/^Follow-up fee/), { target: { value: '50' } });
     await save();
     await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ free_follow_ups: null })));
     await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith({ default_follow_up_fee: '50' }));
