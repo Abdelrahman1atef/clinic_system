@@ -22,7 +22,28 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-_(none)_
+### [ ] 2026-10-30 — Farida's three visits (24-10, 27-10, 29-10) opened without a refusal — waiting for the scenario
+- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — then: "hold this point until by brother give me the senario correct"
+- **Lane / why blocked:** Lane 3 H1 (and H4 if the follow-up anchor changes); on hold by the owner until the tester's exact scenario.
+- **What was done:** read only. A new visit is refused only on the same appointment (`encounter.service createEncounter` →
+  `findActiveByAppointment`); nothing checks another open visit of the patient. §9 rule 23 anchors a follow-up only on a
+  **completed** new consultation (`shared/visit-category.ts`), so an earlier visit left In progress makes each later visit a
+  new consultation (window default 14 days). Past-day lists had no *Close visit* until 2d617b6f (MVP v1.52).
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** get the scenario (were the earlier visits closed? which fee was charged? the clinic's
+  `free_follow_ups`); then the owner picks: refuse check-in / *Open visit* while an earlier-day visit with that doctor is open,
+  warn only, or count an open consultation as the follow-up anchor (H4).
+- **Commands it could not run:** the tester's data (not on this machine; Docker was not running).
+
+### [ ] 2026-10-30 — Several teeth for one service — waiting for the scenario
+- **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
+- **Lane / why blocked:** on hold by the owner until the tester says which screen.
+- **What was done:** read only. A new visit service (`ProcedureDialog` `ToothNumbersInput`, *Pick on chart* multiple) and a
+  planned procedure already take several teeth (one row per tooth, §21 Encounter 10); editing a service and a manual invoice
+  line (`InvoiceLineDialog`) take one. The tester's build may predate 2026-10-23.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
+- **Commands it could not run:** none.
 
 ## Done
 
