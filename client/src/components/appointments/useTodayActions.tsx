@@ -56,7 +56,11 @@ export interface TodayActionsOptions {
   boardDate: string;
   /** After an action changed the appointment: the board reloads at once. */
   onChanged: () => void;
-  /** Another day on the dashboard's waiting room is for looking up (reception notes N11/N19). */
+  /**
+   * Another day on the dashboard's waiting room (reception notes N11/N19; v1.52 §8 rule 27): only *Open visit* of a visit that
+   * exists, *Close visit*, the invoice, receipt and prescription look-ups and *Patient file* — nothing that checks in, calls,
+   * starts a visit, takes money or books.
+   */
   readOnly?: boolean;
 }
 
@@ -113,7 +117,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   // 051 (MVP v1.49 §8 rule 27): one *Open visit*. It starts the visit of a checked-in patient (or resumes its open one) — §9
   // rule 8: providers only, their own patients or any with full appointment access —, opens an in-progress visit, and opens a
   // completed one read-only (Encounters Read with its scope). Never while the patient pays at the desk (rule 22) — the card's
-  // visit is never a cancelled one. Another day's board only opens visits (reception notes N11/N19): starting needs today's.
+  // visit is never a cancelled one. Another day's board only opens visits (reception notes N11/N19, v1.52): starting needs today's.
   const atDesk = status === 'awaiting_payment';
   const mayStart =
     writable && isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
@@ -122,9 +126,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const mayOpenCompleted = encounter?.status === 'completed' && can('encounters', 'read') && (own || canFully('encounters', 'read'));
   const openVisitMode: 'start' | 'open' | null = atDesk ? null : mayStart ? 'start' : mayOpenInProgress || mayOpenCompleted ? 'open' : null;
   // 051 (§8 rule 27, §9 rule 8): *Close visit* — the §9 completion of an in-progress visit from the row, after a confirmation, by
-  // a provider with Encounters Update and its scope. Not *Treatment finished* (§9 rule 24): the case stays open.
+  // a provider with Encounters Update and its scope. Not *Treatment finished* (§9 rule 24): the case stays open. v1.52 (clinic
+  // feedback 2026-10-30): another day's board offers it too — a visit left open that day is closed from its own list.
   const showCloseVisit =
-    writable && isProvider && encounter?.status === 'in_progress' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
+    isProvider && encounter?.status === 'in_progress' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
   // 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient, by whoever may update the appointment (a doctor: their own).
   const showCall = mayUpdate && isToday && status === 'checked_in';
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).

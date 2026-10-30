@@ -25,7 +25,8 @@ export interface TodayCardProps {
   onOpen?: (card: appointmentsApi.TodayCard) => void;
   /**
    * Reception notes N11/N19: another day on the dashboard's waiting room is for looking up — no check-in, intake, no-show,
-   * visit start, payment, invoice or booking from it; opening the visit, the invoice or the patient file stays.
+   * visit start, payment, invoice or booking from it; opening the visit, the invoice or the patient file stays, and (v1.52 §8
+   * rule 27) so does *Close visit* of a visit left open that day.
    */
   readOnly?: boolean;
 }

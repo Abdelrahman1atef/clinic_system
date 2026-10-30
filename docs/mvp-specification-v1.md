@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.51 (1.51 — 2026-10-28, feature 053 (prescriptions, clinic feedback 2026-10-28; owner decisions
+> **Document Version:** 1.52 (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
+> waiting room is no longer without actions: its visits keep *Open visit* (a visit that exists), *Close visit* (an In-progress
+> visit) and *Patient file*, on the table as on the cards; check-in, call, starting a visit, payment, intake, no-show and
+> booking stay today's only. No server change — `POST /encounters/:id/complete` has never depended on the day.)
+> (1.51 — 2026-10-28, feature 053 (prescriptions, clinic feedback 2026-10-28; owner decisions
 > 2026-10-28, phase 1 — pharmacy sending is phase 2): new **§28 *Prescriptions*** — module `core.prescriptions` on every
 > plan; a per-clinic drug catalogue seeded for dental clinics (no controlled drugs); prescriptions drafted and issued in a
 > visit (In-progress, or Completed the same local day) by its provider with a licence number, several per visit, linked to
@@ -1917,7 +1921,11 @@ payment readers only.
     the details of every payment when there are several). *Not arrived* and *No-show / Cancelled* stay below as today's
     card lists (they have no ticket). A *Table / Cards* switch keeps the cards view; each user's choice is the preference
     `waiting_view` (`table` default, `cards`; §6 rule 9). On a narrow screen the first columns stay and the table scrolls
-    sideways. Past days are read-only (no actions). Arabic and English, numbers in the interface's digits.
+    sideways. Past days are read-only (no actions) — *v1.52* (clinic feedback 2026-10-30): except that a past day's visits keep,
+    on the table and the cards alike, *Open visit* of a visit that exists (In progress, or completed read-only), *Close visit*
+    of a visit still In progress (same rule and confirmation as today), *Patient file* and the look-ups the cards already
+    offer (*Open invoice*, *Receipt*, *Print prescription*); nothing on a past day checks in, calls, starts a visit, takes a
+    payment, records an intake, marks a no-show or books. Arabic and English, numbers in the interface's digits.
 
 Also in v1.40: §5 Branch `call_mode` (`table` | `sound` | `display`, default `table`); §8 Appointment `ticket_number`
 (int, unique with branch and date), `checked_in_by`, `called_at`, `called_by`, `call_count` (default 0); §6 rule 9
