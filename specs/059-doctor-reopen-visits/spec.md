@@ -17,6 +17,15 @@ with 054 are small and textual).
 offers no reopen"). A reopened visit goes back to In progress, records `reopened_at` / `reopened_by`, shows *Edited after
 completion*, leaves its appointment Completed, and work added after it is billed on a supplementary invoice (§12 rule 39).
 
+## Where it is enforced today (checked in the code, master dcedeb9b)
+
+- Server: `server/src/modules/encounter/encounter.service.ts` `reopenEncounter` — `if (scope !== 'all') throw forbidden('errors.forbidden')`;
+  route `encounters.post('/:id/reopen', requirePermission('encounters', 'update'), …)` in `encounter.routes.ts`.
+- Client: `client/src/pages/Encounter.tsx` — the *Reopen* button shows only when `encounter.status === 'completed' &&
+  canFully('encounters', 'update')` (comment "013 B009-2: reopening needs the full-scope grant").
+- Test that encodes today's rule: `server/tests/encounters/workflow.test.ts` "reopen is owner/admin only (full scope); a doctor
+  with own scope gets 403…" — update it to the new rule (own visit allowed, another doctor's visit 404).
+
 ## Change
 
 - **FR-001** A holder of Encounters Update with **own** scope (the Doctor) may reopen a **completed** visit **whose provider
