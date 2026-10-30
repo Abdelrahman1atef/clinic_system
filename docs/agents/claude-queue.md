@@ -93,6 +93,16 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test)
+- **Asked by the owner (verbatim):** none — found by session `clinic-system-98` in the 054 gate.
+- **Lane / why blocked:** Lane 1 (test only); not in 054's scope, the cause is on master (046 `todaysSlot`).
+- **What was done:** "confirmed, moves the appointment to today…" books 45 minutes and expects `duration` 45; run in the
+  clinic's last hour `todaysSlot` shortens the slot to the end of the day (got 17).
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** pin the clock in that test (a fixed morning time, as other appointment tests do) or assert the
+  clipped duration; keep `todaysSlot` unchanged unless the spec says the slot must not be clipped.
+- **Commands it could not run:** none.
+
 ## Done
 
 ### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
