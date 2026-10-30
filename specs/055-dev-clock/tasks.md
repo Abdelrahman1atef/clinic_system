@@ -16,7 +16,7 @@ explicit `NODE_ENV=development`), the production bundle has no dev code, `deploy
 ## Phase 2 — Tests first (run red)
 - [ ] T003 [P] `server/tests/shared/dev-clock.test.ts` — the Proxy (FR-002, SC-004), set/uninstall
 - [ ] T004 [P] `server/tests/dev/dev-clock.test.ts` — routes mounted only with flag + development (copy
-      `tests/dev/quick-login-guard.test.ts`), GET/PUT/DELETE, validation 422, Redis persistence, `GET /appointments/today`
+      `tests/dev/quick-login-guard.test.ts`), GET/PUT/DELETE, validation 400, Redis persistence, `GET /appointments/today`
       default day follows the clock (SC-001), same-site guard
 - [ ] T005 [P] `server/tests/architecture/` — `installDevClock` is imported only by `server.ts` and the dev module; `env.ts`
       default false; `deploy/env.production.example` has `DEV_TIME_TRAVEL=false`
