@@ -41,6 +41,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** none.
 
 ### [ ] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` (MVP v1.53)
+- **Assigned (2026-10-30):** session `clinic-system-98` (managed by `clinic-system-64`).
 - **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب
   إتاحة ظهور الاسنان اللبنية والدائمة معا ولا ترتبط بعمر الشخص" → "Picker shows both"; "تقرير التحصيل عند موظف الاستقبال يجب أن
   يسمح له بعرض او طباعة المدة من تاريخ معين الي تاريخ اخر" → "Build it".
@@ -60,6 +61,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** the full gate (quota).
 
 ### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
+- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
 - **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
 - **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
 - **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
@@ -70,6 +72,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** none yet.
 
 ### [ ] 2026-10-30 — Implement feature 055 dev clock (next free MVP version)
+- **Assigned (2026-10-30):** session `clinic-system-6f` (MVP v1.55); afterwards it writes plan.md / tasks.md for 056–058.
 - **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
   the future or past this for dev only" — scope "API + app".
 - **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
