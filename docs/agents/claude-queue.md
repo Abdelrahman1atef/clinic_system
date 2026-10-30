@@ -22,18 +22,13 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-30 — Farida's three visits (24-10, 27-10, 29-10) opened without a refusal — waiting for the scenario
-- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — then: "hold this point until by brother give me the senario correct"
-- **Lane / why blocked:** Lane 3 H1 (and H4 if the follow-up anchor changes); on hold by the owner until the tester's exact scenario.
-- **What was done:** read only. A new visit is refused only on the same appointment (`encounter.service createEncounter` →
-  `findActiveByAppointment`); nothing checks another open visit of the patient. §9 rule 23 anchors a follow-up only on a
-  **completed** new consultation (`shared/visit-category.ts`), so an earlier visit left In progress makes each later visit a
-  new consultation (window default 14 days). Past-day lists had no *Close visit* until 2d617b6f (MVP v1.52).
-- **Where it stopped:** nothing committed.
-- **Next steps for Claude:** get the scenario (were the earlier visits closed? which fee was charged? the clinic's
-  `free_follow_ups`); then the owner picks: refuse check-in / *Open visit* while an earlier-day visit with that doctor is open,
-  warn only, or count an open consultation as the follow-up anchor (H4).
-- **Commands it could not run:** the tester's data (not on this machine; Docker was not running).
+### [ ] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy)
+- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
+  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
+- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
+  other session for implementation to save quota").
+- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
+- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
 
 ### [ ] 2026-10-30 — Several teeth for one service — waiting for the scenario
 - **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
@@ -45,7 +40,70 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
 - **Commands it could not run:** none.
 
+
+### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
+- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
+- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
+- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
+- **Where it stopped:** no code.
+- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
+  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
+  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-30 — Implement feature 055 dev clock (next free MVP version)
+- **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
+  the future or past this for dev only" — scope "API + app".
+- **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
+- **What was done:** spec and tasks on branch `055-dev-clock`.
+- **Where it stopped:** no code.
+- **Next steps for Claude:** follow `specs/055-dev-clock/tasks.md` T001–T014; report and wait for "merge".
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
+- **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
+  each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
+- **Lane / why blocked:** Lane 3 (H1, H4, H6) — **approved by the owner 2026-10-30: "all three specs approved"** (each spec's
+  "Decided by the planner" list included). Not blocked; merge each only on the owner's "merge".
+- **What was done:** `specs/056-treatment-sessions/spec.md`, `specs/057-pricing-agreement/spec.md`,
+  `specs/058-additional-cost-approval/spec.md`, each on its own pushed branch; source document
+  `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Where it stopped:** specs only.
+- **Next steps for Claude:** on each branch: `/speckit-plan` →
+  `/speckit-tasks` → `/speckit-analyze` → implement in the order 054 → 056 → 057 → 058 (each depends on the one before), gate,
+  report, wait for "merge".
+- **Commands it could not run:** none.
+
+### [ ] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit
+- **Asked by the owner (verbatim):** "is in plam if the visit finished the doc can reopen to change or update or add tretmint
+  or sevice" — decision: "Always".
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 055 and before the 056–058 plans (managed by `clinic-system-64`).
+- **What was done:** spec on branch `059-doctor-reopen-visits` (`specs/059-doctor-reopen-visits/spec.md`).
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
 ## Done
+
+### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
+- **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب
+  إتاحة ظهور الاسنان اللبنية والدائمة معا ولا ترتبط بعمر الشخص" → "Picker shows both"; "تقرير التحصيل عند موظف الاستقبال يجب أن
+  يسمح له بعرض او طباعة المدة من تاريخ معين الي تاريخ اخر" → "Build it".
+- **Lane / why blocked:** Lane 3 (H1, H5 data step) with the owner's go; the planning session stopped to save quota before
+  the full gate.
+- **What was done:** 3 commits on the branch (0dfd3ba1 services need a diagnosis by default + migration
+  `20261030100000_services_need_diagnosis_on` + rollback; 5ac12df3 *My collections* `from`–`to`; 3b6c89db tooth pickers open
+  on *Mixed*), spec v1.53 entry, status-report row. Verified: the server and client files listed in that status row.
+- **Where it stopped:** branch pushed at 3b6c89db; full gate not run.
+- **Next steps for Claude:** 1. `git merge origin/master` into the branch. 2. Full gate (AGENTS §3): server typecheck, lint,
+  Jest one file per process for `billing`, `cli`, `encounters`, `modules`, `organizations`, `platform`, `signup`, `onboarding`,
+  `workspace`, `migrations`, `architecture`, `dental` and any folder whose tests create a clinic through
+  `createOrganization` / `provisionTenant` and then add a service (the setting is now on for those clinics — link a diagnosis
+  in the test or the fixture, never turn the rule off in production code); migration safety; client typecheck, lint, 4 shards,
+  build:check. 3. Update the status-report row with the numbers. 4. Report and wait for the owner's "merge"; then merge
+  `--no-ff`, push, tick this entry.
+- **Commands it could not run:** the full gate (quota).
+- **Done 2026-10-30:** full gate green (server Jest 168 files / 0 failures, client Vitest 341 files / 3296 tests, build:check 264.0 KB, migration safety OK); merged `--no-ff` on the owner's go.
 
 ### [x] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers) — done in f59e103
 - **Asked by the owner (verbatim):** "save as plan to start it in new session"

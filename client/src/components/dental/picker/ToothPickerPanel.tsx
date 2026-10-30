@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import * as dentalApi from '../../../api/dental';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
-import { localToday } from '../../../utils/date';
 import { Badge, Button, SegmentedControl, Select, Skeleton } from '../../ui';
 import type { ChartSelectExtra } from '../chartView';
 import { REGION_FILTERS, selectRegion, type RegionFilter } from '../geometry';
-import { LABEL_MODES, TEETH, blankTeeth, defaultChartType, readingOrderOf, toothLabel, type LabelMode } from '../teeth';
+import { LABEL_MODES, TEETH, blankTeeth, readingOrderOf, toothLabel, type LabelMode } from '../teeth';
 import ToothChart from '../ToothChart';
 
 type Dentition = 'permanent' | 'deciduous' | 'mixed';
@@ -22,23 +21,22 @@ export interface ToothPickerPanelProps {
   /** *Back*. */
   onCancel: () => void;
   patientId: string;
+  /** v1.53: no longer decides the dentition (the picker shows both); kept so the dialogs' calls stay as they are. */
   patientDateOfBirth?: string | null;
   /** Already-loaded chart teeth — skips loading. */
   teeth?: dentalApi.Tooth[];
 }
 
-const dentitionOf = (teeth: readonly { dentition: string | null }[]): Dentition => {
-  const permanent = teeth.some((tooth) => tooth.dentition === 'permanent');
-  const deciduous = teeth.some((tooth) => tooth.dentition === 'deciduous');
-  return permanent && deciduous ? 'mixed' : deciduous ? 'deciduous' : 'permanent';
-};
 
 /**
  * 016 US3 (research R12): pick teeth on the chart instead of typing numbers. It replaces the body of the dialog it
  * sits in (the kit `Modal` does not stack), draws the chart in the user's style and never creates a chart. Without
  * `dental_chart:read` — or for a patient with no chart — it shows a blank dentition and makes no request.
+ * v1.53 (owner decision 2026-10-30, MVP §10): it opens on *Mixed* — the permanent and primary teeth together, whatever the
+ * patient's age or chart type; the teeth the chart has no record of are drawn blank (a service on one adds it to the chart).
+ * *Permanent* / *Primary* narrow the view.
  */
-export function ToothPickerPanel({ mode, value, onConfirm, onCancel, patientId, patientDateOfBirth, teeth: given }: ToothPickerPanelProps) {
+export function ToothPickerPanel({ mode, value, onConfirm, onCancel, patientId, teeth: given }: ToothPickerPanelProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [labelMode, setLabelMode] = useToothLabelMode();
@@ -59,18 +57,16 @@ export function ToothPickerPanel({ mode, value, onConfirm, onCancel, patientId, 
     };
   }, [needsLoad, patientId]);
 
-  const blankDentition: Dentition = defaultChartType(patientDateOfBirth, localToday()) === 'child' ? 'deciduous' : 'permanent';
   const source: dentalApi.Tooth[] | null = given ?? (needsLoad ? (loaded === undefined ? null : loaded) : null);
   const loading = needsLoad && loaded === undefined;
 
   const [dentition, setDentition] = useState<Dentition | null>(null);
-  const activeDentition: Dentition = dentition ?? (source && source.length > 0 ? dentitionOf(source) : blankDentition);
+  const activeDentition: Dentition = dentition ?? 'mixed';
 
   const displayed = useMemo(() => {
-    if (source && source.length > 0) {
-      return source.filter((tooth) => activeDentition === 'mixed' || tooth.dentition === activeDentition);
-    }
-    return blankTeeth(activeDentition);
+    const charted = (source ?? []).filter((tooth) => activeDentition === 'mixed' || tooth.dentition === activeDentition);
+    const known = new Set(charted.map((tooth) => tooth.tooth_number));
+    return [...charted, ...blankTeeth(activeDentition).filter((tooth) => !known.has(tooth.tooth_number))];
   }, [source, activeDentition]);
   const displayedNumbers = useMemo(() => new Set(displayed.map((tooth) => tooth.tooth_number)), [displayed]);
 
@@ -106,7 +102,10 @@ export function ToothPickerPanel({ mode, value, onConfirm, onCancel, patientId, 
     if (next.has(filter)) next.delete(filter);
     else next.add(filter);
     setFilters(next);
-    const picked = selectRegion(displayed, next).map((id) => displayed.find((tooth) => tooth.id === id)!.tooth_number);
+    // v1.53: on a patient's chart a region picks the teeth the chart has (not the blank other set); without one, all shown.
+    const charted = displayed.filter((tooth) => !tooth.id.startsWith('blank-'));
+    const pool = charted.length > 0 ? charted : displayed;
+    const picked = selectRegion(pool, next).map((id) => pool.find((tooth) => tooth.id === id)!.tooth_number);
     // Numbers hidden by the dentition view stay selected.
     setSelected((prev) => [...prev.filter((n) => !displayedNumbers.has(n)), ...picked]);
   };
