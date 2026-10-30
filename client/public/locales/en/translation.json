@@ -211,7 +211,7 @@
     "voice_dictation_enabled": "Allow voice dictation",
     "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone.",
     "services_need_diagnosis": "Services need a diagnosis",
-    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. Off by default.",
+    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. On by default.",
     "license_number": "Clinic licence number",
     "license_number_hint": "Printed on the letterhead of every prescription.",
     "prescription_paper_size": "Prescription paper",

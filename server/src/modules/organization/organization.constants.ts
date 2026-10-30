@@ -39,3 +39,10 @@ export const FREE_FOLLOW_UPS = { min: 1, max: 20 } as const;
  */
 export const NEW_CLINIC_FREE_FOLLOW_UPS = 1;
 
+/**
+ * Owner decision 2026-10-30 (MVP v1.53 §5, §9 rule 26): no service without a diagnosis first — a clinic is created with
+ * *Services need a diagnosis* on (the same creation paths as above); the clinics that existed were switched on once by the
+ * `services_need_diagnosis_on` migration. The Owner may still turn it off.
+ */
+export const NEW_CLINIC_SERVICES_NEED_DIAGNOSIS = true;
+
