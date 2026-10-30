@@ -78,6 +78,20 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** follow `specs/055-dev-clock/tasks.md` T001–T014; report and wait for "merge".
 - **Commands it could not run:** none yet.
 
+### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — WAITING FOR THE OWNER'S REVIEW
+- **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
+  each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
+- **Lane / why blocked:** Lane 3 (H1, H4, H6); **blocked on the owner's review of the three specs** — do not write code,
+  migrations or tests for them until the owner approves each spec (and its "Decided by the planner — please confirm" list).
+- **What was done:** `specs/056-treatment-sessions/spec.md`, `specs/057-pricing-agreement/spec.md`,
+  `specs/058-additional-cost-approval/spec.md`, each on its own pushed branch; source document
+  `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Where it stopped:** specs only.
+- **Next steps for Claude:** once the owner approves a spec (with any changes): fold the changes in, then `/speckit-plan` →
+  `/speckit-tasks` → `/speckit-analyze` → implement in the order 054 → 056 → 057 → 058 (each depends on the one before), gate,
+  report, wait for "merge".
+- **Commands it could not run:** none.
+
 ## Done
 
 ### [x] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers) — done in f59e103
