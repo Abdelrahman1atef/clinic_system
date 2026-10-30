@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
+import { FollowUpBasisNote } from './FollowUpBasisNote';
 import { Alert, Button, Checkbox, Input, Modal, Select } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
 import { NoProvidersNotice } from './NoProvidersNotice';
@@ -48,7 +49,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const [complaint, setComplaint] = useState('');
   // The fee answered for one patient and doctor (`key`); another pair shows none until its own answer arrives. 039: with whether the
   // clinic collects it before the waiting room.
-  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null; required: boolean }>({ key: '', fee: null, required: false });
+  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null; required: boolean; basis?: appointmentsApi.FollowUpBasis | null }>({ key: '', fee: null, required: false });
   const [collect, setCollect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +97,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     appointmentsApi
       .visitCategory({ patient_id: patient, provider_id: providerId, date: localToday() })
       .then((info) => {
-        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null, required: info.checkin_payment_required === true });
+        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null, required: info.checkin_payment_required === true, basis: info.follow_up_basis ?? null });
       })
       .catch(() => {
         if (!cancelled) setFeeOf({ key: feeKey, fee: null, required: false });
@@ -158,6 +159,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
           placeholder={providers.length > 1 ? t('patient_profile.walk_in_checkin.choose_provider') : undefined}
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />
+        {feeOf.key === feeKey && <FollowUpBasisNote basis={feeOf.basis} />}
         {feeMissing && (
           <Alert variant="warning">
             <span>{t('setup.fee_missing_walk_in', { name: providerLabel })}</span>

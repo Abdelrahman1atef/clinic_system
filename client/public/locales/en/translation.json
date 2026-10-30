@@ -3306,6 +3306,11 @@
       "part_paid": "Part paid",
       "to_pay": "To pay",
       "draft": "Draft"
+    },
+    "follow_up_chip": {
+      "follow_up": "Follow-up {{used}}/{{allowed}}",
+      "follow_up_unlimited": "Follow-up",
+      "new": "New consultation"
     }
   },
   "toothHistory": {
@@ -5363,7 +5368,7 @@
       "hours": "Working hours in every branch",
       "branch_providers": "A doctor working in every branch",
       "profile": "Clinic profile — logo or VAT number",
-      "free_follow_ups": "Choose how many free follow-ups a consultation includes",
+      "follow_up_policy": "Set the follow-up policy — window, follow-ups and fee",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
       "staff": "Invite your staff",
@@ -6399,5 +6404,23 @@
     "no_link_hint": "In the clinic app: Administration → Branch settings → Call mode → Hall screens → Add screen, then open the link on this TV.",
     "revoked": "This screen's link was removed.",
     "revoked_hint": "Ask the clinic's Owner or an Admin for a new link (Branch settings → Call mode → Hall screens)."
+  },
+  "followUpPolicy": {
+    "title": "Follow-up policy",
+    "intro": "Set how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it — whether or not the doctor opened the visit.",
+    "window_hint": "Days after the consultation (1–365) in which a visit with the same doctor is a follow-up.",
+    "count": "Follow-ups in the window",
+    "count_hint": "Review visits that use the window (1–20). After that many, the next arrival is a new consultation and starts a new window. Treatment sessions never use one.",
+    "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
+    "save": "Save follow-up policy",
+    "saved": "Follow-up policy saved"
+  },
+  "followUpBasis": {
+    "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",
+    "in_window_unlimited": "Follow-up — consultation on {{date}} with {{doctor}}, until {{until}}",
+    "allowance_used": "New consultation — the {{allowed}} follow-ups of the consultation on {{date}} are used",
+    "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
+    "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
+    "doctor_fallback": "the same doctor"
   }
 }

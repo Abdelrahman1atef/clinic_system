@@ -1,0 +1,146 @@
+/**
+ * 054 (MVP v1.54 §9 rule 23): the arrivals the visit-category rule reads, and the lock that decides two arrivals of one patient
+ * with one provider one after the other. Split from `encounter.repository.ts` (the visit reads there).
+ */
+import { Prisma, type $Enums } from '@prisma/client';
+import prisma from '../../config/db';
+
+const ARRIVED_STATUSES = ['awaiting_payment', 'checked_in', 'in_progress', 'completed'] as const;
+
+const LIVE_VISIT_OF_ARRIVAL = {
+  where: { status: { not: 'cancelled' as const } },
+  orderBy: { start_time: 'asc' as const },
+  take: 1,
+  select: {
+    visit_category: true,
+    case_closed: true,
+    follow_up_needed: true,
+    follow_up_date: true,
+    _count: { select: { procedures: { where: { status: 'completed' as const } } } },
+  },
+} as const;
+
+export interface ArrivalHistoryQuery {
+  organization_id: string;
+  patient_ids: string[];
+  provider_ids: string[];
+  /** Arrivals on or before this local day (`YYYY-MM-DD`). */
+  until?: string;
+  /** Arrivals on or after this local day. */
+  from?: string;
+}
+
+export interface ArrivalRow {
+  id: string;
+  patient_id: string;
+  provider_id: string;
+  day: string;
+  at: Date;
+  category: $Enums.VisitCategory;
+  has_procedures: boolean;
+  case_closed: boolean;
+  window_days_snapshot: number | null;
+  free_follow_ups_snapshot: number | null;
+  follow_up_needed: boolean;
+  follow_up_date: Date | null;
+}
+
+const dayText = (value: Date) => value.toISOString().slice(0, 10);
+
+/**
+ * Arrivals (appointments that reached Awaiting payment / Checked-in / In-progress / Completed with a category fixed) of these
+ * patients with these providers — plus visits that have no appointment at all (older data), read as arrivals.
+ */
+export const findArrivalHistory = async (q: ArrivalHistoryQuery, client: Prisma.TransactionClient = prisma): Promise<ArrivalRow[]> => {
+  const range = { ...(q.from ? { gte: new Date(`${q.from}T00:00:00Z`) } : {}), ...(q.until ? { lte: new Date(`${q.until}T00:00:00Z`) } : {}) };
+  const ranged = q.from || q.until;
+  const [appointments, bare] = await Promise.all([
+    client.appointment.findMany({
+      where: {
+        organization_id: q.organization_id,
+        patient_id: { in: q.patient_ids },
+        provider_id: { in: q.provider_ids },
+        status: { in: [...ARRIVED_STATUSES] },
+        ...(ranged ? { date: range } : {}),
+      },
+      select: {
+        id: true,
+        patient_id: true,
+        provider_id: true,
+        date: true,
+        check_in_time: true,
+        created_at: true,
+        visit_category: true,
+        follow_up_window_days_snapshot: true,
+        free_follow_ups_snapshot: true,
+        encounters: LIVE_VISIT_OF_ARRIVAL,
+      },
+    }),
+    client.encounter.findMany({
+      where: {
+        branch: { organization_id: q.organization_id },
+        appointment_id: null,
+        patient_id: { in: q.patient_ids },
+        provider_id: { in: q.provider_ids },
+        status: { not: 'cancelled' },
+        ...(ranged ? { encounter_date: range } : {}),
+      },
+      select: {
+        id: true,
+        patient_id: true,
+        provider_id: true,
+        encounter_date: true,
+        start_time: true,
+        visit_category: true,
+        case_closed: true,
+        follow_up_needed: true,
+        follow_up_date: true,
+        _count: { select: { procedures: { where: { status: 'completed' as const } } } },
+      },
+    }),
+  ]);
+  const fromAppointments: ArrivalRow[] = appointments.flatMap((a) => {
+    const visit = a.encounters[0];
+    // An arrival that fixed nothing (older data) reads as its live visit's category; with neither it is not counted.
+    const category = a.visit_category ?? visit?.visit_category ?? null;
+    if (!category) return [];
+    return [{
+      id: a.id,
+      patient_id: a.patient_id,
+      provider_id: a.provider_id,
+      day: dayText(a.date),
+      at: a.check_in_time ?? a.created_at,
+      category,
+      has_procedures: (visit?._count.procedures ?? 0) > 0,
+      case_closed: visit?.case_closed ?? false,
+      window_days_snapshot: a.follow_up_window_days_snapshot,
+      free_follow_ups_snapshot: a.free_follow_ups_snapshot,
+      follow_up_needed: visit?.follow_up_needed ?? false,
+      follow_up_date: visit?.follow_up_date ?? null,
+    }];
+  });
+  const fromVisits: ArrivalRow[] = bare.map((e) => ({
+    id: e.id,
+    patient_id: e.patient_id,
+    provider_id: e.provider_id,
+    day: dayText(e.encounter_date),
+    at: e.start_time,
+    category: e.visit_category,
+    has_procedures: e._count.procedures > 0,
+    case_closed: e.case_closed,
+    window_days_snapshot: null,
+    free_follow_ups_snapshot: null,
+    follow_up_needed: e.follow_up_needed,
+    follow_up_date: e.follow_up_date,
+  }));
+  return [...fromAppointments, ...fromVisits];
+};
+
+/** The anchor's doctor, named in both languages (the alert says *with Dr …*). */
+export const findProviderNames = (id: string, organization_id: string) =>
+  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } });
+
+/** FR-004b (FU-003 / FU-008): two arrivals of one patient with one provider are decided one after the other. */
+export const lockArrivals = async (tx: Prisma.TransactionClient, organization_id: string, patient_id: string, provider_id: string) => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organization_id}:${patient_id}:${provider_id}`}, 0))`;
+};

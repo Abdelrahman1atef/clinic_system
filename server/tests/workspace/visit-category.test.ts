@@ -202,7 +202,9 @@ describe('visit category API', () => {
       expect(res.status).toBe(200);
       expect(res.body.data).toEqual({
         category: 'follow_up',
-        anchor: { encounter_id: consultation.id, date: dayFromToday(-10) },
+        // 054: the anchor is an arrival (a visit without an appointment reads as one, by its own id); the basis says why.
+        anchor: { appointment_id: consultation.id, date: dayFromToday(-10) },
+        follow_up_basis: expect.objectContaining({ reason: 'in_window', used: 2, allowed: null }),
         follow_ups_since: 2,
         last_follow_up_date: dayFromToday(4),
         window_days: 14,
@@ -241,7 +243,7 @@ describe('visit category API', () => {
       expect((await q(dayFromToday(14))).body.data.category).toBe('follow_up');
       const after = await q(dayFromToday(15));
       expect(after.body.data).toEqual({
-        category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, free_follow_ups: null, consultation_fee: expect.any(String),
+        category: 'new_consultation', anchor: null, follow_up_basis: expect.objectContaining({ reason: 'window_passed' }), follow_ups_since: 0, last_follow_up_date: null, window_days: 14, free_follow_ups: null, consultation_fee: expect.any(String),
         checkin_payment_required: true,
       });
     });

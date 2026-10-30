@@ -1,6 +1,16 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.53 (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
+> **Document Version:** 1.54 (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
+> times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
+> `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
+> walk-in, early check-in), not at a completed visit: the paid new-consultation arrival anchors the follow-up window
+> whether or not the doctor opened the visit; the category is fixed on the appointment with the clinic's policy of that day
+> (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
+> session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
+> (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category` and its two policy snapshots; §19 column and index; §21
+> Clinic Workspace; migration `20261030200000_follow_up_policy`.)
+> (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
 > (migration `20261030100000_services_need_diagnosis_on`); §12 rule 37 — *My collections* over a period `from`–`to` (at
 > most 31 days, `by_day`, the slip prints the period); §10 rule 12 — every tooth picker opens on both dentitions whatever the
@@ -733,6 +743,7 @@ erDiagram
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write). *v1.53* (owner 2026-10-30): a clinic is **created with it on** (console, sign-up, bootstrap and demo CLIs, dev seed); the clinics that existed were switched on once by migration; the Owner may turn it off |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
+| follow_up_policy_confirmed_at | Timestamp | Optional | *v1.54* — the first save of the *Follow-up policy* card (window, follow-ups, follow-up fee — Administration → Billing settings, Owner); the *Finish setup* item `follow_up_policy` is done once it is set (it replaces `free_follow_ups`); the migration stamps the clinics that had chosen an allowance |
 | free_follow_ups    | SmallInt  | Optional, 1–20       | *v1.50* — follow-ups without a service allowed in the window of §9 rule 23 before the next visit is a new consultation; empty = no limit. New clinics are created with 1 (by the application — console provisioning, self-service sign-up, `bootstrap`, the demo clinic, the seed; no database default); clinics created before v1.50 keep it empty (the rule as before) and are offered the recommended *Finish setup* step `free_follow_ups` (SR1) (Organization Write) |
 | prescription_paper_size | Enum | a5 / a4, Default: a5 | *v1.51* — the paper of the prescription print (§28 RX15) (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -1654,6 +1665,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
+| visit_category     | Enum      | Optional new_consultation/follow_up | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
@@ -2371,6 +2384,21 @@ Appointment → Completed
     recommended *Finish setup* step, §5 SR1), so no clinic that did not choose it suddenly charges a consultation.
     Exceptions are an invoice discount of 100 % (§12 rule 30) or *Mark no charge* (§12 rule 27). The visit-category
     answer (`GET /appointments/visit-category`) carries `free_follow_ups`.
+    *v1.54* (feature 054, owner decisions 2026-10-30 D1–D6) — **The arrival decides.** The category of an arrival is `follow_up`
+    when the patient's latest **new-consultation arrival** with the same provider (an appointment that reached Awaiting payment,
+    Checked-in, In-progress or Completed — a walk-in too; not cancelled, not a no-show; whether or not the doctor opened or closed
+    its visit) is no more than the window of **that arrival's snapshot** days before (inclusive, organisation time zone), the
+    provider has not closed the case since (rule 24), and the follow-up arrivals since it that use the allowance are fewer than
+    its snapshotted allowance (empty = no limit); otherwise `new_consultation`, which becomes the next anchor and stores the
+    clinic's window and allowance of its day (changing the policy later never moves an existing window). A follow-up arrival
+    uses the allowance unless its visit has a completed service (a treatment session). The category is written on the
+    appointment in the arrival's own write, under a lock on (organisation, patient, provider) so two simultaneous check-ins
+    cannot both take the last free follow-up, and is copied to the visit created from it; it is never recomputed. The Owner sets
+    the window (1–365 days), the follow-ups it holds (1–20 or no limit) and the follow-up fee in one *Follow-up policy* card
+    (Billing settings); new clinics keep 14 days and 1 follow-up. `GET /appointments/visit-category` and the Today card carry
+    `follow_up_basis` `{ reason: first_visit | in_window | allowance_used | window_passed | case_closed, anchor, window_ends_on,
+    used, allowed }`; booking, the walk-in dialog, the appointment dialog's check-in and the Today card show it. The desk cannot
+    override it — only the doctor's *Treatment finished* ends a window early.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -4776,6 +4804,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | appointments    | (branch_id, date, status)                      | B-Tree     |
 | appointments    | (provider_id, date)                            | B-Tree     |
 | appointments    | (patient_id)                                   | B-Tree     |
+| appointments    | (patient_id, provider_id, visit_category, date) | B-Tree (*v1.54*) |
 | encounters      | (patient_id, encounter_date)                   | B-Tree     |
 | invoices        | (patient_id, status)                           | B-Tree     |
 | invoices        | (branch_id, invoice_date)                      | B-Tree     |

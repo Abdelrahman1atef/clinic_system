@@ -87,7 +87,7 @@ const shadedDay = (over: Partial<appointmentsApi.CalendarData> = {}): appointmen
 });
 
 const newConsultation: appointmentsApi.VisitCategoryInfo = { category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
-const followUpRule: appointmentsApi.VisitCategoryInfo = { category: 'follow_up', anchor: { encounter_id: 'e1', date: '2026-09-28' }, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
+const followUpRule: appointmentsApi.VisitCategoryInfo = { category: 'follow_up', anchor: { appointment_id: 'e1', date: '2026-09-28' }, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
 
 const renderAppointments = (user?: typeof doctorUser) =>
   renderPage(<ToastProvider><Appointments /></ToastProvider>, { route: '/appointments', path: '/appointments', ...(user ? { user } : {}) });
