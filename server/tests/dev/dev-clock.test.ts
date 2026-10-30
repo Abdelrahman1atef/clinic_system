@@ -26,8 +26,6 @@ const appWith = (config: { NODE_ENV: string | undefined; DEV_TIME_TRAVEL: boolea
 const DEV = { NODE_ENV: 'development', DEV_TIME_TRAVEL: true };
 
 describe('dev clock — mount guard', () => {
-  afterAll(disconnectDb);
-
   it.each([
     ['production', true],
     ['test', true],
@@ -98,10 +96,10 @@ describe('dev clock — routes', () => {
   });
 
   it.each([{}, { date: 'tomorrow' }, { date: '2030-02-31' }, { offset_ms: 'x' }, { date: '2030-05-17', offset_ms: 5 }])(
-    'PUT %j is a 422',
+    'PUT %j is a 400',
     async (body) => {
       const { bare } = appWith(DEV);
-      expect((await request(bare).put(URL).set(SAME_SITE).send(body)).status).toBe(422);
+      expect((await request(bare).put(URL).set(SAME_SITE).send(body)).status).toBe(400);
     },
   );
 
