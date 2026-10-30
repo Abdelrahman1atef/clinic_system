@@ -83,6 +83,16 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-30 — Implement feature 060: desk bill alerts (home card, pop-up with sound, bell, badge)
+- **Asked by the owner (verbatim):** "i want to make resiptionest know there is bill of pations it show in tab of bills make it
+  show in home or pop up to make it more visible and notification" — decisions in `specs/060-desk-bill-alerts/spec.md`.
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 059 (then the 056–058 plans; if `clinic-system-98` reaches 056
+  first it writes that plan itself).
+- **What was done:** spec on branch `060-desk-bill-alerts`.
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
 ## Done
 
 ### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
