@@ -3547,7 +3547,7 @@ POST   /api/v1/insurer-payments                          # rule 22 (Invoices Upd
 GET    /api/v1/insurer-payments                          # rule 22 (Income Read — v1.48)
 GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Read; (a) own rows — v1.48)
 GET    /api/v1/billing/provider-income                   # rule 25 (Income Read — v1.48; was Invoices Read)
-GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48)
+GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48; v1.53: or from/to, ≤ 31 days)
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
@@ -3698,6 +3698,13 @@ desk before waiting for the doctor (§8 rule 22).
       employee number), branch, day, print time, totals by method, cash to hand over and the rows, with signature blocks
       *Handed over by* / *Received by* (name, signature, time).
     - Read-only: not audited, no report event (it is about no patient). A recorded and confirmed hand-over is not in v1.48.
+    - *v1.53* (clinic feedback 2026-10-30) — **A period**: instead of `date`, `from` and `to` (local days, both included; one
+      alone is that day) read every day between them the same way — at most **31 days**; an end before the start, a longer
+      period or `date` together with either answers 422 (fields `to` / `date`). The answer always carries `from`, `to` and
+      `by_day` (each day with a row: received, refunded, net, cash to hand over, count; `date` stays the first day) and each
+      row its `recorded_date`. *My collections* has *From* / *To* (default today–today, `?from=&to=`; `?date=` still opens
+      one day); a period shows a *By day* table and each row's day, and the slip prints *Period* from–to with the same day
+      table.
 
 **Bill hand-off (*v1.50*, feature 052)** — the dentist's feedback of 2026-10-27 (items 1–3) and the owner's decisions of
 2026-10-28: the doctor hands the visit's bill to the desk while the visit stays open, and the desk collects before *Close

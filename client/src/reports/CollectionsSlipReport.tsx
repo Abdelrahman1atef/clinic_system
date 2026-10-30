@@ -8,7 +8,8 @@ import { formatMoney } from '../utils/money';
  * 050 (MVP v1.48 §12 rule 37, FR-013): the hand-over slip of one person's collections — the clinic header, the cashier (name,
  * employee number), the branch, the day, when it was printed, the totals by method, the cash to hand over and every row, with
  * two signature blocks: *Handed over by* / *Received by* (name, signature, time). Not about a patient, so no report event (as
- * the cash summary). A day with nothing recorded still prints (a nil hand-over).
+ * the cash summary). A day with nothing recorded still prints (a nil hand-over). v1.53 (clinic feedback 2026-10-30): a period
+ * prints *Period* from–to, a line per day and the rows with their day.
  */
 export interface CollectionsSlipReportProps {
   collections: Collections;
@@ -29,11 +30,12 @@ const nameOf = (p: { name: string; name_ar: string | null }, language: string): 
 export const collectionsSlipLines = ({ collections: c, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CollectionsSlipReportProps, 'organization' | 'rtl'>) => {
   const money = (v: string) => formatMoney(v, c.currency, language);
   const branchName = (language === 'ar' && c.branch.name_ar ? c.branch.name_ar : c.branch.name) ?? '—';
+  const period = c.from !== c.to;
   const header: ReportLine[] = [
     { label: t('collections.slip.cashier'), value: nameOf(c.cashier, language) },
     { label: t('collections.slip.employee_number'), value: c.cashier.employee_number ?? '—' },
     { label: t('collections.slip.branch'), value: branchName },
-    { label: t('collections.slip.day'), value: c.date },
+    period ? { label: t('collections.slip.period'), value: `${c.from} – ${c.to}` } : { label: t('collections.slip.day'), value: c.date },
     { label: t('collections.slip.printed_at'), value: printedAt },
   ];
   const totals: ReportLine[] = [
@@ -45,9 +47,11 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
   ];
   const methodColumns = [t('collections.method'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.count')];
   const methodRows = c.by_method.map((m) => [t(`payment.method.${m.method}`), money(m.received), money(m.refunded), money(m.net), String(m.count)]);
+  const dayColumns = [t('collections.day'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.cash_to_hand_over'), t('collections.count')];
+  const dayRows = period ? c.by_day.map((d) => [d.date, money(d.received), money(d.refunded), money(d.net), money(d.cash_to_hand_over), String(d.count)]) : [];
   const rowColumns = [t('collections.recorded_at'), t('collections.number'), t('collections.invoice'), t('collections.patient'), t('collections.method'), t('collections.amount')];
   const rows = [...c.payments, ...c.refunds].map((r) => [
-    formatTime(r.recorded_time),
+    period ? `${r.recorded_date} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time),
     r.payment_number,
     r.invoice.invoice_number ?? '—',
     nameOf(r.patient, language),
@@ -64,17 +68,18 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
     { label: t('collections.slip.signature'), value: BLANK },
     { label: t('collections.slip.time'), value: '____ : ____' },
   ];
-  return { header, totals, methodColumns, methodRows, rowColumns, rows, handedOverBy, receivedBy };
+  return { header, totals, methodColumns, methodRows, dayColumns, dayRows, rowColumns, rows, handedOverBy, receivedBy };
 };
 
 export const CollectionsSlipReport = (props: CollectionsSlipReportProps) => {
-  const { header, totals, methodColumns, methodRows, rowColumns, rows, handedOverBy, receivedBy } = collectionsSlipLines(props);
+  const { header, totals, methodColumns, methodRows, dayColumns, dayRows, rowColumns, rows, handedOverBy, receivedBy } = collectionsSlipLines(props);
   const { t, rtl } = props;
   return (
     <ReportDocument title={t('collections.slip.title')} rtl={rtl} organization={props.organization}>
       <ReportSection title={t('collections.slip.details')} lines={header} rtl={rtl} />
       <ReportSection title={t('collections.totals')} lines={totals} rtl={rtl} />
       <ReportTable title={t('collections.by_method')} columns={methodColumns} rows={methodRows} rtl={rtl} />
+      {dayRows.length > 0 && <ReportTable title={t('collections.by_day')} columns={dayColumns} rows={dayRows} rtl={rtl} />}
       <ReportTable title={t('collections.rows')} columns={rowColumns} rows={rows} note={rows.length === 0 ? t('collections.empty') : undefined} rtl={rtl} />
       <ReportSection title={t('collections.slip.handed_over_by')} lines={handedOverBy} rtl={rtl} />
       <ReportSection title={t('collections.slip.received_by')} lines={receivedBy} rtl={rtl} />
