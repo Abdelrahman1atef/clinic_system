@@ -1,7 +1,7 @@
 # Feature 056 — Treatment sessions
 
 **Branch**: `056-treatment-sessions` · **Lane**: 3 (H1 §11 + §8 + §9; H4 the consultation fee of a session visit) ·
-**Status: SPEC FOR THE OWNER'S REVIEW — no code until the owner approves it** (owner, 2026-10-30: «لن أبدأ كتابة الأكواد أو
+**Status: APPROVED by the owner 2026-10-30 ("all three specs approved"), including its "Decided by the planner" list** (owner, 2026-10-30: «لن أبدأ كتابة الأكواد أو
 تغيير النظام قبل اكتمال المواصفات ومراجعتها»). Next free MVP version at merge. Order: 054 → **056** → 057 → 058.
 
 **Source**: the owner's analysis `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md` (§4.2, §4.3, §4.7, §5.3,
