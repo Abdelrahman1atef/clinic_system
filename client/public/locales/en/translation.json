@@ -141,7 +141,7 @@
       "day": "Day shown",
       "previous_day": "Previous day",
       "next_day": "Next day",
-      "other_day": "Showing {{date}} — for looking up only. Check-in, payments and visits are done on today's list.",
+      "other_day": "Showing {{date}} — open or close its visits and look up patient files here. Check-in, payments and new visits are done on today's list.",
       "walk_in": "Walk-in"
     },
     "glance": {

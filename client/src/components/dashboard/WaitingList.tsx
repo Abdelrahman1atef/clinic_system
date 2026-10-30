@@ -69,7 +69,8 @@ export interface WaitingListProps {
 
 /**
  * Reception notes N11/N19 (2026-10-21/22): a patient who opened a consultation yesterday, left and came back today must be
- * found on yesterday's list — previous / date / next / *Today*, as on the Today page. Another day is for looking up only.
+ * found on yesterday's list — previous / date / next / *Today*, as on the Today page. Another day is for looking up, opening and
+ * closing its visits (v1.52 §8 rule 27) — nothing that checks in, calls or takes money.
  */
 function DayPicker({ date, onChange }: { date: string; onChange: (date: string) => void }) {
   const { t } = useTranslation();

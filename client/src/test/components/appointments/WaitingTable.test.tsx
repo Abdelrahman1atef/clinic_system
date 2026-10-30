@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import WaitingTable from '../../../components/appointments/WaitingTable';
 import * as appointmentsApi from '../../../api/appointments';
+import * as encountersApi from '../../../api/encounters';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -11,6 +12,7 @@ import { deskUser, waitingCard } from './waitingFixtures';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), call: vi.fn(), checkIn: vi.fn() }));
 vi.mock('../../../api/invoices');
+vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
 
 const today = localToday();
 const rows = () => screen.getAllByRole('row').slice(1);
@@ -118,11 +120,42 @@ describe('<WaitingTable>', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
-  it('another day shows no actions', () => {
+  // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): another day's visits keep *Open visit*, *Close visit* and *Patient file* —
+  // nothing that checks in, calls, starts a visit or takes money.
+  it("another day keeps the visits' Open visit, Close visit and Patient file, and nothing else", async () => {
+    const user = userEvent.setup();
+    renderTable(four(), { user: doctorUser, readOnly: true });
+    await user.click(screen.getByRole('radio', { name: /^All/ }));
+    const [awaiting, done, waiting, inChair] = rows().map((r) => within(r));
+    expect(inChair.getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+    expect(inChair.getByRole('button', { name: 'Close visit' })).toBeInTheDocument();
+    expect(done.getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+    expect(done.queryByRole('button', { name: 'Close visit' })).toBeNull();
+    // A patient checked in that day without a visit: no visit is started from another day's list.
+    expect(waiting.queryByRole('button', { name: 'Open visit' })).toBeNull();
+    for (const row of [awaiting, done, waiting, inChair]) expect(row.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  });
+
+  it("closes another day's open visit after the confirmation", async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    vi.mocked(encountersApi.complete).mockResolvedValue({ id: 'e-d', status: 'completed' } as encountersApi.EncounterDetail);
+    renderTable([waitingCard('d', 'in_progress', { ticket: 5 })], { user: doctorUser, readOnly: true, onChanged });
+    await user.click(screen.getByRole('button', { name: 'Close visit' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close visit' }));
+    await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e-d'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('another day offers the desk no check-in, call or payment', () => {
     renderTable(four(), { readOnly: true });
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(4);
   });
 
   it('Fee taken by names the first recorder with +n and lists every payment; absent without payment rights', async () => {

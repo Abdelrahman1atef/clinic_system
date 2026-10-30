@@ -375,7 +375,7 @@ describe('<ClinicDashboard>', () => {
       expect(within(await rowOf('Omar Hasan')).getByText('Dina Doctor')).toBeInTheDocument();
     });
 
-    it("reception notes N11/N19: the day picker shows another day's list for looking up only; Today brings the actions back", async () => {
+    it("reception notes N11/N19 (v1.52): the day picker shows another day's list without the desk's actions; Today brings them back", async () => {
       const user = userEvent.setup();
       vi.mocked(appointmentsApi.today).mockImplementation(async (query) => ({ ...BOARD(), date: query?.date ?? localToday() }));
       const today = localToday();
@@ -387,7 +387,7 @@ describe('<ClinicDashboard>', () => {
 
       await user.click(within(list).getByRole('button', { name: 'Previous day' }));
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: yesterday }));
-      expect(await within(list).findByText(/for looking up only/)).toBeInTheDocument();
+      expect(await within(list).findByText(/open or close its visits/)).toBeInTheDocument();
       expect(within(list).getByLabelText('Day shown')).toHaveValue(yesterday);
       await waitFor(() => expect(within(list).queryByRole('button', { name: 'Record intake' })).toBeNull());
       // The row still opens the pre-visit panel; the figures stay on today, as their title says.
@@ -396,7 +396,7 @@ describe('<ClinicDashboard>', () => {
 
       await user.click(within(list).getByRole('button', { name: 'Today' }));
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: today }));
-      expect(within(list).queryByText(/for looking up only/)).toBeNull();
+      expect(within(list).queryByText(/open or close its visits/)).toBeNull();
       expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
     });
   });

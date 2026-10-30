@@ -71,7 +71,7 @@ export interface WaitingTableProps {
   boardDate: string;
   /** The clock the waiting times read (ms). */
   now: number;
-  /** Another day: no actions (reception notes N11/N19). */
+  /** Another day (reception notes N11/N19; v1.52 §8 rule 27): only the past-day actions of `useTodayActions`. */
   readOnly?: boolean;
   onChanged: () => void;
   /** The patient's name opens the pre-visit panel, as on the cards. */
@@ -176,12 +176,12 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
   const payment = chips.feeMissing ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
-  // 041: past days are read-only — no actions at all; today, the primary ones as icons and the rest under *More*.
-  const live = readOnly ? [] : actions;
-  const patientFile = live.find((a) => a.key === 'patient');
-  const primary = live.filter((a) => a.primary && a.key !== 'patient');
+  // The primary actions as icons and the rest under *More*. v1.52 (clinic feedback 2026-10-30): a past day keeps the card's
+  // past-day actions (`useTodayActions` with `readOnly`) — *Open visit*, *Close visit*, *Patient file* — instead of none.
+  const patientFile = actions.find((a) => a.key === 'patient');
+  const primary = actions.filter((a) => a.primary && a.key !== 'patient');
   const icons = primary.slice(0, VISIBLE_ICONS);
-  const more = [...primary.slice(VISIBLE_ICONS), ...live.filter((a) => !a.primary)];
+  const more = [...primary.slice(VISIBLE_ICONS), ...actions.filter((a) => !a.primary)];
 
   return (
     <TableRow className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>

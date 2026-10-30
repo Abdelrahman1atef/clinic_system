@@ -104,9 +104,22 @@ describe('useTodayActions — Open visit and Close visit (051)', () => {
       expect(actions().queryByRole('button', { name: 'Open visit' })).toBeNull();
     });
 
-    it("does not start a visit from another day's board (looking up only)", () => {
+    it("does not start a visit from another day's board", () => {
       renderCard(card('a1', 'checked_in'), { readOnly: true, boardDate: addDays(localToday(), -1) });
       expect(actions().queryByRole('button', { name: 'Open visit' })).toBeNull();
+    });
+
+    // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): a visit left open on an earlier day is opened and closed from that day's list.
+    it("opens and closes a visit left open on another day's board", async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.complete).mockResolvedValue({ id: 'e-a3', status: 'completed' } as encountersApi.EncounterDetail);
+      const { onChanged } = renderCard(card('a3', 'in_progress'), { readOnly: true, boardDate: addDays(localToday(), -1) });
+      expect(actions().getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+      expect(actions().getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
+      await user.click(actions().getByRole('button', { name: 'Close visit' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close visit' }));
+      await waitFor(() => expect(encountersApi.complete).toHaveBeenCalledWith('e-a3'));
+      expect(onChanged).toHaveBeenCalled();
     });
 
     it("does not offer another doctor's closed visit to an own-scope doctor; the Owner opens it", () => {
