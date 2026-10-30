@@ -1,7 +1,7 @@
 # Feature 057 — Pricing agreement (per session or fixed plan price)
 
 **Branch**: `057-pricing-agreement` · **Lane**: 3 (H1 §11 + §12; **H4 clinic billing** — new invoice line source, the
-agreed-total check) · **Status: SPEC FOR THE OWNER'S REVIEW — no code until the owner approves it.** Order: 054 → 056 →
+agreed-total check) · **Status: APPROVED by the owner 2026-10-30 ("all three specs approved"), including its "Decided by the planner" list**. Order: 054 → 056 →
 **057** → 058.
 
 **Source**: `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md` (§2, §6, §9.3 PlanPricingAgreement, §9.4–9.5,
