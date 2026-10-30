@@ -41,6 +41,12 @@
    request and one audit entry; the Owner-only rule of Organization Write must still hold → check the billing-settings
    route's permission first; if it is not Owner-only, keep the organisation endpoint and send two requests). Stamp
    `follow_up_policy_confirmed_at` on the first save. Onboarding item `follow_up_policy`.
+6a. **Snapshot + lock** (FR-004a/b): the arrival helper takes `pg_advisory_xact_lock(hashtextextended(org||patient||provider, 0))`
+   (through the repository — raw SQL only as a tagged `$queryRaw` / `$executeRaw`), reads the history, fixes the category
+   and, for a `new_consultation`, writes the two policy snapshots in the same transaction. The pure rule takes the anchor's
+   own window / count. Chosen over the document's separate `FollowUpEntitlement` / `FollowUpRedemption` tables (§5.4, a
+   recommendation): the same rules (FU-003/005/008) with two columns and no new table, RLS policy or tenant-tables class —
+   say so in the report; switch to the tables only if the owner asks.
 7. **Migration** (FR-009) with a rollback file and a replay test (pattern: `server/tests/migrations/reception-money-grants.test.ts`).
 8. **Client alert** `components/appointments/FollowUpBasisNote.tsx` (kit `Alert`, info / warning), used by the four places in
    FR-011; Today chip in `useTodayActions` chips (`followUp`) shown by `TodayCard` and `WaitingTable`.

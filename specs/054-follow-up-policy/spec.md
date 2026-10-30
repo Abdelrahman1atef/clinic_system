@@ -38,8 +38,17 @@ consultation and is charged again (Farida: three consultation fees in five days)
   after this the pation need to pay again». After the allowed follow-ups are used, or the window has passed, the next arrival
   is a new consultation (charged) and starts a new window from that day.
 - **D4 — no desk override**: the alert informs; the doctor's *Treatment finished* (§9 rule 24) is the only early end.
-- **Kept from 052 (D1b) unless the owner says otherwise**: a follow-up in which a service was **completed** (a treatment
-  session) does not use one of the allowed follow-ups. *Ask the owner at the report if unsure; do not change it silently.*
+- **D5 — treatment sessions never use a follow-up** (owner's analysis document, 2026-10-30,
+  `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md` §5.1, TR-009): «جلسة العلاج المرتبطة بخطة علاج لا تستهلك رصيد
+  المتابعة. أما زيارة المراجعة السريرية الفعلية دون إجراء علاجي، فيمكنها استهلاك الرصيد». Its example (1 free follow-up in 14
+  days): 1 Nov consultation → entitlement; 4 Nov and 8 Nov treatment sessions → not used; 10 Nov check-up → uses it; 12 Nov
+  check-up → consultation fee. Same as 052 D1b — kept.
+- **D6 — the same document's follow-up rules** (§10, §5.3, §13.4): FU-003 one follow-up is never used twice; FU-005 changing
+  the clinic's policy does not change entitlements already created (each consultation keeps the policy of its day); FU-008 two
+  simultaneous check-ins cannot both use the last free follow-up; FU-004 / §5.3 a no-show, a cancelled appointment or a visit
+  not yet held never uses one; FU-010 a free exception needs a permission, a reason and an audit entry — that is the existing
+  *Mark no charge* (`waived`, §12 rule 27), nothing new. The document's other parts (treatment sessions as their own entity,
+  per-session / fixed-plan pricing agreements, additional-cost approval) are **not** in 054 — its §15 decisions are open.
 
 ## User stories
 
@@ -73,8 +82,15 @@ consultation and is charged again (Farida: three consultation fees in five days)
   an arrival any more).
 - **FR-003** An encounter created from an appointment copies the appointment's fixed `visit_category` (so the visit, its
   invoice line and the check-in fee agree); an encounter without one (legacy) keeps today's computation.
-- **FR-004** "Uses the allowance": a follow-up arrival counts unless its visit has a **completed** procedure (052 D1b, kept).
-  In-progress visits **do** count now (the arrival is what counts, D1/D3). Cancelled / no-show never count.
+- **FR-004** "Uses the allowance": a follow-up **arrival** counts unless its visit has a **completed** procedure (D5 — a
+  treatment session). It counts from the arrival (D1/D3: the fee is decided at check-in), whether or not the doctor has
+  closed the visit yet; a booking not yet arrived, a no-show and a cancelled appointment never count (D6).
+- **FR-004a** Policy snapshot (D6, FU-005): a new-consultation arrival stores the policy of its day on the appointment —
+  `follow_up_window_days_snapshot` and `free_follow_ups_snapshot` (NULL = no limit) — and the window and count of that anchor
+  are read from it, never from today's settings. Arrivals backfilled by the migration take the clinic's current values.
+- **FR-004b** Single use (D6, FU-003 / FU-008): every arrival write that fixes a category takes a transaction-scoped advisory
+  lock on (organisation, patient, provider) before it reads the history — two simultaneous check-ins of the same pair are
+  serialised, so the last free follow-up is given once. A concurrency test proves it.
 - **FR-005** The visit-category answer (`GET /appointments/visit-category`) and the Today card gain `follow_up_basis`:
   `{ reason: 'first_visit' | 'in_window' | 'allowance_used' | 'window_passed' | 'case_closed', anchor: { date, appointment_id,
   provider: { id, name, name_ar } } | null, window_ends_on: date | null, used: number, allowed: number | null }`.
@@ -87,7 +103,8 @@ consultation and is charged again (Farida: three consultation fees in five days)
   gets the stamp from the data step, FR-009).
 - **FR-008** New clinics: keep `NEW_CLINIC_FREE_FOLLOW_UPS` = 1 and window 14 — **confirmed by the owner 2026-10-30**:
   "keep 14 days and 1 follow-up for new clinics". The to-do item makes each owner choose their own.
-- **FR-009** Migration `<ts>_follow_up_policy` (additive + data steps, rollback file): `appointments.visit_category`;
+- **FR-009** Migration `<ts>_follow_up_policy` (additive + data steps, rollback file): `appointments.visit_category`,
+  `appointments.follow_up_window_days_snapshot` (smallint NULL), `appointments.free_follow_ups_snapshot` (smallint NULL);
   `organizations.follow_up_policy_confirmed_at`; data step 1 backfills `appointments.visit_category` from the linked live
   encounter for arrived appointments; arrived appointments **without** an encounter are backfilled as `new_consultation`
   when their check-in invoice has a live consultation line charged at the new-consultation fee, else left NULL (not counted);
@@ -111,10 +128,15 @@ consultation and is charged again (Farida: three consultation fees in five days)
 - **SC-003** The alert names the anchor date, the doctor and the reason on every check-in path; no path charges a follow-up
   fee different from what the alert said.
 - **SC-004** The owner changes window / count / fee in one card with one save; the to-do item clears.
+- **SC-004a** The document's example (§5.1): 1 Nov new, 4 Nov treatment, 8 Nov treatment, 10 Nov check-up, 12 Nov check-up
+  → new, follow-up (free), follow-up (free), follow-up (uses the one), new consultation. Changing the policy to 10 days on
+  5 Nov does not change that patient's window (FU-005). Two check-ins at once for the last free follow-up → one free, one new.
 - **SC-005** The existing visit-category, free-follow-ups, check-in, walk-in and report tests stay green (update only the
   cases whose expected answer the new rule changes, each named in the commit).
 
 ## Out of scope
 
+- The owner document's treatment-session entity, pricing agreements (per session / fixed plan), additional-cost approval
+  and its open decisions (§15) — a later feature once the owner closes them.
 - A desk override of the category (D4). Per-provider window or count (the clinic's policy applies to every provider; the
   fee keeps its per-provider override). Refund of fees charged before this feature.

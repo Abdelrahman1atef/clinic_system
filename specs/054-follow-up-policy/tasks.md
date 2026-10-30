@@ -19,6 +19,9 @@ failing. One test process on the machine; heavy server folders one file per proc
 - [ ] T006 [P] [US2/US3] `server/tests/billing/free-follow-ups.test.ts`: 30 days / 2 → day 0, 15, 30, 31, 40; 14 days → day 15
       charged; check-in invoice fee and walk-in fee follow the fixed category; encounter copies it (FR-003)
 - [ ] T007 [P] [US4] closed case ends the window (existing case test extended)
+- [ ] T007a [P] the owner document's §5.1 example (SC-004a), the policy snapshot (FU-005: settings changed after the anchor do
+      not move its window/count) and two parallel check-ins for the last free follow-up (FU-008: `Promise.all`, one free) —
+      `server/tests/billing/free-follow-ups.test.ts`
 - [ ] T008 [P] [US6] onboarding item `follow_up_policy` replaces `free_follow_ups`; stamp on first save; Owner only; audited —
       `server/tests/onboarding/onboarding.test.ts` + the billing-settings / organization tests
 - [ ] T009 [P] migration replay `server/tests/migrations/follow-up-policy.test.ts` (backfill from encounter; no-encounter arrival
@@ -30,7 +33,8 @@ failing. One test process on the machine; heavy server folders one file per proc
 - [ ] T011 Migration `<ts>_follow_up_policy` + `prisma/rollback/<ts>_follow_up_policy.sql`; `schema.prisma`; `npx prisma generate`
 - [ ] T012 `shared/visit-category.ts`: arrival entries, anchor/allowance per FR-001/004, `basis`
 - [ ] T013 `shared/arrival-category.ts` seam; encounter module registers the implementation; repository `findArrivalHistory`
-- [ ] T014 Arrival writes stamp `appointments.visit_category`: `appointment.service` check-in / early check-in / walk-in /
+- [ ] T014 Arrival writes (under the advisory lock, FR-004b) stamp `appointments.visit_category` and, for a new consultation,
+      the two policy snapshots (FR-004a);: `appointment.service` check-in / early check-in / walk-in /
       admission paths, encounter-without-appointment walk-in
 - [ ] T015 `createEncounter` copies the fixed category; `visitCategoryOf` / `boardCategories` read it and return `follow_up_basis`
 - [ ] T016 Fees and no-charge read the fixed category (`invoice.service` check-in, walk-in, `draftOnCompletion`); reports unchanged
@@ -48,5 +52,5 @@ failing. One test process on the machine; heavy server folders one file per proc
 ## Phase 5 — Polish
 - [ ] T022 Gate (plan.md) — numbers into `quickstart.md`; fix only what this feature broke
 - [ ] T023 Docs: `phases.md` item, `specs/README.md` row, `docs/status-report.md` feature row + hand-off, `CLAUDE.md` `# 054`
-      block, `docs/todo-later.md` (owner: treatment sessions still exempt? — new-clinic defaults confirmed 14 days / 1)
+      block, `docs/todo-later.md` (decided 2026-10-30: new clinics 14 days / 1; treatment sessions exempt — D5)
 - [ ] T024 Commit, push the branch, report (AGENTS §4) and wait for the owner's "merge"; tick the queue entry
