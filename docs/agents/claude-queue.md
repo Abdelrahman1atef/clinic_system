@@ -65,8 +65,8 @@ spec and the code disagree; the agent ran out of time or context.
 - **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
 - **Where it stopped:** no code.
 - **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
-  first or stack on it — v1.54 follows v1.53). Ask the owner at the report: new-clinic defaults (window 14, 1 follow-up)? Do
-  treatment sessions still not use a follow-up (052 D1b)?
+  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
+  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
 - **Commands it could not run:** none yet.
 
 ### [ ] 2026-10-30 — Implement feature 055 dev clock (next free MVP version)
