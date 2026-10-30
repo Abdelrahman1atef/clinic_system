@@ -59,7 +59,7 @@ export default function DevClockControl() {
         title={t('dev_clock.open')}
       >
         <Clock className="h-4 w-4" aria-hidden="true" />
-        <Badge variant={simulated ? 'warning' : 'neutral'} size="sm">
+        <Badge variant={simulated ? 'warning' : 'neutral'}>
           {label}
         </Badge>
       </Button>
@@ -88,7 +88,7 @@ export default function DevClockControl() {
               {t('dev_clock.reset')}
             </Button>
           </div>
-          <Input type="date" label={t('dev_clock.date')} value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input type="date" name="dev_clock_date" label={t('dev_clock.date')} value={date} onChange={(e) => setDate(e.target.value)} />
           <Button disabled={busy || !date} onClick={() => run(() => devClock.setClockDate(date))}>
             {t('dev_clock.apply')}
           </Button>
