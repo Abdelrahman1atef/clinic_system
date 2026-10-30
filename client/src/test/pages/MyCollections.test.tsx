@@ -23,13 +23,16 @@ vi.mock('../../components/billing/reportHeaders', async (importOriginal) => ({
 
 const row =(over: Partial<billingApi.CollectionRow> = {}): billingApi.CollectionRow => ({
   id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', amount: '30.00', payment_method: 'cash', reference_number: null, refund_reason: null,
-  recorded_at: `${localToday()}T06:15:00.000Z`, recorded_time: '09:15', payment_date: localToday(), back_dated: false,
+  recorded_at: `${localToday()}T06:15:00.000Z`, recorded_time: '09:15', recorded_date: localToday(), payment_date: localToday(), back_dated: false,
   invoice: { id: 'i1', invoice_number: 'INV-2026-00001' }, patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-1' }, refund_of: null,
   ...over,
 });
 
 const data = (over: Partial<billingApi.Collections> = {}): billingApi.Collections => ({
   date: localToday(),
+  from: localToday(),
+  to: localToday(),
+  by_day: [{ date: localToday(), received: '60.00', refunded: '5.00', net: '55.00', cash_to_hand_over: '35.00', count: 4 }],
   branch: { id: 'br1', name: 'Main', name_ar: 'الرئيسي' },
   cashier: { id: 'u1', name: 'Admin User', name_ar: null, employee_number: 'R-07' },
   currency: 'SAR',
@@ -118,14 +121,39 @@ describe('<MyCollections>', () => {
     expect(props.printedAt).toContain(localToday());
   });
 
-  it('changing the day reads again', async () => {
+  it('changing the day reads again: an earlier From reads the period up to To', async () => {
     const u = userEvent.setup();
     render();
     await screen.findByText('PAY-00001');
-    const date = screen.getByLabelText('Day');
-    await u.clear(date);
-    await u.type(date, '2026-01-02');
-    await waitFor(() => expect(billingApi.collections).toHaveBeenLastCalledWith({ date: '2026-01-02', branch_id: 'br1', received_by: undefined }));
+    const from = screen.getByLabelText('From');
+    await u.clear(from);
+    await u.type(from, '2026-01-02');
+    await waitFor(() => expect(billingApi.collections).toHaveBeenLastCalledWith({ from: '2026-01-02', to: localToday(), branch_id: 'br1', received_by: undefined }));
+  });
+
+  // Clinic feedback 2026-10-30 (MVP v1.53 §12 rule 37): the desk views and prints a period from one day to another.
+  it('a period (?from=&to=) shows a line per day, dates the rows and prints the period on the slip', async () => {
+    const u = userEvent.setup();
+    vi.mocked(billingApi.collections).mockResolvedValue(
+      data({
+        date: '2026-10-01', from: '2026-10-01', to: '2026-10-03',
+        by_day: [
+          { date: '2026-10-01', received: '30.00', refunded: '0.00', net: '30.00', cash_to_hand_over: '30.00', count: 1 },
+          { date: '2026-10-03', received: '30.00', refunded: '5.00', net: '25.00', cash_to_hand_over: '5.00', count: 3 },
+        ],
+        payments: [row({ recorded_date: '2026-10-01' })],
+        refunds: [],
+      })
+    );
+    render('/billing/collections?from=2026-10-01&to=2026-10-03');
+    await waitFor(() => expect(billingApi.collections).toHaveBeenCalledWith({ from: '2026-10-01', to: '2026-10-03', branch_id: 'br1', received_by: undefined }));
+    const byDay = (await screen.findByRole('heading', { name: 'By day' })).closest('section') as HTMLElement;
+    expect(within(byDay).getByText('2026-10-03')).toBeInTheDocument();
+    expect(screen.getByText(/2026-10-01 09:15/)).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toHaveValue('2026-10-03');
+    await u.click(screen.getByRole('button', { name: 'Print hand-over slip' }));
+    await waitFor(() => expect(slip.buildCollectionsSlipBlob).toHaveBeenCalled());
+    expect(vi.mocked(slip.buildCollectionsSlipBlob).mock.calls.at(-1)?.[0].collections).toMatchObject({ from: '2026-10-01', to: '2026-10-03' });
   });
 
   it('opens one person\'s collections from the cash summary (?received_by=&date=&branch_id=), titled with their name', async () => {

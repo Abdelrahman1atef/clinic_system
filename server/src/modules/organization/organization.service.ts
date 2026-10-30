@@ -6,7 +6,7 @@ import { isImageKey, readImage, removeImage, storeImage } from '../../shared/ima
 import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
-import { NEW_CLINIC_FREE_FOLLOW_UPS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
+import { NEW_CLINIC_FREE_FOLLOW_UPS, NEW_CLINIC_SERVICES_NEED_DIAGNOSIS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -43,7 +43,7 @@ export const createOrganization = async (body: Record<string, unknown>) => {
   const id = crypto.randomUUID();
   return runAsOrganization(id, async () => {
     // 052 (MVP v1.50 §5): a new clinic starts with one free follow-up per consultation, as the console's provisioning does.
-    const organization = await organizationRepository.create({ free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS, ...data, id });
+    const organization = await organizationRepository.create({ free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS, services_need_diagnosis: NEW_CLINIC_SERVICES_NEED_DIAGNOSIS, ...data, id });
     // 045 (§12 rule 36): the seeding below and the first requests use the new clinic's currency digits.
     await currencyChanged(organization.id, organization.currency);
     await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type));
@@ -72,6 +72,11 @@ export const updateOrganization = async (id: string, body: Record<string, unknow
   // MVP v1.37 §12 rule 34: the same currency lock as Billing settings.
   await assertCurrencyChangeable(current.id, current.currency, body.currency);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
+  // 054 (MVP v1.54 §5, FR-006): saving the Follow-up policy card (window and allowance) is the owner's choice — the first save
+  // clears the Finish setup item; a later save keeps the first stamp.
+  if (('follow_up_window_days' in data || 'free_follow_ups' in data) && !current.follow_up_policy_confirmed_at) {
+    data.follow_up_policy_confirmed_at = new Date();
+  }
   const updated = await organizationRepository.update(id, data);
   // 045 (§12 rule 36): the cached currency digits follow the change at once.
   if (updated.currency !== current.currency) await currencyChanged(id, updated.currency);

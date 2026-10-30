@@ -94,23 +94,33 @@ export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany(
  * The organisation's time zone and follow-up window (MVP v1.16 §5); 051 (MVP v1.49 §9 rule 26): whether services need a diagnosis;
  * 052 (MVP v1.50 §9 rule 23): the free follow-ups of the window (`null` = no limit).
  */
-export const findCategorySettings = (organization_id: string) =>
-  prisma.organization.findUnique({
+export const findCategorySettings = (organization_id: string, client: Prisma.TransactionClient = prisma) =>
+  client.organization.findUnique({
     where: { id: organization_id },
     select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, free_follow_ups: true },
   });
 
 /** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
-export type CategoryOf = (history: VisitHistoryRow[]) => $Enums.VisitCategory;
+export type CategoryOf = (tx: Prisma.TransactionClient) => Promise<$Enums.VisitCategory>;
 
-const createCategorised = async (tx: Prisma.TransactionClient, data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) => {
-  const history = await findVisitHistory({ organization_id, patient_ids: [data.patient_id], provider_ids: [data.provider_id] }, tx);
-  return tx.encounter.create({ data: { ...data, visit_category: categoryOf(history) }, include: DETAIL_INCLUDE });
+/** 054 (MVP v1.54 FR-003): the category fixed at the appointment's arrival, when it has one. */
+export type FixedCategory = $Enums.VisitCategory | null;
+
+const createCategorised = async (
+  tx: Prisma.TransactionClient,
+  data: Prisma.EncounterUncheckedCreateInput,
+  organization_id: string,
+  categoryOf: CategoryOf,
+  fixed: FixedCategory = null
+) => {
+  if (fixed) return tx.encounter.create({ data: { ...data, visit_category: fixed }, include: DETAIL_INCLUDE });
+  void organization_id;
+  return tx.encounter.create({ data: { ...data, visit_category: await categoryOf(tx) }, include: DETAIL_INCLUDE });
 };
 
 /** 021 research R35: the visit and its category are written in one transaction — the category is never recomputed. */
-export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) =>
-  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf));
+export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf, fixed: FixedCategory = null) =>
+  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf, fixed));
 
 /**
  * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
@@ -125,7 +135,9 @@ export const createWithAppointment = async <T extends { appointment: { id: strin
 ) =>
   prisma.$transaction(async (tx) => {
     const linked = await withAppointment(tx);
-    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf);
+    // 054: the walk-in appointment fixed its category in this transaction (createWalkInForEncounter) — the visit copies it.
+    const fixed = (linked.appointment as { visit_category?: FixedCategory }).visit_category ?? null;
+    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf, fixed);
     return { encounter, linked };
   });
 

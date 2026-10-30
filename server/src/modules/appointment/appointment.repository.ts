@@ -215,13 +215,24 @@ export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInpu
  * it was read with — 0 rows → 409 `errors.stale_update` — and a no-show raises the patient's count in the same
  * transaction, so a double click counts once and a cancel never overwrites a check-in made meanwhile.
  */
+export const updateFromStatusWithin = async (
+  tx: Prisma.TransactionClient,
+  id: string,
+  from: AppointmentStatus,
+  data: Prisma.AppointmentUncheckedUpdateManyInput,
+  noShowOf: string | null
+) => {
+  const { count } = await tx.appointment.updateMany({ where: { id, status: from }, data: { ...data, updated_at: new Date() } });
+  if (count === 0) throw new AppError(409, 'errors.stale_update');
+  if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
+  return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+};
+
 export const updateFromStatus = (id: string, from: AppointmentStatus, data: Prisma.AppointmentUncheckedUpdateManyInput, noShowOf: string | null) =>
-  prisma.$transaction(async (tx) => {
-    const { count } = await tx.appointment.updateMany({ where: { id, status: from }, data: { ...data, updated_at: new Date() } });
-    if (count === 0) throw new AppError(409, 'errors.stale_update');
-    if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
-    return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
-  });
+  prisma.$transaction((tx) => updateFromStatusWithin(tx, id, from, data, noShowOf));
+
+/** 054 (MVP v1.54 §9 rule 23): an arrival's decision (history read under the lock) and its status write commit together. */
+export const inTransaction = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(run);
 
 // ---- lookups needed by the booking rules (all scoped) -----------------------------------------
 

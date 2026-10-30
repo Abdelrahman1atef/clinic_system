@@ -26,7 +26,7 @@ export interface RequestMeta {
 
 export type ItemKey =
   | 'provider' | 'consultation_fees' | 'billing' | 'hours' | 'branch_providers'
-  | 'profile' | 'free_follow_ups' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
+  | 'profile' | 'follow_up_policy' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
 
 /** 049 (§5 SR5): what a required step holds back until it is done (the card says it; the API refuses only the fee and billing ones). */
 export type BlockKey = 'booking' | 'visits' | 'check_in' | 'walk_in' | 'visit_invoice' | 'issue_invoice';
@@ -84,9 +84,9 @@ const ITEMS: ItemDefinition[] = [
   { key: 'hours', required: true, path: '/admin/branch', blocks: ['booking'] },
   { key: 'branch_providers', required: true, path: '/admin/users', blocks: ['booking', 'visits'] },
   { key: 'profile', required: false, path: '/admin/org', blocks: [] },
-  // 052 (MVP v1.50 §5, owner decision 2026-10-28): a clinic from before v1.50 has no limit on free follow-ups until it chooses one —
-  // recommended, never blocking (a new clinic starts with 1, so the step is done).
-  { key: 'free_follow_ups', required: false, path: '/admin/org', blocks: [] },
+  // 054 (MVP v1.54 §5, FR-007, owner decision 2026-10-30): the follow-up window, how many follow-ups it holds and their fee — chosen
+  // by each owner in one card; recommended, never blocking. It replaces 052's free_follow_ups item.
+  { key: 'follow_up_policy', required: false, path: '/admin/billing#follow-up-policy', blocks: [] },
   { key: 'rooms', required: false, path: '/admin/branch', blocks: [] },
   { key: 'services', required: false, path: '/admin/services', blocks: [] },
   { key: 'staff', required: false, path: '/admin/users', blocks: [] },
@@ -185,7 +185,7 @@ const facts = async (organization_id: string, state: State): Promise<Facts> => {
       hours: withoutHours.length === 0,
       branch_providers: withoutProvider.length === 0,
       profile: Boolean(state.logo || state.tax_id?.trim()),
-      free_follow_ups: state.free_follow_ups !== null,
+      follow_up_policy: state.follow_up_policy_confirmed_at !== null,
       rooms: branches.length > 0 && withoutRooms.length === 0,
       services: servicesReviewed(services) && withoutServices.length === 0,
       staff: members.length > 1 && pending.length === 0,

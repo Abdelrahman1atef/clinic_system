@@ -1086,6 +1086,7 @@
     "not_found": "Service not found"
   },
   "billing": {
+    "collections_range_too_long": "A collections period can cover at most {{days}} days",
     "card_expired": "The insurance card is expired; the visit is billed as cash",
     "no_nationality": "The patient has no nationality recorded, so VAT is charged",
     "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed",

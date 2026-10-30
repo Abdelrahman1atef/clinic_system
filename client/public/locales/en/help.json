@@ -134,6 +134,19 @@
       ],
       "related": ["complete_visit", "book_appointment"]
     },
+    "follow_up_policy": {
+      "title": "Set the follow-up policy",
+      "summary": "The clinic decides how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it, whether or not the doctor opened the visit.",
+      "steps": [
+        "Open Administration, then Billing settings, and find the Follow-up policy card.",
+        "Window: the number of days (1–365) after a paid consultation in which a visit with the same doctor is a follow-up.",
+        "Follow-ups in the window: how many return visits the window holds (1–20), or tick No limit. Treatment sessions (a visit with a service done) never use one.",
+        "Follow-up fee: the clinic default (0 = free); each doctor can keep their own below.",
+        "Press Save follow-up policy. The step leaves your Finish setup list.",
+        "At the desk, the alert on booking, walk-in and check-in tells you which consultation, which doctor, how many are used and until when. Only the doctor can end a window early with Treatment finished."
+      ],
+      "related": ["finish_setup", "check_in_patient"]
+    },
     "issue_invoice": {
       "title": "Issue an invoice",
       "summary": "A completed visit with something billable gets a draft invoice automatically; issuing it makes it final.",

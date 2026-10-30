@@ -14,6 +14,8 @@ interface Row {
   payment_method: string;
   recorded_time: string;
   payment_date: string;
+  /** v1.53: the local day it was recorded. */
+  recorded_date: string;
   back_dated: boolean;
   invoice: { id: string; invoice_number: string | null };
   patient: { id: string; patient_number: string };
@@ -21,6 +23,9 @@ interface Row {
 }
 interface Collections {
   date: string;
+  from: string;
+  to: string;
+  by_day: { date: string; received: string; refunded: string; net: string; cash_to_hand_over: string; count: number }[];
   branch: { id: string; name: string | null };
   cashier: { id: string; name: string; employee_number: string | null };
   currency: string;
@@ -122,6 +127,47 @@ describe('billing: own collections', () => {
     expect(accounts.refunds).toHaveLength(1);
     expect(accounts.refunds[0]).toMatchObject({ kind: 'refund', amount: '5.00', payment_method: 'cash', refund_of: { id: first } });
     expect(accounts).toMatchObject({ cash_to_hand_over: '35.00', total_received: '40.00', total_refunded: '5.00', net: '35.00', invoice_count: 1, refund_count: 1 });
+  });
+
+  // Clinic feedback 2026-10-30 (MVP v1.53 §12 rule 37): the desk views and prints its collections from one day to another.
+  it('adds up a period from–to by the recorded day, with a line per day; one day answers as before', async () => {
+    const d1 = dayFromToday(-20);
+    const d2 = addDays(d1, 2);
+    const inv = await issued(300);
+    const p1 = await pay(colleague.token, inv, '11.00');
+    const p2 = await pay(colleague.token, inv, '12.00', 'card');
+    const p3 = await pay(colleague.token, inv, '13.00');
+    const after = await pay(colleague.token, inv, '14.00');
+    // Asia/Riyadh is UTC+3: 08:00 UTC is 11:00 on the same local day.
+    await recordedAt(p1, `${d1}T08:00:00.000Z`);
+    await recordedAt(p2, `${d2}T08:00:00.000Z`);
+    await recordedAt(p3, `${d2}T09:00:00.000Z`);
+    await recordedAt(after, `${addDays(d2, 1)}T08:00:00.000Z`);
+
+    const period = await collections(colleague.token, `?from=${d1}&to=${d2}`);
+    expect(period).toMatchObject({ from: d1, to: d2, total_received: '36.00', cash_to_hand_over: '24.00', payment_count: 3, invoice_count: 1 });
+    expect(period.payments.map((p) => [p.amount, p.recorded_date])).toEqual([['11.00', d1], ['12.00', d2], ['13.00', d2]]);
+    expect(period.by_day).toEqual([
+      { date: d1, received: '11.00', refunded: '0.00', net: '11.00', cash_to_hand_over: '11.00', count: 1 },
+      { date: d2, received: '25.00', refunded: '0.00', net: '25.00', cash_to_hand_over: '13.00', count: 2 },
+    ]);
+    const oneDay = await collections(colleague.token, `?date=${d2}`);
+    expect(oneDay).toMatchObject({ date: d2, from: d2, to: d2, total_received: '25.00', payment_count: 2 });
+    expect(oneDay.by_day).toHaveLength(1);
+  });
+
+  it('refuses a period that ends before it starts, is longer than 31 days, or comes with a single date (422)', async () => {
+    const d = dayFromToday(-60);
+    for (const [query, field] of [
+      [`?from=${d}&to=${addDays(d, -1)}`, 'to'],
+      [`?from=${d}&to=${addDays(d, 31)}`, 'to'],
+      [`?date=${d}&from=${d}`, 'date'],
+    ] as const) {
+      const res = await get(ctx.receptionist.token, `billing/collections${query}`);
+      expect(res.status).toBe(422);
+      expect((res.body.error as { field: string }[]).map((e) => e.field)).toContain(field);
+    }
+    expect((await get(ctx.receptionist.token, `billing/collections?from=${d}&to=${addDays(d, 30)}`)).status).toBe(200);
   });
 
   it('keys on the recorded instant in the clinic\'s time zone: 23:59 and 00:01 fall on their own local day; a back-dated payment date counts on the day it was recorded', async () => {

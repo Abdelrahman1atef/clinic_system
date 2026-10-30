@@ -4,6 +4,7 @@ import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
+import { decideArrival } from '../../shared/arrival-category';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -662,7 +663,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       end_time: fromMinutes(candidate.end),
       duration,
       ...(rebooking
-        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, early_from_date: null }
+        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, early_from_date: null, visit_category: null, follow_up_window_days_snapshot: null, free_follow_ups_snapshot: null }
         : {}),
       // 046 (MVP v1.44 §8 rule 31): a move to another day clears the ticket (and an early arrival's booked day); its next arrival
       // takes that day's number — an appointment that already arrived is numbered on its new day at once (the trigger runs again).
@@ -714,6 +715,8 @@ export const transition = async (
   assertTransition(existing.status, to);
   // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, only once the desk confirmed.
   let moveToToday: Prisma.AppointmentUncheckedUpdateManyInput | null = null;
+  // 054: the local day of the arrival (today for an early arrival, else the booked day).
+  let arrivalDay = isoDate(existing.date);
   if ((to === 'checked_in' || to === 'no_show') && !extra.keepDay) {
     const now = nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id));
     const day = isoDate(existing.date);
@@ -721,6 +724,7 @@ export const transition = async (
     if (to === 'checked_in' && day !== now.date) {
       if (!extra.early) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
       moveToToday = await todaysSlot(existing, now, extra.warnings);
+      arrivalDay = now.date;
     }
     const notYet = day > now.date || (day === now.date && toMinutes(existing.start_time) > now.minutes);
     if (to === 'no_show' && notYet && !extra.early) {
@@ -731,33 +735,51 @@ export const transition = async (
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
   }
-  // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
-  // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
-  let target = to;
-  // 046 (rule 28): an early arrival pays first whatever the clinic's setting (and is never let in unpaid).
-  const force = !extra.keepDay && (moveToToday !== null || existing.early_from_date !== null);
-  if (to === 'checked_in' && (await checkInPaymentDue({ appointment_id: existing.id, organization_id: actor.organization_id, actor, ...(force ? { force } : {}) }))) {
-    if (existing.status === 'awaiting_payment' && !moveToToday) throw conflict('appointment.payment_required');
-    target = 'awaiting_payment';
-  }
-  const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target, ...(moveToToday ?? {}) };
-  // 046: a patient already at the desk who moved to today arrives again today — the trigger gives today's ticket (rule 31).
-  if (moveToToday && existing.status === 'awaiting_payment') data.check_in_time = new Date();
-  // Rule 4: the check-in time is the arrival — set on the way to the desk or the waiting room, kept when the desk admits.
-  if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') {
-    data.check_in_time = new Date();
-    // 041 (MVP v1.40 §8 rule 25): who made the arrival — the first one (a re-arrival after a re-book keeps it). The ticket
-    // (rule 24) is given by the database the moment `check_in_time` is first set.
-    if (!existing.checked_in_by) data.checked_in_by = actor.id;
-  }
-  if (to === 'completed') data.check_out_time = new Date();
-  if (to === 'cancelled') {
-    if (!extra.cancellation_reason?.trim()) throw validationError([{ field: 'cancellation_reason', key: 'validation.required' }]);
-    data.cancellation_reason = extra.cancellation_reason.trim();
-    data.cancelled_by = actor.id;
-  }
-  if (to === 'no_show') data.no_show_marked_by = actor.id;
-  const updated = await repo.updateFromStatus(id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
+  // 054 (MVP v1.54 §9 rule 23): the first arrival (or an early one that moves to today) fixes the visit category — decided under
+  // the (organisation, patient, provider) lock, with the status write in the same transaction, so two arrivals at once cannot both
+  // take the last free follow-up. Nothing registered (a tool without encounters) = no decision, the status write as before.
+  const arrives = to === 'checked_in' && (existing.status === 'scheduled' || existing.status === 'confirmed' || (existing.status === 'awaiting_payment' && moveToToday !== null));
+  const updated = await repo.inTransaction(async (tx) => {
+    const decision = arrives
+      ? await decideArrival(tx, { organization_id: actor.organization_id, appointment: { id: existing.id, patient_id: existing.patient_id, provider_id: existing.provider_id }, day: arrivalDay })
+      : null;
+    // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
+    // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
+    let target = to;
+    // 046 (rule 28): an early arrival pays first whatever the clinic's setting (and is never let in unpaid).
+    const force = !extra.keepDay && (moveToToday !== null || existing.early_from_date !== null);
+    if (
+      to === 'checked_in' &&
+      (await checkInPaymentDue({
+        appointment_id: existing.id,
+        organization_id: actor.organization_id,
+        actor,
+        ...(force ? { force } : {}),
+        ...(decision ? { category: decision.stamp.visit_category } : {}),
+      }))
+    ) {
+      if (existing.status === 'awaiting_payment' && !moveToToday) throw conflict('appointment.payment_required');
+      target = 'awaiting_payment';
+    }
+    const data: Prisma.AppointmentUncheckedUpdateManyInput = { status: target, ...(moveToToday ?? {}), ...(decision ? decision.stamp : {}) };
+    // 046: a patient already at the desk who moved to today arrives again today — the trigger gives today's ticket (rule 31).
+    if (moveToToday && existing.status === 'awaiting_payment') data.check_in_time = new Date();
+    // Rule 4: the check-in time is the arrival — set on the way to the desk or the waiting room, kept when the desk admits.
+    if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') {
+      data.check_in_time = new Date();
+      // 041 (MVP v1.40 §8 rule 25): who made the arrival — the first one (a re-arrival after a re-book keeps it). The ticket
+      // (rule 24) is given by the database the moment `check_in_time` is first set.
+      if (!existing.checked_in_by) data.checked_in_by = actor.id;
+    }
+    if (to === 'completed') data.check_out_time = new Date();
+    if (to === 'cancelled') {
+      if (!extra.cancellation_reason?.trim()) throw validationError([{ field: 'cancellation_reason', key: 'validation.required' }]);
+      data.cancellation_reason = extra.cancellation_reason.trim();
+      data.cancelled_by = actor.id;
+    }
+    if (to === 'no_show') data.no_show_marked_by = actor.id;
+    return repo.updateFromStatusWithin(tx, id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
+  });
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (moveToToday) await invalidate(actor.organization_id, updated.branch_id, updated.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
@@ -985,7 +1007,10 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
   const candidate: Interval = { start, end };
   const bookings = await repo.findProviderBookings(input.provider_id, parseDate(now.date), undefined, db);
 
+  // 054 (MVP v1.54 FR-002): a doctor's walk-in visit is an arrival too — its category is fixed in this same transaction.
+  const decision = await decideArrival(db, { organization_id: actor.organization_id, appointment: { id: 'new', patient_id: input.patient_id, provider_id: input.provider_id }, day: now.date });
   const appointment = await repo.createWithin(db, {
+    ...(decision ? decision.stamp : {}),
     branch_id: input.branch_id,
     patient_id: input.patient_id,
     provider_id: input.provider_id,

@@ -499,9 +499,10 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
  * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for. 049: `null`
  * when that fee was never chosen.
  */
-const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
+const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor, told?: 'new_consultation' | 'follow_up') => {
   const visit = apt.encounters[0] ?? null;
-  const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
+  // 054: the category fixed at the arrival (or told by the arrival being decided), then the visit's, else the rule's answer for the day.
+  const category = told ?? apt.visit_category ?? visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
   return { category, fee: feeFor(apt.provider, category, settings) };
 };
 
@@ -573,7 +574,7 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * patient can no longer be resolved has no fee to wait for. 049 (MVP v1.47 §8 rule 22, §5 SR5 a): a fee never chosen is refused
  * with `setup_required` before anything is written — the desk cannot tell whether to collect.
  */
-export const checkInPaymentDue = async ({ appointment_id, actor, force = false }: CheckInPaymentQuery): Promise<boolean> => {
+export const checkInPaymentDue = async ({ appointment_id, actor, force = false, category }: CheckInPaymentQuery): Promise<boolean> => {
   const settings = await settingsOrThrow(actor.organization_id);
   // 046 (MVP v1.44 §8 rule 28): an arrival on another day (moved to today) pays first even when the clinic does not ask it.
   if (!settings.checkin_payment_required && !force) return false;
@@ -586,7 +587,7 @@ export const checkInPaymentDue = async ({ appointment_id, actor, force = false }
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   let fee: number | null;
   try {
-    ({ fee } = await checkInFee(apt, settings, day, actor));
+    ({ fee } = await checkInFee(apt, settings, day, actor, category));
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return false;
     throw error;

@@ -288,9 +288,15 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     doctor,
     FINDING_ACCESS
   );
+  const pastCaries = await encounterService.addDiagnosis(
+    pastVisit.id,
+    { kind: 'diagnosis', type: 'secondary', ...finding('K02.52', 'Dental caries on pit and fissure surface penetrating into dentin', 'تسوس الأسنان على سطح الحفر والشقوق، يخترق العاج'), tooth_numbers: [12] },
+    doctor,
+    FINDING_ACCESS
+  );
 
   // Work placed that day — with the dental hooks it lands on the chart as a crown and a filling. 051 (MVP v1.49 §9 rule
-  // 26): the scaling and the crown name the periodontitis they treat (*Linked to*); the filling was recorded without one.
+  // 26): each service names the diagnosis it treats (*Linked to*) — v1.53: a new clinic needs one (services need a diagnosis).
   await encounterService.addProcedure(pastVisit.id, { service_id: service('Scaling and polishing').id, diagnosis_id: periodontitis.id }, doctor, 'all');
   await encounterService.addProcedure(
     pastVisit.id,
@@ -300,7 +306,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   );
   await encounterService.addProcedure(
     pastVisit.id,
-    { service_id: service('Composite filling').id, tooth_number: 12, tooth_surface: ['M'], dental: { kind: 'filling', material_code: 'composite', shade: 'A2' } },
+    { service_id: service('Composite filling').id, tooth_number: 12, tooth_surface: ['M'], diagnosis_id: pastCaries.id, dental: { kind: 'filling', material_code: 'composite', shade: 'A2' } },
     doctor,
     'all'
   );

@@ -519,6 +519,8 @@ model Organization {
   /// 049 (MVP v1.47 §5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
   default_new_consultation_fee Decimal?           @db.Decimal(13, 3)
   default_follow_up_fee        Decimal?           @db.Decimal(13, 3)
+  /// 054 (MVP v1.54 §5, §9 rule 23): the first save of the Follow-up policy card — the Finish setup item clears once set.
+  follow_up_policy_confirmed_at DateTime?
   /// 049 (§5 SR3): the first save of the billing settings — invoices are issued only once it is set (§12 rule 17).
   billing_confirmed_at         DateTime?
   payment_terms_days           Int                @default(0) @db.SmallInt
@@ -1161,6 +1163,11 @@ model Appointment {
   call_count          Int                 @default(0)
   /// 046 (MVP v1.44 §8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
   early_from_date     DateTime?           @db.Date
+  /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
+  visit_category      VisitCategory?
+  /// 054: on a new-consultation arrival, the clinic's policy of that day (NULL = no limit for the count) — FU-005.
+  follow_up_window_days_snapshot Int?     @db.SmallInt
+  free_follow_ups_snapshot       Int?     @db.SmallInt
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
