@@ -5,6 +5,8 @@ import { ArrowDown, ArrowLeft, ArrowUp, ClipboardList, Plus, Trash2 } from 'luci
 import * as treatmentPlansApi from '../api/treatment-plans';
 import * as invoicesApi from '../api/invoices';
 import { isApiError } from '../api/client';
+import { SessionsCard } from '../components/treatment-plans/SessionsCard';
+import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney } from '../utils/money';
 import { invoicePath } from '../components/billing/status';
@@ -72,6 +74,17 @@ export default function TreatmentPlan() {
   const [searchParams] = useSearchParams();
   // 021 FR-031: the patient strip (name, age, gender, alerts) — the page works without it.
   const stripPatient = useStripPatient(plan?.patient.id ?? null);
+
+  /** 056: *Book session* - the Appointments page opens its booking filled with the patient, the plan's doctor and the plan. */
+  const bookSession = async () => {
+    if (!plan) return;
+    try {
+      const patient = await patientsApi.get(plan.patient.id);
+      navigate('/appointments', { state: { bookPatient: patient, providerId: plan.provider.id, type: 'follow_up', treatmentPlan: { id: plan.id, number: plan.plan_number } } });
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    }
+  };
 
   const load = useCallback(() => {
     if (!id) return;
@@ -374,6 +387,16 @@ export default function TreatmentPlan() {
                 ) : null}
               </div>
             </DetailCard>
+          )}
+          {/* 056 (MVP v1.55 §11): the plan's sessions - estimate, list, *Book session* (the booking opens on the Appointments page). */}
+          {plan.status !== 'cancelled' && (
+            <SessionsCard
+              plan={plan}
+              canWrite={can('treatment_plans', 'write')}
+              canBook={can('appointments', 'create')}
+              onChanged={setPlan}
+              onBook={() => void bookSession()}
+            />
           )}
         </div>
 

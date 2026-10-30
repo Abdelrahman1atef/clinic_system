@@ -52,6 +52,8 @@ export const validateCreateAppointment = [
   uuidBody('waitlist_id', true),
   // 021 research R9 (MVP v1.16 §8 rule 17): the past no-show or cancelled appointment this booking replaces.
   uuidBody('rebooked_from', true),
+  // 056 (MVP v1.55 §8): the open treatment plan this booking is a session of.
+  uuidBody('treatment_plan_id', true),
   isoDate('date', false),
   timeString('start_time'),
   duration,
@@ -70,10 +72,13 @@ export const validateWalkInCheckIn = [
   uuidBody('provider_id'),
   enumIn('type', APPOINTMENT_TYPES),
   optionalString('chief_complaint', 2000),
+  // 056: the desk's walk-in dialog - *This is a session of TP-...*.
+  uuidBody('treatment_plan_id', true),
 ];
 
 export const validateUpdateAppointment = [
   uuidParam('id'),
+  uuidBody('treatment_plan_id', true),
   uuidBody('provider_id', true),
   uuidBody('room_id', true),
   uuidBody('service_id', true),

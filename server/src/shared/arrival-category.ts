@@ -9,7 +9,7 @@ import type { ArrivalCategoryResult, VisitCategory } from './visit-category';
 
 export interface ArrivalSubject {
   organization_id: string;
-  appointment: { id: string; patient_id: string; provider_id: string };
+  appointment: { id: string; patient_id: string; provider_id: string; /** 056: the open treatment plan it is a session of. */ treatment_plan_id?: string | null };
   /** The local day of the arrival (`YYYY-MM-DD`). */
   day: string;
 }

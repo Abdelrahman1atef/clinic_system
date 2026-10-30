@@ -260,7 +260,12 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       </TableCell>
       <TableCell>
         <span className="flex flex-wrap items-center gap-ds-1">
-          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp ? null : '—'}
+          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp || chips.session ? null : '—'}
+          {chips.session && (
+            <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
+              {chips.session.label}
+            </Badge>
+          )}
           {chips.followUp && (
             <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
               {chips.followUp.label}

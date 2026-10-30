@@ -5,6 +5,7 @@ import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, 
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { decideArrival } from '../../shared/arrival-category';
+import { assertSessionPlan } from '../../shared/session-plan';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -258,6 +259,8 @@ export const createAppointment = async (
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
   const ctx = await loadContext({ branch_id, patient_id: data.patient_id as string, provider_id: data.provider_id as string, room_id: data.room_id as string | undefined, service_id: data.service_id as string | undefined }, actor.organization_id);
   const rebooked_from = typeof data.rebooked_from === 'string' ? await assertRebookable(data.rebooked_from, ctx, actor) : null;
+  // 056 (MVP v1.55 §8): a booking may be a session of an open treatment plan of the patient (any doctor).
+  const treatment_plan_id = typeof data.treatment_plan_id === 'string' ? (await assertSessionPlan(data.treatment_plan_id, ctx.patient.id, actor.organization_id)).id : null;
 
   const date = data.date as string;
   const start = toMinutes(data.start_time as string);
@@ -293,6 +296,7 @@ export const createAppointment = async (
         notes: (data.notes as string | undefined) ?? null,
         rescheduled_from: opts.rescheduledFrom ?? null,
         rebooked_from,
+        treatment_plan_id,
         created_by: actor.id,
     };
     const conflicts = (tx: Prisma.TransactionClient) => conflictKey(ctx, date, candidate, override, excludeId, tx);
@@ -641,6 +645,11 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
     ...(data.chief_complaint !== undefined ? { chief_complaint: data.chief_complaint as string | null } : {}),
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
   };
+  // 056: the plan link changes only while the appointment has not arrived; an unlink is always allowed.
+  if (data.treatment_plan_id !== undefined) {
+    if (!['scheduled', 'confirmed'].includes(existing.status)) throw conflict('errors.appointment_locked');
+    update.treatment_plan_id = data.treatment_plan_id === null ? null : (await assertSessionPlan(data.treatment_plan_id as string, existing.patient_id, actor.organization_id)).id;
+  }
 
   let recheck: ((tx?: Prisma.TransactionClient) => Promise<string | null>) | null = null;
   if (timingChanged || rebooking) {
@@ -741,7 +750,7 @@ export const transition = async (
   const arrives = to === 'checked_in' && (existing.status === 'scheduled' || existing.status === 'confirmed' || (existing.status === 'awaiting_payment' && moveToToday !== null));
   const updated = await repo.inTransaction(async (tx) => {
     const decision = arrives
-      ? await decideArrival(tx, { organization_id: actor.organization_id, appointment: { id: existing.id, patient_id: existing.patient_id, provider_id: existing.provider_id }, day: arrivalDay })
+      ? await decideArrival(tx, { organization_id: actor.organization_id, appointment: { id: existing.id, patient_id: existing.patient_id, provider_id: existing.provider_id, treatment_plan_id: existing.treatment_plan_id }, day: arrivalDay })
       : null;
     // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
     // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
@@ -984,6 +993,8 @@ export interface WalkInInput {
   patient_id: string;
   provider_id: string;
   type?: AppointmentType;
+  /** 056: a session of this open treatment plan (checked by the caller). */
+  treatment_plan_id?: string | null;
 }
 
 export interface WalkInResult {
@@ -1008,9 +1019,10 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
   const bookings = await repo.findProviderBookings(input.provider_id, parseDate(now.date), undefined, db);
 
   // 054 (MVP v1.54 FR-002): a doctor's walk-in visit is an arrival too — its category is fixed in this same transaction.
-  const decision = await decideArrival(db, { organization_id: actor.organization_id, appointment: { id: 'new', patient_id: input.patient_id, provider_id: input.provider_id }, day: now.date });
+  const decision = await decideArrival(db, { organization_id: actor.organization_id, appointment: { id: 'new', patient_id: input.patient_id, provider_id: input.provider_id, treatment_plan_id: input.treatment_plan_id }, day: now.date });
   const appointment = await repo.createWithin(db, {
     ...(decision ? decision.stamp : {}),
+    treatment_plan_id: input.treatment_plan_id ?? null,
     branch_id: input.branch_id,
     patient_id: input.patient_id,
     provider_id: input.provider_id,
@@ -1056,6 +1068,8 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
   // before the appointment is made (`setup_required`) — never a walk-in left behind by the check-in that follows.
   await assertWalkInFeeSet({ patient_id: ctx.patient.id, provider_id: ctx.provider.id, actor });
 
+  // 056 (MVP v1.55 §8): the desk may say the walk-in is a session of an open treatment plan of the patient.
+  const walkInPlan = typeof body.treatment_plan_id === 'string' ? (await assertSessionPlan(body.treatment_plan_id, ctx.patient.id, actor.organization_id)).id : null;
   const created = await repo.createLocked(
     {
       branch_id: ctx.branch.id,
@@ -1072,6 +1086,7 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
       priority: 'normal',
       source: 'walk_in',
       chief_complaint: typeof body.chief_complaint === 'string' && body.chief_complaint.trim() ? body.chief_complaint.trim() : null,
+      treatment_plan_id: walkInPlan,
       created_by: actor.id,
     },
     async () => null

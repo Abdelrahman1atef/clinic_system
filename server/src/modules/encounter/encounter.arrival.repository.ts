@@ -136,6 +136,9 @@ export const findArrivalHistory = async (q: ArrivalHistoryQuery, client: Prisma.
   return [...fromAppointments, ...fromVisits];
 };
 
+/** 056: the status of a plan (a session counts only for an Accepted / In-progress one). */
+export const findPlanStatus = (tx: Prisma.TransactionClient, id: string) => tx.treatmentPlan.findUnique({ where: { id }, select: { status: true } });
+
 /** The anchor's doctor, named in both languages (the alert says *with Dr …*). */
 export const findProviderNames = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } });

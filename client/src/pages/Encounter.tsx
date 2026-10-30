@@ -45,6 +45,7 @@ import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
+import { VisitSessionControl } from '../components/treatment-plans/VisitSessionControl';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
@@ -1231,6 +1232,15 @@ export default function Encounter() {
 
           {canReadPlans && (
             <section {...sectionProps('plan')}>
+              {/* 056 (MVP v1.55 §9): *Session 2 of 3 — TP-…*, or one click to make this visit a session of an open plan. */}
+              <VisitSessionControl
+                encounterId={encounter.id}
+                patientId={encounter.patient.id}
+                planId={encounter.treatment_plan_id}
+                canChange={isOpen && canUpdate}
+                plans={plans}
+                onChanged={setEncounter}
+              />
               <EncounterPlansCard
                 plans={plans}
                 patientId={encounter.patient.id}

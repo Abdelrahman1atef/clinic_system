@@ -11,6 +11,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
 import { FollowUpBasisNote } from './FollowUpBasisNote';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import { Alert, Button, Checkbox, Input, Modal, Select } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
 import { NoProvidersNotice } from './NoProvidersNotice';
@@ -107,6 +108,31 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     };
   }, [feeKey, patient, providerId]);
 
+  // 056 (MVP v1.55 §8): *This is a session of TP-...* - off by default, offered only when the patient has an open plan.
+  const [planId, setPlanId] = useState('');
+  const [openPlans, setOpenPlans] = useState<{ id: string; plan_number: string; title: string }[]>([]);
+  useEffect(() => {
+    setPlanId('');
+    if (!open || !patient) {
+      setOpenPlans([]);
+      return;
+    }
+    let cancelled = false;
+    treatmentPlansApi
+      .listForPatient(patient)
+      .then((r) => {
+        if (cancelled) return;
+        const plans = (r.items as treatmentPlansApi.PlanSummary[]).filter((p) => p.status === 'accepted' || p.status === 'in_progress');
+        setOpenPlans(plans.map((p) => ({ id: p.id, plan_number: p.plan_number, title: p.title })));
+      })
+      .catch(() => {
+        if (!cancelled) setOpenPlans([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, patient]);
+
   const submit = async () => {
     if (!providerId || !patient || busy) return;
     setBusy(true);
@@ -116,6 +142,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
         patient_id: patient,
         provider_id: providerId,
         type: 'new',
+        ...(planId ? { treatment_plan_id: planId } : {}),
         ...(complaint.trim() ? { chief_complaint: complaint.trim() } : {}),
       });
       // 039 (MVP v1.35 §8 rule 22): a check-in that waits at the desk always goes on to the payment (for who may take it); without
@@ -160,6 +187,16 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />
         {feeOf.key === feeKey && <FollowUpBasisNote basis={feeOf.basis} />}
+        {openPlans.length > 0 && (
+          <Select
+            name="walk_in_plan"
+            label={t('treatmentSessions.session_of')}
+            hint={t('treatmentSessions.session_of_hint')}
+            value={planId}
+            onChange={(e) => setPlanId(e.target.value)}
+            options={[{ value: '', label: t('treatmentSessions.not_a_session') }, ...openPlans.map((p) => ({ value: p.id, label: `${p.plan_number} — ${p.title}` }))]}
+          />
+        )}
         {feeMissing && (
           <Alert variant="warning">
             <span>{t('setup.fee_missing_walk_in', { name: providerLabel })}</span>

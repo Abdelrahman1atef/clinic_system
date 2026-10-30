@@ -115,6 +115,15 @@ describe('arrival category (054)', () => {
     expect(decide('2026-10-29', theirs, { windowDays: 14, freeFollowUps: null }, OTHER).category).toBe('follow_up');
   });
 
+  it('056: treatment sessions never anchor or use the allowance, but a case closed on one still ends the window', () => {
+    const anchor = arrival('2026-10-27', 'new_consultation', { window_days_snapshot: 14, free_follow_ups_snapshot: 1 });
+    const session = arrival('2026-10-28', 'treatment_session');
+    expect(decide('2026-10-29', [anchor, session], { windowDays: 14, freeFollowUps: 1 }).category).toBe('follow_up');
+    expect(decide('2026-10-29', [session], { windowDays: 14, freeFollowUps: 1 }).category).toBe('new_consultation');
+    const closed = arrival('2026-10-28', 'treatment_session', { case_closed: true });
+    expect(decide('2026-10-29', [anchor, closed], { windowDays: 14, freeFollowUps: 1 }).basis.reason).toBe('case_closed');
+  });
+
   it('the arrival being decided and arrivals after its day are left out', () => {
     const self = arrival('2026-10-29', 'follow_up');
     const later = arrival('2026-10-31', 'new_consultation');

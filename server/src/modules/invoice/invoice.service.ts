@@ -246,6 +246,8 @@ const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoCharge
   if (built.feeUnset) return null;
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (enc.visit_category === 'follow_up') return 'free_follow_up';
+  // 056 (MVP v1.55 §12 rule 27): a session of an open plan has no consultation fee - nothing to bill is not a gap.
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return null;
 };
 
@@ -499,7 +501,7 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
  * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for. 049: `null`
  * when that fee was never chosen.
  */
-const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor, told?: 'new_consultation' | 'follow_up') => {
+const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor, told?: VisitCategoryValue) => {
   const visit = apt.encounters[0] ?? null;
   // 054: the category fixed at the arrival (or told by the arrival being decided), then the visit's, else the rule's answer for the day.
   const category = told ?? apt.visit_category ?? visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
@@ -1429,6 +1431,7 @@ const nothingToSend = (reason: NothingToSendReason) => new AppError(409, `invoic
 const nothingToSendReason = (enc: repo.BillingEncounter, built: VisitLines): NothingToSendReason => {
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (built.checkIn) return 'paid_at_check_in';
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return enc.visit_category === 'follow_up' ? 'free_follow_up' : 'no_fee';
 };
 

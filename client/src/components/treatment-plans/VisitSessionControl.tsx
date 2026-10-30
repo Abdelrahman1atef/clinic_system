@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as encountersApi from '../../api/encounters';
+import { isApiError } from '../../api/client';
+import { Alert, Badge, Button, useToast } from '../ui';
+
+interface Props {
+  encounterId: string;
+  patientId: string;
+  /** The plan the visit is a session of (`null` = none). */
+  planId: string | null | undefined;
+  /** An In-progress visit and Encounters Update — the link may be changed. */
+  canChange: boolean;
+  /** The patient's plans as the visit page already loaded them (only Accepted / In-progress ones are offered). */
+  plans: treatmentPlansApi.PlanSummary[];
+  onChanged: (visit: encountersApi.EncounterDetail) => void;
+}
+
+/**
+ * 056 (MVP v1.55 §9, FR-002 / FR-006; owner decision #10): the visit header's *Session 2 of 3 — TP-…* and the one-click *Session of TP-…*
+ * for a visit that was not booked as one. Nothing extra is filled in; unlinking is refused by the server while the visit has work of
+ * that plan. The consultation fee decided at the arrival is not changed by linking afterwards.
+ */
+export function VisitSessionControl({ encounterId, patientId, planId, canChange, plans, onChanged }: Props) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!planId) {
+      setPlan(null);
+      return;
+    }
+    let cancelled = false;
+    treatmentPlansApi
+      .get(planId)
+      .then((p) => {
+        if (!cancelled) setPlan(p);
+      })
+      .catch(() => {
+        if (!cancelled) setPlan(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [planId, patientId]);
+
+  const change = async (next: string | null) => {
+    setBusy(true);
+    try {
+      onChanged(await encountersApi.setTreatmentPlan(encounterId, next));
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = plans.filter((p) => (p.status === 'accepted' || p.status === 'in_progress') && p.id !== planId);
+  if (!planId && (!canChange || open.length === 0)) return null;
+
+  const mine = plan?.sessions?.find((s) => s.encounter?.id === encounterId) ?? null;
+  const total = plan?.sessions_total ?? null;
+  return (
+    <div className="mb-ds-3 space-y-ds-2" data-testid="visit-session">
+      {planId && (
+        <Alert variant="info">
+          <span className="flex flex-wrap items-center gap-ds-2">
+            <Badge variant="info">
+              {mine?.number == null
+                ? t('treatmentSessions.visit_plain')
+                : total === null
+                  ? t('treatmentSessions.label_plain', { number: mine.number })
+                  : t('treatmentSessions.label', { number: mine.number, total: Math.max(total, mine.number) })}
+            </Badge>
+            {plan && <Link to={`/treatment-plans/${plan.id}`} className="font-semibold underline">{plan.plan_number}</Link>}
+            {canChange && (
+              <Button size="sm" variant="ghost" isLoading={busy} onClick={() => void change(null)}>
+                {t('treatmentSessions.unlink')}
+              </Button>
+            )}
+          </span>
+        </Alert>
+      )}
+      {!planId &&
+        open.map((p) => (
+          <Button key={p.id} size="sm" variant="secondary" isLoading={busy} onClick={() => void change(p.id)}>
+            {t('treatmentSessions.link_to', { plan: p.plan_number })}
+          </Button>
+        ))}
+    </div>
+  );
+}

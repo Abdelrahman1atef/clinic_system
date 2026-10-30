@@ -837,6 +837,22 @@ server/src/
                                      #   first window / allowance save; onboarding item follow_up_policy (path /admin/billing#follow-up-policy). Client:
                                      #   components/billing/FollowUpPolicyCard (on AdminBillingSettings; the inputs left AdminOrg), components/appointments/
                                      #   FollowUpBasisNote (alert + Today chip, LiveFollowUpNote in AppointmentDialog), help topic follow_up_policy.
+  # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.55 §8, §9, §11 rules 17–19, §12, §19 — see
+                                     #   specs/056-treatment-sessions/; stacked on 054): migrations 20261031100000_treatment_sessions_enum (VisitCategory +=
+                                     #   treatment_session, NoChargeReason += treatment_session) + 20261031100100_treatment_sessions (treatment_plans.expected_session_count
+                                     #   CHECK 1–50 + session_count_reason / _changed_at / _changed_by, appointments.treatment_plan_id and encounters.treatment_plan_id FKs
+                                     #   SET NULL + indexes, data step: a visit whose live procedures belong to ONE plan is linked; rollback prisma/rollback/
+                                     #   20261031100100_treatment_sessions.sql). shared/session-plan.ts = the seam (registerSessionPlanLookup / assertSessionPlan: same
+                                     #   patient, plan accepted / in_progress, organisation-level, any doctor) so the appointment and encounter modules never import
+                                     #   treatment plans; modules/treatment-plan/treatment-plan.sessions.ts (+ .sessions.repository.ts: setExpectedSessions with a reason
+                                     #   when raising on an open plan, buildSessions / sessionTotal / sessionsOfPlan = the COMPUTED list, sessionLabels, the `plan_session`
+                                     #   Today card field, linkVisitToPlan) — PUT /treatment-plans/:id/sessions, GET /treatment-plans/:id adds sessions; appointment:
+                                     #   treatment_plan_id on create / update (before arrival) / walk-in; encounter: copied at creation, PUT /encounters/:id/treatment-plan,
+                                     #   first plan procedure links the visit (reconcileProcedureLink); encounter.arrival.ts: an appointment linked to an open plan arrives as
+                                     #   `treatment_session` (fee 0 in consultationFee, system reason `treatment_session`, Today stat `treatment_sessions`); the pure rule
+                                     #   ignores sessions for anchor and allowance but keeps their case_closed. Client: components/treatment-plans/{SessionsCard (+ expected
+                                     #   dialog), VisitSessionControl}, plan picker in BookAppointmentDialog and WalkInCheckInDialog, Appointments page carries `treatmentPlan`
+                                     #   in the navigation state (*Book session*), Today chip `session`, locales treatmentSessions.*, help topic treatment_sessions.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

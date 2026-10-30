@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.54 (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
+> **Document Version:** 1.55 (1.55 — 2026-10-31, feature 056 (treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11, see
+> `specs/056-treatment-sessions/spec.md`): §11 `TreatmentPlan.expected_session_count` and rules 17–19 (the doctor's estimate of the
+> plan's visits — a medical reason when raising it after acceptance, every change audited; sessions are *computed* from linked
+> visits and appointments, numbered Session k of N, nothing for the doctor to fill in); §8 `Appointment.treatment_plan_id`; §9
+> `Encounter.treatment_plan_id`, rule 23 — `visit_category` += `treatment_session` (an arrival booked or linked as a session of an
+> Accepted / In-progress plan: no consultation fee, never anchors or uses a follow-up); §12 rule 14 and rule 27 (system no-charge
+> reason `treatment_session`); §19; §20 note (no new permission pair); migrations `20261031100000_treatment_sessions_enum` and
+> `20261031100100_treatment_sessions`.)
+> (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
 > times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
 > `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
 > walk-in, early check-in), not at a completed visit: the paid new-consultation arrival anchors the follow-up window
@@ -1665,7 +1673,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
-| visit_category     | Enum      | Optional new_consultation/follow_up | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.55* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
+| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
 | follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
@@ -2076,7 +2085,8 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
-| visit_category     | Enum      | new_consultation/follow_up | *v1.16* — fixed when the encounter is created (rule 23) |
+| visit_category     | Enum      | new_consultation/follow_up/treatment_session | *v1.16* — fixed when the encounter is created (rule 23); *v1.55*: `treatment_session` for a session of an open treatment plan |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.55* — the open plan this visit is a session of: copied from its appointment, set by its first procedure of a plan, or linked by hand (`PUT /encounters/:id/treatment-plan`, In-progress visit; an unlink is refused while the visit has procedures of that plan) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
 | reopened_at / reopened_by | Timestamp / UUID | Optional | *v1.44* — the latest reopen of a completed visit (rule 25) |
@@ -2399,6 +2409,11 @@ Appointment → Completed
     `follow_up_basis` `{ reason: first_visit | in_window | allowance_used | window_passed | case_closed, anchor, window_ends_on,
     used, allowed }`; booking, the walk-in dialog, the appointment dialog's check-in and the Today card show it. The desk cannot
     override it — only the doctor's *Treatment finished* ends a window early.
+    *v1.55* — **Treatment session.** An arrival whose appointment is linked to an Accepted / In-progress treatment plan (§11 rule 19), and a
+    visit created with such a link, is category `treatment_session`: it has **no consultation fee** (§12 rule 14) and the check-in lets
+    the patient straight in; it never anchors a follow-up window and never uses a follow-up (rule 23 above), but a case the doctor
+    closes on it still ends the window (rule 24). Its procedures are billed as before. Linking a visit later does not change the
+    category fixed at its arrival.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -3143,6 +3158,8 @@ POST   /api/v1/report-events                          # Audit a produced report 
 | completed_at       | Timestamp | Optional             | When all procedures done           |
 | cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
 | cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
+| expected_session_count | SmallInt | Optional, 1–50 | *v1.55* — the doctor's estimate of the visits the plan needs (empty = not estimated); never changes prices, status or completion |
+| session_count_reason, session_count_changed_at, session_count_changed_by | Text, Timestamp, UUID | Optional | *v1.55* — the latest change of the estimate: the medical reason, when and by whom |
 | amends_plan_id     | UUID      | FK → TreatmentPlan (opt.) | *v1.3* — the plan this one amends (§21 Treatment Plan edge case 2, rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
@@ -3227,6 +3244,21 @@ POST   /api/v1/report-events                          # Audit a produced report 
 14. *v1.3* — amendment (§21 Treatment Plan edge case 2): a writer may amend a Presented, Accepted or In Progress plan. The amendment is a new Draft plan (`amends_plan_id` = original) copying the original's title, phases and open planned procedures without their `scheduled_date` (each copy records `source_planned_procedure_id`); completed and cancelled items are not copied. A plan has at most one pending (not Accepted, not Cancelled) amendment. The original stays fully usable until the amendment is accepted; then, if the original is still Presented, Accepted or In Progress, its open items are cancelled and it becomes Completed if it has at least one completed item, otherwise Cancelled (an original already Completed or Cancelled is left as it is). The amendment lists its copies whose originals were completed meanwhile (`superseded_items`).
 15. *v1.3* — correction: when a procedure linked to a planned procedure is cancelled, unlinked or re-linked, or its open encounter is cancelled, the planned procedure returns to Scheduled (if it has a `scheduled_date`) or Planned and loses `procedure_id` and `completed_date`; its phase is recomputed and a Completed plan returns to In Progress (clearing `completed_at`). **Exception**: in a Cancelled plan, or an original whose amendment has been accepted (rule 14 — at any time, whatever the amendment's status now), the planned procedure becomes Cancelled instead and the plan's status does not change. Reopening a completed encounter changes nothing, and procedures of a cancelled encounter never (re)complete a planned procedure.
 16. *v1.3*: the Receptionist's (b) *summary* read of Treatment Plans (§20) is a full read — no plan fields are hidden.
+17. *v1.55* — **Expected sessions** (owner decisions #4, #7): `PUT /treatment-plans/:id/sessions` `{ expected_session_count: 1–50 | null,
+    reason? }` (Treatment Plans Write). Raising an existing estimate on an Accepted / In-progress plan needs a `reason` (3–300
+    characters, 400 otherwise); setting it, lowering it or clearing it needs none; a Completed or Cancelled plan refuses a change.
+    The latest reason, time and user are stored on the plan and every change is audited with before and after. It never changes
+    the plan's prices, status or completion — cost changes are a separate step.
+18. *v1.55* — **Sessions are computed** (owner decision #10): a plan's sessions are its linked visits that are not cancelled (ordered
+    by date and start, numbered 1…n), then its linked appointments that have not arrived (booked, numbered after them), then —
+    greyed and unnumbered — its cancelled and no-show appointments. The label is *Session k of N* with N = the estimate raised to
+    the live count (no *of N* while the plan has no estimate). Nothing is stored and the doctor fills in no extra record;
+    `GET /treatment-plans/:id` returns `expected_session_count`, the reason fields and `sessions`; the Today card carries `plan_session`.
+19. *v1.55* — **Linking** (owner decision #11: older accepted plans and visits keep working as they were — nothing is re-priced):
+    an appointment is a session of a plan when `treatment_plan_id` names an Accepted / In-progress plan of the same patient
+    (any doctor; 400 `errors.plan_not_open_for_sessions` otherwise, 404 for another patient's plan), set at booking, on a walk-in or
+    by a change before arrival; the visit opened from it copies the link; a visit also becomes a session when it records a
+    procedure of a plan (the first plan wins) or by `PUT /encounters/:id/treatment-plan`.
 
 ### API Endpoints
 
@@ -3456,6 +3488,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
     plan invoice of their planned item, are left out. *v1.50*: the consultation line goes only on an encounter's first
     live invoice — never on a supplementary invoice (rule 39); rule 29 unchanged.
+    *v1.55* — a visit of category `treatment_session` (§9 rule 23) has **no consultation fee**: the fee is 0 — never *not set* — so no consultation line is made and the check-in gate lets the patient in; a session visit with nothing billable gets the system no-charge reason `treatment_session` (rule 27) instead of staying *Not invoiced*.
 15. **Shares and tax**, per line, amounts rounded to 2 decimals: net = `unit_price × quantity − discount`; coverage
     (snapshot taken when the draft is prepared, rule 16): `cash` → patient 100 %; `discount` → net × (1 −
     `discount_pct`), patient 100 %; `insurance` → patient = net × `copay_pct` (`medication_copay_pct` for medication

@@ -35,6 +35,12 @@ registerArrivalCategory(async (tx, { organization_id, appointment, day }) => {
     entries: rows.map(toEntry),
     excludeId: appointment.id,
   });
+  // 056 (MVP v1.55 §9 rule 23): an arrival booked as a session of an open plan is a treatment session - no consultation fee; it never
+  // anchors and never uses a follow-up (the basis above stays what the next real arrival would be).
+  const plan = appointment.treatment_plan_id ? await arrivals.findPlanStatus(tx, appointment.treatment_plan_id) : null;
+  if (plan && (plan.status === 'accepted' || plan.status === 'in_progress')) {
+    return { ...result, category: 'treatment_session' as const, stamp: { visit_category: 'treatment_session' as const, follow_up_window_days_snapshot: null, free_follow_ups_snapshot: null } };
+  }
   const isNew = result.category === 'new_consultation';
   return {
     ...result,
