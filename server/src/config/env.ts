@@ -163,6 +163,8 @@ export const env = {
    * `development` — never under test or production, whatever this says (see modules/dev/dev.constants.ts).
    */
   DEV_QUICK_LOGIN: flag('DEV_QUICK_LOGIN', false),
+  /** Feature 055, development only: a header control that moves the API clock (modules/dev). Needs NODE_ENV=development too. */
+  DEV_TIME_TRAVEL: flag('DEV_TIME_TRAVEL', false),
   /** 023 (App. B): WhatsApp Business Cloud API — `meta` needs the token, phone number id, app secret and verify token. */
   WHATSAPP_PROVIDER: oneOf<WhatsAppProvider>('WHATSAPP_PROVIDER', CHANNEL_PROVIDERS.whatsapp, 'none'),
   WHATSAPP_API_URL: optional('WHATSAPP_API_URL', 'https://graph.facebook.com/v21.0'),

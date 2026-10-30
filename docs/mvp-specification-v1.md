@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.52 (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
+> **Document Version:** 1.55 (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
+> tooling — `DEV_TIME_TRAVEL=true` together with an explicit `NODE_ENV=development` mounts `/api/v1/dev/clock` and shows a
+> *Dev clock* control in the clinic app header that moves the API process clock and the browser clock together (Redis
+> `dev:clock:offset_ms`, survives a restart until *Reset*); database defaults such as `created_at` stay real; nothing exists
+> in production, test or any other build. No entity, permission or business rule changes — Appendix B only.)
+> (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
 > waiting room is no longer without actions: its visits keep *Open visit* (a visit that exists), *Close visit* (an In-progress
 > visit) and *Patient file*, on the table as on the cards; check-in, call, starting a visit, payment, intake, no-show and
 > booking stay today's only. No server change — `POST /encounters/:id/complete` has never depended on the day.)
@@ -7375,6 +7380,10 @@ TLS_ASK_TOKEN=                          # optional shared secret the reverse pro
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).
 # Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes.
 DEV_QUICK_LOGIN=false
+# v1.55 — the dev clock: a header control that moves the API and the app clock (GET/PUT/DELETE /api/v1/dev/clock, loopback +
+# same-site only). Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes. Database
+# defaults (created_at …) stay real; timers and Redis TTLs are untouched. The operator console has no control.
+DEV_TIME_TRAVEL=false
 ```
 
 ---
