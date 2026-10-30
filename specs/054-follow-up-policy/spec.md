@@ -85,8 +85,8 @@ consultation and is charged again (Farida: three consultation fees in five days)
 - **FR-007** Onboarding: recommended item `follow_up_policy` (path `/admin/billing#follow-up-policy`), done once
   `follow_up_policy_confirmed_at` is set; the 052 item `free_follow_ups` is removed (a clinic that chose the allowance before
   gets the stamp from the data step, FR-009).
-- **FR-008** New clinics: keep `NEW_CLINIC_FREE_FOLLOW_UPS` = 1 and window 14 **unless the owner changes it at the report**
-  (D2 asks for "dynamic", not a new default) — the to-do item makes the owner choose.
+- **FR-008** New clinics: keep `NEW_CLINIC_FREE_FOLLOW_UPS` = 1 and window 14 — **confirmed by the owner 2026-10-30**:
+  "keep 14 days and 1 follow-up for new clinics". The to-do item makes each owner choose their own.
 - **FR-009** Migration `<ts>_follow_up_policy` (additive + data steps, rollback file): `appointments.visit_category`;
   `organizations.follow_up_policy_confirmed_at`; data step 1 backfills `appointments.visit_category` from the linked live
   encounter for arrived appointments; arrived appointments **without** an encounter are backfilled as `new_consultation`

@@ -48,5 +48,5 @@ failing. One test process on the machine; heavy server folders one file per proc
 ## Phase 5 — Polish
 - [ ] T022 Gate (plan.md) — numbers into `quickstart.md`; fix only what this feature broke
 - [ ] T023 Docs: `phases.md` item, `specs/README.md` row, `docs/status-report.md` feature row + hand-off, `CLAUDE.md` `# 054`
-      block, `docs/todo-later.md` (owner: new-clinic defaults? treatment sessions still exempt?)
+      block, `docs/todo-later.md` (owner: treatment sessions still exempt? — new-clinic defaults confirmed 14 days / 1)
 - [ ] T024 Commit, push the branch, report (AGENTS §4) and wait for the owner's "merge"; tick the queue entry
