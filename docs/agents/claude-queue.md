@@ -40,25 +40,6 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
 - **Commands it could not run:** none.
 
-### [ ] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` (MVP v1.53)
-- **Assigned (2026-10-30):** session `clinic-system-98` (managed by `clinic-system-64`).
-- **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب
-  إتاحة ظهور الاسنان اللبنية والدائمة معا ولا ترتبط بعمر الشخص" → "Picker shows both"; "تقرير التحصيل عند موظف الاستقبال يجب أن
-  يسمح له بعرض او طباعة المدة من تاريخ معين الي تاريخ اخر" → "Build it".
-- **Lane / why blocked:** Lane 3 (H1, H5 data step) with the owner's go; the planning session stopped to save quota before
-  the full gate.
-- **What was done:** 3 commits on the branch (0dfd3ba1 services need a diagnosis by default + migration
-  `20261030100000_services_need_diagnosis_on` + rollback; 5ac12df3 *My collections* `from`–`to`; 3b6c89db tooth pickers open
-  on *Mixed*), spec v1.53 entry, status-report row. Verified: the server and client files listed in that status row.
-- **Where it stopped:** branch pushed at 3b6c89db; full gate not run.
-- **Next steps for Claude:** 1. `git merge origin/master` into the branch. 2. Full gate (AGENTS §3): server typecheck, lint,
-  Jest one file per process for `billing`, `cli`, `encounters`, `modules`, `organizations`, `platform`, `signup`, `onboarding`,
-  `workspace`, `migrations`, `architecture`, `dental` and any folder whose tests create a clinic through
-  `createOrganization` / `provisionTenant` and then add a service (the setting is now on for those clinics — link a diagnosis
-  in the test or the fixture, never turn the rule off in production code); migration safety; client typecheck, lint, 4 shards,
-  build:check. 3. Update the status-report row with the numbers. 4. Report and wait for the owner's "merge"; then merge
-  `--no-ff`, push, tick this entry.
-- **Commands it could not run:** the full gate (quota).
 
 ### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
 - **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
@@ -95,7 +76,36 @@ spec and the code disagree; the agent ran out of time or context.
   report, wait for "merge".
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit
+- **Asked by the owner (verbatim):** "is in plam if the visit finished the doc can reopen to change or update or add tretmint
+  or sevice" — decision: "Always".
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 055 and before the 056–058 plans (managed by `clinic-system-64`).
+- **What was done:** spec on branch `059-doctor-reopen-visits` (`specs/059-doctor-reopen-visits/spec.md`).
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
 ## Done
+
+### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
+- **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب
+  إتاحة ظهور الاسنان اللبنية والدائمة معا ولا ترتبط بعمر الشخص" → "Picker shows both"; "تقرير التحصيل عند موظف الاستقبال يجب أن
+  يسمح له بعرض او طباعة المدة من تاريخ معين الي تاريخ اخر" → "Build it".
+- **Lane / why blocked:** Lane 3 (H1, H5 data step) with the owner's go; the planning session stopped to save quota before
+  the full gate.
+- **What was done:** 3 commits on the branch (0dfd3ba1 services need a diagnosis by default + migration
+  `20261030100000_services_need_diagnosis_on` + rollback; 5ac12df3 *My collections* `from`–`to`; 3b6c89db tooth pickers open
+  on *Mixed*), spec v1.53 entry, status-report row. Verified: the server and client files listed in that status row.
+- **Where it stopped:** branch pushed at 3b6c89db; full gate not run.
+- **Next steps for Claude:** 1. `git merge origin/master` into the branch. 2. Full gate (AGENTS §3): server typecheck, lint,
+  Jest one file per process for `billing`, `cli`, `encounters`, `modules`, `organizations`, `platform`, `signup`, `onboarding`,
+  `workspace`, `migrations`, `architecture`, `dental` and any folder whose tests create a clinic through
+  `createOrganization` / `provisionTenant` and then add a service (the setting is now on for those clinics — link a diagnosis
+  in the test or the fixture, never turn the rule off in production code); migration safety; client typecheck, lint, 4 shards,
+  build:check. 3. Update the status-report row with the numbers. 4. Report and wait for the owner's "merge"; then merge
+  `--no-ff`, push, tick this entry.
+- **Commands it could not run:** the full gate (quota).
+- **Done 2026-10-30:** full gate green (server Jest 168 files / 0 failures, client Vitest 341 files / 3296 tests, build:check 264.0 KB, migration safety OK); merged `--no-ff` on the owner's go.
 
 ### [x] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers) — done in f59e103
 - **Asked by the owner (verbatim):** "save as plan to start it in new session"

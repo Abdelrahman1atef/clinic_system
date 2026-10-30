@@ -1,12 +1,16 @@
+import fs from 'fs';
+import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
+import * as organizationService from '../../src/modules/organization/organization.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 
 /**
- * 051 (MVP v1.49 §5, §9 rule 26; spec FR-018): `services_need_diagnosis` is an organisation setting, off by default,
- * changed by the Owner only (Organization Write) and audited as an organisation update.
+ * 051 (MVP v1.49 §5, §9 rule 26; spec FR-018): `services_need_diagnosis` is an organisation setting, changed by the Owner only
+ * (Organization Write) and audited as an organisation update. v1.53 (owner 2026-10-30): on for new clinics, switched on once for
+ * the clinics that existed.
  */
 describe('organization: services need a diagnosis (051)', () => {
   let ctx: SeededContext;
@@ -20,11 +24,29 @@ describe('organization: services need a diagnosis (051)', () => {
   });
   afterAll(disconnectDb);
 
-  it('is off by default', async () => {
+  it('is off on a clinic row made without the new-clinic defaults (the test clinic)', async () => {
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
     expect(org.services_need_diagnosis).toBe(false);
     const res = await request(app).get(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(ownerToken));
     expect(res.body.data.services_need_diagnosis).toBe(false);
+  });
+
+  // Owner decision 2026-10-30 (MVP v1.53 §5): no service without a diagnosis first — every new clinic starts with the setting on.
+  it('is on for a clinic created from v1.53 on', async () => {
+    const made = await organizationService.createOrganization({ name: 'Diagnosis First Clinic', timezone: 'Asia/Riyadh', currency: 'SAR' });
+    expect(made.services_need_diagnosis).toBe(true);
+  });
+
+  it("the migration switches every existing clinic on once; the rollback sets them back", async () => {
+    const older = await prisma.organization.create({ data: { name: 'Older Clinic', email: 'older-dx@test.clinic', phone: '+966500005298' } });
+    expect(older.services_need_diagnosis).toBe(false);
+    const dir = path.join(__dirname, '../../prisma');
+    const folder = fs.readdirSync(path.join(dir, 'migrations')).find((f) => f.endsWith('_services_need_diagnosis_on'));
+    if (!folder) throw new Error('services_need_diagnosis_on migration not found');
+    await prisma.$executeRawUnsafe(fs.readFileSync(path.join(dir, 'migrations', folder, 'migration.sql'), 'utf8'));
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: older.id } })).services_need_diagnosis).toBe(true);
+    await prisma.$executeRawUnsafe(fs.readFileSync(path.join(dir, 'rollback', `${folder}.sql`), 'utf8'));
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: older.id } })).services_need_diagnosis).toBe(false);
   });
 
   it('lets the Owner turn it on, audited as an organisation update', async () => {
