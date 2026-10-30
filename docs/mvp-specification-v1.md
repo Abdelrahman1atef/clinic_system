@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.52 (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
+> **Document Version:** 1.53 (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
+> §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
+> (migration `20261030100000_services_need_diagnosis_on`); §12 rule 37 — *My collections* over a period `from`–`to` (at
+> most 31 days, `by_day`, the slip prints the period); §10 rule 12 — every tooth picker opens on both dentitions whatever the
+> age.)
+> (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
 > waiting room is no longer without actions: its visits keep *Open visit* (a visit that exists), *Close visit* (an In-progress
 > visit) and *Patient file*, on the table as on the cards; check-in, call, starting a visit, payment, intake, no-show and
 > booking stay today's only. No server change — `POST /encounters/:id/complete` has never depended on the day.)
@@ -2703,6 +2708,10 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
     - The picker returns the stored numbers of this section (Universal 1–32, FDI 51–85).
     - It shows the patient's teeth when the user may read the chart (`dental_chart:read`) and the chart exists;
       otherwise it shows a plain dentition, adult or child by rule 2, without reading or creating a chart.
+    - *v1.53* (owner decision 2026-10-30): the picker opens on **Mixed** — permanent and primary teeth together, whatever
+      the patient's age or chart type; teeth the chart has no record of are drawn blank and may be chosen (a service on one
+      adds its record to the chart, as before). *Permanent* / *Primary* narrow the view. On a chart, the region buttons
+      (*Upper*, *Lower*, …) pick only the teeth the chart has. The chart itself keeps its type (rules 2–3).
 13. *v1.10* — **Add to chart**: a finding with tooth numbers, on an in-progress encounter, whose catalogue entry maps
     to a condition type or a tooth status, can be recorded on the patient's chart by a user with Dental Chart Write.
     - A condition mapping adds one active, whole-tooth condition per tooth, linked to the encounter, with the
