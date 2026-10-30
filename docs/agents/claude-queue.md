@@ -92,6 +92,15 @@ spec and the code disagree; the agent ran out of time or context.
   report, wait for "merge".
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit
+- **Asked by the owner (verbatim):** "is in plam if the visit finished the doc can reopen to change or update or add tretmint
+  or sevice" — decision: "Always".
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 055 and before the 056–058 plans (managed by `clinic-system-64`).
+- **What was done:** spec on branch `059-doctor-reopen-visits` (`specs/059-doctor-reopen-visits/spec.md`).
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
 ## Done
 
 ### [x] 2026-10-26 — Wave 0 of the 2026-10-25 production readiness audit (pilot blockers) — done in f59e103
