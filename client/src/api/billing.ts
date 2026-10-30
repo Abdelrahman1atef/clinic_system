@@ -113,6 +113,8 @@ export interface CollectionRow {
   /** The instant it was recorded (ISO) and its `HH:mm` in the clinic's time zone. */
   recorded_at: string;
   recorded_time: string;
+  /** v1.53: the clinic's local day it was recorded — the day it counts on. */
+  recorded_date: string;
   payment_date: string;
   /** The payment date differs from the day it was recorded — it still counts on the recorded day. */
   back_dated: boolean;
@@ -123,7 +125,13 @@ export interface CollectionRow {
 
 /** 050 (MVP v1.48 §12 rule 37): what one person recorded on one local day of the clinic, in one branch. */
 export interface Collections {
+  /** The first day (the day itself without a period). */
   date: string;
+  /** v1.53 (clinic feedback 2026-10-30): the period, both ends included (`from` = `to` for one day). */
+  from: string;
+  to: string;
+  /** v1.53: the days with a row, in order — each day's figures and the cash of that day. */
+  by_day: (CashFigures & { date: string; cash_to_hand_over: string; count: number })[];
   branch: { id: string; name: string | null; name_ar: string | null };
   cashier: PersonRef & { employee_number: string | null };
   currency: string;
@@ -143,12 +151,15 @@ export interface Collections {
 
 export interface CollectionsQuery {
   date?: string;
+  /** v1.53: a period instead of `date` — at most 31 days (the server refuses more, an end before the start, or both forms). */
+  from?: string;
+  to?: string;
   branch_id?: string;
   received_by?: string;
 }
 
 /**
- * 050 Payments Read: a person's collections of a day by the recorded instant — one's own under (a) (naming anyone else is 403);
+ * 050 Payments Read: a person's collections of a day (v1.53: or a period) by the recorded instant — one's own under (a) (naming anyone else is 403);
  * a full grant names any member (`received_by`). No `branch_id` = the active branch.
  */
 export const collections = async (query: CollectionsQuery = {}): Promise<Collections> =>

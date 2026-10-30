@@ -24,13 +24,16 @@ import type { Collections, CollectionRow } from '../../api/billing';
 
 const row = (over: Partial<CollectionRow> = {}): CollectionRow => ({
   id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', amount: '30.00', payment_method: 'cash', reference_number: null, refund_reason: null,
-  recorded_at: '2026-10-28T06:15:00.000Z', recorded_time: '09:15', payment_date: '2026-10-28', back_dated: false,
+  recorded_at: '2026-10-28T06:15:00.000Z', recorded_time: '09:15', recorded_date: '2026-10-28', payment_date: '2026-10-28', back_dated: false,
   invoice: { id: 'i1', invoice_number: 'INV-2026-00001' }, patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-1' }, refund_of: null,
   ...over,
 });
 
 const collections = (over: Partial<Collections> = {}): Collections => ({
   date: '2026-10-28',
+  from: '2026-10-28',
+  to: '2026-10-28',
+  by_day: [{ date: '2026-10-28', received: '40.00', refunded: '5.00', net: '35.00', cash_to_hand_over: '35.00', count: 3 }],
   branch: { id: 'br1', name: 'Main', name_ar: 'الرئيسي' },
   cashier: { id: 'u5', name: 'Rana Desk', name_ar: 'رنا', employee_number: 'R-07' },
   currency: 'SAR',
@@ -52,6 +55,22 @@ const tt = (key: string) => t(key);
 
 /** 050 (MVP v1.48 §12 rule 37, FR-013): the hand-over slip — who, where, when, the totals, every row and two signature blocks. */
 describe('collections hand-over slip', () => {
+  // Clinic feedback 2026-10-30 (MVP v1.53 §12 rule 37): a period prints its two ends, a line per day and each row's day.
+  it('prints a period: Period from–to, a line per day and the rows with their day; one day keeps Day and no day table', async () => {
+    await switchLanguage('en');
+    const period = collectionsSlipLines({
+      collections: collections({ from: '2026-10-26', to: '2026-10-28', payments: [row({ recorded_date: '2026-10-26' })], refunds: [] }),
+      language: 'en', printedAt: 'x', t: tt,
+    });
+    expect(period.header).toContainEqual({ label: 'Period', value: '2026-10-26 – 2026-10-28' });
+    expect(period.dayRows.map((r) => [r[0], r[5]])).toEqual([['2026-10-28', '3']]);
+    expect(period.dayRows[0][4]).toMatch(/35\.00/);
+    expect(period.rows[0][0]).toBe('2026-10-26 09:15');
+    const oneDay = collectionsSlipLines({ collections: collections(), language: 'en', printedAt: 'x', t: tt });
+    expect(oneDay.header).toContainEqual({ label: 'Day', value: '2026-10-28' });
+    expect(oneDay.dayRows).toEqual([]);
+  });
+
   it('names the cashier, employee number, branch, day and print time, with the cash to hand over', async () => {
     await switchLanguage('en');
     const lines = collectionsSlipLines({ collections: collections(), language: 'en', printedAt: '2026-10-28 18:02', t: tt });
