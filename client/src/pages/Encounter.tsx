@@ -1072,49 +1072,51 @@ export default function Encounter() {
               }}
             />
 
-            <Card title={t('encounter.chief_complaint')}>
-              <div className="md:col-span-2">
+            {/* Clinic feedback 2026-10-30: on a wide screen the four cards sit two by two in the same order — the complaint beside
+                signs and symptoms, the notes (two lines each) beside the diagnoses — so recording needs little scrolling. */}
+            <div data-layout="diagnosis-grid" className="grid gap-ds-4 lg:grid-cols-2">
+              <Card title={t('encounter.chief_complaint')}>
                 {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
                 <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
-              </div>
-            </Card>
+              </Card>
 
-            {/* 017: symptoms and signs — catalogue search, teeth. */}
-            <EncounterFindingsCard
-              encounter={encounter}
-              kinds={SIGN_KINDS}
-              title={t('encounter.findings.signs_symptoms')}
-              searchLabel={t('encounter.findings.search_signs_symptoms')}
-              onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
-              onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
-              onChronicSaved={refreshAlerts}
-              onChartChanged={() => setChartVersion((v) => v + 1)}
-              chartKey={teeth}
-            />
+              {/* 017: symptoms and signs — catalogue search, teeth. */}
+              <EncounterFindingsCard
+                encounter={encounter}
+                kinds={SIGN_KINDS}
+                title={t('encounter.findings.signs_symptoms')}
+                searchLabel={t('encounter.findings.search_signs_symptoms')}
+                onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+                onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+                onChronicSaved={refreshAlerts}
+                onChartChanged={() => setChartVersion((v) => v + 1)}
+                chartKey={teeth}
+              />
 
-            <Card title={t('encounter.notes_title')}>
-              <div className="space-y-ds-4 md:col-span-2">
-                <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={3} />
-                <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={3} />
-                {isOpen && canUpdate && (
-                  <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
-                )}
-              </div>
-            </Card>
+              <Card title={t('encounter.notes_title')}>
+                <div className="space-y-ds-3">
+                  <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
+                  <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
+                  {isOpen && canUpdate && (
+                    <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                  )}
+                </div>
+              </Card>
 
-            {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
-            <EncounterFindingsCard
-              encounter={encounter}
-              kinds={DIAGNOSIS_KINDS}
-              title={t('encounter.findings.diagnosis_title')}
-              searchLabel={t('encounter.findings.search_diagnoses')}
-              onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
-              onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
-              onChronicSaved={refreshAlerts}
-              onChartChanged={() => setChartVersion((v) => v + 1)}
-              chartKey={teeth}
-              onPrescribe={showPrescriptions && canWritePrescriptions && (rx?.window_open ?? isOpen) ? (finding) => prescribe(finding.id) : undefined}
-            />
+              {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
+              <EncounterFindingsCard
+                encounter={encounter}
+                kinds={DIAGNOSIS_KINDS}
+                title={t('encounter.findings.diagnosis_title')}
+                searchLabel={t('encounter.findings.search_diagnoses')}
+                onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+                onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+                onChronicSaved={refreshAlerts}
+                onChartChanged={() => setChartVersion((v) => v + 1)}
+                chartKey={teeth}
+                onPrescribe={showPrescriptions && canWritePrescriptions && (rx?.window_open ?? isOpen) ? (finding) => prescribe(finding.id) : undefined}
+              />
+            </div>
           </section>
 
           {/* 053 (MVP v1.51 §9 rule 16, §28): the visit's prescriptions — drafted, issued and printed here (3 clicks, SC-001). */}
