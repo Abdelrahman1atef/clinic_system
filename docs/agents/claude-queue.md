@@ -77,18 +77,20 @@ spec and the code disagree; the agent ran out of time or context.
   fixed in Lane 1/2, or reported to `clinic-system-64` when it touches billing rules (Lane 3). Report the totals per folder.
 - **Commands it could not run:** none yet.
 
-### [ ] 2026-10-31 — Audit Wave 2 remainder (`docs/audits/2026-10-25-production-readiness/09-remediation-roadmap.md`)
-- **Asked by the owner (verbatim):** "i ok with all" (see the entry above).
-- **Lane / why blocked:** mixed. The money group (FIN-05…FIN-15) is Lane 3 H4 and merges on the owner's word. Auth, sessions,
-  tenancy and audit trail are Lane 2 unless a spec amendment is needed (H1). Not blocked — starts after 058 and the master check.
-- **What was done:** built already in Wave 2: CLN-03 / CLN-12 / CLN-14 (046), TEN-02 (047), FIN-04 (045).
+### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
+- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
+- **Lane / why blocked:** package A (money) is Lane 3 H4 — each part merges only on the owner's "merge". Packages B–F are Lane 2
+  unless a part needs a spec amendment (H1), which is flagged. Items that depend on an owner decision (listed at the end of
+  `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
+- **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
+  partial, owner-only and open, plus ten bugs found outside the register.
 - **Where it stopped:** nothing committed.
-- **Next steps for Claude:** (1) list which Wave 2 items are already done in the code since 2026-10-25, and which are left, with
-  their lanes. Send the list to `clinic-system-64` before building. (2) Order: money first (FIN-13 payment idempotency key, FIN-08
-  reconciliation sweep, FIN-06 line-edit rules, FIN-05, FIN-07, FIN-09…FIN-15), then auth and sessions (SEC-02…SEC-05,
-  SEC-12, SEC-13), tenancy (SEC-07, TEN-03 route-sweep isolation test, TEN-04), audit trail (AUDT-01, AUDT-02), then
-  messaging, release/ops, supply chain and DOC-02. (3) Split between `clinic-system-98` (after 058) and `clinic-system-6f`
-  (after the master check), one small feature per group, each through its lane's gate.
+- **Next steps for Claude:**
+  - **Proposed assignment (owner to confirm the order against 058):** `clinic-system-98` takes A (money) after the 054–057 merge,
+    then C (clinical safety). `clinic-system-6f` takes B (security) after 061 and the chart fix, then D (ops). E and F go to
+    whoever is free first.
+  - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
+    fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
 
 ### [ ] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu
