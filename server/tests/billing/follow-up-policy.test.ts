@@ -34,7 +34,9 @@ describe('billing: the follow-up policy fixed at the arrival (054)', () => {
       data: {
         branch_id: ctx.branchId, patient_id: patientId, provider_id: ctx.doctor.id, created_by: ctx.doctor.id, appointment_number: `APT-FUP-${seq}`,
         date: parseDate(day), start_time: '09:00', end_time: '09:30', duration: 30, status: 'completed', visit_category: category, check_in_time: new Date(`${day}T06:00:00.000Z`),
-        ...(category === 'new_consultation' && snapshot ? { follow_up_window_days_snapshot: snapshot.window, free_follow_ups_snapshot: snapshot.free } : {}),
+        ...(category === 'new_consultation' && snapshot
+          ? { follow_up_entitlement: { create: { organization_id: ctx.organizationId, patient_id: patientId, provider_id: ctx.doctor.id, window_days: snapshot.window, allowed_count: snapshot.free, starts_on: parseDate(day), ends_on: parseDate(dayFromToday(-daysAgo + snapshot.window)) } } }
+          : {}),
       },
     });
   };
@@ -65,7 +67,8 @@ describe('billing: the follow-up policy fixed at the arrival (054)', () => {
     expect(res.body.data.status).toBe('checked_in');
     const row = await stored(apt.id);
     expect(row.visit_category).toBe('follow_up');
-    expect(row.follow_up_window_days_snapshot).toBeNull();
+    // The arrival used the anchor's entitlement: one redemption, slot 1.
+    expect(await prisma.followUpRedemption.findMany({ where: { appointment_id: apt.id }, select: { sequence: true } })).toEqual([{ sequence: 1 }]);
   });
 
   it('US3 / D3: the window passed → the arrival is a new consultation, charged at check-in, and it stores the policy of its day', async () => {
@@ -78,7 +81,13 @@ describe('billing: the follow-up policy fixed at the arrival (054)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('awaiting_payment');
     const row = await stored(apt.id);
-    expect(row).toMatchObject({ visit_category: 'new_consultation', follow_up_window_days_snapshot: 14, free_follow_ups_snapshot: 2 });
+    expect(row.visit_category).toBe('new_consultation');
+    // It anchors a new entitlement: the policy and the fee of its day, the window dates, nothing redeemed yet.
+    const entitlement = await prisma.followUpEntitlement.findUniqueOrThrow({ where: { anchor_appointment_id: apt.id } });
+    expect(entitlement).toMatchObject({ window_days: 14, allowed_count: 2, patient_id: patientId, provider_id: ctx.doctor.id, closed_at: null });
+    expect(Number(entitlement.fee_snapshot)).toBe(200);
+    expect(entitlement.ends_on.toISOString().slice(0, 10)).toBe(dayFromToday(14));
+    expect(await prisma.followUpRedemption.count({ where: { entitlement_id: entitlement.id } })).toBe(0);
   });
 
   it('D3 / SC-002: 2 follow-ups of the window used → the next arrival is a new consultation', async () => {
@@ -144,5 +153,15 @@ describe('billing: the follow-up policy fixed at the arrival (054)', () => {
     await prisma.appointment.update({ where: { id: anchor.id }, data: { status: 'cancelled', cancellation_reason: 'Entered by mistake', cancelled_by: ctx.doctor.id } });
     const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
     expect((await cards()).find((c) => c.appointment.id === apt.id)).toMatchObject({ visit_category: 'new_consultation', follow_up_basis: { reason: 'first_visit', anchor: null } });
+  });
+  it('owner review 2026-10-31: the same slot of an allowance cannot be used twice, and an appointment redeems once', async () => {
+    const patientId = await newPatient();
+    const anchor = await earlierArrival(patientId, 3, 'new_consultation', { window: 14, free: 2 });
+    const entitlement = await prisma.followUpEntitlement.findUniqueOrThrow({ where: { anchor_appointment_id: anchor.id } });
+    const first = await earlierArrival(patientId, 2, 'follow_up');
+    const second = await earlierArrival(patientId, 1, 'follow_up');
+    await prisma.followUpRedemption.create({ data: { organization_id: ctx.organizationId, entitlement_id: entitlement.id, appointment_id: first.id, sequence: 1 } });
+    await expect(prisma.followUpRedemption.create({ data: { organization_id: ctx.organizationId, entitlement_id: entitlement.id, appointment_id: second.id, sequence: 1 } })).rejects.toThrow();
+    await expect(prisma.followUpRedemption.create({ data: { organization_id: ctx.organizationId, entitlement_id: entitlement.id, appointment_id: first.id, sequence: 2 } })).rejects.toThrow();
   });
 });

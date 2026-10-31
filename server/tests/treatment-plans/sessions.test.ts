@@ -110,7 +110,7 @@ describe('treatment sessions (056)', () => {
       const arrived = await send('post', ctx.receptionist.token, `appointments/${apt.id}/check-in`);
       expect(arrived.status).toBe(200);
       expect(arrived.body.data.status).toBe('checked_in');
-      expect(await prisma.appointment.findUniqueOrThrow({ where: { id: apt.id } })).toMatchObject({ visit_category: 'treatment_session', follow_up_window_days_snapshot: null });
+      expect(await prisma.appointment.findUniqueOrThrow({ where: { id: apt.id } })).toMatchObject({ visit_category: 'treatment_session' });
 
       const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Root canal, session 1' });
       expect(await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).toMatchObject({ visit_category: 'treatment_session', treatment_plan_id: planId });
@@ -180,6 +180,27 @@ describe('treatment sessions (056)', () => {
       const numbers = read.sessions.map((s: { number: number | null; state: string }) => [s.number, s.state]);
       expect(numbers).toEqual([[1, 'booked'], [2, 'booked'], [null, 'cancelled']]);
       expect(read.sessions_booked).toBe(2);
+    });
+
+    it('owner review 2026-10-31: changing the expected count never renumbers the sessions already held or booked', async () => {
+      const patientId = await newPatient();
+      const planId = await plan(patientId);
+      await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
+      for (let i = 0; i < 2; i += 1) {
+        const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
+        await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      }
+      const numbers = async () => (await send('get', ctx.doctor.token, `treatment-plans/${planId}`)).body.data.sessions.map((x: { number: number | null }) => x.number);
+      const before = await numbers();
+      expect(before).toEqual([1, 2]);
+      // Raised (with a reason), lowered below the live count, and cleared: the numbers of the earlier sessions stay, and the label's total follows.
+      expect((await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 5, reason: 'One more visit is needed' })).status).toBe(200);
+      expect(await numbers()).toEqual(before);
+      expect((await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 1 })).status).toBe(200);
+      expect(await numbers()).toEqual(before);
+      expect((await send('get', ctx.doctor.token, `treatment-plans/${planId}`)).body.data.sessions_total).toBe(2);
+      expect((await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: null })).status).toBe(200);
+      expect(await numbers()).toEqual(before);
     });
 
     it('SC-004: an old plan and an old visit read exactly as before', async () => {

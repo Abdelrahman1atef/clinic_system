@@ -42,6 +42,7 @@ spec and the code disagree; the agent ran out of time or context.
 
 
 ### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
+- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
 - **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
 - **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
 - **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
@@ -49,15 +50,6 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
   first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
   never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
-- **Commands it could not run:** none yet.
-
-### [ ] 2026-10-30 — Implement feature 055 dev clock (next free MVP version)
-- **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
-  the future or past this for dev only" — scope "API + app".
-- **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
-- **What was done:** spec and tasks on branch `055-dev-clock`.
-- **Where it stopped:** no code.
-- **Next steps for Claude:** follow `specs/055-dev-clock/tasks.md` T001–T014; report and wait for "merge".
 - **Commands it could not run:** none yet.
 
 ### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
@@ -83,7 +75,36 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-30 — Implement feature 060: desk bill alerts (home card, pop-up with sound, bell, badge)
+- **Asked by the owner (verbatim):** "i want to make resiptionest know there is bill of pations it show in tab of bills make it
+  show in home or pop up to make it more visible and notification" — decisions in `specs/060-desk-bill-alerts/spec.md`.
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 059 (then the 056–058 plans; if `clinic-system-98` reaches 056
+  first it writes that plan itself).
+- **What was done:** spec on branch `060-desk-bill-alerts`.
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
+### [ ] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test)
+- **Asked by the owner (verbatim):** none — found by session `clinic-system-98` in the 054 gate.
+- **Lane / why blocked:** Lane 1 (test only); not in 054's scope, the cause is on master (046 `todaysSlot`).
+- **What was done:** "confirmed, moves the appointment to today…" books 45 minutes and expects `duration` 45; run in the
+  clinic's last hour `todaysSlot` shortens the slot to the end of the day (got 17).
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** pin the clock in that test (a fixed morning time, as other appointment tests do) or assert the
+  clipped duration; keep `todaysSlot` unchanged unless the spec says the slot must not be clipped.
+- **Commands it could not run:** none.
+
 ## Done
+
+### [x] 2026-10-30 — Implement feature 055 dev clock (MVP v1.55) — done in fda6c818
+- **Assigned (2026-10-30):** session `clinic-system-6f` (MVP v1.55); afterwards it writes plan.md / tasks.md for 056–058.
+- **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
+  the future or past this for dev only" — scope "API + app".
+- **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
+- **What was done:** built and gated by `clinic-system-6f` (head 98bd7f87); merged by `clinic-system-64` on the owner's
+  word of 2026-10-31 ("055 يمكن دمجه مستقلًا بعد مراجعة اختباره وتعارضاته").
+- **Commands it could not run:** none.
 
 ### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
 - **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب

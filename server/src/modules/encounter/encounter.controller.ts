@@ -73,6 +73,9 @@ export const setCase = async (req: Request, res: Response) => {
 };
 
 /** 056: link or unlink the visit's treatment plan (a session of it). */
+export const classifyVisit = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.classifyVisit(req.params.id as string, req.body as Record<string, unknown>, actorOf(req), scopeOf(req)));
+
 export const setTreatmentPlan = async (req: Request, res: Response) =>
   successResponse(res, await encounterService.setTreatmentPlan(req.params.id as string, (req.body.treatment_plan_id as string | null | undefined) ?? null, actorOf(req), scopeOf(req)));
 

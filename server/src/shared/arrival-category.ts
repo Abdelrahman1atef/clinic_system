@@ -16,11 +16,12 @@ export interface ArrivalSubject {
 
 /** What the arrival writes on its appointment (and what billing's gate is told while the arrival is being decided). */
 export interface ArrivalDecision extends ArrivalCategoryResult {
-  stamp: {
-    visit_category: VisitCategory;
-    follow_up_window_days_snapshot: number | null;
-    free_follow_ups_snapshot: number | null;
-  };
+  stamp: { visit_category: VisitCategory };
+  /**
+   * Owner review 2026-10-31: writes the follow-up records of this arrival (an entitlement for a new consultation, a redemption for a
+   * follow-up) once the appointment row exists - run by the caller inside the same transaction, under the same lock.
+   */
+  record: (tx: Prisma.TransactionClient, appointment_id: string) => Promise<void>;
 }
 
 export type ArrivalDecider = (tx: Prisma.TransactionClient, subject: ArrivalSubject) => Promise<ArrivalDecision | null>;

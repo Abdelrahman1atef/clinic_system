@@ -177,6 +177,77 @@ describe('pricing agreement (057)', () => {
     });
   });
 
+  describe('VAT: the cap is on the net (owner review 2026-10-31)', () => {
+    const readFigures = async (planId: string) => (await send('get', ctx.receptionist.token, `treatment-plans/${planId}/invoices`)).body.data.agreement;
+    const taxOf = async (invoiceId: string) => {
+      const row = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { items: true } });
+      return { tax: Number(row.items[0].patient_tax) + Number(row.items[0].insurer_tax), total: Number(row.total) };
+    };
+
+    it('a partial credit note on an invoice with VAT frees exactly its net amount - the VAT is not deducted twice', async () => {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { vat_rate: 15, vat_exempt_citizens: false } });
+      const plan = await presentedPlan(await newPatient());
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'full', agreed_total: '1000' });
+      const whole = await bill(plan.id, { scope: 'plan' });
+      expect(whole.status).toBe(201);
+      expect((await send('post', ctx.receptionist.token, `invoices/${whole.body.data.id}/issue`)).status).toBe(200);
+      expect(await taxOf(whole.body.data.id)).toEqual({ tax: 150, total: 1150 });
+      // A credit note of 115 gross = 100 net + 15 VAT.
+      const credit = await send('post', ctx.accountant.token, `invoices/${whole.body.data.id}/credit-notes`, { patient_amount: 115, reason: 'Part not done' });
+      expect(credit.status).toBe(201);
+      const after = await readFigures(plan.id);
+      expect(after).toMatchObject({ agreed_total: '1000.00', billed_net: '900.00', remaining_to_bill: '100.00', vat_billed: '135.00', total_billed: '1035.00' });
+      const refill = await bill(plan.id, { scope: 'plan' });
+      expect(refill.status).toBe(201);
+      expect(refill.body.data.items[0].unit_price).toBe('100.00');
+      expect((await bill(plan.id, { scope: 'plan' })).status).toBe(409);
+    });
+
+    it('an exempt citizen, then eligibility changes: each invoice follows the eligibility of its own day, earlier invoices stay, the cap stays on the net', async () => {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { vat_rate: 15, vat_exempt_citizens: true } });
+      const country = (await prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } })).country ?? 'SA';
+      const patientId = await newPatient(country);
+      const plan = await presentedPlan(patientId);
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'by_phase', agreed_total: '3000' });
+
+      // Phase 1 while the patient is an exempt citizen: no VAT.
+      const first = await bill(plan.id, { scope: 'phase', phase_id: plan.phases[0] });
+      expect(first.status).toBe(201);
+      await send('post', ctx.receptionist.token, `invoices/${first.body.data.id}/issue`);
+      expect(await taxOf(first.body.data.id)).toEqual({ tax: 0, total: 1000 });
+      expect((await readFigures(plan.id)).vat_now).toMatchObject({ exempt: true, agreed_vat: '0.00', agreed_total_incl_vat: '3000.00' });
+
+      // The eligibility changes (nationality): phase 2 carries VAT, phase 1 does not change, the cap is still on the net.
+      await prisma.patient.update({ where: { id: patientId }, data: { nationality: 'EG' } });
+      const second = await bill(plan.id, { scope: 'phase', phase_id: plan.phases[1] });
+      expect(second.status).toBe(201);
+      await send('post', ctx.receptionist.token, `invoices/${second.body.data.id}/issue`);
+      expect(await taxOf(second.body.data.id)).toEqual({ tax: 300, total: 2300 });
+      expect(await taxOf(first.body.data.id)).toEqual({ tax: 0, total: 1000 });
+      const figures = await readFigures(plan.id);
+      expect(figures).toMatchObject({ billed_net: '3000.00', remaining_to_bill: '0.00', vat_billed: '300.00', total_billed: '3300.00' });
+      expect(figures.vat_now).toMatchObject({ exempt: false, agreed_vat: '450.00', agreed_total_incl_vat: '3450.00' });
+      expect((await bill(plan.id, { scope: 'phase', phase_id: plan.phases[1] })).status).toBe(409);
+    });
+
+    it('the other way: taxed first, then the patient becomes an exempt citizen', async () => {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { vat_rate: 15, vat_exempt_citizens: true } });
+      const country = (await prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } })).country ?? 'SA';
+      const patientId = await newPatient('EG');
+      const plan = await presentedPlan(patientId);
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'by_phase', agreed_total: '3000' });
+      const first = await bill(plan.id, { scope: 'phase', phase_id: plan.phases[0] });
+      await send('post', ctx.receptionist.token, `invoices/${first.body.data.id}/issue`);
+      expect(await taxOf(first.body.data.id)).toEqual({ tax: 150, total: 1150 });
+      await prisma.patient.update({ where: { id: patientId }, data: { nationality: country } });
+      const second = await bill(plan.id, { scope: 'phase', phase_id: plan.phases[1] });
+      await send('post', ctx.receptionist.token, `invoices/${second.body.data.id}/issue`);
+      expect(await taxOf(second.body.data.id)).toEqual({ tax: 0, total: 2000 });
+      expect(await taxOf(first.body.data.id)).toEqual({ tax: 150, total: 1150 });
+      expect(await readFigures(plan.id)).toMatchObject({ billed_net: '3000.00', remaining_to_bill: '0.00', vat_billed: '150.00', total_billed: '3150.00' });
+    });
+  });
+
   describe('visits and old plans', () => {
     it('SC-002: a fixed plan\'s planned work is covered by the agreement; an unplanned filling is billed on the visit', async () => {
       const patientId = await newPatient();

@@ -80,6 +80,12 @@ export const validateDismissSuggestion = [
 
 /** 021 research R35 (MVP v1.16 §9 rule 24): `{ closed: boolean }` — set or clear *Treatment finished*. */
 /** 056: `PUT /encounters/:id/treatment-plan` - a plan id or null (unlink). */
+export const validateClassifyVisit = [
+  uuidParam('id'),
+  body('as').isIn(['treatment_session', 'consultation']).withMessage(msg('validation.invalid_value', 'as')),
+  body('treatment_plan_id').if(body('as').equals('treatment_session')).isUUID().withMessage(msg('validation.required', 'treatment_plan_id')),
+];
+
 export const validateSetTreatmentPlan = [uuidParam('id'), uuidBody('treatment_plan_id', true)];
 
 export const validateSetCase = [

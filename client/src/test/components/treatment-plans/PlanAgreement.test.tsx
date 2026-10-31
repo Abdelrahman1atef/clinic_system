@@ -45,7 +45,7 @@ describe('<AcceptPlanDialog> — pricing', () => {
   it('fixed price, full amount: sends the agreed total (default = the plan total, editable)', async () => {
     renderAccept();
     await userEvent.click(await screen.findByRole('radio', { name: 'Fixed price' }));
-    const total = screen.getByLabelText(/^Agreed total/) as HTMLInputElement;
+    const total = screen.getByLabelText(/^Agreed price, before VAT/) as HTMLInputElement;
     expect(total).toHaveValue(1050);
     fireEvent.change(total, { target: { value: '3000' } });
     await userEvent.click(screen.getByRole('button', { name: 'Accept plan' }));
@@ -56,7 +56,7 @@ describe('<AcceptPlanDialog> — pricing', () => {
   it('by phase: defaults split in proportion, a running sum shows, and a mismatch is refused before sending', async () => {
     renderAccept();
     await userEvent.click(await screen.findByRole('radio', { name: 'Fixed price' }));
-    fireEvent.change(screen.getByLabelText(/^Agreed total/), { target: { value: '3000' } });
+    fireEvent.change(screen.getByLabelText(/^Agreed price, before VAT/), { target: { value: '3000' } });
     await userEvent.click(screen.getByRole('radio', { name: 'By phase' }));
     expect(screen.getByLabelText('1. Prepare')).toHaveValue(1000);
     expect(screen.getByLabelText('2. Fit')).toHaveValue(2000);
@@ -102,13 +102,43 @@ describe('<AgreementCard>', () => {
   it('shows the agreed total and what is left, and bills one phase', async () => {
     const onBilled = vi.fn();
     renderPage(<AgreementCard plan={planWith({})} figures={figures('1000.00', '0.00', '2000.00')} canBill onBilled={onBilled} />, { route: '/x', path: '/x', user: user as typeof adminUser });
-    expect(screen.getByText(/Agreed total:/)).toBeInTheDocument();
-    expect(screen.getByTestId('agreement-figures')).toHaveTextContent('left to bill');
+    expect(screen.getByText(/Agreed price \(before VAT\):/)).toBeInTheDocument();
+    expect(screen.getByTestId('agreement-figures')).toHaveTextContent('Remaining to bill (before VAT)');
     // Phase 1 is fully billed: its button is disabled; phase 2 bills its agreed amount.
     expect(screen.getByRole('button', { name: 'Bill 1. Prepare' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Bill 2. Fit' }));
     await waitFor(() => expect(invoicesApi.forPlan).toHaveBeenCalledWith('p1', { scope: 'phase', phase_id: 'ph2' }));
     await waitFor(() => expect(onBilled).toHaveBeenCalled());
+  });
+
+  it('owner review 2026-10-31: the card says agreed / billed / VAT / total / remaining, each marked before or including VAT, and the VAT of the agreed price is for this patient now', () => {
+    const withVat = {
+      agreement: { ...figures('1000.00', '0.00', '2000.00').agreement!, vat_billed: '150.00', total_billed: '1150.00', vat_now: { vat_rate: '15', exempt: false, agreed_vat: '450.00', agreed_total_incl_vat: '3450.00' } },
+    } as unknown as invoicesApi.PlanInvoices;
+    renderPage(<AgreementCard plan={planWith({})} figures={withVat} canBill onBilled={vi.fn()} />, { route: '/x', path: '/x', user: user as typeof adminUser });
+    const box = screen.getByTestId('agreement-figures');
+    expect(box).toHaveTextContent('Agreed price (before VAT)');
+    expect(box).toHaveTextContent('Billed so far (before VAT)');
+    expect(box).toHaveTextContent('VAT billed so far');
+    expect(box).toHaveTextContent('Total billed (including VAT)');
+    expect(box).toHaveTextContent('Remaining to bill (before VAT)');
+    expect(box).toHaveTextContent('VAT on the agreed price for this patient now (15%)');
+    expect(box).toHaveTextContent('Agreed price including VAT, for this patient now');
+    expect(screen.getByText(/the limit stays on the amount before VAT/)).toBeInTheDocument();
+  });
+
+  it('an exempt patient reads "exempt (citizen)" for the VAT of the agreed price', () => {
+    const exempt = {
+      agreement: { ...figures('0.00', '1000.00', '2000.00').agreement!, vat_billed: '0.00', total_billed: '0.00', vat_now: { vat_rate: '15', exempt: true, agreed_vat: '0.00', agreed_total_incl_vat: '3000.00' } },
+    } as unknown as invoicesApi.PlanInvoices;
+    renderPage(<AgreementCard plan={planWith({})} figures={exempt} canBill onBilled={vi.fn()} />, { route: '/x', path: '/x', user: user as typeof adminUser });
+    expect(screen.getByTestId('agreement-figures')).toHaveTextContent('exempt (citizen)');
+  });
+
+  it('the accept dialog says VAT is added on each invoice as for any service', async () => {
+    renderAccept();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Fixed price' }));
+    expect(screen.getByText(/VAT is added on each invoice as for any service/)).toBeInTheDocument();
   });
 
   it('full schedule: Bill full amount, hidden without Invoices Create; per session shows only the reference total', async () => {

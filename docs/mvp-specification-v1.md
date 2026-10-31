@@ -22,6 +22,11 @@
 > Accepted / In-progress plan: no consultation fee, never anchors or uses a follow-up); §12 rule 14 and rule 27 (system no-charge
 > reason `treatment_session`); §19; §20 note (no new permission pair); migrations `20261031100000_treatment_sessions_enum` and
 > `20261031100100_treatment_sessions`.)
+> (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
+> tooling — `DEV_TIME_TRAVEL=true` together with an explicit `NODE_ENV=development` mounts `/api/v1/dev/clock` and shows a
+> *Dev clock* control in the clinic app header that moves the API process clock and the browser clock together (Redis
+> `dev:clock:offset_ms`, survives a restart until *Reset*); database defaults such as `created_at` stay real; nothing exists
+> in production, test or any other build. No entity, permission or business rule changes — Appendix B only.)
 > (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
 > times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
 > `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
@@ -30,7 +35,7 @@
 > (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
 > session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
 > (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
-> (replaces `free_follow_ups`); §8 `Appointment.visit_category` and its two policy snapshots; §19 column and index; §21
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category`; entities `FollowUpEntitlement` (one per new-consultation arrival: patient, provider, anchor appointment, window days, allowed count — empty = no limit —, fee snapshot, starts_on / ends_on, closed state) and `FollowUpRedemption` (one per follow-up arrival that uses it, with its slot number; unique per appointment and per slot — owner review 2026-10-31); §19 tables, column and index; §21
 > Clinic Workspace; migration `20261030200000_follow_up_policy`.)
 > (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
@@ -1688,8 +1693,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
-| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
-| follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
+| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session/pending_classification | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| *(v1.54)* follow_up_entitlements, follow_up_redemptions | tables | | on a new-consultation arrival the system records a `FollowUpEntitlement` with the clinic's window and allowance of that day (empty allowance = no limit) and the consultation fee of that day; each follow-up arrival that uses it records a `FollowUpRedemption` (slot 1, 2, … unique per entitlement and per appointment); the window of that anchor reads them, never today's settings; a later arrival that finds one ended marks it closed |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
@@ -2099,7 +2104,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
-| visit_category     | Enum      | new_consultation/follow_up/treatment_session | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan |
+| visit_category     | Enum      | new_consultation/follow_up/treatment_session/pending_classification | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan; `pending_classification` until the doctor classifies the visit (owner review 2026-10-31) |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the open plan this visit is a session of: copied from its appointment, set by its first procedure of a plan, or linked by hand (`PUT /encounters/:id/treatment-plan`, In-progress visit; an unlink is refused while the visit has procedures of that plan) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
@@ -2428,6 +2433,14 @@ Appointment → Completed
     the patient straight in; it never anchors a follow-up window and never uses a follow-up (rule 23 above), but a case the doctor
     closes on it still ends the window (rule 24). Its procedures are billed as before. Linking a visit later does not change the
     category fixed at its arrival.
+    *v1.56 (owner review 2026-10-31)* — **Pending classification.** When the arriving patient has an Accepted / In-progress plan and the
+    appointment is not linked to one (the desk did not choose it), the arrival is `pending_classification`: the system imposes no
+    consultation fee, exempts nothing automatically, issues no consultation invoice, and neither anchors nor uses a follow-up. The
+    doctor classifies the visit in the visit (`PUT /encounters/:id/classification`): a session of the plan (`treatment_session`, the plan
+    is linked), or a consultation — then the rules of this rule decide new consultation or follow-up under the same lock, dated by the
+    arrival day, and any fee goes on the visit bill (§12 rule 38). The visit cannot be completed while it is pending (409). Any other
+    arrival follows this rule unchanged. A session is labelled automatically *Session 2 of 3 planned* (*Session 2* without an estimate);
+    changing the estimate never renumbers the sessions already held.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -3894,6 +3907,14 @@ rule 23).
     a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
     checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
     never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
+    *VAT basis (owner review 2026-10-31).* The **agreed price is before VAT** (every service price is, and VAT depends on the patient — the
+    citizen exemption — so it cannot be fixed in advance), and the cap applies to the net amount: **Remaining = Agreed price (before VAT) −
+    Net billed (before VAT)**, where Net billed = Σ net of the live `plan_agreement` lines − Σ net of their credit notes (a credit note's net is
+    its gross amount minus its tax, so a partial credit note on an invoice with VAT frees exactly its net amount and VAT is never deducted
+    twice). VAT of each invoice follows the patient's eligibility and the clinic's rules on that invoice's own day (an earlier invoice never
+    changes). The plan's Agreement card and `GET /treatment-plans/:id/invoices` show, each labelled: Agreed price (before VAT), Billed so far
+    (before VAT), VAT billed so far, Total billed (including VAT), Remaining to bill (before VAT), and — for this patient now — the VAT of the
+    agreed price and the agreed price including VAT.
 
 41. *v1.58* — **Additional costs are billed only when approved**: `encounterLines` leaves out a procedure linked to a request that is not
     `approved`; the plan invoice bills the planned procedure the approval created (per session) or the raised agreement total (fixed
@@ -7546,6 +7567,10 @@ TLS_ASK_TOKEN=                          # optional shared secret the reverse pro
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).
 # Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes.
 DEV_QUICK_LOGIN=false
+# v1.55 — the dev clock: a header control that moves the API and the app clock (GET/PUT/DELETE /api/v1/dev/clock, loopback +
+# same-site only). Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes. Database
+# defaults (created_at …) stay real; timers and Redis TTLs are untouched. The operator console has no control.
+DEV_TIME_TRAVEL=false
 ```
 
 ---

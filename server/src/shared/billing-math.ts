@@ -11,7 +11,7 @@
 export type FileTypeValue = 'cash' | 'discount' | 'insurance';
 export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other' | 'plan_agreement';
 export type InvoiceStatusValue = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
-export type VisitCategoryValue = 'new_consultation' | 'follow_up' | 'treatment_session';
+export type VisitCategoryValue = 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
 
 /** Decimal money (number or "12.50") to integer cents — two-decimal only (the reference fixture); clinic code uses `toUnits`. */
 export const toCents = (value: number | string): number => Math.round(Number(value) * 100);
@@ -191,7 +191,8 @@ export interface ConsultationFeeInput {
  */
 export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
   // 056 (MVP v1.56 §12 rule 14): a session of an open treatment plan has no consultation fee - never *not set*.
-  category === 'treatment_session'
+  // Owner review 2026-10-31: a visit still pending classification asks for no consultation fee either (nothing is exempted by default).
+  category === 'treatment_session' || category === 'pending_classification'
     ? 0
     : category === 'new_consultation'
       ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)

@@ -98,3 +98,23 @@ planned item already on a plan invoice are left off the visit invoice (`covered_
 
 Insurance on fixed plans (#12); deposits before acceptance; automatic phase billing when a phase starts (the desk or the doctor
 presses *Bill phase n*); changing the agreement other than by amendment or 058.
+
+## Owner review 2026-10-31
+
+The owner's decisions, verbatim:
+
+- «مكان البيانات مقبول، لكن يجب أن يظهر ملخص مالي واضح داخل بطاقة الخطة نفسها» — the plan page's *Agreement* card shows agreed / billed / VAT / total / remaining itself (the figures
+  still come from `GET /treatment-plans/:id/invoices`, Invoices Read).
+- «لا أقبل عرض مبلغ باسم Billed So Far أو Remaining دون توضيح أنه قبل الضريبة… يجب أن نميز بين Net / VAT / Gross… يجب تحديد هل Agreed Plan Price شامل VAT أم غير شاملها، ثم تطبيق حد الفوترة على الأساس نفسه…
+  إذا كان غير شاملها، يجب أن تكون طريقة الحساب موثقة بوضوح.»
+- «Remaining = Agreed Price (Excl. VAT) − Net Billed (Excl. VAT)», showing «Agreed Price (Before VAT) / VAT / Total Including VAT».
+- «يجب ألا يؤدي إصدار Credit Note إلى خصم الضريبة مرتين أو تحرير مبلغ غير صحيح من سقف الاتفاق».
+- «ماذا يحدث إذا كان المريض معفى من VAT ثم أُصدرت فاتورة لمريض غير معفى أو العكس؟ يجب أن يكون سقف الخطة ثابتًا قبل VAT، بينما الضريبة تحسب وفق أهلية المريض والقواعد المعتمدة وقت إصدار الفاتورة.»
+
+Planner decision (the basis the code already used and every service price uses): the agreed price is **before VAT**, because VAT depends on the patient; the cap is on the net.
+
+Built: labels everywhere ("Agreed price (before VAT)", accept dialog: *VAT is added on each invoice as for any service*); `GET /treatment-plans/:id/invoices` `agreement` adds `vat_billed`,
+`total_billed` and `vat_now { vat_rate, exempt, agreed_vat, agreed_total_incl_vat }` (the VAT of the agreed price *for this patient now*; the VAT actually billed is shown separately); the card
+shows them with the note that the limit stays on the amount before VAT; formula documented in MVP §12 rule 40. Tests: a partial credit note on an invoice with VAT frees exactly its net amount;
+exempt citizen then non-exempt (and the reverse) - each invoice's VAT follows its own day, earlier invoices do not change, the cap stays on the net; card and accept-dialog labels;
+`plan_agreements` isolation between two clinics (`tests/rls/follow-up-isolation.test.ts`).

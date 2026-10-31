@@ -3788,6 +3788,19 @@
       "export": "Export"
     }
   },
+  "dev_clock": {
+    "open": "Dev clock",
+    "title": "Development clock",
+    "hint": "Development only: moves the API clock and the app clock together. Records saved keep shifted times; database defaults stay real.",
+    "simulated": "Simulated: {{date}}",
+    "real": "Real time",
+    "minus_day": "−1 day",
+    "plus_day": "+1 day",
+    "reset": "Reset",
+    "date": "Go to date",
+    "apply": "Set date",
+    "close": "Close"
+  },
   "topbar": {
     "branch": "Branch",
     "menu": "Main menu",
@@ -3940,7 +3953,7 @@
     "none": "No session is booked or held yet.",
     "summary": "Sessions {{done}} of {{total}} done · {{booked}} booked",
     "last_reason": "Last change: {{reason}}",
-    "label": "Session {{number}} of {{total}}",
+    "label": "Session {{number}} of {{total}} planned",
     "label_plain": "Session {{number}}",
     "visit_plain": "Session of the plan",
     "expected": "Expected sessions",
@@ -3956,7 +3969,7 @@
       "cancelled": "Cancelled",
       "no_show": "No-show"
     },
-    "chip": "Session {{number}}/{{total}}",
+    "chip": "Session {{number}} of {{total}} planned",
     "chip_plain": "Session {{number}}",
     "session_of": "Session of a treatment plan",
     "session_of_hint": "A session of an open plan has no consultation fee.",
@@ -3966,22 +3979,31 @@
   },
   "planAgreement": {
     "title": "Agreement",
+    "vat_note": "VAT is worked out on each invoice by the patient's eligibility on its issue day; the limit stays on the amount before VAT.",
+    "total_now": "Agreed price including VAT, for this patient now",
+    "vat_now_exempt": "VAT on the agreed price for this patient now: exempt (citizen)",
+    "vat_now": "VAT on the agreed price for this patient now ({{rate}}%)",
+    "remaining_net": "Remaining to bill (before VAT)",
+    "total_billed": "Total billed (including VAT)",
+    "vat_billed": "VAT billed so far",
+    "billed_net": "Billed so far (before VAT)",
+    "agreed_price": "Agreed price (before VAT)",
     "pricing": "Pricing",
     "mode": {
       "per_session": "Per session",
       "fixed_plan": "Fixed price"
     },
     "per_session_hint": "Each item is billed at its own price, as the work is done or invoiced.",
-    "fixed_hint": "One agreed price for the whole plan, paid in full or phase by phase. Never billed above the agreed total.",
-    "agreed_total_label": "Agreed total ({{currency}})",
+    "fixed_hint": "One agreed price for the whole plan, paid in full or phase by phase. The price is before VAT: VAT is added on each invoice as for any service, and the limit applies to the amount before VAT.",
+    "agreed_total_label": "Agreed price, before VAT ({{currency}})",
     "schedule": "Billing",
     "schedule_full": "Full amount",
     "schedule_by_phase": "By phase",
     "running_sum": "Phase amounts add up to {{sum}} of {{total}}",
     "sum_mismatch": "The phase amounts must add up to the agreed total.",
-    "agreed_total": "Agreed total: {{amount}}",
+    "agreed_total": "Agreed price (before VAT): {{amount}}",
     "reference_total": "Plan total (reference): {{amount}}",
-    "figures": "Billed {{billed}} · left to bill {{remaining}} (before VAT)",
+    "figures": "Billed {{billed}} before VAT · left to bill {{remaining}} before VAT",
     "phases": "Phases",
     "phase_figures": "{{amount}} agreed · {{billed}} billed",
     "bill_full": "Bill full amount",
@@ -3989,11 +4011,21 @@
     "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
     "invoice_by_phase": "This plan is billed phase by phase: choose the phase; the invoice bills its agreed amount still to bill, in cash."
   },
+  "pendingClassification": {
+    "chip": "Pending classification",
+    "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
+    "title": "This visit is waiting for its classification",
+    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "as_session": "Session of {{plan}}",
+    "as_consultation": "New consultation or follow-up",
+    "done": "Visit classified"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
       "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification",
       "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
@@ -4261,7 +4293,9 @@
     "no_lines": "No lines yet",
     "consultation_line": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up consultation"
+      "follow_up": "Follow-up consultation",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification"
     },
     "plan": "Treatment plan",
     "open_plan": "Open the plan",

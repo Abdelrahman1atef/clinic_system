@@ -293,6 +293,8 @@ const ENCOUNTER_SELECT = {
   status: true,
   encounter_date: true,
   visit_category: true,
+  // Owner review 2026-10-31: the plan a treatment-session visit belongs to - its no-charge reason is read with the plan and the session number.
+  treatment_plan_id: true,
   provider_id: true,
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): why the visit has no invoice, when it has none.
   no_charge_reason: true,
@@ -538,15 +540,16 @@ export const lockPlanRow = (tx: Tx, plan_id: string) => tx.$queryRaw`SELECT id F
 export const sumAgreementBilled = async (tx: Tx, treatment_plan_id: string) => {
   const lines = await tx.invoiceItem.findMany({
     where: { line_kind: 'plan_agreement', invoice: { treatment_plan_id, status: { not: 'cancelled' } } },
-    select: { invoice_id: true, total: true, treatment_phase_id: true },
+    select: { invoice_id: true, total: true, treatment_phase_id: true, patient_tax: true, insurer_tax: true },
   });
   const notes = await tx.creditNote.findMany({
     where: { invoice_id: { in: [...new Set(lines.map((l) => l.invoice_id))] } },
     select: { invoice_id: true, patient_amount: true, insurer_amount: true, patient_tax: true, insurer_tax: true },
   });
-  return { lines: lines.map((l) => ({ invoice_id: l.invoice_id, total: l.total.toString(), phase_id: l.treatment_phase_id })), credits: notes.map((n) => ({
+  return { lines: lines.map((l) => ({ invoice_id: l.invoice_id, total: l.total.toString(), phase_id: l.treatment_phase_id, tax: (Number(l.patient_tax) + Number(l.insurer_tax)).toString() })), credits: notes.map((n) => ({
     invoice_id: n.invoice_id,
     net: (Number(n.patient_amount) + Number(n.insurer_amount) - Number(n.patient_tax) - Number(n.insurer_tax)).toString(),
+    tax: (Number(n.patient_tax) + Number(n.insurer_tax)).toString(),
   })) };
 };
 

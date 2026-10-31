@@ -16,6 +16,8 @@ interface Props {
   /** The patient's plans as the visit page already loaded them (only Accepted / In-progress ones are offered). */
   plans: treatmentPlansApi.PlanSummary[];
   onChanged: (visit: encountersApi.EncounterDetail) => void;
+  /** Owner review 2026-10-31: the visit waits for the doctor's classification (the patient has an open plan the desk did not choose). */
+  pending?: boolean;
 }
 
 /**
@@ -23,7 +25,7 @@ interface Props {
  * for a visit that was not booked as one. Nothing extra is filled in; unlinking is refused by the server while the visit has work of
  * that plan. The consultation fee decided at the arrival is not changed by linking afterwards.
  */
-export function VisitSessionControl({ encounterId, patientId, planId, canChange, plans, onChanged }: Props) {
+export function VisitSessionControl({ encounterId, patientId, planId, canChange, plans, onChanged, pending = false }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
@@ -59,7 +61,43 @@ export function VisitSessionControl({ encounterId, patientId, planId, canChange,
     }
   };
 
+  const classify = async (body: Parameters<typeof encountersApi.classify>[1]) => {
+    setBusy(true);
+    try {
+      onChanged(await encountersApi.classify(encounterId, body));
+      toast.show({ variant: 'success', message: t('pendingClassification.done') });
+    } catch (err) {
+      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const open = plans.filter((p) => (p.status === 'accepted' || p.status === 'in_progress') && p.id !== planId);
+  if (pending) {
+    return (
+      <div className="mb-ds-3" data-testid="visit-pending-classification">
+        <Alert variant="warning">
+          <p className="mb-ds-2 font-semibold">{t('pendingClassification.title')}</p>
+          <p className="mb-ds-2">{t('pendingClassification.text')}</p>
+          {canChange && (
+            <span className="flex flex-wrap items-center gap-ds-2">
+              {plans
+                .filter((p) => p.status === 'accepted' || p.status === 'in_progress')
+                .map((p) => (
+                  <Button key={p.id} size="sm" variant="secondary" isLoading={busy} onClick={() => void classify({ as: 'treatment_session', treatment_plan_id: p.id })}>
+                    {t('pendingClassification.as_session', { plan: p.plan_number })}
+                  </Button>
+                ))}
+              <Button size="sm" variant="secondary" isLoading={busy} onClick={() => void classify({ as: 'consultation' })}>
+                {t('pendingClassification.as_consultation')}
+              </Button>
+            </span>
+          )}
+        </Alert>
+      </div>
+    );
+  }
   if (!planId && (!canChange || open.length === 0)) return null;
 
   const mine = plan?.sessions?.find((s) => s.encounter?.id === encounterId) ?? null;

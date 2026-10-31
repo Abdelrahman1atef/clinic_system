@@ -22,3 +22,12 @@ second only (an enum value cannot be dropped — the rollback leaves the two val
 visit is refused while it has procedures of that plan; raising `expected_session_count` on an Accepted / In-progress plan needs a reason.
 
 **Tenant tables**: columns on existing classified tables — no `tenant-tables.ts` change.
+
+
+## Owner review 2026-10-31 (additions)
+
+| Item | Change |
+|---|---|
+| enum `VisitCategory` | `+ pending_classification` (in `20261031100000_treatment_sessions_enum`, with `treatment_session`) |
+| `appointments.visit_category`, `encounters.visit_category` | may hold `pending_classification` until the doctor classifies the visit |
+| API | `PUT /encounters/:id/classification`; `GET /encounters/:id/consultation` + `session` |
