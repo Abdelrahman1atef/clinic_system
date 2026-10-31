@@ -10,7 +10,7 @@ const NAME_SELECT = { id: true, first_name: true, last_name: true, first_name_ar
 export const findPlanRef = (id: string, organization_id: string) =>
   prisma.treatmentPlan.findFirst({
     where: { id, branch: { organization_id } },
-    select: { id: true, plan_number: true, status: true, patient_id: true, expected_session_count: true },
+    select: { id: true, plan_number: true, status: true, patient_id: true, expected_session_count: true, session_count_reason: true },
   });
 
 export interface SessionCountUpdate {

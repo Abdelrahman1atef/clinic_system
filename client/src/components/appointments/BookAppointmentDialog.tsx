@@ -146,6 +146,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     if (!open) return;
     form.reset();
     setPatient(initial?.patient ?? null);
+    setPlanId(initial?.treatment_plan?.id ?? '');
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
     setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');

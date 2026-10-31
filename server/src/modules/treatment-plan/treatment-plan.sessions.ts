@@ -112,6 +112,8 @@ export const sessionsOfPlan = async (id: string, organization_id: string) => {
   return {
     plan_id: id,
     expected_session_count: plan.expected_session_count,
+    // Owner walk 2026-10-31 (D7): also in the answer so the update's audit entry (before / after of the answer's fields) carries the reason.
+    session_count_reason: plan.session_count_reason,
     sessions,
     sessions_total: sessionTotal(plan.expected_session_count, sessions),
     sessions_done: sessions.filter((s) => s.state === 'completed').length,
