@@ -3994,6 +3994,7 @@
     "chip_plain": "Session {{number}}",
     "session_of": "Session of a treatment plan",
     "session_of_hint": "A session of an open plan has no consultation fee.",
+    "type_hint": "Treatment session · {{plan}} — no consultation fee.",
     "not_a_session": "Not a session",
     "link_to": "Session of {{plan}}",
     "unlink": "Not a session"
