@@ -6,6 +6,7 @@
  */
 import { conflict, notFound, validationError } from '../../shared/errors';
 import { registerSessionLabelLookup, registerSessionPlanLookup, SESSION_PLAN_STATUSES } from '../../shared/session-plan';
+import { invalidateAvailability } from '../../shared/cache';
 import { isoDate } from '../../shared/time';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as repo from './treatment-plan.sessions.repository';
@@ -48,6 +49,9 @@ export const setExpectedSessions = async (id: string, body: Record<string, unkno
     session_count_changed_at: new Date(),
     session_count_changed_by: actor.id,
   });
+  // The appointment read carries "Session k of N": the branch's cached day list must not show the old N (the acting branch only - a plan
+  // booked in another branch refreshes within the cache's 60 s).
+  await invalidateAvailability(actor.organization_id, actor.branch_id);
   return sessionsOfPlan(id, actor.organization_id);
 };
 

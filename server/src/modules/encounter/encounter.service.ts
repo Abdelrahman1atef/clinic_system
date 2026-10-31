@@ -19,6 +19,7 @@ import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
+import { invalidateAvailability } from '../../shared/cache';
 import {
   runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
 } from '../../shared/clinical-hooks';
@@ -477,6 +478,8 @@ export const classifyVisit = async (id: string, body: Record<string, unknown>, a
     if (fresh.appointment_id) await decision.record(tx, fresh.appointment_id);
   });
   await invalidatePatient(existing.patient_id, existing.branch_id);
+  // The appointment read carries the session label - a classification changes it.
+  await invalidateAvailability(actor.organization_id, existing.branch_id);
   const updated = await repo.findById(id, actor.organization_id);
   return serializeDetail(updated as EncounterDetailRow);
 };
