@@ -1545,13 +1545,14 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
       // The lock order of a draft's refresh and re-completion — the invoice rows, then the patient's billing lock — so a *Close
       // visit* or a *Refresh* at the same moment waits instead of deadlocking. The visit's live invoices are locked against an
       // issue or a cancel; what counts as billed is read under the billing lock.
-      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
-      await repo.lockPatientBilling(tx, enc.patient_id);
-      // Closed or cancelled since it was read: the same refusals (read again — a row lock on the visit here would cross the
-      // completion's lock order, which writes the visit's no-charge columns after the billing lock).
-      const status = await repo.encounterStatus(tx, enc.id);
+      // Audit A1: the visit row first, like a *Cancel visit* (its update, then the invoices): a cancel and a send serialise on it, so a
+      // cancelled visit never gains a draft. A completion commits its status before its draft transaction starts, so a send that gets
+      // this lock after it reads the visit closed and leaves before any invoice lock is taken.
+      const status = await repo.lockEncounterStatus(tx, enc.id);
       if (status === 'cancelled') throw conflict('invoice.encounter_cancelled');
       if (status !== 'in_progress') throw conflict('invoice.visit_closed');
+      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
+      await repo.lockPatientBilling(tx, enc.patient_id);
       // A draft made between the two locks (a completion, a *Create invoice*): answer with it as it is.
       const fresh = (await repo.findVisitInvoices(enc.id, tx)).find((i) => !invoices.some((l) => l.id === i.id));
       if (fresh) return { kind: 'raced', id: fresh.id, branch_id: fresh.branch_id };
@@ -1583,15 +1584,6 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
     const draft = await repo.findDraftByEncounter(enc.id);
     if (!draft) throw error;
     outcome = { kind: 'raced', id: draft.id, branch_id: draft.branch_id };
-  }
-
-  // Audit (052 edge): a *Cancel visit* that committed while this send was in flight cancelled the visit before the draft existed, so its
-  // draft clean-up found nothing. The status is read again after the commit; a cancelled visit keeps no live draft.
-  if (outcome.kind === 'created' || outcome.kind === 'rebuilt') {
-    if ((await repo.transaction((tx) => repo.encounterStatus(tx, enc.id))) === 'cancelled') {
-      await cancelDraftOfCancelledVisit(enc.id, actor);
-      throw conflict('invoice.encounter_cancelled');
-    }
   }
 
   const id = outcome.kind === 'created' ? outcome.invoice.id : outcome.id;

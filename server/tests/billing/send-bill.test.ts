@@ -370,7 +370,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
     });
 
     it('052 edge: a visit cancelled while its first bill is being sent keeps no live draft', async () => {
-      for (let round = 0; round < 4; round += 1) {
+      for (let round = 0; round < 6; round += 1) {
         const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
         const [sent, cancelled] = await Promise.all([send(ctx.doctor.token, v.id, 'cash'), post(ctx.doctor.token, `encounters/${v.id}/cancel`, { reason: 'Patient left' })]);
         expect([201, 409]).toContain(sent.status);

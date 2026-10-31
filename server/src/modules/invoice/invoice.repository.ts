@@ -260,6 +260,14 @@ export const encounterStatus = async (tx: Tx, encounter_id: string) =>
   (await tx.encounter.findUnique({ where: { id: encounter_id }, select: { status: true } }))?.status ?? null;
 
 /**
+ * Audit A1 (052 cancel-vs-send): the visit's status read under a row lock on the encounter. A *Cancel visit* updates the same row first
+ * (then locks the visit's invoices), so a send that holds this lock either finishes before the cancel's update can proceed, or reads
+ * the visit as cancelled. Lock order: the encounter row, the visit's invoices, the patient's billing lock.
+ */
+export const lockEncounterStatus = async (tx: Tx, encounter_id: string) =>
+  (await tx.$queryRaw<{ status: string }[]>`SELECT "status"::text AS "status" FROM "encounters" WHERE "id" = ${encounter_id}::uuid FOR UPDATE`)[0]?.status ?? null;
+
+/**
  * Serialises the building of a patient's invoice lines (022 review fix 9): a visit draft, a plan invoice and a refresh each check
  * what is already billed and insert their lines under this transaction-scoped advisory lock, so two of them cannot bill the same
  * procedure or plan item at once.
