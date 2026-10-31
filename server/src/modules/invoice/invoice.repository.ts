@@ -322,6 +322,8 @@ export const findAppointment = (id: string, organization_id: string) =>
     where: { id, branch: { organization_id } },
     select: {
       id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
+      // 054 (MVP v1.54 §9 rule 23): the category fixed at the arrival.
+      visit_category: true,
       provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
       encounters: { where: { status: { not: 'cancelled' } }, select: { id: true, visit_category: true, status: true }, take: 1 },
     },

@@ -258,7 +258,21 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
           {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
       </TableCell>
-      <TableCell>{payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : '—'}</TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-ds-1">
+          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp || chips.session ? null : '—'}
+          {chips.session && (
+            <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
+              {chips.session.label}
+            </Badge>
+          )}
+          {chips.followUp && (
+            <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
+              {chips.followUp.label}
+            </Badge>
+          )}
+        </span>
+      </TableCell>
       <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
       {showFee && (
         <TableCell className="whitespace-nowrap">

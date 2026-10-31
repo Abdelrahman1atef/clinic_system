@@ -1,3 +1,5 @@
+import './encounter.arrival';
+import { assertSessionPlan } from '../../shared/session-plan';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
@@ -6,7 +8,9 @@ import { TEETH, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
 import { nowInZone, parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
-import { visitCategoryFor } from '../../shared/visit-category';
+import { arrivalCategoryFor } from '../../shared/visit-category';
+import * as arrivals from './encounter.arrival.repository';
+import { toEntry } from './encounter.arrival';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
 import { AUDIT_ENCOUNTER_CANCELLED } from '../appointment/appointment.constants';
@@ -181,12 +185,19 @@ const visitDay = async (organization_id: string) => parseDate(nowInZone((await c
  * organisation's today, from the patient's visits with the provider read in the creating transaction. 052 (v1.50): with the
  * clinic's free follow-up allowance.
  */
-const categoryOfNewVisit = async (organization_id: string, provider_id: string): Promise<repo.CategoryOf> => {
+const categoryOfNewVisit = async (organization_id: string, provider_id: string, patient_id: string, appointment_id: string | null): Promise<repo.CategoryOf> => {
   const settings = await categorySettings(organization_id);
   const day = nowInZone(settings.timezone).date;
-  return (history) =>
-    visitCategoryFor({
-      provider_id, day, timeZone: settings.timezone, windowDays: settings.follow_up_window_days, encounters: history, freeFollowUps: settings.free_follow_ups,
+  // 054 (MVP v1.54 §9 rule 23): only for a visit whose arrival fixed nothing (older data, a tool without the arrival seam) — the
+  // rule over the patient's arrivals up to now.
+  return async (tx) =>
+    arrivalCategoryFor({
+      provider_id,
+      day,
+      windowDays: settings.follow_up_window_days,
+      freeFollowUps: settings.free_follow_ups,
+      entries: (await arrivals.findArrivalHistory({ organization_id, patient_ids: [patient_id], provider_ids: [provider_id], until: day }, tx)).map(toEntry),
+      excludeId: appointment_id,
     }).category;
 };
 
@@ -210,6 +221,10 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   let patient_id: string;
   let provider_id: string;
   let chief_complaint = (data.chief_complaint as string | undefined) ?? null;
+  // 054 (MVP v1.54 FR-003): the category fixed at the appointment's arrival — the visit copies it (null = the legacy rule).
+  let fixedCategory: repo.FixedCategory = null;
+  // 056 (MVP v1.56 §9): the open treatment plan this visit is a session of - copied from its appointment, or named for a doctor's walk-in.
+  let treatmentPlanId: string | null = null;
 
   if (appointment_id) {
     const scope = await appointmentScopeOf(actor);
@@ -228,6 +243,8 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     patient_id = appointment.patient_id;
     provider_id = appointment.provider_id;
     chief_complaint = chief_complaint ?? appointment.chief_complaint ?? null;
+    fixedCategory = (appointment as { visit_category?: repo.FixedCategory }).visit_category ?? null;
+    treatmentPlanId = (appointment as { treatment_plan_id?: string | null }).treatment_plan_id ?? null;
   } else {
     patient_id = bodyPatientId as string;
     branch_id = actor.branch_id;
@@ -257,17 +274,18 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   };
 
   // 021 research R35 (MVP v1.16 §9 rule 23): the category is fixed on the visit as it is created, never recomputed.
-  const categoryOf = await categoryOfNewVisit(actor.organization_id, provider_id);
+  const categoryOf = await categoryOfNewVisit(actor.organization_id, provider_id, patient_id, appointment_id ?? null);
   let created: EncounterDetailRow;
   let warnings: string[] = [];
   if (appointment_id) {
-    created = await repo.create({ ...encounterData, appointment_id }, actor.organization_id, categoryOf);
+    created = await repo.create({ ...encounterData, appointment_id, treatment_plan_id: treatmentPlanId }, actor.organization_id, categoryOf, fixedCategory);
     await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
   } else {
     // 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit gets its appointment in the same transaction.
     const type = body.appointment_type as appointmentService.WalkInInput['type'];
-    const { encounter, linked } = await repo.createWithAppointment(encounterData, actor.organization_id, categoryOf, (tx) =>
-      appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type }, actor)
+    const walkInPlan = typeof body.treatment_plan_id === 'string' ? (await assertSessionPlan(body.treatment_plan_id, patient_id, actor.organization_id)).id : null;
+    const { encounter, linked } = await repo.createWithAppointment({ ...encounterData, treatment_plan_id: walkInPlan }, actor.organization_id, categoryOf, (tx) =>
+      appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type, treatment_plan_id: walkInPlan }, actor)
     );
     created = encounter;
     warnings = linked.warnings;
@@ -408,6 +426,24 @@ export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, s
     id,
     closed ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id } : { case_closed: false, case_closed_at: null, case_closed_by: null }
   );
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  return serializeDetail(updated);
+};
+
+/**
+ * 056 (MVP v1.56 §9, FR-002): `PUT /encounters/:id/treatment-plan` - link an In-progress visit to an open plan of its patient, or unlink it.
+ * Unlinking is refused while the visit has procedures of that plan. Encounters Update with its scope; audited as an update of the visit.
+ */
+export const setTreatmentPlan = async (id: string, planId: string | null, actor: Actor, scope: Scope) => {
+  const existing = await getEncounterForAction(id, actor, scope);
+  assertEditable(existing);
+  if (planId === existing.treatment_plan_id) return serializeDetail(existing);
+  if (planId === null) {
+    if (existing.treatment_plan_id && (await repo.countPlanProcedures(id, existing.treatment_plan_id)) > 0) throw conflict('encounter.plan_has_procedures');
+  } else {
+    await assertSessionPlan(planId, existing.patient_id, actor.organization_id);
+  }
+  const updated = await repo.update(id, { treatment_plan_id: planId });
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };

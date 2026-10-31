@@ -15,6 +15,8 @@ export const findState = (organization_id: string) =>
       default_new_consultation_fee: true, default_follow_up_fee: true, billing_confirmed_at: true,
       // 052 (MVP v1.50 §5): NULL = the free follow-ups were never chosen (a clinic from before v1.50 — no limit).
       free_follow_ups: true,
+      // 054 (MVP v1.54 §5): the first save of the Follow-up policy card.
+      follow_up_policy_confirmed_at: true,
     },
   });
 

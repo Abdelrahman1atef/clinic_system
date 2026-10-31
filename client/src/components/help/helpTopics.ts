@@ -19,6 +19,10 @@ export interface HelpTopic {
 export const HELP_TOPICS: HelpTopic[] = [
   // 049 (MVP v1.47 §5 SR1–SR7): the *Finish setup* list — opened first from Billing settings, where most of it is done.
   { id: 'finish_setup', roles: ['owner', 'admin'], screens: ['admin/billing'] },
+  // 054 (MVP v1.54 §9 rule 23): the owner's follow-up policy card on Billing settings.
+  { id: 'follow_up_policy', roles: ['owner', 'admin'], screens: [] },
+  // 056 (MVP v1.56 §11): treatment sessions of a plan.
+  { id: 'treatment_sessions', roles: ['doctor', 'receptionist', 'owner', 'admin'], screens: [] },
   { id: 'setup_rooms_hours', roles: ['owner', 'admin'], screens: ['admin/branch'] },
   { id: 'setup_users_roles', roles: ['owner', 'admin'], screens: ['admin/users', 'admin/roles'] },
   { id: 'setup_services', roles: ['owner', 'admin'], screens: ['admin/services'] },

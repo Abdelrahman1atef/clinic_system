@@ -819,6 +819,40 @@ server/src/
                                      #   allergies* + pregnancy flag; hub header chips, OverviewTab card, PatientStrip `onCourse`; NextStepsPanel *Send to
                                      #   patient*; help topic prescription_sets. Tests: server tests/prescription-sets/{sets,apply},
                                      #   tests/prescriptions/{child-dosing,repeat-summary,front-desk}, tests/patients/{allergy-pregnancy,allergy-rules}.
+  # 054 (follow-up policy — the tester's scenario and the owner's decisions of 2026-10-30; MVP v1.54 §5, §8, §9 rule 23, §19 — see
+                                     #   specs/054-follow-up-policy/): migration 20261030200000_follow_up_policy (appointments.visit_category +
+                                     #   follow_up_window_days_snapshot / free_follow_ups_snapshot, organizations.follow_up_policy_confirmed_at, backfill from
+                                     #   the live visit, rollback prisma/rollback/20261030200000_follow_up_policy.sql). shared/visit-category.ts
+                                     #   arrivalCategoryFor (the rule over ARRIVALS: anchor = latest new-consultation arrival, its own snapshotted window /
+                                     #   allowance, closed case, treatment sessions never count; result carries `basis`); visitCategoryFor kept for the
+                                     #   fixture. shared/arrival-category.ts = the seam (registerArrivalCategory / decideArrival) the appointment module
+                                     #   calls without importing encounters; modules/encounter/encounter.arrival.ts registers it (advisory lock on
+                                     #   organisation:patient:provider, history, decision, stamp), encounter.arrival.repository.ts (findArrivalHistory — an
+                                     #   arrived appointment with no stamp reads as its live visit's category; visits without an appointment too).
+                                     #   appointment.service transition: first arrival (or an early one that moves to today) decides in ONE transaction with
+                                     #   the status write (repo.inTransaction / updateFromStatusWithin); the check-in gate takes `category`;
+                                     #   createWalkInForEncounter stamps its own appointment; createEncounter copies the stamp (FixedCategory), else the
+                                     #   arrival rule at creation. encounter.visit-category.ts: answer + Today card fields visit_category /
+                                     #   follow_ups_since_consultation / follow_up_basis. organization.service stamps follow_up_policy_confirmed_at on the
+                                     #   first window / allowance save; onboarding item follow_up_policy (path /admin/billing#follow-up-policy). Client:
+                                     #   components/billing/FollowUpPolicyCard (on AdminBillingSettings; the inputs left AdminOrg), components/appointments/
+                                     #   FollowUpBasisNote (alert + Today chip, LiveFollowUpNote in AppointmentDialog), help topic follow_up_policy.
+  # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.56 §8, §9, §11 rules 17–19, §12, §19 — see
+                                     #   specs/056-treatment-sessions/; stacked on 054): migrations 20261031100000_treatment_sessions_enum (VisitCategory +=
+                                     #   treatment_session, NoChargeReason += treatment_session) + 20261031100100_treatment_sessions (treatment_plans.expected_session_count
+                                     #   CHECK 1–50 + session_count_reason / _changed_at / _changed_by, appointments.treatment_plan_id and encounters.treatment_plan_id FKs
+                                     #   SET NULL + indexes, data step: a visit whose live procedures belong to ONE plan is linked; rollback prisma/rollback/
+                                     #   20261031100100_treatment_sessions.sql). shared/session-plan.ts = the seam (registerSessionPlanLookup / assertSessionPlan: same
+                                     #   patient, plan accepted / in_progress, organisation-level, any doctor) so the appointment and encounter modules never import
+                                     #   treatment plans; modules/treatment-plan/treatment-plan.sessions.ts (+ .sessions.repository.ts: setExpectedSessions with a reason
+                                     #   when raising on an open plan, buildSessions / sessionTotal / sessionsOfPlan = the COMPUTED list, sessionLabels, the `plan_session`
+                                     #   Today card field, linkVisitToPlan) — PUT /treatment-plans/:id/sessions, GET /treatment-plans/:id adds sessions; appointment:
+                                     #   treatment_plan_id on create / update (before arrival) / walk-in; encounter: copied at creation, PUT /encounters/:id/treatment-plan,
+                                     #   first plan procedure links the visit (reconcileProcedureLink); encounter.arrival.ts: an appointment linked to an open plan arrives as
+                                     #   `treatment_session` (fee 0 in consultationFee, system reason `treatment_session`, Today stat `treatment_sessions`); the pure rule
+                                     #   ignores sessions for anchor and allowance but keeps their case_closed. Client: components/treatment-plans/{SessionsCard (+ expected
+                                     #   dialog), VisitSessionControl}, plan picker in BookAppointmentDialog and WalkInCheckInDialog, Appointments page carries `treatmentPlan`
+                                     #   in the navigation state (*Book session*), Today chip `session`, locales treatmentSessions.*, help topic treatment_sessions.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

@@ -246,6 +246,8 @@ const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoCharge
   if (built.feeUnset) return null;
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (enc.visit_category === 'follow_up') return 'free_follow_up';
+  // 056 (MVP v1.56 §12 rule 27): a session of an open plan has no consultation fee - nothing to bill is not a gap.
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return null;
 };
 
@@ -499,9 +501,10 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
  * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for. 049: `null`
  * when that fee was never chosen.
  */
-const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
+const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor, told?: VisitCategoryValue) => {
   const visit = apt.encounters[0] ?? null;
-  const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
+  // 054: the category fixed at the arrival (or told by the arrival being decided), then the visit's, else the rule's answer for the day.
+  const category = told ?? apt.visit_category ?? visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
   return { category, fee: feeFor(apt.provider, category, settings) };
 };
 
@@ -573,7 +576,7 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * patient can no longer be resolved has no fee to wait for. 049 (MVP v1.47 §8 rule 22, §5 SR5 a): a fee never chosen is refused
  * with `setup_required` before anything is written — the desk cannot tell whether to collect.
  */
-export const checkInPaymentDue = async ({ appointment_id, actor, force = false }: CheckInPaymentQuery): Promise<boolean> => {
+export const checkInPaymentDue = async ({ appointment_id, actor, force = false, category }: CheckInPaymentQuery): Promise<boolean> => {
   const settings = await settingsOrThrow(actor.organization_id);
   // 046 (MVP v1.44 §8 rule 28): an arrival on another day (moved to today) pays first even when the clinic does not ask it.
   if (!settings.checkin_payment_required && !force) return false;
@@ -586,7 +589,7 @@ export const checkInPaymentDue = async ({ appointment_id, actor, force = false }
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   let fee: number | null;
   try {
-    ({ fee } = await checkInFee(apt, settings, day, actor));
+    ({ fee } = await checkInFee(apt, settings, day, actor, category));
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return false;
     throw error;
@@ -1428,6 +1431,7 @@ const nothingToSend = (reason: NothingToSendReason) => new AppError(409, `invoic
 const nothingToSendReason = (enc: repo.BillingEncounter, built: VisitLines): NothingToSendReason => {
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (built.checkIn) return 'paid_at_check_in';
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return enc.visit_category === 'follow_up' ? 'free_follow_up' : 'no_fee';
 };
 

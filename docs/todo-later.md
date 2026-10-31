@@ -383,6 +383,31 @@ in a clinic with two branches:
       appointments from both branches.
 - [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
 
+## 056 treatment sessions (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your word.
+
+- [ ] **Confirm the four planner decisions** (spec *Decided by the planner*): a session visit has no consultation fee even outside the
+  follow-up window; any doctor may hold a session of another doctor's plan; *Expected sessions* is optional; the reason is asked only when
+  raising the number after acceptance. Also added while building: the system no-charge reason `treatment_session`, the Today stat
+  `treatment_sessions`.
+- [ ] **Walk it**: set *Expected sessions* on an accepted plan → *Book session* → check in (no fee, chip *Session 1/3*) → *Open visit* →
+  record a procedure of the plan → raise 3 → 4 with a reason; cancel one booked session and see the numbers close up.
+- [ ] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
+  and the visit do); say if you want it there too.
+
+## 054 follow-up policy (owner — the tester's scenario and your decisions of 2026-10-30)
+
+Built on `054-follow-up-policy` (MVP v1.54); merge on your word.
+
+- [ ] **Choose your policy**: Administration → Billing settings → *Follow-up policy* — window (days), follow-ups it holds or *No limit*,
+  follow-up fee; the *Finish setup* item clears on the first save. Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment
+  sessions never use a follow-up (D5); each consultation keeps the policy of its day (D6).
+- [ ] **Walk the tester's scenario**: register a patient, check in as a new consultation and pay, never open the visit; three days
+  later check in again — the alert says *Follow-up — consultation on …*, no second consultation fee.
+- [ ] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
+  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables.
+
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 
 Built on `046-reception-visit-decisions` (MVP v1.44 §8 rules 28–31, §9 rule 25); merges on your go. To check after the merge:

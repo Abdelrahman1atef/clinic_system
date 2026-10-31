@@ -32,6 +32,8 @@ const validId = (value: string | null): string | null =>
  * by method, the cash to hand over, the invoices collected on, the payments and the refunds (a row dated another day is marked
  * *Dated …*). *Print hand-over slip* builds the slip with signature lines (no patient, so no report event). A full Payments Read
  * opens one person's collections from the cash summary's *By receiver* card (`?received_by=&date=&branch_id=`).
+ * v1.53 (clinic feedback 2026-10-30, MVP §12 rule 37): *From* / *To* read a period (at most 31 days, `?from=&to=`) — a line per
+ * day, the rows dated, and the slip of the whole period.
  */
 export default function MyCollections() {
   const { t, i18n } = useTranslation();
@@ -40,7 +42,12 @@ export default function MyCollections() {
   const [params] = useSearchParams();
   const receivedBy = validId(params.get('received_by'));
   const branchId = validId(params.get('branch_id')) ?? user?.branch_id ?? '';
-  const [date, setDate] = useState(() => validDay(params.get('date')) ?? localToday());
+  const [from, setFrom] = useState(() => validDay(params.get('from')) ?? validDay(params.get('date')) ?? localToday());
+  const [to, setTo] = useState(() => validDay(params.get('to')) ?? validDay(params.get('from')) ?? validDay(params.get('date')) ?? localToday());
+  // What is read: an empty or reversed field (while typing) falls back to one day.
+  const start = from || localToday();
+  const end = to && to >= start ? to : start;
+  const period = start !== end;
   const [data, setData] = useState<billingApi.Collections | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +56,9 @@ export default function MyCollections() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setData(await billingApi.collections({ date: date || undefined, branch_id: branchId || undefined, received_by: receivedBy ?? undefined }));
+      // One day reads as before (`date`); a period sends both ends.
+      const days = period ? { from: start, to: end } : { date: start };
+      setData(await billingApi.collections({ ...days, branch_id: branchId || undefined, received_by: receivedBy ?? undefined }));
       setError(null);
     } catch (err) {
       setData(null);
@@ -57,7 +66,7 @@ export default function MyCollections() {
     } finally {
       setLoading(false);
     }
-  }, [date, branchId, receivedBy, t]);
+  }, [start, end, period, branchId, receivedBy, t]);
 
   useEffect(() => {
     void load();
@@ -114,7 +123,22 @@ export default function MyCollections() {
 
       <FilterBar>
         <FilterBarItem>
-          <Input name="collections-date" type="date" dir="ltr" aria-label={t('collections.date')} value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input
+            name="collections-from"
+            type="date"
+            dir="ltr"
+            label={t('collections.from')}
+            value={from}
+            onChange={(e) => {
+              const next = e.target.value;
+              setFrom(next);
+              // A start after the end moves the end with it (one day).
+              if (next && next > to) setTo(next);
+            }}
+          />
+        </FilterBarItem>
+        <FilterBarItem>
+          <Input name="collections-to" type="date" dir="ltr" label={t('collections.to')} value={to} min={start} onChange={(e) => setTo(e.target.value)} />
         </FilterBarItem>
       </FilterBar>
 
@@ -159,9 +183,42 @@ export default function MyCollections() {
               </Table>
             </Card>
 
-            <RowsTable title={t('collections.payments')} empty={t('collections.empty')} rows={data.payments} money={money} formatTime={formatTime} language={language} />
+            {period && (
+              <Card title={t('collections.by_day')} className="mb-ds-4">
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>{t('collections.day')}</TableHeaderCell>
+                      <TableHeaderCell>{t('collections.received')}</TableHeaderCell>
+                      <TableHeaderCell>{t('collections.refunded')}</TableHeaderCell>
+                      <TableHeaderCell>{t('collections.net')}</TableHeaderCell>
+                      <TableHeaderCell>{t('collections.cash_to_hand_over')}</TableHeaderCell>
+                      <TableHeaderCell>{t('collections.count')}</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {data.by_day.length === 0 ? (
+                      <TableEmpty message={t('collections.empty')} colSpan={6} icon={<Inbox />} />
+                    ) : (
+                      data.by_day.map((d) => (
+                        <TableRow key={d.date}>
+                          <TableCell><span dir="ltr">{d.date}</span></TableCell>
+                          <TableCell>{money(d.received)}</TableCell>
+                          <TableCell>{money(d.refunded)}</TableCell>
+                          <TableCell>{money(d.net)}</TableCell>
+                          <TableCell>{money(d.cash_to_hand_over)}</TableCell>
+                          <TableCell>{d.count}</TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+
+            <RowsTable title={t('collections.payments')} empty={t('collections.empty')} rows={data.payments} money={money} formatTime={formatTime} language={language} dated={period} />
             {data.refunds.length > 0 && (
-              <RowsTable title={t('collections.refunds')} empty={t('collections.empty')} rows={data.refunds} money={money} formatTime={formatTime} language={language} />
+              <RowsTable title={t('collections.refunds')} empty={t('collections.empty')} rows={data.refunds} money={money} formatTime={formatTime} language={language} dated={period} />
             )}
           </>
         )
@@ -177,9 +234,11 @@ interface RowsTableProps {
   money: (v: string) => string;
   formatTime: (hhmm: string) => string;
   language: string;
+  /** A period: each row names its recorded day too. */
+  dated?: boolean;
 }
 
-const RowsTable = ({ title, empty, rows, money, formatTime, language }: RowsTableProps) => {
+const RowsTable = ({ title, empty, rows, money, formatTime, language, dated = false }: RowsTableProps) => {
   const { t } = useTranslation();
   return (
     <TableCard title={title} className="mb-ds-4">
@@ -201,7 +260,7 @@ const RowsTable = ({ title, empty, rows, money, formatTime, language }: RowsTabl
             rows.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="whitespace-nowrap">
-                  <span dir="ltr">{formatTime(r.recorded_time)}</span>
+                  <span dir="ltr">{dated ? `${r.recorded_date} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time)}</span>
                   {r.back_dated && (
                     <Badge variant="warning" className="ms-ds-2">
                       {t('collections.back_dated', { date: r.payment_date })}

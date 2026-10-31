@@ -277,7 +277,7 @@ export const visitBilling = async (encounterId: string): Promise<VisitBilling> =
  * MVP v1.17 §12 rule 27 (revised 2026-10-08): why a completed visit has no invoice — `free_follow_up` and `covered_by_plan` are the
  * system's, `waived` a person's (with a note).
  */
-export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived';
+export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived' | 'treatment_session';
 
 /** Rule 27: a completed visit's billing state — its live invoice, else its stored reason, else *Not invoiced*. */
 export interface VisitBillingState {

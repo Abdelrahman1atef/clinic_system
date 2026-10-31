@@ -82,6 +82,18 @@ export interface PlanAmendmentRef {
   accepted_at: string | null;
 }
 
+export type SessionState = 'booked' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+
+/** 056: one row of a plan's computed sessions (visits first, then booked ones, then greyed cancelled / no-show). */
+export interface PlanSession {
+  number: number | null;
+  state: SessionState;
+  appointment: { id: string; date: string; start_time: string } | null;
+  encounter: { id: string; encounter_number: string; status: string } | null;
+  provider: { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null };
+  procedures: { id: string; name: string; tooth_number: number | null; status: string }[];
+}
+
 export interface PlanDetail extends PlanSummary {
   description: string | null;
   notes: string | null;
@@ -90,6 +102,14 @@ export interface PlanDetail extends PlanSummary {
   /** 015: the filed signed form (a consent-form document), when there is one. */
   acknowledgment_document_id?: string | null;
   cancel_reason: string | null;
+  /** 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits, the latest reason for changing it, and the computed sessions. */
+  expected_session_count?: number | null;
+  session_count_reason?: string | null;
+  session_count_changed_at?: string | null;
+  sessions?: PlanSession[];
+  sessions_total?: number | null;
+  sessions_done?: number;
+  sessions_booked?: number;
   encounter: { id: string; encounter_number: string } | null;
   amends: PlanAmendmentRef | null;
   amended_by: PlanAmendmentRef | null;
@@ -179,6 +199,10 @@ export const list = async (query: ListQuery = {}): Promise<ListResult<PlanSummar
 export const get = async (id: string): Promise<PlanDetail> => (await api.get<PlanDetail>(`/treatment-plans/${id}`)).data;
 
 export const create = async (input: PlanCreateInput): Promise<PlanDetail> => (await api.post<PlanDetail>('/treatment-plans', input)).data;
+
+/** 056: set (1-50) or clear (`null`) the estimate of the plan's sessions; raising it on an open plan needs a reason. */
+export const setSessionCount = async (id: string, input: { expected_session_count: number | null; reason?: string }): Promise<PlanDetail> =>
+  (await api.put<PlanDetail>(`/treatment-plans/${id}/sessions`, input)).data;
 
 export const update = async (id: string, input: PlanUpdateInput): Promise<PlanDetail> => (await api.put<PlanDetail>(`/treatment-plans/${id}`, input)).data;
 

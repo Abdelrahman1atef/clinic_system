@@ -119,6 +119,7 @@
     "plan_empty": "The plan needs at least one planned procedure before it can be presented.",
     "plan_amendment_pending": "This plan already has a pending amendment.",
     "plan_discount_exceeds_total": "The plan discount cannot exceed its estimated total.",
+    "plan_not_open_for_sessions": "Only an accepted or in-progress treatment plan can hold sessions.",
     "discount_exceeds_price": "The discount cannot exceed the estimated price.",
     "phase_not_empty": "This phase still holds planned procedures.",
     "planned_procedure_not_open": "This planned procedure is not open.",
@@ -986,7 +987,11 @@
   "diagnosis": {
     "laterality_with_teeth": "A side is recorded only for a finding without teeth"
   },
+  "treatment_plan": {
+    "session_reason_required": "Give the medical reason for raising the number of expected sessions."
+  },
   "encounter": {
+    "plan_has_procedures": "This visit has procedures of that treatment plan - remove or move them before unlinking it.",
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
@@ -1086,6 +1091,7 @@
     "not_found": "Service not found"
   },
   "billing": {
+    "collections_range_too_long": "A collections period can cover at most {{days}} days",
     "card_expired": "The insurance card is expired; the visit is billed as cash",
     "no_nationality": "The patient has no nationality recorded, so VAT is charged",
     "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed",
@@ -1124,7 +1130,8 @@
       "covered_by_plan": "Nothing to bill: every service of this visit is already on a treatment plan invoice",
       "paid_at_check_in": "Nothing to bill: the consultation was paid at check-in and no service is waiting to be billed",
       "free_follow_up": "Nothing to bill: a free follow-up with no service to charge",
-      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed"
+      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed",
+      "treatment_session": "Nothing to bill: a treatment session has no consultation fee and no service is waiting to be billed"
     }
   },
   "message": {
