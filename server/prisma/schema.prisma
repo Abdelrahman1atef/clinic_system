@@ -451,6 +451,7 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  additional_cost_requests      AdditionalCostRequest[]
   id                           String             @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions              DermLesion[]
@@ -723,6 +724,10 @@ model Identity {
 }
 
 model User {
+  additional_costs_requested        AdditionalCostRequest[] @relation("AdditionalCostRequestedBy")
+  additional_costs_consent_recorded AdditionalCostRequest[] @relation("AdditionalCostConsentRecordedBy")
+  additional_costs_decided          AdditionalCostRequest[] @relation("AdditionalCostDecidedBy")
+  additional_costs_withdrawn        AdditionalCostRequest[] @relation("AdditionalCostWithdrawnBy")
   id                   String     @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions_created   DermLesion[]            @relation("DermLesionCreatedBy")
@@ -978,6 +983,7 @@ model Holiday {
 /// 022 (MVP v1.17 §12): `code` is unique per organisation when set (hand-written partial unique index
 /// `services_organization_code_key`); `organization_id` is denormalised from the branch for that index.
 model Service {
+  additional_costs AdditionalCostRequest[]
   id              String               @id @default(uuid()) @db.Uuid
   branch_id       String               @db.Uuid
   organization_id String               @db.Uuid
@@ -1271,6 +1277,7 @@ model WaitlistEntry {
 /// `encounter_number` is unique per organisation (its counter is); `organization_id` is filled from the branch by the
 /// database (trigger, tenant_numbering migration).
 model Encounter {
+  additional_costs   AdditionalCostRequest[]
   id                String          @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions_first     DermLesion[]            @relation("DermLesionFirstEncounter")
@@ -1430,6 +1437,9 @@ model ClinicalCatalogItem {
 /// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id` is derived (never client-supplied,
 /// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
 model Procedure {
+  /// 058 (MVP v1.58 §11 rule 26): the additional-cost request this (emergency) procedure waits on; left off the visit invoice until approved.
+  additional_cost_request_id String?                @db.Uuid
+  additional_cost_request    AdditionalCostRequest? @relation("ProcedureAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
   id                   String          @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_biopsies DermBiopsy[]           @relation("DermBiopsyProcedure")
@@ -1663,6 +1673,7 @@ model ToothProcedure {
 /// creating user is in the audit log (research R1/R9). `plan_number` is unique per organisation (its counter is);
 /// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model TreatmentPlan {
+  additional_costs           AdditionalCostRequest[]
   id                         String                @id @default(uuid()) @db.Uuid
   branch_id                  String                @db.Uuid
   organization_id            String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -1751,6 +1762,10 @@ model TreatmentPhase {
 /// Spec §11 Module 7 (v1.3) — PlannedProcedure ("item"). `procedure_id` is authoritative for
 /// "completed by this procedure" (research R3); `source_planned_procedure_id` links amendment copies.
 model PlannedProcedure {
+  /// 058: set on an item an approved additional cost created.
+  additional_cost_request_id  String?                 @db.Uuid
+  additional_cost_request     AdditionalCostRequest?  @relation("PlannedItemAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
+  additional_cost_created     AdditionalCostRequest[] @relation("AdditionalCostPlannedItem")
   id                          String                 @id @default(uuid()) @db.Uuid
   organization_id             String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   treatment_phase_id          String                 @db.Uuid
@@ -1792,6 +1807,7 @@ model PlannedProcedure {
 
 /// Spec §16 Module 12 (v1.4)
 model Document {
+  additional_cost_consents AdditionalCostRequest[] @relation("AdditionalCostConsentDocument")
   id              String           @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesion_photo   DermLesionPhoto?   @relation("DermLesionPhotoDocument")
@@ -5043,10 +5059,10 @@ model PrescriptionSet {
   @@map("prescription_sets")
 }
 
-
 /// 057 (MVP v1.57 §11): the pricing agreement of a treatment plan - version 1 at acceptance for both modes (per session records the plan
 /// total as a reference only); the live agreement is the latest version without `superseded_at`. Plans accepted before v1.57 have no row.
 model PlanAgreement {
+  additional_costs  AdditionalCostRequest[] @relation("AdditionalCostAgreement")
   id                String               @id @default(uuid()) @db.Uuid
   organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   treatment_plan_id String               @db.Uuid
@@ -5072,4 +5088,94 @@ model PlanAgreement {
   @@unique([treatment_plan_id, version])
   @@index([organization_id])
   @@map("plan_agreements")
+}
+
+/// 058 (MVP v1.58 §11): the doctor asks, the patient's consent is recorded by staff, finance approves.
+enum AdditionalCostKind {
+  extra_session
+  extra_procedure
+  other
+}
+
+enum AdditionalCostStatus {
+  pending_patient_consent
+  pending_financial_approval
+  approved
+  rejected
+  withdrawn
+  expired
+}
+
+enum ConsentOutcome {
+  agreed
+  declined
+}
+
+enum ConsentGivenBy {
+  patient
+  guardian
+}
+
+enum ConsentMethod {
+  in_person
+  phone
+  signed_document
+}
+
+enum FinancialDecision {
+  approved
+  rejected
+}
+
+model AdditionalCostRequest {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organization_id      String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  treatment_plan_id    String               @db.Uuid
+  encounter_id         String?              @db.Uuid
+  kind                 AdditionalCostKind
+  service_id           String?              @db.Uuid
+  tooth_number         Int?
+  description          String?              @db.VarChar(300)
+  clinical_reason      String               @db.Text
+  proposed_amount      Decimal              @db.Decimal(13, 3)
+  currency             String               @db.VarChar(3)
+  status               AdditionalCostStatus @default(pending_patient_consent)
+  requested_by         String               @db.Uuid
+  requested_at         DateTime             @default(now())
+  expires_at           DateTime?
+  consent_outcome      ConsentOutcome?
+  consent_given_by     ConsentGivenBy?
+  consent_giver_name   String?              @db.VarChar(120)
+  consent_method       ConsentMethod?
+  consent_document_id  String?              @db.Uuid
+  consent_recorded_by  String?              @db.Uuid
+  consent_recorded_at  DateTime?
+  financial_decision   FinancialDecision?
+  financial_note       String?              @db.VarChar(500)
+  decided_by           String?              @db.Uuid
+  decided_at           DateTime?
+  withdrawn_by         String?              @db.Uuid
+  withdrawn_at         DateTime?
+  planned_procedure_id String?              @db.Uuid
+  plan_agreement_id    String?              @db.Uuid
+  created_at           DateTime             @default(now())
+  updated_at           DateTime             @updatedAt
+
+  organization      Organization       @relation(fields: [organization_id], references: [id])
+  treatment_plan    TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  encounter         Encounter?         @relation(fields: [encounter_id], references: [id], onDelete: SetNull)
+  service           Service?           @relation(fields: [service_id], references: [id], onDelete: SetNull)
+  requester         User               @relation("AdditionalCostRequestedBy", fields: [requested_by], references: [id])
+  consent_recorder  User?              @relation("AdditionalCostConsentRecordedBy", fields: [consent_recorded_by], references: [id], onDelete: SetNull)
+  decider           User?              @relation("AdditionalCostDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
+  withdrawer        User?              @relation("AdditionalCostWithdrawnBy", fields: [withdrawn_by], references: [id], onDelete: SetNull)
+  consent_document  Document?          @relation("AdditionalCostConsentDocument", fields: [consent_document_id], references: [id], onDelete: SetNull)
+  planned_procedure PlannedProcedure?  @relation("AdditionalCostPlannedItem", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
+  plan_agreement    PlanAgreement?     @relation("AdditionalCostAgreement", fields: [plan_agreement_id], references: [id], onDelete: SetNull)
+  procedures        Procedure[]        @relation("ProcedureAdditionalCost")
+  planned_items     PlannedProcedure[] @relation("PlannedItemAdditionalCost")
+
+  @@index([treatment_plan_id, status])
+  @@index([organization_id, status, expires_at])
+  @@map("additional_cost_requests")
 }

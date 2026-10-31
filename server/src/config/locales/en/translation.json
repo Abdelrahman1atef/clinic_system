@@ -25,6 +25,7 @@
     "role_in_use": "This role is still assigned to one or more users",
     "owner_role_restricted": "Only an owner can grant or revoke the owner role",
     "owner_account_restricted": "Only an owner can change another owner's e-mail, password, status or second factor",
+    "approve_not_for_role": "The financial approval of additional costs cannot be given to the Doctor or Receptionist role",
     "owner_only_grant": "Subscription and Support access permissions belong to the owner role only",
     "permission_not_found": "Unknown permission",
     "invalid_refresh_token": "Session expired, please sign in again",

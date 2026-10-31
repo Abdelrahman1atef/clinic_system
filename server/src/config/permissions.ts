@@ -103,6 +103,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('insurance_companies', 'write',             true,  true,  false,      false,     false,     true),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
+  // 058 (MVP v1.58 s11 rules 23-26, s20): additional costs - the Doctor asks (own plans), the patient's consent is recorded by the Doctor
+  // (own), the Receptionist or the Owner, the financial approval is the Owner's and the Accountant's (Admin only when a role grants it;
+  // the role editor refuses it on the system Doctor and Receptionist). Existing organisations get these from the additional_cost_approval data step.
+  row('additional_costs', 'request',              true,  true,  'own',      false,     false,     false),
+  row('additional_costs', 'record_consent',       true,  false, 'own',      false,     true,      false),
+  row('additional_costs', 'approve',              true,  false, false,      false,     false,     true),
+  row('additional_costs', 'read',                 true,  true,  true,       true,      true,      true),
   // 053 (MVP v1.51 §28, §20 note (f)): prescriptions — read clinic-wide (the lists are per patient and per visit), written by the
   // Doctor on the visits they provide (a), printed by the clinical roles; phase 1b (RX16): the Receptionist prints and sends the
   // issued prescriptions of today's visits in her branches (Print without Read — narrowed by the prescription service). The clinic's
