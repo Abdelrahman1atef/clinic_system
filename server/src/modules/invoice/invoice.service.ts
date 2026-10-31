@@ -26,7 +26,7 @@ import {
   type NothingToSendReason,
 } from './invoice.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
-import { fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { clinicDigits, fromUnits, toUnits, zero } from '../../shared/currency-context';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
 /**
@@ -1260,6 +1260,8 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
   // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
   if (!current || !worksIn(current.branch_id)) throw notFound('billing.invoice_not_found');
   if (current.status !== 'draft') throw conflict('billing.invoice_not_draft');
+  // 057 (FR-004): a fixed-price plan is billed as cash - a draft holding a plan_agreement line cannot be switched to the coverage.
+  if (billAs !== 'cash' && current.items.some((i) => i.line_kind === 'plan_agreement')) throw conflict('plan.agreement_cash_only');
   const patient = await repo.findPatient(current.patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   const day = current.encounter ? isoDate(current.encounter.encounter_date) : isoDate(current.invoice_date);
@@ -1284,9 +1286,30 @@ const requireItem = async (itemId: string, organization_id: string) => {
   return item;
 };
 
+/**
+ * 057 (owner walk 2026-10-31, D1): a `plan_agreement` line is the plan's agreed price being billed - its kind, amount, quantity and
+ * discount are fixed by the agreement, so the desk may only reword it (cancel the draft to bill again). Anything else would let a draft
+ * leave the cap's count (the line stops being a `plan_agreement` line) and the phase be billed a second time.
+ */
+const assertAgreementLineUntouched = (item: { line_kind: string; unit_price: { toString(): string }; quantity: number; discount: { toString(): string }; service_id: string | null; tooth_number: number | null }, input: ItemInput) => {
+  if (item.line_kind !== 'plan_agreement') return;
+  const same = {
+    line_kind: input.line_kind === undefined || input.line_kind === item.line_kind,
+    unit_price: input.unit_price === undefined || toUnits(money(input.unit_price)) === toUnits(item.unit_price.toString()),
+    quantity: input.quantity === undefined || input.quantity === item.quantity,
+    discount: input.discount === undefined || toUnits(money(input.discount)) === toUnits(item.discount.toString()),
+    service_id: input.service_id === undefined || input.service_id === item.service_id,
+    tooth_number: input.tooth_number === undefined || String(input.tooth_number ?? '') === String(item.tooth_number ?? ''),
+    vat_exempt: input.vat_exempt === undefined,
+  };
+  const field = (Object.keys(same) as (keyof typeof same)[]).find((k) => !same[k]);
+  if (field) throw new AppError(409, 'plan.agreement_line_locked', [{ field, key: 'plan.agreement_line_locked' }]);
+};
+
 /** `PUT /invoice-items/:id`. */
 export const updateItem = async (itemId: string, input: ItemInput, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
+  assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
@@ -2040,7 +2063,8 @@ const invoiceForFixedPlan = async (
     const billedUnits = billedOf(byPhase ? (input.phase_id as string) : null);
     const remaining = targetUnits - billedUnits;
     if (remaining <= 0) {
-      throw new AppError(409, 'plan.agreement_exceeded', undefined, { agreed_total: fromUnits(targetUnits), billed: fromUnits(billedUnits), remaining: fromUnits(Math.max(remaining, 0)) });
+      const shown = (units: number) => `${agreement.currency} ${Number(fromUnits(units)).toLocaleString('en-US', { minimumFractionDigits: clinicDigits(), maximumFractionDigits: clinicDigits() })}`;
+      throw new AppError(409, 'plan.agreement_exceeded', undefined, { agreed_total: shown(targetUnits), billed: shown(billedUnits), remaining: shown(Math.max(remaining, 0)) });
     }
     return [
       {

@@ -43,6 +43,7 @@ describe('pricing agreement (057)', () => {
   };
   const accept = (planId: string, body: Record<string, unknown> = {}) => send('post', ctx.doctor.token, `treatment-plans/${planId}/accept`, { acknowledgment_method: 'verbal', ...body });
   const bill = (planId: string, body: Record<string, unknown>) => send('post', ctx.receptionist.token, `treatment-plans/${planId}/invoices`, body);
+  const readFigures = async (planId: string) => (await send('get', ctx.receptionist.token, `treatment-plans/${planId}/invoices`)).body.data.agreement;
 
   beforeAll(async () => {
     await resetDb();
@@ -178,7 +179,6 @@ describe('pricing agreement (057)', () => {
   });
 
   describe('VAT: the cap is on the net (owner review 2026-10-31)', () => {
-    const readFigures = async (planId: string) => (await send('get', ctx.receptionist.token, `treatment-plans/${planId}/invoices`)).body.data.agreement;
     const taxOf = async (invoiceId: string) => {
       const row = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { items: true } });
       return { tax: Number(row.items[0].patient_tax) + Number(row.items[0].insurer_tax), total: Number(row.total) };
@@ -245,6 +245,51 @@ describe('pricing agreement (057)', () => {
       expect(await taxOf(second.body.data.id)).toEqual({ tax: 0, total: 2000 });
       expect(await taxOf(first.body.data.id)).toEqual({ tax: 150, total: 1150 });
       expect(await readFigures(plan.id)).toMatchObject({ billed_net: '3000.00', remaining_to_bill: '0.00', vat_billed: '150.00', total_billed: '3150.00' });
+    });
+  });
+
+  describe('the cap cannot be got round through the draft (owner walk 2026-10-31, D1)', () => {
+    const draftOf = async (agreed = '1000') => {
+      const plan = await presentedPlan(await newPatient());
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'full', agreed_total: agreed });
+      const first = await bill(plan.id, { scope: 'plan' });
+      expect(first.status).toBe(201);
+      return { plan, invoiceId: first.body.data.id as string, itemId: first.body.data.items[0].id as string };
+    };
+
+    it('turning the line into another kind or changing its amount is refused, and billing again is still refused', async () => {
+      const { plan, itemId } = await draftOf();
+      const asOther = await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { line_kind: 'other', unit_price: 1200 });
+      expect(asOther.status).toBe(409);
+      expect(asOther.body.message).toBe(msg('plan.agreement_line_locked'));
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { unit_price: 1 })).status).toBe(409);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { quantity: 2 })).status).toBe(409);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { discount: 10 })).status).toBe(409);
+      // Saving the dialog as it was (same kind, same amount) and rewording are allowed.
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { line_kind: 'plan_agreement', unit_price: 1000, description: 'Root canal (agreed)' })).status).toBe(200);
+      const kept = await prisma.invoiceItem.findUniqueOrThrow({ where: { id: itemId } });
+      expect(kept.line_kind).toBe('plan_agreement');
+      expect(kept.plan_agreement_id).not.toBeNull();
+      expect((await readFigures(plan.id)).billed_net).toBe('1000.00');
+      expect((await bill(plan.id, { scope: 'plan' })).status).toBe(409);
+    });
+
+    it('a plan_agreement line cannot be added by hand, the draft cannot be switched to the coverage, and deleting the line frees the cap only as cancelling does', async () => {
+      const { plan, invoiceId, itemId } = await draftOf();
+      expect((await send('post', ctx.receptionist.token, `invoices/${invoiceId}/items`, { line_kind: 'plan_agreement', description: 'Extra', unit_price: 500 })).status).toBe(400);
+      const coverage = await send('put', ctx.receptionist.token, `invoices/${invoiceId}`, { bill_as: 'coverage' });
+      expect(coverage.status).toBe(409);
+      expect(coverage.body.message).toBe(msg('plan.agreement_cash_only'));
+      // Refresh keeps the line and the count.
+      expect((await send('post', ctx.receptionist.token, `invoices/${invoiceId}/refresh`)).status).toBe(200);
+      expect((await readFigures(plan.id)).billed_net).toBe('1000.00');
+      // Deleting the line takes it out of the count: billing again then makes exactly one line of the full amount.
+      expect((await send('delete', ctx.receptionist.token, `invoice-items/${itemId}`)).status).toBe(200);
+      expect((await readFigures(plan.id)).billed_net).toBe('0.00');
+      const again = await bill(plan.id, { scope: 'plan' });
+      expect(again.status).toBe(201);
+      expect(again.body.data.items.map((i: { unit_price: string }) => i.unit_price)).toEqual(['1000.00']);
+      expect((await readFigures(plan.id)).billed_net).toBe('1000.00');
     });
   });
 

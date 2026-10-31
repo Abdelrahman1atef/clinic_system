@@ -84,7 +84,7 @@ export function PlanInvoiceDialog({ open, plan, invoicedIds = [], onClose, onCre
     >
       <form id="plan-invoice-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
-        <p className="text-sm text-text-secondary">{t('planInvoice.hint')}</p>
+        {!fixed && <p className="text-sm text-text-secondary">{t('planInvoice.hint')}</p>}
         {fixed && <Alert variant="info">{t(byPhase ? 'planAgreement.invoice_by_phase' : 'planAgreement.invoice_full')}</Alert>}
         {!fixed && <SegmentedControl
           name="plan-invoice-scope"

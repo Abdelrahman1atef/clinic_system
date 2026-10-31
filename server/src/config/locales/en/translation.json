@@ -998,7 +998,9 @@
   },
   "plan": {
     "agreement_exceeded": "This would bill more than the plan's agreed price. Agreed {{agreed_total}}, already billed {{billed}}, remaining {{remaining}}.",
-    "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase."
+    "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase.",
+    "agreement_line_locked": "A line of the plan's agreed price cannot be changed - only its wording. Cancel this draft to bill the plan again.",
+    "agreement_cash_only": "A fixed-price plan is billed as cash, so this invoice cannot be billed to the patient's coverage."
   },
   "encounter": {
     "classification_pending": "This visit is waiting for its classification - choose whether it is a session of the treatment plan or a consultation before completing it.",
