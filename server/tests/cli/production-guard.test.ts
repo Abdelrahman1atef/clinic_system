@@ -6,12 +6,12 @@ describe('production guard (R10, FR-009)', () => {
   // suite tests only the deployment guard, not those refusals (covered by tests/config/env-production.test.ts).
   const SAFE_PRODUCTION = {
     JWT_SECRET: 'a'.repeat(40),
-    CLIENT_URL: 'https://clinic.example.com',
+    CLIENT_URL: 'https://clinic.acme.health',
     COOKIE_SECURE: 'true',
     REDIS_PASSWORD: 'a-strong-redis-password',
-    CORS_ORIGINS: 'https://clinic.example.com',
+    CORS_ORIGINS: 'https://clinic.acme.health',
     PLATFORM_JWT_SECRET: 'p'.repeat(40),
-    ADMIN_URL: 'https://admin.clinic.example.com',
+    ADMIN_URL: 'https://admin.clinic.acme.health',
     PLATFORM_ALLOWED_IPS: '203.0.113.7',
     PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
     DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
@@ -21,6 +21,8 @@ describe('production guard (R10, FR-009)', () => {
     BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
     // 044: the sandbox e-invoicing acknowledgement production now requires.
     ALLOW_SANDBOX_EINVOICING: 'true',
+    // Audit C7-25: the certificate check's token is required in production.
+    TLS_ASK_TOKEN: 't'.repeat(40),
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 
