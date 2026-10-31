@@ -30,17 +30,6 @@ spec and the code disagree; the agent ran out of time or context.
 - **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
 - **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
 
-### [ ] 2026-10-30 — Several teeth for one service — waiting for the scenario
-- **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
-- **Lane / why blocked:** on hold by the owner until the tester says which screen.
-- **What was done:** read only. A new visit service (`ProcedureDialog` `ToothNumbersInput`, *Pick on chart* multiple) and a
-  planned procedure already take several teeth (one row per tooth, §21 Encounter 10); editing a service and a manual invoice
-  line (`InvoiceLineDialog`) take one. The tester's build may predate 2026-10-23.
-- **Where it stopped:** nothing committed.
-- **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
-- **Commands it could not run:** none.
-
-
 ### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
 - **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
 - **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
@@ -102,7 +91,37 @@ spec and the code disagree; the agent ran out of time or context.
   (after the master check), one small feature per group, each through its lane's gate.
 - **Commands it could not run:** none yet.
 
+### [ ] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu
+- **Asked by the owner (verbatim):** "make this element in this place or any other places to be not scrollable and also confort
+  with the system them" (the pasted element: `DentalChartSection` `data-testid="chart-touch"` around `ToothChart`
+  `data-testid="tooth-chart-island"`), and "move the control of time system to setting any one control on his setting" (the
+  pasted element: the `time_format` radiogroup, `TimeFormatToggle` in `TopHeader`).
+- **Lane / why blocked:** Lane 2 with the owner's decision (it reverses 030's light island for the tooth chart, MVP §3 T4; amend
+  the spec text in the same branch). Not blocked.
+- **What was done:** read only. `ToothChart.tsx` wraps both renderers in `LIGHT_ISLAND`; `DentalChartSection.tsx` puts the chart in
+  `overflow-auto` (needed only while pinch-zoomed, 021 US8); `TimeFormatToggle` is in `TopHeader` (`hidden lg:block`) and also in
+  `UserMenu`.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** assigned to `clinic-system-6f`, branch `bugfix/chart-theme-and-header` from master.
+  (1) No inner scrollbar on the tooth chart at normal zoom in any place it shows (patient Chart tab, visit chart, tooth pickers in
+  dialogs); scrolling only while pinch-zoomed. (2) The chart follows the light/dark theme: drop the island from `ToothChart`, check
+  every chart colour (simple and Advanced renderers, legend, selection, planned layer) is readable in dark, prints stay light,
+  update `client/src/test/light-islands.test.tsx` and MVP §3 T4. (3) Remove `TimeFormatToggle` from `TopHeader`; it stays in the
+  user menu (already saved per user). Browser check in both themes and both languages, gate, merge (owner instruction 2026-10-31).
+- **Commands it could not run:** none yet.
+
 ## Done
+
+### [x] 2026-10-30 — Several teeth for one service — waiting for the scenario — done in 015/051 (already built)
+- **Done:** the owner confirmed on 2026-10-31 that it is already implemented ("several teeth for one sevice this implemented already"); what is left is the chart polish entry of 2026-10-31.
+- **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
+- **Lane / why blocked:** on hold by the owner until the tester says which screen.
+- **What was done:** read only. A new visit service (`ProcedureDialog` `ToothNumbersInput`, *Pick on chart* multiple) and a
+  planned procedure already take several teeth (one row per tooth, §21 Encounter 10); editing a service and a manual invoice
+  line (`InvoiceLineDialog`) take one. The tester's build may predate 2026-10-23.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
+- **Commands it could not run:** none.
 
 ### [x] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit — done in cec05d71
 - **Done:** built and gated by clinic-system-6f (head 3e0bccec); merged on the owner's "merge 059" (2026-10-31).

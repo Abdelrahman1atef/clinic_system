@@ -22,6 +22,11 @@ clinic is the **Wave 0 checklist** below. Nothing in it can be done by an agent:
 
 When every pilot row is signed and K1/K2 are recorded, the audit decision moves from NO-GO to CONDITIONAL GO.
 
+### On hold by you
+
+- [ ] **Prescriptions phase 2 (sending to pharmacies)** — on hold until you have the pharmacy data: the full drug information
+      and prices (owner, 2026-10-31: "keep the preseciptions phase 2 not now until get the data of pharmacy").
+
 ## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
 
 - [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
