@@ -8,7 +8,7 @@ Server, `modules/invoice`:
 3. `refreshInvoice`: after `snapshotColumns`, for every draft kind (not only `enc`), set each service-linked item's `vat_exempt`
    from its service (`repo.updateItem`); `onDraft` reprices. Visit drafts keep rebuilding their own lines first.
 4. Audit: `issue` becomes self-audited (`selfAudited: ['refresh', 'issue']`, like the refresh): the entry records status, number and
-   `vat_terms { vat_rate, vat_exempt_reason, exempt_lines }`; credit notes and cancel are untouched (FR-006, FR-007).
+   `vat_terms { vat_rate, vat_exempt_reason, exempt_lines }`; credit notes and cancel are untouched (FR-006, FR-007). Listing `issue` in `selfAudited` stops the generic middleware from writing its own entry, so the issue is recorded once.
 Locales (server en + ar): `invoice.vat_changed`. No migration, no new permission, no endpoint.
 
 Draft kinds: `plan_agreement` (057) — lines have no service, so only the header is compared and refreshed; Refresh never reprices
