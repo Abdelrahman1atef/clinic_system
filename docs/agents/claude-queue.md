@@ -86,9 +86,15 @@ spec and the code disagree; the agent ran out of time or context.
   partial, owner-only and open, plus ten bugs found outside the register.
 - **Where it stopped:** nothing committed.
 - **Next steps for Claude:**
-  - **Proposed assignment (owner to confirm the order against 058):** `clinic-system-98` takes A (money) after the 054–057 merge,
-    then C (clinical safety). `clinic-system-6f` takes B (security) after 061 and the chart fix, then D (ops). E and F go to
-    whoever is free first.
+  - **Approved plan (owner, 2026-10-31):** `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`.
+    Decisions D1–D24 there replace the open questions.
+  - **Phases:**
+    - Phase 1: 98 does A (money, before 058), 6f does B (security) after the F0 bundle headroom.
+    - Phase 2: 98 does 058, 6f does D (ops).
+    - Phase 3: 98 does C (clinical), 6f does E (messaging).
+    - Phase 4: 98 builds the clinic ZATCA e-invoicing feature (Spec Kit, Lane 3), 6f does F (tests, e2e).
+    - Phase 5: the larger items and DOC-02.
+    - Phase 6: the retest gate and the six-pass re-check.
   - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
