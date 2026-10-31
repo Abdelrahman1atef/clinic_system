@@ -10,6 +10,13 @@ relayed by `clinic-system-64`; merge only on "merge". **MVP version**: v1.61.
 As put to the owner: *at Issue, check VAT eligibility again for all invoices; if it changed since the draft, refuse to issue
 with a clear message and a one-click Refresh, so amounts never change silently.*
 
+## Owner decision on the hand-set tax flag (2026-10-31, answered)
+
+> «a service line's tax follows its service»
+
+Closed: the API takes `vat_exempt` from the service for any line with a `service_id` and ignores what is sent (create and update); the
+client hides the toggle on service-linked lines (*Tax follows the service*); a line without a service keeps its own flag.
+
 ## Today (v1.60)
 
 A draft freezes its tax terms when it is made: `vat_rate`, `vat_exempt_reason` (`citizen` when the clinic exempts citizens and
@@ -55,13 +62,6 @@ rate changed or a service became exempt is issued at the old tax.
   `plan_agreement` lines have `service_id` null: the line check skips them and only the header terms apply. On such a draft *Refresh*
   changes the header VAT only and never reprices the agreement line (locked by 057 D1). 057 keeps a `vat_snapshot` on the agreement and
   shows *VAT for this patient now* on the plan card — the same at-issue rule; there is no second VAT logic.
-
-## Open owner question (pending)
-
-A tax flag set by hand on a **service-linked** line: with 061 the issue check would always refuse such a line (it differs from its
-service) and *Refresh* would overwrite it. Recommendation put to the owner: **a service line's tax follows its service**, the
-toggle is hidden on service-linked lines, and a line **without** a service keeps its own flag. Until the owner answers, the spec
-assumes this; nothing is built before the owner has seen the cross-check against 057.
 
 ## Out of scope
 

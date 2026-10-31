@@ -1114,6 +1114,7 @@
     "plan_not_billable": "Only an accepted treatment plan can be invoiced",
     "nothing_to_invoice": "There is nothing left to invoice",
     "encounter_cancelled": "The visit of this invoice was cancelled",
+    "vat_changed": "The tax terms changed since this draft was made (VAT rate, citizen exemption or a service's tax status). Refresh the draft to issue it with the current terms.",
     "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
     "visit_has_invoice": "This visit already has an invoice; cancel it first",
     "no_consultation_fee": "Nothing to collect: the consultation fee of this visit is 0",

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Ban, Banknote, BellRing, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
-import { isApiError, isSetupRefusal } from '../api/client';
+import { isApiError, isSetupRefusal, isVatChanged } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -77,15 +77,20 @@ export default function Invoice() {
     void load();
   }, [load]);
 
+  // 061 (MVP v1.61 §12 rule 17): the message of an issue refused because the tax terms changed — shown with a *Refresh* button.
+  const [vatChanged, setVatChanged] = useState<string | null>(null);
+
   const run = async (key: string, action: () => Promise<unknown>, success: string) => {
     setBusy(key);
+    setVatChanged(null);
     try {
       await action();
       toast.show({ variant: 'success', message: success });
       await load();
     } catch (err) {
+      if (isVatChanged(err)) setVatChanged(err.message);
       // 049 (MVP v1.47 §5 SR4): an issue refused for setup has its own toast (with *Fix it*).
-      if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      else if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(null);
     }
@@ -298,6 +303,15 @@ export default function Invoice() {
         }
       />
 
+      {vatChanged && (
+        <Alert variant="warning" className="mb-ds-4">
+          <p>{vatChanged}</p>
+          <Button className="mt-ds-2" size="sm" isLoading={busy === 'refresh'} onClick={() => void run('refresh', () => invoicesApi.refresh(invoice.id), t('invoice.refreshed'))}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t('invoice.vat_changed_refresh')}
+          </Button>
+        </Alert>
+      )}
       {invoice.warnings.map((w) => (
         <Alert key={w} variant="warning" className="mb-ds-4">{t(warningKey(w))}</Alert>
       ))}

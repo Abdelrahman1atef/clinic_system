@@ -5,7 +5,7 @@
 - [ ] T001c *Conditional*: `plan_agreement` draft (057) — fixed plan, patient becomes exempt between phase invoices → 409 `invoice.vat_changed` → Refresh → issued at 0 %, the plan's remaining net unchanged, a credit note frees only the net. If 057 is on master when 061 merges, 061 adds it; otherwise 98 adds it in 057.
 - [ ] T002 `issueInvoice` check + `vatTermsOf` / `vatDiff`; locale `invoice.vat_changed` (en + ar).
 - [ ] T003 `refreshInvoice` re-snapshots line `vat_exempt` on every draft kind (a `plan_agreement` line is skipped; its header only); self-audited issue with `vat_terms`.
-- [ ] T003b Per the owner's answer: hide the tax toggle on service-linked lines (client) — blocked on the open question.
+- [ ] T003b Per the owner's answer: hide the tax toggle on service-linked lines (client)
 - [ ] T004 Client tests first (409 shows the message and Refresh; Refresh then Issue) — seen red.
 - [ ] T005 Client: Invoice page + PaymentDialog handling, locales en + ar.
 - [ ] T006 MVP v1.61, phases, README, status report.

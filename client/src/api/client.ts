@@ -105,6 +105,10 @@ export const isSetupRefusal = (err: unknown): err is ApiError & { details: Setup
   typeof err.details === 'object' &&
   (err.details as { code?: unknown }).code === 'setup_required';
 
+/** 061 (MVP v1.61 §12 rule 17): an issue refused because the tax terms changed since the draft — the caller offers *Refresh*. */
+export const isVatChanged = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.status === 409 && !!err.details && typeof err.details === 'object' && (err.details as { code?: unknown }).code === 'vat_changed';
+
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
 const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 'get').toLowerCase() !== 'get' && BACKGROUND_CALLS.some((re) => re.test(url ?? ''));
