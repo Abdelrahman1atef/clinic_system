@@ -945,6 +945,9 @@ export const waiveVisit = async (encounterId: string, note: string, actor: Actor
   if (!enc) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
   const row = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first (encounter, the visit's invoices, the patient's billing lock) - the order of the completion's draft
+    // transaction, so a waiver and a just-closed visit's draft cannot deadlock; the status is checked again under the lock.
+    if ((await repo.lockEncounterStatus(tx, enc.id)) !== 'completed') throw conflict('invoice.encounter_not_completed');
     // Under the patient's billing lock, as drafts are made: no draft can appear between the check and the waiver. 052: any live
     // invoice of the visit (a draft, its first or a supplementary one) refuses the waiver.
     await repo.lockPatientBilling(tx, enc.patient_id);
