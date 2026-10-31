@@ -4040,6 +4040,31 @@
     "link_to": "جلسة من {{plan}}",
     "unlink": "ليست جلسة"
   },
+  "planAgreement": {
+    "title": "الاتفاق",
+    "pricing": "التسعير",
+    "mode": {
+      "per_session": "لكل جلسة",
+      "fixed_plan": "سعر ثابت"
+    },
+    "per_session_hint": "يُفوتر كل بند بسعره عند إنجاز العمل أو فوترته.",
+    "fixed_hint": "سعر واحد متفق عليه للخطة كلها، يُدفع كاملًا أو مرحلة بمرحلة. لا يُفوتر أبدًا فوق الإجمالي المتفق عليه.",
+    "agreed_total_label": "الإجمالي المتفق عليه ({{currency}})",
+    "schedule": "الفوترة",
+    "schedule_full": "المبلغ كاملًا",
+    "schedule_by_phase": "حسب المرحلة",
+    "running_sum": "مجموع مبالغ المراحل {{sum}} من {{total}}",
+    "sum_mismatch": "يجب أن يساوي مجموع مبالغ المراحل الإجمالي المتفق عليه.",
+    "agreed_total": "الإجمالي المتفق عليه: {{amount}}",
+    "reference_total": "إجمالي الخطة (للمرجعية): {{amount}}",
+    "figures": "المفوتر {{billed}} · المتبقي للفوترة {{remaining}} (قبل الضريبة)",
+    "phases": "المراحل",
+    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}}",
+    "bill_full": "فوترة المبلغ كاملًا",
+    "bill_phase": "فوترة {{name}}",
+    "invoice_full": "لهذه الخطة سعر واحد متفق عليه: تُفوتر الفاتورة المبلغ المتبقي للفوترة نقدًا.",
+    "invoice_by_phase": "تُفوتر هذه الخطة مرحلة بمرحلة: اختر المرحلة؛ تُفوتر الفاتورة مبلغها المتفق عليه المتبقي نقدًا."
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "استشارة جديدة",
@@ -4250,7 +4275,8 @@
       "consultation": "استشارة",
       "procedure": "إجراء",
       "medication": "دواء",
-      "other": "أخرى"
+      "other": "أخرى",
+      "plan_agreement": "اتفاق الخطة"
     },
     "status_label": "الحالة",
     "all_statuses": "كل الحالات",

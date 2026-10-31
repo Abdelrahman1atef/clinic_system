@@ -352,7 +352,19 @@ export interface PlanInvoiceResult extends Invoice {
 export const forPlan = async (planId: string, input: PlanInvoiceInput): Promise<PlanInvoiceResult> =>
   (await api.post<PlanInvoiceResult>(`/treatment-plans/${planId}/invoices`, input)).data;
 
+/** 057 (MVP v1.57 §12): what a fixed-price plan agreed, billed (net of VAT) and has left to bill, per phase too. */
+export interface PlanAgreementFigures {
+  version: number;
+  billing_schedule: 'full' | 'by_phase' | null;
+  agreed_total: string;
+  billed_net: string;
+  remaining_to_bill: string;
+  phases: { phase_id: string; amount: string; billed: string; remaining: string }[];
+}
+
 export interface PlanInvoices {
+  /** `null` for a per-session plan. */
+  agreement?: PlanAgreementFigures | null;
   invoices: InvoiceSummary[];
   billed: string;
   paid: string;

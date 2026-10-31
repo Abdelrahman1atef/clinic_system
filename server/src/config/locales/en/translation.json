@@ -988,7 +988,17 @@
     "laterality_with_teeth": "A side is recorded only for a finding without teeth"
   },
   "treatment_plan": {
-    "session_reason_required": "Give the medical reason for raising the number of expected sessions."
+    "session_reason_required": "Give the medical reason for raising the number of expected sessions.",
+    "agreement_total_invalid": "Enter the agreed total as an amount of at least 0, with no more decimals than the clinic currency has.",
+    "agreement_schedule_required": "Choose how a fixed price is billed: in full or phase by phase.",
+    "agreement_schedule_not_allowed": "A per-session plan has no billing schedule, and a full schedule has no phase amounts.",
+    "agreement_no_phases": "A plan with no phases cannot be billed phase by phase.",
+    "agreement_phase_amounts_invalid": "Give one amount for each phase of the plan, each at least 0 with the clinic currency's decimals.",
+    "agreement_phase_sum": "The phase amounts must add up to the agreed total."
+  },
+  "plan": {
+    "agreement_exceeded": "This would bill more than the plan's agreed price. Agreed {{agreed_total}}, already billed {{billed}}, remaining {{remaining}}.",
+    "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase."
   },
   "encounter": {
     "plan_has_procedures": "This visit has procedures of that treatment plan - remove or move them before unlinking it.",

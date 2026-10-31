@@ -3,6 +3,7 @@ import {
   clinicMoney, enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
+import { BILLING_SCHEDULES, PRICING_MODES } from './treatment-plan.agreement';
 import { ACKNOWLEDGMENT_METHODS, DENTAL_KINDS, ITEM_STATUSES, PLAN_STATUSES } from './treatment-plan.constants';
 
 const isoDate = (field: string, optional: boolean) => {
@@ -73,6 +74,11 @@ export const validateAcceptPlan = [
   enumIn('acknowledgment_method', ACKNOWLEDGMENT_METHODS, false),
   optionalString('acknowledgment_note', 500),
   uuidBody('acknowledgment_document_id', true),
+  // 057 (MVP v1.57 §11): the pricing agreement chosen with the acceptance - the service validates the amounts at the clinic's digits.
+  enumIn('pricing_mode', PRICING_MODES, true),
+  body('agreed_total').optional({ values: 'null' }).custom((v: unknown) => typeof v === 'string' || typeof v === 'number').withMessage(msg('validation.invalid_value', 'agreed_total')),
+  enumIn('billing_schedule', BILLING_SCHEDULES, true),
+  body('phase_amounts').optional({ values: 'null' }).isArray({ max: 100 }).withMessage(msg('validation.invalid_value', 'phase_amounts')),
 ];
 
 export const validateCancelPlan = [

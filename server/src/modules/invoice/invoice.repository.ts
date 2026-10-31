@@ -514,6 +514,42 @@ export const findOutstanding = (patient_id: string, organization_id: string, own
 /** Statuses of an invoice that counts as billed to the patient (issued and not cancelled). */
 const ISSUED_STATUSES = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
 
+/** 057: the planned items (of these ids) that belong to a fixed-price plan - billed by its agreement, never through a visit. */
+export const findFixedPlanItemIds = async (planned_ids: string[], tx?: Tx) => {
+  if (planned_ids.length === 0) return new Set<string>();
+  const rows = await (tx ?? prisma).plannedProcedure.findMany({
+    where: { id: { in: planned_ids }, treatment_phase: { treatment_plan: { pricing_mode: 'fixed_plan' } } },
+    select: { id: true },
+  });
+  return new Set(rows.map((r) => r.id));
+};
+
+/** 057 (MVP v1.57 §12): serialises the billing of a fixed-price plan - taken inside the patient-locked transaction, never the other way round. */
+/** A plain (non-transactional) client for read-only helpers that take a `Tx` parameter. */
+export const plainClient = async (): Promise<Tx> => prisma as unknown as Tx;
+
+export const lockPlanRow = (tx: Tx, plan_id: string) => tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan_id}::uuid FOR UPDATE`;
+
+/**
+ * 057: what a fixed-price plan has been billed, net of VAT - the `plan_agreement` lines of its live (not cancelled) invoices minus the net of
+ * their credit notes (`patient_amount + insurer_amount - patient_tax - insurer_tax`). Each such invoice carries one line, so a credit note
+ * belongs to that line's phase. Decimals as strings; `by_phase` is keyed by phase id (`null` = the whole plan).
+ */
+export const sumAgreementBilled = async (tx: Tx, treatment_plan_id: string) => {
+  const lines = await tx.invoiceItem.findMany({
+    where: { line_kind: 'plan_agreement', invoice: { treatment_plan_id, status: { not: 'cancelled' } } },
+    select: { invoice_id: true, total: true, treatment_phase_id: true },
+  });
+  const notes = await tx.creditNote.findMany({
+    where: { invoice_id: { in: [...new Set(lines.map((l) => l.invoice_id))] } },
+    select: { invoice_id: true, patient_amount: true, insurer_amount: true, patient_tax: true, insurer_tax: true },
+  });
+  return { lines: lines.map((l) => ({ invoice_id: l.invoice_id, total: l.total.toString(), phase_id: l.treatment_phase_id })), credits: notes.map((n) => ({
+    invoice_id: n.invoice_id,
+    net: (Number(n.patient_amount) + Number(n.insurer_amount) - Number(n.patient_tax) - Number(n.insurer_tax)).toString(),
+  })) };
+};
+
 /** What a plan has been billed and what was paid / is still owed on it — over its issued invoices, in decimals. */
 export const sumPlanInvoices = async (treatment_plan_id: string, organization_id: string) => {
   const result = await prisma.invoice.aggregate({

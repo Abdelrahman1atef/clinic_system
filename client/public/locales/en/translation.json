@@ -3964,6 +3964,31 @@
     "link_to": "Session of {{plan}}",
     "unlink": "Not a session"
   },
+  "planAgreement": {
+    "title": "Agreement",
+    "pricing": "Pricing",
+    "mode": {
+      "per_session": "Per session",
+      "fixed_plan": "Fixed price"
+    },
+    "per_session_hint": "Each item is billed at its own price, as the work is done or invoiced.",
+    "fixed_hint": "One agreed price for the whole plan, paid in full or phase by phase. Never billed above the agreed total.",
+    "agreed_total_label": "Agreed total ({{currency}})",
+    "schedule": "Billing",
+    "schedule_full": "Full amount",
+    "schedule_by_phase": "By phase",
+    "running_sum": "Phase amounts add up to {{sum}} of {{total}}",
+    "sum_mismatch": "The phase amounts must add up to the agreed total.",
+    "agreed_total": "Agreed total: {{amount}}",
+    "reference_total": "Plan total (reference): {{amount}}",
+    "figures": "Billed {{billed}} · left to bill {{remaining}} (before VAT)",
+    "phases": "Phases",
+    "phase_figures": "{{amount}} agreed · {{billed}} billed",
+    "bill_full": "Bill full amount",
+    "bill_phase": "Bill {{name}}",
+    "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
+    "invoice_by_phase": "This plan is billed phase by phase: choose the phase; the invoice bills its agreed amount still to bill, in cash."
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
@@ -4170,7 +4195,8 @@
       "consultation": "Consultation",
       "procedure": "Procedure",
       "medication": "Medication",
-      "other": "Other"
+      "other": "Other",
+      "plan_agreement": "Plan agreement"
     },
     "status_label": "Status",
     "all_statuses": "All statuses",

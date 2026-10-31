@@ -1,6 +1,14 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.56 (1.56 — 2026-10-31, feature 056 (treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11, see
+> **Document Version:** 1.57 (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
+> `specs/057-pricing-agreement/spec.md`): §11 `TreatmentPlan.pricing_mode` (per session — every plan before v1.57 and the default — or fixed
+> plan), entity `PlanAgreement` (version 1 at acceptance for both modes; the live agreement = the latest version not superseded) and rules
+> 20–23 (the pricing choice at acceptance, the agreed total and Full / By phase schedule, enforcement of the agreed total, old plans
+> untouched); §12 `LineKind.plan_agreement`, `InvoiceItem.plan_agreement_id` / `treatment_phase_id` and the fixed-plan billing rule (cash
+> only, VAT as a service line, never above the agreement, credit notes and cancelled invoices free the amount, visits leave a fixed plan's
+> planned work to the agreement); §19 table and indexes; §20 note (no new permission pair); migrations
+> `20261031200000_pricing_agreement_enum` and `20261031200100_pricing_agreement`.)
+> (1.56 — 2026-10-31, feature 056 (treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11, see
 > `specs/056-treatment-sessions/spec.md`): §11 `TreatmentPlan.expected_session_count` and rules 17–19 (the doctor's estimate of the
 > plan's visits — a medical reason when raising it after acceptance, every change audited; sessions are *computed* from linked
 > visits and appointments, numbered Session k of N, nothing for the doctor to fill in); §8 `Appointment.treatment_plan_id`; §9
@@ -3158,11 +3166,27 @@ POST   /api/v1/report-events                          # Audit a produced report 
 | completed_at       | Timestamp | Optional             | When all procedures done           |
 | cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
 | cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
+| pricing_mode       | Enum      | per_session/fixed_plan, default per_session | *v1.57* — how the plan is priced; chosen when the plan is accepted; every plan accepted before v1.57 stays per session (no re-pricing) |
 | expected_session_count | SmallInt | Optional, 1–50 | *v1.56* — the doctor's estimate of the visits the plan needs (empty = not estimated); never changes prices, status or completion |
 | session_count_reason, session_count_changed_at, session_count_changed_by | Text, Timestamp, UUID | Optional | *v1.56* — the latest change of the estimate: the medical reason, when and by whom |
 | amends_plan_id     | UUID      | FK → TreatmentPlan (opt.) | *v1.3* — the plan this one amends (§21 Treatment Plan edge case 2, rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
+
+#### PlanAgreement (*v1.57*)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| id | UUID | PK | |
+| treatment_plan_id | UUID | FK → TreatmentPlan | |
+| version | SmallInt | ≥ 1, unique per plan | 1 at acceptance for both modes; later versions by amendment or an approved extra cost (058) |
+| pricing_mode | Enum | per_session / fixed_plan | per session records the plan total as a reference only |
+| agreed_total | Decimal(13,3) | ≥ 0, at the clinic currency's digits | net of VAT; may differ from the items' sum |
+| currency | String(3) | | snapshot |
+| billing_schedule | Enum | full / by_phase — set exactly when the mode is fixed_plan | |
+| phase_amounts | JSON | `[{ phase_id, amount }]` — set exactly when the schedule is by_phase; adds up to `agreed_total` | |
+| vat_snapshot | JSON | | the clinic's VAT settings of the day |
+| accepted_by, accepted_at, reason, superseded_at | | | reason for version ≥ 2; the live agreement has no `superseded_at` |
 
 #### TreatmentPhase
 
@@ -3259,6 +3283,16 @@ POST   /api/v1/report-events                          # Audit a produced report 
     (any doctor; 400 `errors.plan_not_open_for_sessions` otherwise, 404 for another patient's plan), set at booking, on a walk-in or
     by a change before arrival; the visit opened from it copies the link; a visit also becomes a session when it records a
     procedure of a plan (the first plan wins) or by `PUT /encounters/:id/treatment-plan`.
+20. *v1.57* — **Pricing at acceptance** (owner decisions #3, #11): `POST /treatment-plans/:id/accept` takes `pricing_mode` (`per_session`, the
+    default, or `fixed_plan`), and for a fixed plan `agreed_total` (default the plan total; any amount ≥ 0 at the clinic currency's digits, it may
+    differ from the items), `billing_schedule` (`full` or `by_phase`) and, by phase, `phase_amounts` — one per live phase, adding up to the agreed
+    total (the interface defaults them in proportion to each phase's final prices). The agreement is recorded in the acceptance's own transaction:
+    an invalid one refuses the whole acceptance. Whoever may accept chooses (Treatment Plans Write). Plans accepted before v1.57 have no agreement
+    and read and bill as per session, unchanged.
+21. *v1.57* — **Enforcement** (§12 rule 40): the live agreement of a fixed plan can be billed only up to its agreed total (a phase up to its amount);
+    it changes after acceptance only through an amendment (rule 14) or an approved additional cost.
+22. *v1.57* — **Read**: `GET /treatment-plans/:id` returns `pricing_mode` and the live `agreement`; `GET /treatment-plans/:id/invoices` (Invoices
+    Read) returns, for a fixed plan, `agreement { agreed_total, billed_net, remaining_to_bill, phases[] }` — net of VAT.
 
 ### API Endpoints
 
@@ -3449,6 +3483,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 | Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee`, `default_follow_up_fee` (Decimal, optional — *v1.47*: NULL = not chosen, a new clinic starts with both NULL, §5 SR2; before v1.47 default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
 | User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
 | Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` (*v1.50*: replaced by **at most one draft** per `encounter_id` — an encounter may have several live invoices, rule 39); *v1.50* + `bill_as` (enum `coverage` / `cash`, NOT NULL, default `coverage`, rule 16) |
+| InvoiceItem | *v1.57*: `line_kind` += `plan_agreement`; + `plan_agreement_id` (FK, opt.), `treatment_phase_id` (FK, opt.) — the agreement version and the phase a `plan_agreement` line bills |
 | InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
 | Payment | + `kind` (enum `payment` / `refund`, default `payment`), `refund_of_payment_id` (FK → Payment, refunds only); `amount` is always positive; `status` stays `completed` (refunds are their own rows, rule 18) |
 
@@ -3813,10 +3848,19 @@ rule 23).
     supplementary draft for unbilled work, else the invoice the visit shows (rule 27). A supplementary invoice is
     numbered at issue (rule 17), attributed like the encounter's first invoice (rule 32) and counted by reports on its
     own issue day (§15).
+40. *v1.57* — **Billing a fixed-price plan** (owner decisions #3, #12): `POST /treatment-plans/:id/invoices` on a `fixed_plan` plan bills by the
+    agreement — schedule `full`: scope `plan`, one `plan_agreement` line for the agreed total minus what is already billed; schedule
+    `by_phase`: scope `phase`, one line for that phase's amount minus what is billed for it (any other scope: 400 `plan.scope_not_allowed`). The
+    invoice is **cash only** — no insurer share whatever the patient's coverage — and VAT is as for a service line. *Billed* = the net of the live
+    (not cancelled) `plan_agreement` lines minus the net of their credit notes, so a credit note or a cancelled invoice frees the amount again;
+    a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
+    checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
+    never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
 
 ---
 
 ## 13. Module 9 — Communication Center
+
 
 ### Entities
 
@@ -4846,6 +4890,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | audit_logs      | (user_id, created_at)                          | B-Tree     |
 | messages        | (patient_id, created_at)                       | B-Tree     |
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
+| plan_agreements | (treatment_plan_id, version)                   | Unique B-Tree (*v1.57*) |
+| invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
 | planned_procedures | (treatment_phase_id, sort_order)            | B-Tree (*v1.3*) |

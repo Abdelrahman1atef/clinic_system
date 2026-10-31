@@ -853,6 +853,19 @@ server/src/
                                      #   ignores sessions for anchor and allowance but keeps their case_closed. Client: components/treatment-plans/{SessionsCard (+ expected
                                      #   dialog), VisitSessionControl}, plan picker in BookAppointmentDialog and WalkInCheckInDialog, Appointments page carries `treatmentPlan`
                                      #   in the navigation state (*Book session*), Today chip `session`, locales treatmentSessions.*, help topic treatment_sessions.
+  # 057 (pricing agreement — the owner's analysis and decisions of 2026-10-30 #3 / #11 / #12; MVP v1.57 §11 rules 20–22, §12 rule 40, §19 — see
+                                     #   specs/057-pricing-agreement/; stacked on 056): migrations 20261031200000_pricing_agreement_enum (LineKind += plan_agreement) +
+                                     #   20261031200100_pricing_agreement (enums PlanPricingMode / PlanBillingSchedule, treatment_plans.pricing_mode default per_session, table
+                                     #   plan_agreements — forced RLS, tenant-tables KEEP, checks: fixed ⇔ schedule, by_phase ⇔ phase_amounts, total ≥ 0 — and
+                                     #   invoice_items.plan_agreement_id / treatment_phase_id; NO data step: every plan stays per session; rollback only before the first
+                                     #   plan_agreement line). modules/treatment-plan/treatment-plan.agreement.ts (+ .repository.ts): buildAgreement validates the accept step's
+                                     #   pricing choice (total at the clinic's digits, schedule, phase amounts adding up, defaults in proportion) and acceptPlan records version 1
+                                     #   inside its own lock; agreementOf = the live agreement in GET /treatment-plans/:id. invoice.service invoiceForFixedPlan (via invoiceForPlan):
+                                     #   scope follows the schedule (400 plan.scope_not_allowed), one plan_agreement line for target − billed under repo.lockPlanRow taken inside
+                                     #   the patient-locked build(tx), cash snapshot, 409 plan.agreement_exceeded; agreementBilled / repo.sumAgreementBilled = live lines minus the
+                                     #   net of credit notes; encounterLines treats planned items of a fixed plan as billed elsewhere (repo.findFixedPlanItemIds);
+                                     #   planInvoices adds `agreement` figures (net). Client: AcceptPlanDialog `pricing` control (per session / fixed, full / by phase with a running
+                                     #   sum), components/treatment-plans/AgreementCard, PlanInvoiceDialog follows the schedule, locales planAgreement.*, help topic plan_agreement.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
