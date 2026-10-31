@@ -158,7 +158,10 @@ export default async function globalSetup() {
 
   writeEnvFile({
     NODE_ENV: 'production',
-    APP_ENV: 'production',
+    // Finish plan B1 review: the e2e stack runs as `staging` — it needs the log channels and plain-http origins, which production refuses.
+    APP_ENV: 'staging',
+    // (production defaults the gateway to `none`; keep it, so staging's sandbox default does not change what the journeys see)
+    PAYMENT_GATEWAY: 'none',
     PORT: '5000',
     SITE_ADDRESS: ':80',
     IMAGE_TAG: 'e2e',

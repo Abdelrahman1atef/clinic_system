@@ -99,9 +99,11 @@ describe('production environment refusals (FR-034)', () => {
   });
 
   // Audit MSG-04 / C7-26: a `log` channel provider says "sent" and delivers nothing.
-  it.each(['WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER'])('refuses %s=log in production unless ALLOW_LOG_CHANNELS is set', (name) => {
+  it.each(['WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER'])('refuses %s=log in production, and ALLOW_LOG_CHANNELS cannot bring it back', (name) => {
     expect((load({ [name]: 'log' }) as Error)?.message).toMatch(new RegExp(`${name}=log`));
-    expect(load({ [name]: 'log', ALLOW_LOG_CHANNELS: 'true' })).toBeUndefined();
+    // acknowledged only on a staging / e2e stack, never with APP_ENV=production
+    expect(load({ [name]: 'log', ALLOW_LOG_CHANNELS: 'true', APP_ENV: 'staging' })).toBeUndefined();
+    expect((load({ [name]: 'log', ALLOW_LOG_CHANNELS: 'true' }) as Error)?.message).toMatch(/ALLOW_LOG_CHANNELS/);
     expect(load({ [name]: 'none' })).toBeUndefined();
   });
 
@@ -119,8 +121,16 @@ describe('production environment refusals (FR-034)', () => {
     expect(message).toMatch(reason);
   });
 
-  it('C7-27: ALLOW_LOCAL_ORIGINS acknowledges a local rehearsal', () => {
-    expect(load({ CLIENT_URL: 'http://localhost', CORS_ORIGINS: 'http://localhost', ADMIN_URL: 'http://admin.localhost', ALLOW_LOCAL_ORIGINS: 'true' })).toBeUndefined();
+  it('C7-27: ALLOW_LOCAL_ORIGINS acknowledges a staging / e2e stack, never production', () => {
+    const local = { CLIENT_URL: 'http://localhost', CORS_ORIGINS: 'http://localhost', ADMIN_URL: 'http://admin.localhost', ALLOW_LOCAL_ORIGINS: 'true' };
+    expect(load({ ...local, APP_ENV: 'staging' })).toBeUndefined();
+    expect((load({ ...local, APP_ENV: 'production' }) as Error)?.message).toMatch(/ALLOW_LOCAL_ORIGINS.*APP_ENV=production/);
+  });
+
+  it('B1 review: ALLOW_LOG_CHANNELS and ALLOW_LOCAL_ORIGINS are refused when APP_ENV=production, even with nothing else wrong', () => {
+    expect((load({ ALLOW_LOG_CHANNELS: 'true' }) as Error)?.message).toMatch(/ALLOW_LOG_CHANNELS.*APP_ENV=production/);
+    expect((load({ ALLOW_LOG_CHANNELS: 'true', EMAIL_PROVIDER: 'log' }) as Error)?.message).toMatch(/ALLOW_LOG_CHANNELS.*APP_ENV=production/);
+    expect((load({ ALLOW_LOCAL_ORIGINS: 'true' }) as Error)?.message).toMatch(/ALLOW_LOCAL_ORIGINS.*APP_ENV=production/);
   });
 
   // Audit SEC-13: the refusals key on the environment's real nature, not on APP_ENV alone.

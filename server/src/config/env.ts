@@ -436,6 +436,12 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
 
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {
   assertNoDeveloperSwitches(vars);
+  // Finish plan B1 review: the two escape switches below exist for the e2e / staging stack (APP_ENV=staging) only — in production one
+  // line of environment would bring back exactly what MSG-04 / C7-26 / C7-27 close. A clinic without an SMS or e-mail channel uses
+  // `none` (a visible failure), never `log` (a silent success).
+  if (vars.APP_ENV === 'production' && (vars.ALLOW_LOG_CHANNELS || vars.ALLOW_LOCAL_ORIGINS)) {
+    throw new Error('ALLOW_LOG_CHANNELS and ALLOW_LOCAL_ORIGINS are refused when APP_ENV=production — they are for the e2e / staging stack (APP_ENV=staging) only');
+  }
   if (!isProductionLike(vars)) return;
   if (vars.JWT_SECRET.length < 32 || isKnownExampleSecret(vars.JWT_SECRET)) {
     throw new Error('JWT_SECRET is too short or a known example value — set a strong, unique secret in production');
@@ -456,7 +462,7 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (!vars.ALLOW_LOCAL_ORIGINS) {
     for (const name of ['CLIENT_URL', 'ADMIN_URL'] as const) {
       const problem = placeholderOriginProblem(vars[name]);
-      if (problem) throw new Error(`${name} ${problem} — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only for a local rehearsal or the e2e stack)`);
+      if (problem) throw new Error(`${name} ${problem} — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)`);
     }
   }
   if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
@@ -513,7 +519,7 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
   if (!vars.ALLOW_LOG_CHANNELS) {
     for (const name of ['WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER'] as const) {
-      if (vars[name] === 'log') throw new Error(`${name}=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only for a pilot or the e2e stack)`);
+      if (vars[name] === 'log') throw new Error(`${name}=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)`);
     }
   }
 };
