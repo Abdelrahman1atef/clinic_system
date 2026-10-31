@@ -1,6 +1,7 @@
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import * as devService from './dev.service';
+import * as devClock from './dev.clock';
 import { errorResponse, successResponse } from '../../utils/response';
 import { PLATFORM_COOKIE, setSessionCookie } from '../../shared/cookies';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../platform-auth/platform-auth.constants';
@@ -44,3 +45,13 @@ export const platformQuickLogin = async (req: Request, res: Response) => {
   const { refreshToken: _omitted, ...body } = result;
   return successResponse(res, body, 'messages.dev_quick_login_success');
 };
+
+/** Feature 055 (development only): the dev clock — read, move, reset. */
+export const getClock = (_req: Request, res: Response) => successResponse(res, devClock.readClock());
+
+export const putClock = async (req: Request, res: Response) => {
+  const { date, offset_ms } = req.body as { date?: string; offset_ms?: number };
+  return successResponse(res, date !== undefined ? await devClock.setClockDate(date) : await devClock.setClockOffset(Number(offset_ms)));
+};
+
+export const deleteClock = async (_req: Request, res: Response) => successResponse(res, await devClock.resetClock());
