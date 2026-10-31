@@ -33,6 +33,8 @@ export interface Preferences {
   /** The user's own switch; dictation also needs the organisation setting and browser support. */
   voice_dictation?: boolean;
   sidebar_collapsed?: boolean;
+  /** 060 (MVP v1.60 §6 rule 9): the chime that plays with a new bill's pop-up (on by default). */
+  bill_alert_sound?: boolean;
   /** 030 (MVP v1.25 §3 T3): Light / Dark / System. */
   theme?: ThemeChoice;
   /** 041 (MVP v1.40 §8 rule 27): the waiting room as a table (default) or as today's cards. */
@@ -93,6 +95,7 @@ export const PREFERENCE_RULES: { [K in PreferenceKey]-?: PreferenceRule } = {
   chart_summary_grouping: { kind: 'enum', values: CHART_SUMMARY_GROUPINGS },
   voice_dictation: BOOLEAN,
   sidebar_collapsed: BOOLEAN,
+  bill_alert_sound: BOOLEAN,
   theme: { kind: 'enum', values: THEME_CHOICES },
   waiting_view: { kind: 'enum', values: WAITING_VIEWS },
 };
@@ -117,6 +120,7 @@ export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: PreferenceValue<K> }
   chart_summary_grouping: 'quadrant',
   voice_dictation: false,
   sidebar_collapsed: false,
+  bill_alert_sound: true,
   theme: 'system',
   waiting_view: 'table',
 };

@@ -168,3 +168,30 @@ export const collections = async (query: CollectionsQuery = {}): Promise<Collect
 /** 050: Income Read (was Invoices Read) — billed by issue date, collected by payment date. A doctor always reads their own. */
 export const providerIncome = async (params: { provider_id?: string; from?: string; to?: string } = {}): Promise<ProviderIncome> =>
   (await api.get<ProviderIncome>('/billing/provider-income', { params })).data;
+
+/** 060 (MVP v1.60 §12 rule 40): one bill the desk should collect - an issued invoice owing, or a draft the doctor sent from a visit. */
+export interface ToCollectRow {
+  id: string;
+  invoice_number: string | null;
+  status: InvoiceStatus;
+  source: 'visit' | 'check_in' | 'plan' | 'other';
+  draft_sent: boolean;
+  created_at: string;
+  sent_at: string;
+  patient: PersonRef & { patient_number: string };
+  doctor: PersonRef | null;
+  patient_balance: string;
+}
+
+export interface ToCollectPage {
+  items: ToCollectRow[];
+  count: number;
+  skip: number;
+  take: number;
+  currency: string;
+  latest: { id: string; at: string } | null;
+}
+
+/** 060: Invoices Read + Payments Create - the active branch's bills to collect, any day, newest first. */
+export const toCollect = async (query: { skip?: number; take?: number } = {}): Promise<ToCollectPage> =>
+  (await api.get<ToCollectPage>('/billing/to-collect', { params: query })).data;

@@ -3,11 +3,12 @@ import { notFound } from '../../shared/errors';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
 import { arabicIndicDigits } from '../../shared/arabic';
+import type { BillEvent } from '../../shared/billing-events';
 import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
-  CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS,
-  campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
+  BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS,
+  billEventKey, billUrl, campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
 } from './notification.constants';
 
 /**
@@ -76,6 +77,9 @@ export interface NotificationParams {
   used?: string;
   allowed?: string;
   contact?: string;
+  /** 060: a bill alert — what is to collect (text in the clinic's digits) and its currency code. */
+  amount?: string;
+  currency?: string;
 }
 
 export interface NotificationInput {
@@ -155,6 +159,20 @@ export const notifyFailedSummary = (user_ids: readonly string[], organization_id
     params: { count, date: day },
     action_url: failedMessagesUrl(day),
     event_key: failedSummaryKey(organization_id, day),
+  });
+
+/**
+ * 060 (MVP v1.60 §13 rule 23 (d)): a bill the desk should collect — one `payment` notification per desk member, once per event
+ * and invoice (or arrival) through the per-user `event_key`, linked to the invoice (or the list of bills to collect).
+ */
+export const notifyBill = (user_ids: readonly string[], event: BillEvent, patient: Names, doctor: Names | null): Promise<number> =>
+  createForUsers(user_ids, {
+    organization_id: event.organization_id,
+    type: 'payment',
+    ...BILL_KEYS[event.kind],
+    params: { patient, ...(doctor ? { user: doctor } : {}), amount: event.amount, currency: event.currency },
+    action_url: billUrl(event.invoice_id),
+    event_key: billEventKey(event.kind, event.invoice_id, event.appointment_id),
   });
 
 /** 024 research R14: how a campaign ended — finished (released / excluded totals) or cancelled by the system at its start. */

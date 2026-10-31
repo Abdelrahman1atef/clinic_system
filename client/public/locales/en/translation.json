@@ -3785,6 +3785,24 @@
       "export": "Export"
     }
   },
+  "bill_alerts": {
+    "title": "Bills to collect ({{count}})",
+    "empty": "Nothing to collect right now.",
+    "show_all": "Show all ({{count}})",
+    "take": "Take payment",
+    "tab": "Bills to collect",
+    "sound": "Bill alert sound",
+    "badge": "{{count}} bills to collect",
+    "popup": "New bill: {{patient}} — {{amount}} {{currency}}",
+    "popup_doctor": "New bill: {{patient}} — {{amount}} {{currency}} · {{doctor}}",
+    "source": {
+      "sent": "Bill sent from the visit",
+      "visit": "Visit closed",
+      "check_in": "Check-in",
+      "plan": "Plan",
+      "other": "Manual"
+    }
+  },
   "dev_clock": {
     "open": "Dev clock",
     "title": "Development clock",
