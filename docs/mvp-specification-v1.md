@@ -1679,7 +1679,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
-| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session/pending_classification | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
 | *(v1.54)* follow_up_entitlements, follow_up_redemptions | tables | | on a new-consultation arrival the system records a `FollowUpEntitlement` with the clinic's window and allowance of that day (empty allowance = no limit) and the consultation fee of that day; each follow-up arrival that uses it records a `FollowUpRedemption` (slot 1, 2, … unique per entitlement and per appointment); the window of that anchor reads them, never today's settings; a later arrival that finds one ended marks it closed |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
@@ -2090,7 +2090,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
-| visit_category     | Enum      | new_consultation/follow_up/treatment_session | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan |
+| visit_category     | Enum      | new_consultation/follow_up/treatment_session/pending_classification | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan; `pending_classification` until the doctor classifies the visit (owner review 2026-10-31) |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the open plan this visit is a session of: copied from its appointment, set by its first procedure of a plan, or linked by hand (`PUT /encounters/:id/treatment-plan`, In-progress visit; an unlink is refused while the visit has procedures of that plan) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
@@ -2419,6 +2419,14 @@ Appointment → Completed
     the patient straight in; it never anchors a follow-up window and never uses a follow-up (rule 23 above), but a case the doctor
     closes on it still ends the window (rule 24). Its procedures are billed as before. Linking a visit later does not change the
     category fixed at its arrival.
+    *v1.56 (owner review 2026-10-31)* — **Pending classification.** When the arriving patient has an Accepted / In-progress plan and the
+    appointment is not linked to one (the desk did not choose it), the arrival is `pending_classification`: the system imposes no
+    consultation fee, exempts nothing automatically, issues no consultation invoice, and neither anchors nor uses a follow-up. The
+    doctor classifies the visit in the visit (`PUT /encounters/:id/classification`): a session of the plan (`treatment_session`, the plan
+    is linked), or a consultation — then the rules of this rule decide new consultation or follow-up under the same lock, dated by the
+    arrival day, and any fee goes on the visit bill (§12 rule 38). The visit cannot be completed while it is pending (409). Any other
+    arrival follows this rule unchanged. A session is labelled automatically *Session 2 of 3 planned* (*Session 2* without an estimate);
+    changing the estimate never renumbers the sessions already held.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
