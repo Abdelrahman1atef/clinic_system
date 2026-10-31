@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
 import { resetDb, disconnectDb, prisma } from '../setup/db';
@@ -76,5 +78,59 @@ describe('owner account rail and owner-only grants (audit AUD-18, AUD-19)', () =
     await prisma.rolePermission.create({ data: { role_id: ctx.roles.admin, permission_id: permission.id, scope: 'all' } });
     const res = await request(app).get('/api/v1/subscription').set(bearer(admin.token));
     expect(res.status).toBe(403);
+  });
+  // Audit SEC-02 / G8 (finish plan B1): single pairs the Owner alone may hold, and audit-log reading only for the system Owner / Admin roles.
+  describe('Owner-only pairs (SEC-02) and the system-role-only audit log (G8)', () => {
+    const grantsOf = (resource: string, action: string) => [{ resource: 'users', action: 'read', scope: 'all' }, { resource, action, scope: 'all' }];
+    const putPermissions = (roleId: string, permissions: unknown[]) => request(app).put(`/api/v1/roles/${roleId}/permissions`).set(bearer(ownerToken)).send({ permissions });
+
+    it.each([['organization', 'write'], ['domains', 'write']])('refuses giving a role %s:%s (400 errors.owner_only_grant)', async (resource, action) => {
+      const created = await request(app).post('/api/v1/roles').set(bearer(ownerToken)).send({ name: `Custom ${resource}`, slug: `custom_${resource}` });
+      expect(created.status).toBe(201);
+      for (const roleId of [created.body.data.id as string, ctx.roles.admin]) {
+        const put = await putPermissions(roleId, grantsOf(resource, action));
+        expect(put.status).toBe(400);
+        expect(put.body.error).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'permissions', message: msg('errors.owner_only_grant') })]));
+      }
+    });
+
+    it('refuses audit_logs:read on a custom role but keeps it on the Admin role', async () => {
+      const created = await request(app).post('/api/v1/roles').set(bearer(ownerToken)).send({ name: 'Auditor', slug: 'auditor' });
+      expect((await putPermissions(created.body.data.id, grantsOf('audit_logs', 'read'))).status).toBe(400);
+      expect((await putPermissions(ctx.roles.admin, grantsOf('audit_logs', 'read'))).status).toBe(200);
+    });
+
+    it('copying a role never carries organization:write, domains:write or (to a custom role) audit_logs:read', async () => {
+      const copy = await request(app).post('/api/v1/roles').set(bearer(ownerToken)).send({ name: 'Copy of owner', slug: 'copy_of_owner', copy_from_role_id: ctx.roles.owner });
+      expect(copy.status).toBe(201);
+      const pairs = (await prisma.rolePermission.findMany({ where: { role_id: copy.body.data.id }, select: { permission: { select: { resource: true, action: true } } } })).map((c) => `${c.permission.resource}:${c.permission.action}`);
+      expect(pairs).not.toContain('organization:write');
+      expect(pairs).not.toContain('domains:write');
+      expect(pairs).not.toContain('audit_logs:read');
+    });
+
+    it('ignores such grants already sitting on another role (written before this rule), and the data step removes them', async () => {
+      const custom = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Legacy', slug: 'legacy_wide', description: null } });
+      for (const [resource, action] of [['organization', 'write'], ['domains', 'write'], ['audit_logs', 'read']]) {
+        const permission = await prisma.permission.findFirstOrThrow({ where: { resource, action } });
+        await prisma.rolePermission.create({ data: { role_id: custom.id, permission_id: permission.id, scope: 'all' } });
+      }
+      const legacyUser = await createUserWithRoles(app, ctx, ['doctor']);
+      await prisma.userRole.create({ data: { user_id: legacyUser.userId, role_id: custom.id } });
+      expect((await request(app).get('/api/v1/audit-logs').set(bearer(legacyUser.token))).status).toBe(403);
+      expect((await request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(legacyUser.token)).send({ name: 'Hijacked' })).status).toBe(403);
+
+      const dir = path.join(__dirname, '../../prisma/migrations');
+      const folder = fs.readdirSync(dir).find((f) => f.endsWith('_owner_only_grants_cleanup')) as string;
+      const sql = fs.readFileSync(path.join(dir, folder, 'migration.sql'), 'utf8');
+      const statement = sql.slice(sql.indexOf('-- ---- DATA STEP')).split('
+').filter((l) => !l.trimStart().startsWith('--')).join('
+').trim().replace(/;$/, '');
+      await prisma.$executeRawUnsafe(statement);
+      expect(await prisma.rolePermission.count({ where: { role_id: custom.id } })).toBe(0);
+      // the system Owner and Admin roles keep what §20 gives them
+      expect(await prisma.rolePermission.count({ where: { role_id: ctx.roles.owner, permission: { resource: 'organization', action: 'write' } } })).toBe(1);
+      expect(await prisma.rolePermission.count({ where: { role_id: ctx.roles.admin, permission: { resource: 'audit_logs', action: 'read' } } })).toBe(1);
+    });
   });
 });
