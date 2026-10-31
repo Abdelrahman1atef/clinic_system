@@ -72,6 +72,11 @@ export const updateOrganization = async (id: string, body: Record<string, unknow
   // MVP v1.37 §12 rule 34: the same currency lock as Billing settings.
   await assertCurrencyChangeable(current.id, current.currency, body.currency);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
+  // 054 (MVP v1.54 §5, FR-006): saving the Follow-up policy card (window and allowance) is the owner's choice — the first save
+  // clears the Finish setup item; a later save keeps the first stamp.
+  if (('follow_up_window_days' in data || 'free_follow_ups' in data) && !current.follow_up_policy_confirmed_at) {
+    data.follow_up_policy_confirmed_at = new Date();
+  }
   const updated = await organizationRepository.update(id, data);
   // 045 (§12 rule 36): the cached currency digits follow the change at once.
   if (updated.currency !== current.currency) await currencyChanged(id, updated.currency);

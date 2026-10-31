@@ -20,6 +20,7 @@ import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
+import { followUpChipOf } from './FollowUpBasisNote';
 import { cardPatientName } from './todayGroups';
 import { checkedInMessageKey } from './checkIn';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
@@ -50,6 +51,8 @@ export interface TodayAction {
 export interface TodayChip {
   label: string;
   variant: BadgeVariant;
+  /** 054: the reason behind it (a tooltip). */
+  title?: string;
 }
 
 export interface TodayActionsOptions {
@@ -473,6 +476,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+      // 054 (MVP v1.54 FR-011): *Follow-up 1/2* or *New consultation*, the reason in its title.
+      followUp: followUpChipOf(card.visit_category, card.follow_up_basis, t, i18n.language === 'ar'),
       // 053 phase 1b (RX16): *Prescription ready* (how many when several).
       prescription: showRxPrint ? ({ label: t('today.prescription_ready', { count: readyRx.length }), variant: 'success' } satisfies TodayChip) : null,
     },

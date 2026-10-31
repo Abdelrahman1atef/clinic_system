@@ -21,6 +21,7 @@ import { NoProvidersNotice } from './NoProvidersNotice';
 import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
 import { bookingHint, bookingTypeOf, isRuleType } from '../encounters/visitCategory';
+import { FollowUpBasisNote } from './FollowUpBasisNote';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -463,6 +464,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-3">
           <Select name="room_id" label={t('appointments.room')} value={roomId} error={form.fieldErrors.room_id} onChange={(e) => setRoomId(e.target.value)} options={[{ value: '', label: t('appointments.no_room') }, ...rooms.filter((r) => r.status === 'active').map((r) => ({ value: r.id, label: r.name }))]} />
           <Select name="type" label={t('appointments.type')} hint={category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
+          <FollowUpBasisNote basis={category?.follow_up_basis} />
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
           <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onValueChange={setComplaint} className="md:col-span-2" rows={2} />

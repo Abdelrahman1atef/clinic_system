@@ -31,8 +31,8 @@ interface Item {
 }
 
 const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours', 'branch_providers'];
-// 052 (MVP v1.50 §5): `free_follow_ups` — recommended, done once the clinic chose a number (a clinic from before v1.50 has none).
-const RECOMMENDED = ['profile', 'free_follow_ups', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
+// 054 (MVP v1.54 §5): `follow_up_policy` (replaces 052's `free_follow_ups`) — recommended, done once the owner saved the policy card.
+const RECOMMENDED = ['profile', 'follow_up_policy', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
 
 describe('onboarding checklist — the Finish setup list', () => {
   let ctx: SeededContext;
@@ -172,14 +172,20 @@ describe('onboarding checklist — the Finish setup list', () => {
     expect((await read()).body.first_appointment_at).toBe(first.body.first_appointment_at);
   });
 
-  // 052 (MVP v1.50 §5, owner decision 2026-10-28): a clinic from before v1.50 has no limit until it chooses — recommended, never blocking.
-  it('asks a clinic without a free follow-up allowance to choose one, done once chosen (Admin → Organisation)', async () => {
+  // 054 (MVP v1.54 §5, FR-007, owner decision 2026-10-30): every owner chooses the follow-up policy in one card — recommended,
+  // never blocking; the first save of the window / allowance stamps it, a later save keeps the stamp.
+  it('asks the owner to set the follow-up policy, done once saved (Billing settings → Follow-up policy)', async () => {
     const { item, body } = await read();
-    expect(item('free_follow_ups')).toMatchObject({ required: false, done: false, path: '/admin/org', blocks: [] });
-    expect((await put(`organizations/${ctx.organizationId}`, { free_follow_ups: 1 })).status).toBe(200);
+    expect(item('follow_up_policy')).toMatchObject({ required: false, done: false, path: '/admin/billing#follow-up-policy', blocks: [] });
+    expect(body.items.some((i: { key: string }) => i.key === 'free_follow_ups')).toBe(false);
+    expect((await put(`organizations/${ctx.organizationId}`, { follow_up_window_days: 30, free_follow_ups: 2 })).status).toBe(200);
     const after = await read();
-    expect(after.item('free_follow_ups').done).toBe(true);
+    expect(after.item('follow_up_policy').done).toBe(true);
     expect(after.body.ready).toBe(body.ready);
+    const stamp = (await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).follow_up_policy_confirmed_at;
+    expect(stamp).not.toBeNull();
+    expect((await put(`organizations/${ctx.organizationId}`, { free_follow_ups: 3 })).status).toBe(200);
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).follow_up_policy_confirmed_at).toEqual(stamp);
   });
 
   it('is ready once the required steps are done (messaging stays optional), hides, and comes back when a required step is undone', async () => {
