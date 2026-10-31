@@ -86,6 +86,8 @@ npm run seed                         # idempotent: org/branch/permissions/system
 # DEV_QUICK_LOGIN=true (server/.env)  → one-click per-user sign-in on the login page; server mounts it only with NODE_ENV=development, client only in Vite dev builds
                                       #   027: the same flag also gives the operator console (admin/, port 5174) a *Dev sign-in* button for the oldest active platform owner
                                       #   (`POST /api/v1/dev/platform-quick-login`; create that owner first with `node dist/cli/platform-bootstrap.js` / `npx tsx src/cli/platform-bootstrap.ts`)
+# DEV_TIME_TRAVEL=true (server/.env, with NODE_ENV=development)  → 055: a *Dev clock* control in the clinic header moves the API and the browser
+                                      #   clock together (`GET/PUT/DELETE /api/v1/dev/clock`, Redis `dev:clock:offset_ms`; DB defaults stay real; no control in admin/)
 npm run typecheck                    # tsc --noEmit (src + tests)
 node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
@@ -821,7 +823,7 @@ server/src/
                                      #   tests/prescriptions/{child-dosing,repeat-summary,front-desk}, tests/patients/{allergy-pregnancy,allergy-rules}.
   # 054 (follow-up policy — the tester's scenario and the owner's decisions of 2026-10-30; MVP v1.54 §5, §8, §9 rule 23, §19 — see
                                      #   specs/054-follow-up-policy/): migration 20261030200000_follow_up_policy (appointments.visit_category +
-                                     #   follow_up_window_days_snapshot / free_follow_ups_snapshot, organizations.follow_up_policy_confirmed_at, backfill from
+                                     #   tables follow_up_entitlements (window, allowed count, fee snapshot, dates, closed state; forced RLS, tenant-tables KEEP) and follow_up_redemptions (slot, unique per appointment and per entitlement slot) written by the arrival decision's `record` in the same transaction, organizations.follow_up_policy_confirmed_at, backfill from
                                      #   the live visit, rollback prisma/rollback/20261030200000_follow_up_policy.sql). shared/visit-category.ts
                                      #   arrivalCategoryFor (the rule over ARRIVALS: anchor = latest new-consultation arrival, its own snapshotted window /
                                      #   allowance, closed case, treatment sessions never count; result carries `basis`); visitCategoryFor kept for the

@@ -3856,6 +3856,19 @@
       "export": "تصدير"
     }
   },
+  "dev_clock": {
+    "open": "ساعة التطوير",
+    "title": "ساعة التطوير",
+    "hint": "للتطوير فقط: تنقل ساعة الخادم والتطبيق معًا. السجلات المحفوظة تحمل أوقاتًا منقولة، وقيم قاعدة البيانات الافتراضية تبقى حقيقية.",
+    "simulated": "وقت محاكى: {{date}}",
+    "real": "الوقت الحقيقي",
+    "minus_day": "−١ يوم",
+    "plus_day": "+١ يوم",
+    "reset": "إعادة الضبط",
+    "date": "الانتقال إلى تاريخ",
+    "apply": "تطبيق التاريخ",
+    "close": "إغلاق"
+  },
   "topbar": {
     "branch": "الفرع",
     "menu": "القائمة الرئيسية",
@@ -4016,7 +4029,7 @@
     "none": "لا توجد جلسة محجوزة أو منفّذة بعد.",
     "summary": "الجلسات: أُنجزت {{done}} من {{total}} · محجوزة {{booked}}",
     "last_reason": "آخر تعديل: {{reason}}",
-    "label": "الجلسة {{number}} من {{total}}",
+    "label": "الجلسة {{number}} من {{total}} مخططة",
     "label_plain": "الجلسة {{number}}",
     "visit_plain": "جلسة من الخطة",
     "expected": "الجلسات المتوقعة",
@@ -4032,7 +4045,7 @@
       "cancelled": "ملغاة",
       "no_show": "لم يحضر"
     },
-    "chip": "جلسة {{number}}/{{total}}",
+    "chip": "الجلسة {{number}} من {{total}} مخططة",
     "chip_plain": "جلسة {{number}}",
     "session_of": "جلسة من خطة علاج",
     "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
@@ -4040,11 +4053,21 @@
     "link_to": "جلسة من {{plan}}",
     "unlink": "ليست جلسة"
   },
+  "pendingClassification": {
+    "chip": "بانتظار التصنيف",
+    "hint": "لا رسوم كشف ولا إعفاء بعد - يصنّف الطبيب الزيارة.",
+    "title": "هذه الزيارة بانتظار تصنيفها",
+    "text": "لدى المريض خطة علاج مفتوحة ولم تُربط الزيارة بها. حدّد نوع الزيارة قبل إكمالها.",
+    "as_session": "جلسة من {{plan}}",
+    "as_consultation": "كشف جديد أو متابعة",
+    "done": "تم تصنيف الزيارة"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "استشارة جديدة",
       "follow_up": "متابعة",
       "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف",
       "emergency": "طارئة"
     },
     "nth_ordinal_one": "{{count}}",
@@ -4315,7 +4338,9 @@
     "no_lines": "لا توجد بنود بعد",
     "consultation_line": {
       "new_consultation": "استشارة جديدة",
-      "follow_up": "استشارة متابعة"
+      "follow_up": "استشارة متابعة",
+      "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف"
     },
     "plan": "خطة العلاج",
     "open_plan": "فتح الخطة",

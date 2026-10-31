@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react';
 import { Button } from '../components/ui';
@@ -10,6 +11,9 @@ import QueueDrawerButton from './QueueDrawerButton';
 import UserMenu from './UserMenu';
 import BranchSwitcher from './BranchSwitcher';
 import HelpButton from '../components/help/HelpButton';
+
+// DEVELOPMENT ONLY (feature 055): the dev clock; `import.meta.env.DEV` is the literal `false` in a production build.
+const DevClockControl = import.meta.env.DEV ? lazy(() => import('./DevClockControl')) : null;
 
 export interface TopHeaderProps {
   /** The main-menu button: collapses / expands the side menu, or opens it as a drawer on a narrow screen. */
@@ -48,6 +52,11 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
         <div className="hidden lg:block">
           <LanguageToggle />
         </div>
+        {DevClockControl && (
+          <Suspense fallback={null}>
+            <DevClockControl />
+          </Suspense>
+        )}
         <HelpButton />
         <UserMenu />
       </div>

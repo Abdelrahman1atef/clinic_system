@@ -3788,6 +3788,19 @@
       "export": "Export"
     }
   },
+  "dev_clock": {
+    "open": "Dev clock",
+    "title": "Development clock",
+    "hint": "Development only: moves the API clock and the app clock together. Records saved keep shifted times; database defaults stay real.",
+    "simulated": "Simulated: {{date}}",
+    "real": "Real time",
+    "minus_day": "−1 day",
+    "plus_day": "+1 day",
+    "reset": "Reset",
+    "date": "Go to date",
+    "apply": "Set date",
+    "close": "Close"
+  },
   "topbar": {
     "branch": "Branch",
     "menu": "Main menu",
@@ -3940,7 +3953,7 @@
     "none": "No session is booked or held yet.",
     "summary": "Sessions {{done}} of {{total}} done · {{booked}} booked",
     "last_reason": "Last change: {{reason}}",
-    "label": "Session {{number}} of {{total}}",
+    "label": "Session {{number}} of {{total}} planned",
     "label_plain": "Session {{number}}",
     "visit_plain": "Session of the plan",
     "expected": "Expected sessions",
@@ -3956,7 +3969,7 @@
       "cancelled": "Cancelled",
       "no_show": "No-show"
     },
-    "chip": "Session {{number}}/{{total}}",
+    "chip": "Session {{number}} of {{total}} planned",
     "chip_plain": "Session {{number}}",
     "session_of": "Session of a treatment plan",
     "session_of_hint": "A session of an open plan has no consultation fee.",
@@ -3964,11 +3977,21 @@
     "link_to": "Session of {{plan}}",
     "unlink": "Not a session"
   },
+  "pendingClassification": {
+    "chip": "Pending classification",
+    "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
+    "title": "This visit is waiting for its classification",
+    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "as_session": "Session of {{plan}}",
+    "as_consultation": "New consultation or follow-up",
+    "done": "Visit classified"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
       "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification",
       "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
@@ -4235,7 +4258,9 @@
     "no_lines": "No lines yet",
     "consultation_line": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up consultation"
+      "follow_up": "Follow-up consultation",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification"
     },
     "plan": "Treatment plan",
     "open_plan": "Open the plan",

@@ -14,7 +14,7 @@ import { dateLocale } from '../../utils/date';
  */
 export type RowCategory = VisitCategory | 'emergency';
 
-export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'treatment_session', 'emergency'];
+export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'treatment_session', 'pending_classification', 'emergency'];
 
 export const rowCategoryOf = (type: AppointmentType, category: VisitCategory | null | undefined): RowCategory | null =>
   type === 'emergency' ? 'emergency' : (category ?? null);
@@ -32,6 +32,12 @@ export const CATEGORY_TONE: Record<RowCategory, { row: string; label: string; do
     row: 'border-s-4 border-s-visit-followup bg-visit-followup-bg',
     label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',
     dot: 'bg-visit-followup',
+  },
+  // Owner review 2026-10-31: waiting for the doctor's classification - the warning tokens, never a colour of its own.
+  pending_classification: {
+    row: 'border-s-4 border-s-warning bg-warning-bg',
+    label: 'border-warning bg-warning-bg text-warning-text',
+    dot: 'bg-warning',
   },
   emergency: {
     row: 'border-s-4 border-s-visit-emergency bg-visit-emergency-bg',

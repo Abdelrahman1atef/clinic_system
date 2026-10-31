@@ -7,7 +7,7 @@ import './encounter.visit-category';
 import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
-  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
+  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateClassifyVisit, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
   validateVisitCategory,
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
@@ -26,6 +26,7 @@ encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdate
 // 021 research R11 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion.
 encounters.put('/:id/follow-up', requirePermission('encounters', 'update'), validateUpdateFollowUp, validateRequest, c.updateFollowUp);
 // 021 research R35 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope.
+encounters.put('/:id/classification', requirePermission('encounters', 'update'), validateClassifyVisit, validateRequest, c.classifyVisit);
 encounters.put('/:id/treatment-plan', requirePermission('encounters', 'update'), validateSetTreatmentPlan, validateRequest, c.setTreatmentPlan);
 encounters.put('/:id/case', requirePermission('encounters', 'update'), validateSetCase, validateRequest, c.setCase);
 // 021 research R12 (MVP v1.16 §9 rule 22, §20 v1.16 note): chart-derived suggestions — reading needs Encounters Read and

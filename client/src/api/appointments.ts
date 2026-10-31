@@ -448,7 +448,7 @@ export const reschedule = async (id: string, input: { date?: string; start_time?
 
 // ---- 021 US20 visit category (MVP v1.16 §9 rule 23, §8 rule 20) ------------------------------------------------
 
-export type VisitCategory = 'new_consultation' | 'follow_up' | 'treatment_session';
+export type VisitCategory = 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
 
 /** 056 (MVP v1.56 FR-005): *Session 2 of 3 - TP-...* (`of` is `null` while the plan has no estimate). */
 export interface PlanSessionLabel {

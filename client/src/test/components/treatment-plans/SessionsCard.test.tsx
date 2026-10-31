@@ -42,8 +42,8 @@ describe('<SessionsCard>', () => {
   it('reads Sessions 1 of 3 done · 1 booked, lists the sessions and greys the cancelled one', () => {
     renderCard();
     expect(screen.getByTestId('sessions-summary')).toHaveTextContent('Sessions 1 of 3 done · 1 booked');
-    expect(screen.getByText('Session 1 of 3')).toBeInTheDocument();
-    expect(screen.getByText('Session 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Session 1 of 3 planned')).toBeInTheDocument();
+    expect(screen.getByText('Session 2 of 3 planned')).toBeInTheDocument();
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 

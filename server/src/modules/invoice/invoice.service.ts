@@ -15,6 +15,7 @@ import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared
 import * as auditService from '../audit/audit.service';
 import * as coverageService from '../patient/patient.coverage.service';
 import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
+import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
@@ -488,6 +489,8 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
     state,
     invoice: billing ? { id: billing.id, invoice_number: billing.invoice_number, status: billing.status } : null,
     no_charge_reason: enc.no_charge_reason,
+    // Owner review 2026-10-31: a treatment session reads with its plan and its session number (*Session 2 of 3 planned*).
+    session: enc.treatment_plan_id && enc.visit_category === 'treatment_session' ? ((await sessionLabels([enc.treatment_plan_id], actor.organization_id)).byEncounter.get(enc.id) ?? null) : null,
   };
 };
 

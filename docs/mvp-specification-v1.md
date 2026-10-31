@@ -8,6 +8,11 @@
 > Accepted / In-progress plan: no consultation fee, never anchors or uses a follow-up); §12 rule 14 and rule 27 (system no-charge
 > reason `treatment_session`); §19; §20 note (no new permission pair); migrations `20261031100000_treatment_sessions_enum` and
 > `20261031100100_treatment_sessions`.)
+> (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
+> tooling — `DEV_TIME_TRAVEL=true` together with an explicit `NODE_ENV=development` mounts `/api/v1/dev/clock` and shows a
+> *Dev clock* control in the clinic app header that moves the API process clock and the browser clock together (Redis
+> `dev:clock:offset_ms`, survives a restart until *Reset*); database defaults such as `created_at` stay real; nothing exists
+> in production, test or any other build. No entity, permission or business rule changes — Appendix B only.)
 > (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
 > times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
 > `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
@@ -16,7 +21,7 @@
 > (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
 > session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
 > (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
-> (replaces `free_follow_ups`); §8 `Appointment.visit_category` and its two policy snapshots; §19 column and index; §21
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category`; entities `FollowUpEntitlement` (one per new-consultation arrival: patient, provider, anchor appointment, window days, allowed count — empty = no limit —, fee snapshot, starts_on / ends_on, closed state) and `FollowUpRedemption` (one per follow-up arrival that uses it, with its slot number; unique per appointment and per slot — owner review 2026-10-31); §19 tables, column and index; §21
 > Clinic Workspace; migration `20261030200000_follow_up_policy`.)
 > (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
@@ -1675,7 +1680,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
 | treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
 | visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
-| follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
+| *(v1.54)* follow_up_entitlements, follow_up_redemptions | tables | | on a new-consultation arrival the system records a `FollowUpEntitlement` with the clinic's window and allowance of that day (empty allowance = no limit) and the consultation fee of that day; each follow-up arrival that uses it records a `FollowUpRedemption` (slot 1, 2, … unique per entitlement and per appointment); the window of that anchor reads them, never today's settings; a later arrival that finds one ended marks it closed |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
@@ -7453,6 +7458,10 @@ TLS_ASK_TOKEN=                          # optional shared secret the reverse pro
 # One-click sign-in as any active user from the login screen (GET/POST /api/v1/dev/quick-login, no password).
 # Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes.
 DEV_QUICK_LOGIN=false
+# v1.55 — the dev clock: a header control that moves the API and the app clock (GET/PUT/DELETE /api/v1/dev/clock, loopback +
+# same-site only). Honoured only when NODE_ENV is explicitly `development`; test and production never mount the routes. Database
+# defaults (created_at …) stay real; timers and Redis TTLs are untouched. The operator console has no control.
+DEV_TIME_TRAVEL=false
 ```
 
 ---

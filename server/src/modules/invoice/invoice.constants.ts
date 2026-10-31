@@ -48,7 +48,7 @@ export const INVOICE_PREFIX = 'INV';
  * Stored descriptions of the lines billing writes itself (the stored text is not translated — the client names a consultation
  * line from the invoice's `encounter.visit_category` and keeps this text as the fallback).
  */
-export const CONSULTATION_DESCRIPTION = { new_consultation: 'New consultation', follow_up: 'Follow-up consultation', treatment_session: 'Treatment session' } as const;
+export const CONSULTATION_DESCRIPTION = { new_consultation: 'New consultation', follow_up: 'Follow-up consultation', treatment_session: 'Treatment session', pending_classification: 'Pending classification' } as const;
 
 /** The cancellation reason of a draft whose visit was cancelled after a reopen (review fix 4). */
 export const VISIT_CANCELLED_REASON = 'visit cancelled';

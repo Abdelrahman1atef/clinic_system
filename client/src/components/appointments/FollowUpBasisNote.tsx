@@ -33,6 +33,9 @@ export const followUpChipOf = (
   t: TFunction,
   arabic: boolean
 ): { label: string; title: string; variant: 'info' | 'warning' } | null => {
+  // Owner review 2026-10-31: no fee and no exemption until the doctor classifies the visit; a session has its own chip.
+  if (category === 'pending_classification') return { label: t('pendingClassification.chip'), title: t('pendingClassification.hint'), variant: 'warning' };
+  if (category === 'treatment_session') return null;
   const title = followUpBasisText(basis, t, arabic);
   if (!basis || !category || !title) return null;
   if (category === 'follow_up') {
