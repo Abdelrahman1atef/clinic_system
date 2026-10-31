@@ -192,6 +192,8 @@ enum EncounterStatus {
 enum VisitCategory {
   new_consultation
   follow_up
+  /// 056 (MVP v1.56 §9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
+  treatment_session
 }
 
 enum DiagnosisType {
@@ -469,6 +471,7 @@ model Organization {
   prescription_diagnoses    PrescriptionDiagnosis[]
   /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
   prescription_sets         PrescriptionSet[]
+  plan_agreements           PlanAgreement[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -519,6 +522,8 @@ model Organization {
   /// 049 (MVP v1.47 §5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
   default_new_consultation_fee Decimal?           @db.Decimal(13, 3)
   default_follow_up_fee        Decimal?           @db.Decimal(13, 3)
+  /// 054 (MVP v1.54 §5, §9 rule 23): the first save of the Follow-up policy card — the Finish setup item clears once set.
+  follow_up_policy_confirmed_at DateTime?
   /// 049 (§5 SR3): the first save of the billing settings — invoices are issued only once it is set (§12 rule 17).
   billing_confirmed_at         DateTime?
   payment_terms_days           Int                @default(0) @db.SmallInt
@@ -735,6 +740,7 @@ model User {
   /// 053 phase 1b (RX18): the user's own prescription sets, and the sets they created.
   prescription_sets_owned   PrescriptionSet[] @relation("PrescriptionSetOwner")
   prescription_sets_created PrescriptionSet[] @relation("PrescriptionSetCreatedBy")
+  plan_agreements_accepted  PlanAgreement[]   @relation("PlanAgreementAcceptedBy")
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -1161,6 +1167,13 @@ model Appointment {
   call_count          Int                 @default(0)
   /// 046 (MVP v1.44 §8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
   early_from_date     DateTime?           @db.Date
+  /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
+  visit_category      VisitCategory?
+  /// 054: on a new-consultation arrival, the clinic's policy of that day (NULL = no limit for the count) — FU-005.
+  follow_up_window_days_snapshot Int?     @db.SmallInt
+  free_follow_ups_snapshot       Int?     @db.SmallInt
+  /// 056 (MVP v1.56 §8): the open treatment plan this appointment is a session of.
+  treatment_plan_id   String?             @db.Uuid
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
@@ -1181,11 +1194,13 @@ model Appointment {
   waitlist_entry WaitlistEntry?
   /// Spec §9 (v1.15): the intake this appointment carries (0..1).
   intake         VisitIntake?
+  treatment_plan TreatmentPlan? @relation("AppointmentSessionPlan", fields: [treatment_plan_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, appointment_number])
   @@index([branch_id, date, status])
   @@index([provider_id, date])
   @@index([patient_id])
+  @@index([treatment_plan_id])
   /// Spec §19 (v1.16)
   @@index([rebooked_from])
   /// Spec §19 (v1.20): reschedule moves (reports)
@@ -1266,6 +1281,8 @@ model Encounter {
   branch_id         String          @db.Uuid
   organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
+  /// 056 (MVP v1.56 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
+  treatment_plan_id String?         @db.Uuid
   patient_id        String          @db.Uuid
   provider_id       String          @db.Uuid
   encounter_number  String
@@ -1303,6 +1320,7 @@ model Encounter {
   branch                Branch                       @relation(fields: [branch_id], references: [id])
   organization          Organization?                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   appointment           Appointment?                 @relation(fields: [appointment_id], references: [id])
+  treatment_plan        TreatmentPlan?               @relation("EncounterSessionPlan", fields: [treatment_plan_id], references: [id], onDelete: SetNull)
   patient               Patient                      @relation(fields: [patient_id], references: [id])
   provider              User                         @relation("EncounterProvider", fields: [provider_id], references: [id])
   creator               User                         @relation("EncounterCreatedBy", fields: [created_by], references: [id])
@@ -1322,6 +1340,7 @@ model Encounter {
 
   @@unique([organization_id, encounter_number])
   @@index([patient_id, encounter_date])
+  @@index([treatment_plan_id])
   @@index([branch_id, encounter_date])
   @@index([provider_id, status])
   @@index([appointment_id])
@@ -1667,6 +1686,13 @@ model TreatmentPlan {
   completed_at               DateTime?
   cancelled_at               DateTime?
   cancel_reason              String?               @db.Text
+  /// 057 (MVP v1.57 §11): per session (every plan before v1.57) or one fixed agreed price - chosen when the plan is accepted.
+  pricing_mode               PlanPricingMode       @default(per_session)
+  /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
+  expected_session_count     Int?                  @db.SmallInt
+  session_count_reason       String?               @db.Text
+  session_count_changed_at   DateTime?
+  session_count_changed_by   String?               @db.Uuid
   amends_plan_id             String?               @db.Uuid
   created_at                 DateTime              @default(now())
   updated_at                 DateTime              @updatedAt
@@ -1682,6 +1708,11 @@ model TreatmentPlan {
   procedures              Procedure[]
   acknowledgment_document Document?        @relation("PlanAcknowledgmentDocument", fields: [acknowledgment_document_id], references: [id], onDelete: SetNull)
   invoices                Invoice[]
+  /// 056: the appointments and visits booked / linked as sessions of this plan.
+  session_appointments    Appointment[]    @relation("AppointmentSessionPlan")
+  session_encounters      Encounter[]      @relation("EncounterSessionPlan")
+  /// 057: the agreement history (version 1 at acceptance; later versions by amendment or approved extra cost).
+  agreements              PlanAgreement[]
 
   @@unique([organization_id, plan_number])
   @@index([patient_id, status])
@@ -1707,6 +1738,8 @@ model TreatmentPhase {
 
   treatment_plan TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
   procedures     PlannedProcedure[]
+  /// 057: the invoice lines that bill this phase of a fixed plan.
+  agreement_lines InvoiceItem[]
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -2257,6 +2290,20 @@ enum LineKind {
   procedure
   medication
   other
+  /// 057 (MVP v1.57 §12): a line of a fixed-price treatment plan's agreement (the whole plan, or one phase of it) - cash only.
+  plan_agreement
+}
+
+/// 057 (MVP v1.57 §11): how a treatment plan is priced - per planned item as before, or one agreed price.
+enum PlanPricingMode {
+  per_session
+  fixed_plan
+}
+
+/// 057: a fixed plan is billed in one invoice or one invoice per phase.
+enum PlanBillingSchedule {
+  full
+  by_phase
 }
 
 enum InvoiceStatus {
@@ -2329,6 +2376,8 @@ enum NoChargeReason {
   free_follow_up
   covered_by_plan
   waived
+  /// 056 (MVP v1.56 §12 rule 27): a session visit of an open plan with nothing billable.
+  treatment_session
 }
 
 model ServiceCategory {
@@ -2436,6 +2485,9 @@ model InvoiceItem {
   service_id           String?  @db.Uuid
   procedure_id         String?  @db.Uuid
   planned_procedure_id String?  @db.Uuid
+  /// 057 (MVP v1.57 §12): the agreement version and phase a `plan_agreement` line bills.
+  plan_agreement_id    String?  @db.Uuid
+  treatment_phase_id   String?  @db.Uuid
   line_kind            LineKind @default(procedure)
   description          String   @db.VarChar(255)
   quantity             Int      @default(1)
@@ -2455,10 +2507,14 @@ model InvoiceItem {
   service           Service?          @relation(fields: [service_id], references: [id])
   procedure         Procedure?        @relation(fields: [procedure_id], references: [id])
   planned_procedure PlannedProcedure? @relation(fields: [planned_procedure_id], references: [id])
+  plan_agreement    PlanAgreement?    @relation(fields: [plan_agreement_id], references: [id], onDelete: SetNull)
+  treatment_phase   TreatmentPhase?   @relation(fields: [treatment_phase_id], references: [id], onDelete: SetNull)
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
   @@index([invoice_id])
+  @@index([plan_agreement_id])
+  @@index([treatment_phase_id])
   @@index([organization_id])
   @@index([procedure_id])
   @@index([planned_procedure_id])
@@ -4985,4 +5041,35 @@ model PrescriptionSet {
   @@unique([organization_id, seed_key])
   @@index([organization_id, owner_user_id, is_active])
   @@map("prescription_sets")
+}
+
+
+/// 057 (MVP v1.57 §11): the pricing agreement of a treatment plan - version 1 at acceptance for both modes (per session records the plan
+/// total as a reference only); the live agreement is the latest version without `superseded_at`. Plans accepted before v1.57 have no row.
+model PlanAgreement {
+  id                String               @id @default(uuid()) @db.Uuid
+  organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  treatment_plan_id String               @db.Uuid
+  version           Int                  @db.SmallInt
+  pricing_mode      PlanPricingMode
+  agreed_total      Decimal              @db.Decimal(13, 3)
+  currency          String               @db.VarChar(3)
+  billing_schedule  PlanBillingSchedule?
+  /// By phase only: [{ phase_id, amount }], adding up to `agreed_total`.
+  phase_amounts     Json?
+  /// The clinic's VAT settings of the day: { vat_rate, vat_exempt_citizens }.
+  vat_snapshot      Json
+  accepted_by       String?              @db.Uuid
+  accepted_at       DateTime             @default(now())
+  reason            String?              @db.Text
+  superseded_at     DateTime?
+
+  organization   Organization    @relation(fields: [organization_id], references: [id])
+  treatment_plan TreatmentPlan   @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  acceptor       User?           @relation("PlanAgreementAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull)
+  lines          InvoiceItem[]
+
+  @@unique([treatment_plan_id, version])
+  @@index([organization_id])
+  @@map("plan_agreements")
 }

@@ -9,9 +9,9 @@
  */
 
 export type FileTypeValue = 'cash' | 'discount' | 'insurance';
-export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other';
+export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other' | 'plan_agreement';
 export type InvoiceStatusValue = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
-export type VisitCategoryValue = 'new_consultation' | 'follow_up';
+export type VisitCategoryValue = 'new_consultation' | 'follow_up' | 'treatment_session';
 
 /** Decimal money (number or "12.50") to integer cents — two-decimal only (the reference fixture); clinic code uses `toUnits`. */
 export const toCents = (value: number | string): number => Math.round(Number(value) * 100);
@@ -190,9 +190,12 @@ export interface ConsultationFeeInput {
  * clinic default. 049 (MVP v1.47 §5 SR2): `null` when neither was chosen — the fee is **not set**, never read as 0.
  */
 export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
-  category === 'new_consultation'
-    ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
-    : (provider.follow_up_fee ?? settings.default_follow_up_fee);
+  // 056 (MVP v1.56 §12 rule 14): a session of an open treatment plan has no consultation fee - never *not set*.
+  category === 'treatment_session'
+    ? 0
+    : category === 'new_consultation'
+      ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
+      : (provider.follow_up_fee ?? settings.default_follow_up_fee);
 
 /** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
 export type CheckinPaymentRuleValue = 'full_share' | 'any_amount';

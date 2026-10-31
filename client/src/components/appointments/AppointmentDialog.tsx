@@ -10,6 +10,7 @@ import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
+import { LiveFollowUpNote } from './FollowUpBasisNote';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { STATUS_VARIANT } from './CalendarGrid';
@@ -362,6 +363,9 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           {a.early_from_date && <Badge variant="warning">{t('appointments.early.moved_from', { date: a.early_from_date.slice(0, 10) })}</Badge>}
           <IncompleteBadge patient={a.patient} />
         </div>
+        {mode === 'view' && canUpdate && appointmentsApi.offersCheckIn(next) && (
+          <LiveFollowUpNote patientId={a.patient_id} providerId={a.provider_id} date={a.date.slice(0, 10) === localToday() ? localToday() : a.date.slice(0, 10)} />
+        )}
 
         {/* 014 P4 (S008-5): the patient's alerts, where the front desk and the doctor already are. */}
         {PATIENT_ALERTS.map(({ key, field }) => {

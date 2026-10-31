@@ -40,6 +40,8 @@ interface BookingRequest {
   duration?: number;
   notes?: string;
   rebookedFrom?: { id: string; number: string };
+  /** 056 (MVP v1.56): *Book session* from a treatment plan. */
+  treatmentPlan?: { id: string; number: string };
 }
 
 /** Spec §8 calendar views: day (by provider/room) and week (one provider), with booking and actions. */
@@ -90,6 +92,7 @@ export default function Appointments() {
         duration: request.duration,
         notes: request.notes,
         rebooked_from: request.rebookedFrom,
+        treatment_plan: request.treatmentPlan,
       },
     });
     navigate(location.pathname, { replace: true, state: null });

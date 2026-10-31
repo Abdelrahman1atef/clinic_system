@@ -1,6 +1,37 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.52 (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
+> **Document Version:** 1.57 (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
+> `specs/057-pricing-agreement/spec.md`): §11 `TreatmentPlan.pricing_mode` (per session — every plan before v1.57 and the default — or fixed
+> plan), entity `PlanAgreement` (version 1 at acceptance for both modes; the live agreement = the latest version not superseded) and rules
+> 20–23 (the pricing choice at acceptance, the agreed total and Full / By phase schedule, enforcement of the agreed total, old plans
+> untouched); §12 `LineKind.plan_agreement`, `InvoiceItem.plan_agreement_id` / `treatment_phase_id` and the fixed-plan billing rule (cash
+> only, VAT as a service line, never above the agreement, credit notes and cancelled invoices free the amount, visits leave a fixed plan's
+> planned work to the agreement); §19 table and indexes; §20 note (no new permission pair); migrations
+> `20261031200000_pricing_agreement_enum` and `20261031200100_pricing_agreement`.)
+> (1.56 — 2026-10-31, feature 056 (treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11, see
+> `specs/056-treatment-sessions/spec.md`): §11 `TreatmentPlan.expected_session_count` and rules 17–19 (the doctor's estimate of the
+> plan's visits — a medical reason when raising it after acceptance, every change audited; sessions are *computed* from linked
+> visits and appointments, numbered Session k of N, nothing for the doctor to fill in); §8 `Appointment.treatment_plan_id`; §9
+> `Encounter.treatment_plan_id`, rule 23 — `visit_category` += `treatment_session` (an arrival booked or linked as a session of an
+> Accepted / In-progress plan: no consultation fee, never anchors or uses a follow-up); §12 rule 14 and rule 27 (system no-charge
+> reason `treatment_session`); §19; §20 note (no new permission pair); migrations `20261031100000_treatment_sessions_enum` and
+> `20261031100100_treatment_sessions`.)
+> (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
+> times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
+> `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
+> walk-in, early check-in), not at a completed visit: the paid new-consultation arrival anchors the follow-up window
+> whether or not the doctor opened the visit; the category is fixed on the appointment with the clinic's policy of that day
+> (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
+> session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
+> (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category` and its two policy snapshots; §19 column and index; §21
+> Clinic Workspace; migration `20261030200000_follow_up_policy`.)
+> (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
+> §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
+> (migration `20261030100000_services_need_diagnosis_on`); §12 rule 37 — *My collections* over a period `from`–`to` (at
+> most 31 days, `by_day`, the slip prints the period); §10 rule 12 — every tooth picker opens on both dentitions whatever the
+> age.)
+> (1.52 — 2026-10-30, clinic feedback 2026-10-30 (owner's request): §8 rule 27 — a past day's
 > waiting room is no longer without actions: its visits keep *Open visit* (a visit that exists), *Close visit* (an In-progress
 > visit) and *Patient file*, on the table as on the cards; check-in, call, starting a visit, payment, intake, no-show and
 > booking stay today's only. No server change — `POST /encounters/:id/complete` has never depended on the day.)
@@ -726,8 +757,9 @@ erDiagram
 | onboarding_hidden_at | Timestamp | Optional           | *v1.26* — the Owner/Admin hid the onboarding checklist (§26 G22) |
 | billing_confirmed_at | Timestamp | Optional           | *v1.47* — the first save of the billing settings (§12 rule 12; §5 SR3) — no invoice is issued before it |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
-| services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write) |
+| services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write). *v1.53* (owner 2026-10-30): a clinic is **created with it on** (console, sign-up, bootstrap and demo CLIs, dev seed); the clinics that existed were switched on once by migration; the Owner may turn it off |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
+| follow_up_policy_confirmed_at | Timestamp | Optional | *v1.54* — the first save of the *Follow-up policy* card (window, follow-ups, follow-up fee — Administration → Billing settings, Owner); the *Finish setup* item `follow_up_policy` is done once it is set (it replaces `free_follow_ups`); the migration stamps the clinics that had chosen an allowance |
 | free_follow_ups    | SmallInt  | Optional, 1–20       | *v1.50* — follow-ups without a service allowed in the window of §9 rule 23 before the next visit is a new consultation; empty = no limit. New clinics are created with 1 (by the application — console provisioning, self-service sign-up, `bootstrap`, the demo clinic, the seed; no database default); clinics created before v1.50 keep it empty (the rule as before) and are offered the recommended *Finish setup* step `free_follow_ups` (SR1) (Organization Write) |
 | prescription_paper_size | Enum | a5 / a4, Default: a5 | *v1.51* — the paper of the prescription print (§28 RX15) (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -1649,6 +1681,9 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
+| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
@@ -2058,7 +2093,8 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
-| visit_category     | Enum      | new_consultation/follow_up | *v1.16* — fixed when the encounter is created (rule 23) |
+| visit_category     | Enum      | new_consultation/follow_up/treatment_session | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the open plan this visit is a session of: copied from its appointment, set by its first procedure of a plan, or linked by hand (`PUT /encounters/:id/treatment-plan`, In-progress visit; an unlink is refused while the visit has procedures of that plan) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
 | reopened_at / reopened_by | Timestamp / UUID | Optional | *v1.44* — the latest reopen of a completed visit (rule 25) |
@@ -2366,6 +2402,26 @@ Appointment → Completed
     recommended *Finish setup* step, §5 SR1), so no clinic that did not choose it suddenly charges a consultation.
     Exceptions are an invoice discount of 100 % (§12 rule 30) or *Mark no charge* (§12 rule 27). The visit-category
     answer (`GET /appointments/visit-category`) carries `free_follow_ups`.
+    *v1.54* (feature 054, owner decisions 2026-10-30 D1–D6) — **The arrival decides.** The category of an arrival is `follow_up`
+    when the patient's latest **new-consultation arrival** with the same provider (an appointment that reached Awaiting payment,
+    Checked-in, In-progress or Completed — a walk-in too; not cancelled, not a no-show; whether or not the doctor opened or closed
+    its visit) is no more than the window of **that arrival's snapshot** days before (inclusive, organisation time zone), the
+    provider has not closed the case since (rule 24), and the follow-up arrivals since it that use the allowance are fewer than
+    its snapshotted allowance (empty = no limit); otherwise `new_consultation`, which becomes the next anchor and stores the
+    clinic's window and allowance of its day (changing the policy later never moves an existing window). A follow-up arrival
+    uses the allowance unless its visit has a completed service (a treatment session). The category is written on the
+    appointment in the arrival's own write, under a lock on (organisation, patient, provider) so two simultaneous check-ins
+    cannot both take the last free follow-up, and is copied to the visit created from it; it is never recomputed. The Owner sets
+    the window (1–365 days), the follow-ups it holds (1–20 or no limit) and the follow-up fee in one *Follow-up policy* card
+    (Billing settings); new clinics keep 14 days and 1 follow-up. `GET /appointments/visit-category` and the Today card carry
+    `follow_up_basis` `{ reason: first_visit | in_window | allowance_used | window_passed | case_closed, anchor, window_ends_on,
+    used, allowed }`; booking, the walk-in dialog, the appointment dialog's check-in and the Today card show it. The desk cannot
+    override it — only the doctor's *Treatment finished* ends a window early.
+    *v1.56* — **Treatment session.** An arrival whose appointment is linked to an Accepted / In-progress treatment plan (§11 rule 19), and a
+    visit created with such a link, is category `treatment_session`: it has **no consultation fee** (§12 rule 14) and the check-in lets
+    the patient straight in; it never anchors a follow-up window and never uses a follow-up (rule 23 above), but a case the doctor
+    closes on it still ends the window (rule 24). Its procedures are billed as before. Linking a visit later does not change the
+    category fixed at its arrival.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -2703,6 +2759,10 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
     - The picker returns the stored numbers of this section (Universal 1–32, FDI 51–85).
     - It shows the patient's teeth when the user may read the chart (`dental_chart:read`) and the chart exists;
       otherwise it shows a plain dentition, adult or child by rule 2, without reading or creating a chart.
+    - *v1.53* (owner decision 2026-10-30): the picker opens on **Mixed** — permanent and primary teeth together, whatever
+      the patient's age or chart type; teeth the chart has no record of are drawn blank and may be chosen (a service on one
+      adds its record to the chart, as before). *Permanent* / *Primary* narrow the view. On a chart, the region buttons
+      (*Upper*, *Lower*, …) pick only the teeth the chart has. The chart itself keeps its type (rules 2–3).
 13. *v1.10* — **Add to chart**: a finding with tooth numbers, on an in-progress encounter, whose catalogue entry maps
     to a condition type or a tooth status, can be recorded on the patient's chart by a user with Dental Chart Write.
     - A condition mapping adds one active, whole-tooth condition per tooth, linked to the encounter, with the
@@ -3106,9 +3166,27 @@ POST   /api/v1/report-events                          # Audit a produced report 
 | completed_at       | Timestamp | Optional             | When all procedures done           |
 | cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
 | cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
+| pricing_mode       | Enum      | per_session/fixed_plan, default per_session | *v1.57* — how the plan is priced; chosen when the plan is accepted; every plan accepted before v1.57 stays per session (no re-pricing) |
+| expected_session_count | SmallInt | Optional, 1–50 | *v1.56* — the doctor's estimate of the visits the plan needs (empty = not estimated); never changes prices, status or completion |
+| session_count_reason, session_count_changed_at, session_count_changed_by | Text, Timestamp, UUID | Optional | *v1.56* — the latest change of the estimate: the medical reason, when and by whom |
 | amends_plan_id     | UUID      | FK → TreatmentPlan (opt.) | *v1.3* — the plan this one amends (§21 Treatment Plan edge case 2, rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
+
+#### PlanAgreement (*v1.57*)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| id | UUID | PK | |
+| treatment_plan_id | UUID | FK → TreatmentPlan | |
+| version | SmallInt | ≥ 1, unique per plan | 1 at acceptance for both modes; later versions by amendment or an approved extra cost (058) |
+| pricing_mode | Enum | per_session / fixed_plan | per session records the plan total as a reference only |
+| agreed_total | Decimal(13,3) | ≥ 0, at the clinic currency's digits | net of VAT; may differ from the items' sum |
+| currency | String(3) | | snapshot |
+| billing_schedule | Enum | full / by_phase — set exactly when the mode is fixed_plan | |
+| phase_amounts | JSON | `[{ phase_id, amount }]` — set exactly when the schedule is by_phase; adds up to `agreed_total` | |
+| vat_snapshot | JSON | | the clinic's VAT settings of the day |
+| accepted_by, accepted_at, reason, superseded_at | | | reason for version ≥ 2; the live agreement has no `superseded_at` |
 
 #### TreatmentPhase
 
@@ -3190,6 +3268,31 @@ POST   /api/v1/report-events                          # Audit a produced report 
 14. *v1.3* — amendment (§21 Treatment Plan edge case 2): a writer may amend a Presented, Accepted or In Progress plan. The amendment is a new Draft plan (`amends_plan_id` = original) copying the original's title, phases and open planned procedures without their `scheduled_date` (each copy records `source_planned_procedure_id`); completed and cancelled items are not copied. A plan has at most one pending (not Accepted, not Cancelled) amendment. The original stays fully usable until the amendment is accepted; then, if the original is still Presented, Accepted or In Progress, its open items are cancelled and it becomes Completed if it has at least one completed item, otherwise Cancelled (an original already Completed or Cancelled is left as it is). The amendment lists its copies whose originals were completed meanwhile (`superseded_items`).
 15. *v1.3* — correction: when a procedure linked to a planned procedure is cancelled, unlinked or re-linked, or its open encounter is cancelled, the planned procedure returns to Scheduled (if it has a `scheduled_date`) or Planned and loses `procedure_id` and `completed_date`; its phase is recomputed and a Completed plan returns to In Progress (clearing `completed_at`). **Exception**: in a Cancelled plan, or an original whose amendment has been accepted (rule 14 — at any time, whatever the amendment's status now), the planned procedure becomes Cancelled instead and the plan's status does not change. Reopening a completed encounter changes nothing, and procedures of a cancelled encounter never (re)complete a planned procedure.
 16. *v1.3*: the Receptionist's (b) *summary* read of Treatment Plans (§20) is a full read — no plan fields are hidden.
+17. *v1.56* — **Expected sessions** (owner decisions #4, #7): `PUT /treatment-plans/:id/sessions` `{ expected_session_count: 1–50 | null,
+    reason? }` (Treatment Plans Write). Raising an existing estimate on an Accepted / In-progress plan needs a `reason` (3–300
+    characters, 400 otherwise); setting it, lowering it or clearing it needs none; a Completed or Cancelled plan refuses a change.
+    The latest reason, time and user are stored on the plan and every change is audited with before and after. It never changes
+    the plan's prices, status or completion — cost changes are a separate step.
+18. *v1.56* — **Sessions are computed** (owner decision #10): a plan's sessions are its linked visits that are not cancelled (ordered
+    by date and start, numbered 1…n), then its linked appointments that have not arrived (booked, numbered after them), then —
+    greyed and unnumbered — its cancelled and no-show appointments. The label is *Session k of N* with N = the estimate raised to
+    the live count (no *of N* while the plan has no estimate). Nothing is stored and the doctor fills in no extra record;
+    `GET /treatment-plans/:id` returns `expected_session_count`, the reason fields and `sessions`; the Today card carries `plan_session`.
+19. *v1.56* — **Linking** (owner decision #11: older accepted plans and visits keep working as they were — nothing is re-priced):
+    an appointment is a session of a plan when `treatment_plan_id` names an Accepted / In-progress plan of the same patient
+    (any doctor; 400 `errors.plan_not_open_for_sessions` otherwise, 404 for another patient's plan), set at booking, on a walk-in or
+    by a change before arrival; the visit opened from it copies the link; a visit also becomes a session when it records a
+    procedure of a plan (the first plan wins) or by `PUT /encounters/:id/treatment-plan`.
+20. *v1.57* — **Pricing at acceptance** (owner decisions #3, #11): `POST /treatment-plans/:id/accept` takes `pricing_mode` (`per_session`, the
+    default, or `fixed_plan`), and for a fixed plan `agreed_total` (default the plan total; any amount ≥ 0 at the clinic currency's digits, it may
+    differ from the items), `billing_schedule` (`full` or `by_phase`) and, by phase, `phase_amounts` — one per live phase, adding up to the agreed
+    total (the interface defaults them in proportion to each phase's final prices). The agreement is recorded in the acceptance's own transaction:
+    an invalid one refuses the whole acceptance. Whoever may accept chooses (Treatment Plans Write). Plans accepted before v1.57 have no agreement
+    and read and bill as per session, unchanged.
+21. *v1.57* — **Enforcement** (§12 rule 40): the live agreement of a fixed plan can be billed only up to its agreed total (a phase up to its amount);
+    it changes after acceptance only through an amendment (rule 14) or an approved additional cost.
+22. *v1.57* — **Read**: `GET /treatment-plans/:id` returns `pricing_mode` and the live `agreement`; `GET /treatment-plans/:id/invoices` (Invoices
+    Read) returns, for a fixed plan, `agreement { agreed_total, billed_net, remaining_to_bill, phases[] }` — net of VAT.
 
 ### API Endpoints
 
@@ -3380,6 +3483,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 | Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee`, `default_follow_up_fee` (Decimal, optional — *v1.47*: NULL = not chosen, a new clinic starts with both NULL, §5 SR2; before v1.47 default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
 | User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
 | Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` (*v1.50*: replaced by **at most one draft** per `encounter_id` — an encounter may have several live invoices, rule 39); *v1.50* + `bill_as` (enum `coverage` / `cash`, NOT NULL, default `coverage`, rule 16) |
+| InvoiceItem | *v1.57*: `line_kind` += `plan_agreement`; + `plan_agreement_id` (FK, opt.), `treatment_phase_id` (FK, opt.) — the agreement version and the phase a `plan_agreement` line bills |
 | InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
 | Payment | + `kind` (enum `payment` / `refund`, default `payment`), `refund_of_payment_id` (FK → Payment, refunds only); `amount` is always positive; `status` stays `completed` (refunds are their own rows, rule 18) |
 
@@ -3419,6 +3523,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
     plan invoice of their planned item, are left out. *v1.50*: the consultation line goes only on an encounter's first
     live invoice — never on a supplementary invoice (rule 39); rule 29 unchanged.
+    *v1.56* — a visit of category `treatment_session` (§9 rule 23) has **no consultation fee**: the fee is 0 — never *not set* — so no consultation line is made and the check-in gate lets the patient in; a session visit with nothing billable gets the system no-charge reason `treatment_session` (rule 27) instead of staying *Not invoiced*.
 15. **Shares and tax**, per line, amounts rounded to 2 decimals: net = `unit_price × quantity − discount`; coverage
     (snapshot taken when the draft is prepared, rule 16): `cash` → patient 100 %; `discount` → net × (1 −
     `discount_pct`), patient 100 %; `insurance` → patient = net × `copay_pct` (`medication_copay_pct` for medication
@@ -3547,7 +3652,7 @@ POST   /api/v1/insurer-payments                          # rule 22 (Invoices Upd
 GET    /api/v1/insurer-payments                          # rule 22 (Income Read — v1.48)
 GET    /api/v1/billing/cash-summary                      # rule 25 (Payments Read; (a) own rows — v1.48)
 GET    /api/v1/billing/provider-income                   # rule 25 (Income Read — v1.48; was Invoices Read)
-GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48)
+GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48; v1.53: or from/to, ≤ 31 days)
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
@@ -3698,6 +3803,13 @@ desk before waiting for the doctor (§8 rule 22).
       employee number), branch, day, print time, totals by method, cash to hand over and the rows, with signature blocks
       *Handed over by* / *Received by* (name, signature, time).
     - Read-only: not audited, no report event (it is about no patient). A recorded and confirmed hand-over is not in v1.48.
+    - *v1.53* (clinic feedback 2026-10-30) — **A period**: instead of `date`, `from` and `to` (local days, both included; one
+      alone is that day) read every day between them the same way — at most **31 days**; an end before the start, a longer
+      period or `date` together with either answers 422 (fields `to` / `date`). The answer always carries `from`, `to` and
+      `by_day` (each day with a row: received, refunded, net, cash to hand over, count; `date` stays the first day) and each
+      row its `recorded_date`. *My collections* has *From* / *To* (default today–today, `?from=&to=`; `?date=` still opens
+      one day); a period shows a *By day* table and each row's day, and the slip prints *Period* from–to with the same day
+      table.
 
 **Bill hand-off (*v1.50*, feature 052)** — the dentist's feedback of 2026-10-27 (items 1–3) and the owner's decisions of
 2026-10-28: the doctor hands the visit's bill to the desk while the visit stays open, and the desk collects before *Close
@@ -3736,10 +3848,19 @@ rule 23).
     supplementary draft for unbilled work, else the invoice the visit shows (rule 27). A supplementary invoice is
     numbered at issue (rule 17), attributed like the encounter's first invoice (rule 32) and counted by reports on its
     own issue day (§15).
+40. *v1.57* — **Billing a fixed-price plan** (owner decisions #3, #12): `POST /treatment-plans/:id/invoices` on a `fixed_plan` plan bills by the
+    agreement — schedule `full`: scope `plan`, one `plan_agreement` line for the agreed total minus what is already billed; schedule
+    `by_phase`: scope `phase`, one line for that phase's amount minus what is billed for it (any other scope: 400 `plan.scope_not_allowed`). The
+    invoice is **cash only** — no insurer share whatever the patient's coverage — and VAT is as for a service line. *Billed* = the net of the live
+    (not cancelled) `plan_agreement` lines minus the net of their credit notes, so a credit note or a cancelled invoice frees the amount again;
+    a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
+    checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
+    never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
 
 ---
 
 ## 13. Module 9 — Communication Center
+
 
 ### Entities
 
@@ -4760,6 +4881,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | appointments    | (branch_id, date, status)                      | B-Tree     |
 | appointments    | (provider_id, date)                            | B-Tree     |
 | appointments    | (patient_id)                                   | B-Tree     |
+| appointments    | (patient_id, provider_id, visit_category, date) | B-Tree (*v1.54*) |
 | encounters      | (patient_id, encounter_date)                   | B-Tree     |
 | invoices        | (patient_id, status)                           | B-Tree     |
 | invoices        | (branch_id, invoice_date)                      | B-Tree     |
@@ -4768,6 +4890,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | audit_logs      | (user_id, created_at)                          | B-Tree     |
 | messages        | (patient_id, created_at)                       | B-Tree     |
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
+| plan_agreements | (treatment_plan_id, version)                   | Unique B-Tree (*v1.57*) |
+| invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
 | planned_procedures | (treatment_phase_id, sort_order)            | B-Tree (*v1.3*) |
