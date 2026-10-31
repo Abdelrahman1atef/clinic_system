@@ -775,6 +775,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       // What counts as billed is read under the patient's billing lock, as for every draft (review fix 9).
       await repo.lockPatientBilling(tx, enc.patient_id);
       // 052: a *Send bill* or *Create invoice* that committed a draft since the completion looked — that invoice is the visit's.
@@ -807,6 +809,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
 const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch_id: string; status: string }, actor: Actor): Promise<CompletionBilling> => {
   const settings = await settingsOrThrow(actor.organization_id);
   const outcome = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+    await repo.lockEncounterStatus(tx, enc.id);
     const locked = await repo.lock(tx, draft.id, actor.organization_id);
     const none: repo.VisitInvoice[] = [];
     if (!locked || locked.status !== 'draft') return { cancelled: false, live: false, fields: fieldsOf(enc), checkIn: null, others: none };
@@ -861,6 +865,8 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       await repo.lockPatientBilling(tx, enc.patient_id);
       const fields = await applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, invoices.map((i) => i.id), tx)), actor);
       if (!snapshot) return { invoice: null, fields };
