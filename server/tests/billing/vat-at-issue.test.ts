@@ -49,11 +49,11 @@ describe('billing: VAT checked again at issue (061)', () => {
     const res = await issue(id);
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msg('invoice.vat_changed'));
-    expect(res.body.details).toEqual(expect.objectContaining({ before: expect.any(Object), after: expect.any(Object) }));
+    expect(res.body.error).toEqual(expect.objectContaining({ code: 'vat_changed', before: expect.any(Object), after: expect.any(Object) }));
     const after = await read(id);
     expect(after.status).toBe('draft');
     expect(after.invoice_number).toBeNull();
-    return res.body.details as { before: Record<string, unknown>; after: Record<string, unknown> };
+    return res.body.error as { before: Record<string, unknown>; after: Record<string, unknown> };
   };
 
   beforeAll(async () => {
@@ -111,7 +111,9 @@ describe('billing: VAT checked again at issue (061)', () => {
     await prisma.service.update({ where: { id: service.id }, data: { vat_exempt: true } });
 
     const details = await expectRefused(inv.id);
-    expect(JSON.stringify(details.after)).toContain(service.id);
+    const serviceLine = inv.items.find((i) => i.service_id === service.id);
+    expect(details.after).toEqual({ lines: [{ id: serviceLine?.id, vat_exempt: true }] });
+    expect(details.before).toEqual({ lines: [{ id: serviceLine?.id, vat_exempt: false }] });
 
     const refreshed = (await refresh(inv.id)).body.data as Invoice;
     expect(refreshed.items.find((i) => i.service_id === service.id)?.vat_exempt).toBe(true);
@@ -141,7 +143,7 @@ describe('billing: VAT checked again at issue (061)', () => {
     await prisma.patient.update({ where: { id: p.id }, data: { nationality: 'SA' } });
     await expectRefused(inv.id);
   });
-  describe('a service line's tax follows its service (owner decision 2026-10-31)', () => {
+  describe('the tax of a service line follows its service (owner decision 2026-10-31)', () => {
     const makeService = (vat_exempt: boolean) =>
       prisma.service.create({ data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, name: `Svc ${seq++}`, default_price: '100', status: 'active', line_kind: 'procedure', vat_exempt } });
 
@@ -190,7 +192,7 @@ describe('billing: VAT checked again at issue (061)', () => {
       expect(await prisma.auditLog.count({ where: { entity_type: 'invoice', entity_id: inv.id, changes: { path: ['status', 'after'], equals: 'issued' } } })).toBe(1);
     });
 
-    it('a credit note takes the invoice's VAT, not today's; cancelling a draft is not affected', async () => {
+    it('a credit note takes the VAT of the invoice, not of today; cancelling a draft is not affected', async () => {
       const p = await patient('EG');
       const inv = await draft(p.id);
       expect((await issue(inv.id)).status).toBe(200);

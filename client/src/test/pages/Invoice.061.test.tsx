@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Invoice from '../../pages/Invoice';
 import * as invoicesApi from '../../api/invoices';
 import * as servicesApi from '../../api/services';
-import * as paymentsApi from '../../api/payments';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
