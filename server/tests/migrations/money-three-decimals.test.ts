@@ -43,9 +43,10 @@ describe('migration money_three_decimals: clinic money columns carry three decim
   });
   afterAll(disconnectDb);
 
-  it('widens the 42 clinic money columns to numeric(13,3)', () => {
+  it('widens the 43 clinic money columns to numeric(13,3)', () => {
     const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
-    expect(widened).toHaveLength(42);
+    // 054 (owner review 2026-10-31): follow_up_entitlements.fee_snapshot is the 43rd clinic money column - the consultation fee of the arrival's day.
+    expect(widened).toHaveLength(43);
     expect(widened).toEqual(expect.arrayContaining([
       'organizations.default_new_consultation_fee', 'users.new_consultation_fee', 'services.default_price', 'procedures.total_price',
       'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',
