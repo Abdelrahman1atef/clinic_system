@@ -387,9 +387,8 @@ in a clinic with two branches:
 
 Built on `057-pricing-agreement` (MVP v1.57), stacked on 056; merge on your word. **Clinic billing (H4) — walk it before the merge.**
 
-- [ ] **Confirm the five planner decisions** (spec *Decided by the planner*): a fixed total may be lower or higher than the items; by-phase defaults are in
-  proportion; fixed plans are cash only in v1; whoever may accept chooses the pricing; no deposit before acceptance. Two reads differ from the spec text:
-  the billed / remaining figures of a fixed plan are in `GET /treatment-plans/:id/invoices` (Invoices Read), not in the plan read, and they are net of VAT.
+- [ ] **Confirm one difference from the spec text** (the spec's *Decided by the planner* list is already approved): the billed / remaining figures of a fixed
+  plan are in `GET /treatment-plans/:id/invoices` (Invoices Read), not in the plan read, and they are net of VAT.
 - [ ] **Walk it**: accept a plan as *Fixed price* 3,000 by phase (1,000 / 2,000) → *Bill 1. …* → try again (refused) → issue it and credit 400 → *Bill* again
   bills 400 → phase 2 → a third time is refused; open a visit of that plan with a planned crown and an unplanned filling — only the filling is on the visit.
 
