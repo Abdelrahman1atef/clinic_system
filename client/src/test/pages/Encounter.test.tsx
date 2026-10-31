@@ -138,8 +138,8 @@ describe('<Encounter>', () => {
     renderEncounter();
     expect(await screen.findByText(/read-only/i)).toBeInTheDocument();
     expect(screen.queryByText('Close visit')).not.toBeInTheDocument();
-    // 013 B009-2: a doctor's own-records grant cannot reopen — the action is not offered.
-    expect(screen.queryByText('Reopen visit')).not.toBeInTheDocument();
+    // 059 (§9 rule 25): the visit's own doctor (u2) may reopen it — the action is offered.
+    expect(screen.getByText('Reopen visit')).toBeInTheDocument();
   });
 
   /** Types `text` in the findings search and takes the free-text option — opens the finding dialog. */
@@ -295,11 +295,14 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(encountersApi.cancel).toHaveBeenCalledWith('e1', 'Patient left'));
   });
 
-  it('reopen is hidden for a doctor (own-records grant) and shown to a full-scope admin (013 B009-2)', async () => {
+  it('reopen: the own doctor of the visit and a full-scope admin see it, another doctor does not (059)', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
     vi.mocked(encountersApi.reopen).mockResolvedValue(detail({ status: 'in_progress' }));
     const user = userEvent.setup();
-    renderEncounter();
+    renderEncounter(); // doctorUser u2 = the visit's provider
+    expect(await screen.findByText('Reopen visit')).toBeInTheDocument();
+    cleanup();
+    renderEncounter({ ...doctorUser, id: 'u9' });
     await screen.findByText('Visit ENC-00001');
     expect(screen.queryByText('Reopen visit')).toBeNull();
     cleanup();

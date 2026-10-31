@@ -276,6 +276,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/billing/cash-summary', permission: 'payments:read' },
   // 050 (§12 rule 37): one's collections — Payments Read of any scope (the Receptionist's (a) reads her own).
   { method: 'get', path: () => '/api/v1/billing/collections', permission: 'payments:read' },
+  // 060: the desk's bills to collect — Invoices Read and Payments Create.
+  { method: 'get', path: () => '/api/v1/billing/to-collect', permission: ['invoices:read', 'payments:create'] },
   // no provider_id: a doctor reads themselves, the others get the picker list — 050: Income Read (was Invoices Read).
   { method: 'get', path: () => '/api/v1/billing/provider-income', permission: 'income:read' },
   // 025 US1-US2 (MVP v1.20 §15 rule 3, contracts/endpoints.md *Auth matrix*): Reports Read — the dashboard and the

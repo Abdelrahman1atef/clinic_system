@@ -66,25 +66,6 @@ spec and the code disagree; the agent ran out of time or context.
   report, wait for "merge".
 - **Commands it could not run:** none.
 
-### [ ] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit
-- **Asked by the owner (verbatim):** "is in plam if the visit finished the doc can reopen to change or update or add tretmint
-  or sevice" — decision: "Always".
-- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
-- **Assigned (2026-10-30):** session `clinic-system-6f`, after 055 and before the 056–058 plans (managed by `clinic-system-64`).
-- **What was done:** spec on branch `059-doctor-reopen-visits` (`specs/059-doctor-reopen-visits/spec.md`).
-- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
-- **Commands it could not run:** none.
-
-### [ ] 2026-10-30 — Implement feature 060: desk bill alerts (home card, pop-up with sound, bell, badge)
-- **Asked by the owner (verbatim):** "i want to make resiptionest know there is bill of pations it show in tab of bills make it
-  show in home or pop up to make it more visible and notification" — decisions in `specs/060-desk-bill-alerts/spec.md`.
-- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
-- **Assigned (2026-10-30):** session `clinic-system-6f`, after 059 (then the 056–058 plans; if `clinic-system-98` reaches 056
-  first it writes that plan itself).
-- **What was done:** spec on branch `060-desk-bill-alerts`.
-- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
-- **Commands it could not run:** none.
-
 ### [ ] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test)
 - **Asked by the owner (verbatim):** none — found by session `clinic-system-98` in the 054 gate.
 - **Lane / why blocked:** Lane 1 (test only); not in 054's scope, the cause is on master (046 `todaysSlot`).
@@ -96,6 +77,27 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** none.
 
 ## Done
+
+### [x] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit — done in cec05d71
+- **Done:** built and gated by clinic-system-6f (head 3e0bccec); merged on the owner's "merge 059" (2026-10-31).
+- **Asked by the owner (verbatim):** "is in plam if the visit finished the doc can reopen to change or update or add tretmint
+  or sevice" — decision: "Always".
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 055 and before the 056–058 plans (managed by `clinic-system-64`).
+- **What was done:** spec on branch `059-doctor-reopen-visits` (`specs/059-doctor-reopen-visits/spec.md`).
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
+
+### [x] 2026-10-30 — Implement feature 060: desk bill alerts (home card, pop-up with sound, bell, badge) — done in d60888d9
+- **Done:** built and gated by clinic-system-6f (head 760db85a); merged on the owner's "merge 060" (2026-10-31).
+- **Asked by the owner (verbatim):** "i want to make resiptionest know there is bill of pations it show in tab of bills make it
+  show in home or pop up to make it more visible and notification" — decisions in `specs/060-desk-bill-alerts/spec.md`.
+- **Lane / why blocked:** Lane 3 with the owner's go; not blocked. Merge only on "merge".
+- **Assigned (2026-10-30):** session `clinic-system-6f`, after 059 (then the 056–058 plans; if `clinic-system-98` reaches 056
+  first it writes that plan itself).
+- **What was done:** spec on branch `060-desk-bill-alerts`.
+- **Next steps for Claude:** plan + tasks, tests first, build, gate, report.
+- **Commands it could not run:** none.
 
 ### [x] 2026-10-30 — Implement feature 055 dev clock (MVP v1.55) — done in fda6c818
 - **Assigned (2026-10-30):** session `clinic-system-6f` (MVP v1.55); afterwards it writes plan.md / tasks.md for 056–058.

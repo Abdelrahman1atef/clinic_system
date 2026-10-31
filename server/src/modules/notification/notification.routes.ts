@@ -5,6 +5,7 @@ import { authenticate } from '../../middleware/auth.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 // 023 research R6/R11: registers the appointment and message-failure listeners that create the notifications.
 import './notification.listeners';
+import './notification.bills';
 
 /**
  * Mounted at /api/v1/notifications (023 US7, MVP v1.18 §13 rule 23, §20 note: self-service — signed in, no grant).

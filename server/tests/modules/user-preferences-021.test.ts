@@ -17,6 +17,7 @@ const VALID: Record<string, unknown[]> = {
   hide_wisdom_teeth: [true, false],
   voice_dictation: [true, false],
   sidebar_collapsed: [true, false],
+  bill_alert_sound: [true, false],
   chart_layers: [[], ['ortho'], ['pulp', 'bone', 'ortho']],
   chart_summary_grouping: ['jaw', 'quadrant', 'sextant'],
 };
@@ -39,6 +40,7 @@ const INVALID: Record<string, unknown[]> = {
   hide_wisdom_teeth: ['yes', []],
   voice_dictation: ['on', 1],
   sidebar_collapsed: ['collapsed', 1],
+  bill_alert_sound: ['loud', 1],
   chart_layers: ['ortho', ['enamel'], ['bone', 'bone']],
   chart_summary_grouping: ['arch', false],
 };

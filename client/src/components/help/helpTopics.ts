@@ -42,6 +42,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'record_procedures', roles: ['doctor', 'owner', 'admin'], screens: [] },
   { id: 'upload_xray', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },
   { id: 'complete_visit', roles: ['doctor', 'owner', 'admin'], screens: [] },
+  // 060 (MVP v1.60 §12 rule 40): the desk's bills to collect.
+  { id: 'bills_to_collect', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: [] },
 
   // 053 (MVP v1.51 §28): prescribing in the visit (the visit's own screen opens *Record the diagnosis* first) and the drug list.
   { id: 'prescriptions', roles: ['doctor', 'assistant', 'owner', 'admin'], screens: [] },

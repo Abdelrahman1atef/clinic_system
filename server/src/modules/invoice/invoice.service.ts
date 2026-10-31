@@ -26,6 +26,7 @@ import {
 } from './invoice.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { emitBillEvent, type BillEventKind } from '../../shared/billing-events';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
 /**
@@ -864,10 +865,41 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
  * rules 13, 38–39, *Close visit*): a draft sent while the visit was open is refreshed with its route kept; with only issued invoices
  * the unbilled work goes on a supplementary draft.
  */
+/** 060: what the patient owes on invoices other than the arrival's own appointment's (the check-in invoice is not "from before"). */
+export const owingOnArrival = async (a: { organization_id: string; patient_id: string; appointment_id: string }) => {
+  const rows = (await repo.findOutstanding(a.patient_id, a.organization_id)).filter((r) => r.appointment_id !== a.appointment_id);
+  const units = rows.reduce((sum, r) => sum + toUnits(r.patient_balance.toString()), 0);
+  if (units <= 0) return null;
+  return { amount: fromUnits(units), currency: (await repo.organizationCurrency(a.organization_id)) ?? '' };
+};
+
 export const draftOnCompletion = async (encounterId: string, actor: Actor): Promise<CompletionBilling | null> => {
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc) return null;
-  return completionFor(enc, await repo.findVisitInvoices(enc.id), actor);
+  const billing = await completionFor(enc, await repo.findVisitInvoices(enc.id), actor);
+  if (billing.invoice_id) await announceBill('visit_closed_due', billing.invoice_id, actor.organization_id, enc);
+  return billing;
+};
+
+/**
+ * 060 (MVP v1.60 §12 rule 40): tells the desk (through the `shared/billing-events` seam, after the write committed) that a visit's
+ * invoice has something for the patient to pay — a draft to issue, or an issued invoice with a patient balance. Nothing to pay,
+ * nothing said. Never fails the caller.
+ */
+const announceBill = async (kind: BillEventKind, invoice_id: string, organization_id: string, enc: { branch_id: string; patient_id: string; provider_id: string }) => {
+  try {
+    const row = await repo.findDetail(invoice_id, organization_id);
+    if (!row) return;
+    const full = presentDetail(row, 'all');
+    const due = full.status === 'draft' ? full.patient_total : full.patient_balance;
+    if (toUnits(due) <= 0) return;
+    void emitBillEvent({
+      kind, organization_id: row.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, invoice_id,
+      appointment_id: row.appointment_id ?? null, provider_id: enc.provider_id, amount: due, currency: full.currency, invoice_number: full.invoice_number,
+    });
+  } catch {
+    // an alert is never worth failing a completion
+  }
 };
 
 /** 052: the completion's path for the visit's live invoices — refresh its draft, make the first one, or a supplementary one. */
@@ -1520,6 +1552,7 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
   const row = await repo.findDetail(id, actor.organization_id);
   if (!row) throw notFound('billing.invoice_not_found');
   const full = presentDetail(row, 'all');
+  if (outcome.kind === 'created' || outcome.kind === 'rebuilt') await announceBill('bill_sent', id, actor.organization_id, enc);
   if (outcome.kind === 'rebuilt') void recordInvoice('update', { id, branch_id: outcome.branch_id }, rebuildChanges(outcome.before, full, true), actor, meta);
   if (outcome.kind === 'cancelled') {
     void recordInvoice(

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import { TodayCard } from '../../../components/appointments/TodayCard';
@@ -14,6 +14,7 @@ vi.mock('../../../api/encounters', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../api/encounters')>()),
   create: vi.fn(),
   complete: vi.fn(),
+  reopen: vi.fn(),
 }));
 vi.mock('../../../api/invoices');
 
@@ -61,6 +62,7 @@ describe('useTodayActions — Open visit and Close visit (051)', () => {
     await switchLanguage('en');
     vi.mocked(encountersApi.create).mockReset();
     vi.mocked(encountersApi.complete).mockReset();
+    vi.mocked(encountersApi.reopen).mockReset();
   });
 
   describe('Open visit', () => {
@@ -189,6 +191,30 @@ describe('useTodayActions — Open visit and Close visit (051)', () => {
       await switchLanguage('ar');
       renderCard(card('a3', 'in_progress'));
       expect(actions().getByRole('button', { name: 'إغلاق الزيارة' })).toBeInTheDocument();
+    });
+  });
+
+  // 059 (MVP §9 rule 25): the visit's own doctor reopens it from a *Closed visits* row, after a confirmation.
+  describe('Reopen visit (059)', () => {
+    it("reopens the doctor's own closed visit after a confirmation", async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.reopen).mockResolvedValue({ id: 'e-a4', status: 'in_progress' } as encountersApi.EncounterDetail);
+      const { onChanged } = renderCard(card('a4', 'completed'));
+      await user.click(actions().getByRole('button', { name: 'Reopen visit' }));
+      const dialog = await screen.findByRole('dialog', { name: "Reopen Patient a4's visit?" });
+      expect(dialog).toHaveTextContent('supplementary invoice');
+      expect(encountersApi.reopen).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Reopen visit' }));
+      await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e-a4'));
+      expect(onChanged).toHaveBeenCalled();
+    });
+
+    it("is not offered on another doctor's closed visit to an own-scope doctor, nor on an open visit", () => {
+      renderCard(card('a8', 'completed', { provider: { id: 'u7', name: 'Omar Ortho', name_ar: null } }));
+      expect(actions().queryByRole('button', { name: 'Reopen visit' })).toBeNull();
+      cleanup();
+      renderCard(card('a9', 'in_progress'));
+      expect(actions().queryByRole('button', { name: 'Reopen visit' })).toBeNull();
     });
   });
 });
