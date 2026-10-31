@@ -4,6 +4,62 @@ Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-
 file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
+## YOUR ONE CHECKLIST — everything only you can do (2026-10-31)
+
+This is the plan you approved on 2026-10-31 (`docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`).
+The agents finish all the engineering. This list is everything that needs you, an outside party or a paid service, so you can
+do it in one go. The detailed rows (L-, S-, P-, F-, C-, O- ids) are further down this file and in `10-owner-signoffs.md`.
+When every pilot row is signed and K1/K2 are recorded, the audit decision moves from NO-GO to CONDITIONAL GO.
+
+### 1. Decide (only these four)
+
+- [ ] **Hosting provider and region**, including where the backup copy is kept (L-2), with counsel. Options and prices:
+      `docs/operations/hosting.md`.
+- [ ] **Payment provider (D7)** for charging clinics, and the subscription **prices (D4)**.
+- [ ] **Automatic tests on GitHub (CI):** turn them back on? They use the Actions minutes on your account.
+- [ ] **Prescriptions phase 2 (sending to pharmacies)** stays on hold until you have the pharmacy data: full drug information and
+      prices (your words: "keep the preseciptions phase 2 not now until get the data of pharmacy").
+
+### 2. Get from outside parties (and where each value goes)
+
+- [ ] **Lawyer:**
+      - L-1 lawful basis + data processing agreement with the pilot clinic;
+      - L-4 retention periods (sets `TENANT_RETENTION_DAYS`);
+      - L-8 breach contact;
+      - L-7 the public site's backup wording;
+      - the PDPL wording.
+- [ ] **ZATCA (Saudi tax authority):**
+      - the platform's own e-invoicing onboarding (production certificate; `EINVOICE_PROVIDER`, `SELLER_*`);
+      - the **pilot clinic's VAT number** and its **FATOORA one-time code** for the clinic e-invoicing screen the agents are
+        building (Saudi Phase 2 now covers every VAT-registered business above SAR 375,000, and above SAR 187,500 from
+        February 2027).
+- [ ] **Accountant:** F-5 check the clinic's VAT settings; F-8 who may give discounts and the maximum discount.
+- [ ] **Meta (WhatsApp):** business verification, the WhatsApp number, approved message template names (MSG-05), the four
+      `META_*` values.
+- [ ] **SMS provider:** sender names, including one for promotions (C6-11).
+- [ ] **Email:** a sending service with SPF/DKIM/DMARC set on your domain (`SMTP_HOST` …) — without it password resets and
+      invitations are never sent.
+- [ ] **Backup storage:** a bucket with Object Lock or versioning (S-3), the off-site copy (`BACKUP_REMOTE`), and your choice on
+      encrypting documents in the backup (S-4).
+- [ ] **Monitoring:**
+      - an outside uptime monitor on `https://<domain>/health/ready`;
+      - a dead-man's-switch URL (`BACKUP_HEARTBEAT_URL`);
+      - the paging webhook (`GRAFANA_ALERT_WEBHOOK_URL`);
+      - optionally an error-tracking DSN.
+- [ ] **A licensed clinician:** review C-1 … C-6 (tooth notation, alerts, the catalogue, gum staging, suggestions), the wording of
+      the biopsy "patient told" rule, and the dermatology catalogue.
+
+### 3. Do yourself (an agent can sit beside you)
+
+- [ ] S-1 / S-2 the backup key with two custodians, and a separate copy of the platform master key.
+- [ ] S-9 the allowed IP list (space-separated), two platform owners, passkeys; S-10 the clinic's Owner and Admins set up their
+      second factor.
+- [ ] Drill K1 (restore on a separate server) and drill K2 (stop the API, a phone gets paged).
+- [ ] A staging server for one full browser test run (TST-01).
+- [ ] Walks on real devices: the hall TV, a WhatsApp STOP from a real phone, a clinic in a three-decimal currency.
+- [ ] The pilot itself: O-1 clinic set-up, O-2 patient import, O-3 staff training, O-4 the manual acceptance run, O-5 support
+      contacts, O-6 exit criteria — then sign `10-owner-signoffs.md`.
+
 ## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
 
 - [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
@@ -382,6 +438,40 @@ in a clinic with two branches:
 - [ ] **Patient file** — search a patient registered in the other branch: found, and the file shows its visits, invoices and
       appointments from both branches.
 - [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
+
+## 057 pricing agreement (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `057-pricing-agreement` (MVP v1.57), stacked on 056; merge on your word. **Clinic billing (H4) — walk it before the merge.**
+
+- [ ] **Confirm one difference from the spec text** (the spec's *Decided by the planner* list is already approved): the billed / remaining figures of a fixed
+  plan are in `GET /treatment-plans/:id/invoices` (Invoices Read), not in the plan read, and they are net of VAT.
+- [ ] **Walk it**: accept a plan as *Fixed price* 3,000 by phase (1,000 / 2,000) → *Bill 1. …* → try again (refused) → issue it and credit 400 → *Bill* again
+  bills 400 → phase 2 → a third time is refused; open a visit of that plan with a planned crown and an unplanned filling — only the filling is on the visit.
+
+## 056 treatment sessions (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your word.
+
+- [ ] **Confirm the four planner decisions** (spec *Decided by the planner*): a session visit has no consultation fee even outside the
+  follow-up window; any doctor may hold a session of another doctor's plan; *Expected sessions* is optional; the reason is asked only when
+  raising the number after acceptance. Also added while building: the system no-charge reason `treatment_session`, the Today stat
+  `treatment_sessions`.
+- [ ] **Walk it**: set *Expected sessions* on an accepted plan → *Book session* → check in (no fee, chip *Session 1/3*) → *Open visit* →
+  record a procedure of the plan → raise 3 → 4 with a reason; cancel one booked session and see the numbers close up.
+- [ ] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
+  and the visit do); say if you want it there too.
+
+## 054 follow-up policy (owner — the tester's scenario and your decisions of 2026-10-30)
+
+Built on `054-follow-up-policy` (MVP v1.54); merge on your word.
+
+- [ ] **Choose your policy**: Administration → Billing settings → *Follow-up policy* — window (days), follow-ups it holds or *No limit*,
+  follow-up fee; the *Finish setup* item clears on the first save. Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment
+  sessions never use a follow-up (D5); each consultation keeps the policy of its day (D6).
+- [ ] **Walk the tester's scenario**: register a patient, check in as a new consultation and pay, never open the visit; three days
+  later check in again — the alert says *Follow-up — consultation on …*, no second consultation fee.
+- [ ] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
+  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables.
 
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 

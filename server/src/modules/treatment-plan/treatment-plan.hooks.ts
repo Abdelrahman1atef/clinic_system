@@ -1,6 +1,7 @@
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
 import { registerPlannedWorkSource } from '../../shared/planned-work';
 import * as service from './treatment-plan.service';
+import './treatment-plan.sessions';
 
 /** Spec research R2-R4 — links visit procedures to planned items (US3). User Story 5 additionally
  * registers `registerPlannedWorkSource` here (odontogram planned layer), alongside these handlers. */

@@ -119,6 +119,7 @@
     "plan_empty": "The plan needs at least one planned procedure before it can be presented.",
     "plan_amendment_pending": "This plan already has a pending amendment.",
     "plan_discount_exceeds_total": "The plan discount cannot exceed its estimated total.",
+    "plan_not_open_for_sessions": "Only an accepted or in-progress treatment plan can hold sessions.",
     "discount_exceeds_price": "The discount cannot exceed the estimated price.",
     "phase_not_empty": "This phase still holds planned procedures.",
     "planned_procedure_not_open": "This planned procedure is not open.",
@@ -986,7 +987,25 @@
   "diagnosis": {
     "laterality_with_teeth": "A side is recorded only for a finding without teeth"
   },
+  "treatment_plan": {
+    "session_reason_required": "Give the medical reason for raising the number of expected sessions.",
+    "agreement_total_invalid": "Enter the agreed total as an amount of at least 0, with no more decimals than the clinic currency has.",
+    "agreement_schedule_required": "Choose how a fixed price is billed: in full or phase by phase.",
+    "agreement_schedule_not_allowed": "A per-session plan has no billing schedule, and a full schedule has no phase amounts.",
+    "agreement_no_phases": "A plan with no phases cannot be billed phase by phase.",
+    "agreement_phase_amounts_invalid": "Give one amount for each phase of the plan, each at least 0 with the clinic currency's decimals.",
+    "agreement_phase_sum": "The phase amounts must add up to the agreed total."
+  },
+  "plan": {
+    "agreement_exceeded": "This would bill more than the plan's agreed price. Agreed {{agreed_total}}, already billed {{billed}}, remaining {{remaining}}.",
+    "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase.",
+    "agreement_line_locked": "A line of the plan's agreed price cannot be changed - only its wording. Cancel this draft to bill the plan again.",
+    "agreement_cash_only": "A fixed-price plan is billed as cash, so this invoice cannot be billed to the patient's coverage."
+  },
   "encounter": {
+    "classification_pending": "This visit is waiting for its classification - choose whether it is a session of the treatment plan or a consultation before completing it.",
+    "not_pending_classification": "This visit is not waiting for a classification.",
+    "plan_has_procedures": "This visit has procedures of that treatment plan - remove or move them before unlinking it.",
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
@@ -1126,7 +1145,8 @@
       "covered_by_plan": "Nothing to bill: every service of this visit is already on a treatment plan invoice",
       "paid_at_check_in": "Nothing to bill: the consultation was paid at check-in and no service is waiting to be billed",
       "free_follow_up": "Nothing to bill: a free follow-up with no service to charge",
-      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed"
+      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed",
+      "treatment_session": "Nothing to bill: a treatment session has no consultation fee and no service is waiting to be billed"
     }
   },
   "message": {

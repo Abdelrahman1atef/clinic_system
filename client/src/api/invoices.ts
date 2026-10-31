@@ -194,7 +194,7 @@ export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_i
 
 /** The consultation as one of the visit's services: its rule-14 fee, the amount it is (or will be) billed at and the invoice that bills it. */
 export interface VisitConsultation {
-  visit_category: 'new_consultation' | 'follow_up';
+  visit_category: 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
   /** 049: `null` = not set. */
   fee: string | null;
   amount: string;
@@ -202,6 +202,8 @@ export interface VisitConsultation {
   /** A draft has no number yet. */
   invoice: { id: string; invoice_number: string | null; status: InvoiceStatus } | null;
   no_charge_reason: NoChargeReason | null;
+  /** Owner review 2026-10-31: a treatment session reads with its plan and session number (`of` null = the plan was never estimated). */
+  session?: { plan_id: string; plan_number: string; number: number | null; of: number | null } | null;
 }
 
 export const visitConsultation = async (encounterId: string): Promise<VisitConsultation> =>
@@ -267,7 +269,7 @@ export interface VisitBilling {
   invoices: VisitBillingInvoice[];
   consultation: VisitConsultation;
   /** Each completed service → the invoice that bills it (`null` = not billed yet). */
-  rows: Record<string, { invoice_id: string | null; via_plan: boolean }>;
+  rows: Record<string, { invoice_id: string | null; via_plan: boolean; /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */ covered_by_agreement?: boolean }>;
 }
 
 /** Invoices Read (a doctor's own visits): the visit's services and their collection. */
@@ -277,7 +279,7 @@ export const visitBilling = async (encounterId: string): Promise<VisitBilling> =
  * MVP v1.17 §12 rule 27 (revised 2026-10-08): why a completed visit has no invoice — `free_follow_up` and `covered_by_plan` are the
  * system's, `waived` a person's (with a note).
  */
-export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived';
+export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived' | 'treatment_session';
 
 /** Rule 27: a completed visit's billing state — its live invoice, else its stored reason, else *Not invoiced*. */
 export interface VisitBillingState {
@@ -352,7 +354,23 @@ export interface PlanInvoiceResult extends Invoice {
 export const forPlan = async (planId: string, input: PlanInvoiceInput): Promise<PlanInvoiceResult> =>
   (await api.post<PlanInvoiceResult>(`/treatment-plans/${planId}/invoices`, input)).data;
 
+/** 057 (MVP v1.57 §12): what a fixed-price plan agreed, billed (net of VAT) and has left to bill, per phase too. */
+export interface PlanAgreementFigures {
+  version: number;
+  billing_schedule: 'full' | 'by_phase' | null;
+  agreed_total: string;
+  billed_net: string;
+  remaining_to_bill: string;
+  /** Owner review 2026-10-31: the VAT really billed so far, the total billed including it, and the VAT of the agreed price for this patient now. */
+  vat_billed?: string;
+  total_billed?: string;
+  vat_now?: { vat_rate: string; exempt: boolean; agreed_vat: string; agreed_total_incl_vat: string };
+  phases: { phase_id: string; amount: string; billed: string; remaining: string }[];
+}
+
 export interface PlanInvoices {
+  /** `null` for a per-session plan. */
+  agreement?: PlanAgreementFigures | null;
   invoices: InvoiceSummary[];
   billed: string;
   paid: string;

@@ -4,7 +4,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
 import {
-  checkInPaymentSatisfied, consultationFee, statusOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
+  checkInPaymentSatisfied, consultationFee, statusOf, taxOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
 } from '../../shared/billing-math';
 import type { CheckInPaymentQuery, WalkInVisitQuery } from '../../shared/checkin-payment';
 import { errorFields } from '../../shared/log/error-fields';
@@ -15,6 +15,7 @@ import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared
 import * as auditService from '../audit/audit.service';
 import * as coverageService from '../patient/patient.coverage.service';
 import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
+import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
@@ -25,7 +26,7 @@ import {
   type NothingToSendReason,
 } from './invoice.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
-import { fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { clinicDigits, fromUnits, toUnits, zero } from '../../shared/currency-context';
 import { emitBillEvent, type BillEventKind } from '../../shared/billing-events';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
@@ -77,6 +78,9 @@ export interface NewLine {
   discount: string;
   tooth_number: number | null;
   vat_exempt: boolean;
+  /** 057 (MVP v1.57 §12): a `plan_agreement` line names the agreement version and the phase it bills. */
+  plan_agreement_id?: string | null;
+  treatment_phase_id?: string | null;
 }
 
 type Snapshot = Pick<PricingHeader, 'file_type' | 'coverage_expired' | 'vat_exempt_reason'> & {
@@ -219,10 +223,12 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
     repo.findBilledProcedureIds(enc.procedures.map((p) => p.id), exceptIds, tx),
     repo.findBilledPlannedIds([...new Set([...chains.values()].flat())], exceptIds, tx),
   ]);
+  // 057 (MVP v1.57 §12, FR-006): work of a fixed-price plan is covered by its agreement - the visit never bills it one by one.
+  const fixedItems = await repo.findFixedPlanItemIds(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id), tx);
   let billedElsewhere = 0;
   for (const p of enc.procedures) {
     const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
-    if (billedProcedures.has(p.id) || chain.some((id) => billedPlanned.has(id))) {
+    if (billedProcedures.has(p.id) || chain.some((id) => billedPlanned.has(id)) || (p.planned_procedure_id !== null && fixedItems.has(p.planned_procedure_id))) {
       billedElsewhere += 1;
       continue;
     }
@@ -251,6 +257,8 @@ const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoCharge
   if (built.feeUnset) return null;
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (enc.visit_category === 'follow_up') return 'free_follow_up';
+  // 056 (MVP v1.56 §12 rule 27): a session of an open plan has no consultation fee - nothing to bill is not a gap.
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return null;
 };
 
@@ -265,6 +273,8 @@ const itemData = (invoice_id: string, line: NewLine, header: PricingHeader, posi
   service_id: line.service_id,
   procedure_id: line.procedure_id,
   planned_procedure_id: line.planned_procedure_id,
+  plan_agreement_id: line.plan_agreement_id ?? null,
+  treatment_phase_id: line.treatment_phase_id ?? null,
   line_kind: line.line_kind,
   description: line.description,
   quantity: line.quantity,
@@ -491,6 +501,8 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
     state,
     invoice: billing ? { id: billing.id, invoice_number: billing.invoice_number, status: billing.status } : null,
     no_charge_reason: enc.no_charge_reason,
+    // Owner review 2026-10-31: a treatment session reads with its plan and its session number (*Session 2 of 3 planned*).
+    session: enc.treatment_plan_id && enc.visit_category === 'treatment_session' ? ((await sessionLabels([enc.treatment_plan_id], actor.organization_id)).byEncounter.get(enc.id) ?? null) : null,
   };
 };
 
@@ -504,9 +516,10 @@ const CHECK_IN_BILLABLE = ['scheduled', 'confirmed', 'awaiting_payment', 'checke
  * the provider's fee for it, else the clinic default — what the check-in invoice charges and what 039's desk waits for. 049: `null`
  * when that fee was never chosen.
  */
-const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor) => {
+const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSettings, day: string, actor: Actor, told?: VisitCategoryValue) => {
   const visit = apt.encounters[0] ?? null;
-  const category = visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
+  // 054: the category fixed at the arrival (or told by the arrival being decided), then the visit's, else the rule's answer for the day.
+  const category = told ?? apt.visit_category ?? visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
   return { category, fee: feeFor(apt.provider, category, settings) };
 };
 
@@ -578,7 +591,7 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * patient can no longer be resolved has no fee to wait for. 049 (MVP v1.47 §8 rule 22, §5 SR5 a): a fee never chosen is refused
  * with `setup_required` before anything is written — the desk cannot tell whether to collect.
  */
-export const checkInPaymentDue = async ({ appointment_id, actor, force = false }: CheckInPaymentQuery): Promise<boolean> => {
+export const checkInPaymentDue = async ({ appointment_id, actor, force = false, category }: CheckInPaymentQuery): Promise<boolean> => {
   const settings = await settingsOrThrow(actor.organization_id);
   // 046 (MVP v1.44 §8 rule 28): an arrival on another day (moved to today) pays first even when the clinic does not ask it.
   if (!settings.checkin_payment_required && !force) return false;
@@ -591,7 +604,7 @@ export const checkInPaymentDue = async ({ appointment_id, actor, force = false }
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   let fee: number | null;
   try {
-    ({ fee } = await checkInFee(apt, settings, day, actor));
+    ({ fee } = await checkInFee(apt, settings, day, actor, category));
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return false;
     throw error;
@@ -1284,6 +1297,8 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
   // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
   if (!current || !worksIn(current.branch_id)) throw notFound('billing.invoice_not_found');
   if (current.status !== 'draft') throw conflict('billing.invoice_not_draft');
+  // 057 (FR-004): a fixed-price plan is billed as cash - a draft holding a plan_agreement line cannot be switched to the coverage.
+  if (billAs !== 'cash' && current.items.some((i) => i.line_kind === 'plan_agreement')) throw conflict('plan.agreement_cash_only');
   const patient = await repo.findPatient(current.patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   const day = current.encounter ? isoDate(current.encounter.encounter_date) : isoDate(current.invoice_date);
@@ -1308,9 +1323,30 @@ const requireItem = async (itemId: string, organization_id: string) => {
   return item;
 };
 
+/**
+ * 057 (owner walk 2026-10-31, D1): a `plan_agreement` line is the plan's agreed price being billed - its kind, amount, quantity and
+ * discount are fixed by the agreement, so the desk may only reword it (cancel the draft to bill again). Anything else would let a draft
+ * leave the cap's count (the line stops being a `plan_agreement` line) and the phase be billed a second time.
+ */
+const assertAgreementLineUntouched = (item: { line_kind: string; unit_price: { toString(): string }; quantity: number; discount: { toString(): string }; service_id: string | null; tooth_number: number | null }, input: ItemInput) => {
+  if (item.line_kind !== 'plan_agreement') return;
+  const same = {
+    line_kind: input.line_kind === undefined || input.line_kind === item.line_kind,
+    unit_price: input.unit_price === undefined || toUnits(money(input.unit_price)) === toUnits(item.unit_price.toString()),
+    quantity: input.quantity === undefined || input.quantity === item.quantity,
+    discount: input.discount === undefined || toUnits(money(input.discount)) === toUnits(item.discount.toString()),
+    service_id: input.service_id === undefined || input.service_id === item.service_id,
+    tooth_number: input.tooth_number === undefined || String(input.tooth_number ?? '') === String(item.tooth_number ?? ''),
+    vat_exempt: input.vat_exempt === undefined,
+  };
+  const field = (Object.keys(same) as (keyof typeof same)[]).find((k) => !same[k]);
+  if (field) throw new AppError(409, 'plan.agreement_line_locked', [{ field, key: 'plan.agreement_line_locked' }]);
+};
+
 /** `PUT /invoice-items/:id`. */
 export const updateItem = async (itemId: string, input: ItemInput, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
+  assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
@@ -1472,6 +1508,7 @@ const nothingToSend = (reason: NothingToSendReason) => new AppError(409, `invoic
 const nothingToSendReason = (enc: repo.BillingEncounter, built: VisitLines): NothingToSendReason => {
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (built.checkIn) return 'paid_at_check_in';
+  if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return enc.visit_category === 'follow_up' ? 'free_follow_up' : 'no_fee';
 };
 
@@ -1657,19 +1694,22 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
   const refs = new Map<string, BillingInvoiceRef>();
   if (checkIn) refs.set(checkIn.id, { ...checkIn, source: 'check_in' });
   for (const i of [...visitInvoices].reverse()) refs.set(i.id, { ...i, source: 'visit' });
-  const rows: Record<string, { invoice_id: string | null; via_plan: boolean }> = {};
+  // Owner walk 2026-10-31 (D4): planned work of a fixed-price plan is covered by its agreement - never on the visit's bill, never unbilled.
+  const fixedItems = await repo.findFixedPlanItemIds(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id));
+  const rows: Record<string, { invoice_id: string | null; via_plan: boolean; covered_by_agreement: boolean }> = {};
   let unbilled = 0;
   for (const p of enc.procedures) {
     const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
     const direct = owners.find((o) => o.procedure_id === p.id);
     const viaPlan = direct ? undefined : owners.find((o) => !!o.planned_procedure_id && chain.includes(o.planned_procedure_id));
     const owner = direct ?? viaPlan;
-    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan };
+    const covered = !direct && !!p.planned_procedure_id && fixedItems.has(p.planned_procedure_id);
+    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan, covered_by_agreement: covered };
     if (owner && !refs.has(owner.invoice.id)) {
       const source: InvoiceSource = owner.invoice.encounter_id === enc.id ? 'visit' : owner.invoice.treatment_plan_id ? 'plan' : owner.invoice.appointment_id ? 'check_in' : 'other';
       refs.set(owner.invoice.id, { ...owner.invoice, source });
     }
-    if (!owner && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
+    if (!owner && !covered && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
   }
 
   const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
@@ -2004,6 +2044,8 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
   if (!BILLABLE_PLAN_STATUSES.includes(plan.status)) throw conflict('invoice.plan_not_billable');
   const patient = await requireActivePatient(plan.patient.id, actor.organization_id);
   const settings = await settingsOrThrow(actor.organization_id);
+  // 057 (MVP v1.57 §12): a fixed-price plan is billed by its agreement, never item by item.
+  if (plan.pricing_mode === 'fixed_plan') return invoiceForFixedPlan(plan, input, patient, settings, actor, meta);
 
   const all = plan.phases.flatMap((phase) => phase.procedures.map((item) => ({ phase_id: phase.id, item })));
   let chosen = all;
@@ -2056,6 +2098,80 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
 };
 
 /**
+ * 057: what a fixed-price plan has been billed, net of VAT, in minor units - for the whole plan (`null`) or one phase: its live `plan_agreement`
+ * lines minus the net of their credit notes (a credit note belongs to the phase of its invoice's single line).
+ */
+const agreementBilled = async (tx: repo.Tx, planId: string) => {
+  const { lines, credits } = await repo.sumAgreementBilled(tx, planId);
+  const creditOf = new Map<string, number>();
+  for (const c of credits) creditOf.set(c.invoice_id, (creditOf.get(c.invoice_id) ?? 0) + toUnits(c.net));
+  const perInvoice = new Map<string, number>();
+  for (const l of lines) perInvoice.set(l.invoice_id, (perInvoice.get(l.invoice_id) ?? 0) + 1);
+  return (phaseId: string | null) => {
+    let sum = 0;
+    for (const l of lines) if (phaseId === null || l.phase_id === phaseId) sum += toUnits(l.total) - (creditOf.get(l.invoice_id) ?? 0) / (perInvoice.get(l.invoice_id) ?? 1);
+    return Math.round(sum);
+  };
+};
+
+/**
+ * Owner review 2026-10-31: the VAT actually billed on a fixed plan so far, in minor units - the tax of its live `plan_agreement` lines minus the
+ * tax of their credit notes. It is shown next to the net figures and never enters the cap (the cap is on the net, before VAT).
+ */
+const agreementVatBilled = async (tx: repo.Tx, planId: string) => {
+  const { lines, credits } = await repo.sumAgreementBilled(tx, planId);
+  return Math.round(lines.reduce((sum, l) => sum + toUnits(l.tax), 0) - credits.reduce((sum, c) => sum + toUnits(c.tax), 0));
+};
+
+/**
+ * 057 (MVP v1.57 §12, FR-004 / FR-005; owner decisions #3, #12): bills a fixed-price plan by its agreement. Schedule `full`: scope `plan`, one
+ * `plan_agreement` line for the agreed total minus what is already billed. Schedule `by_phase`: scope `phase`, one line for that phase's amount
+ * minus what is billed for it. Cash only - no insurer share whatever the patient's coverage. Under a row lock on the plan (taken after the patient's
+ * billing lock): nothing above the agreed total is ever billed, a repeated request finds nothing remaining (409 `plan.agreement_exceeded`), and
+ * two desks at once cannot both bill it. A credit note, like a cancelled invoice, frees the amount again.
+ */
+const invoiceForFixedPlan = async (
+  plan: PlanDetail, input: PlanInvoiceInput, patient: { id: string; branch_id: string; nationality: string | null }, settings: BillingSettings, actor: Actor, meta: RequestMeta
+) => {
+  const agreement = plan.agreement;
+  if (!agreement || agreement.pricing_mode !== 'fixed_plan') throw conflict('invoice.plan_not_billable');
+  const byPhase = agreement.billing_schedule === 'by_phase';
+  if (byPhase ? input.scope !== 'phase' : input.scope !== 'plan') throw new AppError(400, 'plan.scope_not_allowed', [{ field: 'scope', key: 'plan.scope_not_allowed' }]);
+  const phaseAmount = byPhase ? agreement.phase_amounts?.find((p) => p.phase_id === input.phase_id) : null;
+  if (byPhase && !phaseAmount) throw fieldError('phase_id', 'validation.invalid_value');
+  const phase = byPhase ? plan.phases.find((p) => p.id === input.phase_id) : null;
+  const agreedUnits = toUnits(agreement.agreed_total);
+  const targetUnits = byPhase ? toUnits((phaseAmount as { amount: string }).amount) : agreedUnits;
+
+  const day = nowInZone(settings.timezone).date;
+  const snapshot = await snapshotOn(patient, actor.organization_id, day, settings, 'cash');
+  const build = async (tx: repo.Tx) => {
+    await repo.lockPlanRow(tx, plan.id);
+    const billedOf = await agreementBilled(tx, plan.id);
+    const billedUnits = billedOf(byPhase ? (input.phase_id as string) : null);
+    const remaining = targetUnits - billedUnits;
+    if (remaining <= 0) {
+      const shown = (units: number) => `${agreement.currency} ${Number(fromUnits(units)).toLocaleString('en-US', { minimumFractionDigits: clinicDigits(), maximumFractionDigits: clinicDigits() })}`;
+      throw new AppError(409, 'plan.agreement_exceeded', undefined, { agreed_total: shown(targetUnits), billed: shown(billedUnits), remaining: shown(Math.max(remaining, 0)) });
+    }
+    return [
+      {
+        service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'plan_agreement', quantity: 1, unit_price: fromUnits(remaining), discount: zero(), tooth_number: null, vat_exempt: false,
+        description: phase ? `${plan.plan_number} — ${phase.name}` : `${plan.plan_number} — agreed price`,
+        plan_agreement_id: agreement.id, treatment_phase_id: phase?.id ?? null,
+      } satisfies NewLine,
+    ];
+  };
+  const invoice = await persistDraft(
+    { organization_id: actor.organization_id, branch_id: invoiceBranch(patient.branch_id, actor), patient_id: patient.id, encounter_id: null, treatment_plan_id: plan.id, invoice_date: day, created_by: actor.id },
+    snapshot,
+    build
+  );
+  await recordCreate(invoice, actor, meta);
+  return { ...(await detailOf(invoice.id, actor.organization_id, 'all')), skipped: [] as SkippedItem[] };
+};
+
+/**
  * The plan items already on a live invoice (rule 21, review fix 2): directly, through any item they were amended from (the
  * whole `source_planned_procedure_id` chain), or through the visit procedure that completed them.
  */
@@ -2086,7 +2202,35 @@ export const planInvoices = async (planId: string, actor: Actor, scope: Scope) =
     billedPlanItems(items),
   ]);
   const cents = (v: string) => toUnits(v);
+  // 057 (MVP v1.57 §12, FR-007): a fixed-price plan shows what it agreed, what is billed (net of VAT) and what is left to bill, per phase too.
+  let agreement = null;
+  if (plan.pricing_mode === 'fixed_plan' && plan.agreement) {
+    const plain = await repo.plainClient();
+    const billedOf = await agreementBilled(plain, plan.id);
+    const vatBilled = await agreementVatBilled(plain, plan.id);
+    const total = toUnits(plan.agreement.agreed_total);
+    // Owner review 2026-10-31: the agreed price is BEFORE VAT; its VAT and total depend on the patient (citizen exemption), so they are shown "for this patient now".
+    const [patient, settings] = await Promise.all([repo.findPatient(plan.patient.id, actor.organization_id), settingsOrThrow(actor.organization_id)]);
+    const country = patient ? await repo.branchCountry(patient.branch_id) : null;
+    const exempt = settings.vat_exempt_citizens && !!patient?.nationality && !!country && patient.nationality === country;
+    const rate = Number(settings.vat_rate);
+    const agreedVat = taxOf(total, rate, exempt);
+    const phases = (plan.agreement.phase_amounts ?? []).map((p) => ({ phase_id: p.phase_id, amount: p.amount, billed: fromUnits(billedOf(p.phase_id)), remaining: fromUnits(Math.max(toUnits(p.amount) - billedOf(p.phase_id), 0)) }));
+    agreement = {
+      version: plan.agreement.version,
+      billing_schedule: plan.agreement.billing_schedule,
+      agreed_total: fromUnits(total),
+      billed_net: fromUnits(billedOf(null)),
+      remaining_to_bill: fromUnits(Math.max(total - billedOf(null), 0)),
+      // The VAT really billed so far (separate from the net) and the total including it.
+      vat_billed: fromUnits(vatBilled),
+      total_billed: fromUnits(billedOf(null) + vatBilled),
+      vat_now: { vat_rate: settings.vat_rate.toString(), exempt, agreed_vat: fromUnits(agreedVat), agreed_total_incl_vat: fromUnits(total + agreedVat) },
+      phases,
+    };
+  }
   return {
+    agreement,
     invoices: page.map(summaryOf),
     billed: money(sums.billed),
     paid: fromUnits(cents(sums.patient_paid) + cents(sums.insurer_paid)),

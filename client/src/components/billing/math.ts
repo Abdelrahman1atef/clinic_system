@@ -9,7 +9,7 @@
  */
 
 export type FileTypeValue = 'cash' | 'discount' | 'insurance';
-export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other';
+export type LineKindValue = 'consultation' | 'procedure' | 'medication' | 'other' | 'plan_agreement';
 export type InvoiceStatusValue = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
 export type VisitCategoryValue = 'new_consultation' | 'follow_up';
 

@@ -200,6 +200,8 @@ export interface TodayStats {
   /** The booked ones by the card's visit category (§9 rule 23). */
   new_consultations: number;
   follow_ups: number;
+  /** 056 (MVP v1.56): booked sessions of an open treatment plan - neither a consultation nor a follow-up. */
+  treatment_sessions: number;
 }
 
 /**
@@ -212,7 +214,7 @@ export const todayStats = async (q: TodayQuery, actor: Actor, scope: Scope): Pro
   const rows = await repo.findForBoard(branch_id, actor.organization_id, day, provider_id);
   const extraOf = await loadFields(refsOf(rows, date), actor, ['visit_category']);
 
-  const stats: TodayStats = { booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 };
+  const stats: TodayStats = { booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0, treatment_sessions: 0 };
   for (const row of rows) {
     if (row.status === 'cancelled') continue;
     stats.booked += 1;
@@ -224,6 +226,7 @@ export const todayStats = async (q: TodayQuery, actor: Actor, scope: Scope): Pro
     const category = extraOf(row.id).visit_category;
     if (category === 'new_consultation') stats.new_consultations += 1;
     else if (category === 'follow_up') stats.follow_ups += 1;
+    else if (category === 'treatment_session') stats.treatment_sessions += 1;
   }
   return stats;
 };

@@ -131,7 +131,7 @@ describe('billing: free follow-ups in the window (052)', () => {
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/complete`)).status).toBe(200);
 
     const next = await request(app).get('/api/v1/appointments/visit-category').query({ patient_id: patientId, provider_id: ctx.doctor.id }).set(bearer(ctx.receptionist.token));
-    expect(next.body.data).toMatchObject({ category: 'follow_up', anchor: { encounter_id: visit.id }, follow_ups_since: 0 });
+    expect(next.body.data).toMatchObject({ category: 'follow_up', anchor: { appointment_id: apt.id }, follow_ups_since: 0 });
     expect((await prisma.encounter.findUniqueOrThrow({ where: { id: review.id } })).visit_category).toBe('follow_up');
   });
 

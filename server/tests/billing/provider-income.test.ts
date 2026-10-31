@@ -145,6 +145,8 @@ describe('billing: provider income', () => {
     const first = sent.body.data.invoice.id as string;
     expect((await post(ctx.accountant.token, `invoices/${first}/issue`)).status).toBe(200);
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Late X-ray', unit_price: '40.00' })).status).toBe(201);
+    // 056: the patient has an open plan and the visit is not linked to it: the doctor classifies it before completing.
+    await request(app).put(`/api/v1/encounters/${visit.id}/classification`).set(bearer(ctx.doctor.token)).send({ as: 'consultation' });
     const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
     const extra = done.body.data.invoice_id as string;
     expect(extra).not.toBe(first);
