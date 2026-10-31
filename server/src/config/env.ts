@@ -313,6 +313,8 @@ export const env = {
   PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET || (process.env.APP_ENV === 'production' ? '' : 'dev-only-payment-webhook-secret-0123456789'),
   /** Pilot only: allow the sandbox gateway in a production deployment. */
   ALLOW_SANDBOX_BILLING: flag('ALLOW_SANDBOX_BILLING', false),
+  /** Audit MSG-04 / C7-26: a `log` channel provider shows a message as sent and never delivers it — refused in production unless acknowledged (the e2e stack, a pilot). */
+  ALLOW_LOG_CHANNELS: flag('ALLOW_LOG_CHANNELS', false),
   /** The e-invoicing provider: `sandbox` until ZATCA onboarding (rule B16). */
   EINVOICE_PROVIDER: oneOf('EINVOICE_PROVIDER', ['sandbox'] as const, 'sandbox'),
   /**
@@ -394,8 +396,30 @@ const isKnownExampleSecret = (value: string): boolean => {
  * so a misconfigured production process exits before it binds a port. `APP_ENV=staging` is exempt (a staging copy
  * reuses looser values on purpose).
  */
+/**
+ * Audit SEC-13 (finish plan B1): the checks key on the environment's real nature, not on one label. `APP_ENV=staging` is still exempt from the
+ * secret-strength refusals (a staging copy reuses looser values on purpose), but a process started with NODE_ENV=production is never treated
+ * as development, and any non-development environment refuses the developer switches (`assertNoDeveloperSwitches`).
+ */
+const isProductionLike = (vars: typeof env): boolean => vars.APP_ENV === 'production' || (vars.NODE_ENV === 'production' && vars.APP_ENV !== 'staging');
+
+/**
+ * Audit SEC-13: the developer conveniences — one-click sign-in, the shifted clock, stack traces in answers (NODE_ENV=development), a
+ * second factor that is not enforced for privileged users — are refused in production AND staging (a staging clinic holds real people's
+ * habits, and a copy of real data).
+ */
+export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
+  if (vars.APP_ENV === 'development' && vars.NODE_ENV !== 'production') return;
+  if (vars.NODE_ENV === 'test') return;
+  if (vars.DEV_QUICK_LOGIN) throw new Error('DEV_QUICK_LOGIN is refused outside development (APP_ENV is not development) — it signs anyone in with one click');
+  if (vars.DEV_TIME_TRAVEL) throw new Error('DEV_TIME_TRAVEL is refused outside development — it moves the clock');
+  if (vars.NODE_ENV === 'development') throw new Error('NODE_ENV=development with APP_ENV=' + vars.APP_ENV + ' is refused — stack traces would reach the browser; set NODE_ENV=production');
+  if (!vars.MFA_ENFORCE_PRIVILEGED) throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused outside development — Owners and Admins must use a second factor');
+};
+
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {
-  if (vars.APP_ENV !== 'production') return;
+  assertNoDeveloperSwitches(vars);
+  if (!isProductionLike(vars)) return;
   if (vars.JWT_SECRET.length < 32 || isKnownExampleSecret(vars.JWT_SECRET)) {
     throw new Error('JWT_SECRET is too short or a known example value — set a strong, unique secret in production');
   }
@@ -457,9 +481,16 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (vars.PAYMENT_GATEWAY !== 'none' && (vars.PAYMENT_WEBHOOK_SECRET.length < 32 || isKnownExampleSecret(vars.PAYMENT_WEBHOOK_SECRET))) {
     throw new Error('PAYMENT_WEBHOOK_SECRET is required in production (at least 32 characters) — it checks gateway callbacks');
   }
-  // 034 (§25 L18): with clinic addresses on, the reverse proxy's certificate check must prove itself.
-  if (vars.TENANT_SUBDOMAINS && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
-    throw new Error('TLS_ASK_TOKEN is required in production with TENANT_SUBDOMAINS (at least 32 random characters) — Caddy sends it to /internal/tls-ask');
+  // 034 (§25 L18) + audit C7-25: the reverse proxy's certificate check must prove itself — always, not only with clinic addresses on
+  // (custom domains ask too, and without a token anyone on the network could make the clinic request certificates).
+  if (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN)) {
+    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask');
+  }
+  // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
+  if (!vars.ALLOW_LOG_CHANNELS) {
+    for (const name of ['WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER'] as const) {
+      if (vars[name] === 'log') throw new Error(`${name}=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only for a pilot or the e2e stack)`);
+    }
   }
 };
 

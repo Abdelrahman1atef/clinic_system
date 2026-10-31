@@ -22,6 +22,8 @@ const BASE = {
   BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
   // 044 (audit FIN-03): the only e-invoicing provider is the sandbox — a production pilot acknowledges it.
   ALLOW_SANDBOX_EINVOICING: 'true',
+  // Audit C7-25 (finish plan B1): the certificate check's token is required in production, with or without clinic addresses.
+  TLS_ASK_TOKEN: 't'.repeat(40),
 };
 
 const NAMES = [
@@ -30,6 +32,7 @@ const NAMES = [
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
   'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING', 'BACKUP_HEARTBEAT_URL',
+  'ALLOW_LOG_CHANNELS', 'WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER', 'DEV_QUICK_LOGIN', 'DEV_TIME_TRAVEL', 'MFA_ENFORCE_PRIVILEGED',
   'ALLOW_SANDBOX_EINVOICING', 'SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS', 'SELLER_CITY',
 ];
 
@@ -93,6 +96,27 @@ describe('production environment refusals (FR-034)', () => {
     expect((load({ PAYMENT_GATEWAY: 'sandbox' }) as Error)?.message).toMatch(/PAYMENT_GATEWAY=sandbox/);
     expect((load({ PAYMENT_GATEWAY: 'sandbox', ALLOW_SANDBOX_BILLING: 'true' }) as Error)?.message).toMatch(/PAYMENT_WEBHOOK_SECRET/);
     expect(load({ PAYMENT_GATEWAY: 'sandbox', ALLOW_SANDBOX_BILLING: 'true', PAYMENT_WEBHOOK_SECRET: 'w'.repeat(40) })).toBeUndefined();
+  });
+
+  // Audit MSG-04 / C7-26: a `log` channel provider says "sent" and delivers nothing.
+  it.each(['WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER'])('refuses %s=log in production unless ALLOW_LOG_CHANNELS is set', (name) => {
+    expect((load({ [name]: 'log' }) as Error)?.message).toMatch(new RegExp(`${name}=log`));
+    expect(load({ [name]: 'log', ALLOW_LOG_CHANNELS: 'true' })).toBeUndefined();
+    expect(load({ [name]: 'none' })).toBeUndefined();
+  });
+
+  // Audit SEC-13: the refusals key on the environment's real nature, not on APP_ENV alone.
+  it('SEC-13: refuses the developer switches in production and in staging', () => {
+    for (const app of ['production', 'staging']) {
+      expect((load({ APP_ENV: app, DEV_QUICK_LOGIN: 'true' }) as Error)?.message).toMatch(/DEV_QUICK_LOGIN/);
+      expect((load({ APP_ENV: app, DEV_TIME_TRAVEL: 'true' }) as Error)?.message).toMatch(/DEV_TIME_TRAVEL/);
+      expect((load({ APP_ENV: app, NODE_ENV: 'development' }) as Error)?.message).toMatch(/NODE_ENV=development/);
+    }
+  });
+
+  it('SEC-13: APP_ENV=staging keeps its looser secrets, and NODE_ENV=production with another APP_ENV is still production', () => {
+    expect(load({ APP_ENV: 'staging', JWT_SECRET: 'short-secret', TLS_ASK_TOKEN: undefined })).toBeUndefined();
+    expect((load({ APP_ENV: 'development', JWT_SECRET: 'short-secret' }) as Error)?.message).toMatch(/JWT_SECRET/);
   });
 
   it('refuses a missing CLIENT_URL', () => {
@@ -204,7 +228,8 @@ describe('028 commerce settings (T003)', () => {
     expect((load({ ...addresses, TLS_ASK_TOKEN: undefined }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
     expect((load({ ...addresses, TLS_ASK_TOKEN: 'short' }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
     expect(load({ ...addresses, TLS_ASK_TOKEN: 't'.repeat(40) })).toBeUndefined();
-    expect(load({ TENANT_SUBDOMAINS: 'false', TLS_ASK_TOKEN: undefined })).toBeUndefined();
+    // Audit C7-25: required without clinic addresses too.
+    expect((load({ TENANT_SUBDOMAINS: 'false', TLS_ASK_TOKEN: undefined }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
   });
 
   it('defaults the trial, grace, retention and relying-party settings', () => {

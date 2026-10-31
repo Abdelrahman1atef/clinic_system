@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { env } from './config/env';
+import { env, isProduction } from './config/env';
 import { textResponse } from './utils/response';
 import { hostnameOf, subdomainLabel } from './shared/tenant-hosts';
 import * as directory from './modules/platform-lifecycle/platform-lifecycle.hosts.repository';
@@ -15,7 +15,9 @@ import * as directory from './modules/platform-lifecycle/platform-lifecycle.host
 const router = Router({ caseSensitive: true });
 
 const tokenMatches = (given: unknown): boolean => {
-  if (!env.TLS_ASK_TOKEN) return true;
+  // Audit C7-25: no token configured = nobody may ask in a production-mode process (production refuses to start without one;
+  // development and tests keep the open door).
+  if (!env.TLS_ASK_TOKEN) return !isProduction;
   if (typeof given !== 'string') return false;
   const a = Buffer.from(given);
   const b = Buffer.from(env.TLS_ASK_TOKEN);

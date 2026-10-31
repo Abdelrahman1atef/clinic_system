@@ -199,6 +199,9 @@ export default async function globalSetup() {
     S3_FORCE_PATH_STYLE: 'true',
     S3_SERVER_SIDE_ENCRYPTION: 'AES256',
 
+    // Audit MSG-04 / C7-25: production refuses `log` providers and a missing TLS_ASK_TOKEN — the e2e stack acknowledges the first and sets the second.
+    ALLOW_LOG_CHANNELS: 'true',
+    TLS_ASK_TOKEN: randomSecret(48),
     WHATSAPP_PROVIDER: 'log',
     SMS_PROVIDER: 'log',
     EMAIL_PROVIDER: 'log',
