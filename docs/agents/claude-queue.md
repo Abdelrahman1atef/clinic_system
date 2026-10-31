@@ -52,16 +52,6 @@ spec and the code disagree; the agent ran out of time or context.
   never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
 - **Commands it could not run:** none yet.
 
-### [ ] 2026-10-30 — Implement feature 055 dev clock (next free MVP version)
-- **Assigned (2026-10-30):** session `clinic-system-6f` (MVP v1.55); afterwards it writes plan.md / tasks.md for 056–058.
-- **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
-  the future or past this for dev only" — scope "API + app".
-- **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
-- **What was done:** spec and tasks on branch `055-dev-clock`.
-- **Where it stopped:** no code.
-- **Next steps for Claude:** follow `specs/055-dev-clock/tasks.md` T001–T014; report and wait for "merge".
-- **Commands it could not run:** none yet.
-
 ### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
   each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
@@ -106,6 +96,15 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** none.
 
 ## Done
+
+### [x] 2026-10-30 — Implement feature 055 dev clock (MVP v1.55) — done in fda6c818
+- **Assigned (2026-10-30):** session `clinic-system-6f` (MVP v1.55); afterwards it writes plan.md / tasks.md for 056–058.
+- **Asked by the owner (verbatim):** "also i want to add for dev operatoins make in header controller for data like to sumiltat
+  the future or past this for dev only" — scope "API + app".
+- **Lane / why blocked:** Lane 3 (H7 security switch) with the owner's go; handed to the implementer session.
+- **What was done:** built and gated by `clinic-system-6f` (head 98bd7f87); merged by `clinic-system-64` on the owner's
+  word of 2026-10-31 ("055 يمكن دمجه مستقلًا بعد مراجعة اختباره وتعارضاته").
+- **Commands it could not run:** none.
 
 ### [x] 2026-10-30 — Gate and merge `bugfix/clinic-feedback-2026-10-30` — done in ba9c8c43 (MVP v1.53)
 - **Asked by the owner (verbatim):** "لا يجب السماح بإضافة اي خدمة بدون اضافة تشخيص اولا" → "make it by defult on"; "يجب
