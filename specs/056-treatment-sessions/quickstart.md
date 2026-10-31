@@ -13,3 +13,15 @@
 
 **Run**: server `tests/treatment-plans/sessions*.test.ts`, `tests/billing/session-visits.test.ts`, `tests/migrations/treatment-sessions.test.ts`;
 client `src/test/components/treatment-plans/*Session*`. Gate numbers are added here at the end of implementation.
+
+## Gate (2026-10-31, worktree `clinic_system_wt_claude`, disposable Postgres/Redis)
+
+- Server: `tsc` (src + tests) clean; Jest, one file per process — new: `treatment-plans/sessions` 9 (estimate, reason, audit, booking refusals,
+  session arrival without a consultation fee, Today chip, visit link / unlink, numbering after a cancel, old plans unchanged, system reason),
+  `migrations/treatment-sessions` 3, `workspace/arrival-category` 11 (+1 case: sessions never anchor, a case closed on one still ends the window);
+  existing `treatment-plans`, `workspace`, `appointments`, `encounters`, `billing`, `cycle`, `reports`, `migrations`, `architecture`, `cli`, `rbac`
+  (178 files) all pass. Changed because the answer grew: `workspace/today-stats` (new figure `treatment_sessions`).
+- Migration safety: OK for `20261031100000_treatment_sessions_enum` and `20261031100100_treatment_sessions` (and 054's migration).
+- Client: `tsc -b` clean, lint no errors; Vitest 4 shards one after another = 343 files, 3,300+ tests pass (new `SessionsCard` 6; changed
+  `ClinicDashboard` legend now lists *Treatment session*); `build:check` 264.2 KB of 267 KB.
+- Not done: no browser walk; the calendar grid and appointment lists do not show *Session k of N* yet (Today board, plan page, visit do).

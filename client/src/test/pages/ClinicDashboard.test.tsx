@@ -342,7 +342,7 @@ describe('<ClinicDashboard>', () => {
       renderDashboard(doctor);
       const list = await region('Waiting room');
       const legend = await within(list).findByRole('list', { name: 'Visit types' });
-      expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['New consultation', 'Follow-up', 'Emergency']);
+      expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['New consultation', 'Follow-up', 'Treatment session', 'Emergency']);
 
       const sara = await rowOf('Sara Ali');
       const omar = await rowOf('Omar Hasan');
