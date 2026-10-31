@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,6 +12,7 @@ import { intakeApi, type Intake } from '../../api/intake';
 import { prescriptionsApi } from '../../api/prescriptions';
 import { isApiError, isSetupRefusal } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { holdBoard } from './boardHold';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
 import { Button, Modal, useToast, type BadgeVariant } from '../ui';
@@ -91,6 +92,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const running = useRef(false); // a double click sends one request
   // The invoice the payment dialog is open on: the visit's, or (037) the appointment's check-in invoice.
   const [payingId, setPayingId] = useState<string | null>(null);
+  // Bug D8: while the payment dialog is open the board does not reload (see boardHold.ts); closing it reloads.
+  useEffect(() => (payingId ? holdBoard() : undefined), [payingId]);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
   const [admitting, setAdmitting] = useState(false);
   // 046 (MVP v1.44 §8 rule 29): a no-show before the appointment's time waits for the desk's confirmation.

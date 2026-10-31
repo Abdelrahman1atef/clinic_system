@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import i18n from '../../i18n';
 import * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
+import { boardHeld } from './boardHold';
 import { POLL_INTERVAL_MS } from './todayGroups';
 
 export interface TodayBoardQuery {
@@ -20,7 +21,8 @@ export interface TodayBoardState {
   refresh: () => Promise<void>;
 }
 
-const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+// Bug D8: a payment dialog open on a card holds the board — a reload could move the card and drop the dialog.
+const visible = () => (typeof document === 'undefined' || document.visibilityState !== 'hidden') && !boardHeld();
 
 /**
  * research R10 (FR-018): the Today board's data, polled every 30 s while the tab is visible and refreshed when the tab
