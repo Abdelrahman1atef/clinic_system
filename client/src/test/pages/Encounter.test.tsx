@@ -295,7 +295,7 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(encountersApi.cancel).toHaveBeenCalledWith('e1', 'Patient left'));
   });
 
-  it('reopen: the visit's own doctor and a full-scope admin see it, another doctor does not (059)', async () => {
+  it('reopen: the own doctor of the visit and a full-scope admin see it, another doctor does not (059)', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
     vi.mocked(encountersApi.reopen).mockResolvedValue(detail({ status: 'in_progress' }));
     const user = userEvent.setup();
