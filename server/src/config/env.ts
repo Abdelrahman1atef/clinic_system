@@ -315,6 +315,8 @@ export const env = {
   ALLOW_SANDBOX_BILLING: flag('ALLOW_SANDBOX_BILLING', false),
   /** Audit MSG-04 / C7-26: a `log` channel provider shows a message as sent and never delivers it — refused in production unless acknowledged (the e2e stack, a pilot). */
   ALLOW_LOG_CHANNELS: flag('ALLOW_LOG_CHANNELS', false),
+  /** Audit C7-27: production refuses `http:`, `localhost` and `example` origins (template placeholders) — acknowledged only by the e2e stack or a local rehearsal. */
+  ALLOW_LOCAL_ORIGINS: flag('ALLOW_LOCAL_ORIGINS', false),
   /** The e-invoicing provider: `sandbox` until ZATCA onboarding (rule B16). */
   EINVOICE_PROVIDER: oneOf('EINVOICE_PROVIDER', ['sandbox'] as const, 'sandbox'),
   /**
@@ -386,6 +388,21 @@ export const isProduction = env.NODE_ENV === 'production';
 /** Values no production secret may equal (case-insensitive substring match covers "test-secret-not-for-production" etc). */
 const KNOWN_EXAMPLE_SECRETS = ['secret', 'change-me', 'changeme', 'test-secret', 'password', 'clinic-secret', 'your-secret-key'];
 
+/** Audit C7-27: why an origin cannot be a production address (null when it can): not https, a local host, or an `example` placeholder. */
+export const placeholderOriginProblem = (value: string): string | null => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'is not a valid address';
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== 'https:') return `must use https (got ${url.protocol.replace(':', '')})`;
+  if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '::1' || host === '[::1]') return 'points at a local host';
+  if (host.split('.').includes('example')) return 'is a template placeholder (example)';
+  return null;
+};
+
 const isKnownExampleSecret = (value: string): boolean => {
   const lower = value.toLowerCase();
   return KNOWN_EXAMPLE_SECRETS.some((example) => lower === example || lower.includes(example));
@@ -434,6 +451,13 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.CORS_ORIGINS.trim() && !process.env.CLIENT_URL?.trim()) {
     throw new Error('CORS_ORIGINS is required in production (no allowed origin would be configured)');
+  }
+  // Audit C7-27: the production template ships `http://localhost:5174`-style values; refuse them rather than break origins and passkeys quietly.
+  if (!vars.ALLOW_LOCAL_ORIGINS) {
+    for (const name of ['CLIENT_URL', 'ADMIN_URL'] as const) {
+      const problem = placeholderOriginProblem(vars[name]);
+      if (problem) throw new Error(`${name} ${problem} — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only for a local rehearsal or the e2e stack)`);
+    }
   }
   if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
     throw new Error('PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)');

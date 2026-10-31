@@ -7,12 +7,12 @@ const BASE = {
   APP_ENV: 'production',
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/clinic',
   JWT_SECRET: 'a'.repeat(40),
-  CLIENT_URL: 'https://clinic.example.com',
+  CLIENT_URL: 'https://clinic.acme.health',
   COOKIE_SECURE: 'true',
   REDIS_PASSWORD: 'a-strong-redis-password',
-  CORS_ORIGINS: 'https://clinic.example.com',
+  CORS_ORIGINS: 'https://clinic.acme.health',
   PLATFORM_JWT_SECRET: 'p'.repeat(40),
-  ADMIN_URL: 'https://admin.clinic.example.com',
+  ADMIN_URL: 'https://admin.clinic.acme.health',
   PLATFORM_ALLOWED_IPS: '203.0.113.7',
   PLATFORM_MASTER_KEY_FILE: '/run/secrets/platform-master-key',
   DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pass@localhost:5432/clinic',
@@ -32,7 +32,7 @@ const NAMES = [
   'STORAGE_DRIVER', 'PLATFORM_JWT_SECRET', 'ADMIN_URL', 'PLATFORM_ALLOWED_IPS', 'PLATFORM_MASTER_KEY_FILE',
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
   'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING', 'BACKUP_HEARTBEAT_URL',
-  'ALLOW_LOG_CHANNELS', 'WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER', 'DEV_QUICK_LOGIN', 'DEV_TIME_TRAVEL', 'MFA_ENFORCE_PRIVILEGED',
+  'ALLOW_LOCAL_ORIGINS', 'ALLOW_LOG_CHANNELS', 'WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER', 'DEV_QUICK_LOGIN', 'DEV_TIME_TRAVEL', 'MFA_ENFORCE_PRIVILEGED',
   'ALLOW_SANDBOX_EINVOICING', 'SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS', 'SELLER_CITY',
 ];
 
@@ -103,6 +103,24 @@ describe('production environment refusals (FR-034)', () => {
     expect((load({ [name]: 'log' }) as Error)?.message).toMatch(new RegExp(`${name}=log`));
     expect(load({ [name]: 'log', ALLOW_LOG_CHANNELS: 'true' })).toBeUndefined();
     expect(load({ [name]: 'none' })).toBeUndefined();
+  });
+
+  // Audit C7-27: the production template's placeholder origins are refused.
+  it.each([
+    ['CLIENT_URL', 'http://clinic.acme.health', /https/],
+    ['ADMIN_URL', 'http://localhost:5174', /https/],
+    ['ADMIN_URL', 'https://localhost:5174', /local host/],
+    ['CLIENT_URL', 'https://clinic.example.com', /placeholder/],
+    ['ADMIN_URL', 'https://admin.clinic.example.com', /placeholder/],
+    ['CLIENT_URL', 'not a url', /valid address/],
+  ])('C7-27: refuses %s=%s', (name, value, reason) => {
+    const message = (load({ [name]: value, ...(name === 'CLIENT_URL' ? { CORS_ORIGINS: 'https://clinic.acme.health' } : {}) }) as Error)?.message;
+    expect(message).toMatch(new RegExp(name));
+    expect(message).toMatch(reason);
+  });
+
+  it('C7-27: ALLOW_LOCAL_ORIGINS acknowledges a local rehearsal', () => {
+    expect(load({ CLIENT_URL: 'http://localhost', CORS_ORIGINS: 'http://localhost', ADMIN_URL: 'http://admin.localhost', ALLOW_LOCAL_ORIGINS: 'true' })).toBeUndefined();
   });
 
   // Audit SEC-13: the refusals key on the environment's real nature, not on APP_ENV alone.

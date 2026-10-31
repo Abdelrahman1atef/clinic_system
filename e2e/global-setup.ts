@@ -201,6 +201,8 @@ export default async function globalSetup() {
 
     // Audit MSG-04 / C7-25: production refuses `log` providers and a missing TLS_ASK_TOKEN — the e2e stack acknowledges the first and sets the second.
     ALLOW_LOG_CHANNELS: 'true',
+    // Audit C7-27: the e2e stack is served on plain http://localhost — acknowledged.
+    ALLOW_LOCAL_ORIGINS: 'true',
     TLS_ASK_TOKEN: randomSecret(48),
     WHATSAPP_PROVIDER: 'log',
     SMS_PROVIDER: 'log',
