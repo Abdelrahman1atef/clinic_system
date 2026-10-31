@@ -94,6 +94,6 @@ describe('<SessionsCard>', () => {
   it('reads in Arabic', async () => {
     await switchLanguage('ar');
     renderCard();
-    expect(screen.getByText('الجلسة 1 من 3')).toBeInTheDocument();
+    expect(screen.getByText('الجلسة 1 من 3 مخططة')).toBeInTheDocument();
   });
 });
