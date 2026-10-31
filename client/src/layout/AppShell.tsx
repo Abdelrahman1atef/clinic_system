@@ -14,6 +14,7 @@ import SetupBanner from './SetupBanner';
 import SetupRefusal from './SetupRefusal';
 import SupportSessionBanner from './SupportSessionBanner';
 import { useAuth } from '../context/AuthContext';
+import { BillAlertsProvider } from '../components/billing/BillAlerts';
 
 /**
  * The control bar across the top (021 US17 — it stays visible on every page, visits included), the side menu under
@@ -39,6 +40,7 @@ export default function AppShell() {
   };
 
   return (
+    <BillAlertsProvider key={branchId}>
     <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
       <SupportSessionBanner />
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
@@ -59,5 +61,6 @@ export default function AppShell() {
         </main>
       </div>
     </div>
+    </BillAlertsProvider>
   );
 }

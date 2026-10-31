@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.53 (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
+> **Document Version:** 1.60 (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
+> is alerted to bills: a home card *Bills to collect*, a pop-up with a chime (user preference `bill_alert_sound`, §6 rule 9), a
+> bell notification (§13 rule 23 (d)) and a badge on the Invoices menu, for the branch's Payments Create holders, on three
+> events — a doctor sends the bill, a visit is closed with an amount due, a patient who owes from before arrives;
+> `GET /billing/to-collect`; no migration.)
+> (1.53 (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
 > (migration `20261030100000_services_need_diagnosis_on`); §12 rule 37 — *My collections* over a period `from`–`to` (at
 > most 31 days, `by_day`, the slip prints the period); §10 rule 12 — every tooth picker opens on both dentitions whatever the
@@ -1072,7 +1077,7 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    `perio_probing_custom` — the eight segments, each once, each with a direction; §10 rule P15), `perio_entry_mode`
    (`passes` / `pairs`), `perio_indices` (the index rows shown — any of `plaque`, `pi_gi`, `implant_indices`,
    `recession`), `perio_graph_mirror` (boolean), `hide_wisdom_teeth` (boolean), `chart_layers` (any of `pulp`,
-   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean) and
+   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean), *v1.60* `bill_alert_sound` (boolean, default true) and
    `voice_dictation` (boolean; has
    effect only when the organisation allows it, §5) and, *v1.25*, `theme` (`light` / `dark` / `system`, default
    `system` — §3 T3). A missing value means the screen's normal default.
@@ -3559,6 +3564,7 @@ GET    /api/v1/billing/provider-income                   # rule 25 (Income Read 
 GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48; v1.53: or from/to, ≤ 31 days)
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
+GET    /api/v1/billing/to-collect                        # rule 40 (v1.60) — skip, take (Invoices Read + Payments Create)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
 POST   /api/v1/encounters/:id/bill                       # rule 38 — Send insurance / cash bill { bill_as } (Invoices Send)   (v1.50)
 GET    /api/v1/encounters/:id/billing                    # rule 35 — the visit's invoices, Collected by (Invoices Read)   (v1.50)
@@ -3752,6 +3758,16 @@ rule 23).
     supplementary draft for unbilled work, else the invoice the visit shows (rule 27). A supplementary invoice is
     numbered at issue (rule 17), attributed like the encounter's first invoice (rule 32) and counted by reports on its
     own issue day (§15).
+40. *v1.60* — **Bills to collect (desk alerts)**. `GET /billing/to-collect` (Invoices Read + Payments Create; `skip` / `take`)
+    lists, for the active branch (§6 rule 35) and **any day**, newest first: live invoices (issued, partially paid, overdue) with a
+    patient balance above zero, and the drafts a doctor sent from a visit (rule 38); each row names the invoice, the patient
+    (file number), the doctor, the source (*Bill sent from the visit*, *Visit closed*, *Check-in*, *Plan*, *Manual*), when, and
+    the amount for the patient to pay; the answer carries `count` and `latest`. Insurer-only balances are not listed. Three events
+    — a doctor's *Send bill* made or rebuilt a draft, a visit completed whose invoice has a patient balance or is a draft to issue,
+    an arrival (check-in, early or walk-in) of a patient who owes on other invoices — each store one `payment` notification
+    per desk member (§13 rule 23 (d)), once per event and invoice or arrival. The client reads the list every 30 s while the
+    tab is visible: the home card, the badge on the Invoices menu and a pop-up with *Take payment* (and the chime, unless
+    `bill_alert_sound` is off) for a bill it has not shown before; the first answer after opening the app is silent.
 
 ---
 
@@ -3991,6 +4007,9 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     `event_key` = date). Each has a link. The reader sees only their own; `read-all` marks every unread one.
     The unread count is cached per user for one minute and cleared when the user's notifications change. Read
     notifications older than 90 days are deleted by a daily job (they are not medical records).
+    *v1.60* (d): a bill for the desk to collect (§12 rule 40) — type `payment`, to the active members who work in the branch and
+    hold Payments Create (the doctor of the visit only if they hold it too), `event_key` per event and invoice (or arrival),
+    linked to the invoice (or the list of bills to collect).
 
 **Endpoints (continued)**
 
