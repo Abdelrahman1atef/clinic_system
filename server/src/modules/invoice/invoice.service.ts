@@ -203,12 +203,14 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
   const lines: NewLine[] = [];
   const exceptIds = except === undefined ? [] : typeof except === 'string' ? [except] : [...except];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
-  const [live, supplementary] = await Promise.all([
+  const [live, supplementary, consultationElsewhere] = await Promise.all([
     enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id, tx) : Promise.resolve(null),
     repo.hasOtherVisitInvoice(enc.id, exceptIds, tx),
+    // Audit A1: what stands for the consultation is an actual consultation line on another live invoice, not any other invoice.
+    repo.hasConsultationOnOther(enc.id, exceptIds, tx),
   ]);
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  if (fee !== null && fee > 0 && !checkIn && !supplementary) {
+  if (fee !== null && fee > 0 && !checkIn && !consultationElsewhere) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
       quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
@@ -233,7 +235,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !supplementary, supplementary };
+  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !consultationElsewhere, supplementary };
 };
 
 /**
@@ -557,7 +559,12 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
     const invoice = await persistDraft(
       { organization_id: actor.organization_id, branch_id: apt.branch_id, patient_id: apt.patient_id, encounter_id: null, treatment_plan_id: null, appointment_id: apt.id, invoice_date: day, created_by: actor.id },
       snapshot,
-      async () => [line]
+      async (tx) => {
+        // Audit C5-16: the check above ran outside the patient's billing lock - a completion draft written meanwhile may already bill the
+        // consultation, so it is checked again here, under the lock, before this line is written.
+        if (visit && (await repo.visitHasConsultation(visit.id, tx))) throw conflict('invoice.visit_already_invoiced');
+        return [line];
+      }
     );
     await recordCreate(invoice, actor, meta);
     return { invoice: await detailOf(invoice.id, actor.organization_id, 'all'), created: true };
@@ -1576,6 +1583,15 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
     const draft = await repo.findDraftByEncounter(enc.id);
     if (!draft) throw error;
     outcome = { kind: 'raced', id: draft.id, branch_id: draft.branch_id };
+  }
+
+  // Audit (052 edge): a *Cancel visit* that committed while this send was in flight cancelled the visit before the draft existed, so its
+  // draft clean-up found nothing. The status is read again after the commit; a cancelled visit keeps no live draft.
+  if (outcome.kind === 'created' || outcome.kind === 'rebuilt') {
+    if ((await repo.transaction((tx) => repo.encounterStatus(tx, enc.id))) === 'cancelled') {
+      await cancelDraftOfCancelledVisit(enc.id, actor);
+      throw conflict('invoice.encounter_cancelled');
+    }
   }
 
   const id = outcome.kind === 'created' ? outcome.invoice.id : outcome.id;

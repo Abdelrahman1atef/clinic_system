@@ -336,4 +336,48 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       }
     });
   });
+
+  // Audit A1 (docs/audits/2026-10-25-production-readiness: the consultation line, C5-16, the 052 cancel-vs-send edge).
+  describe('audit A1', () => {
+    const consultationLines = (visitId: string) =>
+      prisma.invoiceItem.count({ where: { line_kind: 'consultation', invoice: { encounter_id: visitId, status: { not: 'cancelled' } } } });
+
+    it('the consultation is still billed when the first bill is cancelled and rebuilt while a supplementary invoice stands', async () => {
+      const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+      const first = await send(ctx.doctor.token, v.id, 'cash');
+      expect(first.status).toBe(201);
+      expect((await post(ctx.receptionist.token, `invoices/${first.body.data.invoice.id}/issue`)).status).toBe(200);
+      expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Scaling', unit_price: '60.00' })).status).toBe(201);
+      const supplementary = await send(ctx.doctor.token, v.id, 'cash');
+      expect(supplementary.body.data).toMatchObject({ created: true, supplementary: true });
+      expect((await post(ctx.receptionist.token, `invoices/${supplementary.body.data.invoice.id}/issue`)).status).toBe(200);
+      // The first bill is cancelled; the consultation now stands on no invoice.
+      expect((await post(ctx.accountant.token, `invoices/${first.body.data.invoice.id}/cancel`, { reason: 'Issued by mistake' })).status).toBe(200);
+      expect(await consultationLines(v.id)).toBe(0);
+      expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Polish', unit_price: '40.00' })).status).toBe(201);
+      const rebuilt = await send(ctx.doctor.token, v.id, 'cash');
+      expect(rebuilt.status).toBe(201);
+      expect(rebuilt.body.data.invoice.items.map((i: Line) => i.line_kind)).toContain('consultation');
+      expect(await consultationLines(v.id)).toBe(1);
+    });
+
+    it('C5-16: a check-in invoice and a completion draft racing never bill the consultation twice', async () => {
+      for (let round = 0; round < 3; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        await Promise.all([post(ctx.receptionist.token, `appointments/${v.appointmentId}/invoice`), post(ctx.doctor.token, `encounters/${v.id}/complete`)]);
+        expect(await consultationLines(v.id)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it('052 edge: a visit cancelled while its first bill is being sent keeps no live draft', async () => {
+      for (let round = 0; round < 4; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        const [sent, cancelled] = await Promise.all([send(ctx.doctor.token, v.id, 'cash'), post(ctx.doctor.token, `encounters/${v.id}/cancel`, { reason: 'Patient left' })]);
+        expect([201, 409]).toContain(sent.status);
+        if (cancelled.status === 200) {
+          expect(await prisma.invoice.count({ where: { encounter_id: v.id, status: 'draft' } })).toBe(0);
+        }
+      }
+    });
+  });
 });
