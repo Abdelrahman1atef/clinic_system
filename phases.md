@@ -165,6 +165,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Pricing agreement (feature 057, the owner's analysis and decisions of 2026-10-30; MVP v1.57 §11 rules 20-22, §12 rule 41) — a plan is priced per session (as always) or at one fixed price chosen at acceptance, billed in full or phase by phase; never billed above the agreed total (credit notes and cancelled invoices free the amount), cash only, visits leave a fixed plan's planned work to the agreement
 - [x] A doctor reopens their own finished visit (feature 059, branch `059-doctor-reopen-visits`, MVP v1.59; implemented 2026-10-31, merged 2026-10-31)
 - [x] Desk bill alerts (feature 060, branch 060-desk-bill-alerts, MVP v1.60; implemented 2026-10-31, merged 2026-10-31)
+- [x] VAT checked at issue (feature 061, branch 061-vat-check-at-issue, MVP v1.61; implemented 2026-10-31, not merged - waits for merge)
 - [x] Dev clock — development-only header control that simulates a past or future day for the API and the app (feature 055, branch `055-dev-clock`, owner request 2026-10-30; merged 2026-10-31 in fda6c818)
 - [ ] Real clinic pilot test — prepared by 026 (bootstrap, demo data, runbooks, go-live checklist, restore drill, Help guide); the pilot week itself (one clinic, five working days, `docs/operations/pilot-exit.md`) is the owner's
 

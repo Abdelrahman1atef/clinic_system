@@ -128,6 +128,10 @@ const setupProviderOf = (id: string, p: { first_name: string; last_name: string;
 /** 049 (MVP v1.47 §5 SR4): fee refusals at the desk only in a clinic entitled to billing — without it nothing is collected there. */
 const billingEntitled = (organization_id: string) => entitlementService.hasModule(organization_id, 'core.billing');
 
+/** Rule 16: the clinic exempts its citizens and the patient's nationality is the branch's country. */
+const isCitizenExempt = (settings: BillingSettings, patient: { nationality: string | null }, country: string | null) =>
+  settings.vat_exempt_citizens && !!patient.nationality && !!country && patient.nationality === country;
+
 /**
  * Rule 15 and 16: the coverage in force on `day` and the tax terms — frozen on the invoice. 052 (MVP v1.50 §12 rule 16): the `cash`
  * route bills the patient as cash — no insurer, copay or file discount, whatever coverage is on file; the tax terms are the same.
@@ -140,7 +144,7 @@ const snapshotOn = async (
     repo.branchCountry(patient.branch_id),
   ]);
   const expired = coverage?.file_type === 'insurance' && coverage.status === 'expired';
-  const citizen = settings.vat_exempt_citizens && !!patient.nationality && !!country && patient.nationality === country;
+  const citizen = isCitizenExempt(settings, patient, country);
   return {
     bill_as: billAs,
     file_type: coverage?.file_type ?? 'cash',
@@ -1005,7 +1009,8 @@ const lineFromInput = async (input: ItemInput, organization_id: string, base?: r
     unit_price: money(unit_price),
     discount: money(input.discount ?? base?.discount.toString() ?? 0),
     tooth_number: input.tooth_number !== undefined ? input.tooth_number : (base?.tooth_number ?? null),
-    vat_exempt: input.vat_exempt ?? base?.vat_exempt ?? service?.vat_exempt ?? false,
+    // 061 (owner decision 2026-10-31): a service line's tax follows its service — what the request sent is ignored; a line without one keeps its own flag.
+    vat_exempt: service ? service.vat_exempt : (input.vat_exempt ?? base?.vat_exempt ?? false),
   };
   assertDiscount(line);
   return line;
@@ -1406,6 +1411,13 @@ export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta
       const { lines } = await encounterLines(enc, settings, id, tx);
       await replaceVisitLines(tx, id, items, lines, snapshot);
     }
+    // 061: every draft kind — a manual, plan or check-in draft as well — takes its service lines' tax flag from the service again.
+    const fresh = await repo.findItems(tx, id);
+    const ids = fresh.map((i) => i.service_id).filter((sid): sid is string => !!sid);
+    const exempt = new Map((ids.length ? await repo.findServicesTx(tx, ids, actor.organization_id) : []).map((s) => [s.id, s.vat_exempt]));
+    for (const item of fresh) {
+      if (item.service_id && exempt.has(item.service_id) && exempt.get(item.service_id) !== item.vat_exempt) await repo.updateItem(tx, item.id, { vat_exempt: exempt.get(item.service_id) as boolean });
+    }
     return { row, items };
   });
   const detail = await detailOf(id, actor.organization_id, 'all');
@@ -1745,6 +1757,37 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
 };
 
 /**
+ * 061 (MVP v1.61 §12 rules 15–17; owner decision 2026-10-31): the tax terms a refresh would read now against what the draft holds —
+ * the clinic's VAT rate, the citizen exemption and each service line's `vat_exempt`. `null` when nothing differs; otherwise the
+ * differing terms only, as `{ before, after }`, for the refusal `invoice.vat_changed`. Inside the caller's transaction, under the lock.
+ */
+const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.findPlain>>, organization_id: string) => {
+  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id), repo.findItems(tx, invoice.id)]);
+  if (!patient) return null;
+  const country = await repo.branchCountry(patient.branch_id);
+  const serviceIds = items.map((i) => i.service_id).filter((id): id is string => !!id);
+  const services = new Map((serviceIds.length ? await repo.findServicesTx(tx, serviceIds, organization_id) : []).map((s) => [s.id, s.vat_exempt]));
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  const rate = Number(settings.vat_rate.toString());
+  if (Number(invoice.vat_rate.toString()) !== rate) {
+    before.vat_rate = Number(invoice.vat_rate.toString()).toFixed(2);
+    after.vat_rate = rate.toFixed(2);
+  }
+  const reason = isCitizenExempt(settings, patient, country) ? 'citizen' : 'none';
+  if (invoice.vat_exempt_reason !== reason) {
+    before.vat_exempt_reason = invoice.vat_exempt_reason;
+    after.vat_exempt_reason = reason;
+  }
+  const lines = items.filter((i) => i.service_id && services.has(i.service_id) && services.get(i.service_id) !== i.vat_exempt);
+  if (lines.length > 0) {
+    before.lines = lines.map((i) => ({ id: i.id, vat_exempt: i.vat_exempt }));
+    after.lines = lines.map((i) => ({ id: i.id, vat_exempt: services.get(i.service_id as string) }));
+  }
+  return Object.keys(before).length ? { before, after } : null;
+};
+
+/**
  * `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. 039 (rule 33): a
  * check-in invoice issued with nothing for the patient to pay (copay 0 %, a 100 % discount) admits its Awaiting-payment patient.
  * 049 (MVP v1.47 §12 rule 17, §5 SR5 d): refused with `setup_required` until the billing settings were saved once (the first issue
@@ -1752,7 +1795,7 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
  */
 export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta = NO_META) => {
   const settings = await settingsOrThrow(actor.organization_id);
-  const branch_id = await repo.transaction(async (tx) => {
+  const issued = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
@@ -1762,20 +1805,29 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     const invoice = await repo.findPlain(tx, id);
     if (invoice.encounter_id && (await repo.encounterStatus(tx, invoice.encounter_id)) === 'cancelled') throw conflict('invoice.encounter_cancelled');
     if (invoice.encounter_id) await assertConsultationDecided(tx, id, invoice.encounter_id, actor.organization_id, settings);
+    // 061 (MVP v1.61 §12 rule 17): the tax terms are read again at issue; a draft whose terms changed is refreshed by hand, never silently.
+    const drift = await vatDrift(tx, invoice, actor.organization_id);
+    if (drift) throw new AppError(409, 'invoice.vat_changed', { code: 'vat_changed', ...drift });
+    const exemptLines = (await repo.findItems(tx, id)).filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
     const today = dateInZone(now, settings.timezone);
     const year = today.slice(0, 4);
     const sequence = await nextSequenceTx(tx, actor.organization_id, `invoice:${year}`);
+    const number = `${INVOICE_PREFIX}-${year}-${padSequence(sequence)}`;
+    const status = Number(invoice.total) === 0 ? 'paid' : 'issued';
     await repo.updateInvoice(tx, id, {
-      status: Number(invoice.total) === 0 ? 'paid' : 'issued',
-      invoice_number: `${INVOICE_PREFIX}-${year}-${padSequence(sequence)}`,
+      status,
+      invoice_number: number,
       issued_at: now,
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
-    return locked.branch_id;
+    return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
   });
+  // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).
+  void recordInvoice('update', { id, branch_id: issued.branch_id }, { status: { before: 'draft', after: issued.status }, invoice_number: { before: null, after: issued.number }, vat_terms: { before: null, after: issued.terms } }, actor, meta);
+  const branch_id = issued.branch_id;
   // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
   await invalidateDashboard(actor.organization_id, branch_id);
   await admitIfPaid(id, actor, meta);

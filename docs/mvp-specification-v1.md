@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.60 (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
+> **Document Version:** 1.61 (1.61 — 2026-10-31, feature 061 (VAT checked at issue, owner decision 2026-10-31 "VAT option b"): §12 rule 42 — at
+> *Issue* the tax terms (the clinic's VAT rate, the citizen exemption, each service line's `vat_exempt`) are read again; a draft whose terms
+> changed is refused (409 `invoice.vat_changed`) until *Refresh*; Refresh re-reads them on every draft kind; an issued invoice, its
+> credit notes and its audit entry keep the checked terms; a service line's tax follows its service; no migration.)
+> (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
 > is alerted to bills: a home card *Bills to collect*, a pop-up with a chime (user preference `bill_alert_sound`, §6 rule 9), a
 > bell notification (§13 rule 23 (d)) and a badge on the Invoices menu, for the branch's Payments Create holders, on three
 > events — a doctor sends the bill, a visit is closed with an amount due, a patient who owes from before arrives;
@@ -3895,6 +3899,17 @@ rule 23).
     changes). The plan's Agreement card and `GET /treatment-plans/:id/invoices` show, each labelled: Agreed price (before VAT), Billed so far
     (before VAT), VAT billed so far, Total billed (including VAT), Remaining to bill (before VAT), and — for this patient now — the VAT of the
     agreed price and the agreed price including VAT.
+42. *v1.61* — **VAT checked at issue** (owner decision 2026-10-31: «الضريبة تحسب وفق أهلية المريض والقواعد المعتمدة وقت إصدار الفاتورة»).
+    Under the invoice lock, *Issue* (also *Issue and save payment*) reads the tax terms again — the clinic's `vat_rate`; `vat_exempt_citizens`
+    with the patient's nationality and the branch country (`vat_exempt_reason`); each service-linked line's `vat_exempt` against its
+    service — and compares them with the draft. Any difference → **409 `invoice.vat_changed`** with `details { code, before, after }`;
+    nothing is issued, no number taken, nothing edited. *Refresh* (rule 16) re-reads the terms on **every** draft kind — visit, manual,
+    plan, check-in, `plan_agreement` — and re-snapshots each service line's flag even where it does not rebuild lines (a
+    `plan_agreement` line has no service: header only, never repriced); the totals follow, then the issue succeeds. A **service
+    line's tax follows its service**: the API takes `vat_exempt` from the service and ignores what is sent; a line without a service
+    keeps its own flag. An issued invoice keeps the checked terms for good: a later change of nationality, rate or service never changes
+    it, its credit notes (their tax is the invoice's own) or its PDF data; the issue is audited once, with `vat_terms` (rate, reason,
+    exempt lines). Cancelling a draft or issued invoice and credit notes are not checked.
 
 ---
 

@@ -160,5 +160,26 @@ describe('<PaymentDialog>', () => {
       expect(await screen.findByTestId('payment-saved')).toBeInTheDocument();
       expect(invoicesApi.issue).toHaveBeenCalledTimes(1);
     });
+
+    // 061 (MVP v1.61 §12 rule 17): the tax terms changed since the draft — the issue is refused, no payment is saved, *Refresh the draft* reads them again.
+    it('an issue refused because the tax terms changed shows the message and Refresh the draft, saves no payment; Refresh then Issue and save payment works', async () => {
+      const user = userEvent.setup();
+      const message = 'The tax terms changed since this draft was made. Refresh the draft to issue it with the current terms.';
+      vi.mocked(invoicesApi.issue).mockRejectedValueOnce(makeApiError(409, message, {}, { code: 'vat_changed', before: { vat_exempt_reason: 'none' }, after: { vat_exempt_reason: 'citizen' } }));
+      vi.mocked(invoicesApi.refresh).mockReset().mockResolvedValue({ ...draft, vat_exempt_reason: 'citizen', patient_balance: '100.00', total: '100.00' } as invoicesApi.Invoice);
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
+      expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+      expect(paymentsApi.create).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Refresh the draft' }));
+      await waitFor(() => expect(invoicesApi.refresh).toHaveBeenCalledWith('inv1'));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Refresh the draft' })).toBeNull());
+      expect(screen.getByLabelText(/Amount/)).toHaveValue(100);
+
+      await user.click(screen.getByRole('button', { name: 'Issue and save payment' }));
+      expect(await screen.findByTestId('payment-saved')).toBeInTheDocument();
+      expect(paymentsApi.create).toHaveBeenCalledTimes(1);
+    });
   });
 });
