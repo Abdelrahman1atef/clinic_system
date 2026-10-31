@@ -1001,6 +1001,8 @@
     "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase."
   },
   "encounter": {
+    "classification_pending": "This visit is waiting for its classification - choose whether it is a session of the treatment plan or a consultation before completing it.",
+    "not_pending_classification": "This visit is not waiting for a classification.",
     "plan_has_procedures": "This visit has procedures of that treatment plan - remove or move them before unlinking it.",
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",

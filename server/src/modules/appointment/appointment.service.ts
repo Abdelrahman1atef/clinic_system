@@ -672,7 +672,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       end_time: fromMinutes(candidate.end),
       duration,
       ...(rebooking
-        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, early_from_date: null, visit_category: null, follow_up_window_days_snapshot: null, free_follow_ups_snapshot: null }
+        ? { cancellation_reason: null, cancelled_by: null, no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, early_from_date: null, visit_category: null }
         : {}),
       // 046 (MVP v1.44 §8 rule 31): a move to another day clears the ticket (and an early arrival's booked day); its next arrival
       // takes that day's number — an appointment that already arrived is numbered on its new day at once (the trigger runs again).
@@ -787,7 +787,10 @@ export const transition = async (
       data.cancelled_by = actor.id;
     }
     if (to === 'no_show') data.no_show_marked_by = actor.id;
-    return repo.updateFromStatusWithin(tx, id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
+    const row = await repo.updateFromStatusWithin(tx, id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
+    // Owner review 2026-10-31: the follow-up records of the arrival are written in the same transaction, under the same lock.
+    if (decision) await decision.record(tx, id);
+    return row;
   });
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (moveToToday) await invalidate(actor.organization_id, updated.branch_id, updated.patient_id);
@@ -1042,6 +1045,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     checked_in_by: actor.id,
     created_by: actor.id,
   });
+  if (decision) await decision.record(db as Prisma.TransactionClient, appointment.id);
   return { appointment, warnings: availability.clashes(bookings, candidate) ? ['appointment.walk_in_overlap'] : [] };
 };
 

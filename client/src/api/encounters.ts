@@ -308,6 +308,13 @@ export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<
 export const setTreatmentPlan = async (id: string, treatment_plan_id: string | null): Promise<EncounterDetail> =>
   (await api.put<EncounterDetail>(`/encounters/${id}/treatment-plan`, { treatment_plan_id })).data;
 
+/**
+ * Owner review 2026-10-31 (MVP v1.56 §9 rule 23): the doctor decides what a *pending classification* visit is - a session of an open
+ * plan of the patient, or a consultation (the follow-up rules then decide new or follow-up).
+ */
+export const classify = async (id: string, body: { as: 'treatment_session'; treatment_plan_id: string } | { as: 'consultation' }): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/classification`, body)).data;
+
 export const setCase = async (id: string, closed: boolean): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed })).data;
 
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;

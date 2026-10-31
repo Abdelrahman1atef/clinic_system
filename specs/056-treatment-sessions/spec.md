@@ -106,3 +106,31 @@ consultation** at check-in (§9 rule 23) — the document's §13.5 says a treatm
 
 Prices, payment schedules, extra cost (057, 058); a separate session record the doctor fills in (#10 forbids it); scheduling
 all sessions at once (book them one by one from the plan).
+
+## Owner review 2026-10-31
+
+The owner's decisions, verbatim:
+
+- «Treatment session no-charge reason: إضافة سبب مستقل TREATMENT_PLAN_SESSION وربطه بالخطة والجلسة» — the existing `NoChargeReason.treatment_session`
+  (the project's lowercase name) already is that independent reason; it is read through the visit's `treatment_plan_id`. Built: `GET /encounters/:id/consultation`
+  answers `session { plan_id, plan_number, number, of }` and the visit's services card shows *Treatment session - TP-… - Session 2 of 3 planned*.
+- «عرض رقم الجلسة تلقائيًا مثل Session 2 of 3 planned، دون إدخال يدوي من الطبيب» — wording: en *Session 2 of 3 planned* / ar «الجلسة 2 من 3 مخططة»;
+  *Session 2* when there is no estimate (labels, the Today chip and the visit header).
+- «رقم الجلسة المنفذة يجب أن يعكس ترتيبها الفعلي؛ عدد الجلسات المخطط يظل قابلًا للتعديل؛ إكمال الجلسة لا يعني اكتمال الخطة؛ لا يجوز أن يؤدي تغيير العدد المتوقع إلى
+  إعادة ترقيم الجلسات السابقة» — numbers are computed from the live visits and appointments only; test: changing `expected_session_count` (raised, lowered below the live
+  count, cleared) keeps the earlier numbers.
+- «Desk did not select plan: لا يفرض النظام Consultation Fee ولا يعفي منها تلقائيًا. تظل الزيارة Pending Classification حتى يحدد الطبيب طبيعتها ويربطها بالخطة أو يصنفها كشفًا جديدًا.»
+  Confirmed: «لا تُفرض Consultation Fee؛ لا يُمنح إعفاء تلقائي؛ لا تصدر فاتورة كشف؛ يجب على الطبيب ربط الزيارة بالخطة أو تصنيفها كـ New Consultation».
+
+### Pending classification (new FR-012)
+
+- Scope (planner): only when the arriving patient has an Accepted / In-progress plan and the appointment is not linked to one; any other arrival follows 054.
+- `VisitCategory.pending_classification` (in the 056 enum migration): fixed at the arrival on the appointment and copied to the visit. The 039 gate passes it (fee 0), no
+  check-in invoice, no entitlement and no redemption (the 054 records are cleared for it).
+- The doctor classifies in the visit (`PUT /encounters/:id/classification`, Encounters Update): `{ as: 'treatment_session', treatment_plan_id }` links the plan to the visit and
+  the appointment and sets `treatment_session`; `{ as: 'consultation' }` runs the 054 rules under the arrivals lock (`decideByRule`), dated by the arrival day, and writes the
+  entitlement or redemption; the fee is then billed on the visit (052). Two classifications at once decide once (the second: 409 `encounter.not_pending_classification`).
+- `POST /encounters/:id/complete` on a pending visit: 409 `encounter.classification_pending`.
+- UI: a *Pending classification* chip on the Today card and board row (the follow-up chip slot), and in the visit the warning with one button per open plan and *New
+  consultation or follow-up*.
+- Tests: `tests/treatment-plans/pending-classification.test.ts` (pending -> each outcome, the unchanged cases, the concurrency case).

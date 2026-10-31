@@ -10,6 +10,8 @@ import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
+import { isDevClockEnabled } from './modules/dev/dev.constants';
+import { startDevClock } from './modules/dev/dev.clock';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
 import { inconsistentSlugs } from './modules/specialty/specialty.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
@@ -79,6 +81,12 @@ const startServer = async () => {
 
     await redisClient.ping();
     logger.info('Redis ping successful');
+
+    // 055: the development clock shift, restored from Redis before any queue or scheduler reads the time.
+    if (isDevClockEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL })) {
+      await startDevClock();
+      logger.warn('DEV_TIME_TRAVEL is ON: the API clock may be shifted — development only');
+    }
 
     // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
     startAuditWorker();

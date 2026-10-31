@@ -1240,6 +1240,7 @@ export default function Encounter() {
                 canChange={isOpen && canUpdate}
                 plans={plans}
                 onChanged={setEncounter}
+                pending={encounter.visit_category === 'pending_classification'}
               />
               <EncounterPlansCard
                 plans={plans}

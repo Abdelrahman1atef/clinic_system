@@ -293,6 +293,8 @@ const ENCOUNTER_SELECT = {
   status: true,
   encounter_date: true,
   visit_category: true,
+  // Owner review 2026-10-31: the plan a treatment-session visit belongs to - its no-charge reason is read with the plan and the session number.
+  treatment_plan_id: true,
   provider_id: true,
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): why the visit has no invoice, when it has none.
   no_charge_reason: true,

@@ -56,6 +56,7 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `process.unhandled_rejection` | error | — | yes | — | Unhandled promise rejection |
 | `process.started` | info | `node`, `pid`, `port` | — | — | Server started and listening |
 | `process.stopping` | info | `signal` | — | — | Shutdown signal received, closing connections |
+| `dev.clock_changed` | warn | `offset_ms` | — | — | Development clock moved (DEV_TIME_TRAVEL) |
 | `app.heartbeat` | info | `uptime_s`, `queues`, `disk_free_pct`, `queue_waiting_max` | — | yes | Heartbeat |
 | `health.not_ready` | warn | `failing` | — | — | Readiness check failed |
 | `drill.error` | error | `requested_by` | — | yes | Logging drill test error (harmless) |
