@@ -69,6 +69,8 @@ describe('<ToothPickerPanel>', () => {
   it('keeps a value hidden by the dentition view in the badges and returns it', async () => {
     const user = userEvent.setup();
     const { onConfirm } = setup({ mode: 'multiple', value: [55] });
+    await user.click(screen.getByRole('radio', { name: 'Permanent' }));
+    expect(tooth(55)).toBeNull();
     const badges = screen.getByTestId('picker-selected');
     expect(within(badges).getByText('55')).toBeInTheDocument();
     await user.click(tooth(3));
@@ -91,17 +93,19 @@ describe('<ToothPickerPanel>', () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
-  it('makes no chart request without dental_chart:read and shows a blank dentition (SC-008)', async () => {
+  it('makes no chart request without dental_chart:read and shows a blank dentition — both sets (SC-008, v1.53)', async () => {
     setup({ teeth: undefined }, noChartAccess);
-    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(32));
+    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(52));
     expect(dentalApi.getChart).not.toHaveBeenCalled();
     expect(dentalApi.listTeeth).not.toHaveBeenCalled();
   });
 
-  it('shows a blank child dentition when there is no chart and the patient is a child; never creates a chart', async () => {
+  // Owner decision 2026-10-30 (MVP v1.53 §10): every picker shows the permanent and primary teeth together, whatever the age.
+  it('shows both dentitions when there is no chart, for a child as for an adult; never creates a chart', async () => {
     vi.mocked(dentalApi.getChart).mockResolvedValue(null);
     setup({ teeth: undefined, patientDateOfBirth: '2021-01-01' });
-    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(20));
+    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(52));
+    expect(screen.getByRole('radio', { name: 'Mixed' })).toBeChecked();
     expect(dentalApi.getChart).toHaveBeenCalledTimes(1);
     expect(dentalApi.listTeeth).not.toHaveBeenCalled();
     expect(dentalApi.initChart).not.toHaveBeenCalled();
@@ -111,11 +115,22 @@ describe('<ToothPickerPanel>', () => {
     vi.mocked(dentalApi.getChart).mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
     vi.mocked(dentalApi.listTeeth).mockResolvedValue(adultTeeth());
     setup({ teeth: undefined });
-    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(32));
+    // The adult chart's 32 teeth and the 20 primary teeth it has no record of.
+    await waitFor(() => expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(52));
     expect(dentalApi.listTeeth).toHaveBeenCalledWith('chart1');
     vi.mocked(dentalApi.getChart).mockClear();
     setup();
     expect(dentalApi.getChart).not.toHaveBeenCalled();
+  });
+
+  it("offers a primary tooth on an adult patient's chart and returns it; Permanent narrows to the chart's 32", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = setup();
+    expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(52);
+    await user.click(tooth(55));
+    expect(onConfirm).toHaveBeenCalledWith([55]);
+    await user.click(screen.getByRole('radio', { name: 'Permanent' }));
+    expect(document.querySelectorAll('g[data-tooth-number]')).toHaveLength(32);
   });
 
   it.each(['basic', 'advanced'] as const)('draws the chart in the user style (%s)', async (style) => {

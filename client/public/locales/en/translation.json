@@ -211,7 +211,7 @@
     "voice_dictation_enabled": "Allow voice dictation",
     "voice_dictation_hint": "Lets any user turn on voice dictation for the periodontal chart. Some browsers send audio to the browser vendor to recognise speech. Off by default; turning it off hides dictation for everyone.",
     "services_need_diagnosis": "Services need a diagnosis",
-    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. Off by default.",
+    "services_need_diagnosis_hint": "A new service on a visit cannot be saved until it is linked to a diagnosis of the patient — from that visit or an earlier one. Services recorded before stay as they are. On by default.",
     "license_number": "Clinic licence number",
     "license_number_hint": "Printed on the letterhead of every prescription.",
     "prescription_paper_size": "Prescription paper",
@@ -3785,6 +3785,19 @@
       "export": "Export"
     }
   },
+  "dev_clock": {
+    "open": "Dev clock",
+    "title": "Development clock",
+    "hint": "Development only: moves the API clock and the app clock together. Records saved keep shifted times; database defaults stay real.",
+    "simulated": "Simulated: {{date}}",
+    "real": "Real time",
+    "minus_day": "−1 day",
+    "plus_day": "+1 day",
+    "reset": "Reset",
+    "date": "Go to date",
+    "apply": "Set date",
+    "close": "Close"
+  },
   "topbar": {
     "branch": "Branch",
     "menu": "Main menu",
@@ -4353,6 +4366,10 @@
     "subtitle": "What was recorded on the day, by the time it was recorded",
     "subtitle_branch": "{{branch}} — what was recorded on the day, by the time it was recorded",
     "date": "Day",
+    "from": "From",
+    "to": "To",
+    "by_day": "By day",
+    "day": "Day",
     "received": "Received",
     "refunded": "Refunded",
     "net": "Net",
@@ -4382,6 +4399,7 @@
       "employee_number": "Employee number",
       "branch": "Branch",
       "day": "Day",
+      "period": "Period",
       "printed_at": "Printed at",
       "handed_over_by": "Handed over by",
       "received_by": "Received by",

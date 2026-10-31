@@ -3,9 +3,10 @@ import { errorResponse } from '../../utils/response';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { validateRequest } from '../../middleware/validate.middleware';
-import { listQuickLoginUsers, platformQuickAdmin, platformQuickLogin, quickLogin, skipFactorSetup } from './dev.controller';
-import { validateQuickLogin, validateSkipFactorSetup } from './dev.validator';
-import { DEV_ROUTE_PREFIX, isQuickLoginEnabled, type DevRouteConfig } from './dev.constants';
+import { deleteClock, getClock, listQuickLoginUsers, putClock, platformQuickAdmin, platformQuickLogin, quickLogin, skipFactorSetup } from './dev.controller';
+import { requireSameSiteRequest } from '../../middleware/security.middleware';
+import { validateDevClock, validateQuickLogin, validateSkipFactorSetup } from './dev.validator';
+import { DEV_ROUTE_PREFIX, isDevClockEnabled, isQuickLoginEnabled, type DevClockConfig, type DevRouteConfig } from './dev.constants';
 
 /** What app.ts passes by default: the explicit NODE_ENV (env.ts's 'development' fallback never counts) and the flag. */
 const runtimeConfig = (): DevRouteConfig => ({ NODE_ENV: process.env.NODE_ENV, DEV_QUICK_LOGIN: env.DEV_QUICK_LOGIN });
@@ -47,5 +48,28 @@ export const mountDevRoutes = (app: Express, config: DevRouteConfig = runtimeCon
     route: `${DEV_ROUTE_PREFIX}/quick-login`,
   });
   app.use(DEV_ROUTE_PREFIX, buildRouter());
+  return true;
+};
+
+const clockConfig = (): DevClockConfig => ({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL });
+
+/**
+ * Feature 055: the dev clock routes (`/api/v1/dev/clock`), mounted only for DEV_TIME_TRAVEL=true *and* an explicit
+ * NODE_ENV=development. Loopback only and same-site only; no authentication (development tooling, like the quick login).
+ */
+export const mountDevClockRoutes = (app: Express, config: DevClockConfig = clockConfig()): boolean => {
+  if (!isDevClockEnabled(config)) {
+    if (config.DEV_TIME_TRAVEL && config.NODE_ENV !== 'test') {
+      logger.warn('DEV_TIME_TRAVEL is set but ignored (NODE_ENV is not development)', { node_env: config.NODE_ENV ?? 'unset' });
+    }
+    return false;
+  }
+  const router = Router({ caseSensitive: true });
+  router.use(loopbackOnly, requireSameSiteRequest);
+  router.get('/', getClock);
+  router.put('/', validateDevClock, validateRequest, putClock);
+  router.delete('/', deleteClock);
+  logger.warn('DEV_TIME_TRAVEL is ON: the API clock can be moved — development only', { route: `${DEV_ROUTE_PREFIX}/clock` });
+  app.use(`${DEV_ROUTE_PREFIX}/clock`, router);
   return true;
 };

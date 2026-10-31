@@ -125,6 +125,9 @@ export const cashSummary = async (query: { date?: string; branch_id?: string }, 
 
 export interface CollectionsQuery {
   date?: string;
+  /** v1.53: a period instead of `date` (the validator refuses both, an end before the start and more than 31 days). */
+  from?: string;
+  to?: string;
   branch_id?: string;
   received_by?: string;
 }
@@ -134,7 +137,8 @@ export interface CollectionsQuery {
  * — by the instant they were recorded (`created_at`), never the payment date, which can be back-dated — on invoices of the
  * branch (the active one by default, 047). Under Payments Read (a) the person is always the reader (naming anyone else → 403);
  * a full Payments Read names any member (default: the reader; an unknown one → 404). A refund belongs to whoever recorded it.
- * Read-only: no audit entry and no report event, as the cash summary.
+ * Read-only: no audit entry and no report event, as the cash summary. v1.53 (clinic feedback 2026-10-30): a period `from`–`to`
+ * of local days (one alone is that day) adds up the same way, with `by_day` — each day's figures and cash to hand over.
  */
 export const collections = async (q: CollectionsQuery, actor: Actor, scope: Scope) => {
   if (scope !== 'all' && q.received_by && q.received_by !== actor.id) throw forbidden();
@@ -148,13 +152,15 @@ export const collections = async (q: CollectionsQuery, actor: Actor, scope: Scop
   ]);
   if (!cashier) throw notFound('errors.not_found');
   const timezone = org?.timezone ?? 'Asia/Riyadh';
-  const date = q.date ?? nowInZone(timezone).date;
-  // [local midnight of the day, local midnight of the next day) in the organisation's time zone, whatever the server's.
-  const rows = await repo.findCollections(actor.organization_id, cashierId, branch_id, startOfDayInZone(date, timezone), startOfDayInZone(addDays(date, 1), timezone));
+  const from = q.from ?? q.to ?? q.date ?? nowInZone(timezone).date;
+  const to = q.to ?? from;
+  // [local midnight of the first day, local midnight after the last day) in the organisation's time zone, whatever the server's.
+  const rows = await repo.findCollections(actor.organization_id, cashierId, branch_id, startOfDayInZone(from, timezone), startOfDayInZone(addDays(to, 1), timezone));
 
   const byMethod = new Map<string, Bucket & { count: number }>();
   const total: Bucket = { received: 0, refunded: 0 };
   const invoices = new Set<string>();
+  const byDay = new Map<string, Bucket & { cash: Bucket; count: number }>();
   const present = (r: (typeof rows)[number]) => {
     const recorded = zonedDateTime(r.created_at, timezone);
     const payment_date = isoDate(r.payment_date);
@@ -169,6 +175,8 @@ export const collections = async (q: CollectionsQuery, actor: Actor, scope: Scop
       recorded_at: r.created_at,
       /** `HH:mm` of the recorded instant in the organisation's time zone. */
       recorded_time: fromMinutes(recorded.minutes),
+      /** v1.53: the local day it was recorded — the day it counts on. */
+      recorded_date: recorded.date,
       payment_date,
       /** The payment date differs from the day it was recorded (rule 37 — it still counts on the recorded day). */
       back_dated: payment_date !== recorded.date,
@@ -187,19 +195,32 @@ export const collections = async (q: CollectionsQuery, actor: Actor, scope: Scop
     byMethod.set(r.payment_method, m);
     total[key] += units;
     if (r.kind !== 'refund') invoices.add(r.invoice_id);
+    const day = zonedDateTime(r.created_at, timezone).date;
+    const d = byDay.get(day) ?? { received: 0, refunded: 0, cash: { received: 0, refunded: 0 }, count: 0 };
+    d[key] += units;
+    if (r.payment_method === 'cash') d.cash[key] += units;
+    d.count += 1;
+    byDay.set(day, d);
   }
   const cash = byMethod.get('cash') ?? { received: 0, refunded: 0, count: 0 };
   const payments = rows.filter((r) => r.kind !== 'refund').map(present);
   const refunds = rows.filter((r) => r.kind === 'refund').map(present);
 
   return {
-    date,
+    /** The first day (the day itself without a period). */
+    date: from,
+    from,
+    to,
     branch: { id: branch_id, name: branch?.name ?? null, name_ar: branch?.name_ar ?? null },
     cashier: { ...personRef(cashier), employee_number: cashier.employee_number },
     currency,
     by_method: [...byMethod].sort(([a], [b]) => a.localeCompare(b)).map(([method, b]) => ({ method, ...figures(b), count: b.count })),
     /** Cash received less cash refunded — what the drawer should hold from this person's day. */
     cash_to_hand_over: fromUnits(net(cash)),
+    /** v1.53: the days with a row, in order — each day's figures and the cash of that day. */
+    by_day: [...byDay]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, d]) => ({ date: day, ...figures(d), cash_to_hand_over: fromUnits(net(d.cash)), count: d.count })),
     total_received: fromUnits(total.received),
     total_refunded: fromUnits(total.refunded),
     net: fromUnits(net(total)),
