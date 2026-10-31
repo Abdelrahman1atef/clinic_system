@@ -14,6 +14,7 @@ const as = <T>(organizationId: string | null, fn: (tx: PrismaClient) => Promise<
     return fn(tx as unknown as PrismaClient);
   });
 
+const agreements: Record<'a' | 'b', string> = {} as never;
 let a: SeededContext;
 let b: SeededContext;
 const rows: Record<'a' | 'b', { entitlement: string; redemption: string; appointment: string }> = {} as never;
@@ -47,6 +48,11 @@ beforeAll(async () => {
   b = { organizationId: organization.id, branchId: branch.id, userId: user.id } as SeededContext;
   rows.a = await clinic(a, 'A');
   rows.b = await clinic(b, 'B');
+  for (const [key, ctx] of [['a', a], ['b', b]] as const) {
+    const patient = await prisma.patient.findFirstOrThrow({ where: { patient_number: `P-ISO-${key.toUpperCase()}` } });
+    const plan = await prisma.treatmentPlan.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, patient_id: patient.id, provider_id: ctx.userId, plan_number: `TP-ISO-${key}`, title: 'Plan' } });
+    agreements[key] = (await prisma.planAgreement.create({ data: { organization_id: ctx.organizationId, treatment_plan_id: plan.id, version: 1, pricing_mode: 'per_session', agreed_total: 100, currency: 'SAR', vat_snapshot: {} } })).id;
+  }
 });
 
 afterAll(async () => {
@@ -88,5 +94,16 @@ describe('follow-up records: isolation between clinics (054)', () => {
     });
     const made = await as(b.organizationId, (tx) => tx.followUpRedemption.create({ data: { entitlement_id: rows.b.entitlement, appointment_id: extra.id, sequence: 2 } }));
     expect(made.organization_id).toBe(b.organizationId);
+  });
+  it('plan_agreements (057): each clinic reads only its own agreement, writes only as itself and cannot touch the other one', async () => {
+    expect((await as(a.organizationId, (tx) => tx.planAgreement.findMany())).map((r) => r.id)).toEqual([agreements.a]);
+    expect((await as(b.organizationId, (tx) => tx.planAgreement.findMany())).map((r) => r.id)).toEqual([agreements.b]);
+    expect(await as(null, (tx) => tx.planAgreement.count())).toBe(0);
+    expect((await as(b.organizationId, (tx) => tx.planAgreement.updateMany({ data: { reason: 'hacked' } }))).count).toBe(1);
+    expect((await prisma.planAgreement.findUniqueOrThrow({ where: { id: agreements.a } })).reason).toBeNull();
+    expect((await as(b.organizationId, (tx) => tx.planAgreement.deleteMany({ where: { id: agreements.a } }))).count).toBe(0);
+    await expect(
+      as(b.organizationId, (tx) => tx.planAgreement.create({ data: { organization_id: a.organizationId, treatment_plan_id: agreements.b, version: 2, pricing_mode: 'per_session', agreed_total: 1, currency: 'SAR', vat_snapshot: {} } }))
+    ).rejects.toThrow(/row-level security|violates|permission denied|Foreign key/i);
   });
 });
