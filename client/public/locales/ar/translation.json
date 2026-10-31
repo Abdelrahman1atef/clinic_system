@@ -4419,6 +4419,8 @@
     "from_price_list": "من قائمة الأسعار",
     "custom_line": "بند مخصص",
     "vat_exempt_line": "بند معفى من الضريبة",
+    "vat_follows_service": "الضريبة تتبع الخدمة",
+    "vat_changed_refresh": "تحديث المسودة",
     "payments": "المدفوعات",
     "credit_notes": "إشعارات الدائن",
     "method": "الطريقة",
