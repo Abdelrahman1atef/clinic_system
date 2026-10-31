@@ -118,6 +118,20 @@ spec and the code disagree; the agent ran out of time or context.
   user menu (already saved per user). Browser check in both themes and both languages, gate, merge (owner instruction 2026-10-31).
 - **Commands it could not run:** none yet.
 
+### [ ] 2026-10-31 — Implement feature 062 export quality (after the finish plan, phase 7)
+- **Asked by the owner (verbatim):** "i want stande alone spec for any feature of export the file to pdf or excle any source out but is
+  file i check it some time but i found some bugs and missing data make this spec for todo of u to make after this all, also from the
+  thinge u need for check the rtl and ltr".
+- **Lane / why blocked:** Lane 2 (display and export only; no billing rule changes). Not blocked. It starts after phases 0–6 of
+  `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`. Merge when done and green (owner rule 2026-10-31).
+- **What was done:** spec on branch `062-export-quality` (3b19ee38). It covers 34 inventoried exports plus three missing ones
+  (treatment-plan PDF, clinic audit-log export, per-patient record) and a Playwright Arabic/English export harness.
+- **Where it stopped:** spec only.
+- **Next steps for Claude:** `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → implement US1–US6. Verify the overlaps
+  built earlier rather than rebuilding them (FIN-05, CLN-06, C3-11, F-004, CLN-11, C4-20, the clinic ZATCA QR). Whichever
+  implementer is free first takes it.
+- **Commands it could not run:** none yet.
+
 ## Done
 
 ### [x] 2026-10-30 — Several teeth for one service — waiting for the scenario — done in 015/051 (already built)
