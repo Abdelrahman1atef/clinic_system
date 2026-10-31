@@ -15,6 +15,9 @@ vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOrigin
 vi.mock('../../api/auth');
 vi.mock('../../components/appointments/callSound', () => ({ playChime: vi.fn(), unlockSound: vi.fn(), noteInteraction: vi.fn(), hasInteracted: () => true }));
 
+const deskPermissions = [...adminUser.permissions, 'invoices:read', 'payments:read', 'payments:create'];
+const deskUser = { ...adminUser, permissions: deskPermissions, scopes: Object.fromEntries(deskPermissions.map((p) => [p, 'all'])) };
+
 const answer = (count: number): billingApi.ToCollectPage => ({ items: [], count, skip: 0, take: 5, currency: 'SAR', latest: null });
 
 /** 060 (MVP v1.60 §12 rule 40, §6 rule 9; spec US4, FR-005): the Invoices badge and the Bill alert sound switch. */
@@ -25,7 +28,7 @@ describe('bill badge and sound switch (060)', () => {
     vi.mocked(authApi.memberships).mockResolvedValue([]);
   });
 
-  const sidebar = (user: typeof adminUser) =>
+  const sidebar = (user: typeof adminUser | typeof deskUser) =>
     renderPage(
       <BillAlertsProvider>
         <Sidebar collapsed={false} wide drawerOpen={false} onDrawerClose={() => undefined} />
@@ -35,7 +38,7 @@ describe('bill badge and sound switch (060)', () => {
 
   it('shows the number of bills to collect on the Invoices entry', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(answer(3));
-    sidebar(adminUser);
+    sidebar(deskUser);
     const badge = await screen.findByTestId('bills-badge');
     expect(badge).toHaveTextContent('3');
     expect(badge).toHaveAccessibleName('3 bills to collect');
@@ -43,7 +46,7 @@ describe('bill badge and sound switch (060)', () => {
 
   it('shows nothing when there is nothing to collect, and nothing to a user who cannot take payments', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(answer(0));
-    const { unmount } = sidebar(adminUser);
+    const { unmount } = sidebar(deskUser);
     await screen.findByRole('link', { name: /Invoices/ });
     expect(screen.queryByTestId('bills-badge')).toBeNull();
     unmount();
@@ -60,7 +63,7 @@ describe('bill badge and sound switch (060)', () => {
       <BillAlertsProvider>
         <UserMenu />
       </BillAlertsProvider>,
-      { user: adminUser },
+      { user: deskUser },
     );
     await user.click(screen.getByRole('button', { name: /Admin User/ }));
     const toggle = await within(screen.getByRole('dialog')).findByRole('checkbox', { name: 'Bill alert sound' });

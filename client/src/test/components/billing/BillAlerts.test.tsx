@@ -12,6 +12,9 @@ import { switchLanguage } from '../../setup';
 vi.mock('../../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/billing')>()), toCollect: vi.fn() }));
 vi.mock('../../../components/appointments/callSound', () => ({ playChime: vi.fn(), unlockSound: vi.fn(), noteInteraction: vi.fn(), hasInteracted: () => true }));
 
+const deskPermissions = [...adminUser.permissions, 'invoices:read', 'payments:read', 'payments:create'];
+const deskUser = { ...adminUser, permissions: deskPermissions, scopes: Object.fromEntries(deskPermissions.map((p) => [p, 'all'])) };
+
 const row = (id: string, name: string, balance = '350.00', over: Partial<billingApi.ToCollectRow> = {}): billingApi.ToCollectRow => ({
   id,
   invoice_number: null,
@@ -53,7 +56,7 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
 
   it('lists the bills (patient, file number, doctor, source, amount) with Show all above five', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')], 8));
-    renderPage(<Harness />, { user: adminUser });
+    renderPage(<Harness />, { user: deskUser });
     expect(await screen.findByText('Bills to collect (8)')).toBeInTheDocument();
     expect(screen.getByText(/Sara Ali/)).toBeInTheDocument();
     expect(screen.getByText(/Bill sent from the visit/)).toBeInTheDocument();
@@ -64,7 +67,7 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
 
   it('says so when there is nothing to collect', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([]));
-    renderPage(<Harness />, { user: adminUser });
+    renderPage(<Harness />, { user: deskUser });
     expect(await screen.findByText('Nothing to collect right now.')).toBeInTheDocument();
   });
 
@@ -77,7 +80,7 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
 
   it('the first answer is silent; a new bill at the next poll shows a pop-up with Take payment and chimes once', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')]));
-    renderPage(<Harness />, { user: adminUser });
+    renderPage(<Harness />, { user: deskUser });
     await screen.findByText('Bills to collect (1)');
     expect(callSound.playChime).not.toHaveBeenCalled();
 
@@ -91,9 +94,8 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
   });
 
   it('with Bill alert sound off the pop-up shows without the chime', async () => {
-    setPreferenceLocally('bill_alert_sound', false);
-    vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')]));
-    renderPage(<Harness />, { user: adminUser });
+      vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')]));
+    renderPage(<Harness />, { user: { ...deskUser, preferences: { ...deskUser.preferences, bill_alert_sound: false } } });
     await screen.findByText('Bills to collect (1)');
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('b', 'Omar Hassan'), row('a', 'Sara Ali')]));
     await tick();
@@ -104,7 +106,7 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
   it('reads in Arabic', async () => {
     await switchLanguage('ar');
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')]));
-    renderPage(<Harness />, { user: adminUser });
+    renderPage(<Harness />, { user: deskUser });
     expect(await screen.findByText('فواتير للتحصيل (1)')).toBeInTheDocument();
   });
 });
