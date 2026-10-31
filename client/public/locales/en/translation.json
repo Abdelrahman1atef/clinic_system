@@ -3964,10 +3964,54 @@
     "saved": "Insurance company saved",
     "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
   },
+  "treatmentSessions": {
+    "title": "Sessions",
+    "edit": "Expected sessions",
+    "edit_title": "Expected sessions",
+    "book": "Book session",
+    "not_estimated": "The number of sessions was not estimated yet.",
+    "none": "No session is booked or held yet.",
+    "summary": "Sessions {{done}} of {{total}} done · {{booked}} booked",
+    "last_reason": "Last change: {{reason}}",
+    "label": "Session {{number}} of {{total}} planned",
+    "label_plain": "Session {{number}}",
+    "visit_plain": "Session of the plan",
+    "expected": "Expected sessions",
+    "expected_hint": "The doctor's estimate (1–50); it can be changed later and never changes the plan's prices.",
+    "count_invalid": "Enter a whole number from 1 to 50, or leave it empty",
+    "reason": "Medical reason",
+    "reason_hint": "Required when raising the number after acceptance.",
+    "reason_required": "Give the medical reason for raising the number of sessions",
+    "states": {
+      "booked": "Booked",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "no_show": "No-show"
+    },
+    "chip": "Session {{number}} of {{total}} planned",
+    "chip_plain": "Session {{number}}",
+    "session_of": "Session of a treatment plan",
+    "session_of_hint": "A session of an open plan has no consultation fee.",
+    "not_a_session": "Not a session",
+    "link_to": "Session of {{plan}}",
+    "unlink": "Not a session"
+  },
+  "pendingClassification": {
+    "chip": "Pending classification",
+    "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
+    "title": "This visit is waiting for its classification",
+    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "as_session": "Session of {{plan}}",
+    "as_consultation": "New consultation or follow-up",
+    "done": "Visit classified"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification",
       "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
@@ -4133,12 +4177,14 @@
       "reasons": {
         "free_follow_up": "free follow-up",
         "covered_by_plan": "covered by plan",
-        "waived": "waived"
+        "waived": "waived",
+        "treatment_session": "treatment session"
       },
       "reason_names": {
         "free_follow_up": "Free follow-up",
         "covered_by_plan": "Covered by plan",
-        "waived": "Waived"
+        "waived": "Waived",
+        "treatment_session": "Treatment session"
       },
       "hint": "Did a procedure? Add it before leaving.",
       "mark": "Mark no charge",
@@ -4232,7 +4278,9 @@
     "no_lines": "No lines yet",
     "consultation_line": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up consultation"
+      "follow_up": "Follow-up consultation",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification"
     },
     "plan": "Treatment plan",
     "open_plan": "Open the plan",
@@ -6452,6 +6500,7 @@
     "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",
     "in_window_unlimited": "Follow-up — consultation on {{date}} with {{doctor}}, until {{until}}",
     "allowance_used": "New consultation — the {{allowed}} follow-ups of the consultation on {{date}} are used",
+    "allowance_used_one": "New consultation — the follow-up of the consultation on {{date}} is used",
     "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
     "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
     "doctor_fallback": "the same doctor"

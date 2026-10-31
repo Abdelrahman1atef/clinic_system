@@ -305,7 +305,11 @@ function ConsultationRow({
   const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
   const label =
     c.state === 'no_charge' && c.no_charge_reason
-      ? noChargeLabel(c.no_charge_reason, t)
+      ? `${noChargeLabel(c.no_charge_reason, t)}${
+          c.no_charge_reason === 'treatment_session' && c.session
+            ? ` - ${c.session.plan_number}${c.session.number === null ? '' : ` - ${c.session.of === null ? t('treatmentSessions.label_plain', { number: c.session.number }) : t('treatmentSessions.label', { number: c.session.number, total: Math.max(c.session.of, c.session.number) })}`}`
+            : ''
+        }`
       : c.state === 'pending' && completed
         ? t('billing.no_charge.not_invoiced')
         : t(`encounter.consultation.state.${c.state}`, { status });

@@ -192,6 +192,10 @@ enum EncounterStatus {
 enum VisitCategory {
   new_consultation
   follow_up
+  /// 056 (MVP v1.56 §9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
+  treatment_session
+  /// 056 (owner review 2026-10-31): the patient has an open plan and the desk did not choose it - no fee, no exemption, until the doctor classifies the visit.
+  pending_classification
 }
 
 enum DiagnosisType {
@@ -1172,6 +1176,8 @@ model Appointment {
   early_from_date     DateTime?           @db.Date
   /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
   visit_category      VisitCategory?
+  /// 056 (MVP v1.56 §8): the open treatment plan this appointment is a session of.
+  treatment_plan_id   String?             @db.Uuid
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
@@ -1192,11 +1198,13 @@ model Appointment {
   waitlist_entry WaitlistEntry?
   /// Spec §9 (v1.15): the intake this appointment carries (0..1).
   intake         VisitIntake?
+  treatment_plan TreatmentPlan? @relation("AppointmentSessionPlan", fields: [treatment_plan_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, appointment_number])
   @@index([branch_id, date, status])
   @@index([provider_id, date])
   @@index([patient_id])
+  @@index([treatment_plan_id])
   /// Spec §19 (v1.16)
   @@index([rebooked_from])
   /// Spec §19 (v1.20): reschedule moves (reports)
@@ -1277,6 +1285,8 @@ model Encounter {
   branch_id         String          @db.Uuid
   organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
+  /// 056 (MVP v1.56 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
+  treatment_plan_id String?         @db.Uuid
   patient_id        String          @db.Uuid
   provider_id       String          @db.Uuid
   encounter_number  String
@@ -1314,6 +1324,7 @@ model Encounter {
   branch                Branch                       @relation(fields: [branch_id], references: [id])
   organization          Organization?                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   appointment           Appointment?                 @relation(fields: [appointment_id], references: [id])
+  treatment_plan        TreatmentPlan?               @relation("EncounterSessionPlan", fields: [treatment_plan_id], references: [id], onDelete: SetNull)
   patient               Patient                      @relation(fields: [patient_id], references: [id])
   provider              User                         @relation("EncounterProvider", fields: [provider_id], references: [id])
   creator               User                         @relation("EncounterCreatedBy", fields: [created_by], references: [id])
@@ -1333,6 +1344,7 @@ model Encounter {
 
   @@unique([organization_id, encounter_number])
   @@index([patient_id, encounter_date])
+  @@index([treatment_plan_id])
   @@index([branch_id, encounter_date])
   @@index([provider_id, status])
   @@index([appointment_id])
@@ -1678,6 +1690,11 @@ model TreatmentPlan {
   completed_at               DateTime?
   cancelled_at               DateTime?
   cancel_reason              String?               @db.Text
+  /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
+  expected_session_count     Int?                  @db.SmallInt
+  session_count_reason       String?               @db.Text
+  session_count_changed_at   DateTime?
+  session_count_changed_by   String?               @db.Uuid
   amends_plan_id             String?               @db.Uuid
   created_at                 DateTime              @default(now())
   updated_at                 DateTime              @updatedAt
@@ -1693,6 +1710,9 @@ model TreatmentPlan {
   procedures              Procedure[]
   acknowledgment_document Document?        @relation("PlanAcknowledgmentDocument", fields: [acknowledgment_document_id], references: [id], onDelete: SetNull)
   invoices                Invoice[]
+  /// 056: the appointments and visits booked / linked as sessions of this plan.
+  session_appointments    Appointment[]    @relation("AppointmentSessionPlan")
+  session_encounters      Encounter[]      @relation("EncounterSessionPlan")
 
   @@unique([organization_id, plan_number])
   @@index([patient_id, status])
@@ -2340,6 +2360,8 @@ enum NoChargeReason {
   free_follow_up
   covered_by_plan
   waived
+  /// 056 (MVP v1.56 §12 rule 27): a session visit of an open plan with nothing billable.
+  treatment_session
 }
 
 model ServiceCategory {

@@ -1,3 +1,4 @@
+import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
@@ -99,6 +100,10 @@ export const serializeDetail = (plan: PlanDetailRow) => {
     completed_at: plan.completed_at,
     cancelled_at: plan.cancelled_at,
     cancel_reason: plan.cancel_reason,
+    // 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits and the latest reason for changing it.
+    expected_session_count: plan.expected_session_count,
+    session_count_reason: plan.session_count_reason,
+    session_count_changed_at: plan.session_count_changed_at,
     amends: plan.amends,
     amended_by: amendedByOf(plan),
     superseded_items: superseded,
@@ -245,7 +250,12 @@ export const createPlan = async (body: Record<string, unknown>, actor: Actor) =>
   return serializeDetail(await loadPlan(created.id, actor.organization_id));
 };
 
-export const getPlan = async (id: string, actor: Actor) => serializeDetail(await loadPlan(id, actor.organization_id));
+export const getPlan = async (id: string, actor: Actor) => {
+  const plan = serializeDetail(await loadPlan(id, actor.organization_id));
+  // 056: the plan's sessions are computed from its linked visits and appointments (nothing stored).
+  const { sessions, sessions_total, sessions_done, sessions_booked } = await sessionsOfPlan(id, actor.organization_id);
+  return { ...plan, sessions, sessions_total, sessions_done, sessions_booked };
+};
 
 export interface ListQuery {
   status?: string;
@@ -1165,6 +1175,10 @@ export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promis
       await completeItemFromProcedure(item, ctx);
     }
   }
+
+  // 056 (MVP v1.56 §9, FR-002): a visit that records work of a plan is a session of it - the first plan wins.
+  const planId = ctx.procedure.treatment_plan_id ?? ctx.derived.treatment_plan_id ?? null;
+  if (planId && ctx.procedure.status === 'completed' && ctx.encounter.status !== 'cancelled') await linkVisitToPlan(ctx.encounter.id, planId);
 };
 
 /** `onEncounterCancelled` handler — reverts every item completed by a procedure of that encounter. */

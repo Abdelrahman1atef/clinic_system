@@ -15,7 +15,7 @@ export interface CheckInPaymentQuery {
   /** 046 (MVP v1.44 §8 rule 28): an arrival on another day pays first whatever the clinic's setting. */
   force?: boolean;
   /** 054 (MVP v1.54 §9 rule 23): the category the arrival being decided fixes — the fee is read for it (nothing is stamped yet). */
-  category?: 'new_consultation' | 'follow_up';
+  category?: 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
 }
 
 /** True while the consultation is due: the clinic requires it, the fee is above 0 and the check-in invoice does not satisfy the rule. */

@@ -14,7 +14,7 @@ import { dateLocale } from '../../utils/date';
  */
 export type RowCategory = VisitCategory | 'emergency';
 
-export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'emergency'];
+export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'treatment_session', 'pending_classification', 'emergency'];
 
 export const rowCategoryOf = (type: AppointmentType, category: VisitCategory | null | undefined): RowCategory | null =>
   type === 'emergency' ? 'emergency' : (category ?? null);
@@ -27,6 +27,18 @@ export const CATEGORY_TONE: Record<RowCategory, { row: string; label: string; do
     label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',
     dot: 'bg-visit-followup',
   },
+  // 056 (MVP v1.56): a session of an open treatment plan reads like a follow-up (same tokens), under its own label.
+  treatment_session: {
+    row: 'border-s-4 border-s-visit-followup bg-visit-followup-bg',
+    label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',
+    dot: 'bg-visit-followup',
+  },
+  // Owner review 2026-10-31: waiting for the doctor's classification - the warning tokens, never a colour of its own.
+  pending_classification: {
+    row: 'border-s-4 border-s-warning bg-warning-bg',
+    label: 'border-warning bg-warning-bg text-warning-text',
+    dot: 'bg-warning',
+  },
   emergency: {
     row: 'border-s-4 border-s-visit-emergency bg-visit-emergency-bg',
     label: 'border-visit-emergency bg-visit-emergency-bg text-visit-emergency',
@@ -38,7 +50,7 @@ export const CATEGORY_TONE: Record<RowCategory, { row: string; label: string; do
 export const typeShownBy = (category: RowCategory): AppointmentType => (category === 'emergency' ? 'emergency' : bookingTypeOf(category));
 
 /** FR-126: the appointment type the rule pre-fills — follow-up, or new. */
-export const bookingTypeOf = (category: VisitCategory): AppointmentType => (category === 'follow_up' ? 'follow_up' : 'new');
+export const bookingTypeOf = (category: VisitCategory): AppointmentType => (category === 'new_consultation' ? 'new' : 'follow_up');
 
 /** The types the rule chooses between; any other type (Emergency, Consultation) is never the rule's answer (FR-123). */
 export const isRuleType = (type: AppointmentType) => type === 'new' || type === 'follow_up';

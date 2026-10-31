@@ -35,6 +35,18 @@ const toothSurfacesBody = (field = 'tooth_surfaces') =>
     .withMessage(msg('validation.invalid_value', field));
 
 export const validatePlanId = [uuidParam('id')];
+
+/** 056 (MVP v1.56 §11): the estimate of a plan's sessions - 1-50 or null - and the reason for raising it. */
+export const validateSessionCount = [
+  uuidParam('id'),
+  body('expected_session_count')
+    .exists({ values: 'undefined' })
+    .withMessage(msg('validation.required', 'expected_session_count'))
+    .bail()
+    .custom((value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 50))
+    .withMessage(msg('validation.out_of_range', 'expected_session_count', { min: 1, max: 50 })),
+  body('reason').optional({ values: 'null' }).isString().trim().isLength({ min: 3, max: 300 }).withMessage(msg('validation.max_length', 'reason', { max: 300 })),
+];
 export const validatePatientIdParam = [uuidParam('patientId')];
 
 export const validateCreatePlan = [

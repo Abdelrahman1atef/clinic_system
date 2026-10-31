@@ -18,7 +18,7 @@
  */
 import { daysBetween, dateInZone, isoDate } from './time';
 
-export const VISIT_CATEGORIES = ['new_consultation', 'follow_up'] as const;
+export const VISIT_CATEGORIES = ['new_consultation', 'follow_up', 'treatment_session', 'pending_classification'] as const;
 export type VisitCategory = (typeof VISIT_CATEGORIES)[number];
 
 /** One visit of the patient, as the rule reads it (any provider; the rule keeps the one asked about). */

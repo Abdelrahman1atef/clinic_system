@@ -189,6 +189,7 @@ describe('billing: plan invoices', () => {
       const visit = await startVisit(app, owner(), { patient_id: plan.patientId, chief_complaint: 'Pain' });
       const procedure = await post(owner(), `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '150.00', planned_procedure_id: itemId });
       expect(procedure.status).toBe(201);
+      expect((await request(app).put(`/api/v1/encounters/${visit.id}/classification`).set(bearer(owner())).send({ as: 'consultation' })).status).toBe(200);
       const done = await post(owner(), `encounters/${visit.id}/complete`);
       const invoiceId = done.body.data.invoice_id as string | undefined;
       if (invoiceId) {
@@ -203,6 +204,7 @@ describe('billing: plan invoices', () => {
       const visit = await startVisit(app, owner(), { patient_id: plan.patientId, chief_complaint: 'Pain' });
       const procedure = await post(owner(), `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '150.00', planned_procedure_id: itemId });
       expect(procedure.status).toBe(201);
+      expect((await request(app).put(`/api/v1/encounters/${visit.id}/classification`).set(bearer(owner())).send({ as: 'consultation' })).status).toBe(200);
       const done = await post(owner(), `encounters/${visit.id}/complete`);
       expect(done.body.data.invoice_id).toEqual(expect.any(String));
 

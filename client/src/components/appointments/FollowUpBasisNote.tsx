@@ -23,6 +23,7 @@ export const followUpBasisText = (basis: appointmentsApi.FollowUpBasis | null | 
     allowed: basis.allowed ?? 0,
   };
   if (basis.reason === 'in_window') return t(basis.allowed === null ? 'followUpBasis.in_window_unlimited' : 'followUpBasis.in_window', params);
+  if (basis.reason === 'allowance_used' && basis.allowed === 1) return t('followUpBasis.allowance_used_one', params);
   return t(`followUpBasis.${basis.reason}`, params);
 };
 
@@ -33,6 +34,9 @@ export const followUpChipOf = (
   t: TFunction,
   arabic: boolean
 ): { label: string; title: string; variant: 'info' | 'warning' } | null => {
+  // Owner review 2026-10-31: no fee and no exemption until the doctor classifies the visit; a session has its own chip.
+  if (category === 'pending_classification') return { label: t('pendingClassification.chip'), title: t('pendingClassification.hint'), variant: 'warning' };
+  if (category === 'treatment_session') return null;
   const title = followUpBasisText(basis, t, arabic);
   if (!basis || !category || !title) return null;
   if (category === 'follow_up') {

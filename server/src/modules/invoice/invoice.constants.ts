@@ -34,7 +34,7 @@ export type BillAs = (typeof BILL_AS)[number];
  * consultation was paid at check-in (rule 29), the follow-up's fee is 0, or the consultation's fee is 0 and nothing else was done.
  * Never stored (the visit's rule-27 reason is set only when it is closed); the 409 names it.
  */
-export const NOTHING_TO_SEND_REASONS = ['covered_by_plan', 'paid_at_check_in', 'free_follow_up', 'no_fee'] as const;
+export const NOTHING_TO_SEND_REASONS = ['covered_by_plan', 'paid_at_check_in', 'free_follow_up', 'no_fee', 'treatment_session'] as const;
 export type NothingToSendReason = (typeof NOTHING_TO_SEND_REASONS)[number];
 
 export const LINE_KINDS = ['consultation', 'procedure', 'medication', 'other'] as const;
@@ -48,7 +48,7 @@ export const INVOICE_PREFIX = 'INV';
  * Stored descriptions of the lines billing writes itself (the stored text is not translated — the client names a consultation
  * line from the invoice's `encounter.visit_category` and keeps this text as the fallback).
  */
-export const CONSULTATION_DESCRIPTION = { new_consultation: 'New consultation', follow_up: 'Follow-up consultation' } as const;
+export const CONSULTATION_DESCRIPTION = { new_consultation: 'New consultation', follow_up: 'Follow-up consultation', treatment_session: 'Treatment session', pending_classification: 'Pending classification' } as const;
 
 /** The cancellation reason of a draft whose visit was cancelled after a reopen (review fix 4). */
 export const VISIT_CANCELLED_REASON = 'visit cancelled';
@@ -62,7 +62,7 @@ export const NOTHING_TO_BILL_REASON = 'invoice.nothing_to_bill';
 /** Rule 27: why a completed visit has no invoice. The first two are set by billing on completion; `waived` by a person, with a note. */
 export const NO_CHARGE_REASONS = Object.values($Enums.NoChargeReason) as readonly $Enums.NoChargeReason[];
 export type NoChargeReason = $Enums.NoChargeReason;
-export const SYSTEM_NO_CHARGE_REASONS: readonly NoChargeReason[] = ['free_follow_up', 'covered_by_plan'];
+export const SYSTEM_NO_CHARGE_REASONS: readonly NoChargeReason[] = ['free_follow_up', 'covered_by_plan', 'treatment_session'];
 
 /** Rule 27: the billing state of a completed visit — its live invoice first, then a stored reason, otherwise *Not invoiced*. */
 export const BILLING_STATES = ['invoiced', 'no_charge', 'not_invoiced'] as const;

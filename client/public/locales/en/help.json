@@ -147,6 +147,18 @@
       ],
       "related": ["finish_setup", "check_in_patient"]
     },
+    "treatment_sessions": {
+      "title": "Treatment sessions",
+      "summary": "A treatment session is a visit that belongs to an accepted treatment plan. It has no consultation fee, never uses a follow-up, and is numbered automatically (Session 2 of 3). The doctor fills in nothing extra.",
+      "steps": [
+        "Open the treatment plan and set Expected sessions (a medical reason is asked only when you raise the number after the plan was accepted).",
+        "Press Book session on the plan: the booking opens with the patient, the plan and the doctor filled in.",
+        "At the desk, the patient checks in with no consultation fee; the card reads Session 2/3.",
+        "A visit that was not booked as a session can be linked in one click: Session of TP-… in the visit's Treatment plan section.",
+        "A cancelled or no-show session stays listed on the plan but is not counted; the other sessions close up."
+      ],
+      "related": ["create_treatment_plan", "check_in_patient"]
+    },
     "issue_invoice": {
       "title": "Issue an invoice",
       "summary": "A completed visit with something billable gets a draft invoice automatically; issuing it makes it final.",

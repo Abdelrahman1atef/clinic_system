@@ -22,6 +22,7 @@ import { localToday } from '../../utils/date';
 import { getPreference, setPreference } from '../../preferences/store';
 import { bookingHint, bookingTypeOf, isRuleType } from '../encounters/visitCategory';
 import { FollowUpBasisNote } from './FollowUpBasisNote';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 
 export interface BookAppointmentDialogProps {
   open: boolean;
@@ -41,6 +42,8 @@ export interface BookAppointmentDialogProps {
 }
 
 export interface BookingInitial {
+  /** 056 (MVP v1.56): the open treatment plan this booking is a session of (from *Book session*). */
+  treatment_plan?: { id: string; number: string };
   date?: string;
   start_time?: string;
   provider_id?: string;
@@ -95,6 +98,30 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [typeTouched, setTypeTouched] = useState(false);
   // 021 US20: what the visit-category rule says for the chosen patient, provider and date (null = not known).
   const [category, setCategory] = useState<appointmentsApi.VisitCategoryInfo | null>(null);
+  // 056 (MVP v1.56 §8): the patient's open treatment plans - a booking may be a session of one (nothing is asked when there is none).
+  const [planId, setPlanId] = useState(initial?.treatment_plan?.id ?? '');
+  const [openPlans, setOpenPlans] = useState<{ id: string; plan_number: string; title: string }[]>([]);
+  useEffect(() => {
+    if (!open || !patient) {
+      setOpenPlans([]);
+      return;
+    }
+    let cancelled = false;
+    treatmentPlansApi
+      .listForPatient(patient.id)
+      .then((r) => {
+        if (cancelled) return;
+        const plans = (r.items as treatmentPlansApi.PlanSummary[]).filter((p) => p.status === 'accepted' || p.status === 'in_progress');
+        setOpenPlans(plans.map((p) => ({ id: p.id, plan_number: p.plan_number, title: p.title })));
+        setPlanId((current) => (plans.some((p) => p.id === current) ? current : ''));
+      })
+      .catch(() => {
+        if (!cancelled) setOpenPlans([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, patient]);
   const [priority, setPriority] = useState<appointmentsApi.AppointmentPriority>('normal');
   const [source, setSource] = useState<appointmentsApi.AppointmentSource>(initial?.source ?? getPreference('last_booking_source'));
   const [complaint, setComplaint] = useState('');
@@ -119,6 +146,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
     if (!open) return;
     form.reset();
     setPatient(initial?.patient ?? null);
+    setPlanId(initial?.treatment_plan?.id ?? '');
     setProviderId(initial?.provider_id ?? providers[0]?.id ?? '');
     setDate(initial?.date ?? localToday());
     setStartTime(initial?.start_time ?? '');
@@ -328,6 +356,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
         duration,
         notes: notes.trim() || undefined,
         rebooked_from: rebooking?.id,
+        treatment_plan_id: planId || undefined,
       });
       setPreference('last_booking_source', source);
       onBooked(created);
@@ -465,6 +494,16 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
           <Select name="room_id" label={t('appointments.room')} value={roomId} error={form.fieldErrors.room_id} onChange={(e) => setRoomId(e.target.value)} options={[{ value: '', label: t('appointments.no_room') }, ...rooms.filter((r) => r.status === 'active').map((r) => ({ value: r.id, label: r.name }))]} />
           <Select name="type" label={t('appointments.type')} hint={category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
           <FollowUpBasisNote basis={category?.follow_up_basis} />
+          {openPlans.length > 0 && (
+            <Select
+              name="treatment_plan_id"
+              label={t('treatmentSessions.session_of')}
+              hint={t('treatmentSessions.session_of_hint')}
+              value={planId}
+              onChange={(e) => setPlanId(e.target.value)}
+              options={[{ value: '', label: t('treatmentSessions.not_a_session') }, ...openPlans.map((p) => ({ value: p.id, label: `${p.plan_number} — ${p.title}` }))]}
+            />
+          )}
           <Select name="priority" label={t('appointments.priority')} value={priority} onChange={(e) => setPriority(e.target.value as appointmentsApi.AppointmentPriority)} options={appointmentsApi.APPOINTMENT_PRIORITIES.map((v) => ({ value: v, label: t(`appointments.priorities.${v}`) }))} />
           <Select name="source" label={t('appointments.source')} value={source} onChange={(e) => setSource(e.target.value as appointmentsApi.AppointmentSource)} options={appointmentsApi.APPOINTMENT_SOURCES.map((v) => ({ value: v, label: t(`appointments.sources.${v}`) }))} />
           <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" label={t('appointments.chief_complaint')} value={complaint} onValueChange={setComplaint} className="md:col-span-2" rows={2} />

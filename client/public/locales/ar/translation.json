@@ -4040,10 +4040,54 @@
     "saved": "تم حفظ شركة التأمين",
     "hint": "تُختار الشركات في تغطية المريض. الشركة الموقوفة لا تُعرض للتغطيات الجديدة، ويحتفظ بها المرضى المسجّلون عليها."
   },
+  "treatmentSessions": {
+    "title": "الجلسات",
+    "edit": "الجلسات المتوقعة",
+    "edit_title": "الجلسات المتوقعة",
+    "book": "حجز جلسة",
+    "not_estimated": "لم يُقدَّر عدد الجلسات بعد.",
+    "none": "لا توجد جلسة محجوزة أو منفّذة بعد.",
+    "summary": "الجلسات: أُنجزت {{done}} من {{total}} · محجوزة {{booked}}",
+    "last_reason": "آخر تعديل: {{reason}}",
+    "label": "الجلسة {{number}} من {{total}} مخططة",
+    "label_plain": "الجلسة {{number}}",
+    "visit_plain": "جلسة من الخطة",
+    "expected": "الجلسات المتوقعة",
+    "expected_hint": "تقدير الطبيب (1–50)؛ يمكن تعديله لاحقًا ولا يغيّر أسعار الخطة.",
+    "count_invalid": "أدخل عددًا صحيحًا من 1 إلى 50، أو اتركه فارغًا",
+    "reason": "السبب الطبي",
+    "reason_hint": "مطلوب عند زيادة العدد بعد قبول الخطة.",
+    "reason_required": "اذكر السبب الطبي لزيادة عدد الجلسات",
+    "states": {
+      "booked": "محجوزة",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتملة",
+      "cancelled": "ملغاة",
+      "no_show": "لم يحضر"
+    },
+    "chip": "الجلسة {{number}} من {{total}} مخططة",
+    "chip_plain": "الجلسة {{number}}",
+    "session_of": "جلسة من خطة علاج",
+    "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
+    "not_a_session": "ليست جلسة",
+    "link_to": "جلسة من {{plan}}",
+    "unlink": "ليست جلسة"
+  },
+  "pendingClassification": {
+    "chip": "بانتظار التصنيف",
+    "hint": "لا رسوم كشف ولا إعفاء بعد - يصنّف الطبيب الزيارة.",
+    "title": "هذه الزيارة بانتظار تصنيفها",
+    "text": "لدى المريض خطة علاج مفتوحة ولم تُربط الزيارة بها. حدّد نوع الزيارة قبل إكمالها.",
+    "as_session": "جلسة من {{plan}}",
+    "as_consultation": "كشف جديد أو متابعة",
+    "done": "تم تصنيف الزيارة"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "استشارة جديدة",
       "follow_up": "متابعة",
+      "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف",
       "emergency": "طارئة"
     },
     "nth_ordinal_one": "{{count}}",
@@ -4213,12 +4257,14 @@
       "reasons": {
         "free_follow_up": "متابعة مجانية",
         "covered_by_plan": "مشمولة بخطة العلاج",
-        "waived": "إعفاء"
+        "waived": "إعفاء",
+        "treatment_session": "جلسة علاج"
       },
       "reason_names": {
         "free_follow_up": "متابعة مجانية",
         "covered_by_plan": "مشمولة بخطة العلاج",
-        "waived": "إعفاء"
+        "waived": "إعفاء",
+        "treatment_session": "جلسة علاج"
       },
       "hint": "هل أجريت إجراءً؟ أضفه قبل المغادرة.",
       "mark": "تسجيل بدون رسوم",
@@ -4312,7 +4358,9 @@
     "no_lines": "لا توجد بنود بعد",
     "consultation_line": {
       "new_consultation": "استشارة جديدة",
-      "follow_up": "استشارة متابعة"
+      "follow_up": "استشارة متابعة",
+      "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف"
     },
     "plan": "خطة العلاج",
     "open_plan": "فتح الخطة",
@@ -6652,6 +6700,7 @@
     "in_window": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، استُخدمت {{used}} من {{allowed}}، حتى {{until}}",
     "in_window_unlimited": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، حتى {{until}}",
     "allowance_used": "كشف جديد — استُهلكت المتابعات الـ{{allowed}} للكشف بتاريخ {{date}}",
+    "allowance_used_one": "كشف جديد — استُهلكت المتابعة المسموحة للكشف بتاريخ {{date}}",
     "window_passed": "كشف جديد — انتهت مدة الكشف بتاريخ {{date}} في {{until}}",
     "case_closed": "كشف جديد — حدّد {{doctor}} انتهاء العلاج بعد الكشف بتاريخ {{date}}",
     "doctor_fallback": "الطبيب نفسه"

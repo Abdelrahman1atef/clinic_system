@@ -476,6 +476,15 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+      // 056 (MVP v1.56 FR-006): *Session 2/3* on a card that is a session of an open treatment plan (the plan number in its title).
+      session:
+        card.plan_session && card.plan_session.number !== null
+          ? ({
+              label: card.plan_session.of === null ? t('treatmentSessions.chip_plain', { number: card.plan_session.number }) : t('treatmentSessions.chip', { number: card.plan_session.number, total: card.plan_session.of }),
+              variant: 'info',
+              title: card.plan_session.plan_number,
+            } satisfies TodayChip)
+          : null,
       // 054 (MVP v1.54 FR-011): *Follow-up 1/2* or *New consultation*, the reason in its title.
       followUp: followUpChipOf(card.visit_category, card.follow_up_basis, t, i18n.language === 'ar'),
       // 053 phase 1b (RX16): *Prescription ready* (how many when several).

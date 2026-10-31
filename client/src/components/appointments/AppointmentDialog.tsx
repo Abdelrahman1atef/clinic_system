@@ -121,6 +121,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
 
   if (!appointment) return null;
   const a = appointment;
+  const planSession = (a as { plan_session?: { number: number | null; of: number | null; plan_number: string } | null }).plan_session;
   const canUpdate = can('appointments', 'update');
   const canDelete = can('appointments', 'delete');
   const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
@@ -361,6 +362,12 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           <Badge variant="secondary">{t(`appointments.types.${a.type}`)}</Badge>
           {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
           {a.early_from_date && <Badge variant="warning">{t('appointments.early.moved_from', { date: a.early_from_date.slice(0, 10) })}</Badge>}
+          {/* Owner walk 2026-10-31 (D3): a plan session reads with its number and plan. */}
+          {planSession && planSession.number !== null && (
+            <Badge variant="info">
+              {planSession.of === null ? t('treatmentSessions.chip_plain', { number: planSession.number }) : t('treatmentSessions.chip', { number: planSession.number, total: planSession.of })} · {planSession.plan_number}
+            </Badge>
+          )}
           <IncompleteBadge patient={a.patient} />
         </div>
         {mode === 'view' && canUpdate && appointmentsApi.offersCheckIn(next) && (

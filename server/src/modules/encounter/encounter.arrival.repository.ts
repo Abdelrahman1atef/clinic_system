@@ -135,6 +135,30 @@ export const findArrivalHistory = async (q: ArrivalHistoryQuery, client: Prisma.
   return [...fromAppointments, ...fromVisits];
 };
 
+/** 056: the status of a plan (a session counts only for an Accepted / In-progress one). */
+export const findPlanStatus = (tx: Prisma.TransactionClient, id: string) => tx.treatmentPlan.findUnique({ where: { id }, select: { status: true } });
+
+/** Owner review 2026-10-31: does the patient have an Accepted / In-progress plan (the arrival then waits for the doctor's classification)? */
+export const hasOpenPlan = async (tx: Prisma.TransactionClient, patient_id: string) =>
+  (await tx.treatmentPlan.count({ where: { patient_id, status: { in: ['accepted', 'in_progress'] } } })) > 0;
+
+/**
+ * Owner walk 2026-10-31 (D6): what the Today board needs to predict a card before the patient arrives - which of these appointments
+ * are booked as a session of an Accepted / In-progress plan, which are linked to nothing, and which patients have such a plan.
+ */
+export const findPlanContext = async (organization_id: string, appointment_ids: string[], patient_ids: string[]) => {
+  const open = { in: ['accepted', 'in_progress'] as ('accepted' | 'in_progress')[] };
+  const [appointments, plans] = await Promise.all([
+    prisma.appointment.findMany({ where: { organization_id, id: { in: appointment_ids } }, select: { id: true, treatment_plan_id: true, treatment_plan: { select: { status: true } } } }),
+    prisma.treatmentPlan.findMany({ where: { organization_id, patient_id: { in: patient_ids }, status: open }, select: { patient_id: true }, distinct: ['patient_id'] }),
+  ]);
+  return {
+    linkedToOpenPlan: new Set(appointments.filter((a) => a.treatment_plan && (open.in as string[]).includes(a.treatment_plan.status)).map((a) => a.id)),
+    unlinked: new Set(appointments.filter((a) => !a.treatment_plan_id).map((a) => a.id)),
+    patientsWithOpenPlan: new Set(plans.map((p) => p.patient_id)),
+  };
+};
+
 /** The anchor's doctor, named in both languages (the alert says *with Dr …*). */
 export const findProviderNames = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } });
@@ -191,3 +215,22 @@ export const redeem = async (tx: Prisma.TransactionClient, organization_id: stri
 /** An entitlement a later arrival found ended (window passed, allowance used, case closed) is marked closed, once. */
 export const closeEntitlement = (tx: Prisma.TransactionClient, anchor_appointment_id: string, reason: string) =>
   tx.followUpEntitlement.updateMany({ where: { anchor_appointment_id, closed_at: null }, data: { closed_at: new Date(), closed_reason: reason } });
+
+/** Owner review 2026-10-31: the doctor's classification of a pending visit is decided and written in one transaction. */
+export const inTransaction = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(fn);
+
+export const findVisitForClassification = (tx: Prisma.TransactionClient, id: string) =>
+  tx.encounter.findUnique({
+    where: { id },
+    select: { id: true, status: true, visit_category: true, patient_id: true, provider_id: true, appointment_id: true, encounter_date: true, appointment: { select: { date: true } } },
+  });
+
+export const applyClassification = async (
+  tx: Prisma.TransactionClient,
+  id: string,
+  appointment_id: string | null,
+  data: { visit_category: $Enums.VisitCategory; treatment_plan_id?: string },
+) => {
+  await tx.encounter.update({ where: { id }, data });
+  if (appointment_id) await tx.appointment.update({ where: { id: appointment_id }, data });
+};
