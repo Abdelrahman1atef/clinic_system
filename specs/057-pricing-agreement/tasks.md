@@ -46,5 +46,5 @@ owner's "merge"). Tests first. One test process on the machine (check before eve
 
 ## Phase 7 — Polish
 - [X] T015 Gate (plan.md): numbers into `quickstart.md`; fix only what this feature broke
-- [ ] T016 Docs: `phases.md`, `specs/README.md` row, `docs/status-report.md` row, `CLAUDE.md` `# 057` block, `docs/todo-later.md` (planner decisions 1–5 to confirm)
-- [ ] T017 Commit, push the branch, report (AGENTS §4), wait for the owner's "merge"; tick the queue entry
+- [X] T0[ ] T016 Docs: `phases.md`, `specs/README.md` row, `docs/status-report.md` row, `CLAUDE.md` `# 057` block, `docs/todo-later.md` (planner decisions 1–5 to confirm)
+- [X] T0[ ] T017 Commit, push the branch, report (AGENTS §4), wait for the owner's "merge"; tick the queue entry
