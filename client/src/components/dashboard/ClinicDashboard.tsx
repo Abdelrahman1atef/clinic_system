@@ -12,6 +12,7 @@ import { useTodayBoard } from '../appointments/useTodayBoard';
 import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
 import { PreVisitPanel } from '../patients/PreVisitPanel';
+import { BillsToCollect } from './BillsToCollect';
 import { MyCard } from './MyCard';
 import { OnboardingChecklist } from './OnboardingChecklist';
 import { TodayAtAGlance } from './TodayAtAGlance';
@@ -71,6 +72,8 @@ export const ClinicDashboard = () => {
 
       {/* 031 (MVP v1.26 §26 G22): a self-service clinic's first steps, until the Owner or Admin hides them. */}
       <OnboardingChecklist />
+      {/* 060 (MVP v1.60 §12 rule 40): the desk's bills to collect, above the waiting room. */}
+      <BillsToCollect />
 
       {/* Live walk 2026-10-21 (owner's request): the two short cards share a row and the day's figures take the full
           width below them — side by side, the figures made a tall column beside a large empty space.

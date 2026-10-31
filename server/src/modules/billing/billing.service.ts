@@ -403,6 +403,45 @@ export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope
   return { state, items: rows.map(presentVisit(state)), total, skip, take };
 };
 
+export interface ToCollectQuery {
+  skip?: number;
+  take?: number;
+}
+
+/**
+ * 060 (MVP v1.60 §12 rule 40): the bills the desk should collect in the active branch, from any day, newest first — `count` and
+ * `latest` let the client poll cheaply (badge, pop-up for a row it has not seen). Overdue is applied first, as on every list.
+ */
+export const toCollect = async (q: ToCollectQuery, actor: Actor) => {
+  await markOverdue(actor.organization_id);
+  const skip = q.skip ?? 0;
+  const take = q.take ?? 5;
+  const [rows, count, currency] = await Promise.all([
+    repo.findToCollect(actor.organization_id, actor.branch_id, skip, take),
+    repo.countToCollect(actor.organization_id, actor.branch_id),
+    invoiceRepo.organizationCurrency(actor.organization_id),
+  ]);
+  const items = rows.map((r) => {
+    const doctor = r.encounter?.provider ?? r.appointment?.provider ?? r.treatment_plan?.provider ?? null;
+    const draft = r.status === 'draft';
+    return {
+      id: r.id,
+      invoice_number: r.invoice_number,
+      status: r.status,
+      source: r.encounter_id ? 'visit' : r.appointment_id ? 'check_in' : r.treatment_plan_id ? 'plan' : 'other',
+      bill_as: r.bill_as,
+      draft_sent: draft,
+      created_at: r.created_at.toISOString(),
+      sent_at: r.updated_at.toISOString(),
+      patient: { patient_number: r.patient.patient_number, ...personRef(r.patient) },
+      doctor: doctor ? personRef(doctor) : null,
+      patient_balance: amount(draft ? r.patient_total : r.patient_balance),
+    };
+  });
+  const newest = rows[0];
+  return { items, count, skip, take, currency: currency ?? '', latest: newest ? { id: newest.id, at: newest.updated_at.toISOString() } : null };
+};
+
 /** 028: one organisation's overdue sweep runs as that organisation (row-level security). */
 export const markOverdue = (organization_id: string): Promise<number> =>
   runAsOrganization(organization_id, () => markOverdueIn(organization_id));

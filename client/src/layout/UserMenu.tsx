@@ -5,7 +5,8 @@ import { ChevronDown, CreditCard, KeyRound, LogOut, MonitorOff, Repeat, ShieldCh
 import * as authApi from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { Button, Modal, Popover, ThemeChoiceControl } from '../components/ui';
+import { Button, Modal, Popover, ThemeChoiceControl, Toggle } from '../components/ui';
+import { useBillAlerts } from '../components/billing/BillAlerts';
 import { setPreference, usePreference } from '../preferences/store';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { namePair, personNames } from '../utils/names';
@@ -35,6 +36,8 @@ export default function UserMenu() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const theme = usePreference('theme');
+  const billSound = usePreference('bill_alert_sound');
+  const desk = useBillAlerts().eligible;
   // 035 (MVP v1.31 §6 rule 30): a person in several clinics switches here — two clicks (menu, clinic).
   const [clinics, setClinics] = useState<authApi.MembershipChoice[]>([]);
   const [switchOpen, setSwitchOpen] = useState(false);
@@ -173,6 +176,12 @@ export default function UserMenu() {
           <div className="px-ds-2 py-ds-1">
             <ThemeChoiceControl value={theme} onChange={(choice) => setPreference('theme', choice)} showLabel />
           </div>
+          {/* 060 (MVP v1.60 §6 rule 9): the chime of the desk's bill pop-up, switched here. */}
+          {desk && (
+            <div className="px-ds-2 py-ds-1">
+              <Toggle checked={billSound} onChange={(on) => setPreference('bill_alert_sound', on)} label={t('bill_alerts.sound')} />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-ds-2 px-ds-2 py-ds-1 lg:hidden">
             <TimeFormatToggle />
             <LanguageToggle />

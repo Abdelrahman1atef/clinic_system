@@ -28,3 +28,6 @@ export const getVisitsToInvoice = async (req: Request, res: Response) =>
 
 export const getProviderIncome = async (req: Request, res: Response) =>
   successResponse(res, await billingService.providerIncome(matchedData(req, { locations: ['query'] }) as billingService.IncomeQuery, actorOf(req), scopeOf(req)));
+
+export const getToCollect = async (req: Request, res: Response) =>
+  successResponse(res, await billingService.toCollect(matchedData(req, { locations: ['query'] }) as billingService.ToCollectQuery, actorOf(req)));

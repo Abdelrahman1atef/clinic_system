@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { announceArrival } from '../../shared/billing-events';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
@@ -786,6 +787,10 @@ export const transition = async (
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   if (moveToToday) await invalidate(actor.organization_id, updated.branch_id, updated.patient_id);
   if (to === 'cancelled') announce('cancelled', updated, actor);
+  // 060 (MVP v1.60 §12 rule 40): an arrival of a patient who owes from earlier visits is told to the desk.
+  if ((target === 'checked_in' || target === 'awaiting_payment') && existing.status !== 'awaiting_payment') {
+    announceArrival({ organization_id: actor.organization_id, branch_id: updated.branch_id, patient_id: updated.patient_id, appointment_id: updated.id, provider_id: updated.provider_id });
+  }
   // §13 rule 23 (a): the provider hears that the appointment moved to today.
   if (moveToToday) announce('updated', updated, actor, previousOf(existing));
   return serialize(updated);
@@ -1119,6 +1124,8 @@ export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterN
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
+  // 060 (MVP v1.60 §12 rule 40): a walk-in the doctor starts is an arrival too — the desk hears when the patient owes from before.
+  announceArrival({ organization_id: actor.organization_id, branch_id: appointment.branch_id, patient_id: appointment.patient_id, appointment_id: appointment.id, provider_id: appointment.provider_id });
 };
 
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */
