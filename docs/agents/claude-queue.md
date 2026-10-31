@@ -45,7 +45,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
   each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
 - **Lane / why blocked:** Lane 3 (H1, H4, H6) — **approved by the owner 2026-10-30: "all three specs approved"** (each spec's
-  "Decided by the planner" list included). Not blocked; merge each only on the owner's "merge".
+  "Decided by the planner" list included). Not blocked; merge each after its green gate and the planner's check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report).
 - **What was done:** `specs/056-treatment-sessions/spec.md`, `specs/057-pricing-agreement/spec.md`,
   `specs/058-additional-cost-approval/spec.md`, each on its own pushed branch; source document
   `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
@@ -79,7 +79,7 @@ spec and the code disagree; the agent ran out of time or context.
 
 ### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
 - **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
-- **Lane / why blocked:** package A (money) is Lane 3 H4 — each part merges only on the owner's "merge". Packages B–F are Lane 2
+- **Lane / why blocked:** package A (money) is Lane 3 H4 — 64 merges each part after its green gate and check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report). Packages B–F are Lane 2
   unless a part needs a spec amendment (H1), which is flagged. Items that depend on an owner decision (listed at the end of
   `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
 - **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
