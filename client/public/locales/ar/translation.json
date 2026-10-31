@@ -4040,13 +4040,13 @@
     "reason_required": "اذكر السبب الطبي لزيادة عدد الجلسات",
     "states": {
       "booked": "محجوزة",
-      "in_progress": "جارية",
+      "in_progress": "قيد التنفيذ",
       "completed": "مكتملة",
       "cancelled": "ملغاة",
       "no_show": "لم يحضر"
     },
     "chip": "الجلسة {{number}} من {{total}} مخططة",
-    "chip_plain": "جلسة {{number}}",
+    "chip_plain": "الجلسة {{number}}",
     "session_of": "جلسة من خطة علاج",
     "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
     "not_a_session": "ليست جلسة",
@@ -6715,6 +6715,7 @@
     "in_window": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، استُخدمت {{used}} من {{allowed}}، حتى {{until}}",
     "in_window_unlimited": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، حتى {{until}}",
     "allowance_used": "كشف جديد — استُهلكت المتابعات الـ{{allowed}} للكشف بتاريخ {{date}}",
+    "allowance_used_one": "كشف جديد — استُهلكت المتابعة المسموحة للكشف بتاريخ {{date}}",
     "window_passed": "كشف جديد — انتهت مدة الكشف بتاريخ {{date}} في {{until}}",
     "case_closed": "كشف جديد — حدّد {{doctor}} انتهاء العلاج بعد الكشف بتاريخ {{date}}",
     "doctor_fallback": "الطبيب نفسه"

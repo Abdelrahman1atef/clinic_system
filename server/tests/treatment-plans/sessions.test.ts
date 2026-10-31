@@ -75,6 +75,10 @@ describe('treatment sessions (056)', () => {
       expect((await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 2 })).status).toBe(200);
       const entry = await waitForAudit({ entity_type: 'treatment_plan', entity_id: planId, action: 'update' });
       expect(entry).toBeTruthy();
+      // Owner walk 2026-10-31 (D7): the raise's audit entry carries the reason with before / after.
+      const entries = await prisma.auditLog.findMany({ where: { entity_type: 'treatment_plan', entity_id: planId, action: 'update' } });
+      const raise = entries.find((e) => (e.changes as Record<string, { after?: unknown }> | null)?.expected_session_count?.after === 4);
+      expect((raise?.changes as Record<string, { after?: unknown }>).session_count_reason).toMatchObject({ after: 'The canal needs one more visit' });
     });
   });
 
@@ -121,10 +125,10 @@ describe('treatment sessions (056)', () => {
       expect(sessions.sessions[0]).toMatchObject({ number: 1, state: 'in_progress', encounter: { id: visit.id } });
       expect(sessions.sessions_total).toBe(3);
 
-      // A session never anchors a window: the next, unbooked arrival is a new consultation.
+      // A session never anchors a window; the next, unbooked arrival of a patient with an open plan waits for the doctor's classification (owner review 2026-10-31).
       const later = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
       const card = (await send('get', ctx.receptionist.token, 'appointments/today')).body.data.cards.find((c: { appointment: { id: string } }) => c.appointment.id === later.id);
-      expect(card.visit_category).toBe('new_consultation');
+      expect(card.visit_category).toBe('pending_classification');
     });
 
     it('the Today card of a booked session says Session k of N', async () => {

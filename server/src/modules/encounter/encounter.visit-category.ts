@@ -113,7 +113,7 @@ const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) =>
   const settings = await categorySettings(actor.organization_id);
   const days = refs.map((r) => r.date).sort();
   const started = refs.flatMap((r) => (r.encounter_id ? [r.encounter_id] : []));
-  const [history, fixed] = await Promise.all([
+  const [history, fixed, planContext] = await Promise.all([
     arrivals.findArrivalHistory({
       organization_id: actor.organization_id,
       patient_ids: [...new Set(refs.map((r) => r.patient_id))],
@@ -123,6 +123,7 @@ const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) =>
       until: days[days.length - 1],
     }),
     started.length > 0 ? repo.findVisitCategories(started) : Promise.resolve([]),
+    arrivals.findPlanContext(actor.organization_id, refs.map((r) => r.id), [...new Set(refs.map((r) => r.patient_id))]),
   ]);
 
   const byPatient = new Map<string, arrivals.ArrivalRow[]>();
@@ -142,7 +143,11 @@ const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) =>
     });
     // An arrived card shows what was fixed at its arrival; an old visit without that shows the visit's own; else the rule's answer.
     const stamped = mine.find((row) => row.id === ref.id)?.category;
-    const category = stamped ?? (ref.encounter_id ? fixedById.get(ref.encounter_id) : undefined) ?? rule.category;
+    // Before the arrival (D6) the card predicts what the arrival will decide: a session of the plan it is booked for, or pending the doctor's call.
+    const predicted: VisitCategory | undefined = planContext.linkedToOpenPlan.has(ref.id)
+      ? 'treatment_session'
+      : planContext.unlinked.has(ref.id) && planContext.patientsWithOpenPlan.has(ref.patient_id) ? 'pending_classification' : undefined;
+    const category = stamped ?? (ref.encounter_id ? fixedById.get(ref.encounter_id) : undefined) ?? predicted ?? rule.category;
     values.set(ref.id, {
       visit_category: category,
       follow_ups_since_consultation: category === 'follow_up' ? rule.follow_ups_since : 0,
