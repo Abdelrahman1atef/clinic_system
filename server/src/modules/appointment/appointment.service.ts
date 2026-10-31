@@ -749,13 +749,14 @@ export const transition = async (
   // the (organisation, patient, provider) lock, with the status write in the same transaction, so two arrivals at once cannot both
   // take the last free follow-up. Nothing registered (a tool without encounters) = no decision, the status write as before.
   const arrives = to === 'checked_in' && (existing.status === 'scheduled' || existing.status === 'confirmed' || (existing.status === 'awaiting_payment' && moveToToday !== null));
+  // 039 / 060: the status the arrival ends in (the desk, or the waiting room) - read after the transaction by the desk alert.
+  let target = to;
   const updated = await repo.inTransaction(async (tx) => {
     const decision = arrives
       ? await decideArrival(tx, { organization_id: actor.organization_id, appointment: { id: existing.id, patient_id: existing.patient_id, provider_id: existing.provider_id, treatment_plan_id: existing.treatment_plan_id }, day: arrivalDay })
       : null;
     // 039 (MVP v1.35 §8 rule 22): a check-in waits at the desk while billing says the consultation is due; an Awaiting-payment
     // patient is checked in again only once nothing is due any more (the setting switched off, or the invoice paid).
-    let target = to;
     // 046 (rule 28): an early arrival pays first whatever the clinic's setting (and is never let in unpaid).
     const force = !extra.keepDay && (moveToToday !== null || existing.early_from_date !== null);
     if (
