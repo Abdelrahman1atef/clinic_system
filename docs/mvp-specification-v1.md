@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.57 (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
+> **Document Version:** 1.58 (1.58 — 2026-10-31, feature 058 (additional cost approval; owner decisions 2026-10-30 #4, #5, #8, #9, see
+> `specs/058-additional-cost-approval/spec.md`): §11 entity `AdditionalCostRequest` and rules 23–26 (a request on an accepted or in-progress plan,
+> the patient's consent recorded by staff, the financial approval, withdrawal and expiry — three separate events); §12 rule 41 (nothing
+> is billed from an unapproved request; the approval adds a planned procedure or agreement version n+1); §19 table and indexes; §20 new
+> resource `Additional Costs` (Request, Record consent, Approve, Read); `Procedure` / `PlannedProcedure.additional_cost_request_id`; migration
+> `…_additional_cost_approval`.)
+> (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
 > `specs/057-pricing-agreement/spec.md`): §11 `TreatmentPlan.pricing_mode` (per session — every plan before v1.57 and the default — or fixed
 > plan), entity `PlanAgreement` (version 1 at acceptance for both modes; the live agreement = the latest version not superseded) and rules
 > 20–23 (the pricing choice at acceptance, the agreed total and Full / By phase schedule, enforcement of the agreed total, old plans
@@ -3188,6 +3194,24 @@ POST   /api/v1/report-events                          # Audit a produced report 
 | vat_snapshot | JSON | | the clinic's VAT settings of the day |
 | accepted_by, accepted_at, reason, superseded_at | | | reason for version ≥ 2; the live agreement has no `superseded_at` |
 
+#### AdditionalCostRequest (*v1.58*)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| id | UUID | PK | |
+| treatment_plan_id | UUID | FK → TreatmentPlan | plan accepted or in progress |
+| encounter_id | UUID | FK, optional | the visit it was raised in |
+| kind | Enum | extra_session / extra_procedure / other | |
+| service_id, tooth_number, description | | optional | |
+| clinical_reason | Text | 3–1000 chars | the medical reason |
+| proposed_amount | Decimal(13,3) | > 0, at the clinic currency's digits | net of VAT |
+| status | Enum | pending_patient_consent / pending_financial_approval / approved / rejected / withdrawn / expired | compare-and-set on every change |
+| requested_by, requested_at | | | |
+| consent_outcome, consent_given_by, consent_giver_name, consent_method, consent_document_id, consent_recorded_by, consent_recorded_at | | all set together | who consented (patient or guardian + name), how (in person / phone / signed document), the recorder and when — the recorder is never the consenter |
+| financial_decision, financial_note, decided_by, decided_at | | | |
+| expires_at | Timestamp | consent + 30 days | |
+| withdrawn_by, withdrawn_at, planned_procedure_id, plan_agreement_id | | | what the approval created |
+
 #### TreatmentPhase
 
 | Field              | Type      | Constraints          | Description                        |
@@ -3293,6 +3317,20 @@ POST   /api/v1/report-events                          # Audit a produced report 
     it changes after acceptance only through an amendment (rule 14) or an approved additional cost.
 22. *v1.57* — **Read**: `GET /treatment-plans/:id` returns `pricing_mode` and the live `agreement`; `GET /treatment-plans/:id/invoices` (Invoices
     Read) returns, for a fixed plan, `agreement { agreed_total, billed_net, remaining_to_bill, phases[] }` — net of VAT.
+23. *v1.58* — **Additional cost** (owner decisions #5, #8, #9): on an accepted or in-progress plan a holder of `additional_costs:request` asks
+    for an extra cost (kind, medical reason, proposed amount) → *Pending patient consent*. A holder of `record_consent` (Doctor on their own
+    plans, Receptionist, Owner) records the patient's consent — who consented, how, optionally a signed document — or the patient's refusal
+    (→ *Rejected*). Consent → *Pending financial approval*; a holder of `approve` (Owner, Accountant; Admin only when a role grants it)
+    approves or rejects with a note. Medical request, patient consent and financial approval are three separate events: recording a
+    consent is never evidence that the recorder consented.
+24. *v1.58* — **Order and states**: consent before finance (finance on an unconsented request is 409). `approved`, `rejected`, `withdrawn`,
+    `expired` are final. The requester or an Owner withdraws a request not yet approved; a request not decided 30 days after its consent
+    expires (daily step). A changed amount means withdraw and ask again.
+25. *v1.58* — **Approval effect**, in the same transaction as the decision and once only: a per-session plan gains a planned procedure at the
+    approved amount (marked as an additional cost); a fixed-price plan gets agreement version n + 1 with `agreed_total` raised by the amount
+    (reason = the request; by phase, the last phase's amount rises with it).
+26. *v1.58* — **Emergency work**: a visit procedure may be linked to a request before the decision; it is left off the visit invoice until the
+    request is approved (then it is billed once, as the planned item) and never billed after a rejection, withdrawal or expiry.
 
 ### API Endpoints
 
@@ -3856,6 +3894,10 @@ rule 23).
     a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
     checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
     never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
+
+41. *v1.58* — **Additional costs are billed only when approved**: `encounterLines` leaves out a procedure linked to a request that is not
+    `approved`; the plan invoice bills the planned procedure the approval created (per session) or the raised agreement total (fixed
+    price). The approval's write and the state change are one transaction; repeating an approval changes nothing (409).
 
 ---
 
@@ -4891,6 +4933,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | messages        | (patient_id, created_at)                       | B-Tree     |
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
 | plan_agreements | (treatment_plan_id, version)                   | Unique B-Tree (*v1.57*) |
+| additional_cost_requests | (treatment_plan_id, status), (organization_id, status, expires_at) | B-Tree (*v1.58*) |
 | invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
@@ -5111,6 +5154,10 @@ migrations/
 | Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
 | Treatment Plans   | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
+| Additional Costs *(v1.58)* | Request | ✅ | ✅ | ✅ (a) | ❌ | ❌ | ❌ |
+| Additional Costs *(v1.58)* | Record consent | ✅ | ❌ | ✅ (a) | ❌ | ✅ | ❌ |
+| Additional Costs *(v1.58)* | Approve | ✅ | ❌ (grantable) | ❌ | ❌ | ❌ | ✅ |
+| Additional Costs *(v1.58)* | Read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Services          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Services          | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Invoices          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ✅          |
