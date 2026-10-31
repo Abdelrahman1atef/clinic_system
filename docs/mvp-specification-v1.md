@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.55 (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
+> **Document Version:** 1.59 (1.59 — 2026-10-31, feature 059 (owner decision 2026-10-30, "Always"): §9 rules 9 / 25 — a doctor with Encounters Update (own scope) reopens their own completed visit at any time (`POST /encounters/:id/reopen`; another doctor's visit 404); Owner/Admin unchanged; the visit page and the doctor's *Closed visits* rows offer *Reopen visit*; §20 note, §21 Encounter 2.)
+> (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
 > tooling — `DEV_TIME_TRAVEL=true` together with an explicit `NODE_ENV=development` mounts `/api/v1/dev/clock` and shows a
 > *Dev clock* control in the clinic app header that moves the API process clock and the browser clock together (Redis
 > `dev:clock:offset_ms`, survives a restart until *Reset*); database defaults such as `created_at` stay real; nothing exists
@@ -2215,8 +2216,9 @@ Appointment → Completed
    marks themselves a provider in one click from the setup list (*I treat patients myself*, §5 SR7), or is created one
    (§5 SR8). *v1.49*: *Open visit* creates one, *Close visit* completes one — on the page or the provider's waiting-room
    row (§8 rule 27). *Close visit* is not *Treatment finished* (rule 24): the case stays open.
-9. A completed encounter cannot be edited unless an Owner or Admin (full scope) reopens it (rule 25; with audit trail).
-   *v1.50*: a doctor's *Closed* visits list offers no reopen; work added after a reopen is billed by §12 rule 39.
+9. A completed encounter cannot be edited unless its own doctor, or an Owner or Admin, reopens it (rule 25; with audit trail).
+   *v1.59*: a doctor's *Closed* visits list offers *Reopen visit* on the doctor's own visits, at any time; work added after a
+   reopen is billed by §12 rule 39.
 10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
@@ -2380,7 +2382,7 @@ Appointment → Completed
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
 25. *v1.44* (audit CLN-12, owner decision 2026-10-27) — **Reopening a completed visit leaves its appointment
-    Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope) moves only the encounter
+    Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope, or *v1.59*: own scope on the caller's own visit, another doctor's visit 404) moves only the encounter
     back to In-progress and records `reopened_at` / `reopened_by` (the latest reopen); completing it again sets its end
     time and leaves the appointment as it is (rule 4 applies to the first completion); cancelling the reopened visit
     (§12 rule 13) still returns its appointment to Checked-in, as §8 rule 15 does. The visit page, the visit lists and
@@ -2428,7 +2430,7 @@ GET    /api/v1/encounters                           # List encounters
 GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26)
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)
-POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope; v1.44: appointment untouched — rule 25)
+POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope or *v1.59* own scope on one's own visit; v1.44: appointment untouched — rule 25)
 PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up fields, also after completion (rule 20)
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 22)
 PUT    /api/v1/encounters/:id/case                   # v1.16 — set / clear Treatment finished (rule 24)
@@ -4734,7 +4736,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.35*: Scheduled / Confirmed -> Awaiting payment -> Checked-in (paid per §12 rule 33, or let in with a reason); Awaiting payment -> Cancelled / No-show (§8 rule 22) |
 |                | *v1.44*: No-show -> Scheduled (*Undo no-show*, §8 rule 29); Completed stays Completed when its encounter is reopened (§9 rule 25) |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
-|                | Completed -> In-progress (reopen, full scope — §9 rule 9; *v1.44*: appointment untouched, rule 25) |
+|                | Completed -> In-progress (reopen, full scope or the visit's own doctor — §9 rule 9; *v1.44*: appointment untouched, rule 25) |
 | Periodontal Exam | Draft -> Completed -> (Draft, Owner/Admin reopen) (*v1.12*)  |
 | Periodontal Assessment | Suggested -> Confirmed; Confirmed -> Suggested when its exam is reopened (*v1.16*, §10 rule P19) |
 | Clinical Import | Previewed -> Applied / Discarded (*v1.16*, §10 X4)            |
@@ -5174,8 +5176,8 @@ migrations/
   once (the migration's data step); custom roles receive none. Completion still prepares the draft without an Invoices
   grant. Changing `bill_as` on a draft is Invoices Create; `GET /encounters/:id/billing` is Invoices Read (doctors (b)
   their own encounters) and its payer names (`collected_by`) need Payments Read (any scope); `free_follow_ups` is
-  Organization Write (Owner), audited as an organisation update. Reopening a completed visit stays full scope (Owner,
-  Admin).
+  Organization Write (Owner), audited as an organisation update. Reopening a completed visit is full scope (Owner,
+  Admin) or, *v1.59*, the own scope of its own doctor.
 - *v1.51* (feature 053, §28): **Prescriptions** and **Drug Catalog** (module `core.prescriptions`, every plan).
   Prescriptions Read is not narrowed to own records — its lists are per patient and per visit (§7 rule 8 clinical
   continuity); the visit list also needs the visit itself to be readable. Write (a) = the visits the doctor provides.
@@ -5258,7 +5260,7 @@ migrations/
 | # | Edge Case | Business Rule |
 |---|-----------|---------------|
 | 1 | Encounter without appointment | Allowed (walk-in) |
-| 2 | Edit completed encounter | Only Owner or Admin reopen (full scope); all changes audited; *v1.50*: new work is billed on a supplementary invoice (§12 rule 39) |
+| 2 | Edit completed encounter | The visit's own doctor, or an Owner or Admin, reopens it (*v1.59*: always, no time limit); all changes audited; *v1.50*: new work is billed on a supplementary invoice (§12 rule 39) |
 | 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
 | 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
 | 5 | *v1.49* — Removing a diagnosis a service is linked to | Refused, naming the services; allowed once they are cancelled (§9 rule 26) |

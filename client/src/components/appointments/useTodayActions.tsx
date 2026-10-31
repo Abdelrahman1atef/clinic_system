@@ -2,7 +2,7 @@ import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, LogIn, Megaphone, Printer, Receipt, Send, Stethoscope, User, UserX, type LucideIcon,
+  Activity, Banknote, CalendarPlus, CheckCircle2, DoorOpen, LogIn, Megaphone, Printer, Receipt, RotateCcw, Send, Stethoscope, User, UserX, type LucideIcon,
 } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
@@ -94,6 +94,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [confirmNoShow, setConfirmNoShow] = useState(false);
   // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row waits for the doctor's confirmation, as on the visit page.
   const [confirmClose, setConfirmClose] = useState(false);
+  // 059 (MVP §9 rule 25): *Reopen visit* from a *Closed visits* row waits for the same confirmation as the visit page.
+  const [confirmReopen, setConfirmReopen] = useState(false);
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
 
@@ -130,6 +132,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   // feedback 2026-10-30): another day's board offers it too — a visit left open that day is closed from its own list.
   const showCloseVisit =
     isProvider && encounter?.status === 'in_progress' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
+  // 059 (§9 rule 25): the visit's own doctor — or full Encounters Update — reopens a completed visit, at any time.
+  const showReopenVisit = writable && encounter?.status === 'completed' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
   // 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient, by whoever may update the appointment (a doctor: their own).
   const showCall = mayUpdate && isToday && status === 'checked_in';
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
@@ -276,6 +280,14 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       onChanged();
     });
 
+  const reopenVisit = () =>
+    act('reopen_visit', async () => {
+      if (!encounter) return;
+      await encountersApi.reopen(encounter.id);
+      toast.show({ variant: 'success', message: t('today.visit_reopened', { name }) });
+      onChanged();
+    });
+
   const createInvoice = () =>
     act('invoice', async () => {
       if (!encounter) return;
@@ -308,6 +320,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const actions: TodayAction[] = [
     ...(openVisitMode ? [entry('open_visit', t('appointments.actions.open_visit'), Stethoscope, () => void openVisit(), 'primary', true)] : []),
     ...(showCloseVisit ? [entry('close_visit', t('today.actions.close_visit'), CheckCircle2, () => setConfirmClose(true), 'secondary', true)] : []),
+    ...(showReopenVisit ? [entry('reopen_visit', t('encounter.actions.reopen'), RotateCcw, () => setConfirmReopen(true), 'secondary', false)] : []),
     ...(showCall ? [entry('call', t('waiting.actions.call'), Megaphone, () => void callPatient(), 'secondary', true)] : []),
     ...(showCheckInPay ? [entry('check_in_pay', t('today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
     ...(showCheckIn ? [entry('check_in', t('appointments.actions.check_in'), LogIn, () => void checkIn(), showCheckInPay ? 'secondary' : 'primary', true)] : []),
@@ -369,6 +382,30 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
           }
         >
           <p className="text-md text-text">{t('encounter.complete_confirm')}</p>
+        </Modal>
+      )}
+      {confirmReopen && (
+        <Modal
+          open
+          onClose={() => setConfirmReopen(false)}
+          title={t('today.reopen_visit_title', { name })}
+          size="sm"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmReopen(false)}>{t('common.cancel')}</Button>
+              <Button
+                isLoading={busy === 'reopen_visit'}
+                onClick={() => {
+                  setConfirmReopen(false);
+                  void reopenVisit();
+                }}
+              >
+                {t('encounter.actions.reopen')}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-md text-text">{t('encounter.reopen_confirm')}</p>
         </Modal>
       )}
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount

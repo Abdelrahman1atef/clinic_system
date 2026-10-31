@@ -473,12 +473,12 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
 };
 
 /**
- * Reopen is a full-scope-only move — a doctor holding `own` scope only gets 403 (research R3/R5). 046 (MVP v1.44 §9 rule 25;
+ * 059 (MVP §9 rule 25): a full-scope holder (Owner/Admin) reopens any completed visit; a doctor holding `own` scope reopens
+ * their own, at any time — another doctor's visit answers 404 through `getEncounterForAction`, as every own-scope read. 046 (MVP v1.44 §9 rule 25;
  * audit CLN-12): only the visit moves — its appointment stays Completed (§8: terminal) — and the latest reopen is recorded
  * (`reopened_at`, `reopened_by`): the visit is shown *Edited after completion*.
  */
 export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) => {
-  if (scope !== 'all') throw forbidden('errors.forbidden');
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
 
