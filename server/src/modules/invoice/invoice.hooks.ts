@@ -20,12 +20,16 @@
  *   fully credited; the `invoice` card field shows the invoice a visit shows among several, with its `source`.
  */
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
+import { registerOwingLookup } from '../../shared/billing-events';
 import { registerCheckInPaymentGate, registerWalkInFeeCheck, registerWalkInVisitGate } from '../../shared/checkin-payment';
 import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
 import * as invoiceService from './invoice.service';
 import { boardCategories } from '../encounter/encounter.visit-category';
+
+// 060 (MVP v1.60 §12 rule 40): the appointment module asks, through the seam, what a patient owes from earlier invoices.
+registerOwingLookup((arrival) => invoiceService.owingOnArrival(arrival));
 
 registerClinicalHooks({
   beforeProcedureSave: async ({ existingProcedure, status }) => {

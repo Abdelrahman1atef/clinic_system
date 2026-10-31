@@ -1209,6 +1209,18 @@
     "method_invalid": "Choose in person, by phone or a signed form"
   },
   "notification": {
+    "bill_sent": {
+      "title": "New bill to collect",
+      "body": "Dr {{user}} sent {{patient}}'s bill — {{amount}} {{currency}}"
+    },
+    "visit_closed_due": {
+      "title": "Visit closed — bill to collect",
+      "body": "{{patient}}'s visit is closed — {{amount}} {{currency}} to collect"
+    },
+    "arrived_owing": {
+      "title": "Patient arrived with a balance",
+      "body": "{{patient}} checked in — owes {{amount}} {{currency}} from earlier visits"
+    },
     "not_found": "Notification not found",
     "appointment_created": {
       "title": "New appointment",
