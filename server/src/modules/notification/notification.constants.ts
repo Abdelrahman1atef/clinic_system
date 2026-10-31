@@ -66,3 +66,17 @@ export const failedMessagesUrl = (day: string) => `/messages?status=failed&autom
 
 /** 024: the campaign's page. */
 export const campaignUrl = (campaign_id: string) => `/marketing/campaigns/${campaign_id}`;
+
+/** 060 (MVP v1.60 §13 rule 23 (d)): the desk's bill alerts — `payment` notifications, one wording per event. */
+export const BILL_KEYS = {
+  bill_sent: { title_key: 'notification.bill_sent.title', body_key: 'notification.bill_sent.body' },
+  visit_closed_due: { title_key: 'notification.visit_closed_due.title', body_key: 'notification.visit_closed_due.body' },
+  arrived_owing: { title_key: 'notification.arrived_owing.title', body_key: 'notification.arrived_owing.body' },
+} as const;
+
+/** The invoice to take payment on; an arrival that owes from earlier visits opens the list of what is to collect. */
+export const billUrl = (invoice_id: string | null) => (invoice_id ? `/billing/invoices/${invoice_id}` : '/billing/invoices?view=to-collect');
+
+/** Once per desk member and event: a rebuilt draft, a retry or a board refresh never repeats it. */
+export const billEventKey = (kind: keyof typeof BILL_KEYS, invoice_id: string | null, appointment_id: string | null) =>
+  `bill:${kind}:${invoice_id ?? appointment_id ?? 'none'}`;

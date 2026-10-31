@@ -182,3 +182,38 @@ export const findVisits = (f: VisitListFilters, skip: number, take: number) =>
   prisma.encounter.findMany({ where: visitWhere(f), select: VISIT_ROW_SELECT, orderBy: [{ encounter_date: 'desc' }, { end_time: 'desc' }, { id: 'desc' }], skip, take });
 
 export const countVisits = (f: VisitListFilters) => prisma.encounter.count({ where: visitWhere(f) });
+
+// ---- 060: bills to collect ---------------------------------------------------------------------------------------
+
+/**
+ * What the desk should collect in a branch, from any day: issued / partly paid / overdue invoices with something for the patient
+ * to pay, and the drafts a doctor sent from a visit (052) that wait for the desk to issue. Insurer-only balances are not here.
+ */
+const toCollectWhere = (organization_id: string, branch_id: string): Prisma.InvoiceWhereInput => ({
+  organization_id,
+  branch_id,
+  OR: [
+    { status: { in: ['issued', 'partially_paid', 'overdue'] }, patient_balance: { gt: 0 } },
+    { status: 'draft', encounter_id: { not: null }, patient_total: { gt: 0 } },
+  ],
+});
+
+export const findToCollect = (organization_id: string, branch_id: string, skip: number, take: number) =>
+  prisma.invoice.findMany({
+    where: toCollectWhere(organization_id, branch_id),
+    select: {
+      id: true, invoice_number: true, status: true, created_at: true, updated_at: true, encounter_id: true, appointment_id: true,
+      treatment_plan_id: true, patient_total: true, patient_balance: true, bill_as: true,
+      patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+      encounter: { select: { provider: { select: PERSON_SELECT } } },
+      appointment: { select: { provider: { select: PERSON_SELECT } } },
+      treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
+  });
+
+export type ToCollectRow = Prisma.PromiseReturnType<typeof findToCollect>[number];
+
+export const countToCollect = (organization_id: string, branch_id: string) => prisma.invoice.count({ where: toCollectWhere(organization_id, branch_id) });

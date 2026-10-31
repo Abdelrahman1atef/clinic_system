@@ -292,6 +292,7 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/billing/provider-income' },
   // 050 (MVP v1.48 §12 rule 37): one person's collections of a day (Payments Read)
   { method: 'get', path: '/api/v1/billing/collections' },
+  { method: 'get', path: '/api/v1/billing/to-collect' },
   // 025 US1-US2 (MVP v1.20 §15): the dashboard figures and the revenue reports (Reports Read, narrowed by scope)
   { method: 'get', path: '/api/v1/reports/dashboard' },
   { method: 'get', path: '/api/v1/reports/revenue' },
