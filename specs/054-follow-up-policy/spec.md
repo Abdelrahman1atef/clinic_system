@@ -140,3 +140,20 @@ consultation and is charged again (Farida: three consultation fees in five days)
   and its open decisions (§15) — a later feature once the owner closes them.
 - A desk override of the category (D4). Per-provider window or count (the clinic's policy applies to every provider; the
   fee keeps its per-provider override). Refund of fees charged before this feature.
+
+## Owner review 2026-10-31
+
+The owner's decision, verbatim: «054 — Follow-up records: سجلات مستقلة FollowUpEntitlement و FollowUpRedemption، وليس مجرد حقول على Appointment.»
+
+Built: the two snapshot columns on `appointments` are replaced by two tables (the unmerged migration `20261030200000_follow_up_policy` was edited in place).
+
+- `follow_up_entitlements`: one per new-consultation arrival (`anchor_appointment_id` unique) — patient, provider, `window_days`, `allowed_count` (NULL = no limit),
+  `fee_snapshot` (the provider's new-consultation fee, else the clinic's default, else NULL), `starts_on` / `ends_on`, `closed_at` / `closed_reason`
+  (set by the later arrival that found it ended: `window_passed`, `allowance_used`, `case_closed`).
+- `follow_up_redemptions`: one per follow-up arrival that uses it — `entitlement_id`, `appointment_id` (unique), `sequence` (1, 2, … under the arrivals
+  lock; unique per entitlement, so one slot cannot be used twice).
+- Both tables: forced row-level security, `tenant-tables` KEEP (exported), organisation filled from the context. The data step backfills an entitlement
+  for every counted new-consultation arrival (the clinic's policy now, no fee) and a redemption for every follow-up arrival after it; idempotent.
+- The advisory lock stays; the arrival decision returns a `record` step the caller runs in the same transaction after the appointment write.
+  `appointments.visit_category` stays. FU-003 / FU-005 / FU-008 pass against the tables; new: the double-use guard test, the isolation suite
+  (`tests/rls/follow-up-isolation.test.ts`).

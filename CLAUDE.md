@@ -823,7 +823,7 @@ server/src/
                                      #   tests/prescriptions/{child-dosing,repeat-summary,front-desk}, tests/patients/{allergy-pregnancy,allergy-rules}.
   # 054 (follow-up policy — the tester's scenario and the owner's decisions of 2026-10-30; MVP v1.54 §5, §8, §9 rule 23, §19 — see
                                      #   specs/054-follow-up-policy/): migration 20261030200000_follow_up_policy (appointments.visit_category +
-                                     #   follow_up_window_days_snapshot / free_follow_ups_snapshot, organizations.follow_up_policy_confirmed_at, backfill from
+                                     #   tables follow_up_entitlements (window, allowed count, fee snapshot, dates, closed state; forced RLS, tenant-tables KEEP) and follow_up_redemptions (slot, unique per appointment and per entitlement slot) written by the arrival decision's `record` in the same transaction, organizations.follow_up_policy_confirmed_at, backfill from
                                      #   the live visit, rollback prisma/rollback/20261030200000_follow_up_policy.sql). shared/visit-category.ts
                                      #   arrivalCategoryFor (the rule over ARRIVALS: anchor = latest new-consultation arrival, its own snapshotted window /
                                      #   allowance, closed case, treatment sessions never count; result carries `basis`); visitCategoryFor kept for the

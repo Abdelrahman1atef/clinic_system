@@ -13,7 +13,7 @@
 > (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
 > session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
 > (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
-> (replaces `free_follow_ups`); §8 `Appointment.visit_category` and its two policy snapshots; §19 column and index; §21
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category`; entities `FollowUpEntitlement` (one per new-consultation arrival: patient, provider, anchor appointment, window days, allowed count — empty = no limit —, fee snapshot, starts_on / ends_on, closed state) and `FollowUpRedemption` (one per follow-up arrival that uses it, with its slot number; unique per appointment and per slot — owner review 2026-10-31); §19 tables, column and index; §21
 > Clinic Workspace; migration `20261030200000_follow_up_policy`.)
 > (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
@@ -1671,7 +1671,7 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
 | visit_category     | Enum      | Optional new_consultation/follow_up | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
-| follow_up_window_days_snapshot, free_follow_ups_snapshot | SmallInt | Optional | *v1.54* — on a new-consultation arrival, the clinic's window and allowance of that day (empty allowance = no limit); the window of that anchor reads them, never today's settings |
+| *(v1.54)* follow_up_entitlements, follow_up_redemptions | tables | | on a new-consultation arrival the system records a `FollowUpEntitlement` with the clinic's window and allowance of that day (empty allowance = no limit) and the consultation fee of that day; each follow-up arrival that uses it records a `FollowUpRedemption` (slot 1, 2, … unique per entitlement and per appointment); the window of that anchor reads them, never today's settings; a later arrival that finds one ended marks it closed |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
