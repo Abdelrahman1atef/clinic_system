@@ -4,6 +4,62 @@ Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-
 file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
+## YOUR ONE CHECKLIST — everything only you can do (2026-10-31)
+
+This is the plan you approved on 2026-10-31 (`docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`).
+The agents finish all the engineering. This list is everything that needs you, an outside party or a paid service, so you can
+do it in one go. The detailed rows (L-, S-, P-, F-, C-, O- ids) are further down this file and in `10-owner-signoffs.md`.
+When every pilot row is signed and K1/K2 are recorded, the audit decision moves from NO-GO to CONDITIONAL GO.
+
+### 1. Decide (only these four)
+
+- [ ] **Hosting provider and region**, including where the backup copy is kept (L-2), with counsel. Options and prices:
+      `docs/operations/hosting.md`.
+- [ ] **Payment provider (D7)** for charging clinics, and the subscription **prices (D4)**.
+- [ ] **Automatic tests on GitHub (CI):** turn them back on? They use the Actions minutes on your account.
+- [ ] **Prescriptions phase 2 (sending to pharmacies)** stays on hold until you have the pharmacy data: full drug information and
+      prices (your words: "keep the preseciptions phase 2 not now until get the data of pharmacy").
+
+### 2. Get from outside parties (and where each value goes)
+
+- [ ] **Lawyer:**
+      - L-1 lawful basis + data processing agreement with the pilot clinic;
+      - L-4 retention periods (sets `TENANT_RETENTION_DAYS`);
+      - L-8 breach contact;
+      - L-7 the public site's backup wording;
+      - the PDPL wording.
+- [ ] **ZATCA (Saudi tax authority):**
+      - the platform's own e-invoicing onboarding (production certificate; `EINVOICE_PROVIDER`, `SELLER_*`);
+      - the **pilot clinic's VAT number** and its **FATOORA one-time code** for the clinic e-invoicing screen the agents are
+        building (Saudi Phase 2 now covers every VAT-registered business above SAR 375,000, and above SAR 187,500 from
+        February 2027).
+- [ ] **Accountant:** F-5 check the clinic's VAT settings; F-8 who may give discounts and the maximum discount.
+- [ ] **Meta (WhatsApp):** business verification, the WhatsApp number, approved message template names (MSG-05), the four
+      `META_*` values.
+- [ ] **SMS provider:** sender names, including one for promotions (C6-11).
+- [ ] **Email:** a sending service with SPF/DKIM/DMARC set on your domain (`SMTP_HOST` …) — without it password resets and
+      invitations are never sent.
+- [ ] **Backup storage:** a bucket with Object Lock or versioning (S-3), the off-site copy (`BACKUP_REMOTE`), and your choice on
+      encrypting documents in the backup (S-4).
+- [ ] **Monitoring:**
+      - an outside uptime monitor on `https://<domain>/health/ready`;
+      - a dead-man's-switch URL (`BACKUP_HEARTBEAT_URL`);
+      - the paging webhook (`GRAFANA_ALERT_WEBHOOK_URL`);
+      - optionally an error-tracking DSN.
+- [ ] **A licensed clinician:** review C-1 … C-6 (tooth notation, alerts, the catalogue, gum staging, suggestions), the wording of
+      the biopsy "patient told" rule, and the dermatology catalogue.
+
+### 3. Do yourself (an agent can sit beside you)
+
+- [ ] S-1 / S-2 the backup key with two custodians, and a separate copy of the platform master key.
+- [ ] S-9 the allowed IP list (space-separated), two platform owners, passkeys; S-10 the clinic's Owner and Admins set up their
+      second factor.
+- [ ] Drill K1 (restore on a separate server) and drill K2 (stop the API, a phone gets paged).
+- [ ] A staging server for one full browser test run (TST-01).
+- [ ] Walks on real devices: the hall TV, a WhatsApp STOP from a real phone, a clinic in a three-decimal currency.
+- [ ] The pilot itself: O-1 clinic set-up, O-2 patient import, O-3 staff training, O-4 the manual acceptance run, O-5 support
+      contacts, O-6 exit criteria — then sign `10-owner-signoffs.md`.
+
 ## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
 
 - [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
