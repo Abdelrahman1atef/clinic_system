@@ -125,6 +125,20 @@ describe('billing: desk bill alerts (060)', () => {
       expect((await post(ctx.receptionist.token, `appointments/${other.id}/check-in`)).status).toBe(200);
       expect(await notesOf(ctx.receptionist.token)).toHaveLength(before + 1);
     });
+    it('a walk-in visit the doctor starts is an arrival too (FR-001): the desk is told once', async () => {
+      const patientId = await newPatient('WalkOwing');
+      const v = await openVisit(patientId);
+      const draft = await post(ctx.doctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
+      expect((await post(ctx.receptionist.token, `invoices/${draft.body.data.invoice.id}/issue`)).status).toBe(200);
+      await post(ctx.doctor.token, `encounters/${v.id}/complete`);
+
+      const before = (await notesOf(ctx.receptionist.token)).length;
+      const walkIn = await post(ctx.doctor.token, 'encounters', { patient_id: patientId, chief_complaint: 'Walk-in' });
+      expect(walkIn.status).toBe(201);
+      const notes = await notesOf(ctx.receptionist.token);
+      expect(notes).toHaveLength(before + 1);
+      expect(notes.some((n) => n.body.includes('WalkOwing Alert') && n.body.includes('from earlier visits'))).toBe(true);
+    });
   });
 
   describe('GET /billing/to-collect', () => {

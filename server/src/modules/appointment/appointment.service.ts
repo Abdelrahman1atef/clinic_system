@@ -1095,6 +1095,8 @@ export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterN
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
+  // 060 (MVP v1.60 §12 rule 40): a walk-in the doctor starts is an arrival too — the desk hears when the patient owes from before.
+  announceArrival({ organization_id: actor.organization_id, branch_id: appointment.branch_id, patient_id: appointment.patient_id, appointment_id: appointment.id, provider_id: appointment.provider_id });
 };
 
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */

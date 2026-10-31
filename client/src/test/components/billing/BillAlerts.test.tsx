@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { BillAlertsProvider } from '../../../components/billing/BillAlerts';
 import { BillsToCollect } from '../../../components/dashboard/BillsToCollect';
 import * as billingApi from '../../../api/billing';
@@ -10,6 +11,14 @@ import { adminUser, doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
 
 vi.mock('../../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/billing')>()), toCollect: vi.fn() }));
+vi.mock('../../../components/billing/PaymentDialog', () => ({
+  default: ({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) => (
+    <div role="dialog" aria-label="payment dialog">
+      <span>paying {invoiceId}</span>
+      <button onClick={onClose}>close</button>
+    </div>
+  ),
+}));
 vi.mock('../../../components/appointments/callSound', () => ({ playChime: vi.fn(), unlockSound: vi.fn(), noteInteraction: vi.fn(), hasInteracted: () => true }));
 
 const deskPermissions = [...adminUser.permissions, 'invoices:read', 'payments:read', 'payments:create'];
@@ -101,6 +110,19 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
     await tick();
     expect(await screen.findByText(/New bill: Omar Hassan/)).toBeInTheDocument();
     expect(callSound.playChime).not.toHaveBeenCalled();
+  });
+
+  it('Take payment on an issued bill opens the payment dialog; on a sent draft it opens the invoice page', async () => {
+    vi.mocked(billingApi.toCollect).mockResolvedValue(
+      page([row('d', 'Draft Patient'), row('i', 'Issued Patient', '80.00', { status: 'issued', invoice_number: 'INV-2026-00001', draft_sent: false, source: 'check_in' })]),
+    );
+    renderPage(<Harness />, { user: deskUser });
+    await screen.findByText('Bills to collect (2)');
+    const rows = screen.getAllByTestId('bill-row');
+    expect(within(rows[0]).queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Take payment' })).toHaveAttribute('href', '/billing/invoices/d');
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(within(rows[1]).getByRole('button', { name: 'Take payment' }));
+    expect(await screen.findByText('paying i')).toBeInTheDocument();
   });
 
   it('reads in Arabic', async () => {

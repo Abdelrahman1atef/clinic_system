@@ -245,6 +245,17 @@
       ],
       "related": ["record_procedures", "issue_invoice", "book_follow_up"]
     },
+    "bills_to_collect": {
+      "title": "Collect the bills that are waiting",
+      "summary": "Bills for the patient to pay appear on the home page, as a pop-up with a chime and as a number on Invoices — when a doctor sends a bill, when a visit closes with an amount due, and when a patient who owes from before arrives.",
+      "steps": [
+        "On the home page, read Bills to collect: patient, doctor, where the bill came from and the amount. Show all opens the full list under Invoices.",
+        "When a new bill arrives a pop-up shows it, with a chime. Choose Take payment in the pop-up or on the row.",
+        "An issued bill opens the payment dialog; a bill the doctor sent as a draft opens its invoice, where you review and issue it.",
+        "To silence the chime, switch off Bill alert sound in your account menu. Your browser plays the chime only after you have clicked the page once."
+      ],
+      "related": ["take_payment", "issue_invoice"]
+    },
     "record_intake": {
       "title": "Record intake measurements",
       "summary": "Intake (weight, height, blood pressure, temperature and more) can be recorded before or during the visit.",
