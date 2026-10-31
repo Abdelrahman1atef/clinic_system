@@ -56,6 +56,8 @@ export const DELETE = [
   'DrugCatalogItem', 'Prescription', 'PrescriptionItem', 'PrescriptionDiagnosis',
   // 053 phase 1b (RX18, RX22): the favourite prescription sets (personal and clinic-wide) — clinic configuration, exported.
   'PrescriptionSet',
+  // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
+  'FollowUpEntitlement', 'FollowUpRedemption',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

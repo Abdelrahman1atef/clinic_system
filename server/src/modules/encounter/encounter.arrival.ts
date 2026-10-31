@@ -6,6 +6,9 @@ import { registerArrivalCategory } from '../../shared/arrival-category';
 import { arrivalCategoryFor, type ArrivalEntry } from '../../shared/visit-category';
 import * as arrivals from './encounter.arrival.repository';
 import * as repo from './encounter.repository';
+import { isoDate } from '../../shared/time';
+
+const addDays = (day: string, n: number) => isoDate(new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86_400_000));
 
 export const toEntry = (row: arrivals.ArrivalRow): ArrivalEntry => ({
   id: row.id,
@@ -38,10 +41,27 @@ registerArrivalCategory(async (tx, { organization_id, appointment, day }) => {
   const isNew = result.category === 'new_consultation';
   return {
     ...result,
-    stamp: {
-      visit_category: result.category,
-      follow_up_window_days_snapshot: isNew ? result.policy.window_days : null,
-      free_follow_ups_snapshot: isNew ? result.policy.free_follow_ups : null,
+    stamp: { visit_category: result.category },
+    record: async (client, appointment_id) => {
+      await arrivals.clearRecordsOf(client, appointment_id);
+      const anchor = result.basis.anchor;
+      if (isNew) {
+        // An ended entitlement is marked closed by the arrival that found it ended (once).
+        if (anchor && result.basis.reason !== 'first_visit') await arrivals.closeEntitlement(client, anchor.id, result.basis.reason);
+        await arrivals.createEntitlement(client, {
+          organization_id,
+          patient_id: appointment.patient_id,
+          provider_id: appointment.provider_id,
+          anchor_appointment_id: appointment_id,
+          window_days: result.policy.window_days,
+          allowed_count: result.policy.free_follow_ups,
+          fee_snapshot: await arrivals.findConsultationFee(client, organization_id, appointment.provider_id),
+          starts_on: day,
+          ends_on: addDays(day, result.policy.window_days),
+        });
+      } else if (anchor) {
+        await arrivals.redeem(client, organization_id, anchor.id, appointment_id);
+      }
     },
   };
 });

@@ -71,8 +71,7 @@ export const findArrivalHistory = async (q: ArrivalHistoryQuery, client: Prisma.
         check_in_time: true,
         created_at: true,
         visit_category: true,
-        follow_up_window_days_snapshot: true,
-        free_follow_ups_snapshot: true,
+        follow_up_entitlement: { select: { window_days: true, allowed_count: true } },
         encounters: LIVE_VISIT_OF_ARRIVAL,
       },
     }),
@@ -113,8 +112,8 @@ export const findArrivalHistory = async (q: ArrivalHistoryQuery, client: Prisma.
       category,
       has_procedures: (visit?._count.procedures ?? 0) > 0,
       case_closed: visit?.case_closed ?? false,
-      window_days_snapshot: a.follow_up_window_days_snapshot,
-      free_follow_ups_snapshot: a.free_follow_ups_snapshot,
+      window_days_snapshot: a.follow_up_entitlement?.window_days ?? null,
+      free_follow_ups_snapshot: a.follow_up_entitlement ? a.follow_up_entitlement.allowed_count : null,
       follow_up_needed: visit?.follow_up_needed ?? false,
       follow_up_date: visit?.follow_up_date ?? null,
     }];
@@ -144,3 +143,51 @@ export const findProviderNames = (id: string, organization_id: string) =>
 export const lockArrivals = async (tx: Prisma.TransactionClient, organization_id: string, patient_id: string, provider_id: string) => {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organization_id}:${patient_id}:${provider_id}`}, 0))`;
 };
+
+/** The consultation fee the arrival's provider asks (their own, else the clinic's default) - snapshotted on a new entitlement. */
+export const findConsultationFee = async (tx: Prisma.TransactionClient, organization_id: string, provider_id: string): Promise<Prisma.Decimal | null> => {
+  const [provider, org] = await Promise.all([
+    tx.user.findFirst({ where: { id: provider_id, organization_id }, select: { new_consultation_fee: true } }),
+    tx.organization.findUnique({ where: { id: organization_id }, select: { default_new_consultation_fee: true } }),
+  ]);
+  return provider?.new_consultation_fee ?? org?.default_new_consultation_fee ?? null;
+};
+
+/** The follow-up records of an arrival (owner review 2026-10-31) are replaced when the same appointment arrives again. */
+export const clearRecordsOf = async (tx: Prisma.TransactionClient, appointment_id: string) => {
+  await tx.followUpRedemption.deleteMany({ where: { appointment_id } });
+  await tx.followUpEntitlement.deleteMany({ where: { anchor_appointment_id: appointment_id } });
+};
+
+export interface NewEntitlement {
+  organization_id: string;
+  patient_id: string;
+  provider_id: string;
+  anchor_appointment_id: string;
+  window_days: number;
+  allowed_count: number | null;
+  fee_snapshot: Prisma.Decimal | null;
+  starts_on: string;
+  ends_on: string;
+}
+
+export const createEntitlement = (tx: Prisma.TransactionClient, e: NewEntitlement) =>
+  tx.followUpEntitlement.create({
+    data: { ...e, starts_on: new Date(`${e.starts_on}T00:00:00Z`), ends_on: new Date(`${e.ends_on}T00:00:00Z`) },
+    select: { id: true },
+  });
+
+/** The next slot of an entitlement, taken under the arrivals lock (the unique (entitlement, sequence) is the second guard). */
+export const redeem = async (tx: Prisma.TransactionClient, organization_id: string, anchor_appointment_id: string, appointment_id: string) => {
+  const entitlement = await tx.followUpEntitlement.findUnique({ where: { anchor_appointment_id }, select: { id: true } });
+  if (!entitlement) return null;
+  const last = await tx.followUpRedemption.aggregate({ where: { entitlement_id: entitlement.id }, _max: { sequence: true } });
+  return tx.followUpRedemption.create({
+    data: { organization_id, entitlement_id: entitlement.id, appointment_id, sequence: (last._max.sequence ?? 0) + 1 },
+    select: { id: true },
+  });
+};
+
+/** An entitlement a later arrival found ended (window passed, allowance used, case closed) is marked closed, once. */
+export const closeEntitlement = (tx: Prisma.TransactionClient, anchor_appointment_id: string, reason: string) =>
+  tx.followUpEntitlement.updateMany({ where: { anchor_appointment_id, closed_at: null }, data: { closed_at: new Date(), closed_reason: reason } });

@@ -449,6 +449,8 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  follow_up_entitlements FollowUpEntitlement[]
+  follow_up_redemptions FollowUpRedemption[]
   id                           String             @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions              DermLesion[]
@@ -720,6 +722,7 @@ model Identity {
 }
 
 model User {
+  follow_up_entitlements FollowUpEntitlement[] @relation("FollowUpProvider")
   id                   String     @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions_created   DermLesion[]            @relation("DermLesionCreatedBy")
@@ -1008,6 +1011,7 @@ model Service {
 /// denormalised from the branch by the database — hand-written trigger `set_organization_from_branch` in the
 /// tenant_numbering migration (optional here only so writes need not send it; never NULL); the application never writes it.
 model Patient {
+  follow_up_entitlements FollowUpEntitlement[]
   id                         String          @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
   derm_lesions        DermLesion[]
@@ -1124,6 +1128,9 @@ model Patient {
 /// `appointment_number` comes from the per-organisation `appointments` counter and is unique per organisation;
 /// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model Appointment {
+  /// 054 (owner review 2026-10-31): the follow-up entitlement this new-consultation arrival anchors, and the redemption of a follow-up arrival.
+  follow_up_entitlement FollowUpEntitlement? @relation("FollowUpAnchor")
+  follow_up_redemption FollowUpRedemption? @relation("FollowUpRedeemedBy")
   id                  String              @id @default(uuid()) @db.Uuid
   branch_id           String              @db.Uuid
   organization_id     String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -1165,9 +1172,6 @@ model Appointment {
   early_from_date     DateTime?           @db.Date
   /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
   visit_category      VisitCategory?
-  /// 054: on a new-consultation arrival, the clinic's policy of that day (NULL = no limit for the count) — FU-005.
-  follow_up_window_days_snapshot Int?     @db.SmallInt
-  free_follow_ups_snapshot       Int?     @db.SmallInt
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
   updated_at          DateTime            @updatedAt
@@ -4992,4 +4996,53 @@ model PrescriptionSet {
   @@unique([organization_id, seed_key])
   @@index([organization_id, owner_user_id, is_active])
   @@map("prescription_sets")
+}
+
+/// 054 (MVP v1.54 s9 rule 23, owner review 2026-10-31): one per new-consultation arrival - the patient's right to follow-up visits with the provider.
+model FollowUpEntitlement {
+  id                    String    @id @default(uuid()) @db.Uuid
+  organization_id       String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id            String    @db.Uuid
+  provider_id           String    @db.Uuid
+  anchor_appointment_id String    @unique @db.Uuid
+  window_days           Int       @db.SmallInt
+  /// NULL = no limit.
+  allowed_count         Int?      @db.SmallInt
+  /// The consultation fee of that day (NULL = not known / not set).
+  fee_snapshot          Decimal?  @db.Decimal(13, 3)
+  starts_on             DateTime  @db.Date
+  ends_on               DateTime  @db.Date
+  /// Set once a later arrival found the entitlement ended (window_passed / allowance_used / case_closed).
+  closed_at             DateTime?
+  closed_reason         String?   @db.VarChar(20)
+  created_at            DateTime  @default(now())
+
+  organization Organization         @relation(fields: [organization_id], references: [id])
+  patient      Patient              @relation(fields: [patient_id], references: [id])
+  provider     User                 @relation("FollowUpProvider", fields: [provider_id], references: [id])
+  anchor       Appointment          @relation("FollowUpAnchor", fields: [anchor_appointment_id], references: [id], onDelete: Cascade)
+  redemptions  FollowUpRedemption[]
+
+  @@index([organization_id])
+  @@index([patient_id, provider_id, starts_on])
+  @@map("follow_up_entitlements")
+}
+
+/// 054: one per follow-up arrival that uses an entitlement.
+model FollowUpRedemption {
+  id             String   @id @default(uuid()) @db.Uuid
+  organization_id String  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  entitlement_id String   @db.Uuid
+  appointment_id String   @unique @db.Uuid
+  /// 1, 2, ... in arrival order; unique per entitlement so one slot of the allowance cannot be used twice.
+  sequence       Int      @db.SmallInt
+  redeemed_at    DateTime @default(now())
+
+  organization Organization        @relation(fields: [organization_id], references: [id])
+  entitlement  FollowUpEntitlement @relation(fields: [entitlement_id], references: [id], onDelete: Cascade)
+  appointment  Appointment         @relation("FollowUpRedeemedBy", fields: [appointment_id], references: [id], onDelete: Cascade)
+
+  @@unique([entitlement_id, sequence])
+  @@index([organization_id])
+  @@map("follow_up_redemptions")
 }
