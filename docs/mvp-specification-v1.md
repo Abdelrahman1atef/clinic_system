@@ -3869,6 +3869,14 @@ rule 23).
     a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
     checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
     never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
+    *VAT basis (owner review 2026-10-31).* The **agreed price is before VAT** (every service price is, and VAT depends on the patient — the
+    citizen exemption — so it cannot be fixed in advance), and the cap applies to the net amount: **Remaining = Agreed price (before VAT) −
+    Net billed (before VAT)**, where Net billed = Σ net of the live `plan_agreement` lines − Σ net of their credit notes (a credit note's net is
+    its gross amount minus its tax, so a partial credit note on an invoice with VAT frees exactly its net amount and VAT is never deducted
+    twice). VAT of each invoice follows the patient's eligibility and the clinic's rules on that invoice's own day (an earlier invoice never
+    changes). The plan's Agreement card and `GET /treatment-plans/:id/invoices` show, each labelled: Agreed price (before VAT), Billed so far
+    (before VAT), VAT billed so far, Total billed (including VAT), Remaining to bill (before VAT), and — for this patient now — the VAT of the
+    agreed price and the agreed price including VAT.
 
 ---
 
