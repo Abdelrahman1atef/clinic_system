@@ -31,6 +31,8 @@ export const LOG_EVENTS = {
   'http.error': { level: 'error', fields: ['method', 'route', 'status'], errors: true, description: 'Unhandled request error', alert: 'obs-error-spike' },
   'process.crashed': { level: 'error', fields: [], errors: true, description: 'Uncaught exception, the process stops', alert: 'obs-process-crash' },
   'process.unhandled_rejection': { level: 'error', fields: [], errors: true, description: 'Unhandled promise rejection', alert: 'obs-error-spike' },
+  // 055: development only — the dev clock was moved or reset.
+  'dev.clock_changed': { level: 'warn', fields: ['offset_ms'], description: 'Development clock moved (DEV_TIME_TRAVEL)' },
   'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },
   'process.stopping': { level: 'info', fields: ['signal'], description: 'Shutdown signal received, closing connections' },
   'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct', 'queue_waiting_max'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },

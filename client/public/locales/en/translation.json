@@ -3788,6 +3788,19 @@
       "export": "Export"
     }
   },
+  "dev_clock": {
+    "open": "Dev clock",
+    "title": "Development clock",
+    "hint": "Development only: moves the API clock and the app clock together. Records saved keep shifted times; database defaults stay real.",
+    "simulated": "Simulated: {{date}}",
+    "real": "Real time",
+    "minus_day": "−1 day",
+    "plus_day": "+1 day",
+    "reset": "Reset",
+    "date": "Go to date",
+    "apply": "Set date",
+    "close": "Close"
+  },
   "topbar": {
     "branch": "Branch",
     "menu": "Main menu",

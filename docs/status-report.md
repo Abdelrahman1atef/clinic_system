@@ -1560,3 +1560,13 @@ are logged as `outcome: 'error'` by `timedCall` rather than suppressed; Loki / G
 **Decisions / deviations to know**: a live clinic override beats the global flag (P32 reworded); `MFA_ENFORCE_PRIVILEGED` (default on, forced on in production) — the test harness turns it off; Enterprise has fixed id `00000000-0000-4000-8000-0000000000e1` and is the default for `organizations.plan_id`; test-only triggers give each directly-inserted organisation Dentistry; Meta/Embedded Signup and the public API/site (029) are untouched.
 
 **Known limitations**: merging two leads cannot be undone; lead page assigns only to self; critical announcements use a separate bar; plan/specialty changes reach announcement audiences within the 60 s cache window; the console passkey prompts were tested only against a mocked WebAuthn API; one single-process jest run of the whole server suite stalled with no output (cause unknown) — the suite is run folder by folder.
+
+### 055 dev clock (branch `055-dev-clock`, 2026-10-31, MVP v1.55 — NOT merged, Lane 3: waits for the owner's "merge")
+
+**Built**: development-only time travel. `DEV_TIME_TRAVEL=true` plus an explicit `NODE_ENV=development` mount `GET/PUT/DELETE /api/v1/dev/clock` (loopback + same-site, Redis `dev:clock:offset_ms`, no migration); `shared/dev-clock.ts` swaps `globalThis.Date` for a Proxy (no-argument `new Date()`, `Date.now()`, `Date()` shift; every other form is real). The client installs the same shift before render in dev builds only; the header *Dev clock* control (badge, −1 / +1 day, date, Reset) calls the API then reloads. No control in `admin/`.
+
+**Verified by the agent**: server shared 7/7, dev routes 18/18, architecture 4/4 (all 28 architecture files pass); client typecheck clean, lint = existing warnings only, new files 12/12, vitest shards 1–4 = 748 + 857 + 1018 + 685 passed (1 skipped), `build:check` 263.0 KB of 267 KB, no dev-clock code in `dist` (only the locale JSON strings).
+
+**Owner to test by hand**: set the server `.env` flags, open the clinic app, use the header control to move to tomorrow and last week and check Today / appointments follow it; Reset returns to real time; confirm there is no control with the flag off or in a production build.
+
+**Known limitations**: modules that call `new Date()` at import time in the client keep real time; a date change shifts by whole days, so it can be an hour off across a DST change; database defaults, timers and Redis TTLs stay real; SC-001 (`GET /appointments/today` follows the clock) has no automated test.

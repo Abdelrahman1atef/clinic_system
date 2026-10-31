@@ -82,7 +82,7 @@ import tenantDomainRoutes from './modules/tenant-domain/tenant-domain.routes';
 import internalRouter from './internal.router';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
-import { mountDevRoutes } from './modules/dev/dev.routes';
+import { mountDevClockRoutes, mountDevRoutes } from './modules/dev/dev.routes';
 import platformRouter from './platform.router';
 import publicRouter from './public.router';
 
@@ -294,6 +294,8 @@ app.use('/api/v1/patient-imports', patientImportRoutes);
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).
 mountDevRoutes(app);
+// 055: the dev clock (/api/v1/dev/clock) — DEV_TIME_TRAVEL=true AND NODE_ENV explicitly 'development', never otherwise.
+mountDevClockRoutes(app);
 
 // Unknown routes and errors always answer with the standard envelope
 app.use(notFoundHandler);
