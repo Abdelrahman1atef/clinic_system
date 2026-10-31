@@ -115,6 +115,6 @@ Planner decision (the basis the code already used and every service price uses):
 
 Built: labels everywhere ("Agreed price (before VAT)", accept dialog: *VAT is added on each invoice as for any service*); `GET /treatment-plans/:id/invoices` `agreement` adds `vat_billed`,
 `total_billed` and `vat_now { vat_rate, exempt, agreed_vat, agreed_total_incl_vat }` (the VAT of the agreed price *for this patient now*; the VAT actually billed is shown separately); the card
-shows them with the note that the limit stays on the amount before VAT; formula documented in MVP §12 rule 40. Tests: a partial credit note on an invoice with VAT frees exactly its net amount;
+shows them with the note that the limit stays on the amount before VAT; formula documented in MVP §12 rule 41. Tests: a partial credit note on an invoice with VAT frees exactly its net amount;
 exempt citizen then non-exempt (and the reverse) - each invoice's VAT follows its own day, earlier invoices do not change, the cap stays on the net; card and accept-dialog labels;
 `plan_agreements` isolation between two clinics (`tests/rls/follow-up-isolation.test.ts`).

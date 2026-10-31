@@ -113,7 +113,9 @@ describe('encounters: workflow', () => {
     expect(again.status).toBe(201);
   });
 
-  it('reopen is owner/admin only (full scope); a doctor with own scope gets 403; refuses a non-completed encounter', async () => {
+  // 059 (MVP v1.55-next, §9 rules 9 / 25): a doctor reopens their OWN finished visit, at any time; this replaces the old
+  // "a doctor with own scope gets 403" assertion of 013.
+  it('reopen: Owner/Admin any visit, a doctor their own (always), another doctor 404, an assistant 403, a cancelled visit 409', async () => {
     const walkIn = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Consult' });
     const id = walkIn.body.data.id;
 
@@ -123,13 +125,29 @@ describe('encounters: workflow', () => {
     await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ clinical_notes: 'done' });
     await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
 
-    const forbidden = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(provider.token)).send();
-    expect(forbidden.status).toBe(403);
+    const otherDoctor = await seedProvider(app, ctx, { schedule: false, email: 'reopen-other-doc@test.clinic' });
+    const foreign = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(otherDoctor.token)).send();
+    expect(foreign.status).toBe(404);
 
-    const reopened = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send();
-    expect(reopened.status).toBe(200);
-    expect(reopened.body.data.status).toBe('in_progress');
-    expect(reopened.body.data.end_time).toBeNull();
+    const assistant = await createUserWithRoles(app, ctx, ['assistant'], 'reopen-assistant@test.clinic');
+    const denied = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(assistant.token)).send();
+    expect(denied.status).toBe(403);
+
+    const own = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(provider.token)).send();
+    expect(own.status).toBe(200);
+    expect(own.body.data.status).toBe('in_progress');
+    expect(own.body.data.end_time).toBeNull();
+    expect(own.body.data.reopened_by).toBe(provider.id);
+
+    await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
+    const byOwner = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send();
+    expect(byOwner.status).toBe(200);
+    expect(byOwner.body.data.reopened_by).toBe(ctx.userId);
+
+    const second = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId });
+    await request(app).post(`/api/v1/encounters/${second.body.data.id}/cancel`).set(bearer(provider.token)).send({ reason: 'Patient left' });
+    const cancelled = await request(app).post(`/api/v1/encounters/${second.body.data.id}/reopen`).set(bearer(provider.token)).send();
+    expect(cancelled.status).toBe(409);
   });
 
   it('reassigns the provider to another provider only, refusing a non-provider target', async () => {

@@ -26,7 +26,8 @@ import {
   type NothingToSendReason,
 } from './invoice.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
-import { fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { clinicDigits, fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { emitBillEvent, type BillEventKind } from '../../shared/billing-events';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
 /**
@@ -877,10 +878,41 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
  * rules 13, 38–39, *Close visit*): a draft sent while the visit was open is refreshed with its route kept; with only issued invoices
  * the unbilled work goes on a supplementary draft.
  */
+/** 060: what the patient owes on invoices other than the arrival's own appointment's (the check-in invoice is not "from before"). */
+export const owingOnArrival = async (a: { organization_id: string; patient_id: string; appointment_id: string }) => {
+  const rows = (await repo.findOutstanding(a.patient_id, a.organization_id)).filter((r) => r.appointment_id !== a.appointment_id);
+  const units = rows.reduce((sum, r) => sum + toUnits(r.patient_balance.toString()), 0);
+  if (units <= 0) return null;
+  return { amount: fromUnits(units), currency: (await repo.organizationCurrency(a.organization_id)) ?? '' };
+};
+
 export const draftOnCompletion = async (encounterId: string, actor: Actor): Promise<CompletionBilling | null> => {
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc) return null;
-  return completionFor(enc, await repo.findVisitInvoices(enc.id), actor);
+  const billing = await completionFor(enc, await repo.findVisitInvoices(enc.id), actor);
+  if (billing.invoice_id) await announceBill('visit_closed_due', billing.invoice_id, actor.organization_id, enc);
+  return billing;
+};
+
+/**
+ * 060 (MVP v1.60 §12 rule 40): tells the desk (through the `shared/billing-events` seam, after the write committed) that a visit's
+ * invoice has something for the patient to pay — a draft to issue, or an issued invoice with a patient balance. Nothing to pay,
+ * nothing said. Never fails the caller.
+ */
+const announceBill = async (kind: BillEventKind, invoice_id: string, organization_id: string, enc: { branch_id: string; patient_id: string; provider_id: string }) => {
+  try {
+    const row = await repo.findDetail(invoice_id, organization_id);
+    if (!row) return;
+    const full = presentDetail(row, 'all');
+    const due = full.status === 'draft' ? full.patient_total : full.patient_balance;
+    if (toUnits(due) <= 0) return;
+    void emitBillEvent({
+      kind, organization_id: row.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, invoice_id,
+      appointment_id: row.appointment_id ?? null, provider_id: enc.provider_id, amount: due, currency: full.currency, invoice_number: full.invoice_number,
+    });
+  } catch {
+    // an alert is never worth failing a completion
+  }
 };
 
 /** 052: the completion's path for the visit's live invoices — refresh its draft, make the first one, or a supplementary one. */
@@ -1260,6 +1292,8 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
   // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
   if (!current || !worksIn(current.branch_id)) throw notFound('billing.invoice_not_found');
   if (current.status !== 'draft') throw conflict('billing.invoice_not_draft');
+  // 057 (FR-004): a fixed-price plan is billed as cash - a draft holding a plan_agreement line cannot be switched to the coverage.
+  if (billAs !== 'cash' && current.items.some((i) => i.line_kind === 'plan_agreement')) throw conflict('plan.agreement_cash_only');
   const patient = await repo.findPatient(current.patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   const day = current.encounter ? isoDate(current.encounter.encounter_date) : isoDate(current.invoice_date);
@@ -1284,9 +1318,30 @@ const requireItem = async (itemId: string, organization_id: string) => {
   return item;
 };
 
+/**
+ * 057 (owner walk 2026-10-31, D1): a `plan_agreement` line is the plan's agreed price being billed - its kind, amount, quantity and
+ * discount are fixed by the agreement, so the desk may only reword it (cancel the draft to bill again). Anything else would let a draft
+ * leave the cap's count (the line stops being a `plan_agreement` line) and the phase be billed a second time.
+ */
+const assertAgreementLineUntouched = (item: { line_kind: string; unit_price: { toString(): string }; quantity: number; discount: { toString(): string }; service_id: string | null; tooth_number: number | null }, input: ItemInput) => {
+  if (item.line_kind !== 'plan_agreement') return;
+  const same = {
+    line_kind: input.line_kind === undefined || input.line_kind === item.line_kind,
+    unit_price: input.unit_price === undefined || toUnits(money(input.unit_price)) === toUnits(item.unit_price.toString()),
+    quantity: input.quantity === undefined || input.quantity === item.quantity,
+    discount: input.discount === undefined || toUnits(money(input.discount)) === toUnits(item.discount.toString()),
+    service_id: input.service_id === undefined || input.service_id === item.service_id,
+    tooth_number: input.tooth_number === undefined || String(input.tooth_number ?? '') === String(item.tooth_number ?? ''),
+    vat_exempt: input.vat_exempt === undefined,
+  };
+  const field = (Object.keys(same) as (keyof typeof same)[]).find((k) => !same[k]);
+  if (field) throw new AppError(409, 'plan.agreement_line_locked', [{ field, key: 'plan.agreement_line_locked' }]);
+};
+
 /** `PUT /invoice-items/:id`. */
 export const updateItem = async (itemId: string, input: ItemInput, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
+  assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
@@ -1534,6 +1589,7 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
   const row = await repo.findDetail(id, actor.organization_id);
   if (!row) throw notFound('billing.invoice_not_found');
   const full = presentDetail(row, 'all');
+  if (outcome.kind === 'created' || outcome.kind === 'rebuilt') await announceBill('bill_sent', id, actor.organization_id, enc);
   if (outcome.kind === 'rebuilt') void recordInvoice('update', { id, branch_id: outcome.branch_id }, rebuildChanges(outcome.before, full, true), actor, meta);
   if (outcome.kind === 'cancelled') {
     void recordInvoice(
@@ -1626,19 +1682,22 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
   const refs = new Map<string, BillingInvoiceRef>();
   if (checkIn) refs.set(checkIn.id, { ...checkIn, source: 'check_in' });
   for (const i of [...visitInvoices].reverse()) refs.set(i.id, { ...i, source: 'visit' });
-  const rows: Record<string, { invoice_id: string | null; via_plan: boolean }> = {};
+  // Owner walk 2026-10-31 (D4): planned work of a fixed-price plan is covered by its agreement - never on the visit's bill, never unbilled.
+  const fixedItems = await repo.findFixedPlanItemIds(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id));
+  const rows: Record<string, { invoice_id: string | null; via_plan: boolean; covered_by_agreement: boolean }> = {};
   let unbilled = 0;
   for (const p of enc.procedures) {
     const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
     const direct = owners.find((o) => o.procedure_id === p.id);
     const viaPlan = direct ? undefined : owners.find((o) => !!o.planned_procedure_id && chain.includes(o.planned_procedure_id));
     const owner = direct ?? viaPlan;
-    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan };
+    const covered = !direct && !!p.planned_procedure_id && fixedItems.has(p.planned_procedure_id);
+    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan, covered_by_agreement: covered };
     if (owner && !refs.has(owner.invoice.id)) {
       const source: InvoiceSource = owner.invoice.encounter_id === enc.id ? 'visit' : owner.invoice.treatment_plan_id ? 'plan' : owner.invoice.appointment_id ? 'check_in' : 'other';
       refs.set(owner.invoice.id, { ...owner.invoice, source });
     }
-    if (!owner && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
+    if (!owner && !covered && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
   }
 
   const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
@@ -2040,7 +2099,8 @@ const invoiceForFixedPlan = async (
     const billedUnits = billedOf(byPhase ? (input.phase_id as string) : null);
     const remaining = targetUnits - billedUnits;
     if (remaining <= 0) {
-      throw new AppError(409, 'plan.agreement_exceeded', undefined, { agreed_total: fromUnits(targetUnits), billed: fromUnits(billedUnits), remaining: fromUnits(Math.max(remaining, 0)) });
+      const shown = (units: number) => `${agreement.currency} ${Number(fromUnits(units)).toLocaleString('en-US', { minimumFractionDigits: clinicDigits(), maximumFractionDigits: clinicDigits() })}`;
+      throw new AppError(409, 'plan.agreement_exceeded', undefined, { agreed_total: shown(targetUnits), billed: shown(billedUnits), remaining: shown(Math.max(remaining, 0)) });
     }
     return [
       {

@@ -14,6 +14,8 @@ import { localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
 import { VisitsToInvoicePanel } from '../components/billing/VisitsToInvoicePanel';
+import { BillsToCollectPanel } from '../components/billing/BillsToCollectPanel';
+import { useBillAlerts } from '../components/billing/BillAlerts';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
@@ -51,8 +53,11 @@ export default function Invoices() {
   const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
   const canPickPeople = can('patients', 'read');
   const [searchParams, setSearchParams] = useSearchParams();
-  const view: 'invoices' | 'visits' = searchParams.get('view') === 'visits' ? 'visits' : 'invoices';
-  const setView = (next: 'invoices' | 'visits') => setSearchParams(next === 'visits' ? { view: 'visits' } : {}, { replace: true });
+  // 060: a third view, *Bills to collect* (`?view=to-collect`) — the desk's list of every bill with something to pay.
+  const requested = searchParams.get('view');
+  const canCollect = useBillAlerts().eligible;
+  const view: 'invoices' | 'visits' | 'to-collect' = requested === 'visits' ? 'visits' : requested === 'to-collect' && canCollect ? 'to-collect' : 'invoices';
+  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? {} : { view: next }, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
   const readsAnyIncome = canFully('income', 'read');
@@ -122,10 +127,21 @@ export default function Invoices() {
         options={[
           { value: 'invoices', label: t('visitsToInvoice.tab_invoices') },
           { value: 'visits', label: t('visitsToInvoice.tab_visits') },
+          ...(canCollect ? [{ value: 'to-collect' as const, label: t('bill_alerts.tab') }] : []),
         ]}
       />
     </div>
   );
+
+  if (view === 'to-collect') {
+    return (
+      <div>
+        <PageHeader title={t('invoice.title')} icon={<Receipt />} />
+        {viewSwitch}
+        <BillsToCollectPanel />
+      </div>
+    );
+  }
 
   if (view === 'visits') {
     return (

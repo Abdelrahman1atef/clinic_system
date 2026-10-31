@@ -142,6 +142,23 @@ export const findPlanStatus = (tx: Prisma.TransactionClient, id: string) => tx.t
 export const hasOpenPlan = async (tx: Prisma.TransactionClient, patient_id: string) =>
   (await tx.treatmentPlan.count({ where: { patient_id, status: { in: ['accepted', 'in_progress'] } } })) > 0;
 
+/**
+ * Owner walk 2026-10-31 (D6): what the Today board needs to predict a card before the patient arrives - which of these appointments
+ * are booked as a session of an Accepted / In-progress plan, which are linked to nothing, and which patients have such a plan.
+ */
+export const findPlanContext = async (organization_id: string, appointment_ids: string[], patient_ids: string[]) => {
+  const open = { in: ['accepted', 'in_progress'] as ('accepted' | 'in_progress')[] };
+  const [appointments, plans] = await Promise.all([
+    prisma.appointment.findMany({ where: { organization_id, id: { in: appointment_ids } }, select: { id: true, treatment_plan_id: true, treatment_plan: { select: { status: true } } } }),
+    prisma.treatmentPlan.findMany({ where: { organization_id, patient_id: { in: patient_ids }, status: open }, select: { patient_id: true }, distinct: ['patient_id'] }),
+  ]);
+  return {
+    linkedToOpenPlan: new Set(appointments.filter((a) => a.treatment_plan && (open.in as string[]).includes(a.treatment_plan.status)).map((a) => a.id)),
+    unlinked: new Set(appointments.filter((a) => !a.treatment_plan_id).map((a) => a.id)),
+    patientsWithOpenPlan: new Set(plans.map((p) => p.patient_id)),
+  };
+};
+
 /** The anchor's doctor, named in both languages (the alert says *with Dr …*). */
 export const findProviderNames = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } });

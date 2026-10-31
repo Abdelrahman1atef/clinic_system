@@ -23,6 +23,7 @@ export const followUpBasisText = (basis: appointmentsApi.FollowUpBasis | null | 
     allowed: basis.allowed ?? 0,
   };
   if (basis.reason === 'in_window') return t(basis.allowed === null ? 'followUpBasis.in_window_unlimited' : 'followUpBasis.in_window', params);
+  if (basis.reason === 'allowance_used' && basis.allowed === 1) return t('followUpBasis.allowance_used_one', params);
   return t(`followUpBasis.${basis.reason}`, params);
 };
 

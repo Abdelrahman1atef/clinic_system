@@ -169,4 +169,22 @@ describe('pending classification (056, owner review 2026-10-31)', () => {
     await send('post', ctx.receptionist.token, `appointments/${linked.id}/check-in`);
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: linked.id } })).visit_category).toBe('treatment_session');
   });
+  it('before the arrival the Today card predicts it (owner walk 2026-10-31, D6): a session of the plan it is booked for, pending for an unlinked patient with an open plan, no fee either way', async () => {
+    const patientId = await newPatient();
+    const planId = await plan(patientId);
+    const linked = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
+    await send('put', ctx.receptionist.token, `appointments/${linked.id}`, { treatment_plan_id: planId, updated_at: linked.updated_at });
+    const unlinkedPatient = await newPatient();
+    await plan(unlinkedPatient);
+    const unlinked = await createAppointment(ctx, { status: 'scheduled', patientId: unlinkedPatient, startTime: nextStart() });
+    const plain = await createAppointment(ctx, { status: 'scheduled', patientId: await newPatient(), startTime: nextStart() });
+    const board = await send('get', ctx.receptionist.token, 'appointments/today');
+    const cards = board.body.data.cards as { appointment: { id: string }; visit_category?: string; consultation_fee?: string | null }[];
+    const of = (id: string) => cards.find((c) => c.appointment.id === id);
+    expect(of(linked.id)?.visit_category).toBe('treatment_session');
+    expect(of(unlinked.id)?.visit_category).toBe('pending_classification');
+    expect(of(plain.id)?.visit_category).toBe('new_consultation');
+    expect(Number(of(linked.id)?.consultation_fee ?? 0)).toBe(0);
+    expect(Number(of(unlinked.id)?.consultation_fee ?? 0)).toBe(0);
+  });
 });

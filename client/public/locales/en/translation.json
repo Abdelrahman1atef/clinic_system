@@ -1274,7 +1274,7 @@
     "cancel_reason": "Cancellation reason",
     "cancel_confirm": "Cancel this visit?",
     "complete_confirm": "Close this visit? It is completed and its invoice goes to reception. The treatment case stays open unless you switch on Treatment finished.",
-    "reopen_confirm": "Reopen this visit?",
+    "reopen_confirm": "Reopen this visit? Services added after it are billed on a supplementary invoice; an issued invoice is not changed.",
     "created": "Visit started",
     "completed": "Visit completed",
     "cancelled": "Visit cancelled",
@@ -1515,6 +1515,7 @@
     "collected": {
       "column": "Collected by",
       "not_billed": "Not billed yet",
+      "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
         "to_pay": "To pay",
@@ -3266,7 +3267,9 @@
     },
     "closed_toggle": "No-show / cancelled ({{count}})",
     "closed_visits_toggle": "Show closed visits ({{count}})",
+    "reopen_visit_title": "Reopen {{name}}'s visit?",
     "close_visit_title": "Close {{name}}'s visit?",
+    "visit_reopened": "{{name}}'s visit is open again",
     "visit_closed": "{{name}}'s visit is closed",
     "none": "None",
     "empty": "No appointments on this day",
@@ -3788,6 +3791,24 @@
       "export": "Export"
     }
   },
+  "bill_alerts": {
+    "title": "Bills to collect ({{count}})",
+    "empty": "Nothing to collect right now.",
+    "show_all": "Show all ({{count}})",
+    "take": "Take payment",
+    "tab": "Bills to collect",
+    "sound": "Bill alert sound",
+    "badge": "{{count}} bills to collect",
+    "popup": "New bill: {{patient}} — {{amount}} {{currency}}",
+    "popup_doctor": "New bill: {{patient}} — {{amount}} {{currency}} · {{doctor}}",
+    "source": {
+      "sent": "Bill sent from the visit",
+      "visit": "Visit closed",
+      "check_in": "Check-in",
+      "plan": "Plan",
+      "other": "Manual"
+    }
+  },
   "dev_clock": {
     "open": "Dev clock",
     "title": "Development clock",
@@ -4005,7 +4026,7 @@
     "reference_total": "Plan total (reference): {{amount}}",
     "figures": "Billed {{billed}} before VAT · left to bill {{remaining}} before VAT",
     "phases": "Phases",
-    "phase_figures": "{{amount}} agreed · {{billed}} billed",
+    "phase_figures": "{{amount}} agreed · {{billed}} billed · {{remaining}} remaining (before VAT)",
     "bill_full": "Bill full amount",
     "bill_phase": "Bill {{name}}",
     "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
@@ -4613,8 +4634,10 @@
     "phase": "Phase",
     "items": "Items",
     "billed": "Billed",
+    "billed_gross": "Invoiced, including VAT",
     "paid": "Paid",
     "remaining": "Remaining",
+    "remaining_owed": "Owed by the patient, including VAT",
     "already_invoiced": "already invoiced",
     "skipped": {
       "already_invoiced": "Left out, already invoiced: {{names}}",
@@ -6515,6 +6538,7 @@
     "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",
     "in_window_unlimited": "Follow-up — consultation on {{date}} with {{doctor}}, until {{until}}",
     "allowance_used": "New consultation — the {{allowed}} follow-ups of the consultation on {{date}} are used",
+    "allowance_used_one": "New consultation — the follow-up of the consultation on {{date}} is used",
     "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
     "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
     "doctor_fallback": "the same doctor"

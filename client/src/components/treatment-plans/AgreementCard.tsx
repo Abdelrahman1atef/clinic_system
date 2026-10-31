@@ -78,7 +78,7 @@ export function AgreementCard({ plan, figures, canBill, onBilled }: Props) {
             {info.vat_now && (
               <>
                 <dt className="text-text-secondary">
-                  {info.vat_now.exempt ? t('planAgreement.vat_now_exempt') : t('planAgreement.vat_now', { rate: Number(info.vat_now.vat_rate) })}
+                  {info.vat_now.exempt ? t('planAgreement.vat_now_exempt') : t('planAgreement.vat_now', { rate: new Intl.NumberFormat(i18n.language).format(Number(info.vat_now.vat_rate)) })}
                 </dt>
                 <dd className="text-text">{money(info.vat_now.agreed_vat)}</dd>
                 <dt className="text-text-secondary">{t('planAgreement.total_now')}</dt>
@@ -102,7 +102,7 @@ export function AgreementCard({ plan, figures, canBill, onBilled }: Props) {
               return (
                 <li key={p.phase_id} className="flex flex-wrap items-center gap-ds-3 py-ds-2">
                   <span className="font-semibold text-text">{phaseName(p.phase_id)}</span>
-                  <span className="text-sm text-text-secondary">{t('planAgreement.phase_figures', { amount: money(p.amount), billed: money(row?.billed ?? '0') })}</span>
+                  <span className="text-sm text-text-secondary">{t('planAgreement.phase_figures', { amount: money(p.amount), billed: money(row?.billed ?? '0'), remaining: money(row?.remaining ?? p.amount) })}</span>
                   {canBill && open && (
                     <Button size="sm" variant="secondary" isLoading={busy === p.phase_id} disabled={left <= 0} onClick={() => void bill(p.phase_id, { scope: 'phase', phase_id: p.phase_id })}>
                       {t('planAgreement.bill_phase', { name: phaseName(p.phase_id) })}

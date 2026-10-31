@@ -182,12 +182,15 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(await bar.findByRole('button', { name: 'إغلاق الزيارة' })).toBeInTheDocument();
     });
 
-    it('offers Reopen to the Owner or Admin only — never to the doctor', async () => {
+    it("offers Reopen to the visit's own doctor and to the Owner or Admin — not to another doctor (059)", async () => {
       vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
-      const { unmount } = renderVisit();
+      const own = renderVisit();
+      expect(await screen.findByRole('button', { name: 'Reopen visit' })).toBeInTheDocument();
+      own.unmount();
+      const other = renderVisit({ ...doctorUser, id: 'u9' });
       await screen.findByText('Visit ENC-00001');
       expect(screen.queryByRole('button', { name: 'Reopen visit' })).toBeNull();
-      unmount();
+      other.unmount();
       renderVisit(adminUser);
       expect(await screen.findByRole('button', { name: 'Reopen visit' })).toBeInTheDocument();
     });

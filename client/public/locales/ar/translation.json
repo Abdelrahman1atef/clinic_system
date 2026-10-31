@@ -1290,7 +1290,7 @@
     "cancel_reason": "سبب الإلغاء",
     "cancel_confirm": "إلغاء هذه الزيارة؟",
     "complete_confirm": "إغلاق هذه الزيارة؟ تُكمَل الزيارة وتذهب فاتورتها إلى الاستقبال. وتبقى الحالة العلاجية مفتوحة ما لم تفعّل انتهى العلاج.",
-    "reopen_confirm": "إعادة فتح هذه الزيارة؟",
+    "reopen_confirm": "إعادة فتح هذه الزيارة؟ تُحاسَب الخدمات المضافة بعدها على فاتورة تكميلية، ولا تتغير الفاتورة الصادرة.",
     "created": "تم بدء الزيارة",
     "completed": "تم إكمال الزيارة",
     "cancelled": "تم إلغاء الزيارة",
@@ -1531,6 +1531,7 @@
     "collected": {
       "column": "حصّلها",
       "not_billed": "لم تُفوتر بعد",
+      "covered_by_agreement": "مشمول بالسعر المتفق عليه للخطة",
       "state": {
         "draft": "مسودة",
         "to_pay": "للدفع",
@@ -3294,7 +3295,9 @@
     },
     "closed_toggle": "لم يحضر / ملغى ({{count}})",
     "closed_visits_toggle": "عرض الزيارات المغلقة ({{count}})",
+    "reopen_visit_title": "إعادة فتح زيارة {{name}}؟",
     "close_visit_title": "إغلاق زيارة {{name}}؟",
+    "visit_reopened": "أُعيد فتح زيارة {{name}}",
     "visit_closed": "أُغلقت زيارة {{name}}",
     "none": "لا يوجد",
     "empty": "لا توجد مواعيد في هذا اليوم",
@@ -3856,6 +3859,24 @@
       "export": "تصدير"
     }
   },
+  "bill_alerts": {
+    "title": "فواتير للتحصيل ({{count}})",
+    "empty": "لا شيء للتحصيل الآن.",
+    "show_all": "عرض الكل ({{count}})",
+    "take": "استلام الدفعة",
+    "tab": "فواتير للتحصيل",
+    "sound": "صوت تنبيه الفواتير",
+    "badge": "{{count}} فواتير للتحصيل",
+    "popup": "فاتورة جديدة: {{patient}} — {{amount}} {{currency}}",
+    "popup_doctor": "فاتورة جديدة: {{patient}} — {{amount}} {{currency}} · {{doctor}}",
+    "source": {
+      "sent": "فاتورة أرسلها الطبيب من الزيارة",
+      "visit": "أُغلقت الزيارة",
+      "check_in": "تسجيل الوصول",
+      "plan": "خطة العلاج",
+      "other": "يدوية"
+    }
+  },
   "dev_clock": {
     "open": "ساعة التطوير",
     "title": "ساعة التطوير",
@@ -4040,13 +4061,13 @@
     "reason_required": "اذكر السبب الطبي لزيادة عدد الجلسات",
     "states": {
       "booked": "محجوزة",
-      "in_progress": "جارية",
+      "in_progress": "قيد التنفيذ",
       "completed": "مكتملة",
       "cancelled": "ملغاة",
       "no_show": "لم يحضر"
     },
     "chip": "الجلسة {{number}} من {{total}} مخططة",
-    "chip_plain": "جلسة {{number}}",
+    "chip_plain": "الجلسة {{number}}",
     "session_of": "جلسة من خطة علاج",
     "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
     "not_a_session": "ليست جلسة",
@@ -4081,7 +4102,7 @@
     "reference_total": "إجمالي الخطة (للمرجعية): {{amount}}",
     "figures": "المفوتر {{billed}} قبل الضريبة · المتبقي للفوترة {{remaining}} قبل الضريبة",
     "phases": "المراحل",
-    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}}",
+    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}} · المتبقي {{remaining}} (قبل الضريبة)",
     "bill_full": "فوترة المبلغ كاملًا",
     "bill_phase": "فوترة {{name}}",
     "invoice_full": "لهذه الخطة سعر واحد متفق عليه: تُفوتر الفاتورة المبلغ المتبقي للفوترة نقدًا.",
@@ -4713,8 +4734,10 @@
     "phase": "المرحلة",
     "items": "البنود",
     "billed": "المفوتر",
+    "billed_gross": "المفوتر شاملًا الضريبة",
     "paid": "المدفوع",
     "remaining": "المتبقي",
+    "remaining_owed": "المستحق على المريض شاملًا الضريبة",
     "already_invoiced": "صدرت لها فاتورة",
     "skipped": {
       "already_invoiced": "لم تُدرج لأنها مفوترة مسبقًا: {{names}}",
@@ -6715,6 +6738,7 @@
     "in_window": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، استُخدمت {{used}} من {{allowed}}، حتى {{until}}",
     "in_window_unlimited": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، حتى {{until}}",
     "allowance_used": "كشف جديد — استُهلكت المتابعات الـ{{allowed}} للكشف بتاريخ {{date}}",
+    "allowance_used_one": "كشف جديد — استُهلكت المتابعة المسموحة للكشف بتاريخ {{date}}",
     "window_passed": "كشف جديد — انتهت مدة الكشف بتاريخ {{date}} في {{until}}",
     "case_closed": "كشف جديد — حدّد {{doctor}} انتهاء العلاج بعد الكشف بتاريخ {{date}}",
     "doctor_fallback": "الطبيب نفسه"

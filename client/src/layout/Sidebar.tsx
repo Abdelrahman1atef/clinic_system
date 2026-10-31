@@ -3,12 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Modal, cn } from '../components/ui';
 import { isUnder, visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
+import { useBillAlerts } from '../components/billing/BillAlerts';
 
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
 function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny } = usePermissions();
   const { pathname } = useLocation();
+  // 060 (MVP v1.60 §12 rule 40): the Invoices entry carries the number of bills to collect in the active branch.
+  const { eligible, count } = useBillAlerts();
   const sections = visibleSections(canAny, canFullyAny);
 
   return (
@@ -29,6 +32,7 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
             const Icon = item.icon;
             const label = t(item.labelKey);
             const alsoActive = item.activeFor?.some((base) => isUnder(pathname, base)) ?? false;
+            const badge = eligible && item.to === '/billing/invoices' && count > 0 ? count : 0;
             return (
               <NavLink
                 key={item.to}
@@ -38,7 +42,7 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
+                    'relative mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
                     rail ? 'justify-center px-0' : 'px-[14px]',
                     (isActive || alsoActive) && 'inset-bar-start bg-primary-light font-bold text-primary'
                   )
@@ -50,6 +54,15 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
                 ) : (
                   <span className="truncate" title={label}>
                     {label}
+                  </span>
+                )}
+                {badge > 0 && (
+                  <span
+                    data-testid="bills-badge"
+                    aria-label={t('bill_alerts.badge', { count: badge })}
+                    className={cn('min-w-[20px] rounded-pill bg-danger px-[6px] text-center text-[11px] font-bold text-on-primary', rail ? 'absolute end-1 top-1' : 'ms-auto')}
+                  >
+                    {badge > 99 ? '99+' : badge}
                   </span>
                 )}
               </NavLink>

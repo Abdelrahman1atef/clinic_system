@@ -19,6 +19,7 @@ import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -130,6 +131,7 @@ export default function Encounter() {
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
+  const { user } = useAuth();
   const { can, canFully, isProvider } = usePermissions();
   // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
   const { hasModule } = useEntitlements();
@@ -337,7 +339,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [id, canReadInvoices, encounter?.status, noChargeNow, visitInvoiceId, completionInvoiceId]);
+  }, [id, canReadInvoices, encounter?.status, encounter?.visit_category, encounter?.treatment_plan_id, noChargeNow, visitInvoiceId, completionInvoiceId]);
 
   // 052 (MVP v1.50 §12 rules 35, 38): the visit's services with the invoices that bill them — *Send insurance bill* only with a
   // coverage in force, the sent bill's chips, *Send again* and *Collected by* — read again after a send and whenever services change.
@@ -841,7 +843,18 @@ export default function Encounter() {
   }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
 
   // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
-  const categoryBadge = encounter.visit_category ? <VisitCategoryBadge category={encounter.visit_category} /> : undefined;
+  // Owner walk 2026-10-31 (D3): a session of a plan reads with its number beside the category.
+  const sessionOf = consultation?.session;
+  const categoryBadge = encounter.visit_category ? (
+    <>
+      <VisitCategoryBadge category={encounter.visit_category} />
+      {sessionOf && sessionOf.number !== null && (
+        <span className="ms-ds-2 text-sm text-text-secondary">
+          {sessionOf.of === null ? t('treatmentSessions.chip_plain', { number: sessionOf.number }) : t('treatmentSessions.chip', { number: sessionOf.number, total: sessionOf.of })} · {sessionOf.plan_number}
+        </span>
+      )}
+    </>
+  ) : undefined;
 
   const canTreat = isOpen && canUpdate && can('dental_chart', 'write');
   const documentsCard =
@@ -1023,8 +1036,8 @@ export default function Encounter() {
                   {t('encounter.actions.cancel')}
                 </Button>
               )}
-              {/* 013 B009-2: reopening needs the full-scope grant (Owner/Admin), not a doctor's own-records one. */}
-              {encounter.status === 'completed' && canFully('encounters', 'update') && (
+              {/* 059 (§9 rule 25): Owner/Admin reopen any visit; a doctor with Encounters Update reopens their own. */}
+              {encounter.status === 'completed' && (canFully('encounters', 'update') || (can('encounters', 'update') && encounter.provider?.id === user?.id)) && (
                 <Button size="sm" variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   {t('encounter.actions.reopen')}
@@ -1239,7 +1252,10 @@ export default function Encounter() {
                 planId={encounter.treatment_plan_id}
                 canChange={isOpen && canUpdate}
                 plans={plans}
-                onChanged={setEncounter}
+                onChanged={(updated) => {
+                  setEncounter(updated);
+                  setBillingVersion((v) => v + 1); // D9: the services card reads the new classification at once
+                }}
                 pending={encounter.visit_category === 'pending_classification'}
               />
               <EncounterPlansCard
