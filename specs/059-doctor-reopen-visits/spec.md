@@ -2,7 +2,7 @@
 
 **Branch**: `059-doctor-reopen-visits` · **Lane**: 3 (H1 §9 rules 9 / 25 and the §20 note on reopening) — owner "go"
 2026-10-30. **Status: decided by the owner in the chat; the implementer writes plan/tasks and builds it; merge only on
-"merge".** Next free MVP version at merge. Independent of 054–058 (touches `encounter.service` reopen only — merge conflicts
+"merge".** MVP **v1.59** (version = feature number). Independent of 054–058 (touches `encounter.service` reopen only — merge conflicts
 with 054 are small and textual).
 
 ## Owner request and decision (2026-10-30, verbatim)
