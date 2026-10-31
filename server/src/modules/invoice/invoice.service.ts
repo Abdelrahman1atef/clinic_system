@@ -4,7 +4,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { logger } from '../../config/logger';
 import {
-  checkInPaymentSatisfied, consultationFee, statusOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
+  checkInPaymentSatisfied, consultationFee, statusOf, taxOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
 } from '../../shared/billing-math';
 import type { CheckInPaymentQuery, WalkInVisitQuery } from '../../shared/checkin-payment';
 import { errorFields } from '../../shared/log/error-fields';
@@ -2004,6 +2004,15 @@ const agreementBilled = async (tx: repo.Tx, planId: string) => {
 };
 
 /**
+ * Owner review 2026-10-31: the VAT actually billed on a fixed plan so far, in minor units - the tax of its live `plan_agreement` lines minus the
+ * tax of their credit notes. It is shown next to the net figures and never enters the cap (the cap is on the net, before VAT).
+ */
+const agreementVatBilled = async (tx: repo.Tx, planId: string) => {
+  const { lines, credits } = await repo.sumAgreementBilled(tx, planId);
+  return Math.round(lines.reduce((sum, l) => sum + toUnits(l.tax), 0) - credits.reduce((sum, c) => sum + toUnits(c.tax), 0));
+};
+
+/**
  * 057 (MVP v1.57 §12, FR-004 / FR-005; owner decisions #3, #12): bills a fixed-price plan by its agreement. Schedule `full`: scope `plan`, one
  * `plan_agreement` line for the agreed total minus what is already billed. Schedule `by_phase`: scope `phase`, one line for that phase's amount
  * minus what is billed for it. Cash only - no insurer share whatever the patient's coverage. Under a row lock on the plan (taken after the patient's
@@ -2084,8 +2093,16 @@ export const planInvoices = async (planId: string, actor: Actor, scope: Scope) =
   // 057 (MVP v1.57 §12, FR-007): a fixed-price plan shows what it agreed, what is billed (net of VAT) and what is left to bill, per phase too.
   let agreement = null;
   if (plan.pricing_mode === 'fixed_plan' && plan.agreement) {
-    const billedOf = await agreementBilled(await repo.plainClient(), plan.id);
+    const plain = await repo.plainClient();
+    const billedOf = await agreementBilled(plain, plan.id);
+    const vatBilled = await agreementVatBilled(plain, plan.id);
     const total = toUnits(plan.agreement.agreed_total);
+    // Owner review 2026-10-31: the agreed price is BEFORE VAT; its VAT and total depend on the patient (citizen exemption), so they are shown "for this patient now".
+    const [patient, settings] = await Promise.all([repo.findPatient(plan.patient.id, actor.organization_id), settingsOrThrow(actor.organization_id)]);
+    const country = patient ? await repo.branchCountry(patient.branch_id) : null;
+    const exempt = settings.vat_exempt_citizens && !!patient?.nationality && !!country && patient.nationality === country;
+    const rate = Number(settings.vat_rate);
+    const agreedVat = taxOf(total, rate, exempt);
     const phases = (plan.agreement.phase_amounts ?? []).map((p) => ({ phase_id: p.phase_id, amount: p.amount, billed: fromUnits(billedOf(p.phase_id)), remaining: fromUnits(Math.max(toUnits(p.amount) - billedOf(p.phase_id), 0)) }));
     agreement = {
       version: plan.agreement.version,
@@ -2093,6 +2110,10 @@ export const planInvoices = async (planId: string, actor: Actor, scope: Scope) =
       agreed_total: fromUnits(total),
       billed_net: fromUnits(billedOf(null)),
       remaining_to_bill: fromUnits(Math.max(total - billedOf(null), 0)),
+      // The VAT really billed so far (separate from the net) and the total including it.
+      vat_billed: fromUnits(vatBilled),
+      total_billed: fromUnits(billedOf(null) + vatBilled),
+      vat_now: { vat_rate: settings.vat_rate.toString(), exempt, agreed_vat: fromUnits(agreedVat), agreed_total_incl_vat: fromUnits(total + agreedVat) },
       phases,
     };
   }

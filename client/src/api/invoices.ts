@@ -361,6 +361,10 @@ export interface PlanAgreementFigures {
   agreed_total: string;
   billed_net: string;
   remaining_to_bill: string;
+  /** Owner review 2026-10-31: the VAT really billed so far, the total billed including it, and the VAT of the agreed price for this patient now. */
+  vat_billed?: string;
+  total_billed?: string;
+  vat_now?: { vat_rate: string; exempt: boolean; agreed_vat: string; agreed_total_incl_vat: string };
   phases: { phase_id: string; amount: string; billed: string; remaining: string }[];
 }
 

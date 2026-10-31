@@ -56,10 +56,38 @@ export function AgreementCard({ plan, figures, canBill, onBilled }: Props) {
         </p>
         {!fixed && <p className="text-sm text-text-secondary">{t('planAgreement.per_session_hint')}</p>}
         {fixed && info && (
-          <p className="text-sm text-text-secondary" data-testid="agreement-figures">
-            {t('planAgreement.figures', { billed: money(info.billed_net), remaining: money(info.remaining_to_bill) })}
-          </p>
+          <dl className="grid grid-cols-1 gap-x-ds-4 gap-y-ds-1 text-sm sm:grid-cols-2" data-testid="agreement-figures">
+            <dt className="text-text-secondary">{t('planAgreement.agreed_price')}</dt>
+            <dd className="font-semibold text-text">{money(info.agreed_total)}</dd>
+            <dt className="text-text-secondary">{t('planAgreement.billed_net')}</dt>
+            <dd className="text-text">{money(info.billed_net)}</dd>
+            {info.vat_billed !== undefined && (
+              <>
+                <dt className="text-text-secondary">{t('planAgreement.vat_billed')}</dt>
+                <dd className="text-text">{money(info.vat_billed)}</dd>
+              </>
+            )}
+            {info.total_billed !== undefined && (
+              <>
+                <dt className="text-text-secondary">{t('planAgreement.total_billed')}</dt>
+                <dd className="text-text">{money(info.total_billed)}</dd>
+              </>
+            )}
+            <dt className="text-text-secondary">{t('planAgreement.remaining_net')}</dt>
+            <dd className="font-semibold text-text">{money(info.remaining_to_bill)}</dd>
+            {info.vat_now && (
+              <>
+                <dt className="text-text-secondary">
+                  {info.vat_now.exempt ? t('planAgreement.vat_now_exempt') : t('planAgreement.vat_now', { rate: Number(info.vat_now.vat_rate) })}
+                </dt>
+                <dd className="text-text">{money(info.vat_now.agreed_vat)}</dd>
+                <dt className="text-text-secondary">{t('planAgreement.total_now')}</dt>
+                <dd className="text-text">{money(info.vat_now.agreed_total_incl_vat)}</dd>
+              </>
+            )}
+          </dl>
         )}
+        {fixed && info && <p className="text-xs text-text-secondary">{t('planAgreement.vat_note')}</p>}
         {fixed && agreement.billing_schedule === 'full' && canBill && open && (
           <Button size="sm" isLoading={busy === 'plan'} disabled={info !== null && Number(info.remaining_to_bill) <= 0} onClick={() => void bill('plan', { scope: 'plan' })}>
             <Receipt className="h-4 w-4" aria-hidden="true" />
