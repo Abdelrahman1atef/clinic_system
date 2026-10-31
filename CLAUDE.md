@@ -855,7 +855,7 @@ server/src/
                                      #   ignores sessions for anchor and allowance but keeps their case_closed. Client: components/treatment-plans/{SessionsCard (+ expected
                                      #   dialog), VisitSessionControl}, plan picker in BookAppointmentDialog and WalkInCheckInDialog, Appointments page carries `treatmentPlan`
                                      #   in the navigation state (*Book session*), Today chip `session`, locales treatmentSessions.*, help topic treatment_sessions.
-  # 057 (pricing agreement — the owner's analysis and decisions of 2026-10-30 #3 / #11 / #12; MVP v1.57 §11 rules 20–22, §12 rule 40, §19 — see
+  # 057 (pricing agreement — the owner's analysis and decisions of 2026-10-30 #3 / #11 / #12; MVP v1.57 §11 rules 20–22, §12 rule 41, §19 — see
                                      #   specs/057-pricing-agreement/; stacked on 056): migrations 20261031200000_pricing_agreement_enum (LineKind += plan_agreement) +
                                      #   20261031200100_pricing_agreement (enums PlanPricingMode / PlanBillingSchedule, treatment_plans.pricing_mode default per_session, table
                                      #   plan_agreements — forced RLS, tenant-tables KEEP, checks: fixed ⇔ schedule, by_phase ⇔ phase_amounts, total ≥ 0 — and

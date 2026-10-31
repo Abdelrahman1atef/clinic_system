@@ -44,3 +44,6 @@ export const validateVisitsToInvoice = [
   optionalDateQuery('to'),
   ...pagination(),
 ];
+
+/** `GET /billing/to-collect` (060): a page of the desk's bills to collect. */
+export const validateToCollect = [...pagination()];

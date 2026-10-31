@@ -19,6 +19,7 @@ import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -130,6 +131,7 @@ export default function Encounter() {
   const { t, i18n } = useTranslation();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
+  const { user } = useAuth();
   const { can, canFully, isProvider } = usePermissions();
   // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
   const { hasModule } = useEntitlements();
@@ -1034,8 +1036,8 @@ export default function Encounter() {
                   {t('encounter.actions.cancel')}
                 </Button>
               )}
-              {/* 013 B009-2: reopening needs the full-scope grant (Owner/Admin), not a doctor's own-records one. */}
-              {encounter.status === 'completed' && canFully('encounters', 'update') && (
+              {/* 059 (§9 rule 25): Owner/Admin reopen any visit; a doctor with Encounters Update reopens their own. */}
+              {encounter.status === 'completed' && (canFully('encounters', 'update') || (can('encounters', 'update') && encounter.provider?.id === user?.id)) && (
                 <Button size="sm" variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   {t('encounter.actions.reopen')}

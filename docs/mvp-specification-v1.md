@@ -1,6 +1,12 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.57 (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
+> **Document Version:** 1.60 (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
+> is alerted to bills: a home card *Bills to collect*, a pop-up with a chime (user preference `bill_alert_sound`, §6 rule 9), a
+> bell notification (§13 rule 23 (d)) and a badge on the Invoices menu, for the branch's Payments Create holders, on three
+> events — a doctor sends the bill, a visit is closed with an amount due, a patient who owes from before arrives;
+> `GET /billing/to-collect`; no migration.)
+> (1.59 — 2026-10-31, feature 059 (owner decision 2026-10-30, "Always"): §9 rules 9 / 25 — a doctor with Encounters Update (own scope) reopens their own completed visit at any time (`POST /encounters/:id/reopen`; another doctor's visit 404); Owner/Admin unchanged; the visit page and the doctor's *Closed visits* rows offer *Reopen visit*; §20 note, §21 Encounter 2.)
+> (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
 > `specs/057-pricing-agreement/spec.md`): §11 `TreatmentPlan.pricing_mode` (per session — every plan before v1.57 and the default — or fixed
 > plan), entity `PlanAgreement` (version 1 at acceptance for both modes; the live agreement = the latest version not superseded) and rules
 > 20–23 (the pricing choice at acceptance, the agreed total and Full / By phase schedule, enforcement of the agreed total, old plans
@@ -1104,7 +1110,7 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
    `perio_probing_custom` — the eight segments, each once, each with a direction; §10 rule P15), `perio_entry_mode`
    (`passes` / `pairs`), `perio_indices` (the index rows shown — any of `plaque`, `pi_gi`, `implant_indices`,
    `recession`), `perio_graph_mirror` (boolean), `hide_wisdom_teeth` (boolean), `chart_layers` (any of `pulp`,
-   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean) and
+   `bone`, `ortho`), `chart_summary_grouping` (`jaw` / `quadrant` / `sextant`), `sidebar_collapsed` (boolean), *v1.60* `bill_alert_sound` (boolean, default true) and
    `voice_dictation` (boolean; has
    effect only when the organisation allows it, §5) and, *v1.25*, `theme` (`light` / `dark` / `system`, default
    `system` — §3 T3). A missing value means the screen's normal default.
@@ -2246,8 +2252,9 @@ Appointment → Completed
    marks themselves a provider in one click from the setup list (*I treat patients myself*, §5 SR7), or is created one
    (§5 SR8). *v1.49*: *Open visit* creates one, *Close visit* completes one — on the page or the provider's waiting-room
    row (§8 rule 27). *Close visit* is not *Treatment finished* (rule 24): the case stays open.
-9. A completed encounter cannot be edited unless an Owner or Admin (full scope) reopens it (rule 25; with audit trail).
-   *v1.50*: a doctor's *Closed* visits list offers no reopen; work added after a reopen is billed by §12 rule 39.
+9. A completed encounter cannot be edited unless its own doctor, or an Owner or Admin, reopens it (rule 25; with audit trail).
+   *v1.59*: a doctor's *Closed* visits list offers *Reopen visit* on the doctor's own visits, at any time; work added after a
+   reopen is billed by §12 rule 39.
 10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
@@ -2439,7 +2446,7 @@ Appointment → Completed
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
 25. *v1.44* (audit CLN-12, owner decision 2026-10-27) — **Reopening a completed visit leaves its appointment
-    Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope) moves only the encounter
+    Completed** (§8: Completed is terminal). `POST /encounters/:id/reopen` (rule 9 — full scope, or *v1.59*: own scope on the caller's own visit, another doctor's visit 404) moves only the encounter
     back to In-progress and records `reopened_at` / `reopened_by` (the latest reopen); completing it again sets its end
     time and leaves the appointment as it is (rule 4 applies to the first completion); cancelling the reopened visit
     (§12 rule 13) still returns its appointment to Checked-in, as §8 rule 15 does. The visit page, the visit lists and
@@ -2487,7 +2494,7 @@ GET    /api/v1/encounters                           # List encounters
 GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26)
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)
-POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope; v1.44: appointment untouched — rule 25)
+POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope or *v1.59* own scope on one's own visit; v1.44: appointment untouched — rule 25)
 PUT    /api/v1/encounters/:id/follow-up              # v1.16 — follow-up fields, also after completion (rule 20)
 GET    /api/v1/encounters/:id/finding-suggestions    # v1.16 — chart-derived coded suggestions (rule 22)
 PUT    /api/v1/encounters/:id/case                   # v1.16 — set / clear Treatment finished (rule 24)
@@ -3302,7 +3309,7 @@ POST   /api/v1/report-events                          # Audit a produced report 
     total (the interface defaults them in proportion to each phase's final prices). The agreement is recorded in the acceptance's own transaction:
     an invalid one refuses the whole acceptance. Whoever may accept chooses (Treatment Plans Write). Plans accepted before v1.57 have no agreement
     and read and bill as per session, unchanged.
-21. *v1.57* — **Enforcement** (§12 rule 40): the live agreement of a fixed plan can be billed only up to its agreed total (a phase up to its amount);
+21. *v1.57* — **Enforcement** (§12 rule 41): the live agreement of a fixed plan can be billed only up to its agreed total (a phase up to its amount);
     it changes after acceptance only through an amendment (rule 14) or an approved additional cost.
 22. *v1.57* — **Read**: `GET /treatment-plans/:id` returns `pricing_mode` and the live `agreement`; `GET /treatment-plans/:id/invoices` (Invoices
     Read) returns, for a fixed plan, `agreement { agreed_total, billed_net, remaining_to_bill, phases[] }` — net of VAT.
@@ -3668,6 +3675,7 @@ GET    /api/v1/billing/provider-income                   # rule 25 (Income Read 
 GET    /api/v1/billing/collections                       # rule 37 — date, branch_id, received_by (Payments Read)   (v1.48; v1.53: or from/to, ≤ 31 days)
 POST   /api/v1/encounters/:id/no-charge                  # rule 27 — Mark no charge { note } (Invoices Update)   (2026-10-08)
 GET    /api/v1/billing/visits-to-invoice                 # rule 27 — state, reason, provider_id, from, to, page (Invoices Read)
+GET    /api/v1/billing/to-collect                        # rule 40 (v1.60) — skip, take (Invoices Read + Payments Create)
 GET    /api/v1/encounters/:id/consultation               # rule 35 — the consultation among the visit's services (Invoices Read)   (v1.38)
 POST   /api/v1/encounters/:id/bill                       # rule 38 — Send insurance / cash bill { bill_as } (Invoices Send)   (v1.50)
 GET    /api/v1/encounters/:id/billing                    # rule 35 — the visit's invoices, Collected by (Invoices Read)   (v1.50)
@@ -3861,7 +3869,17 @@ rule 23).
     supplementary draft for unbilled work, else the invoice the visit shows (rule 27). A supplementary invoice is
     numbered at issue (rule 17), attributed like the encounter's first invoice (rule 32) and counted by reports on its
     own issue day (§15).
-40. *v1.57* — **Billing a fixed-price plan** (owner decisions #3, #12): `POST /treatment-plans/:id/invoices` on a `fixed_plan` plan bills by the
+40. *v1.60* — **Bills to collect (desk alerts)**. `GET /billing/to-collect` (Invoices Read + Payments Create; `skip` / `take`)
+    lists, for the active branch (§6 rule 35) and **any day**, newest first: live invoices (issued, partially paid, overdue) with a
+    patient balance above zero, and the drafts a doctor sent from a visit (rule 38); each row names the invoice, the patient
+    (file number), the doctor, the source (*Bill sent from the visit*, *Visit closed*, *Check-in*, *Plan*, *Manual*), when, and
+    the amount for the patient to pay; the answer carries `count` and `latest`. Insurer-only balances are not listed. Three events
+    — a doctor's *Send bill* made or rebuilt a draft, a visit completed whose invoice has a patient balance or is a draft to issue,
+    an arrival (check-in, early or walk-in) of a patient who owes on other invoices — each store one `payment` notification
+    per desk member (§13 rule 23 (d)), once per event and invoice or arrival. The client reads the list every 30 s while the
+    tab is visible: the home card, the badge on the Invoices menu and a pop-up with *Take payment* (and the chime, unless
+    `bill_alert_sound` is off) for a bill it has not shown before; the first answer after opening the app is silent.
+41. *v1.57* — **Billing a fixed-price plan** (owner decisions #3, #12): `POST /treatment-plans/:id/invoices` on a `fixed_plan` plan bills by the
     agreement — schedule `full`: scope `plan`, one `plan_agreement` line for the agreed total minus what is already billed; schedule
     `by_phase`: scope `phase`, one line for that phase's amount minus what is billed for it (any other scope: 400 `plan.scope_not_allowed`). The
     invoice is **cash only** — no insurer share whatever the patient's coverage — and VAT is as for a service line. *Billed* = the net of the live
@@ -4117,6 +4135,9 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     `event_key` = date). Each has a link. The reader sees only their own; `read-all` marks every unread one.
     The unread count is cached per user for one minute and cleared when the user's notifications change. Read
     notifications older than 90 days are deleted by a daily job (they are not medical records).
+    *v1.60* (d): a bill for the desk to collect (§12 rule 40) — type `payment`, to the active members who work in the branch and
+    hold Payments Create (the doctor of the visit only if they hold it too), `event_key` per event and invoice (or arrival),
+    linked to the invoice (or the list of bills to collect).
 
 **Endpoints (continued)**
 
@@ -4855,7 +4876,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 |                | *v1.35*: Scheduled / Confirmed -> Awaiting payment -> Checked-in (paid per §12 rule 33, or let in with a reason); Awaiting payment -> Cancelled / No-show (§8 rule 22) |
 |                | *v1.44*: No-show -> Scheduled (*Undo no-show*, §8 rule 29); Completed stays Completed when its encounter is reopened (§9 rule 25) |
 | Encounter      | In-progress -> Completed -> (Cancelled)                        |
-|                | Completed -> In-progress (reopen, full scope — §9 rule 9; *v1.44*: appointment untouched, rule 25) |
+|                | Completed -> In-progress (reopen, full scope or the visit's own doctor — §9 rule 9; *v1.44*: appointment untouched, rule 25) |
 | Periodontal Exam | Draft -> Completed -> (Draft, Owner/Admin reopen) (*v1.12*)  |
 | Periodontal Assessment | Suggested -> Confirmed; Confirmed -> Suggested when its exam is reopened (*v1.16*, §10 rule P19) |
 | Clinical Import | Previewed -> Applied / Discarded (*v1.16*, §10 X4)            |
@@ -5298,8 +5319,8 @@ migrations/
   once (the migration's data step); custom roles receive none. Completion still prepares the draft without an Invoices
   grant. Changing `bill_as` on a draft is Invoices Create; `GET /encounters/:id/billing` is Invoices Read (doctors (b)
   their own encounters) and its payer names (`collected_by`) need Payments Read (any scope); `free_follow_ups` is
-  Organization Write (Owner), audited as an organisation update. Reopening a completed visit stays full scope (Owner,
-  Admin).
+  Organization Write (Owner), audited as an organisation update. Reopening a completed visit is full scope (Owner,
+  Admin) or, *v1.59*, the own scope of its own doctor.
 - *v1.51* (feature 053, §28): **Prescriptions** and **Drug Catalog** (module `core.prescriptions`, every plan).
   Prescriptions Read is not narrowed to own records — its lists are per patient and per visit (§7 rule 8 clinical
   continuity); the visit list also needs the visit itself to be readable. Write (a) = the visits the doctor provides.
@@ -5382,7 +5403,7 @@ migrations/
 | # | Edge Case | Business Rule |
 |---|-----------|---------------|
 | 1 | Encounter without appointment | Allowed (walk-in) |
-| 2 | Edit completed encounter | Only Owner or Admin reopen (full scope); all changes audited; *v1.50*: new work is billed on a supplementary invoice (§12 rule 39) |
+| 2 | Edit completed encounter | The visit's own doctor, or an Owner or Admin, reopens it (*v1.59*: always, no time limit); all changes audited; *v1.50*: new work is billed on a supplementary invoice (§12 rule 39) |
 | 3 | Multiple encounters same day | Allowed (e.g., morning visit + emergency afternoon) |
 | 4 | Provider leaves mid-encounter | Allow reassigning provider on an open encounter |
 | 5 | *v1.49* — Removing a diagnosis a service is linked to | Refused, naming the services; allowed once they are cancelled (§9 rule 26) |

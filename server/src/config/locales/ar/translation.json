@@ -1221,6 +1221,18 @@
     "method_invalid": "اختر: حضوريًا أو عبر الهاتف أو نموذج موقّع"
   },
   "notification": {
+    "bill_sent": {
+      "title": "فاتورة جديدة للتحصيل",
+      "body": "أرسل د. {{user}} فاتورة {{patient}} — {{amount}} {{currency}}"
+    },
+    "visit_closed_due": {
+      "title": "أُغلقت الزيارة — فاتورة للتحصيل",
+      "body": "أُغلقت زيارة {{patient}} — المطلوب تحصيله {{amount}} {{currency}}"
+    },
+    "arrived_owing": {
+      "title": "وصل مريض عليه رصيد",
+      "body": "سجّل {{patient}} وصوله — عليه {{amount}} {{currency}} من زيارات سابقة"
+    },
     "not_found": "الإشعار غير موجود",
     "appointment_created": {
       "title": "موعد جديد",
