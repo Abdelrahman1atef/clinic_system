@@ -293,6 +293,8 @@ const ENCOUNTER_SELECT = {
   status: true,
   encounter_date: true,
   visit_category: true,
+  // Owner review 2026-10-31: the plan a treatment-session visit belongs to - its no-charge reason is read with the plan and the session number.
+  treatment_plan_id: true,
   provider_id: true,
   // MVP v1.17 §12 rule 27 (revised 2026-10-08): why the visit has no invoice, when it has none.
   no_charge_reason: true,
@@ -322,6 +324,8 @@ export const findAppointment = (id: string, organization_id: string) =>
     where: { id, branch: { organization_id } },
     select: {
       id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
+      // 054 (MVP v1.54 §9 rule 23): the category fixed at the arrival.
+      visit_category: true,
       provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
       encounters: { where: { status: { not: 'cancelled' } }, select: { id: true, visit_category: true, status: true }, take: 1 },
     },
@@ -457,6 +461,10 @@ export const findPlannedChains = async (planned_ids: string[], tx?: Tx): Promise
 };
 
 /** Active price-list services of the organisation (manual lines may take their defaults from one). */
+/** 061: the same read inside the caller's transaction (issue and refresh hold the invoice lock). */
+export const findServicesTx = (tx: Tx, ids: string[], organization_id: string) =>
+  tx.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, vat_exempt: true } });
+
 export const findServices = (ids: string[], organization_id: string) =>
   prisma.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, name: true, default_price: true, line_kind: true, vat_exempt: true, status: true } });
 
@@ -511,6 +519,43 @@ export const findOutstanding = (patient_id: string, organization_id: string, own
 
 /** Statuses of an invoice that counts as billed to the patient (issued and not cancelled). */
 const ISSUED_STATUSES = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;
+
+/** 057: the planned items (of these ids) that belong to a fixed-price plan - billed by its agreement, never through a visit. */
+export const findFixedPlanItemIds = async (planned_ids: string[], tx?: Tx) => {
+  if (planned_ids.length === 0) return new Set<string>();
+  const rows = await (tx ?? prisma).plannedProcedure.findMany({
+    where: { id: { in: planned_ids }, treatment_phase: { treatment_plan: { pricing_mode: 'fixed_plan' } } },
+    select: { id: true },
+  });
+  return new Set(rows.map((r) => r.id));
+};
+
+/** 057 (MVP v1.57 §12): serialises the billing of a fixed-price plan - taken inside the patient-locked transaction, never the other way round. */
+/** A plain (non-transactional) client for read-only helpers that take a `Tx` parameter. */
+export const plainClient = async (): Promise<Tx> => prisma as unknown as Tx;
+
+export const lockPlanRow = (tx: Tx, plan_id: string) => tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan_id}::uuid FOR UPDATE`;
+
+/**
+ * 057: what a fixed-price plan has been billed, net of VAT - the `plan_agreement` lines of its live (not cancelled) invoices minus the net of
+ * their credit notes (`patient_amount + insurer_amount - patient_tax - insurer_tax`). Each such invoice carries one line, so a credit note
+ * belongs to that line's phase. Decimals as strings; `by_phase` is keyed by phase id (`null` = the whole plan).
+ */
+export const sumAgreementBilled = async (tx: Tx, treatment_plan_id: string) => {
+  const lines = await tx.invoiceItem.findMany({
+    where: { line_kind: 'plan_agreement', invoice: { treatment_plan_id, status: { not: 'cancelled' } } },
+    select: { invoice_id: true, total: true, treatment_phase_id: true, patient_tax: true, insurer_tax: true },
+  });
+  const notes = await tx.creditNote.findMany({
+    where: { invoice_id: { in: [...new Set(lines.map((l) => l.invoice_id))] } },
+    select: { invoice_id: true, patient_amount: true, insurer_amount: true, patient_tax: true, insurer_tax: true },
+  });
+  return { lines: lines.map((l) => ({ invoice_id: l.invoice_id, total: l.total.toString(), phase_id: l.treatment_phase_id, tax: (Number(l.patient_tax) + Number(l.insurer_tax)).toString() })), credits: notes.map((n) => ({
+    invoice_id: n.invoice_id,
+    net: (Number(n.patient_amount) + Number(n.insurer_amount) - Number(n.patient_tax) - Number(n.insurer_tax)).toString(),
+    tax: (Number(n.patient_tax) + Number(n.insurer_tax)).toString(),
+  })) };
+};
 
 /** What a plan has been billed and what was paid / is still owed on it — over its issued invoices, in decimals. */
 export const sumPlanInvoices = async (treatment_plan_id: string, organization_id: string) => {

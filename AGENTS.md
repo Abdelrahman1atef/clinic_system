@@ -32,8 +32,9 @@ migration (a new table with row-level security and its tenant-tables class, a nu
 permission pair the §20 matrix already lists; a refactor inside one workspace; a patch or minor bump of a *dev*
 dependency. → Branch `NNN-short-name` with the Spec Kit flow (§4), the full local gate (§3), docs (§7), merge (§2).
 
-**Lane 3 — Owner first.** Stop and send the notice below; start only after the owner writes "go" for this task, and
-merge only after the owner has read the report.
+**Lane 3 — Owner first.** Stop and send the notice below; start only after the owner writes "go" for this task. Merge
+when the feature is done and its full gate is green. Owner rule 2026-10-31: "don't wait my word for merge if the feature done
+and test green merge direct". Before merging, the planner session checks the report against the code.
 
 - **H1** new or changed behaviour — a spec, constitution or §20 amendment (new rule, status, field, permission, screen);
 - **H2** sign-in, sessions, cookies, JWT, second factor, passkeys, identities and memberships, the Owner rules, the
@@ -101,7 +102,8 @@ commit that closed it.
 - **Merge (Lanes 1–2)** — when the gate (§3) is green and recorded: bring the branch up to date
   (`git merge origin/master` into the branch, re-run what the merge touched), then
   `git switch master && git merge --no-ff <branch>`, push `master` and the branch. No pull requests (owner decision
-  2026-09-21). **Lane 3** merges only after the owner's "merge".
+  2026-09-21). **Lane 3** merges the same way once its gate is green and the planner has checked the report (owner rule
+  2026-10-31); the owner's "merge" is no longer needed.
 - **After every pull or merge**: `npm ci` at the root and in `server/` if a lock file changed, `npx prisma generate` in
   `server/` if `schema.prisma` changed (a stale client fails every suite with TS7053), `npm run prisma:deploy` on your
   development database if a migration was added.
@@ -124,6 +126,13 @@ same database server, give both development roles that same password (`DB_APP_PA
 **One test process on the machine at a time** (check: `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq
 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`). Never wrap Jest in `timeout`; a killed run can leave
 its jest/bash behind — find and stop only your own.
+
+**Test window (owner schedule 2026-11-01).** Sunday to Thursday, 09:00–18:00 Cairo time, the owner works in Android Studio and
+needs the memory. In those hours **run nothing heavy**: no jest, vitest, tsc, build, Playwright, browser walk or dev server.
+Coding, reviewing, docs and git are fine. Do not start a new test file after 08:45 on those days. The window opens again at
+18:00, and Friday and Saturday are open all day. Batch scripts check before each file and wait while it is closed:
+`closed() { d=$(date +%u); t=$((10#$(date +%H%M))); { [ "$d" = 7 ] || [ "$d" -le 4 ]; } && [ "$t" -ge 845 ] && [ "$t" -lt 1800 ]; }`
+then `while closed; do sleep 300; done`.
 
 | Workspace | Gate |
 |---|---|

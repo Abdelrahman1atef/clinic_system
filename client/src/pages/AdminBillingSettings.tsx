@@ -14,6 +14,8 @@ import {
 } from '../components/ui';
 import { useCurrency } from '../hooks/useCurrency';
 import { notifySetupChanged } from '../components/setup/setupSignal';
+import FollowUpPolicyCard from '../components/billing/FollowUpPolicyCard';
+import { usePermissions } from '../hooks/usePermissions';
 
 interface SettingsForm {
   vat_rate: string;
@@ -65,6 +67,7 @@ export default function AdminBillingSettings() {
   const units = useCurrency();
   const { user, updateUser } = useAuth();
   const toast = useToast();
+  const { can } = usePermissions();
   const [searchParams] = useSearchParams();
   const focusProvider = searchParams.get('provider');
   const [settings, setSettings] = useState<settingsApi.BillingSettings | null>(null);
@@ -198,16 +201,6 @@ export default function AdminBillingSettings() {
                   error={fieldErrors.default_new_consultation_fee}
                   onChange={(e) => set('default_new_consultation_fee', e.target.value)}
                 />
-                <Input
-                  name="default_follow_up_fee"
-                  label={`${t('billingSettings.default_follow_up_fee')} (${currency})`}
-                  type="number" min="0" step={units.step} inputMode="decimal"
-                  placeholder={t('billingSettings.not_set')}
-                  hint={t('billingSettings.free_hint')}
-                  value={form.default_follow_up_fee}
-                  error={fieldErrors.default_follow_up_fee}
-                  onChange={(e) => set('default_follow_up_fee', e.target.value)}
-                />
               </div>
               <div>
                 <Toggle name="vat_exempt_citizens" label={t('billingSettings.vat_exempt_citizens')} checked={form.vat_exempt_citizens} onChange={(v) => set('vat_exempt_citizens', v)} />
@@ -257,6 +250,17 @@ export default function AdminBillingSettings() {
               </div>
             </form>
           </Card>
+
+          {/* 054 (MVP v1.54 §5, FR-006): the owner's follow-up policy — window, how many follow-ups, the follow-up fee — in one card. */}
+          {can('organization', 'write') && (
+            <FollowUpPolicyCard
+              settings={settings}
+              onFeeSaved={(fee) => {
+                setSettings((prev) => (prev ? { ...prev, default_follow_up_fee: fee } : prev));
+                setForm((prev) => (prev ? { ...prev, default_follow_up_fee: fee ?? '' } : prev));
+              }}
+            />
+          )}
 
           <section aria-labelledby="provider-fees-title">
             <h2 id="provider-fees-title" className="mb-ds-1 text-lg font-semibold text-text">{t('billingSettings.fees_title')}</h2>

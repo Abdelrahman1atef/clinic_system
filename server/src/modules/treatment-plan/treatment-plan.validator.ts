@@ -3,6 +3,7 @@ import {
   clinicMoney, enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
+import { BILLING_SCHEDULES, PRICING_MODES } from './treatment-plan.agreement';
 import { ACKNOWLEDGMENT_METHODS, DENTAL_KINDS, ITEM_STATUSES, PLAN_STATUSES } from './treatment-plan.constants';
 
 const isoDate = (field: string, optional: boolean) => {
@@ -35,6 +36,18 @@ const toothSurfacesBody = (field = 'tooth_surfaces') =>
     .withMessage(msg('validation.invalid_value', field));
 
 export const validatePlanId = [uuidParam('id')];
+
+/** 056 (MVP v1.56 §11): the estimate of a plan's sessions - 1-50 or null - and the reason for raising it. */
+export const validateSessionCount = [
+  uuidParam('id'),
+  body('expected_session_count')
+    .exists({ values: 'undefined' })
+    .withMessage(msg('validation.required', 'expected_session_count'))
+    .bail()
+    .custom((value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 50))
+    .withMessage(msg('validation.out_of_range', 'expected_session_count', { min: 1, max: 50 })),
+  body('reason').optional({ values: 'null' }).isString().trim().isLength({ min: 3, max: 300 }).withMessage(msg('validation.max_length', 'reason', { max: 300 })),
+];
 export const validatePatientIdParam = [uuidParam('patientId')];
 
 export const validateCreatePlan = [
@@ -61,6 +74,11 @@ export const validateAcceptPlan = [
   enumIn('acknowledgment_method', ACKNOWLEDGMENT_METHODS, false),
   optionalString('acknowledgment_note', 500),
   uuidBody('acknowledgment_document_id', true),
+  // 057 (MVP v1.57 §11): the pricing agreement chosen with the acceptance - the service validates the amounts at the clinic's digits.
+  enumIn('pricing_mode', PRICING_MODES, true),
+  body('agreed_total').optional({ values: 'null' }).custom((v: unknown) => typeof v === 'string' || typeof v === 'number').withMessage(msg('validation.invalid_value', 'agreed_total')),
+  enumIn('billing_schedule', BILLING_SCHEDULES, true),
+  body('phase_amounts').optional({ values: 'null' }).isArray({ max: 100 }).withMessage(msg('validation.invalid_value', 'phase_amounts')),
 ];
 
 export const validateCancelPlan = [

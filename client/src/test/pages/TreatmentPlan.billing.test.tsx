@@ -59,14 +59,14 @@ describe('<TreatmentPlan> billing', () => {
 
   it('shows billed, paid and remaining with Invoices Read; none without it', async () => {
     const first = render(user('invoices:read'));
-    expect(await screen.findByText('Billed')).toBeInTheDocument();
+    expect(await screen.findByText('Invoiced, including VAT')).toBeInTheDocument();
     expect(screen.getByText(/345\.00/)).toBeInTheDocument();
     expect(screen.getByText(/295\.00/)).toBeInTheDocument();
     first.unmount();
     vi.mocked(invoicesApi.ofPlan).mockClear();
     render(user());
     await screen.findByText('Full mouth plan');
-    expect(screen.queryByText('Billed')).toBeNull();
+    expect(screen.queryByText('Invoiced, including VAT')).toBeNull();
     expect(invoicesApi.ofPlan).not.toHaveBeenCalled();
   });
 
@@ -97,7 +97,7 @@ describe('<TreatmentPlan> billing', () => {
     const u = userEvent.setup();
     vi.mocked(invoicesApi.ofPlan).mockResolvedValue({ invoices: [], billed: '115.00', paid: '0.00', remaining: '115.00', currency: 'SAR', invoiced_item_ids: ['i1'] });
     render(user('invoices:read', 'invoices:create'));
-    await screen.findByText('Billed');
+    await screen.findByText('Invoiced, including VAT');
     await u.click(await screen.findByRole('button', { name: 'Invoice plan…' }));
     const dialog = await screen.findByRole('dialog');
     await u.click(within(dialog).getByRole('radio', { name: 'Chosen items' }));
