@@ -200,7 +200,7 @@ export interface TodayStats {
   /** The booked ones by the card's visit category (§9 rule 23). */
   new_consultations: number;
   follow_ups: number;
-  /** 056 (MVP v1.55): booked sessions of an open treatment plan - neither a consultation nor a follow-up. */
+  /** 056 (MVP v1.56): booked sessions of an open treatment plan - neither a consultation nor a follow-up. */
   treatment_sessions: number;
 }
 

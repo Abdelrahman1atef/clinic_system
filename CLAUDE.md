@@ -837,7 +837,7 @@ server/src/
                                      #   first window / allowance save; onboarding item follow_up_policy (path /admin/billing#follow-up-policy). Client:
                                      #   components/billing/FollowUpPolicyCard (on AdminBillingSettings; the inputs left AdminOrg), components/appointments/
                                      #   FollowUpBasisNote (alert + Today chip, LiveFollowUpNote in AppointmentDialog), help topic follow_up_policy.
-  # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.55 §8, §9, §11 rules 17–19, §12, §19 — see
+  # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.56 §8, §9, §11 rules 17–19, §12, §19 — see
                                      #   specs/056-treatment-sessions/; stacked on 054): migrations 20261031100000_treatment_sessions_enum (VisitCategory +=
                                      #   treatment_session, NoChargeReason += treatment_session) + 20261031100100_treatment_sessions (treatment_plans.expected_session_count
                                      #   CHECK 1–50 + session_count_reason / _changed_at / _changed_by, appointments.treatment_plan_id and encounters.treatment_plan_id FKs

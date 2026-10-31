@@ -29,7 +29,7 @@ const renderCard = (p = plan(), onBook = vi.fn(), onChanged = vi.fn()) =>
   renderPage(<SessionsCard plan={p} canWrite canBook onChanged={onChanged} onBook={onBook} />, { route: '/x', path: '/x', user: adminUser });
 
 /**
- * 056 (MVP v1.55 §11, FR-006): the plan's sessions card — the estimate, the computed list (numbered, greyed cancelled), *Book session*,
+ * 056 (MVP v1.56 §11, FR-006): the plan's sessions card — the estimate, the computed list (numbered, greyed cancelled), *Book session*,
  * and the edit dialog that asks for a medical reason only when raising the number after acceptance.
  */
 describe('<SessionsCard>', () => {

@@ -192,7 +192,7 @@ enum EncounterStatus {
 enum VisitCategory {
   new_consultation
   follow_up
-  /// 056 (MVP v1.55 §9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
+  /// 056 (MVP v1.56 §9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
   treatment_session
 }
 
@@ -1170,7 +1170,7 @@ model Appointment {
   /// 054: on a new-consultation arrival, the clinic's policy of that day (NULL = no limit for the count) — FU-005.
   follow_up_window_days_snapshot Int?     @db.SmallInt
   free_follow_ups_snapshot       Int?     @db.SmallInt
-  /// 056 (MVP v1.55 §8): the open treatment plan this appointment is a session of.
+  /// 056 (MVP v1.56 §8): the open treatment plan this appointment is a session of.
   treatment_plan_id   String?             @db.Uuid
   created_by          String              @db.Uuid
   created_at          DateTime            @default(now())
@@ -1279,7 +1279,7 @@ model Encounter {
   branch_id         String          @db.Uuid
   organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id    String?         @db.Uuid
-  /// 056 (MVP v1.55 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
+  /// 056 (MVP v1.56 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
   treatment_plan_id String?         @db.Uuid
   patient_id        String          @db.Uuid
   provider_id       String          @db.Uuid
@@ -1684,7 +1684,7 @@ model TreatmentPlan {
   completed_at               DateTime?
   cancelled_at               DateTime?
   cancel_reason              String?               @db.Text
-  /// 056 (MVP v1.55 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
+  /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
   expected_session_count     Int?                  @db.SmallInt
   session_count_reason       String?               @db.Text
   session_count_changed_at   DateTime?
@@ -2354,7 +2354,7 @@ enum NoChargeReason {
   free_follow_up
   covered_by_plan
   waived
-  /// 056 (MVP v1.55 §12 rule 27): a session visit of an open plan with nothing billable.
+  /// 056 (MVP v1.56 §12 rule 27): a session visit of an open plan with nothing billable.
   treatment_session
 }
 

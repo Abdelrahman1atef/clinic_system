@@ -259,7 +259,7 @@ export const createAppointment = async (
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
   const ctx = await loadContext({ branch_id, patient_id: data.patient_id as string, provider_id: data.provider_id as string, room_id: data.room_id as string | undefined, service_id: data.service_id as string | undefined }, actor.organization_id);
   const rebooked_from = typeof data.rebooked_from === 'string' ? await assertRebookable(data.rebooked_from, ctx, actor) : null;
-  // 056 (MVP v1.55 §8): a booking may be a session of an open treatment plan of the patient (any doctor).
+  // 056 (MVP v1.56 §8): a booking may be a session of an open treatment plan of the patient (any doctor).
   const treatment_plan_id = typeof data.treatment_plan_id === 'string' ? (await assertSessionPlan(data.treatment_plan_id, ctx.patient.id, actor.organization_id)).id : null;
 
   const date = data.date as string;
@@ -1068,7 +1068,7 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
   // before the appointment is made (`setup_required`) — never a walk-in left behind by the check-in that follows.
   await assertWalkInFeeSet({ patient_id: ctx.patient.id, provider_id: ctx.provider.id, actor });
 
-  // 056 (MVP v1.55 §8): the desk may say the walk-in is a session of an open treatment plan of the patient.
+  // 056 (MVP v1.56 §8): the desk may say the walk-in is a session of an open treatment plan of the patient.
   const walkInPlan = typeof body.treatment_plan_id === 'string' ? (await assertSessionPlan(body.treatment_plan_id, ctx.patient.id, actor.organization_id)).id : null;
   const created = await repo.createLocked(
     {

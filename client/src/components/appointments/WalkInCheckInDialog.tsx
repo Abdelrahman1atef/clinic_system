@@ -108,7 +108,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     };
   }, [feeKey, patient, providerId]);
 
-  // 056 (MVP v1.55 §8): *This is a session of TP-...* - off by default, offered only when the patient has an open plan.
+  // 056 (MVP v1.56 §8): *This is a session of TP-...* - off by default, offered only when the patient has an open plan.
   const [planId, setPlanId] = useState('');
   const [openPlans, setOpenPlans] = useState<{ id: string; plan_number: string; title: string }[]>([]);
   useEffect(() => {

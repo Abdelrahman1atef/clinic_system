@@ -190,7 +190,7 @@ export interface ConsultationFeeInput {
  * clinic default. 049 (MVP v1.47 §5 SR2): `null` when neither was chosen — the fee is **not set**, never read as 0.
  */
 export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
-  // 056 (MVP v1.55 §12 rule 14): a session of an open treatment plan has no consultation fee - never *not set*.
+  // 056 (MVP v1.56 §12 rule 14): a session of an open treatment plan has no consultation fee - never *not set*.
   category === 'treatment_session'
     ? 0
     : category === 'new_consultation'

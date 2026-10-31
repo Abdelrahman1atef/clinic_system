@@ -436,7 +436,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
-      // 056 (MVP v1.55 FR-006): *Session 2/3* on a card that is a session of an open treatment plan (the plan number in its title).
+      // 056 (MVP v1.56 FR-006): *Session 2/3* on a card that is a session of an open treatment plan (the plan number in its title).
       session:
         card.plan_session && card.plan_session.number !== null
           ? ({

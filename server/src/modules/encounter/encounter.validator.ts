@@ -22,7 +22,7 @@ export const validateCreateEncounter = [
   uuidBody('patient_id', true),
   // 021 research R8: the type of a walk-in visit's appointment (ignored when the visit starts from an appointment).
   enumIn('appointment_type', APPOINTMENT_TYPES),
-  // 056 (MVP v1.55 §9): a doctor's walk-in visit may be a session of an open treatment plan.
+  // 056 (MVP v1.56 §9): a doctor's walk-in visit may be a session of an open treatment plan.
   uuidBody('treatment_plan_id', true),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),

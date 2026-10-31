@@ -193,7 +193,7 @@ export const count = (filters: ListFilters) => prisma.encounter.count({ where: w
 export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput) =>
   prisma.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
 
-/** 056 (MVP v1.55 §9): a visit's procedures that belong to a plan (an unlink is refused while there are any). */
+/** 056 (MVP v1.56 §9): a visit's procedures that belong to a plan (an unlink is refused while there are any). */
 export const countPlanProcedures = (encounter_id: string, treatment_plan_id: string) =>
   prisma.procedure.count({ where: { encounter_id, treatment_plan_id, status: { not: 'cancelled' } } });
 

@@ -1,5 +1,5 @@
 /**
- * 056 (MVP v1.55 §11 rules 17–19, owner decisions 2026-10-30 #4, #7, #10): treatment sessions of a plan — the doctor's estimate of how
+ * 056 (MVP v1.56 §11 rules 17–19, owner decisions 2026-10-30 #4, #7, #10): treatment sessions of a plan — the doctor's estimate of how
  * many visits it needs, and the plan's sessions, which are computed from its linked visits and appointments (nothing stored, no record
  * for the doctor to fill in). A plan's session list never changes its prices, status or completion (cost → 057 / 058).
  * Registers the plan lookup of the session seam on import (`treatment-plan.hooks.ts` loads this file).

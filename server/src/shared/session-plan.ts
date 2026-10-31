@@ -1,5 +1,5 @@
 /**
- * 056 (MVP v1.55 §8, §9, §11): a seam between an appointment's / visit's plan link and the treatment-plan module — whether a plan may
+ * 056 (MVP v1.56 §8, §9, §11): a seam between an appointment's / visit's plan link and the treatment-plan module — whether a plan may
  * hold a session for a patient — without the appointment and encounter modules importing treatment plans (the dependency goes the other
  * way, through the clinical hooks). The treatment-plan module registers the check on import (`treatment-plan.sessions.ts`); with nothing
  * registered (a command-line tool that loads no plans) a link is refused, never silently accepted.

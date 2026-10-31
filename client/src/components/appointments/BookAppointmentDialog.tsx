@@ -42,7 +42,7 @@ export interface BookAppointmentDialogProps {
 }
 
 export interface BookingInitial {
-  /** 056 (MVP v1.55): the open treatment plan this booking is a session of (from *Book session*). */
+  /** 056 (MVP v1.56): the open treatment plan this booking is a session of (from *Book session*). */
   treatment_plan?: { id: string; number: string };
   date?: string;
   start_time?: string;
@@ -98,7 +98,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
   const [typeTouched, setTypeTouched] = useState(false);
   // 021 US20: what the visit-category rule says for the chosen patient, provider and date (null = not known).
   const [category, setCategory] = useState<appointmentsApi.VisitCategoryInfo | null>(null);
-  // 056 (MVP v1.55 §8): the patient's open treatment plans - a booking may be a session of one (nothing is asked when there is none).
+  // 056 (MVP v1.56 §8): the patient's open treatment plans - a booking may be a session of one (nothing is asked when there is none).
   const [planId, setPlanId] = useState(initial?.treatment_plan?.id ?? '');
   const [openPlans, setOpenPlans] = useState<{ id: string; plan_number: string; title: string }[]>([]);
   useEffect(() => {

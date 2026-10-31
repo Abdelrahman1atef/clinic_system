@@ -8,7 +8,7 @@ import { parseDate } from '../../src/shared/time';
 import { dayFromToday, seedCycleContext, type CycleContext } from '../cycle/fixtures';
 
 /**
- * 056 (MVP v1.55 FR-007): the `treatment_sessions` migration's data step, replayed on data as it was before the upgrade — a visit whose live
+ * 056 (MVP v1.56 FR-007): the `treatment_sessions` migration's data step, replayed on data as it was before the upgrade — a visit whose live
  * procedures all belong to ONE plan is a session of it; a visit with procedures of two plans, or none, is left alone; appointments are
  * untouched; a second run changes nothing; and the rollback drops the columns (the two enum values stay, an enum value cannot be dropped).
  */

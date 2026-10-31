@@ -223,7 +223,7 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   let chief_complaint = (data.chief_complaint as string | undefined) ?? null;
   // 054 (MVP v1.54 FR-003): the category fixed at the appointment's arrival — the visit copies it (null = the legacy rule).
   let fixedCategory: repo.FixedCategory = null;
-  // 056 (MVP v1.55 §9): the open treatment plan this visit is a session of - copied from its appointment, or named for a doctor's walk-in.
+  // 056 (MVP v1.56 §9): the open treatment plan this visit is a session of - copied from its appointment, or named for a doctor's walk-in.
   let treatmentPlanId: string | null = null;
 
   if (appointment_id) {
@@ -431,7 +431,7 @@ export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, s
 };
 
 /**
- * 056 (MVP v1.55 §9, FR-002): `PUT /encounters/:id/treatment-plan` - link an In-progress visit to an open plan of its patient, or unlink it.
+ * 056 (MVP v1.56 §9, FR-002): `PUT /encounters/:id/treatment-plan` - link an In-progress visit to an open plan of its patient, or unlink it.
  * Unlinking is refused while the visit has procedures of that plan. Encounters Update with its scope; audited as an update of the visit.
  */
 export const setTreatmentPlan = async (id: string, planId: string | null, actor: Actor, scope: Scope) => {

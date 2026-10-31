@@ -27,7 +27,7 @@ export const CATEGORY_TONE: Record<RowCategory, { row: string; label: string; do
     label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',
     dot: 'bg-visit-followup',
   },
-  // 056 (MVP v1.55): a session of an open treatment plan reads like a follow-up (same tokens), under its own label.
+  // 056 (MVP v1.56): a session of an open treatment plan reads like a follow-up (same tokens), under its own label.
   treatment_session: {
     row: 'border-s-4 border-s-visit-followup bg-visit-followup-bg',
     label: 'border-visit-followup bg-visit-followup-bg text-visit-followup',

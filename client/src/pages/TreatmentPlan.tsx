@@ -388,7 +388,7 @@ export default function TreatmentPlan() {
               </div>
             </DetailCard>
           )}
-          {/* 056 (MVP v1.55 §11): the plan's sessions - estimate, list, *Book session* (the booking opens on the Appointments page). */}
+          {/* 056 (MVP v1.56 §11): the plan's sessions - estimate, list, *Book session* (the booking opens on the Appointments page). */}
           {plan.status !== 'cancelled' && (
             <SessionsCard
               plan={plan}

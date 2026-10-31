@@ -1232,7 +1232,7 @@ export default function Encounter() {
 
           {canReadPlans && (
             <section {...sectionProps('plan')}>
-              {/* 056 (MVP v1.55 §9): *Session 2 of 3 — TP-…*, or one click to make this visit a session of an open plan. */}
+              {/* 056 (MVP v1.56 §9): *Session 2 of 3 — TP-…*, or one click to make this visit a session of an open plan. */}
               <VisitSessionControl
                 encounterId={encounter.id}
                 patientId={encounter.patient.id}

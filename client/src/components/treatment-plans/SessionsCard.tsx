@@ -12,7 +12,7 @@ const STATE_VARIANT: Record<PlanSession['state'], 'neutral' | 'info' | 'success'
   booked: 'info', in_progress: 'warning', completed: 'success', cancelled: 'neutral', no_show: 'neutral',
 };
 
-/** Plans that accept sessions and an estimate (MVP v1.55 §11): Accepted or In progress, or still being prepared. */
+/** Plans that accept sessions and an estimate (MVP v1.56 §11): Accepted or In progress, or still being prepared. */
 const OPEN_FOR_ESTIMATE = ['draft', 'presented', 'accepted', 'in_progress'];
 const OPEN_FOR_BOOKING = ['accepted', 'in_progress'];
 
@@ -27,7 +27,7 @@ interface Props {
 }
 
 /**
- * 056 (MVP v1.55 §11, FR-001 / FR-003 / FR-006; owner decisions 2026-10-30 #4, #7, #10): the plan's sessions — the doctor's estimate
+ * 056 (MVP v1.56 §11, FR-001 / FR-003 / FR-006; owner decisions 2026-10-30 #4, #7, #10): the plan's sessions — the doctor's estimate
  * (a medical reason is asked only when raising it after acceptance; every change is audited), the computed list of visits, booked
  * sessions and greyed cancelled ones, and *Book session*. Nothing here changes the plan's prices or status.
  */
@@ -101,7 +101,7 @@ function ExpectedSessionsDialog({ plan, onClose, onSaved }: { plan: PlanDetail; 
   const previous = plan.expected_session_count ?? null;
   const next = count.trim() === '' ? null : Number(count);
   const open = plan.status === 'accepted' || plan.status === 'in_progress';
-  // The reason is asked only when raising an estimate that already exists after acceptance (MVP v1.55 §11 rule 17).
+  // The reason is asked only when raising an estimate that already exists after acceptance (MVP v1.56 §11 rule 17).
   const needsReason = open && previous !== null && next !== null && next > previous;
 
   const submit = async (e: FormEvent) => {

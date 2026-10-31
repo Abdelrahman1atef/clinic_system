@@ -36,7 +36,7 @@ const toothSurfacesBody = (field = 'tooth_surfaces') =>
 
 export const validatePlanId = [uuidParam('id')];
 
-/** 056 (MVP v1.55 §11): the estimate of a plan's sessions - 1-50 or null - and the reason for raising it. */
+/** 056 (MVP v1.56 §11): the estimate of a plan's sessions - 1-50 or null - and the reason for raising it. */
 export const validateSessionCount = [
   uuidParam('id'),
   body('expected_session_count')

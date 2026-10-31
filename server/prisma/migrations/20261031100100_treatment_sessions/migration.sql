@@ -1,4 +1,4 @@
--- MVP v1.55 §8, §9, §11 (feature 056, treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11): additive columns + one data step.
+-- MVP v1.56 §8, §9, §11 (feature 056, treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11): additive columns + one data step.
 -- Rollback: prisma/rollback/20261031100100_treatment_sessions.sql.
 ALTER TABLE "treatment_plans" ADD COLUMN "expected_session_count" SMALLINT;
 ALTER TABLE "treatment_plans" ADD COLUMN "session_count_reason" TEXT;

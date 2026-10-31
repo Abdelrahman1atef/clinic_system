@@ -105,7 +105,7 @@ export interface BookInput {
   waitlist_id?: string;
   /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaces. */
   rebooked_from?: string;
-  /** 056 (MVP v1.55 §8): the open treatment plan this booking is a session of. */
+  /** 056 (MVP v1.56 §8): the open treatment plan this booking is a session of. */
   treatment_plan_id?: string;
 }
 
@@ -351,7 +351,7 @@ export interface TodayCard {
   follow_ups_since_consultation?: number;
   /** 054 (MVP v1.54 FR-005): why the card is a follow-up or a new consultation (absent on answers from before 054). */
   follow_up_basis?: FollowUpBasis | null;
-  /** 056 (MVP v1.55): this appointment is a session of an open treatment plan - its place among the plan's sessions (`null` = greyed). */
+  /** 056 (MVP v1.56): this appointment is a session of an open treatment plan - its place among the plan's sessions (`null` = greyed). */
   plan_session?: PlanSessionLabel | null;
   /**
    * 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). 052 (MVP v1.50 §8 rule
@@ -450,7 +450,7 @@ export const reschedule = async (id: string, input: { date?: string; start_time?
 
 export type VisitCategory = 'new_consultation' | 'follow_up' | 'treatment_session';
 
-/** 056 (MVP v1.55 FR-005): *Session 2 of 3 - TP-...* (`of` is `null` while the plan has no estimate). */
+/** 056 (MVP v1.56 FR-005): *Session 2 of 3 - TP-...* (`of` is `null` while the plan has no estimate). */
 export interface PlanSessionLabel {
   plan_id: string;
   plan_number: string;

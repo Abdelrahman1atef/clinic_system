@@ -100,7 +100,7 @@ export const serializeDetail = (plan: PlanDetailRow) => {
     completed_at: plan.completed_at,
     cancelled_at: plan.cancelled_at,
     cancel_reason: plan.cancel_reason,
-    // 056 (MVP v1.55 §11): the doctor's estimate of the plan's visits and the latest reason for changing it.
+    // 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits and the latest reason for changing it.
     expected_session_count: plan.expected_session_count,
     session_count_reason: plan.session_count_reason,
     session_count_changed_at: plan.session_count_changed_at,
@@ -1176,7 +1176,7 @@ export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promis
     }
   }
 
-  // 056 (MVP v1.55 §9, FR-002): a visit that records work of a plan is a session of it - the first plan wins.
+  // 056 (MVP v1.56 §9, FR-002): a visit that records work of a plan is a session of it - the first plan wins.
   const planId = ctx.procedure.treatment_plan_id ?? ctx.derived.treatment_plan_id ?? null;
   if (planId && ctx.procedure.status === 'completed' && ctx.encounter.status !== 'cancelled') await linkVisitToPlan(ctx.encounter.id, planId);
 };

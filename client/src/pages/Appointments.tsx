@@ -40,7 +40,7 @@ interface BookingRequest {
   duration?: number;
   notes?: string;
   rebookedFrom?: { id: string; number: string };
-  /** 056 (MVP v1.55): *Book session* from a treatment plan. */
+  /** 056 (MVP v1.56): *Book session* from a treatment plan. */
   treatmentPlan?: { id: string; number: string };
 }
 

@@ -304,7 +304,7 @@ export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<
   (await api.put<EncounterDetail>(`/encounters/${id}/follow-up`, input)).data;
 
 /** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* on an in-progress or completed visit. */
-/** 056 (MVP v1.55 §9): link the open visit to an open treatment plan of its patient (a session of it), or unlink with `null`. */
+/** 056 (MVP v1.56 §9): link the open visit to an open treatment plan of its patient (a session of it), or unlink with `null`. */
 export const setTreatmentPlan = async (id: string, treatment_plan_id: string | null): Promise<EncounterDetail> =>
   (await api.put<EncounterDetail>(`/encounters/${id}/treatment-plan`, { treatment_plan_id })).data;
 

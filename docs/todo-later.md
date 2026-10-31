@@ -385,7 +385,7 @@ in a clinic with two branches:
 
 ## 056 treatment sessions (owner — your analysis document and decisions of 2026-10-30)
 
-Built on `056-treatment-sessions` (MVP v1.55), stacked on 054; merge on your word.
+Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your word.
 
 - [ ] **Confirm the four planner decisions** (spec *Decided by the planner*): a session visit has no consultation fee even outside the
   follow-up window; any doctor may hold a session of another doctor's plan; *Expected sessions* is optional; the reason is asked only when

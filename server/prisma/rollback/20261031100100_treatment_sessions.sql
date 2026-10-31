@@ -1,4 +1,4 @@
--- MVP v1.55 rollback of 20261031100100_treatment_sessions (docs/operations/release-rollback.md). Run as the database owner with psql
+-- MVP v1.56 rollback of 20261031100100_treatment_sessions (docs/operations/release-rollback.md). Run as the database owner with psql
 -- (`psql -v ON_ERROR_STOP=1 -1 -f ...`). Drops the session columns, constraints and indexes; the two enum values added by
 -- 20261031100000_treatment_sessions_enum stay (an enum value cannot be dropped) and are simply unused. Past visit categories are untouched.
 DROP INDEX IF EXISTS "encounters_treatment_plan_id_idx";

@@ -1,5 +1,5 @@
 /**
- * 056 (MVP v1.55 §8, §9, §11): the reads and the one write behind treatment sessions. Split from `treatment-plan.repository.ts`
+ * 056 (MVP v1.56 §8, §9, §11): the reads and the one write behind treatment sessions. Split from `treatment-plan.repository.ts`
  * (constitution VI: still the only place Prisma is used for plans).
  */
 import prisma from '../../config/db';

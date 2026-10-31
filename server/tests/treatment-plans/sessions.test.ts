@@ -7,7 +7,7 @@ import { msg } from '../setup/i18n';
 import { createAppointment, dayFromToday, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 /**
- * 056 (MVP v1.55 §8, §9, §11; owner decisions 2026-10-30 #4, #7, #10, #11): treatment sessions — the doctor's estimate (reason when
+ * 056 (MVP v1.56 §8, §9, §11; owner decisions 2026-10-30 #4, #7, #10, #11): treatment sessions — the doctor's estimate (reason when
  * raised after acceptance, audited), the computed sessions list, the link of appointments and visits to an open plan, the treatment
  * session category (no consultation fee, never anchors or uses a follow-up) and the old plans / visits that read as before.
  */

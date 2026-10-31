@@ -246,7 +246,7 @@ const systemReasonOf = (enc: repo.BillingEncounter, built: VisitLines): NoCharge
   if (built.feeUnset) return null;
   if (built.completed > 0 && built.billedElsewhere === built.completed) return 'covered_by_plan';
   if (enc.visit_category === 'follow_up') return 'free_follow_up';
-  // 056 (MVP v1.55 §12 rule 27): a session of an open plan has no consultation fee - nothing to bill is not a gap.
+  // 056 (MVP v1.56 §12 rule 27): a session of an open plan has no consultation fee - nothing to bill is not a gap.
   if (enc.visit_category === 'treatment_session') return 'treatment_session';
   return null;
 };

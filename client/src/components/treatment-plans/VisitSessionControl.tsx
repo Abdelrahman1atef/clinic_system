@@ -19,7 +19,7 @@ interface Props {
 }
 
 /**
- * 056 (MVP v1.55 §9, FR-002 / FR-006; owner decision #10): the visit header's *Session 2 of 3 — TP-…* and the one-click *Session of TP-…*
+ * 056 (MVP v1.56 §9, FR-002 / FR-006; owner decision #10): the visit header's *Session 2 of 3 — TP-…* and the one-click *Session of TP-…*
  * for a visit that was not booked as one. Nothing extra is filled in; unlinking is refused by the server while the visit has work of
  * that plan. The consultation fee decided at the arrival is not changed by linking afterwards.
  */

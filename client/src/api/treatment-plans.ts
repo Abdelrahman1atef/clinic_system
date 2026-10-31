@@ -102,7 +102,7 @@ export interface PlanDetail extends PlanSummary {
   /** 015: the filed signed form (a consent-form document), when there is one. */
   acknowledgment_document_id?: string | null;
   cancel_reason: string | null;
-  /** 056 (MVP v1.55 §11): the doctor's estimate of the plan's visits, the latest reason for changing it, and the computed sessions. */
+  /** 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits, the latest reason for changing it, and the computed sessions. */
   expected_session_count?: number | null;
   session_count_reason?: string | null;
   session_count_changed_at?: string | null;
