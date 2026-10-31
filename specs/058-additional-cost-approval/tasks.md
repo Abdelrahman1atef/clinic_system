@@ -5,7 +5,7 @@
 ## Phase 1: Setup and amendment
 
 - [ ] T001 Amend `docs/mvp-specification-v1.md` to v1.58: §11 entity `AdditionalCostRequest` + rules (states, consent before finance, expiry 30 days, withdrawal), §12 billing eligibility rule, §19 table and indexes, §20 pairs `additional_costs:request|record_consent|approve|read`
-- [ ] T002 Migration `server/prisma/migrations/<ts>_additional_cost_approval/migration.sql` + `server/prisma/schema.prisma`: enums, table `additional_cost_requests` (forced RLS, organisation fill trigger, CHECKs from data-model.md verbatim), `procedures.additional_cost_request_id`, `planned_procedures.additional_cost_request_id`, permission pairs and per-organisation grants (owner request/consent/approve/read; admin request/read; doctor request own, consent own, read; receptionist consent; accountant approve, read; assistant read)
+- [ ] T002 Migration `server/prisma/migrations/<ts>_additional_cost_approval/migration.sql` + `server/prisma/schema.prisma`: enums, table `additional_cost_requests` (forced RLS, organisation fill trigger, CHECKs from data-model.md verbatim), `procedures.additional_cost_request_id`, `planned_procedures.additional_cost_request_id`, permission pairs and per-organisation grants (owner request/consent/approve/read; admin request/read; doctor request own, consent own, read; receptionist consent; accountant approve, read; assistant read; receptionist read)
 - [ ] T003 Rollback `server/prisma/rollback/<ts>_additional_cost_approval.sql`; add `AdditionalCostRequest` to `server/src/shared/tenant-tables.ts` (KEEP); `server/tests/migrations/money-three-decimals.test.ts` (44th money column)
 
 ## Phase 2: Foundational

@@ -25,7 +25,7 @@ resource, H4 billing eligibility, H6 audit). Stacked on 057 (agreement versions)
    per-organisation grants. No value added to an existing enum (the bell reuses `alert`), so no separate enum migration. Rollback file
    (safe only before the first request) and a replay test.
 2. **Permissions** (owner, admin, doctor, assistant, receptionist, accountant): `request` T,T,own,F,F,F; `record_consent` T,F,own,F,T,F;
-   `approve` T,F,F,F,F,T; `read` T,T,T,T,F,T. Module `core.treatment_plans`. `role.service` refuses `approve` on the system Doctor and
+   `approve` T,F,F,F,F,T; `read` T,T,T,T,T,T (the Receptionist needs it to record consent, although her Treatment Plans Read is summary only — the list shows the request, never the plan clinicals). Module `core.treatment_plans`. `role.service` refuses `approve` on the system Doctor and
    Receptionist roles; the Owner may grant it to Admin or a custom role.
 3. **Server module** `modules/additional-cost` (routes, controller, validator, constants, service, `.repository.ts`, `.effect.ts` for the
    approval's write, `.expiry.ts` lifecycle step). Every transition is a compare-and-set (`updateMany where status = from`); a lost race is
