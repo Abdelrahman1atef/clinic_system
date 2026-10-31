@@ -75,6 +75,8 @@ describe('billing: review fixes', () => {
       expect(res.status).toBe(201);
       procedureIds.push(res.body.data.id);
     }
+    // 056: a patient with an open plan arrives unlinked = pending classification; these visits are consultations.
+    await put(ctx.otherDoctor.token, `encounters/${visit.id}/classification`, { as: 'consultation' });
     const done = await post(ctx.otherDoctor.token, `encounters/${visit.id}/complete`);
     expect(done.status).toBe(200);
     return { id: visit.id as string, patientId: patient, procedureIds, invoiceId: done.body.data.invoice_id as string };

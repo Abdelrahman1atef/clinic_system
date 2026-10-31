@@ -55,7 +55,7 @@ describe('billing: the consultation among the visit\'s services (rule 35)', () =
   it('an open visit without a check-in invoice: to bill at completion, at the doctor\'s fee', async () => {
     const { encounterId } = await openVisit();
     expect(await consultationOf(encounterId)).toEqual({
-      visit_category: 'new_consultation', fee: '200.00', amount: '200.00', state: 'pending', invoice: null, no_charge_reason: null,
+      visit_category: 'new_consultation', fee: '200.00', amount: '200.00', state: 'pending', invoice: null, no_charge_reason: null, session: null,
     });
   });
 
