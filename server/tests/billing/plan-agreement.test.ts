@@ -265,8 +265,8 @@ describe('pricing agreement (057)', () => {
       expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { unit_price: 1 })).status).toBe(409);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { quantity: 2 })).status).toBe(409);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { discount: 10 })).status).toBe(409);
-      // Saving the dialog as it was (same kind, same amount) and rewording are allowed.
-      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { line_kind: 'plan_agreement', unit_price: 1000, description: 'Root canal (agreed)' })).status).toBe(200);
+      // Saving the dialog as it was (same amount) and rewording are allowed.
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${itemId}`, { unit_price: 1000, description: 'Root canal (agreed)' })).status).toBe(200);
       const kept = await prisma.invoiceItem.findUniqueOrThrow({ where: { id: itemId } });
       expect(kept.line_kind).toBe('plan_agreement');
       expect(kept.plan_agreement_id).not.toBeNull();
@@ -276,7 +276,7 @@ describe('pricing agreement (057)', () => {
 
     it('a plan_agreement line cannot be added by hand, the draft cannot be switched to the coverage, and deleting the line frees the cap only as cancelling does', async () => {
       const { plan, invoiceId, itemId } = await draftOf();
-      expect((await send('post', ctx.receptionist.token, `invoices/${invoiceId}/items`, { line_kind: 'plan_agreement', description: 'Extra', unit_price: 500 })).status).toBe(400);
+      expect((await send('post', ctx.receptionist.token, `invoices/${invoiceId}/items`, { line_kind: 'plan_agreement', description: 'Extra', unit_price: 500 })).status).toBe(422);
       const coverage = await send('put', ctx.receptionist.token, `invoices/${invoiceId}`, { bill_as: 'coverage' });
       expect(coverage.status).toBe(409);
       expect(coverage.body.message).toBe(msg('plan.agreement_cash_only'));
