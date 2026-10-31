@@ -159,6 +159,18 @@
       ],
       "related": ["create_treatment_plan", "check_in_patient"]
     },
+    "plan_agreement": {
+      "title": "Pricing a treatment plan",
+      "summary": "When you accept a plan you choose how it is priced: per session (each item at its own price, the way plans always worked) or one fixed price for the whole plan. A fixed price is never billed above the agreed total.",
+      "steps": [
+        "On the presented plan press Accept and choose Pricing: Per session, or Fixed price.",
+        "For a fixed price enter the agreed total (it may differ from the items) and choose Full amount, or By phase with an amount for each phase that adds up to the total.",
+        "Bill it from the plan's Agreement card: Bill full amount, or Bill phase n. The patient can pay any invoice in several payments.",
+        "A fixed price is cash only for now; planned work done in a visit is covered by the agreement, while work outside the plan is billed on the visit as usual.",
+        "If an invoice is cancelled or credited, that amount can be billed again — never more than the agreed total."
+      ],
+      "related": ["create_treatment_plan", "issue_invoice"]
+    },
     "issue_invoice": {
       "title": "Issue an invoice",
       "summary": "A completed visit with something billable gets a draft invoice automatically; issuing it makes it final.",

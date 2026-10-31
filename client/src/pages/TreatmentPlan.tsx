@@ -6,6 +6,7 @@ import * as treatmentPlansApi from '../api/treatment-plans';
 import * as invoicesApi from '../api/invoices';
 import { isApiError } from '../api/client';
 import { SessionsCard } from '../components/treatment-plans/SessionsCard';
+import { AgreementCard } from '../components/treatment-plans/AgreementCard';
 import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney } from '../utils/money';
@@ -320,9 +321,9 @@ export default function TreatmentPlan() {
 
       {figures && (
         <StatsGrid className="mb-ds-5">
-          <StatCard label={t('planInvoice.billed')} value={formatMoney(figures.billed, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.billed_gross')} value={formatMoney(figures.billed, figures.currency, i18n.language)} />
           <StatCard label={t('planInvoice.paid')} value={formatMoney(figures.paid, figures.currency, i18n.language)} />
-          <StatCard label={t('planInvoice.remaining')} value={formatMoney(figures.remaining, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.remaining_owed')} value={formatMoney(figures.remaining, figures.currency, i18n.language)} />
         </StatsGrid>
       )}
       <PlanInvoiceDialog
@@ -387,6 +388,18 @@ export default function TreatmentPlan() {
                 ) : null}
               </div>
             </DetailCard>
+          )}
+          {/* 057 (MVP v1.57 §11, §12): how the plan is priced, what is billed and what is left. */}
+          {plan.agreement && (
+            <AgreementCard
+              plan={plan}
+              figures={figures}
+              canBill={can('invoices', 'create')}
+              onBilled={(invoice) => {
+                load();
+                navigate(invoicePath(invoice.id));
+              }}
+            />
           )}
           {/* 056 (MVP v1.56 §11): the plan's sessions - estimate, list, *Book session* (the booking opens on the Appointments page). */}
           {plan.status !== 'cancelled' && (
@@ -556,6 +569,10 @@ export default function TreatmentPlan() {
         planId={plan.id}
         patientId={plan.patient.id}
         planNumber={plan.plan_number}
+        pricing={{
+          total: plan.total_final,
+          phases: plan.phases.map((ph) => ({ id: ph.id, name: ph.name, total: ph.procedures.filter((i) => i.status !== 'cancelled').reduce((sum, i) => sum + Number(i.final_price), 0).toString() })),
+        }}
         onClose={() => setAcceptOpen(false)}
         onSaved={() => { setAcceptOpen(false); load(); }}
       />

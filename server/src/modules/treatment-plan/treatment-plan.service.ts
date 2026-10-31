@@ -1,3 +1,5 @@
+import { agreementOf, buildAgreement, type AgreementInput } from './treatment-plan.agreement';
+import { createAgreement } from './treatment-plan.agreement.repository';
 import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
@@ -101,6 +103,7 @@ export const serializeDetail = (plan: PlanDetailRow) => {
     cancelled_at: plan.cancelled_at,
     cancel_reason: plan.cancel_reason,
     // 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits and the latest reason for changing it.
+    pricing_mode: plan.pricing_mode,
     expected_session_count: plan.expected_session_count,
     session_count_reason: plan.session_count_reason,
     session_count_changed_at: plan.session_count_changed_at,
@@ -254,7 +257,8 @@ export const getPlan = async (id: string, actor: Actor) => {
   const plan = serializeDetail(await loadPlan(id, actor.organization_id));
   // 056: the plan's sessions are computed from its linked visits and appointments (nothing stored).
   const { sessions, sessions_total, sessions_done, sessions_booked } = await sessionsOfPlan(id, actor.organization_id);
-  return { ...plan, sessions, sessions_total, sessions_done, sessions_booked };
+  // 057: the live pricing agreement (`null` for a plan accepted before v1.57 - it reads as per session).
+  return { ...plan, sessions, sessions_total, sessions_done, sessions_booked, agreement: await agreementOf(id) };
 };
 
 export interface ListQuery {
@@ -434,6 +438,10 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
     acknowledgmentDocumentId = doc.id;
   }
 
+  // 057 (MVP v1.57 §11): the pricing choice is validated before anything is written and recorded in the acceptance's own lock - an
+  // invalid agreement refuses the whole acceptance. Nothing chosen = per session, as before.
+  const agreement = await buildAgreement(plan, pick(body, ['pricing_mode', 'agreed_total', 'billing_schedule', 'phase_amounts']) as AgreementInput, actor);
+
   let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
     await repo.updatePlanFields(tx, id, {
@@ -443,6 +451,7 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
       acknowledgment_note: (data.acknowledgment_note as string | undefined) ?? null,
       acknowledgment_document_id: acknowledgmentDocumentId,
     });
+    await createAgreement(tx, agreement);
     if (plan.amends_plan_id) closure = await closeAmendedOriginal(tx, plan);
   });
 

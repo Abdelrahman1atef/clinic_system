@@ -475,6 +475,7 @@ model Organization {
   prescription_diagnoses    PrescriptionDiagnosis[]
   /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
   prescription_sets         PrescriptionSet[]
+  plan_agreements           PlanAgreement[]
   name                         String             @db.VarChar(255)
   name_ar                      String?            @db.VarChar(255)
   logo                         String?
@@ -744,6 +745,7 @@ model User {
   /// 053 phase 1b (RX18): the user's own prescription sets, and the sets they created.
   prescription_sets_owned   PrescriptionSet[] @relation("PrescriptionSetOwner")
   prescription_sets_created PrescriptionSet[] @relation("PrescriptionSetCreatedBy")
+  plan_agreements_accepted  PlanAgreement[]   @relation("PlanAgreementAcceptedBy")
   organization_id      String     @db.Uuid
   branch_id            String     @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
@@ -1690,6 +1692,8 @@ model TreatmentPlan {
   completed_at               DateTime?
   cancelled_at               DateTime?
   cancel_reason              String?               @db.Text
+  /// 057 (MVP v1.57 §11): per session (every plan before v1.57) or one fixed agreed price - chosen when the plan is accepted.
+  pricing_mode               PlanPricingMode       @default(per_session)
   /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
   expected_session_count     Int?                  @db.SmallInt
   session_count_reason       String?               @db.Text
@@ -1713,6 +1717,8 @@ model TreatmentPlan {
   /// 056: the appointments and visits booked / linked as sessions of this plan.
   session_appointments    Appointment[]    @relation("AppointmentSessionPlan")
   session_encounters      Encounter[]      @relation("EncounterSessionPlan")
+  /// 057: the agreement history (version 1 at acceptance; later versions by amendment or approved extra cost).
+  agreements              PlanAgreement[]
 
   @@unique([organization_id, plan_number])
   @@index([patient_id, status])
@@ -1738,6 +1744,8 @@ model TreatmentPhase {
 
   treatment_plan TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
   procedures     PlannedProcedure[]
+  /// 057: the invoice lines that bill this phase of a fixed plan.
+  agreement_lines InvoiceItem[]
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -2288,6 +2296,20 @@ enum LineKind {
   procedure
   medication
   other
+  /// 057 (MVP v1.57 §12): a line of a fixed-price treatment plan's agreement (the whole plan, or one phase of it) - cash only.
+  plan_agreement
+}
+
+/// 057 (MVP v1.57 §11): how a treatment plan is priced - per planned item as before, or one agreed price.
+enum PlanPricingMode {
+  per_session
+  fixed_plan
+}
+
+/// 057: a fixed plan is billed in one invoice or one invoice per phase.
+enum PlanBillingSchedule {
+  full
+  by_phase
 }
 
 enum InvoiceStatus {
@@ -2469,6 +2491,9 @@ model InvoiceItem {
   service_id           String?  @db.Uuid
   procedure_id         String?  @db.Uuid
   planned_procedure_id String?  @db.Uuid
+  /// 057 (MVP v1.57 §12): the agreement version and phase a `plan_agreement` line bills.
+  plan_agreement_id    String?  @db.Uuid
+  treatment_phase_id   String?  @db.Uuid
   line_kind            LineKind @default(procedure)
   description          String   @db.VarChar(255)
   quantity             Int      @default(1)
@@ -2488,10 +2513,14 @@ model InvoiceItem {
   service           Service?          @relation(fields: [service_id], references: [id])
   procedure         Procedure?        @relation(fields: [procedure_id], references: [id])
   planned_procedure PlannedProcedure? @relation(fields: [planned_procedure_id], references: [id])
+  plan_agreement    PlanAgreement?    @relation(fields: [plan_agreement_id], references: [id], onDelete: SetNull)
+  treatment_phase   TreatmentPhase?   @relation(fields: [treatment_phase_id], references: [id], onDelete: SetNull)
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
   @@index([invoice_id])
+  @@index([plan_agreement_id])
+  @@index([treatment_phase_id])
   @@index([organization_id])
   @@index([procedure_id])
   @@index([planned_procedure_id])
@@ -5018,6 +5047,37 @@ model PrescriptionSet {
   @@unique([organization_id, seed_key])
   @@index([organization_id, owner_user_id, is_active])
   @@map("prescription_sets")
+}
+
+
+/// 057 (MVP v1.57 §11): the pricing agreement of a treatment plan - version 1 at acceptance for both modes (per session records the plan
+/// total as a reference only); the live agreement is the latest version without `superseded_at`. Plans accepted before v1.57 have no row.
+model PlanAgreement {
+  id                String               @id @default(uuid()) @db.Uuid
+  organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  treatment_plan_id String               @db.Uuid
+  version           Int                  @db.SmallInt
+  pricing_mode      PlanPricingMode
+  agreed_total      Decimal              @db.Decimal(13, 3)
+  currency          String               @db.VarChar(3)
+  billing_schedule  PlanBillingSchedule?
+  /// By phase only: [{ phase_id, amount }], adding up to `agreed_total`.
+  phase_amounts     Json?
+  /// The clinic's VAT settings of the day: { vat_rate, vat_exempt_citizens }.
+  vat_snapshot      Json
+  accepted_by       String?              @db.Uuid
+  accepted_at       DateTime             @default(now())
+  reason            String?              @db.Text
+  superseded_at     DateTime?
+
+  organization   Organization    @relation(fields: [organization_id], references: [id])
+  treatment_plan TreatmentPlan   @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  acceptor       User?           @relation("PlanAgreementAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull)
+  lines          InvoiceItem[]
+
+  @@unique([treatment_plan_id, version])
+  @@index([organization_id])
+  @@map("plan_agreements")
 }
 
 /// 054 (MVP v1.54 s9 rule 23, owner review 2026-10-31): one per new-consultation arrival - the patient's right to follow-up visits with the provider.

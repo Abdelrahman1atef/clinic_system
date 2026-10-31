@@ -269,7 +269,7 @@ export interface VisitBilling {
   invoices: VisitBillingInvoice[];
   consultation: VisitConsultation;
   /** Each completed service → the invoice that bills it (`null` = not billed yet). */
-  rows: Record<string, { invoice_id: string | null; via_plan: boolean }>;
+  rows: Record<string, { invoice_id: string | null; via_plan: boolean; /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */ covered_by_agreement?: boolean }>;
 }
 
 /** Invoices Read (a doctor's own visits): the visit's services and their collection. */
@@ -354,7 +354,23 @@ export interface PlanInvoiceResult extends Invoice {
 export const forPlan = async (planId: string, input: PlanInvoiceInput): Promise<PlanInvoiceResult> =>
   (await api.post<PlanInvoiceResult>(`/treatment-plans/${planId}/invoices`, input)).data;
 
+/** 057 (MVP v1.57 §12): what a fixed-price plan agreed, billed (net of VAT) and has left to bill, per phase too. */
+export interface PlanAgreementFigures {
+  version: number;
+  billing_schedule: 'full' | 'by_phase' | null;
+  agreed_total: string;
+  billed_net: string;
+  remaining_to_bill: string;
+  /** Owner review 2026-10-31: the VAT really billed so far, the total billed including it, and the VAT of the agreed price for this patient now. */
+  vat_billed?: string;
+  total_billed?: string;
+  vat_now?: { vat_rate: string; exempt: boolean; agreed_vat: string; agreed_total_incl_vat: string };
+  phases: { phase_id: string; amount: string; billed: string; remaining: string }[];
+}
+
 export interface PlanInvoices {
+  /** `null` for a per-session plan. */
+  agreement?: PlanAgreementFigures | null;
   invoices: InvoiceSummary[];
   billed: string;
   paid: string;
