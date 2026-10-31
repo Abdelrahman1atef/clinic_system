@@ -4,6 +4,24 @@ Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-
 file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
+## Next for you — the go-live checklist (2026-10-31)
+
+Your answer of 2026-10-31: "i ok with all and add 5 todo". After the 054–061 merges, the engineering side goes on with 058,
+a full check of master and the audit's Wave 2 hardening (`docs/agents/claude-queue.md`). Your part before the first real
+clinic is the **Wave 0 checklist** below. Nothing in it can be done by an agent:
+
+- [ ] **Legal** — counsel: L-1, L-2 (hosting and backup region), L-4 (retention), L-8 (breach contact).
+- [ ] **Keys, backups and monitoring** — S-1 … S-11 (backup key with two custodians, locked backup bucket, uptime monitor and
+      heartbeat, second factors) and the drills K1 (restore) and K2 (alerts).
+- [ ] **Providers and money** — P-4 an SMTP relay (password resets and invitations), F-5 the pilot clinic's VAT settings checked
+      by the accountant, F-7 the accountant's answers on the clinic's own invoices, F-8 discount rights. The real payment
+      gateway (D7) and ZATCA onboarding for the platform's own invoices come later (see *032*), not for the pilot.
+- [ ] **Clinical** — a licensed clinician reviews C-1 … C-6 (tooth notation, alerts, the catalogue, perio staging, suggestions).
+- [ ] **Pilot limits and operations** — the pilot limits, O-1 … O-6 (set-up, import, training, manual UAT, support, exit
+      criteria) and TST-01, recorded in `10-owner-signoffs.md`.
+
+When every pilot row is signed and K1/K2 are recorded, the audit decision moves from NO-GO to CONDITIONAL GO.
+
 ## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
 
 - [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio

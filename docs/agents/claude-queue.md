@@ -76,6 +76,32 @@ spec and the code disagree; the agent ran out of time or context.
   clipped duration; keep `todaysSlot` unchanged unless the spec says the slot must not be clipped.
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-31 — Full check of master after the 054–061 merges
+- **Asked by the owner (verbatim):** "i ok with all" (the planner's list of 2026-10-31: 058, the early check-in test, a full check
+  of master, then the audit's Wave 2 remainder).
+- **Lane / why blocked:** Lane 1 (tests only); not blocked — waits for the 054, 056, 057 and 061 merges.
+- **What was done:** nothing yet.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** assigned to `clinic-system-6f` after the early check-in test. On the merged master: every server
+  folder (one jest process per folder, big folders per file, `--maxWorkers=1`), all client shards, lint, typecheck,
+  `build:check`, and the e2e critical path (`e2e/critical-path.spec.ts` + `reception.spec.ts`). A failure in the code under test is
+  fixed in Lane 1/2, or reported to `clinic-system-64` when it touches billing rules (Lane 3). Report the totals per folder.
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-31 — Audit Wave 2 remainder (`docs/audits/2026-10-25-production-readiness/09-remediation-roadmap.md`)
+- **Asked by the owner (verbatim):** "i ok with all" (see the entry above).
+- **Lane / why blocked:** mixed. The money group (FIN-05…FIN-15) is Lane 3 H4 and merges on the owner's word. Auth, sessions,
+  tenancy and audit trail are Lane 2 unless a spec amendment is needed (H1). Not blocked — starts after 058 and the master check.
+- **What was done:** built already in Wave 2: CLN-03 / CLN-12 / CLN-14 (046), TEN-02 (047), FIN-04 (045).
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** (1) list which Wave 2 items are already done in the code since 2026-10-25, and which are left, with
+  their lanes. Send the list to `clinic-system-64` before building. (2) Order: money first (FIN-13 payment idempotency key, FIN-08
+  reconciliation sweep, FIN-06 line-edit rules, FIN-05, FIN-07, FIN-09…FIN-15), then auth and sessions (SEC-02…SEC-05,
+  SEC-12, SEC-13), tenancy (SEC-07, TEN-03 route-sweep isolation test, TEN-04), audit trail (AUDT-01, AUDT-02), then
+  messaging, release/ops, supply chain and DOC-02. (3) Split between `clinic-system-98` (after 058) and `clinic-system-6f`
+  (after the master check), one small feature per group, each through its lane's gate.
+- **Commands it could not run:** none yet.
+
 ## Done
 
 ### [x] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit — done in cec05d71
