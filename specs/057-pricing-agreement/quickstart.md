@@ -20,8 +20,24 @@ window 14 days and **1 free follow-up**; two patients — one citizen (the clini
 
 ## Test results for the owner (Jest, one file per process; Vitest, 4 shards)
 
-*Filled in after the gate — see the final report: concurrency (FU-008 two check-ins at once, two classifications at once, two desks billing at once), credit notes (SC-001 credit
-and re-bill, partial credit note with VAT, release after a cancelled invoice) and clinic isolation (follow-up records, plan agreements, tenant tables, RLS contract, export, deletion).*
+Run 2026-10-31 on a disposable Postgres/Redis, one Jest process per file (172 files in the affected folders) and Vitest in 4 shards.
+
+| Kind | Test file (tests) | Result |
+|---|---|---|
+| Concurrency | `billing/follow-up-policy` - FU-008 two check-ins at once (8) | 8 passed |
+| Concurrency | `treatment-plans/pending-classification` - two classifications at once (7) | 7 passed |
+| Concurrency | `billing/plan-agreement` - two desks billing at once, SC-003 (12) | 12 passed |
+| Credit note | `billing/plan-agreement` - SC-001 credit and re-bill; partial credit note with VAT frees exactly its net; cancelled invoice frees its amount; exempt then non-exempt and the reverse | in the 12 above |
+| Isolation | `rls/follow-up-isolation` - follow-up entitlements, redemptions, plan agreements, two clinics | 6 passed |
+| Isolation | `rls/contract` | 10 passed |
+| Isolation | `architecture/tenant-tables` | 8 passed |
+| Isolation | `tenant-export/export` | 13 passed |
+| Isolation | `tenant-deletion/deletion` | 17 passed |
+| Other | `billing/free-follow-ups` 9, `workspace/arrival-category` 11, `treatment-plans/sessions` 10 (numbers stay), migrations follow-up-policy / treatment-sessions / pricing-agreement 3 each, `money-three-decimals` (44 columns) | passed |
+
+Client: Vitest 4 shards, 3,330 tests passed; `tsc -b` clean; lint no new warnings; `build:check` 264.3 KB of 267 KB.
+Fixed during the gate: four billing tests and two client tests that expected the pre-056 behaviour (a visit of a patient with an open plan is now pending until classified).
+Not verified: the browser walk with screenshots (arranged by the planner).
 
 ## Rollback
 
