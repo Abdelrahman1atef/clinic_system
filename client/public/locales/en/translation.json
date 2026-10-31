@@ -4338,6 +4338,8 @@
     "from_price_list": "From the price list",
     "custom_line": "Custom line",
     "vat_exempt_line": "VAT-exempt line",
+    "vat_follows_service": "Tax follows the service",
+    "vat_changed_refresh": "Refresh the draft",
     "payments": "Payments",
     "credit_notes": "Credit notes",
     "method": "Method",

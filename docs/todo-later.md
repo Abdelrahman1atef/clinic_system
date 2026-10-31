@@ -16,7 +16,10 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [ ] **Hosting provider and region**, including where the backup copy is kept (L-2), with counsel. Options and prices:
       `docs/operations/hosting.md`.
 - [ ] **Payment provider (D7)** for charging clinics, and the subscription **prices (D4)**.
-- [ ] **Automatic tests on GitHub (CI):** turn them back on? They use the Actions minutes on your account.
+- [x] **Automatic tests on GitHub (CI):** decided 2026-11-01 — the repository **stays private** and CI stays off for now. Testing
+      continues on this computer. To speed up later, either allow paid Actions minutes (about $50–100 for the month that
+      finishes the plan, with a spending limit) and say "enable CI", or rent a server that runs the tests (it can also be
+      the staging server).
 - [ ] **Prescriptions phase 2 (sending to pharmacies)** stays on hold until you have the pharmacy data: full drug information and
       prices (your words: "keep the preseciptions phase 2 not now until get the data of pharmacy").
 
