@@ -1531,6 +1531,7 @@
     "collected": {
       "column": "حصّلها",
       "not_billed": "لم تُفوتر بعد",
+      "covered_by_agreement": "مشمول بالسعر المتفق عليه للخطة",
       "state": {
         "draft": "مسودة",
         "to_pay": "للدفع",
@@ -4081,7 +4082,7 @@
     "reference_total": "إجمالي الخطة (للمرجعية): {{amount}}",
     "figures": "المفوتر {{billed}} قبل الضريبة · المتبقي للفوترة {{remaining}} قبل الضريبة",
     "phases": "المراحل",
-    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}}",
+    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}} · المتبقي {{remaining}} (قبل الضريبة)",
     "bill_full": "فوترة المبلغ كاملًا",
     "bill_phase": "فوترة {{name}}",
     "invoice_full": "لهذه الخطة سعر واحد متفق عليه: تُفوتر الفاتورة المبلغ المتبقي للفوترة نقدًا.",
@@ -4713,8 +4714,10 @@
     "phase": "المرحلة",
     "items": "البنود",
     "billed": "المفوتر",
+    "billed_gross": "المفوتر شاملًا الضريبة",
     "paid": "المدفوع",
     "remaining": "المتبقي",
+    "remaining_owed": "المستحق على المريض شاملًا الضريبة",
     "already_invoiced": "صدرت لها فاتورة",
     "skipped": {
       "already_invoiced": "لم تُدرج لأنها مفوترة مسبقًا: {{names}}",

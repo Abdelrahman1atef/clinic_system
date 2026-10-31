@@ -269,7 +269,7 @@ export interface VisitBilling {
   invoices: VisitBillingInvoice[];
   consultation: VisitConsultation;
   /** Each completed service → the invoice that bills it (`null` = not billed yet). */
-  rows: Record<string, { invoice_id: string | null; via_plan: boolean }>;
+  rows: Record<string, { invoice_id: string | null; via_plan: boolean; /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */ covered_by_agreement?: boolean }>;
 }
 
 /** Invoices Read (a doctor's own visits): the visit's services and their collection. */

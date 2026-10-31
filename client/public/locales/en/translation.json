@@ -1515,6 +1515,7 @@
     "collected": {
       "column": "Collected by",
       "not_billed": "Not billed yet",
+      "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
         "to_pay": "To pay",
@@ -4005,7 +4006,7 @@
     "reference_total": "Plan total (reference): {{amount}}",
     "figures": "Billed {{billed}} before VAT · left to bill {{remaining}} before VAT",
     "phases": "Phases",
-    "phase_figures": "{{amount}} agreed · {{billed}} billed",
+    "phase_figures": "{{amount}} agreed · {{billed}} billed · {{remaining}} remaining (before VAT)",
     "bill_full": "Bill full amount",
     "bill_phase": "Bill {{name}}",
     "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
@@ -4613,8 +4614,10 @@
     "phase": "Phase",
     "items": "Items",
     "billed": "Billed",
+    "billed_gross": "Invoiced, including VAT",
     "paid": "Paid",
     "remaining": "Remaining",
+    "remaining_owed": "Owed by the patient, including VAT",
     "already_invoiced": "already invoiced",
     "skipped": {
       "already_invoiced": "Left out, already invoiced: {{names}}",

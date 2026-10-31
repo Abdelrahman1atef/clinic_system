@@ -75,7 +75,9 @@ export function VisitServicesCard({
   const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled') : [];
   const chosen = selectable.filter((p) => selected.has(p.id));
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
-  const total = units.fixed(procedures.filter((p) => p.status !== 'cancelled').reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0));
+  // Owner walk 2026-10-31 (D4): work covered by a fixed-price plan's agreement is not part of the visit's total.
+  const coveredIds = new Set(Object.entries(collection?.rows ?? {}).filter(([, r]) => r.covered_by_agreement).map(([id]) => id));
+  const total = units.fixed(procedures.filter((p) => p.status !== 'cancelled' && !coveredIds.has(p.id)).reduce((sum, p) => sum + (Number(p.total_price) || 0), Number(consultation?.amount) || 0));
   const rows = procedures.length + (consultation ? 1 : 0);
   // 052 (rule 35, *Collected by*): the invoice of a row, from the visit's billing read.
   const invoiceOf = (invoiceId: string | null | undefined): VisitBillingInvoice | null =>
@@ -227,7 +229,7 @@ export function VisitServicesCard({
                   <TableCell className="tabular-nums">{p.quantity}</TableCell>
                   <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
                   <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
-                  {collection && <TableCell>{p.status === 'cancelled' ? '—' : collectedCell(collection.rows[p.id]?.invoice_id)}</TableCell>}
+                  {collection && <TableCell>{p.status === 'cancelled' ? '—' : coveredIds.has(p.id) ? <span className="text-sm text-text-secondary">{t('encounter.collected.covered_by_agreement')}</span> : collectedCell(collection.rows[p.id]?.invoice_id)}</TableCell>}
                   {editable && (
                     <TableCell align="end">
                       <TableActions>

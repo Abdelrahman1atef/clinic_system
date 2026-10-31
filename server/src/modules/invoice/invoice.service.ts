@@ -1649,19 +1649,22 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
   const refs = new Map<string, BillingInvoiceRef>();
   if (checkIn) refs.set(checkIn.id, { ...checkIn, source: 'check_in' });
   for (const i of [...visitInvoices].reverse()) refs.set(i.id, { ...i, source: 'visit' });
-  const rows: Record<string, { invoice_id: string | null; via_plan: boolean }> = {};
+  // Owner walk 2026-10-31 (D4): planned work of a fixed-price plan is covered by its agreement - never on the visit's bill, never unbilled.
+  const fixedItems = await repo.findFixedPlanItemIds(enc.procedures.map((p) => p.planned_procedure_id).filter((id): id is string => !!id));
+  const rows: Record<string, { invoice_id: string | null; via_plan: boolean; covered_by_agreement: boolean }> = {};
   let unbilled = 0;
   for (const p of enc.procedures) {
     const chain = p.planned_procedure_id ? (chains.get(p.planned_procedure_id) ?? [p.planned_procedure_id]) : [];
     const direct = owners.find((o) => o.procedure_id === p.id);
     const viaPlan = direct ? undefined : owners.find((o) => !!o.planned_procedure_id && chain.includes(o.planned_procedure_id));
     const owner = direct ?? viaPlan;
-    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan };
+    const covered = !direct && !!p.planned_procedure_id && fixedItems.has(p.planned_procedure_id);
+    rows[p.id] = { invoice_id: owner?.invoice.id ?? null, via_plan: !direct && !!viaPlan, covered_by_agreement: covered };
     if (owner && !refs.has(owner.invoice.id)) {
       const source: InvoiceSource = owner.invoice.encounter_id === enc.id ? 'visit' : owner.invoice.treatment_plan_id ? 'plan' : owner.invoice.appointment_id ? 'check_in' : 'other';
       refs.set(owner.invoice.id, { ...owner.invoice, source });
     }
-    if (!owner && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
+    if (!owner && !covered && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
   }
 
   const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');

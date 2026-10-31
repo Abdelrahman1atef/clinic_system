@@ -308,6 +308,20 @@ describe('pricing agreement (057)', () => {
       expect(invoice.items.filter((i) => i.line_kind === 'procedure').map((i) => i.description)).toEqual(['Filling']);
     });
 
+    it('the visit billing read marks the covered crown (walk D4): covered by the agreement, never counted as unbilled', async () => {
+      const patientId = await newPatient();
+      const plan = await presentedPlan(patientId);
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'full', agreed_total: '3000' });
+      const apt = await createAppointment(ctx, { status: 'checked_in', patientId, startTime: nextStart() });
+      const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Crown visit' });
+      const crown = await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { service_id: serviceId, name: 'Crown', unit_price: 350, planned_procedure_id: plan.items[0] });
+      const filling = await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: 120 });
+      const read = (await send('get', ctx.doctor.token, `encounters/${visit.id}/billing`)).body.data;
+      expect(read.rows[crown.body.data.id]).toMatchObject({ covered_by_agreement: true, invoice_id: null });
+      expect(read.rows[filling.body.data.id]).toMatchObject({ covered_by_agreement: false });
+      expect(read.unbilled_count).toBe(1);
+    });
+
     it('SC-004 / #11: a per-session plan, new or old, bills item by item exactly as before', async () => {
       const plan = await presentedPlan(await newPatient());
       await accept(plan.id);

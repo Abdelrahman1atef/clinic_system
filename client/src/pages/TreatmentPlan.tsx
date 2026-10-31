@@ -321,9 +321,9 @@ export default function TreatmentPlan() {
 
       {figures && (
         <StatsGrid className="mb-ds-5">
-          <StatCard label={t('planInvoice.billed')} value={formatMoney(figures.billed, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.billed_gross')} value={formatMoney(figures.billed, figures.currency, i18n.language)} />
           <StatCard label={t('planInvoice.paid')} value={formatMoney(figures.paid, figures.currency, i18n.language)} />
-          <StatCard label={t('planInvoice.remaining')} value={formatMoney(figures.remaining, figures.currency, i18n.language)} />
+          <StatCard label={t('planInvoice.remaining_owed')} value={formatMoney(figures.remaining, figures.currency, i18n.language)} />
         </StatsGrid>
       )}
       <PlanInvoiceDialog
