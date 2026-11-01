@@ -1028,6 +1028,8 @@
     "reset_signed_in": "You are signed in with your new password",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
+    "signed_out_idle": "You were signed out after an hour without activity. Please sign in again.",
+    "signed_out_hours": "You were signed out after 12 hours, as every working day does. Please sign in again.",
     "request_new_link": "Request a new link",
     "change_password": "Change password",
     "change_password_hint": "At least 8 characters with upper and lower case letters and a number. Other devices will be signed out.",
