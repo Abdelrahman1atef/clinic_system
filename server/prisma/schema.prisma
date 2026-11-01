@@ -824,6 +824,7 @@ model User {
   payments_received         Payment[]        @relation("PaymentReceivedBy")
   credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
   insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
+  insurer_payments_reversed InsurerPayment[] @relation("InsurerPaymentReversedBy")
 
   message_templates_created  MessageTemplate[]  @relation("MessageTemplateCreatedBy")
   message_templates_updated  MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
@@ -2607,6 +2608,10 @@ model InsurerPayment {
   reference_number     String?              @db.VarChar(100)
   notes                String?              @db.Text
   received_by          String               @db.Uuid
+  /// Audit C5-17 (owner decision D15): a payment is reversed (reason, allocations returned), never deleted.
+  reversed_at          DateTime?
+  reversed_by          String?              @db.Uuid
+  reversal_reason      String?              @db.Text
   created_at           DateTime             @default(now())
   updated_at           DateTime             @default(now()) @updatedAt
 
@@ -2614,6 +2619,7 @@ model InsurerPayment {
   branch            Branch                     @relation(fields: [branch_id], references: [id])
   insurance_company InsuranceCompany           @relation(fields: [insurance_company_id], references: [id])
   receiver          User                       @relation("InsurerPaymentReceivedBy", fields: [received_by], references: [id])
+  reverser          User?                      @relation("InsurerPaymentReversedBy", fields: [reversed_by], references: [id], onDelete: SetNull)
   allocations       InsurerPaymentAllocation[]
 
   @@unique([organization_id, payment_number])

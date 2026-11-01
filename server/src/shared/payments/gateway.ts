@@ -59,6 +59,8 @@ export interface RetrievedPayment {
   status: 'succeeded' | 'failed' | 'pending' | 'canceled';
   kind: 'payment' | 'card_setup';
   amount: string;
+  /** Audit FIN-09: the currency the gateway took the money in, when it says (compared with ours; absent = not checked). */
+  currency?: string;
   /** Our payment id (a checkout) or the organisation (a card set-up). */
   paymentId: string | null;
   organizationId: string;

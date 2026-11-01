@@ -1,4 +1,5 @@
-import { AppError, notFound } from '../../shared/errors';
+import { AppError, conflict, notFound } from '../../shared/errors';
+import * as auditService from '../audit/audit.service';
 import { invalidateDashboard } from '../../shared/cache';
 
 import { money } from '../../shared/money';
@@ -93,6 +94,8 @@ export const presentInsurerPayment = (p: repo.InsurerPaymentRow) => ({
   received_by: p.received_by,
   received_by_user: personRef(p.receiver),
   allocations: p.allocations.map((a) => ({ id: a.id, invoice_id: a.invoice_id, amount: moneyOf(a.amount) })),
+  reversed_at: p.reversed_at,
+  reversal_reason: p.reversal_reason,
   created_at: p.created_at,
 });
 
@@ -105,6 +108,43 @@ export interface InsurerPaymentInput {
   notes?: string | null;
   allocations?: { invoice_id: string; amount: number | string }[];
 }
+
+/**
+ * `POST /insurer-payments/:id/reverse` (Invoices Update). Audit C5-17 (owner decision D15): an insurer payment is reversed, never
+ * deleted - it needs a reason, its allocations go back to their invoices (the insurer balance rises again, every status is
+ * re-settled) and the reversal is audited. A payment is reversed once; reversed money no longer counts in the reports.
+ */
+export const reverseInsurerPayment = async (id: string, reason: string, actor: Actor, meta: { ip_address?: string | null; user_agent?: string | null } = {}) => {
+  const existing = await repo.findPayment(id).catch(() => null);
+  // 047 (MVP v1.45 section 6 rule 35): a payment of a branch the member does not work in is not theirs to change.
+  if (!existing || existing.organization_id !== actor.organization_id || !worksIn(existing.branch_id)) throw notFound('errors.not_found');
+  const branches = new Set<string>([existing.branch_id]);
+  const reversed = await invoiceRepo.transaction(async (tx) => {
+    const invoiceIds = (await repo.findAllocations(tx, id)).map((a) => a.invoice_id);
+    for (const invoiceId of invoiceIds) {
+      const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
+      if (locked) branches.add(locked.branch_id);
+    }
+    const marked = await repo.markReversed(tx, id, { reversed_at: new Date(), reversed_by: actor.id, reversal_reason: reason.trim() });
+    if (marked.count === 0) throw conflict('billing.insurer_payment_reversed');
+    for (const invoiceId of invoiceIds) await invoiceService.settle(tx, invoiceId);
+    return repo.findPayment(id, tx);
+  });
+  await Promise.all([...branches].map((branch_id) => invalidateDashboard(actor.organization_id, branch_id)));
+  void auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: reversed.branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'insurer_payment',
+    entity_id: id,
+    description: auditService.describe('update', 'insurer_payment', id),
+    changes: { reversed_at: { before: null, after: reversed.reversed_at }, reversal_reason: { before: null, after: reversed.reversal_reason } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+  return presentInsurerPayment(reversed);
+};
 
 /** `POST /insurer-payments`. */
 export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Actor) => {

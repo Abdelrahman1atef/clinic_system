@@ -449,6 +449,13 @@ const settledElsewhere = async (organization_id: string, paymentId: string, at: 
  * once; a success pays the invoice (a second success for an already-paid invoice is refunded at once, rule B5); a card
  * set-up saves the card and retries a past-due subscription right away (rule B10).
  */
+const gatewayAmountMatches = (payment: { amount: { toString(): string }; currency?: string | null }, result: RetrievedPayment) => {
+  const expected = Math.round(Number(payment.amount.toString()) * 100);
+  const got = Math.round(Number(result.amount) * 100);
+  if (!Number.isFinite(got) || expected !== got) return false;
+  return !result.currency || !payment.currency || result.currency.toUpperCase() === payment.currency.toUpperCase();
+};
+
 export const applyGatewayResult = async (
   providerPaymentId: string,
   result: RetrievedPayment,
@@ -467,6 +474,12 @@ export const applyGatewayResult = async (
   return runAsOrganization(lookup.organization_id, async () => {
     const payment = await repo.findPayment(lookup.id, lookup.organization_id);
     if (!payment || result.status === 'pending') return 'ignored' as const;
+    // Audit FIN-09 (C5-09): a success is applied only for the amount (and currency) the payment was made for - otherwise it is left
+    // pending and logged for a person to look at, never settled on the status alone.
+    if (result.status === 'succeeded' && !gatewayAmountMatches(payment, result)) {
+      logger.warn('Gateway result differs from the payment - left pending', { organization_id: lookup.organization_id, payment_id: payment.id, expected: payment.amount.toString(), got: result.amount, currency: result.currency ?? null });
+      return 'ignored' as const;
+    }
     const saveCard = async () => {
       if (result.card && payment.save_card) await saveCardFrom(lookup.organization_id, result.card, now);
     };

@@ -4,6 +4,7 @@ import * as insurerService from './insurer-payment.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
+import { clientIp, userAgent } from '../../shared/request-meta';
 
 const actorOf = (req: Request): insurerService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -20,6 +21,13 @@ export const getReceivables = async (req: Request, res: Response) => successResp
 
 export const createInsurerPayment = async (req: Request, res: Response) =>
   createdResponse(res, await insurerService.createInsurerPayment(req.body, actorOf(req)), 'messages.insurer_payment_recorded');
+
+export const reverseInsurerPayment = async (req: Request, res: Response) =>
+  successResponse(
+    res,
+    await insurerService.reverseInsurerPayment(req.params.id as string, req.body.reason as string, actorOf(req), { ip_address: clientIp(req), user_agent: userAgent(req) }),
+    'messages.insurer_payment_reversed'
+  );
 
 export const listInsurerPayments = async (req: Request, res: Response) =>
   successResponse(res, await insurerService.listInsurerPayments(matchedData(req, { locations: ['query'] }) as insurerService.ListQuery, actorOf(req), scopeOf(req)));
