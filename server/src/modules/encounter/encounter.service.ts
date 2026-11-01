@@ -950,7 +950,8 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
 
   const data = pick(body, PROCEDURE_UPDATE_FIELDS) as Record<string, unknown>;
   const isStatusOnly = Object.keys(data).length === 1 && data.status !== undefined;
-  if (!isStatusOnly) assertEditable(encounter);
+  // Audit C4-14: a status change is an edit too - a completed or cancelled visit is reopened first (spec §9 rule 9, §21 Encounter 2).
+  assertEditable(encounter);
 
   if (data.provider_id) {
     const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
