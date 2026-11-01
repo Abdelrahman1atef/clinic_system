@@ -5,6 +5,8 @@ import * as costsApi from '../../api/additional-costs';
 import * as documentsApi from '../../api/documents';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
+import { toothLabelOf } from '../dental/teeth';
 import { dateLocale, timeAgo } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
 import { Badge, Button, useToast } from '../ui';
@@ -39,6 +41,8 @@ export function AdditionalCostItem({ cost, withPlan = false, onChanged }: Props)
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { can } = usePermissions();
+  // Audit CLN-02: a tooth is read in the reader's notation, never the stored Universal number.
+  const [labelMode] = useToothLabelMode();
   const [consenting, setConsenting] = useState(false);
   const [deciding, setDeciding] = useState<costsApi.FinancialDecision | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +80,7 @@ export function AdditionalCostItem({ cost, withPlan = false, onChanged }: Props)
       <div className="flex flex-wrap items-center justify-between gap-ds-2">
         <p className="text-md font-semibold text-text">
           {label} · <span dir="ltr">{money(cost.proposed_amount)}</span>
-          {cost.tooth_number ? <span className="ms-ds-2 text-sm text-text-secondary" dir="ltr">#{cost.tooth_number}</span> : null}
+          {cost.tooth_number ? <span className="ms-ds-2 text-sm text-text-secondary" dir="ltr">#{toothLabelOf(cost.tooth_number, labelMode)}</span> : null}
         </p>
         <Badge variant={COST_STATUS_VARIANT[cost.status]}>{t(`additionalCosts.status.${cost.status}`)}</Badge>
       </div>
@@ -98,7 +102,7 @@ export function AdditionalCostItem({ cost, withPlan = false, onChanged }: Props)
           {consent.document && can('documents', 'read') && (
             <>
               {' · '}
-              <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => void openDocument()}>{t('additionalCosts.open_document')}</button>
+              <Button variant="ghost" size="sm" onClick={() => void openDocument()}>{t('additionalCosts.open_document')}</Button>
             </>
           )}
         </p>
