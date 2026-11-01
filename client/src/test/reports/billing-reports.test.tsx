@@ -111,7 +111,7 @@ describe('billing reports', () => {
     expect(totals[1].value).toMatch(/-.*9\.00/);
     const doc = JSON.stringify(InvoiceReport({ invoice: inv, patient, organization: null, rtl: false, language: 'en', t: translate }));
     expect(doc).toContain('10.00');
-    expect(doc).toContain('invoice.discount'.length ? 'Discount' : '');
+    expect(doc).toContain('Discount');
   });
 
   it('the credit note names its VAT line with the invoice rate', async () => {
