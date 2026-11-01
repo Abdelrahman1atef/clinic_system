@@ -45,7 +45,7 @@ describe('<PaymentDialog>', () => {
     expect(screen.getByRole('radio', { name: 'Cash' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
     expect(paymentsApi.create).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ payment_number: 'PAY-00001' }));
   });
@@ -79,8 +79,26 @@ describe('<PaymentDialog>', () => {
     await user.type(screen.getByLabelText('Reference number'), 'AUTH-9');
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
     await waitFor(() =>
-      expect(paymentsApi.create).toHaveBeenCalledWith('inv1', { amount: '50', payment_method: 'card', reference_number: 'AUTH-9', notes: null })
+      expect(paymentsApi.create).toHaveBeenCalledWith('inv1', { amount: '50', payment_method: 'card', reference_number: 'AUTH-9', notes: null }, expect.any(String))
     );
+  });
+
+  it('audit FIN-13: a re-submit of the same request carries the same Idempotency-Key; a changed amount gets a new one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(paymentsApi.create).mockRejectedValueOnce(makeApiError(503, 'The service is restarting')).mockRejectedValueOnce(makeApiError(503, 'The service is restarting'));
+    renderPage(<PaymentDialog open invoiceId="inv1" invoice={invoice} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(2));
+    const keys = vi.mocked(paymentsApi.create).mock.calls.map((c) => c[2]);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+    await user.clear(screen.getByLabelText(/Amount/));
+    await user.type(screen.getByLabelText(/Amount/), '40');
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(paymentsApi.create).mock.calls[2][2]).not.toBe(keys[0]);
   });
 
   it('offers no insurance method', () => {
@@ -132,7 +150,7 @@ describe('<PaymentDialog>', () => {
       expect(screen.getByLabelText(/Amount/)).toHaveValue(115);
 
       await user.click(screen.getByRole('button', { name: 'Issue and save payment' }));
-      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
       expect(invoicesApi.issue).toHaveBeenCalledWith('inv1');
       expect(vi.mocked(invoicesApi.issue).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(paymentsApi.create).mock.invocationCallOrder[0]);
       expect(await screen.findByTestId('payment-saved')).toHaveTextContent('PAY-00001');
@@ -159,6 +177,27 @@ describe('<PaymentDialog>', () => {
       await user.click(screen.getByRole('button', { name: 'Save payment' }));
       expect(await screen.findByTestId('payment-saved')).toBeInTheDocument();
       expect(invoicesApi.issue).toHaveBeenCalledTimes(1);
+    });
+
+    // 061 (MVP v1.61 §12 rule 17): the tax terms changed since the draft — the issue is refused, no payment is saved, *Refresh the draft* reads them again.
+    it('an issue refused because the tax terms changed shows the message and Refresh the draft, saves no payment; Refresh then Issue and save payment works', async () => {
+      const user = userEvent.setup();
+      const message = 'The tax terms changed since this draft was made. Refresh the draft to issue it with the current terms.';
+      vi.mocked(invoicesApi.issue).mockRejectedValueOnce(makeApiError(409, message, {}, { code: 'vat_changed', before: { vat_exempt_reason: 'none' }, after: { vat_exempt_reason: 'citizen' } }));
+      vi.mocked(invoicesApi.refresh).mockReset().mockResolvedValue({ ...draft, vat_exempt_reason: 'citizen', patient_balance: '100.00', total: '100.00' } as invoicesApi.Invoice);
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
+      expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+      expect(paymentsApi.create).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Refresh the draft' }));
+      await waitFor(() => expect(invoicesApi.refresh).toHaveBeenCalledWith('inv1'));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Refresh the draft' })).toBeNull());
+      expect(screen.getByLabelText(/Amount/)).toHaveValue(100);
+
+      await user.click(screen.getByRole('button', { name: 'Issue and save payment' }));
+      expect(await screen.findByTestId('payment-saved')).toBeInTheDocument();
+      expect(paymentsApi.create).toHaveBeenCalledTimes(1);
     });
   });
 });

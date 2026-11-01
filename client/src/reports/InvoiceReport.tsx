@@ -21,6 +21,8 @@ export const invoiceTotalLines = (invoice: Invoice, language: string, t: (key: s
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const lines: ReportLine[] = [
     { label: t('invoice.subtotal'), value: money(invoice.subtotal) },
+    // Audit FIN-05 (C5-04): the invoice discount is printed, so subtotal, discount, VAT and total add up on paper.
+    ...(Number(invoice.discount_amount) > 0 ? [{ label: t('invoice.discount'), value: `-${money(invoice.discount_amount)}` }] : []),
     { label: t('reports.invoice.tax'), value: money(invoice.tax_amount) },
     { label: t('invoice.total'), value: money(invoice.total) },
     { label: t('invoice.patient_total'), value: money(invoice.patient_total) },
@@ -55,6 +57,7 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
             <Text style={styles.cellWideHead}>{t('invoice.description')}</Text>
             <Text style={styles.cellHead}>{t('invoice.quantity')}</Text>
             <Text style={styles.cellHead}>{t('invoice.unit_price')}</Text>
+            <Text style={styles.cellHead}>{t('invoice.discount')}</Text>
             <Text style={styles.cellHead}>{t('invoice.net')}</Text>
             <Text style={styles.cellHead}>{t('invoice.vat')}</Text>
           </View>
@@ -63,6 +66,7 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
               <Text style={styles.cellWide}>{lineDescription(item, invoice.encounter?.visit_category, t)}</Text>
               <Text style={styles.cell}>{item.quantity}</Text>
               <Text style={styles.cell}>{money(item.unit_price)}</Text>
+              <Text style={styles.cell}>{Number(item.discount) > 0 ? `-${money(item.discount)}` : '—'}</Text>
               <Text style={styles.cell}>{money(item.total)}</Text>
               <Text style={styles.cell}>{item.vat_exempt ? t('invoice.exempt') : money(String(Number(item.patient_tax) + Number(item.insurer_tax)))}</Text>
             </View>

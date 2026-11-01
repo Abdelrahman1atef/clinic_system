@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import type { $Enums } from '@prisma/client';
 import { prisma } from '../setup/db';
 import { bearer } from '../setup/auth';
+import { invalidateDashboard } from '../../src/shared/cache';
 import { reportClock } from '../../src/modules/report/report.constants';
 import { fromMinutes, nowInZone, parseDate, startOfDayInZone, toMinutes } from '../../src/shared/time';
 
@@ -111,13 +112,18 @@ export const billingWrites = (app: Express, token: string) => {
       return id;
     },
     async cancel(invoiceId: string): Promise<void> {
-      expectStatus(await api.post(token, `invoices/${invoiceId}/cancel`, { reason: 'Issued by mistake' }), 200, 'cancel invoice');
+      // Audit FIN-14 (D2): an issued invoice is no longer cancelled through the API - the report fixtures keep an older cancelled invoice by setting it.
+      const row = await prisma.invoice.update({ where: { id: invoiceId }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Issued by mistake' } });
+      // The API would clear the dashboard cache with the write; a direct update has to do it too.
+      await invalidateDashboard(row.organization_id, row.branch_id);
     },
     async pay(invoiceId: string, amount: string, method = 'cash', day?: string): Promise<string> {
       const body: Record<string, unknown> = { amount, payment_method: method };
-      if (day) body.payment_date = day;
       const res = expectStatus(await api.post(token, `invoices/${invoiceId}/payments`, body), 201, 'payment');
-      return res.body.data.id as string;
+      const id = res.body.data.id as string;
+      // Audit C5-19 (D5): the API refuses a date more than a week back without a reason - the fixture dates the row directly, as it does a refund.
+      if (day) await prisma.payment.update({ where: { id }, data: { payment_date: parseDate(day) } });
+      return id;
     },
     async refund(paymentId: string, amount: string, day?: string): Promise<string> {
       const res = expectStatus(await api.post(token, `payments/${paymentId}/refund`, { amount, reason: 'Adjusted' }), 201, 'refund');

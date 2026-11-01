@@ -140,6 +140,20 @@ describe('treatment sessions (056)', () => {
       const card = (await send('get', ctx.receptionist.token, 'appointments/today')).body.data.cards.find((c: { appointment: { id: string } }) => c.appointment.id === apt.id);
       expect(card.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 2 });
     });
+
+    it('walk 2026-11-01 (W1): the appointment read (one and the list) carries the same label, other appointments none', async () => {
+      const patientId = await newPatient();
+      const planId = await plan(patientId);
+      await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
+      const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
+      const plain = await createAppointment(ctx, { status: 'scheduled', startTime: nextStart() });
+      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      const one = (await send('get', ctx.receptionist.token, `appointments/${apt.id}`)).body.data;
+      expect(one.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 3 });
+      const list = (await send('get', ctx.receptionist.token, `appointments?patient_id=${patientId}`)).body.data.items as { id: string; plan_session?: unknown }[];
+      expect(list.find((i) => i.id === apt.id)?.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 3 });
+      expect((await send('get', ctx.receptionist.token, `appointments/${plain.id}`)).body.data.plan_session).toBeUndefined();
+    });
   });
 
   describe('a visit becomes a session', () => {

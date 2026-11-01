@@ -47,7 +47,7 @@ describe('money inputs in the clinic currency digits', () => {
     await user.clear(amount);
     await user.type(amount, '1.125');
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '1.125' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '1.125' }), expect.any(String)));
   });
 
   it('SAR: the amount steps by 0.01', () => {

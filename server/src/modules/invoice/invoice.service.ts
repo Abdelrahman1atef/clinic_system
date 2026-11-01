@@ -128,6 +128,10 @@ const setupProviderOf = (id: string, p: { first_name: string; last_name: string;
 /** 049 (MVP v1.47 §5 SR4): fee refusals at the desk only in a clinic entitled to billing — without it nothing is collected there. */
 const billingEntitled = (organization_id: string) => entitlementService.hasModule(organization_id, 'core.billing');
 
+/** Rule 16: the clinic exempts its citizens and the patient's nationality is the branch's country. */
+const isCitizenExempt = (settings: BillingSettings, patient: { nationality: string | null }, country: string | null) =>
+  settings.vat_exempt_citizens && !!patient.nationality && !!country && patient.nationality === country;
+
 /**
  * Rule 15 and 16: the coverage in force on `day` and the tax terms — frozen on the invoice. 052 (MVP v1.50 §12 rule 16): the `cash`
  * route bills the patient as cash — no insurer, copay or file discount, whatever coverage is on file; the tax terms are the same.
@@ -140,7 +144,7 @@ const snapshotOn = async (
     repo.branchCountry(patient.branch_id),
   ]);
   const expired = coverage?.file_type === 'insurance' && coverage.status === 'expired';
-  const citizen = settings.vat_exempt_citizens && !!patient.nationality && !!country && patient.nationality === country;
+  const citizen = isCitizenExempt(settings, patient, country);
   return {
     bill_as: billAs,
     file_type: coverage?.file_type ?? 'cash',
@@ -203,12 +207,14 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
   const lines: NewLine[] = [];
   const exceptIds = except === undefined ? [] : typeof except === 'string' ? [except] : [...except];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
-  const [live, supplementary] = await Promise.all([
+  const [live, supplementary, consultationElsewhere] = await Promise.all([
     enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id, tx) : Promise.resolve(null),
     repo.hasOtherVisitInvoice(enc.id, exceptIds, tx),
+    // Audit A1: what stands for the consultation is an actual consultation line on another live invoice, not any other invoice.
+    repo.hasConsultationOnOther(enc.id, exceptIds, tx),
   ]);
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  if (fee !== null && fee > 0 && !checkIn && !supplementary) {
+  if (fee !== null && fee > 0 && !checkIn && !consultationElsewhere) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
       quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
@@ -233,7 +239,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !supplementary, supplementary };
+  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !consultationElsewhere, supplementary };
 };
 
 /**
@@ -557,7 +563,12 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
     const invoice = await persistDraft(
       { organization_id: actor.organization_id, branch_id: apt.branch_id, patient_id: apt.patient_id, encounter_id: null, treatment_plan_id: null, appointment_id: apt.id, invoice_date: day, created_by: actor.id },
       snapshot,
-      async () => [line]
+      async (tx) => {
+        // Audit C5-16: the check above ran outside the patient's billing lock - a completion draft written meanwhile may already bill the
+        // consultation, so it is checked again here, under the lock, before this line is written.
+        if (visit && (await repo.visitHasConsultation(visit.id, tx))) throw conflict('invoice.visit_already_invoiced');
+        return [line];
+      }
     );
     await recordCreate(invoice, actor, meta);
     return { invoice: await detailOf(invoice.id, actor.organization_id, 'all'), created: true };
@@ -768,6 +779,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       // What counts as billed is read under the patient's billing lock, as for every draft (review fix 9).
       await repo.lockPatientBilling(tx, enc.patient_id);
       // 052: a *Send bill* or *Create invoice* that committed a draft since the completion looked — that invoice is the visit's.
@@ -800,6 +813,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
 const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch_id: string; status: string }, actor: Actor): Promise<CompletionBilling> => {
   const settings = await settingsOrThrow(actor.organization_id);
   const outcome = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+    await repo.lockEncounterStatus(tx, enc.id);
     const locked = await repo.lock(tx, draft.id, actor.organization_id);
     const none: repo.VisitInvoice[] = [];
     if (!locked || locked.status !== 'draft') return { cancelled: false, live: false, fields: fieldsOf(enc), checkIn: null, others: none };
@@ -854,6 +869,8 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       await repo.lockPatientBilling(tx, enc.patient_id);
       const fields = await applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, invoices.map((i) => i.id), tx)), actor);
       if (!snapshot) return { invoice: null, fields };
@@ -932,6 +949,9 @@ export const waiveVisit = async (encounterId: string, note: string, actor: Actor
   if (!enc) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
   const row = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first (encounter, the visit's invoices, the patient's billing lock) - the order of the completion's draft
+    // transaction, so a waiver and a just-closed visit's draft cannot deadlock; the status is checked again under the lock.
+    if ((await repo.lockEncounterStatus(tx, enc.id)) !== 'completed') throw conflict('invoice.encounter_not_completed');
     // Under the patient's billing lock, as drafts are made: no draft can appear between the check and the waiver. 052: any live
     // invoice of the visit (a draft, its first or a supplementary one) refuses the waiver.
     await repo.lockPatientBilling(tx, enc.patient_id);
@@ -1005,7 +1025,8 @@ const lineFromInput = async (input: ItemInput, organization_id: string, base?: r
     unit_price: money(unit_price),
     discount: money(input.discount ?? base?.discount.toString() ?? 0),
     tooth_number: input.tooth_number !== undefined ? input.tooth_number : (base?.tooth_number ?? null),
-    vat_exempt: input.vat_exempt ?? base?.vat_exempt ?? service?.vat_exempt ?? false,
+    // 061 (owner decision 2026-10-31): a service line's tax follows its service — what the request sent is ignored; a line without one keeps its own flag.
+    vat_exempt: service ? service.vat_exempt : (input.vat_exempt ?? base?.vat_exempt ?? false),
   };
   assertDiscount(line);
   return line;
@@ -1018,6 +1039,7 @@ export const createManual = async (body: { patient_id: string; items?: ItemInput
   const settings = await settingsOrThrow(actor.organization_id);
   const day = nowInZone(settings.timezone).date;
   const lines = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
+  for (const line of lines) await assertMayAddAtPrice(line, actor);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const invoice = await persistDraft(
     // 047 (MVP v1.45 §6 rule 35): made in the member's active branch (was the patient's home branch — the same in a one-branch clinic).
@@ -1250,6 +1272,87 @@ const assertMayDiscountLines = async (inputs: ItemInput[], actor: Actor, base?: 
 };
 
 /**
+ * Audit FIN-06 (owner decision D4, planner rule 2026-11-01): cutting a line's price or quantity, or deleting a line, is a discount of
+ * that amount - the same control as a discount. It is measured against the line's REFERENCE price, cumulatively, not against what was
+ * stored before: the procedure's price (visit line), the planned item's price (plan line), the consultation fee, a service's default
+ * price (manual line with a service). A free-text manual line has no reference - the person typed that price, so changing or deleting
+ * it is not a discount and needs no grant. A cut needs Invoices Discount (403 without) and stays within the clinic's maximum
+ * percentage of the reference unless the actor sets the maximum (Services Write, 422 `invoice.discount_over_max`).
+ * `nextNet` = the line's new amount after its own line discount (minor units); `null` = the line is deleted.
+ */
+const referenceOf = async (item: repo.InvoiceItemRow, actor: Actor, settings: BillingSettings): Promise<number | null> => {
+  if (item.line_kind === 'plan_agreement') return null;
+  if (item.procedure_id) {
+    const p = await repo.findProcedurePrice(item.procedure_id);
+    if (p) return toUnits(p.unit_price.toString()) * p.quantity;
+  }
+  if (item.planned_procedure_id) {
+    const p = await repo.findPlannedPrice(item.planned_procedure_id);
+    if (p) return toUnits(p.estimated_price.toString());
+  }
+  if (item.line_kind === 'consultation') {
+    const invoice = await repo.findDetail(item.invoice_id, actor.organization_id);
+    if (invoice?.encounter_id) {
+      const enc = await repo.findEncounter(invoice.encounter_id, actor.organization_id);
+      const fee = enc ? feeFor(enc.provider, enc.visit_category, settings) : null;
+      return fee && fee > 0 ? fee : null;
+    }
+    if (invoice?.appointment_id) {
+      const apt = await repo.findAppointment(invoice.appointment_id, actor.organization_id);
+      const fee = apt ? (await checkInFee(apt, settings, isoDate(invoice.invoice_date), actor)).fee : null;
+      return fee && fee > 0 ? fee : null;
+    }
+    return null;
+  }
+  if (item.service_id) {
+    const service = (await repo.findServices([item.service_id], actor.organization_id))[0];
+    if (service) return toUnits(service.default_price.toString()) * item.quantity;
+  }
+  return null;
+};
+
+/** A manual line with a service and no procedure, plan or consultation source: something the user added, priced from the catalogue. */
+const isManualServiceLine = (item: repo.InvoiceItemRow) => !!item.service_id && !item.procedure_id && !item.planned_procedure_id && item.line_kind !== 'consultation';
+
+/** A reference above 0 and a net below it is a discount of the difference: Invoices Discount, within the maximum unless Services Write. */
+const assertWithinDiscount = async (reference: number, net: number, actor: Actor) => {
+  if (reference <= 0 || net >= reference) return;
+  const rights = await discountRights(actor);
+  if (!rights.discount) throw forbidden();
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (settings.max_discount_pct === null || rights.aboveCap) return;
+  const max = Number(settings.max_discount_pct.toString());
+  if ((reference - net) * 100 > reference * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
+};
+
+/**
+ * `next` = the line's new quantity and amount after its own line discount (minor units); `null` = the line is deleted. A manual service
+ * line is priced from the catalogue: only a unit price below the service's default counts (its quantity is the user's own, and deleting
+ * it only takes the bill back toward what the system built); every other line is held to its source price.
+ */
+const assertMayCut = async (item: repo.InvoiceItemRow, next: { net: number; quantity: number } | null, actor: Actor) => {
+  const currentNet = toUnits(item.total.toString());
+  if (next !== null && next.net >= currentNet) return;
+  if (isManualServiceLine(item)) {
+    if (next === null) return;
+    const service = (await repo.findServices([item.service_id as string], actor.organization_id))[0];
+    if (service) await assertWithinDiscount(toUnits(service.default_price.toString()) * next.quantity, next.net, actor);
+    return;
+  }
+  const settings = await settingsOrThrow(actor.organization_id);
+  const reference = await referenceOf(item, actor, settings);
+  if (reference === null) return;
+  await assertWithinDiscount(reference, next?.net ?? 0, actor);
+};
+
+/** A new line from the catalogue below the service's default price is a discount too (audit FIN-06: add and create). */
+const assertMayAddAtPrice = async (line: NewLine, actor: Actor) => {
+  if (!line.service_id) return;
+  const service = (await repo.findServices([line.service_id], actor.organization_id))[0];
+  if (service) await assertWithinDiscount(toUnits(service.default_price.toString()) * line.quantity, toUnits(line.unit_price) * line.quantity - toUnits(line.discount), actor);
+};
+
+/**
  * `PUT /invoices/:id` (draft): due date, notes and the invoice discount (patient share only). A percentage above 100 is refused
  * against the discount as it will be stored — the body's type and amount, each falling back to the invoice's own.
  * 037 (rule 30): changing the discount needs Invoices Discount, and stays within the clinic's maximum unless the actor sets it.
@@ -1304,6 +1407,7 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
 export const addItem = async (id: string, input: ItemInput, actor: Actor) => {
   await assertMayDiscountLines([input], actor);
   const line = await lineFromInput(input, actor.organization_id);
+  await assertMayAddAtPrice(line, actor);
   const created = await onDraft(id, actor.organization_id, async (tx) => {
     const invoice = await repo.findPlain(tx, id);
     const header = headerOfInvoice(invoice);
@@ -1344,6 +1448,14 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
+  // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
+  // A line that ends as a catalogue line of the user's own (a service, no procedure, plan or consultation source) is held to the NEW service's
+  // default price - also when the service was just switched (the old price stays on the line, which is a discount without a grant);
+  // every other line is held to its source price, cumulatively.
+  if (line.service_id && !item.procedure_id && !item.planned_procedure_id && item.line_kind !== 'consultation') await assertMayAddAtPrice(line, actor);
+  else await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
+  // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
+  if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
     repo.updateItem(tx, itemId, {
       service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,
@@ -1357,6 +1469,8 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
 /** `DELETE /invoice-items/:id`. */
 export const deleteItem = async (itemId: string, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
+  // Audit FIN-06 (D4): deleting a line is a discount of what the line was worth.
+  await assertMayCut(item, null, actor);
   await onDraft(item.invoice_id, actor.organization_id, (tx) => repo.deleteItems(tx, [itemId]));
   return { id: itemId };
 };
@@ -1405,6 +1519,13 @@ export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta
       await repo.lockPatientBilling(tx, current.patient_id);
       const { lines } = await encounterLines(enc, settings, id, tx);
       await replaceVisitLines(tx, id, items, lines, snapshot);
+    }
+    // 061: every draft kind — a manual, plan or check-in draft as well — takes its service lines' tax flag from the service again.
+    const fresh = await repo.findItems(tx, id);
+    const ids = fresh.map((i) => i.service_id).filter((sid): sid is string => !!sid);
+    const exempt = new Map((ids.length ? await repo.findServicesTx(tx, ids, actor.organization_id) : []).map((s) => [s.id, s.vat_exempt]));
+    for (const item of fresh) {
+      if (item.service_id && exempt.has(item.service_id) && exempt.get(item.service_id) !== item.vat_exempt) await repo.updateItem(tx, item.id, { vat_exempt: exempt.get(item.service_id) as boolean });
     }
     return { row, items };
   });
@@ -1538,13 +1659,14 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
       // The lock order of a draft's refresh and re-completion — the invoice rows, then the patient's billing lock — so a *Close
       // visit* or a *Refresh* at the same moment waits instead of deadlocking. The visit's live invoices are locked against an
       // issue or a cancel; what counts as billed is read under the billing lock.
-      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
-      await repo.lockPatientBilling(tx, enc.patient_id);
-      // Closed or cancelled since it was read: the same refusals (read again — a row lock on the visit here would cross the
-      // completion's lock order, which writes the visit's no-charge columns after the billing lock).
-      const status = await repo.encounterStatus(tx, enc.id);
+      // Audit A1: the visit row first, like a *Cancel visit* (its update, then the invoices): a cancel and a send serialise on it, so a
+      // cancelled visit never gains a draft. A completion commits its status before its draft transaction starts, so a send that gets
+      // this lock after it reads the visit closed and leaves before any invoice lock is taken.
+      const status = await repo.lockEncounterStatus(tx, enc.id);
       if (status === 'cancelled') throw conflict('invoice.encounter_cancelled');
       if (status !== 'in_progress') throw conflict('invoice.visit_closed');
+      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
+      await repo.lockPatientBilling(tx, enc.patient_id);
       // A draft made between the two locks (a completion, a *Create invoice*): answer with it as it is.
       const fresh = (await repo.findVisitInvoices(enc.id, tx)).find((i) => !invoices.some((l) => l.id === i.id));
       if (fresh) return { kind: 'raced', id: fresh.id, branch_id: fresh.branch_id };
@@ -1745,6 +1867,37 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
 };
 
 /**
+ * 061 (MVP v1.61 §12 rules 15–17; owner decision 2026-10-31): the tax terms a refresh would read now against what the draft holds —
+ * the clinic's VAT rate, the citizen exemption and each service line's `vat_exempt`. `null` when nothing differs; otherwise the
+ * differing terms only, as `{ before, after }`, for the refusal `invoice.vat_changed`. Inside the caller's transaction, under the lock.
+ */
+const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.findPlain>>, organization_id: string) => {
+  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id), repo.findItems(tx, invoice.id)]);
+  if (!patient) return null;
+  const country = await repo.branchCountry(patient.branch_id);
+  const serviceIds = items.map((i) => i.service_id).filter((id): id is string => !!id);
+  const services = new Map((serviceIds.length ? await repo.findServicesTx(tx, serviceIds, organization_id) : []).map((s) => [s.id, s.vat_exempt]));
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  const rate = Number(settings.vat_rate.toString());
+  if (Number(invoice.vat_rate.toString()) !== rate) {
+    before.vat_rate = Number(invoice.vat_rate.toString()).toFixed(2);
+    after.vat_rate = rate.toFixed(2);
+  }
+  const reason = isCitizenExempt(settings, patient, country) ? 'citizen' : 'none';
+  if (invoice.vat_exempt_reason !== reason) {
+    before.vat_exempt_reason = invoice.vat_exempt_reason;
+    after.vat_exempt_reason = reason;
+  }
+  const lines = items.filter((i) => i.service_id && services.has(i.service_id) && services.get(i.service_id) !== i.vat_exempt);
+  if (lines.length > 0) {
+    before.lines = lines.map((i) => ({ id: i.id, vat_exempt: i.vat_exempt }));
+    after.lines = lines.map((i) => ({ id: i.id, vat_exempt: services.get(i.service_id as string) }));
+  }
+  return Object.keys(before).length ? { before, after } : null;
+};
+
+/**
  * `POST /invoices/:id/issue`: freezes the draft under the next number of the year; a zero total is paid at once. 039 (rule 33): a
  * check-in invoice issued with nothing for the patient to pay (copay 0 %, a 100 % discount) admits its Awaiting-payment patient.
  * 049 (MVP v1.47 §12 rule 17, §5 SR5 d): refused with `setup_required` until the billing settings were saved once (the first issue
@@ -1752,7 +1905,7 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
  */
 export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta = NO_META) => {
   const settings = await settingsOrThrow(actor.organization_id);
-  const branch_id = await repo.transaction(async (tx) => {
+  const issued = await repo.transaction(async (tx) => {
     const locked = await repo.lock(tx, id, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
@@ -1762,20 +1915,32 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     const invoice = await repo.findPlain(tx, id);
     if (invoice.encounter_id && (await repo.encounterStatus(tx, invoice.encounter_id)) === 'cancelled') throw conflict('invoice.encounter_cancelled');
     if (invoice.encounter_id) await assertConsultationDecided(tx, id, invoice.encounter_id, actor.organization_id, settings);
+    // 061 (MVP v1.61 §12 rule 17): the tax terms are read again at issue; a draft whose terms changed is refreshed by hand, never silently.
+    const drift = await vatDrift(tx, invoice, actor.organization_id);
+    if (drift) throw new AppError(409, 'invoice.vat_changed', { code: 'vat_changed', ...drift });
+    const issuedItems = await repo.findItems(tx, id);
+    // Audit C5-21: an empty draft would take an INV number and become `paid` for nothing; a draft of lines worth 0 still issues (rule 17).
+    if (issuedItems.length === 0) throw conflict('invoice.no_lines');
+    const exemptLines = issuedItems.filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
     const today = dateInZone(now, settings.timezone);
     const year = today.slice(0, 4);
     const sequence = await nextSequenceTx(tx, actor.organization_id, `invoice:${year}`);
+    const number = `${INVOICE_PREFIX}-${year}-${padSequence(sequence)}`;
+    const status = Number(invoice.total) === 0 ? 'paid' : 'issued';
     await repo.updateInvoice(tx, id, {
-      status: Number(invoice.total) === 0 ? 'paid' : 'issued',
-      invoice_number: `${INVOICE_PREFIX}-${year}-${padSequence(sequence)}`,
+      status,
+      invoice_number: number,
       issued_at: now,
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
-    return locked.branch_id;
+    return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
   });
+  // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).
+  void recordInvoice('update', { id, branch_id: issued.branch_id }, { status: { before: 'draft', after: issued.status }, invoice_number: { before: null, after: issued.number }, vat_terms: { before: null, after: issued.terms } }, actor, meta);
+  const branch_id = issued.branch_id;
   // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
   await invalidateDashboard(actor.organization_id, branch_id);
   await admitIfPaid(id, actor, meta);
@@ -1793,6 +1958,8 @@ export const cancelInvoice = async (id: string, reason: string, actor: Actor) =>
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
+    // Audit FIN-14 (D2): cancel is for drafts only; an issued invoice is corrected by a credit note (older cancelled invoices stay as they are).
+    if (locked.status !== 'draft') throw conflict('invoice.issued_not_cancellable');
     if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
     if (!canTransition('cancel', locked.status)) throw conflict('invoice.invalid_transition');
     await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });

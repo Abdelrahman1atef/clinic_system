@@ -74,6 +74,8 @@ export const NOT_EXPORTED = [
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   User: ['password_hash', 'totp_secret', 'recovery_codes', 'totp_last_step', 'identity_id'],
+  // Audit FIN-13: the request digest of an Idempotency-Key is bookkeeping for the 24-hour replay window, not clinic data.
+  Payment: ['idempotency_hash'],
   TenantDomain: ['verification_token'],
 };
 

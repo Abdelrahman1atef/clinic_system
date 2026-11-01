@@ -106,8 +106,8 @@ describe('<Invoice>', () => {
     expect(screen.queryByRole('button', { name: 'Issue' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add line' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-    // An issued invoice can still be cancelled while no money moved.
-    expect(screen.getByRole('button', { name: 'Cancel invoice' })).toBeInTheDocument();
+    // Audit FIN-14 (D2): an issued invoice is corrected with a credit note, never cancelled.
+    expect(screen.queryByRole('button', { name: 'Cancel invoice' })).toBeNull();
   });
 
   it('shows the server message when issue is refused', async () => {
@@ -165,7 +165,10 @@ describe('<Invoice>', () => {
     expect(dialog.getByLabelText(/^Description/)).toHaveValue('Scaling');
     expect(dialog.getByLabelText('Unit price')).toHaveValue(60);
     await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(invoicesApi.addItem).toHaveBeenCalledWith('inv1', expect.objectContaining({ description: 'Scaling', service_id: 's1', unit_price: '60.00', vat_exempt: true, quantity: 1 })));
+    await waitFor(() => expect(invoicesApi.addItem).toHaveBeenCalledWith('inv1', expect.objectContaining({ description: 'Scaling', service_id: 's1', unit_price: '60.00', quantity: 1 })));
+    // 061 (owner decision 2026-10-31): a service line's tax follows its service — the flag is not sent, and the toggle is gone.
+    expect(vi.mocked(invoicesApi.addItem).mock.calls[0][1]).not.toHaveProperty('vat_exempt');
+    expect(dialog.queryByLabelText('VAT-exempt line')).toBeNull();
   });
 
   it('edits and removes a line of a draft', async () => {
@@ -328,7 +331,7 @@ describe('<Invoice>', () => {
       await user.click(await screen.findByRole('button', { name: 'Record payment' }));
       expect(await screen.findByLabelText(/Amount/)).toHaveValue(115);
       await user.click(screen.getByRole('button', { name: 'Save payment' }));
-      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
       const reads = vi.mocked(invoicesApi.get).mock.calls.length;
       await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
       await waitFor(() => expect(vi.mocked(invoicesApi.get).mock.calls.length).toBeGreaterThan(reads));

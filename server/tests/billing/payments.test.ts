@@ -90,7 +90,7 @@ describe('billing: payments', () => {
     expect((await pay(ctx.accountant.token, draft.body.data.id, { amount: '1', payment_method: 'cash' })).status).toBe(409);
 
     const cancelled = await issued();
-    expect((await post(ctx.accountant.token, `invoices/${cancelled.id}/cancel`, { reason: 'Wrong patient' })).status).toBe(200);
+    await prisma.invoice.update({ where: { id: cancelled.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Mistake' } }); // an older cancelled invoice (FIN-14: issued ones are no longer cancelled)
     const res = await pay(ctx.accountant.token, cancelled.id, { amount: '1', payment_method: 'cash' });
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msg('billing.invoice_cancelled'));

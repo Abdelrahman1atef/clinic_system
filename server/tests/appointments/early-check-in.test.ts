@@ -3,7 +3,8 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { msg, msgWith } from '../setup/i18n';
-import { isoDate } from '../../src/shared/time';
+import { isoDate, toMinutes } from '../../src/shared/time';
+import { LAST_MINUTE_OF_DAY } from '../../src/modules/appointment/appointment.constants';
 import { createAppointment, dayFromToday, seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
 
 /**
@@ -62,7 +63,10 @@ describe('appointments: check-in on another day (§8 rule 28)', () => {
     expect(isoDate(after.date)).toBe(today());
     expect(after.early_from_date && isoDate(after.early_from_date)).toBe(dayFromToday(2));
     expect(after.start_time).not.toBe('10:00');
-    expect(after.duration).toBe(45);
+    // 046 `todaysSlot`: today's slot starts at the current minute and keeps its duration, clipped to the end of the day — so a check-in
+    // in the clinic's last 45 minutes gets what is left of the day (the rule, asserted from the stored start, not from the wall clock).
+    const startMinutes = Math.min(toMinutes(after.start_time), LAST_MINUTE_OF_DAY - 1);
+    expect(after.duration).toBe(Math.min(45, LAST_MINUTE_OF_DAY - startMinutes));
     expect(after.check_in_time).not.toBeNull();
     expect(after.ticket_number).toBe(before + 1);
   });

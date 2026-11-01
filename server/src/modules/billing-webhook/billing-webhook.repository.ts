@@ -13,9 +13,19 @@ export const recordEvent = async (data: { provider: string; event_id: string; ty
   }
 };
 
-/** A repeat of an event whose handling failed is handled again (the gateway retries on our error): true when reclaimed. */
+/** Audit FIN-08 (C5-08): an event still `received` after this long was interrupted (a process stop) - its redelivery is handled again. */
+export const STALE_RECEIVED_MS = 10 * 60 * 1000;
+
+/**
+ * A repeat of an event whose handling failed is handled again (the gateway retries on our error); so is a repeat of one that stayed
+ * `received` for longer than STALE_RECEIVED_MS without being finished (audit FIN-08) - a younger one is still being handled and
+ * answers `duplicate`. Handling is idempotent (a redelivered success finishes what stopped half-way, never a second charge).
+ */
 export const reclaimFailed = async (provider: string, event_id: string): Promise<{ id: string } | null> => {
-  const { count } = await prisma.gatewayEvent.updateMany({ where: { provider, event_id, outcome: 'failed' }, data: { outcome: 'received', error: null } });
+  const { count } = await prisma.gatewayEvent.updateMany({
+    where: { provider, event_id, OR: [{ outcome: 'failed' }, { outcome: 'received', processed_at: null, received_at: { lt: new Date(Date.now() - STALE_RECEIVED_MS) } }] },
+    data: { outcome: 'received', error: null, received_at: new Date() },
+  });
   return count === 1 ? prisma.gatewayEvent.findUnique({ where: { provider_event_id: { provider, event_id } }, select: { id: true } }) : null;
 };
 

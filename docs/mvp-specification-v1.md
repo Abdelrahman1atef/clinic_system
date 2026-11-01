@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.60 (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
+> **Document Version:** 1.61 (1.61 — 2026-10-31, feature 061 (VAT checked at issue, owner decision 2026-10-31 "VAT option b"): §12 rule 42 — at
+> *Issue* the tax terms (the clinic's VAT rate, the citizen exemption, each service line's `vat_exempt`) are read again; a draft whose terms
+> changed is refused (409 `invoice.vat_changed`) until *Refresh*; Refresh re-reads them on every draft kind; an issued invoice, its
+> credit notes and its audit entry keep the checked terms; a service line's tax follows its service; no migration.)
+> (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
 > is alerted to bills: a home card *Bills to collect*, a pop-up with a chime (user preference `bill_alert_sound`, §6 rule 9), a
 > bell notification (§13 rule 23 (d)) and a badge on the Invoices menu, for the branch's Payments Create holders, on three
 > events — a doctor sends the bill, a visit is closed with an amount due, a patient who owes from before arrives;
@@ -562,10 +566,14 @@ depends on a specific provider.
   device without one reads as Light). Reached from the account menu in two clicks, applied at once in every open tab
   of that app, saved to the account so it follows the person to any browser. During a support session (§6 rule 24) the
   operator may switch their own view but nothing is saved to the staff member.
-- **T4 — Light islands.** The tooth chart (both styles, legend and selection drawing), periodontal graph, heat map,
-  comparison and 3D view, report and research charts keep their light colours on a light panel in Dark, visibly
-  separated from the dark page. Printing, PDF documents and exported images (chart images, glTF, QR codes, report
-  documents) are identical in both themes.
+- **T4 — Light islands.** The periodontal graph, heat map, comparison and 3D view, the microbiology radar, research plots
+  and QR codes keep their light colours on a light panel in Dark, visibly separated from the dark page. *Amended
+  2026-10-31 (owner):* the **tooth chart** (both styles, legend, selection, planned layer and the tooth pickers in
+  dialogs) is no longer an island — it follows the theme; the four dark material inks (amalgam, metal, metal-ceramic,
+  metal-framework) have lighter dark values so every chart ink reaches 3:1 on the dark surface; it has no inner
+  scrollbar at normal zoom (scrolling only while pinch-zoomed, §10 *Touch*). Printing, PDF documents and exported
+  images (chart images, glTF, QR codes, report documents) are identical in both themes (always the light values).
+  *Same day:* the 12 / 24-hour switch is in the user menu only, no longer in the header.
 - **T5 — Images.** Photos, radiographs, scans and avatars are shown exactly as stored; only their frame follows the
   theme.
 - **T6 — First paint.** Each browser keeps the last applied choice (the word only, no personal data) and applies it
@@ -3613,8 +3621,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     refunds. Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
     (or `refunded` when every payment was refunded and the balance was cleared by credit notes); some patient money
     paid → `partially_paid`; none → `issued`; past `due_date` with a patient balance → `overdue` (rule 23).
-19. **Cancel**: drafts, and issued invoices without payments, can be cancelled with a reason (Invoices Update); an
-    invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
+19. **Cancel**: drafts can be cancelled with a reason (Invoices Update). *Audit FIN-14, owner decision D2 (2026-10-31)*: an **issued
+    invoice is never cancelled** — it is corrected with a credit note (an e-invoice may not be modified or cancelled after issue); invoices
+    cancelled before this change stay as they are. An invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
     cancels its draft (reason `visit cancelled`); refresh and issue refuse a cancelled encounter's draft. Cancelled
     invoices keep their number. *v1.50*: an **encounter** whose live invoice is issued, partially paid, paid, overdue or
     refunded and not fully credited (`credit_patient` + `credit_insurer` below its `total`) cannot be cancelled — 409
@@ -3933,6 +3942,17 @@ rule 23).
     changes). The plan's Agreement card and `GET /treatment-plans/:id/invoices` show, each labelled: Agreed price (before VAT), Billed so far
     (before VAT), VAT billed so far, Total billed (including VAT), Remaining to bill (before VAT), and — for this patient now — the VAT of the
     agreed price and the agreed price including VAT.
+42. *v1.61* — **VAT checked at issue** (owner decision 2026-10-31: «الضريبة تحسب وفق أهلية المريض والقواعد المعتمدة وقت إصدار الفاتورة»).
+    Under the invoice lock, *Issue* (also *Issue and save payment*) reads the tax terms again — the clinic's `vat_rate`; `vat_exempt_citizens`
+    with the patient's nationality and the branch country (`vat_exempt_reason`); each service-linked line's `vat_exempt` against its
+    service — and compares them with the draft. Any difference → **409 `invoice.vat_changed`** with `details { code, before, after }`;
+    nothing is issued, no number taken, nothing edited. *Refresh* (rule 16) re-reads the terms on **every** draft kind — visit, manual,
+    plan, check-in, `plan_agreement` — and re-snapshots each service line's flag even where it does not rebuild lines (a
+    `plan_agreement` line has no service: header only, never repriced); the totals follow, then the issue succeeds. A **service
+    line's tax follows its service**: the API takes `vat_exempt` from the service and ignores what is sent; a line without a service
+    keeps its own flag. An issued invoice keeps the checked terms for good: a later change of nationality, rate or service never changes
+    it, its credit notes (their tax is the invoice's own) or its PDF data; the issue is audited once, with `vat_terms` (rate, reason,
+    exempt lines). Cancelling a draft or issued invoice and credit notes are not checked.
 
 41. *v1.58* — **Additional costs are billed only when approved**: `encounterLines` leaves out a procedure linked to a request that is not
     `approved`; the plan invoice bills the planned procedure the approval created (per session) or the raised agreement total (fixed

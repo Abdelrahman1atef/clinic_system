@@ -1,6 +1,7 @@
 import { body, query } from 'express-validator';
 import { msg, reasonText, uuidParam, isTimeZone, strongPassword } from '../../shared/validation';
 import { isWeakPassword } from '../../shared/weak-passwords';
+import { currencyCode } from '../../shared/currencies';
 
 const STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
@@ -52,7 +53,11 @@ export const validateCreateTenant = [
   body('organization.slug').isString().matches(SLUG).withMessage(msg('validation.invalid_value', 'organization.slug')),
   body('organization.type').isIn(TYPES).withMessage(msg('validation.invalid_value', 'organization.type')),
   body('organization.country').isString().matches(/^[A-Za-z]{2}$/).withMessage(msg('validation.invalid_value', 'organization.country')),
-  body('organization.currency').isString().matches(/^[A-Za-z]{3}$/).withMessage(msg('validation.invalid_value', 'organization.currency')),
+  // Audit C5-22: a real ISO 4217 code (as Billing settings accepts), sent in any case and stored upper-case - not any three letters.
+  body('organization.currency')
+    .custom((value) => currencyCode(value) !== null)
+    .withMessage(msg('validation.invalid_value', 'organization.currency'))
+    .customSanitizer((value) => currencyCode(value) ?? value),
   body('organization.timezone')
     .custom(isTimeZone)
     .withMessage(msg('validation.invalid_value', 'organization.timezone')),

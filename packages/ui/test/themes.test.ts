@@ -14,7 +14,8 @@ const themesCss = fs.readFileSync(path.join(stylesDir, 'themes.css'), 'utf8');
 
 /** Light-island-only tokens (research R3): validated on a light surface, carry clinical meaning, no dark value. */
 export const SAME_IN_BOTH_THEMES = [
-  ...['amalgam', 'composite', 'glass-ionomer', 'temporary', 'lithium-disilicate', 'gold', 'zirconia', 'metal', 'metal-ceramic', 'telescopic', 'fibre', 'acrylic', 'metal-framework'].map(
+  // The dark inks (amalgam, metal, metal-ceramic, metal-framework) have a dark value since the tooth chart follows the theme (2026-10-31).
+  ...['composite', 'glass-ionomer', 'temporary', 'lithium-disilicate', 'gold', 'zirconia', 'telescopic', 'fibre', 'acrylic'].map(
     (m) => `material-${m}`
   ),
   'pulp',
@@ -112,6 +113,14 @@ describe('two themes of one token set (030)', () => {
     expect(failing).toEqual([]);
     const tint = over(palette.get('color-primary-light') ?? '', palette.get('color-surface') ?? '');
     expect(ratio(colour(palette, 'primary'), tint)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The tooth chart follows the theme: every material, pulp, bone and gum ink reads against the dark page surface (the light set was validated on white).
+  it('keeps the tooth chart inks at 3:1 against the dark surface', () => {
+    const palette = palettes.dark;
+    const inks = [...['amalgam', 'composite', 'glass-ionomer', 'temporary', 'lithium-disilicate', 'gold', 'zirconia', 'metal', 'metal-ceramic', 'telescopic', 'fibre', 'acrylic', 'metal-framework'].map((m) => `material-${m}`), 'pulp', 'bone', 'gum'];
+    const failing = inks.map((ink) => ({ ink, r: ratio(colour(palette, ink), colour(palette, 'surface')) })).filter(({ r }) => r < 3);
+    expect(failing).toEqual([]);
   });
 
   it.each(['light', 'dark'] as const)('reaches 3:1 for focus rings and control borders in %s', (theme) => {

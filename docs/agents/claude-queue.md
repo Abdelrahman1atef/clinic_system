@@ -22,41 +22,13 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy)
-- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
-  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
-- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
-  other session for implementation to save quota").
-- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
-- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
-
-### [ ] 2026-10-30 — Several teeth for one service — waiting for the scenario
-- **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
-- **Lane / why blocked:** on hold by the owner until the tester says which screen.
-- **What was done:** read only. A new visit service (`ProcedureDialog` `ToothNumbersInput`, *Pick on chart* multiple) and a
-  planned procedure already take several teeth (one row per tooth, §21 Encounter 10); editing a service and a manual invoice
-  line (`InvoiceLineDialog`) take one. The tester's build may predate 2026-10-23.
-- **Where it stopped:** nothing committed.
-- **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
-- **Commands it could not run:** none.
-
-
-### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
-- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
-- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
-- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
-- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
-- **Where it stopped:** no code.
-- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
-  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
-  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
-- **Commands it could not run:** none yet.
-
 ### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
+- **Progress 2026-11-01:** 056 merged in be6bf790, 057 merged in 6088698d. **058 is still open** (phase 2 of the finish plan,
+  after package A). Tick this entry when 058 merges.
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
   each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
 - **Lane / why blocked:** Lane 3 (H1, H4, H6) — **approved by the owner 2026-10-30: "all three specs approved"** (each spec's
-  "Decided by the planner" list included). Not blocked; merge each only on the owner's "merge".
+  "Decided by the planner" list included). Not blocked; merge each after its green gate and the planner's check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report).
 - **What was done:** `specs/056-treatment-sessions/spec.md`, `specs/057-pricing-agreement/spec.md`,
   `specs/058-additional-cost-approval/spec.md`, each on its own pushed branch; source document
   `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
@@ -76,7 +48,106 @@ spec and the code disagree; the agent ran out of time or context.
   clipped duration; keep `todaysSlot` unchanged unless the spec says the slot must not be clipped.
 - **Commands it could not run:** none.
 
+### [ ] 2026-10-31 — Full check of master after the 054–061 merges
+- **Asked by the owner (verbatim):** "i ok with all" (the planner's list of 2026-10-31: 058, the early check-in test, a full check
+  of master, then the audit's Wave 2 remainder).
+- **Lane / why blocked:** Lane 1 (tests only); not blocked — waits for the 054, 056, 057 and 061 merges.
+- **What was done:** nothing yet.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** assigned to `clinic-system-6f` after the early check-in test. On the merged master: every server
+  folder (one jest process per folder, big folders per file, `--maxWorkers=1`), all client shards, lint, typecheck,
+  `build:check`, and the e2e critical path (`e2e/critical-path.spec.ts` + `reception.spec.ts`). A failure in the code under test is
+  fixed in Lane 1/2, or reported to `clinic-system-64` when it touches billing rules (Lane 3). Report the totals per folder.
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
+- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
+- **Lane / why blocked:** package A (money) is Lane 3 H4 — 64 merges each part after its green gate and check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report). Packages B–F are Lane 2
+  unless a part needs a spec amendment (H1), which is flagged. Items that depend on an owner decision (listed at the end of
+  `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
+- **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
+  partial, owner-only and open, plus ten bugs found outside the register.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:**
+  - **Approved plan (owner, 2026-10-31):** `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`.
+    Decisions D1–D24 there replace the open questions.
+  - **Phases:**
+    - Phase 1: 98 does A (money, before 058), 6f does B (security) after the F0 bundle headroom.
+    - Phase 2: 98 does 058, 6f does D (ops).
+    - Phase 3: 98 does C (clinical), 6f does E (messaging).
+    - Phase 4: 98 builds the clinic ZATCA e-invoicing feature (Spec Kit, Lane 3), 6f does F (tests, e2e).
+    - Phase 5: the larger items and DOC-02.
+    - Phase 6: the retest gate and the six-pass re-check.
+  - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
+    fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu
+- **Asked by the owner (verbatim):** "make this element in this place or any other places to be not scrollable and also confort
+  with the system them" (the pasted element: `DentalChartSection` `data-testid="chart-touch"` around `ToothChart`
+  `data-testid="tooth-chart-island"`), and "move the control of time system to setting any one control on his setting" (the
+  pasted element: the `time_format` radiogroup, `TimeFormatToggle` in `TopHeader`).
+- **Lane / why blocked:** Lane 2 with the owner's decision (it reverses 030's light island for the tooth chart, MVP §3 T4; amend
+  the spec text in the same branch). Not blocked.
+- **What was done:** read only. `ToothChart.tsx` wraps both renderers in `LIGHT_ISLAND`; `DentalChartSection.tsx` puts the chart in
+  `overflow-auto` (needed only while pinch-zoomed, 021 US8); `TimeFormatToggle` is in `TopHeader` (`hidden lg:block`) and also in
+  `UserMenu`.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** assigned to `clinic-system-6f`, branch `bugfix/chart-theme-and-header` from master.
+  (1) No inner scrollbar on the tooth chart at normal zoom in any place it shows (patient Chart tab, visit chart, tooth pickers in
+  dialogs); scrolling only while pinch-zoomed. (2) The chart follows the light/dark theme: drop the island from `ToothChart`, check
+  every chart colour (simple and Advanced renderers, legend, selection, planned layer) is readable in dark, prints stay light,
+  update `client/src/test/light-islands.test.tsx` and MVP §3 T4. (3) Remove `TimeFormatToggle` from `TopHeader`; it stays in the
+  user menu (already saved per user). Browser check in both themes and both languages, gate, merge (owner instruction 2026-10-31).
+- **Commands it could not run:** none yet.
+
+### [ ] 2026-10-31 — Implement feature 062 export quality (after the finish plan, phase 7)
+- **Asked by the owner (verbatim):** "i want stande alone spec for any feature of export the file to pdf or excle any source out but is
+  file i check it some time but i found some bugs and missing data make this spec for todo of u to make after this all, also from the
+  thinge u need for check the rtl and ltr".
+- **Lane / why blocked:** Lane 2 (display and export only; no billing rule changes). Not blocked. It starts after phases 0–6 of
+  `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`. Merge when done and green (owner rule 2026-10-31).
+- **What was done:** spec on branch `062-export-quality` (3b19ee38). It covers 34 inventoried exports plus three missing ones
+  (treatment-plan PDF, clinic audit-log export, per-patient record) and a Playwright Arabic/English export harness.
+- **Where it stopped:** spec only.
+- **Next steps for Claude:** `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → implement US1–US6. Verify the overlaps
+  built earlier rather than rebuilding them (FIN-05, CLN-06, C3-11, F-004, CLN-11, C4-20, the clinic ZATCA QR). Whichever
+  implementer is free first takes it.
+- **Commands it could not run:** none yet.
+
 ## Done
+
+### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
+- **Done:** built as 054 and merged 2026-11-01 (054 merge f088e4e0; 056 be6bf790; 057 6088698d), on test evidence (057 server batch 154 files / 1827 tests green on d1937588, client shards green) under the owner rule "merge when green"; the fresh browser walk runs on merged master.
+- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
+  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
+- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
+  other session for implementation to save quota").
+- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
+- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
+
+### [x] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54) — done in f088e4e0
+- **Done:** implemented by clinic-system-98 (head abf9002c), merged 2026-11-01 by the planner session after the green gate.
+- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
+- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
+- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
+- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
+- **Where it stopped:** no code.
+- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
+  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
+  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Commands it could not run:** none yet.
+
+### [x] 2026-10-30 — Several teeth for one service — waiting for the scenario — done in 015/051 (already built)
+- **Done:** the owner confirmed on 2026-10-31 that it is already implemented ("several teeth for one sevice this implemented already"); what is left is the chart polish entry of 2026-10-31.
+- **Asked by the owner (verbatim):** "عند اختيار خدمة يجب السماح بتحديد اكثر من سن وليس فقط سن واحد" — then: "Wait for the scenario"
+- **Lane / why blocked:** on hold by the owner until the tester says which screen.
+- **What was done:** read only. A new visit service (`ProcedureDialog` `ToothNumbersInput`, *Pick on chart* multiple) and a
+  planned procedure already take several teeth (one row per tooth, §21 Encounter 10); editing a service and a manual invoice
+  line (`InvoiceLineDialog`) take one. The tester's build may predate 2026-10-23.
+- **Where it stopped:** nothing committed.
+- **Next steps for Claude:** the screen named by the tester → extend that dialog (Lane 1 or 2).
+- **Commands it could not run:** none.
 
 ### [x] 2026-10-30 — Implement feature 059: a doctor reopens their own finished visit — done in cec05d71
 - **Done:** built and gated by clinic-system-6f (head 3e0bccec); merged on the owner's "merge 059" (2026-10-31).

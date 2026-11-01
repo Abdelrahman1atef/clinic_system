@@ -10,7 +10,8 @@ export const INVOICE_TRANSITIONS: Readonly<Record<InvoiceAction, readonly string
   /** Issue freezes a draft (and takes a gap-free number). */
   issue: ['draft'],
   /** Cancel is allowed before any money moved: a draft, or an issued invoice without payments. */
-  cancel: ['draft', 'issued'],
+  // Audit FIN-14 (owner decision D2, ZATCA FAQ 032): an issued invoice is never cancelled - a credit note corrects it.
+  cancel: ['draft'],
 };
 
 export const canTransition = (action: InvoiceAction, from: string): boolean => INVOICE_TRANSITIONS[action].includes(from);

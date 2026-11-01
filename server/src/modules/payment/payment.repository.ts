@@ -19,6 +19,13 @@ export type PaymentRow = Prisma.PaymentGetPayload<object>;
 
 export const createPayment = (tx: Tx, data: Prisma.PaymentUncheckedCreateInput) => tx.payment.create({ data });
 
+/** Audit FIN-13 (D6): the payment an `Idempotency-Key` was first used for in this organisation. */
+export const findByIdempotencyKey = (tx: Tx, organization_id: string, idempotency_key: string) =>
+  tx.payment.findFirst({ where: { organization_id, idempotency_key } });
+
+/** The key of a payment older than its keep time is released so it can be used again. */
+export const clearIdempotencyKey = (tx: Tx, id: string) => tx.payment.update({ where: { id }, data: { idempotency_key: null, idempotency_hash: null } });
+
 export interface ListFilters {
   organization_id: string;
   from?: Date;

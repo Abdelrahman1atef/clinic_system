@@ -336,4 +336,75 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       }
     });
   });
+
+  // Audit A1 (docs/audits/2026-10-25-production-readiness: the consultation line, C5-16, the 052 cancel-vs-send edge).
+  describe('audit A1', () => {
+    const consultationLines = (visitId: string) =>
+      prisma.invoiceItem.count({ where: { line_kind: 'consultation', invoice: { encounter_id: visitId, status: { not: 'cancelled' } } } });
+
+    it('the consultation is still billed when the first bill is cancelled and rebuilt while a supplementary invoice stands', async () => {
+      const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+      const first = await send(ctx.doctor.token, v.id, 'cash');
+      expect(first.status).toBe(201);
+      expect((await post(ctx.receptionist.token, `invoices/${first.body.data.invoice.id}/issue`)).status).toBe(200);
+      expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Scaling', unit_price: '60.00' })).status).toBe(201);
+      const supplementary = await send(ctx.doctor.token, v.id, 'cash');
+      expect(supplementary.body.data).toMatchObject({ created: true, supplementary: true });
+      expect((await post(ctx.receptionist.token, `invoices/${supplementary.body.data.invoice.id}/issue`)).status).toBe(200);
+      // The first bill is cancelled; the consultation now stands on no invoice.
+      // FIN-14 (D2): an issued invoice is no longer cancelled through the API - an older cancelled first bill is set directly.
+      await prisma.invoice.update({ where: { id: first.body.data.invoice.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Issued by mistake' } });
+      expect(await consultationLines(v.id)).toBe(0);
+      expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Polish', unit_price: '40.00' })).status).toBe(201);
+      const rebuilt = await send(ctx.doctor.token, v.id, 'cash');
+      expect(rebuilt.status).toBe(201);
+      expect(rebuilt.body.data.invoice.items.map((i: Line) => i.line_kind)).toContain('consultation');
+      expect(await consultationLines(v.id)).toBe(1);
+    });
+
+    it('C5-16: a check-in invoice and a completion draft racing never bill the consultation twice', async () => {
+      for (let round = 0; round < 3; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        await Promise.all([post(ctx.receptionist.token, `appointments/${v.appointmentId}/invoice`), post(ctx.doctor.token, `encounters/${v.id}/complete`)]);
+        expect(await consultationLines(v.id)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it('052 edge: a visit cancelled while its first bill is being sent keeps no live draft', async () => {
+      for (let round = 0; round < 6; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        const [sent, cancelled] = await Promise.all([send(ctx.doctor.token, v.id, 'cash'), post(ctx.doctor.token, `encounters/${v.id}/cancel`, { reason: 'Patient left' })]);
+        expect([201, 409]).toContain(sent.status);
+        if (cancelled.status === 200) {
+          expect(await prisma.invoice.count({ where: { encounter_id: v.id, status: 'draft' } })).toBe(0);
+        }
+      }
+    });
+
+    it('a reopened visit completed and cancelled at the same moment: no deadlock (no 500) and a consistent end state', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
+        expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+        const [completed, cancelled] = await Promise.all([post(ctx.doctor.token, `encounters/${v.id}/complete`), post(ctx.doctor.token, `encounters/${v.id}/cancel`, { reason: 'Patient left' })]);
+        expect(completed.status).toBeLessThan(500);
+        expect(cancelled.status).toBeLessThan(500);
+        const visit = await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } });
+        if (visit.status === 'cancelled') expect(await prisma.invoice.count({ where: { encounter_id: v.id, status: 'draft' } })).toBe(0);
+      }
+    });
+
+    it('a waiver pressed while the closed visit draft is being made: no deadlock (no 500) and a consistent end state', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+        const [closed, waived] = await Promise.all([post(ctx.doctor.token, `encounters/${v.id}/complete`), post(ctx.accountant.token, `encounters/${v.id}/no-charge`, { note: 'Goodwill' })]);
+        expect(closed.status).toBeLessThan(500);
+        expect(waived.status).toBeLessThan(500);
+        const live = await prisma.invoice.count({ where: { encounter_id: v.id, status: { not: 'cancelled' } } });
+        const visit = await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } });
+        // A waiver and an invoice never both stand for the visit.
+        expect(live > 0 && visit.no_charge_reason === 'waived').toBe(false);
+      }
+    });
+  });
 });

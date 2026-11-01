@@ -8,18 +8,20 @@ import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import SupportSession from './pages/SupportSession';
-import Dashboard from './pages/Dashboard';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
-import Today from './pages/Today';
-import Waitlist from './pages/Waitlist';
-import Encounters from './pages/Encounters';
 import TreatmentPlans from './pages/TreatmentPlans';
-import Gallery from './pages/dev/Gallery';
 
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
+
+// F0 (finish plan D23, 2026-10-31): the home, Today, waiting-list, visits and gallery pages load on demand — the first download had no room left.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Today = lazy(() => import('./pages/Today'));
+const Waitlist = lazy(() => import('./pages/Waitlist'));
+const Encounters = lazy(() => import('./pages/Encounters'));
+const Gallery = lazy(() => import('./pages/dev/Gallery'));
 
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
 // 2026-10-24: the rarely used sign-in steps load on demand (the first download sits at its budget).
@@ -163,13 +165,13 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         {/* Reception walk (owner request 2026-10-19): one workspace — Dashboard, Appointments, Waitlist, Follow-ups, Visits as tabs. */}
         <Route element={<WorkspaceLayout />}>
-          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
           <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
           {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
-          <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
-          <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
+          <Route path="today" element={<RequirePermission permission="appointments:read"><LazyPage><Today /></LazyPage></RequirePermission>} />
+          <Route path="waitlist" element={<RequirePermission permission="appointments:read"><LazyPage><Waitlist /></LazyPage></RequirePermission>} />
           <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
-          <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
+          <Route path="encounters" element={<RequirePermission permission="encounters:read"><LazyPage><Encounters /></LazyPage></RequirePermission>} />
         </Route>
         <Route path="reports" element={<RequirePermission permission="reports:read"><LazyPage><Reports /></LazyPage></RequirePermission>} />
         <Route path="patients" element={<PatientsList />} />
@@ -222,7 +224,7 @@ export function AppRoutes() {
         <Route path="help" element={<LazyPage><Help /></LazyPage>} />
         <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
         {/* Developer-only component gallery (not linked from navigation). */}
-        <Route path="dev/gallery" element={<Gallery />} />
+        <Route path="dev/gallery" element={<LazyPage><Gallery /></LazyPage>} />
         {/* Final walk 2026-10-23: an unknown address shows a not-found page inside the shell (it rendered nothing). */}
         <Route path="*" element={<LazyPage><NotFound /></LazyPage>} />
       </Route>

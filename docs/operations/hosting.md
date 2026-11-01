@@ -60,6 +60,46 @@ sub-processors — list them in the DPA (owner items L-1, P-4).
 
 ## 3. Providers and prices
 
+### 3.0 Re-check 2026-11-01 (supersedes the older figures in 3.1 where they differ)
+
+USD per month, 730 h, on demand. *(est.)* = worked out from unit prices. Re-check in the calculator before buying.
+
+| Provider · Saudi region | VM 2 vCPU / 4 GB | VM 4 vCPU / 8 GB | Managed PostgreSQL | Managed Redis | Object storage | Egress | Notes |
+|---|---|---|---|---|---|---|---|
+| **Oracle** · Jeddah `me-jeddah-1` (GA 2020) + Riyadh `me-riyadh-1` (GA July 2024, center3) | E5.Flex 1 OCPU / 4 GB **$27.74** + 100 GB disk $4.25 [R1] | E5.Flex 2 OCPU / 8 GB **$55.48** + 160 GB disk $6.80 [R1] | OCI PostgreSQL: $0.098 per OCPU-hour on top of compute, plus $0.072/GB storage; minimum 1 OCPU / 16 GB ≈ $120 *(est.)*; Jeddah confirmed, Riyadh not [R1][R2] | OCI Cache $0.0194 per GB-hour, ≈ $28 for 2 GB *(est.)* [R1] | $0.0255/GB, S3-compatible [R1] | first 10 TB free, then $0.05/GB [R1] | Still the cheapest, and the only provider with two Saudi regions |
+| **Google** · Dammam `me-central2` | e2-medium **$39.13** + pd-balanced $0.16/GB [R3] | e2-custom-4-8192 ≈ $129 *(est.)*; e2-standard-4 (4/16) $156.54 [R3] | Cloud SQL Enterprise 1 vCPU $79, 2 vCPU $158, compute only; HA ≈ 2× [R4] | Memorystore for Valkey listed; price not confirmed [R5] | $0.03/GB | not confirmed | Saudi buyers purchase through CNTXT [R6] |
+| **Alibaba / sccc by stc** · Riyadh `me-central-1` | ecs.c6.large $76.21; burstable $40.30 [R7] | ecs.c6.xlarge $152.42 [R7] | RDS PostgreSQL listed; price not confirmed | listed | OSS listed | not confirmed | SAR billing; no public price list; SAR 1,000–5,000 sign-up credit [R8] |
+| **Huawei** · Riyadh `me-east-1` (2023, 3 zones) | ≈ 52.77/month, currency not shown [R9] | ≈ 105.54/month, currency not shown [R9] | RDS PostgreSQL; the docs say the admin can set `bypassrls` [R10] | not confirmed | not confirmed | not confirmed | Ask for a quote |
+| **AWS** Saudi Arabia | not open; target December 2026 [R11] | | | | | | |
+| **Azure** Saudi Arabia East | not open on 1 Nov; target November 2026 [R12] | | | | | | |
+
+**Managed PostgreSQL and our bypass role.** On PostgreSQL 15 only a superuser may create a `BYPASSRLS` role [R13]; on 16+ only a
+superuser or a role that already holds `BYPASSRLS` [R14].
+- AWS RDS: the master user lacks `BYPASSRLS` [R15].
+- Google Cloud SQL: the admin is never a superuser [R16].
+- Oracle: undocumented. Huawei: documents that it works. Azure: works only on 16+.
+- **Package D3 P1** (`docs/audits/2026-10-25-production-readiness/18-d3-portable-deployment.md`) replaces the attribute with a
+  permissive `rls_bypass` policy for a group role, which removes this blocker on every provider.
+- Until then, the pilot runs PostgreSQL in compose (a real superuser), as in §1.
+
+Sources for 3.0:
+- [R1] Oracle price list API, updated 8 Oct 2026: https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode=USD
+- [R2] https://docs.oracle.com/en-us/iaas/Content/postgresql/supported-shapes.htm
+- [R3] https://gcloud-compute.com/me-central2.html
+- [R4] https://www.bytebase.com/dbcost/cloudsql/instance/db-standard-2/
+- [R5] https://docs.cloud.google.com/memorystore/docs/valkey/locations
+- [R6] https://docs.cloud.google.com/docs/dammam-region-access
+- [R7] https://sparecores.com/server_prices?vendor=alicloud&regions=me-central-1&allocation=ondemand
+- [R8] https://sccc.sa
+- [R9] Huawei price calculator, `me-east-1`
+- [R10] https://support.huaweicloud.com/intl/en-us/usermanual-rds-pg/rds_09_0068.html
+- [R11] https://www.aboutamazon.com/news/aws/aws-cloud-region-saudi-arabia
+- [R12] https://news.microsoft.com/source/emea/2026/02/microsoft-confirms-saudi-arabia-datacenter-region-available-for-customers-to-run-cloud-workloads-from-q4-2026/
+- [R13] https://www.postgresql.org/docs/15/sql-createrole.html
+- [R14] https://www.postgresql.org/docs/16/sql-createrole.html
+- [R15] https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.PostgreSQL.CommonDBATasks.Roles.rds_superuser.html
+- [R16] https://docs.cloud.google.com/sql/docs/postgres/users
+
 ### 3.1 Unit prices (USD, on demand)
 
 | Provider · region | Status 2026-10-28 | VM, about 4 vCPU / 16 GB | Managed PostgreSQL | Storage | Notes |
@@ -216,6 +256,19 @@ One afternoon on a trial instance. Move only when every item passes.
    `S3_SERVER_SIDE_ENCRYPTION` empty if the header is refused and rely on the bucket's own encryption at rest.
 
 ### 5.4 Code changes, in one list
+
+*2026-11-01:* the owner approved building the portability changes now, as package D3
+(`docs/audits/2026-10-25-production-readiness/18-d3-portable-deployment.md`). It covers:
+- the bypass policy;
+- Redis URL, TLS and user name;
+- the worker split (`PROCESS_ROLE`);
+- an edge mode for load balancers and Cloudflare;
+- one web image for every environment;
+- any image registry;
+- backups as a job;
+- three tested recipes.
+
+The list below is kept for its reasons.
 
 Needed only when the step in §5.2 arrives: the worker split; a read-replica connection for reports; Redis TLS and
 user name (if the provider forces them); a different bypass mechanism (only if no provider allows `BYPASSRLS`);

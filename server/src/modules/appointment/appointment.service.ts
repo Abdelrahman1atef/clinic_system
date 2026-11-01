@@ -6,7 +6,7 @@ import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, 
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { decideArrival } from '../../shared/arrival-category';
-import { assertSessionPlan } from '../../shared/session-plan';
+import { assertSessionPlan, sessionLabelsOfAppointments } from '../../shared/session-plan';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import * as availability from './appointment.availability';
@@ -361,6 +361,12 @@ export interface ListQuery {
   take?: number;
 }
 
+/** Walk 2026-11-01 (W1): an appointment booked for a plan carries `plan_session`, as the Today card does (the others are left as they are). */
+const withPlanSession = async <T extends { id: string; treatment_plan_id?: string | null }>(rows: T[], organization_id: string) => {
+  const labels = await sessionLabelsOfAppointments(rows, organization_id);
+  return rows.map((r) => (r.treatment_plan_id ? { ...r, plan_session: labels.get(r.id) ?? null } : r));
+};
+
 export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope) => {
   // Tenant isolation before the per-branch cache is read: another organisation's branch is a 404. 047 (MVP v1.45 §6 rule 35):
   // one patient's appointments (the hub) cover every branch unless a branch is named — the patient file is clinic-wide.
@@ -383,7 +389,7 @@ export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope)
   const take = q.take ?? 50;
   const load = async () => {
     const [items, total] = await Promise.all([repo.findMany(filters, skip, take, q.order ?? 'asc'), repo.count(filters)]);
-    return { items: items.map(serialize), total, skip, take };
+    return { items: await withPlanSession(items.map(serialize), actor.organization_id), total, skip, take };
   };
   // Spec §8 caching: the default single-day list per branch (today on the dashboard) — 60 s, invalidated on writes.
   const cacheable = !!q.date && !q.provider_id && !q.room_id && !q.patient_id && !q.status && !q.order && skip === 0 && scope === 'all';
@@ -393,7 +399,7 @@ export const listAppointments = async (q: ListQuery, actor: Actor, scope: Scope)
 export const getAppointment = async (id: string, actor: Actor, scope: Scope) => {
   const row = await repo.findById(id, actor.organization_id);
   if (!row || (scope === 'own' && row.provider_id !== actor.id)) throw notFound('errors.appointment_not_found');
-  return serialize(row);
+  return (await withPlanSession([serialize(row)], actor.organization_id))[0];
 };
 
 /**

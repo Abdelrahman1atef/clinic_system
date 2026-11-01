@@ -227,6 +227,25 @@ export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support
 export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RESOURCES.includes(resource);
 
 /**
+ * Audit SEC-02 / G8 (finish plan B1, 2026-10-31): single pairs only the Owner role may hold — the clinic's own settings (`organization:write`
+ * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
+ * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
+ */
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write'];
+/** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
+export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
+/** A grant no role but the Owner may carry: an Owner-only resource or pair. */
+export const isOwnerOnlyGrant = (resource: string, action: string): boolean => isOwnerOnlyResource(resource) || OWNER_ONLY_PAIRS.includes(`${resource}:${action}`);
+/** A grant a custom role may never carry: Owner-only, or reserved to the system Owner / Admin roles. */
+export const isReservedGrant = (resource: string, action: string): boolean => isOwnerOnlyGrant(resource, action) || SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`);
+/** Whether a role (by slug) may hold the grant when permissions are resolved. */
+export const roleMayHold = (roleSlug: string, resource: string, action: string): boolean => {
+  if (isOwnerOnlyGrant(resource, action)) return roleSlug === 'owner';
+  if (SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`)) return roleSlug === 'owner' || roleSlug === 'admin';
+  return true;
+};
+
+/**
  * Rank used to pick the most permissive scope when several roles grant the same pair. 025 (MVP v1.20 §15 rule 3,
  * FR-028): `financial` ranks above `summary`, so a user holding Reports Read (b) and (c) through two roles is (c) —
  * `reports:read` is the only pair whose grants carry both qualifiers, so nothing else changes.

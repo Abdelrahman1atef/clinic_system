@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Ban, Banknote, BellRing, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
-import { isApiError, isSetupRefusal } from '../api/client';
+import { isApiError, isSetupRefusal, isVatChanged } from '../api/client';
+import { vatChangeLines } from '../components/billing/vatChange';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -77,15 +78,20 @@ export default function Invoice() {
     void load();
   }, [load]);
 
+  // 061 (MVP v1.61 §12 rule 17): the message of an issue refused because the tax terms changed — shown with a *Refresh* button.
+  const [vatChanged, setVatChanged] = useState<{ message: string; lines: string[] } | null>(null);
+
   const run = async (key: string, action: () => Promise<unknown>, success: string) => {
     setBusy(key);
+    setVatChanged(null);
     try {
       await action();
       toast.show({ variant: 'success', message: success });
       await load();
     } catch (err) {
+      if (isVatChanged(err)) setVatChanged({ message: err.message, lines: vatChangeLines(err.details, t) });
       // 049 (MVP v1.47 §5 SR4): an issue refused for setup has its own toast (with *Fix it*).
-      if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      else if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(null);
     }
@@ -155,7 +161,8 @@ export default function Invoice() {
       t,
     });
   };
-  const canCancel = mayUpdate && (invoice.status === 'draft' || invoice.status === 'issued');
+  // Audit FIN-14 (owner decision D2): only a draft is cancelled; an issued invoice is corrected with a credit note.
+  const canCancel = mayUpdate && invoice.status === 'draft';
   const patientName = personName(invoice.patient, i18n.language);
   const hasInsurer = invoice.file_type === 'insurance' && !invoice.coverage_expired;
   // Kind, description, tooth, qty, unit, discount, net, patient share, VAT — plus the insurer share and the actions when shown.
@@ -298,6 +305,22 @@ export default function Invoice() {
         }
       />
 
+      {vatChanged && (
+        <Alert variant="warning" className="mb-ds-4">
+          <p>{vatChanged.message}</p>
+          {vatChanged.lines.length > 0 && (
+            <ul className="mt-ds-2 list-disc ps-ds-5" data-testid="vat-change-lines">
+              {vatChanged.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <Button className="mt-ds-2" size="sm" isLoading={busy === 'refresh'} onClick={() => void run('refresh', () => invoicesApi.refresh(invoice.id), t('invoice.refreshed'))}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t('invoice.vat_changed_refresh')}
+          </Button>
+        </Alert>
+      )}
       {invoice.warnings.map((w) => (
         <Alert key={w} variant="warning" className="mb-ds-4">{t(warningKey(w))}</Alert>
       ))}

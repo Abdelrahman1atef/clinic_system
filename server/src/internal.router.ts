@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { env } from './config/env';
+import { env, isProduction } from './config/env';
 import { textResponse } from './utils/response';
+import { rateLimit } from './middleware/rate-limit.middleware';
 import { hostnameOf, subdomainLabel } from './shared/tenant-hosts';
 import * as directory from './modules/platform-lifecycle/platform-lifecycle.hosts.repository';
 
@@ -15,7 +16,9 @@ import * as directory from './modules/platform-lifecycle/platform-lifecycle.host
 const router = Router({ caseSensitive: true });
 
 const tokenMatches = (given: unknown): boolean => {
-  if (!env.TLS_ASK_TOKEN) return true;
+  // Audit C7-25: no token configured = nobody may ask in a production-mode process (production refuses to start without one;
+  // development and tests keep the open door).
+  if (!env.TLS_ASK_TOKEN) return !isProduction;
   if (typeof given !== 'string') return false;
   const a = Buffer.from(given);
   const b = Buffer.from(env.TLS_ASK_TOKEN);
@@ -31,7 +34,14 @@ export const mayIssueCertificate = async (domain: string): Promise<boolean> => {
   return !!owner && owner.status !== 'deleted';
 };
 
-router.get('/tls-ask', async (req, res) => {
+/**
+ * Audit T2-2 (finish plan B1): the proxy is the only caller, so one shared window — 300 questions a minute is far above what
+ * certificate issuance needs and stops anything else on the private network from hammering the directory look-ups. A Redis
+ * outage keeps answering (the proxy must not lose its certificates because a counter is down).
+ */
+export const tlsAskLimit = rateLimit({ bucket: 'tls-ask', limit: 300, windowSeconds: 60, key: () => 'proxy', failOpen: true });
+
+router.get('/tls-ask', tlsAskLimit, async (req, res) => {
   if (!tokenMatches(req.query.token)) return textResponse(res, 'forbidden', 403);
   const allowed = typeof req.query.domain === 'string' && (await mayIssueCertificate(req.query.domain));
   return allowed ? textResponse(res, 'ok', 200) : textResponse(res, 'unknown', 404);

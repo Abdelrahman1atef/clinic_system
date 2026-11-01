@@ -188,7 +188,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: true,
     nested: { items: 'invoice-items', payments: 'payments' },
     readSubs: ['credit-notes'],
-    selfAudited: ['refresh'],
+    selfAudited: ['refresh', 'issue'],
   },
   // A draft's line is removed for good: the entry keeps the removed line.
   { route: 'invoice-items', entityType: 'invoice_item', model: 'invoiceItem', sensitiveRead: false, hardDelete: true },
@@ -197,7 +197,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'payments', entityType: 'payment', model: 'payment', sensitiveRead: false, nested: { refund: 'payments' } },
   // 022 US7: POST /invoices/:id/credit-notes = a `credit_note` create. US8: POST /insurer-payments = an `insurer_payment` create.
   { route: 'credit-notes', entityType: 'credit_note', model: 'creditNote', sensitiveRead: false },
-  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false },
+  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse'] },
   // 022: PUT /billing-settings has no id in its path — the billing-settings service records it as a `billing_settings` update;
   // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
   // 023 (R8, R14): a template is never deleted — add = create, edit / (de)activate / default = update with a before-snapshot.

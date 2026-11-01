@@ -254,11 +254,11 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     expect(authApi.logout).toHaveBeenCalledWith(false);
   });
 
-  it('carries the patient search, the time-format and language switches — and no light/dark control', async () => {
+  it('carries the patient search and the language switch — no time-format (it lives in the user menu, owner 2026-10-31) and no light/dark control', async () => {
     await renderShell('/dashboard');
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('combobox', { name: 'Find a patient' })).toBeInTheDocument();
-    expect(within(bar).getByRole('radiogroup', { name: 'Time format' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('radiogroup', { name: 'Time format' })).toBeNull();
     expect(within(bar).getByRole('button', { name: 'Language' })).toBeInTheDocument();
     expect(within(bar).queryByRole('button', { name: /dark|light|theme/i })).toBeNull();
     expect(within(bar).queryByRole('switch')).toBeNull();
