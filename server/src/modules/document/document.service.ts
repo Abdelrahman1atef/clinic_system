@@ -213,7 +213,7 @@ export const getOne = async (id: string, viewer: Viewer) => {
 export const openFile = async (id: string, viewer: Viewer) => {
   const row = await repo.findForDownload(id, viewer.organization_id, viewer);
   if (!row) throw notFound('errors.document_not_found');
-  const opened = await storage().open(row.file_path);
+  const opened = await storage().open(row.file_path, { organizationId: viewer.organization_id });
   if (!opened) {
     logger.error('document file unavailable', { id, key: row.file_path });
     throw notFound('errors.document_file_unavailable');

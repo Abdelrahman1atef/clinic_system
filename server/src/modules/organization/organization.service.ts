@@ -109,7 +109,7 @@ export const uploadLogo = async (id: string, file: { buffer: Buffer }, callerOrg
 /** The logo for the top bar — any signed-in member of the organisation; 404 while there is none (the bar shows the name). */
 export const openLogo = async (id: string, callerOrganizationId?: string) => {
   const organization = await findOwn(id, callerOrganizationId);
-  const image = await readImage(organization.logo);
+  const image = await readImage(organization.logo, organization.id);
   if (!image) throw notFound('organization.logo_missing');
   return image;
 };

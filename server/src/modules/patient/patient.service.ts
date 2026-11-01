@@ -496,7 +496,7 @@ export const uploadPhoto = async (id: string, file: { buffer: Buffer }, organiza
 export const openPhoto = async (id: string, organization_id: string) => {
   const patient = await patientRepository.findRecord(id, organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
-  const image = await readImage(patient.photo_key);
+  const image = await readImage(patient.photo_key, organization_id);
   if (!image) throw notFound('patient.photo_missing');
   return image;
 };

@@ -25,7 +25,21 @@ describe('clinic addresses in the proxy (034 T019)', () => {
   it('serves the clinic app on the main host and on every approved clinic address', () => {
     expect(caddy).toMatch(/^\(clinic_app\) \{$/m);
     expect(caddy).toMatch(/\{\$SITE_ADDRESS\} \{\nimport clinic_app\n\}/);
-    expect(caddy).toMatch(/https:\/\/ \{\ntls \{\non_demand\n\}\nimport clinic_app\n\}/);
+    expect(caddy).toMatch(/https:\/\/ \{\ntls \{\non_demand\n\}\nimport clinic_app\nheader Strict-Transport-Security "max-age=31536000"\n\}/);
+  });
+
+  // Finish plan B3 (audit C3-13): HSTS on a clinic's own domain does not reach the clinic's other subdomains; both SPA sites send
+  // Permissions-Policy and a Cross-Origin-Opener-Policy (the clinic app keeps popups - Meta's Embedded Signup needs window.opener).
+  it('C3-13: no includeSubDomains on the catch-all site; Permissions-Policy and COOP on the clinic and console sites', () => {
+    const catchAll = caddy.slice(caddy.indexOf('https:// {'), caddy.indexOf('{$ADMIN_ADDRESS'));
+    expect(catchAll).not.toContain('includeSubDomains');
+    expect(catchAll).toContain('Strict-Transport-Security "max-age=31536000"');
+    const snippet = caddy.slice(caddy.indexOf('(clinic_app) {'), caddy.indexOf('{$SITE_ADDRESS} {'));
+    expect(snippet).toContain('Permissions-Policy "camera=(), microphone=(self), geolocation=()"');
+    expect(snippet).toContain('Cross-Origin-Opener-Policy "same-origin-allow-popups"');
+    const consoleSite = caddy.slice(caddy.indexOf('{$ADMIN_ADDRESS'), caddy.indexOf('{$PUBLIC_SITE_ADDRESS'));
+    expect(consoleSite).toContain('Permissions-Policy "camera=(), microphone=(), geolocation=()"');
+    expect(consoleSite).toContain('Cross-Origin-Opener-Policy "same-origin"');
   });
 
   it('answers 404 for /internal on the clinic sites, and the console and public site never proxy it', () => {

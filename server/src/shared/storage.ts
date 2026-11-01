@@ -20,7 +20,11 @@ import { timedCall } from './log/outbound';
  */
 export interface FileStorage {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
-  open(key: string): Promise<{ stream: Readable; size: number } | null>;
+  /**
+   * C1-11: with `organizationId` the key must lie under that organisation's own prefixes (`<org>/`, `images/<org>/`, `exports/<org>/`);
+   * any other key answers `null`, as a missing file would - a record that somehow held another clinic's key opens nothing of theirs.
+   */
+  open(key: string, options?: { organizationId?: string }): Promise<{ stream: Readable; size: number } | null>;
   remove(key: string): Promise<void>;
   /** 026 (FR-017): the storage half of `GET /health/ready` — never throws, resolves `false` on any failure. */
   ready(): Promise<boolean>;
@@ -35,6 +39,10 @@ export async function putFileInto(target: FileStorage, key: string, filePath: st
   if (target.putFile) return target.putFile(key, filePath, contentType);
   return target.put(key, await fs.promises.readFile(filePath), contentType);
 }
+
+/** C1-11: whether a storage key lies under this organisation's own prefixes. */
+export const keyBelongsTo = (key: string, organizationId: string): boolean =>
+  !!organizationId && !key.includes('..') && [`${organizationId}/`, `images/${organizationId}/`, `exports/${organizationId}/`].some((prefix) => key.startsWith(prefix));
 
 /** 034 (§25 L1): where a whole-clinic export archive is stored. */
 export const exportKey = (organizationId: string, exportId: string): string => `exports/${organizationId}/${exportId}.tar.gz`;
@@ -91,7 +99,8 @@ export class LocalFileStorage implements FileStorage {
     }
   }
 
-  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
+  async open(key: string, options?: { organizationId?: string }): Promise<{ stream: Readable; size: number } | null> {
+    if (options?.organizationId && !keyBelongsTo(key, options.organizationId)) return null;
     const finalPath = this.resolve(key);
     try {
       const stat = await fs.promises.stat(finalPath);
@@ -183,7 +192,8 @@ export class S3FileStorage implements FileStorage {
     );
   }
 
-  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
+  async open(key: string, options?: { organizationId?: string }): Promise<{ stream: Readable; size: number } | null> {
+    if (options?.organizationId && !keyBelongsTo(key, options.organizationId)) return null;
     try {
       const result = (await timedCall('s3', 'get', () => this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
         Body?: unknown;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import axios from 'axios';
-import api, { ApiError, SESSION_EXPIRED_EVENT, applySession, clearSession, refreshAccessToken, setTokenGetter } from '../../api/client';
+import api, { ApiError, SESSION_EXPIRED_EVENT, applySession, clearSession, expiryReason, refreshAccessToken, setTokenGetter } from '../../api/client';
 import { __resetConnectionForTests, getConnectionSnapshot } from '../../api/connection';
 import { t } from '../setup';
 
@@ -74,6 +74,19 @@ describe('silent refresh', () => {
     expect(expired).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('token')).toBeNull();
     window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  // Finish plan B3 (B2 polish): the refusal's code says why the session ended.
+  it.each([['session_idle', 'idle'], ['session_expired', 'hours']])('names the reason when the refresh answers 401 %s', async (code, reason) => {
+    applySession('old', 900, { broadcast: false });
+    expect(expiryReason()).toBeNull();
+    const error = fail({ url: '/auth/refresh' }, 401, 'Session ended');
+    error.response.data.error = { code };
+    postSpy.mockRejectedValue(error);
+    await expect(refreshAccessToken()).rejects.toBeTruthy();
+    expect(expiryReason()).toBe(reason);
+    applySession('next', 900, { broadcast: false }); // a new sign-in forgets it
+    expect(expiryReason()).toBeNull();
   });
 
   it('also ends the session when the refresh answers 403 (the same-site check)', async () => {

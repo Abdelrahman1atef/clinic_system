@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { isBlockedAddress, safeRequest, UnsafeRequestError } from '../../src/shared/http-guard';
+import { isBlockedAddress, resolveVettedAddress, safeRequest, UnsafeRequestError } from '../../src/shared/http-guard';
 import type { SafeRequestInternals } from '../../src/shared/http-guard';
 
 /** 027 T010 (research R7): the SSRF guard — refused ranges, https only, no redirects, size cap, pinned lookup. */
@@ -10,6 +10,8 @@ describe('isBlockedAddress', () => {
     '::ffff:127.0.0.1', '::ffff:10.0.0.1', '::ffff:7f00:1', 'not-an-ip',
     '2002:c0a8:0101::', '2002:0a00:0001::', '2002:7f00:0001::', '2002::', '2002::0808:0808',
     '2001::1', '2001:0:abcd::1', '64:ff9b:1::1',
+    // C3-07: IPv4-compatible, deprecated site-local and the discard prefix
+    '::1.2.3.4', '::0808:0808', 'fec0::1', 'febf::1', '100::1',
   ])('refuses %s', (address) => {
     expect(isBlockedAddress(address)).toBe(true);
   });
@@ -89,6 +91,27 @@ describe('safeRequest', () => {
   it('times out when nothing answers', async () => {
     const internals = { request: fakeTransport({ neverRespond: true }), lookup: publicLookup };
     await expect(safeRequest({ url: 'https://api.example.com/x', timeoutMs: 20 }, internals)).rejects.toMatchObject({ reason: 'timeout' });
+  });
+
+  // C3-07: the idle timeout alone cannot be dripped past - a wall-clock deadline ends the exchange.
+  it('ends a drip-feeding endpoint at the total deadline', async () => {
+    const dripping: NonNullable<SafeRequestInternals['request']> = ((_url: URL, _options: unknown, _onResponse: unknown) => {
+      const req = new EventEmitter() as EventEmitter & { write: () => void; end: () => void; destroy: () => void };
+      req.write = () => undefined;
+      req.destroy = () => undefined;
+      req.end = () => undefined; // never answers and never goes idle
+      return req;
+    }) as unknown as NonNullable<SafeRequestInternals['request']>;
+    await expect(safeRequest({ url: 'https://api.example.com/x', timeoutMs: 60_000, totalTimeoutMs: 30 }, { request: dripping, lookup: publicLookup })).rejects.toMatchObject({ reason: 'timeout' });
+  });
+
+  // C3-06: a non-HTTP outbound connection (SMTP) is pinned to a vetted address.
+  it('resolveVettedAddress returns the first public address, refuses a name with any blocked one, and checks an IP literal', async () => {
+    await expect(resolveVettedAddress('mail.example.com', { lookup: async () => ['93.184.216.34', '1.1.1.1'] })).resolves.toBe('93.184.216.34');
+    await expect(resolveVettedAddress('rebind.example.com', { lookup: async () => ['93.184.216.34', '10.0.0.5'] })).rejects.toMatchObject({ reason: 'address' });
+    await expect(resolveVettedAddress('nowhere.example.com', { lookup: async () => [] })).rejects.toMatchObject({ reason: 'network' });
+    await expect(resolveVettedAddress('127.0.0.1')).rejects.toMatchObject({ reason: 'address' });
+    await expect(resolveVettedAddress('8.8.8.8')).resolves.toBe('8.8.8.8');
   });
 
   it('exports a typed error', () => {

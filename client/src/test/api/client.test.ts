@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
-import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt } from '../../api/client';
+import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt, hasDotSegment } from '../../api/client';
 import { switchLanguage } from '../setup';
 
 /**
@@ -69,6 +69,24 @@ describe('api client', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     other.close();
     expect(lastInputAt()).toBe(before + 5 * 60 * 1000);
+  });
+
+  // Finish plan B3 (audit C3-05): a route parameter that decoded to `../x` never becomes an API path.
+  it('C3-05: refuses a request path with a dot segment, however it is written, and lets ordinary paths through', async () => {
+    for (const bad of ['/patients/../users/1', '/patients/..%2Fusers%2F1', '/patients/%2e%2e/users', '/patients/./x', '/patients/..\\users']) {
+      expect(hasDotSegment(bad)).toBe(true);
+    }
+    for (const ok of ['/patients/3f2c', '/documents/file.name.pdf/download', '/reports/revenue?from=2026-01-01&x=../y', '/a/b..c/d']) {
+      expect(hasDotSegment(ok)).toBe(false);
+    }
+    let called = false;
+    useAdapter(async (config) => {
+      called = true;
+      return { data: { status: 'success', data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    });
+    await expect(api.delete('/patients/..%2Fusers%2Fabc')).rejects.toMatchObject({ status: 400 });
+    expect(called).toBe(false);
+    await expect(api.get('/patients/abc')).resolves.toBeDefined();
   });
 
   it('omits Authorization when there is no token', async () => {

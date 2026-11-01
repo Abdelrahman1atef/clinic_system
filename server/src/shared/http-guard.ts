@@ -21,7 +21,7 @@ for (const [net4, prefix] of [
   ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
 ] as const) blocked.addSubnet(net4, prefix, 'ipv4');
-for (const [net6, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001::', 32], ['2001:db8::', 32], ['64:ff9b::', 96], ['64:ff9b:1::', 48]] as const) {
+for (const [net6, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001::', 32], ['2001:db8::', 32], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['::', 96], ['fec0::', 10], ['100::', 64]] as const) {
   blocked.addSubnet(net6, prefix, 'ipv6');
 }
 
@@ -54,6 +54,8 @@ export interface SafeRequestOptions {
   headers?: Record<string, string>;
   body?: string | Buffer;
   timeoutMs?: number;
+  /** C3-07: a wall-clock limit for the whole exchange (the idle `timeoutMs` alone lets a drip-feeding endpoint hold the worker). */
+  totalTimeoutMs?: number;
   maxBytes?: number;
 }
 
@@ -89,6 +91,26 @@ const vettedLookup = (resolver: (hostname: string) => Promise<string[]>) =>
   }) as unknown as RequestOptions['lookup'];
 
 /**
+ * C3-06: the address an outbound connection that is not HTTP (an SMTP server) may be pinned to. A name is resolved, every address
+ * is checked, and the first is returned - the caller connects to that address and keeps the name only for the TLS check, so a
+ * DNS answer that changes between this check and the connection cannot move it to an internal host. An IP literal is checked as is.
+ */
+export const resolveVettedAddress = async (hostname: string, internals: Pick<SafeRequestInternals, 'lookup'> = {}): Promise<string> => {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) {
+    if (isBlockedAddress(host)) throw new UnsafeRequestError('address', `Address ${host} is not allowed`);
+    return host;
+  }
+  const addresses = await (internals.lookup ?? resolveAll)(host).catch(() => {
+    throw new UnsafeRequestError('network', `Cannot resolve ${host}`);
+  });
+  if (addresses.length === 0) throw new UnsafeRequestError('network', `Cannot resolve ${host}`);
+  const bad = addresses.find(isBlockedAddress);
+  if (bad) throw new UnsafeRequestError('address', `Address ${bad} is not allowed`);
+  return addresses[0];
+};
+
+/**
  * Checks, when an address is SAVED, that it is an `https:` URL without credentials whose host resolves only to public
  * addresses (the same rules `safeRequest` enforces when it is CALLED — the DNS answer may change, so both checks exist).
  * Throws an UnsafeRequestError; resolves quietly otherwise.
@@ -115,7 +137,7 @@ export const assertPublicHttpsUrl = async (value: string, internals: Pick<SafeRe
 };
 
 export const safeRequest = async (opts: SafeRequestOptions, internals: SafeRequestInternals = {}): Promise<SafeResponse> => {
-  const { method = 'GET', headers = {}, body, timeoutMs = 10_000, maxBytes = 262_144 } = opts;
+  const { method = 'GET', headers = {}, body, timeoutMs = 10_000, totalTimeoutMs = 30_000, maxBytes = 262_144 } = opts;
   let url: URL;
   try {
     url = new URL(opts.url);
@@ -133,9 +155,11 @@ export const safeRequest = async (opts: SafeRequestOptions, internals: SafeReque
   const send = internals.request ?? https.request;
   return new Promise<SafeResponse>((resolve, reject) => {
     let settled = false;
+    let deadline: NodeJS.Timeout | undefined;
     const done = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      if (deadline) clearTimeout(deadline);
       fn();
     };
     const payload = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -172,6 +196,11 @@ export const safeRequest = async (opts: SafeRequestOptions, internals: SafeReque
       done(() => reject(new UnsafeRequestError('timeout', `No response within ${timeoutMs} ms`)));
     });
     req.on('error', (err) => done(() => reject(err instanceof UnsafeRequestError ? err : new UnsafeRequestError('network', err.message))));
+    deadline = setTimeout(() => {
+      req.destroy();
+      done(() => reject(new UnsafeRequestError('timeout', `Not finished within ${totalTimeoutMs} ms`)));
+    }, totalTimeoutMs);
+    deadline.unref?.();
     if (payload) req.write(payload);
     req.end();
   });

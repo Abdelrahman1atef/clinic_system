@@ -74,6 +74,7 @@ describe('clinic session limits (SEC-05 / D1) and token claims (C2-13)', () => {
     const refused = await refreshWith(sessionCookieOf(rotated));
     expect(refused.status).toBe(401);
     expect(refused.body.message).toBe(msg('errors.session_idle'));
+    expect(refused.body.error).toMatchObject({ code: 'session_idle' }); // the app names the reason on the sign-in page
   });
 
   it('SEC-05: after 12 hours the session ends however active it was (session_expired)', async () => {
@@ -87,6 +88,7 @@ describe('clinic session limits (SEC-05 / D1) and token claims (C2-13)', () => {
     const refused = await refreshWith(cookie);
     expect(refused.status).toBe(401);
     expect(refused.body.message).toBe(msg('errors.session_expired'));
+    expect(refused.body.error).toMatchObject({ code: 'session_expired' });
     expect(await redis.exists(IDLE_KEY(sid))).toBe(0);
     // the unspent cookie is still honest about why
     expect((await refreshWith(cookie)).body.message).toBe(msg('errors.session_expired'));

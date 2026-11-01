@@ -513,9 +513,9 @@ const assertRightHost = async (user: { organization_id: string }, ctx: SessionCo
 const assertSessionAlive = async (session: { sid?: string; started_ms?: number }): Promise<void> => {
   if (session.started_ms !== undefined && Date.now() - session.started_ms > SESSION_ABSOLUTE_SECONDS * 1000) {
     if (session.sid) await authRepository.endIdle(session.sid);
-    throw new AppError(401, 'errors.session_expired');
+    throw new AppError(401, 'errors.session_expired', { code: 'session_expired' });
   }
-  if (session.sid && !(await authRepository.hasIdle(session.sid))) throw new AppError(401, 'errors.session_idle');
+  if (session.sid && !(await authRepository.hasIdle(session.sid))) throw new AppError(401, 'errors.session_idle', { code: 'session_idle' });
 };
 
 export const refreshSession = async (refreshToken: string, ctx: SessionContext): Promise<RefreshResult> => {

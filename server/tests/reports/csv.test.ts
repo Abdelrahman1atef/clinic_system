@@ -40,7 +40,7 @@ describe('report CSV files (shared/csv.ts)', () => {
       ['+201000000', "'+201000000"],
       ['-Sara', "'-Sara"],
       ['@cmd', "'@cmd"],
-      ['\tTab', "'\tTab"],
+      ['	Tab', `"'	Tab"`], // C3-11: a cell with a tab is quoted
       ['\rCarriage', `"'\rCarriage"`],
     ])('neutralises the text %j', (value, expected) => {
       expect(cell(value)).toBe(expected);

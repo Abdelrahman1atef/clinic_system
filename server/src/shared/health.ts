@@ -12,6 +12,17 @@ export type HealthDependency = 'database' | 'redis' | 'storage';
 
 let timeoutMs = 2000;
 
+/**
+ * C3-04: the answer is kept for a few seconds - the endpoint is public, and with S3 storage every probe is a billable request. Under
+ * test the cache is off (a test flips a dependency and asks again); a test of the cache turns it on with `setReadinessCacheMs`.
+ */
+let cacheMs = process.env.NODE_ENV === 'test' ? 0 : 3000;
+let cached: { at: number; failing: HealthDependency[] } | null = null;
+export const setReadinessCacheMs = (ms: number): void => {
+  cacheMs = ms;
+  cached = null;
+};
+
 /** Test-only override — production code never calls this (the contract fixes the timeout at 2 s). */
 export const setHealthCheckTimeout = (ms: number): void => {
   timeoutMs = ms;
@@ -32,6 +43,13 @@ const pingRedis = async (): Promise<boolean> => {
 
 /** Returns the dependencies that failed or were too slow — an empty array means everything is ready. */
 export const checkReadiness = async (): Promise<HealthDependency[]> => {
+  if (cacheMs > 0 && cached && Date.now() - cached.at < cacheMs) return cached.failing;
+  const failing = await probe();
+  if (cacheMs > 0) cached = { at: Date.now(), failing };
+  return failing;
+};
+
+const probe = async (): Promise<HealthDependency[]> => {
   const [database, redis, storageOk] = await Promise.all([
     withTimeout(() => db.pingDatabase()),
     withTimeout(pingRedis),

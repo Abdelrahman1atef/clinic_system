@@ -11,6 +11,9 @@ const addressKey = (req: Request) => clientIp(req) ?? 'unknown';
 /** G16: every public write, per client address. */
 export const publicAddressLimit = rateLimit({ bucket: 'public-address', limit: 20, windowSeconds: 60 * 60, key: addressKey, failOpen: false });
 
+/** C3-04: every public read and write, per address, per minute - the cached catalogue, the tenant-host look-ups, the challenge. */
+export const publicReadLimit = rateLimit({ bucket: 'public-read', limit: 240, windowSeconds: 60, key: addressKey, failOpen: true });
+
 /** G20: the site's statistics — 300 an hour per address, no bot check; a Redis outage drops events rather than refusing pages. */
 export const publicEventsLimit = rateLimit({ bucket: 'public-events', limit: 300, windowSeconds: 60 * 60, key: addressKey, failOpen: true });
 

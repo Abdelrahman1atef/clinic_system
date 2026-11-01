@@ -7,6 +7,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/aut
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import * as errorTracking from '../../src/shared/error-tracking';
 import redis from '../../src/config/redis';
+import { flushExceptSessions } from '../setup/redis';
 
 /** Captures every line the real logger writes, in memory (same helper as `observability/redaction.test.ts`). */
 class CaptureTransport extends Transport {
@@ -113,7 +114,7 @@ describe('POST /client-errors (D7, FR-020)', () => {
   });
 
   it('refuses once the per-minute-per-user limit is exceeded (429)', async () => {
-    await redis.flushdb(); // earlier tests in this file already counted a few hits against the same user
+    await flushExceptSessions(); // earlier tests in this file already counted a few hits against the same user
     setLimitOverride('client-errors', 3);
     for (let i = 0; i < 3; i++) {
       const res = await request(app).post('/api/v1/client-errors').set(bearer(token)).send(payload);
