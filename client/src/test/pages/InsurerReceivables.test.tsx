@@ -9,7 +9,7 @@ import { switchLanguage } from '../setup';
 import { adminUser, makeApiError, receptionistUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 
-vi.mock('../../api/insurer-payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurer-payments')>()), receivables: vi.fn(), create: vi.fn() }));
+vi.mock('../../api/insurer-payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurer-payments')>()), receivables: vi.fn(), create: vi.fn(), list: vi.fn(), reverse: vi.fn() }));
 vi.mock('../../api/insurance-companies');
 
 const inv = (id: string, number: string, balance: string, age: number): insurerApi.ReceivableInvoice => ({
@@ -35,6 +35,12 @@ const withCredit = (): insurerApi.Receivables => ({
   net: '112.00',
 });
 
+const payment = (over: Partial<insurerApi.InsurerPayment> = {}): insurerApi.InsurerPayment => ({
+  id: 'ip1', insurance_company_id: 'c1', payment_number: 'IP-00001', amount: '100.00', payment_date: '2026-09-20', method: 'bank_transfer', reference_number: null, notes: null,
+  allocations: [{ id: 'a1', invoice_id: 'i1', amount: '100.00' }], reversed_at: null, reversal_reason: null, ...over,
+});
+const page = (items: insurerApi.InsurerPayment[]): insurerApi.InsurerPaymentPage => ({ items, total: items.length, skip: 0, take: 20 });
+
 const accounts = (update = true) => ({
   ...adminUser,
   // 050 (MVP v1.48 §20): the receivables are Income Read.
@@ -52,6 +58,8 @@ describe('<InsurerReceivables>', () => {
     vi.mocked(insuranceApi.list).mockReset().mockResolvedValue([{ id: 'c1', name: 'Bupa', name_ar: 'بوبا', is_active: true } as insuranceApi.InsuranceCompany, { id: 'c2', name: 'Tawuniya', name_ar: null, is_active: true } as insuranceApi.InsuranceCompany]);
     vi.mocked(insurerApi.receivables).mockReset().mockResolvedValue(data());
     vi.mocked(insurerApi.create).mockReset().mockResolvedValue({ id: 'ip1', payment_number: 'IP-00001' } as insurerApi.InsurerPayment);
+    vi.mocked(insurerApi.list).mockReset().mockResolvedValue(page([]));
+    vi.mocked(insurerApi.reverse).mockReset().mockResolvedValue(payment({ reversed_at: '2026-09-21T10:00:00Z', reversal_reason: 'Paid twice' }));
   });
 
   it('loads the first company: ageing buckets, the total and its open invoices', async () => {
@@ -170,6 +178,53 @@ describe('<InsurerReceivables>', () => {
     vi.mocked(insurerApi.receivables).mockResolvedValue({ ...data(), invoices: [], total: '0.00' });
     render();
     expect(await screen.findByText('This company owes nothing')).toBeInTheDocument();
+  });
+
+  // Audit C5-17 (D15): an insurer payment is reversed with a reason, never deleted - the list shows it marked.
+  it('lists the payments: Reverse asks for a reason (3-300), sends it and reloads; a reversed row shows a Reversed badge and its reason with no button', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment(), payment({ id: 'ip2', payment_number: 'IP-00002', reversed_at: '2026-09-21T10:00:00Z', reversal_reason: 'Wrong company' })]));
+    render();
+    const open = (await screen.findByText('IP-00001')).closest('tr') as HTMLElement;
+    expect(insurerApi.list).toHaveBeenCalledWith('c1');
+    const done = screen.getByText('IP-00002').closest('tr') as HTMLElement;
+    expect(within(done).getByText('Reversed')).toBeInTheDocument();
+    expect(within(done).getByText('Wrong company')).toBeInTheDocument();
+    expect(within(done).queryByRole('button', { name: 'Reverse' })).toBeNull();
+
+    await u.click(within(open).getByRole('button', { name: 'Reverse' }));
+    const dialog = await screen.findByRole('dialog');
+    await u.type(within(dialog).getByLabelText(/Reason/), 'Paid twice');
+    await u.click(within(dialog).getByRole('button', { name: 'Reverse payment' }));
+    await waitFor(() => expect(insurerApi.reverse).toHaveBeenCalledWith('ip1', 'Paid twice'));
+    await waitFor(() => expect(insurerApi.receivables).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('shows the server refusal of a reversal inside the dialog and keeps it open', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment()]));
+    vi.mocked(insurerApi.reverse).mockRejectedValue(makeApiError(422, 'Enter at least 3 characters', { reason: 'Enter at least 3 characters' }));
+    render();
+    await u.click(within((await screen.findByText('IP-00001')).closest('tr') as HTMLElement).getByRole('button', { name: 'Reverse' }));
+    const dialog = await screen.findByRole('dialog');
+    await u.type(within(dialog).getByLabelText(/Reason/), 'x');
+    await u.click(within(dialog).getByRole('button', { name: 'Reverse payment' }));
+    expect((await screen.findAllByText('Enter at least 3 characters')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a reader without Invoices Update sees the payments but no Reverse button; Arabic names the action and the badge', async () => {
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment(), payment({ id: 'ip2', payment_number: 'IP-00002', reversed_at: '2026-09-21T10:00:00Z', reversal_reason: 'x' })]));
+    const first = render(accounts(false));
+    await screen.findByText('IP-00001');
+    expect(screen.queryByRole('button', { name: 'Reverse' })).toBeNull();
+    first.unmount();
+    await switchLanguage('ar');
+    render();
+    const row = (await screen.findByText('IP-00001')).closest('tr') as HTMLElement;
+    expect(within(row).getByRole('button', { name: 'عكس' })).toBeInTheDocument();
+    expect(within(screen.getByText('IP-00002').closest('tr') as HTMLElement).getByText('تم العكس')).toBeInTheDocument();
   });
 
   it('is reachable from the sidebar: a Receivables item behind income:read (050 — never the Receptionist)', () => {

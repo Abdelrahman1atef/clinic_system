@@ -284,7 +284,8 @@ export const lockPatientBilling = (tx: Tx, patient_id: string) => tx.$executeRaw
 export const sumMoney = async (tx: Tx, invoice_id: string) => {
   const [rows, allocations] = await Promise.all([
     tx.payment.groupBy({ by: ['kind'], where: { invoice_id }, _sum: { amount: true } }),
-    tx.insurerPaymentAllocation.aggregate({ where: { invoice_id }, _sum: { amount: true } }),
+    // Audit C5-17 (D15): the allocations of a reversed insurer payment no longer count.
+    tx.insurerPaymentAllocation.aggregate({ where: { invoice_id, insurer_payment: { reversed_at: null } }, _sum: { amount: true } }),
   ]);
   const of = (kind: 'payment' | 'refund') => rows.find((r) => r.kind === kind)?._sum.amount?.toString() ?? '0';
   return { received: of('payment'), refunded: of('refund'), insurer_paid: allocations._sum.amount?.toString() ?? '0' };

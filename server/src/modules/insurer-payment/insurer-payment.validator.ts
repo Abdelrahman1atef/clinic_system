@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, clinicMoney, msg, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import { INSURER_PAYMENT_METHODS } from './insurer-payment.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
@@ -21,5 +21,8 @@ export const validateCreateInsurerPayment = [
   clinicMoney('allocations.*.amount', { optional: false }),
   body('allocations.*.amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'allocations')),
 ];
+
+/** `POST /insurer-payments/:id/reverse`: the reason (3-300 characters). */
+export const validateReverseInsurerPayment = [uuidParam('id'), reasonText('reason', 3, 300)];
 
 export const validateListInsurerPayments = [optionalUuidQuery('insurance_company_id'), optionalDateQuery('from'), optionalDateQuery('to'), ...pagination()];

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createInsurerPayment, getReceivables, listInsurerPayments } from './insurer-payment.controller';
-import { validateCreateInsurerPayment, validateListInsurerPayments, validateReceivables } from './insurer-payment.validator';
+import { createInsurerPayment, getReceivables, listInsurerPayments, reverseInsurerPayment } from './insurer-payment.controller';
+import { validateCreateInsurerPayment, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -16,6 +16,8 @@ const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('income', 'read'), validateListInsurerPayments, validate422, listInsurerPayments);
 router.post('/', requirePermission('invoices', 'update'), validateCreateInsurerPayment, validate422, createInsurerPayment);
+// Audit C5-17 (D15): a reversal with a reason - never a delete.
+router.post('/:id/reverse', requirePermission('invoices', 'update'), validateReverseInsurerPayment, validate422, reverseInsurerPayment);
 
 /**
  * Mounted at /api/v1/insurance-companies/:id/receivables, before the insurance-company router (as the intake routes are).

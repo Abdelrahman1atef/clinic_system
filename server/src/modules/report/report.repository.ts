@@ -141,6 +141,7 @@ export const insurerPaymentRows = (scope: Pick<MoneyScope, 'organization_id' | '
     SELECT ip.payment_date::text AS day, sum(ip.amount)::text AS amount
     FROM insurer_payments ip
     WHERE ip.organization_id = ${scope.organization_id}::uuid
+      AND ip.reversed_at IS NULL
       ${scope.branch_id ? Prisma.sql`AND ip.branch_id = ${scope.branch_id}::uuid` : Prisma.empty}
       AND ip.payment_date BETWEEN ${period.from}::date AND ${period.to}::date
     GROUP BY 1`;

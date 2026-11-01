@@ -50,6 +50,14 @@ export const createPayment = (tx: Tx, data: Prisma.InsurerPaymentUncheckedCreate
 
 export const createAllocation = (tx: Tx, data: Prisma.InsurerPaymentAllocationUncheckedCreateInput) => tx.insurerPaymentAllocation.create({ data });
 
+/** Audit C5-17 (D15): the allocations a payment made - the invoices to give them back to. */
+export const findAllocations = (tx: Tx, insurer_payment_id: string) =>
+  tx.insurerPaymentAllocation.findMany({ where: { insurer_payment_id }, select: { invoice_id: true }, orderBy: { invoice_id: 'asc' } });
+
+/** Marks a payment reversed once (compare-and-set): `count` 0 = it already was. */
+export const markReversed = (tx: Tx, id: string, data: { reversed_at: Date; reversed_by: string; reversal_reason: string }) =>
+  tx.insurerPayment.updateMany({ where: { id, reversed_at: null }, data });
+
 export const findPayment = (id: string, tx?: Tx) => (tx ?? prisma).insurerPayment.findUniqueOrThrow({ where: { id }, include: PAYMENT_INCLUDE });
 
 export interface ListFilters {
