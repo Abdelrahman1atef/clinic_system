@@ -42,7 +42,8 @@ router.post('/login', requireJsonBody, signinLimit, validateLogin, validateReque
 router.post('/refresh', requireSameSiteRequest, refreshLimit, validateRefresh, validateRequest, refresh);
 router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, logout);
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
-router.post('/reset-password', resetLimit, validateResetPassword, validateRequest, resetPassword);
+// Audit SEC-03 (finish plan B1): a reset signs the person in and sets the session cookie, so it is JSON only like the sign-in.
+router.post('/reset-password', requireJsonBody, resetLimit, validateResetPassword, validateRequest, resetPassword);
 router.get('/status', authenticate, tenantStatus);
 // 028 (§25 P47): public by nature - the one-time hand-off code from the console is the credential, accepted only from a platform address; a support token ends its own session.
 router.post('/support-session', requireAllowedAddress, supportExchangeLimit, validateExchange, validateRequest, supportSession.exchange);

@@ -35,6 +35,14 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   // 053 (MVP v1.51 §28 RX22): support may read prescriptions but never create, issue, cancel or correct one.
   { methods: WRITES, pattern: /^\/prescriptions(\/|$)/, why: 'prescriptions' },
   { methods: WRITES, pattern: /^\/encounters\/[^/]+\/prescriptions(\/|$)/, why: 'prescriptions' },
+  // Audit SEC-12 (finish plan B1, 2026-10-31): the 034 / 035 surfaces — whole-clinic export and deletion, the clinic's address and domains,
+  // the PDPL register, and the person's own clinic list and switch — stay with the clinic's people.
+  { methods: null, pattern: /^\/tenant-exports(\/|$)/, why: 'clinic data export' },
+  { methods: WRITES, pattern: /^\/tenant-deletion(\/|$)/, why: 'clinic deletion' },
+  { methods: WRITES, pattern: /^\/domains(\/|$)/, why: 'custom domains' },
+  { methods: WRITES, pattern: /^\/organization\/address(\/|$)/, why: 'clinic address' },
+  { methods: WRITES, pattern: /^\/data-requests(\/|$)/, why: 'data requests' },
+  { methods: null, pattern: /^\/auth\/(memberships|switch|choose)(\/|$)/, why: 'memberships and clinic switching' },
   // 053 phase 1b (RX17, RX18, RX22): nor send one to the patient (`/prescriptions/:id/send`, covered above), nor keep sets.
   { methods: WRITES, pattern: /^\/prescription-sets(\/|$)/, why: 'prescriptions' },
 ];
