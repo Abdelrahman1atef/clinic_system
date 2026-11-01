@@ -29,6 +29,31 @@ export const registerSessionPlanLookup = (next: SessionPlanLookup) => {
 /** The plan, or `null` when it is not the organisation's (or nothing is registered). */
 export const sessionPlanOf = (plan_id: string, organization_id: string): Promise<SessionPlanRef | null> => (lookup ? lookup(plan_id, organization_id) : Promise.resolve(null));
 
+/** The session label of an appointment of a plan, as the Today board and the appointment read show it (`plan_session`). */
+export interface SessionLabel {
+  plan_id: string;
+  plan_number: string;
+  number: number | null;
+  of: number | null;
+}
+
+export type SessionLabelLookup = (plan_ids: string[], organization_id: string) => Promise<Map<string, SessionLabel>>;
+
+let labelLookup: SessionLabelLookup | null = null;
+
+export const registerSessionLabelLookup = (next: SessionLabelLookup) => {
+  labelLookup = next;
+};
+
+/**
+ * Walk 2026-11-01 (W1): the label of each of these appointments (by appointment id) - the appointment read carries it so the dialog
+ * opened from the calendar reads like the Today card. Nothing registered = no labels.
+ */
+export const sessionLabelsOfAppointments = async (rows: { id: string; treatment_plan_id?: string | null }[], organization_id: string): Promise<Map<string, SessionLabel>> => {
+  const plans = [...new Set(rows.flatMap((r) => (r.treatment_plan_id ? [r.treatment_plan_id] : [])))];
+  return labelLookup && plans.length > 0 ? labelLookup(plans, organization_id) : new Map();
+};
+
 /**
  * The plan must exist in the organisation (404 `errors.treatment_plan_not_found`), belong to the patient (404 as well — another
  * patient's plan is not found) and be open for sessions (400 `errors.plan_not_open_for_sessions`).

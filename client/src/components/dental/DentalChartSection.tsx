@@ -6,7 +6,7 @@ import * as documentsApi from '../../api/documents';
 import * as patientsApi from '../../api/patients';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, useToast } from '../ui';
+import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, cn, useToast } from '../ui';
 import ToothChart from './ToothChart';
 import ToothPanel from './ToothPanel';
 import ConditionDialog from './ConditionDialog';
@@ -559,7 +559,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           </Button>
         </div>
       )}
-      <div dir="ltr" ref={chartRef} className="touch-pan-x touch-pan-y overflow-auto" data-testid="chart-touch" {...touch.handlers}>
+      <div dir="ltr" ref={chartRef} className={cn('touch-pan-x touch-pan-y', touch.zoomed && 'overflow-auto')} data-testid="chart-touch" {...touch.handlers}>
         <div style={touch.zoomed ? { transform: `scale(${touch.scale})`, transformOrigin: touch.scale > 1 ? '0 0' : '50% 0' } : undefined}>
           <ToothChart
             teeth={visibleTeeth(teeth, { hideWisdom, selectedIds, arch })}

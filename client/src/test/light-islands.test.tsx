@@ -15,7 +15,6 @@ const kitDir = path.resolve(srcDir, '../../packages/ui/src');
 const read = (file: string) => fs.readFileSync(file, 'utf8');
 
 const ISLANDS = [
-  'components/dental/ToothChart.tsx', // both chart styles, their legends, the tooth picker drawing
   'components/perio/PerioGraph.tsx', // exam, history and comparison graphs
   'components/perio/PerioHeatmap.tsx',
   'components/perio/Perio3DView.tsx',
@@ -43,15 +42,17 @@ describe('light islands (030)', () => {
     expect(read(path.join(kitDir, 'BarChart.tsx'))).not.toMatch(/LIGHT_ISLAND|lightIslandClassName/);
   });
 
-  it('the tooth chart renders inside a light island even on a dark page', () => {
+  // Owner 2026-10-31 (reverses 030 T4 for the tooth chart): the chart, its legend and the pickers follow the page's theme.
+  it('the tooth chart is not an island: it follows a dark page', () => {
+    expect(read(path.join(srcDir, 'components/dental/ToothChart.tsx'))).not.toMatch(/LIGHT_ISLAND|lightIslandClassName/);
     render(
       <div data-theme="dark">
         <ToothChart teeth={[toothFor(3), toothFor(14)]} selectedToothIds={[]} onSelect={() => {}} labelMode="universal" style="basic" />
       </div>
     );
-    const island = screen.getByTestId('tooth-chart-island');
-    expect(island).toHaveAttribute('data-theme', 'light');
-    expect(island).toHaveClass('light-island');
+    const wrapper = screen.getByTestId('tooth-chart');
+    expect(wrapper).not.toHaveAttribute('data-theme');
+    expect(wrapper).not.toHaveClass('light-island');
   });
 
   it('a report bar chart follows a dark page', () => {

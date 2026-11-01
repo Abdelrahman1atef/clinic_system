@@ -5,7 +5,8 @@
  * Registers the plan lookup of the session seam on import (`treatment-plan.hooks.ts` loads this file).
  */
 import { conflict, notFound, validationError } from '../../shared/errors';
-import { registerSessionPlanLookup, SESSION_PLAN_STATUSES } from '../../shared/session-plan';
+import { registerSessionLabelLookup, registerSessionPlanLookup, SESSION_PLAN_STATUSES } from '../../shared/session-plan';
+import { invalidateAvailability } from '../../shared/cache';
 import { isoDate } from '../../shared/time';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as repo from './treatment-plan.sessions.repository';
@@ -48,6 +49,9 @@ export const setExpectedSessions = async (id: string, body: Record<string, unkno
     session_count_changed_at: new Date(),
     session_count_changed_by: actor.id,
   });
+  // The appointment read carries "Session k of N": the branch's cached day list must not show the old N (the acting branch only - a plan
+  // booked in another branch refreshes within the cache's 60 s).
+  await invalidateAvailability(actor.organization_id, actor.branch_id);
   return sessionsOfPlan(id, actor.organization_id);
 };
 
@@ -154,6 +158,9 @@ export const sessionLabels = async (plan_ids: string[], organization_id: string)
   }
   return { byAppointment, byEncounter };
 };
+
+// Walk 2026-11-01 (W1): the appointment read carries the label too (the dialog opened from the calendar).
+registerSessionLabelLookup(async (plan_ids, organization_id) => (await sessionLabels(plan_ids, organization_id)).byAppointment);
 
 /** FR-002: recording a procedure of a plan makes that plan the visit's, when it has none yet. */
 export const linkVisitToPlan = (encounter_id: string, plan_id: string) => repo.linkEncounterIfUnset(encounter_id, plan_id);
