@@ -257,7 +257,15 @@ export const setActiveBranchHeader = (branchId: string | null) => {
   activeBranch = branchId;
 };
 
+/**
+ * SEC-05 (finish plan D1): the server ends a session after an hour without a real request, so the client counts the same
+ * thing - the time of its last request through `api` (a token refresh goes around it and is not activity, as on the server).
+ */
+let lastActivity = Date.now();
+export const lastActivityAt = (): number => lastActivity;
+
 api.interceptors.request.use((config) => {
+  lastActivity = Date.now();
   config.headers.set('Accept-Language', i18n.language || 'en');
   if (activeBranch) config.headers.set('X-Branch-Id', activeBranch);
   else config.headers.delete('X-Branch-Id');

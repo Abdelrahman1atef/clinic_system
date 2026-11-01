@@ -5503,6 +5503,10 @@
       "first_appointment": "Book your first appointment"
     }
   },
+  "session_watch": {
+    "warning": "You will be signed out in about {{minutes}} min because of no activity.",
+    "stay": "Stay signed in"
+  },
   "setup": {
     "banner_one": "Your clinic is not ready — {{count}} required step is left, and some actions are refused until it is done.",
     "banner_other": "Your clinic is not ready — {{count}} required steps are left, and some actions are refused until they are done.",
