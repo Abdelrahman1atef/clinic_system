@@ -110,7 +110,7 @@ describe('<BillingTab>', () => {
     await user.click(await screen.findByRole('button', { name: 'Record payment on invoice INV-2026-00001' }));
     expect(await screen.findByLabelText(/Amount/)).toHaveValue(100);
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '100.00' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '100.00' }), expect.any(String)));
     await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
