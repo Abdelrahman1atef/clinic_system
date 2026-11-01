@@ -492,7 +492,7 @@ export function BookAppointmentDialog({ open, onClose, onBooked, providers, room
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-3">
           <Select name="room_id" label={t('appointments.room')} value={roomId} error={form.fieldErrors.room_id} onChange={(e) => setRoomId(e.target.value)} options={[{ value: '', label: t('appointments.no_room') }, ...rooms.filter((r) => r.status === 'active').map((r) => ({ value: r.id, label: r.name }))]} />
-          <Select name="type" label={t('appointments.type')} hint={category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
+          <Select name="type" label={t('appointments.type')} hint={planId ? t('treatmentSessions.type_hint', { plan: openPlans.find((p) => p.id === planId)?.plan_number ?? '' }) : category ? bookingHint(category, t, i18n.language === 'ar') : undefined} value={type} onChange={(e) => { setTypeTouched(true); setType(e.target.value as appointmentsApi.AppointmentType); }} options={appointmentsApi.APPOINTMENT_TYPES.map((v) => ({ value: v, label: t(`appointments.types.${v}`) }))} />
           <FollowUpBasisNote basis={category?.follow_up_basis} />
           {openPlans.length > 0 && (
             <Select

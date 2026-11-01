@@ -15,5 +15,12 @@ export const formatMoney = (amount: number | string, currency: string, language:
   );
 };
 
+/** Walk 2026-11-01: the same number as `formatMoney`, without the currency (a table cell whose header says what it is) - one digit style per language. */
+export const formatPlainAmount = (amount: number | string, currency: string, language: string): string => {
+  const value = Number(amount);
+  const digits = minorDigits(currency || 'SAR');
+  return new Intl.NumberFormat(language === 'ar' ? 'ar-SA-u-nu-arab' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number.isFinite(value) ? value : 0);
+};
+
 /** A 2-decimal string without its sign ("-92.00" → "92.00"): a credit due is shown as a positive amount with its own label. */
 export const magnitude = (amount: string): string => (amount.startsWith('-') ? amount.slice(1) : amount);
