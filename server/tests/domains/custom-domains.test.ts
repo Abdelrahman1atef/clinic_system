@@ -3,6 +3,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { env } from '../../src/config/env';
+import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, type SeededContext } from '../setup/auth';
 import { invalidateHosts } from '../../src/shared/cache';
@@ -141,6 +142,19 @@ describe('certificates', () => {
     expect((await ask('smile.clinics.test')).status).toBe(403);
     expect((await request(app).get('/internal/tls-ask').query({ domain: 'smile.clinics.test', token: 'secret-token' })).status).toBe(200);
     mutableEnv.TLS_ASK_TOKEN = '';
+  });
+});
+
+describe('the certificate question is throttled (audit T2-2)', () => {
+  afterEach(() => setLimitOverride('tls-ask', undefined));
+
+  it('answers 429 once the shared window is used up, and the answer carries no certificate decision', async () => {
+    await redis.flushdb();
+    setLimitOverride('tls-ask', 2);
+    const ask = () => request(app).get('/internal/tls-ask').query({ domain: 'smile.clinics.test' });
+    expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(429);
   });
 });
 

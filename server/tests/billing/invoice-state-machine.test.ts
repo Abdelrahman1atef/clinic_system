@@ -36,10 +36,11 @@ describe('billing: invoice state machine', () => {
   afterAll(disconnectDb);
 
   it('keeps the transition table of the data model', () => {
-    expect(INVOICE_TRANSITIONS).toEqual({ issue: ['draft'], cancel: ['draft', 'issued'] });
+    // Audit FIN-14 (owner decision D2): only a draft is cancelled; an issued invoice is corrected with a credit note.
+    expect(INVOICE_TRANSITIONS).toEqual({ issue: ['draft'], cancel: ['draft'] });
     for (const status of STATUSES) {
       expect(canTransition('issue', status)).toBe(status === 'draft');
-      expect(canTransition('cancel', status)).toBe(status === 'draft' || status === 'issued');
+      expect(canTransition('cancel', status)).toBe(status === 'draft');
     }
   });
 
@@ -64,22 +65,26 @@ describe('billing: invoice state machine', () => {
       expect(res.body.data.status).toBe('cancelled');
     });
 
-    it('issued -> cancelled while no money moved', async () => {
-      const res = await act(await invoiceIn('issued'), 'cancel');
-      expect(res.status).toBe(200);
-      expect(res.body.data.status).toBe('cancelled');
+    it.each(['issued', 'partially_paid', 'paid', 'overdue', 'refunded'] as const)('refuses an %s invoice with 409 - it is corrected with a credit note (FIN-14)', async (status) => {
+      const res = await act(await invoiceIn(status), 'cancel');
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
-    it.each(['partially_paid', 'paid', 'overdue', 'cancelled', 'refunded'] as const)('refuses %s with 409', async (status) => {
-      const res = await act(await invoiceIn(status), 'cancel');
+    it('refuses an already cancelled invoice with 409', async () => {
+      const res = await act(await invoiceIn('cancelled'), 'cancel');
       expect(res.status).toBe(409);
       expect(res.body.message).toBe(msg('invoice.invalid_transition'));
     });
 
-    it.each(['draft', 'issued', 'partially_paid', 'paid'] as const)('refuses a %s invoice that has payments (has_payments)', async (status) => {
-      const res = await act(await invoiceIn(status, true), 'cancel');
-      expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('invoice.has_payments'));
+    it('refuses a draft that has payments (has_payments); an issued one that has payments is not cancellable at all', async () => {
+      const draft = await act(await invoiceIn('draft', true), 'cancel');
+      expect(draft.status).toBe(409);
+      expect(draft.body.message).toBe(msg('invoice.has_payments'));
+      for (const status of ['issued', 'partially_paid', 'paid'] as const) {
+        const res = await act(await invoiceIn(status, true), 'cancel');
+        expect([status, res.status, res.body.message]).toEqual([status, 409, msg('invoice.issued_not_cancellable')]);
+      }
     });
   });
 

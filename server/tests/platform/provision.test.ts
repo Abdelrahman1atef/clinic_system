@@ -107,7 +107,7 @@ describe('POST /platform/tenants', () => {
   it('audit C5-22: the currency must be a real ISO 4217 code (any case, stored upper-case) - three letters are not enough', async () => {
     for (const currency of ['ABC', 'XXZ', 'sa', 'SARR', '']) {
       const res = await create(body({ organization: { currency } }));
-      expect([currency, res.status]).toEqual([currency, 422]);
+      expect([currency, res.status]).toEqual([currency, 400]);
     }
     expect(await orgCount()).toBe(0);
     const ok = await create(body({ organization: { currency: 'egp' } }));

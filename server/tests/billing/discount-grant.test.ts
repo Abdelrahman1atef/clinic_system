@@ -216,7 +216,9 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
     it('the consultation line cannot be re-kinded into a catalogue line to pass under a cheap service price: refused for the desk (403)', async () => {
       await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 300, follow_up_fee: 0 } });
       const cheap = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Fifty service', duration: 30, default_price: 50, dental_kind: 'filling' } });
-      const apt = await createAppointment(ctx, { status: 'checked_in', startTime: '07:15' });
+      // A patient of its own: an earlier follow-up of the shared one would make this arrival a free follow-up (no consultation line).
+      const fresh = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-DSC-RK', first_name: 'Rekind', last_name: 'Case', phone: '+966500008597' } });
+      const apt = await createAppointment(ctx, { status: 'checked_in', startTime: '07:15', patientId: fresh.id });
       const made = await send('post', ctx.receptionist.token, `appointments/${apt.id}/invoice`);
       expect([200, 201]).toContain(made.status);
       const invoice = (made.body.data.invoice ?? made.body.data) as { items: { id: string; line_kind: string }[] };

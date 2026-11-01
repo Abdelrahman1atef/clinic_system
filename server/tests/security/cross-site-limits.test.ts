@@ -33,6 +33,19 @@ describe('cross-site posts cannot use up the sign-in and refresh limits (audit A
     expect((await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: 'Wrong-Pass1' })).status).toBe(401);
   });
 
+  // Audit SEC-03 (finish plan B1): login CSRF — these routes set the session cookie, so a form post from another site must not reach them.
+  it.each([
+    ['/api/v1/auth/reset-password', { token: 'x'.repeat(40), password: 'Another-Pass1' }],
+    ['/api/v1/auth/factor/verify', { challenge_token: 'x', code: '123456' }],
+    ['/api/v1/auth/factor/setup', { challenge_token: 'x' }],
+    ['/api/v1/auth/factor/confirm', { challenge_token: 'x', code: '123456' }],
+  ])('refuses %s sent as a form (415)', async (url, body) => {
+    const form = await request(app).post(url).type('form').send(body);
+    expect(form.status).toBe(415);
+    const multipart = await request(app).post(url).field('code', '123456');
+    expect(multipart.status).toBe(415);
+  });
+
   it('refuses cross-site refreshes before they take a slot of the refresh limit', async () => {
     setLimitOverride('refresh', 2);
     for (let i = 0; i < 4; i += 1) {
