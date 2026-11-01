@@ -1958,6 +1958,8 @@ export const cancelInvoice = async (id: string, reason: string, actor: Actor) =>
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
+    // Audit FIN-14 (D2): cancel is for drafts only; an issued invoice is corrected by a credit note (older cancelled invoices stay as they are).
+    if (locked.status !== 'draft') throw conflict('invoice.issued_not_cancellable');
     if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
     if (!canTransition('cancel', locked.status)) throw conflict('invoice.invalid_transition');
     await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });

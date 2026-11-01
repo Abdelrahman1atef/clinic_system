@@ -3583,8 +3583,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     refunds. Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
     (or `refunded` when every payment was refunded and the balance was cleared by credit notes); some patient money
     paid → `partially_paid`; none → `issued`; past `due_date` with a patient balance → `overdue` (rule 23).
-19. **Cancel**: drafts, and issued invoices without payments, can be cancelled with a reason (Invoices Update); an
-    invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
+19. **Cancel**: drafts can be cancelled with a reason (Invoices Update). *Audit FIN-14, owner decision D2 (2026-10-31)*: an **issued
+    invoice is never cancelled** — it is corrected with a credit note (an e-invoice may not be modified or cancelled after issue); invoices
+    cancelled before this change stay as they are. An invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
     cancels its draft (reason `visit cancelled`); refresh and issue refuse a cancelled encounter's draft. Cancelled
     invoices keep their number. *v1.50*: an **encounter** whose live invoice is issued, partially paid, paid, overdue or
     refunded and not fully credited (`credit_patient` + `credit_insurer` below its `total`) cannot be cancelled — 409
