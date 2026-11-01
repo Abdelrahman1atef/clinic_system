@@ -165,7 +165,10 @@ describe('<Invoice>', () => {
     expect(dialog.getByLabelText(/^Description/)).toHaveValue('Scaling');
     expect(dialog.getByLabelText('Unit price')).toHaveValue(60);
     await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(invoicesApi.addItem).toHaveBeenCalledWith('inv1', expect.objectContaining({ description: 'Scaling', service_id: 's1', unit_price: '60.00', vat_exempt: true, quantity: 1 })));
+    await waitFor(() => expect(invoicesApi.addItem).toHaveBeenCalledWith('inv1', expect.objectContaining({ description: 'Scaling', service_id: 's1', unit_price: '60.00', quantity: 1 })));
+    // 061 (owner decision 2026-10-31): a service line's tax follows its service — the flag is not sent, and the toggle is gone.
+    expect(vi.mocked(invoicesApi.addItem).mock.calls[0][1]).not.toHaveProperty('vat_exempt');
+    expect(dialog.queryByLabelText('VAT-exempt line')).toBeNull();
   });
 
   it('edits and removes a line of a draft', async () => {

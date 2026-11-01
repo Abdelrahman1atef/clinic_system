@@ -65,7 +65,7 @@ const CARD: appointmentsApi.TodayCard = {
 };
 
 const CATEGORY: appointmentsApi.VisitCategoryInfo = {
-  category: 'follow_up', anchor: { encounter_id: 'e0', date: '2026-09-20' }, follow_ups_since: 2, last_follow_up_date: '2026-10-09', window_days: 14,
+  category: 'follow_up', anchor: { appointment_id: 'e0', date: '2026-09-20' }, follow_ups_since: 2, last_follow_up_date: '2026-10-09', window_days: 14,
 };
 
 const Where = () => {

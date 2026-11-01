@@ -105,6 +105,8 @@ export interface BookInput {
   waitlist_id?: string;
   /** MVP v1.16 §8 rule 17: the past no-show or cancelled appointment this booking replaces. */
   rebooked_from?: string;
+  /** 056 (MVP v1.56 §8): the open treatment plan this booking is a session of. */
+  treatment_plan_id?: string;
 }
 
 export interface CalendarGroup {
@@ -220,7 +222,7 @@ export const calls = async (q: { branch_id?: string; date?: string } = {}): Prom
   (await api.get<{ call_mode: CallMode; calls: CallEntry[] }>('/appointments/calls', { params: clean(q) })).data;
 
 /** Owner 2026-10-23 (MVP v1.37 §8 rule 23): book the clinic's current minute and check in — never refused by hours or slots. */
-export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string }): Promise<Appointment & { warnings: string[] }> =>
+export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string; treatment_plan_id?: string }): Promise<Appointment & { warnings: string[] }> =>
   (await api.post<Appointment & { warnings: string[] }>('/appointments/walk-in', input)).data;
 export const start = action('start');
 export const complete = action('complete');
@@ -347,6 +349,10 @@ export interface TodayCard {
   visit_category?: VisitCategory | null;
   /** 021 US20: completed follow-ups with the provider since the anchoring consultation (0 for a new consultation). */
   follow_ups_since_consultation?: number;
+  /** 054 (MVP v1.54 FR-005): why the card is a follow-up or a new consultation (absent on answers from before 054). */
+  follow_up_basis?: FollowUpBasis | null;
+  /** 056 (MVP v1.56): this appointment is a session of an open treatment plan - its place among the plan's sessions (`null` = greyed). */
+  plan_session?: PlanSessionLabel | null;
   /**
    * 022: the visit's live invoice (`null` = none yet or no Invoices Read; absent on answers from before 022). 052 (MVP v1.50 §8 rule
    * 21): the one a visit shows among several (its draft first); `source` — the visit's own (`visit`, an open visit's sent bill too)
@@ -429,6 +435,8 @@ export interface TodayStats {
   /** The booked ones by visit category. */
   new_consultations: number;
   follow_ups: number;
+  /** 056: booked sessions of an open treatment plan. */
+  treatment_sessions?: number;
 }
 
 /** A doctor with own scope gets their own patients' figures; the others the branch's (or one provider on request). */
@@ -440,12 +448,36 @@ export const reschedule = async (id: string, input: { date?: string; start_time?
 
 // ---- 021 US20 visit category (MVP v1.16 §9 rule 23, §8 rule 20) ------------------------------------------------
 
-export type VisitCategory = 'new_consultation' | 'follow_up';
+export type VisitCategory = 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
+
+/** 056 (MVP v1.56 FR-005): *Session 2 of 3 - TP-...* (`of` is `null` while the plan has no estimate). */
+export interface PlanSessionLabel {
+  plan_id: string;
+  plan_number: string;
+  number: number | null;
+  of: number | null;
+}
+
+/** 054 (MVP v1.54 FR-005): the reasons a visit is a follow-up or a new consultation. */
+export type FollowUpReason = 'first_visit' | 'in_window' | 'allowance_used' | 'window_passed' | 'case_closed';
+
+export interface FollowUpBasis {
+  reason: FollowUpReason;
+  /** The consultation that anchors (or anchored) the window — `null` without one. */
+  anchor: { date: string; appointment_id: string; provider: { id: string; name: string; name_ar: string } | null } | null;
+  /** The last day the window covers. */
+  window_ends_on: string | null;
+  /** Follow-ups that used the allowance, and how many the window holds (`null` = no limit). */
+  used: number;
+  allowed: number | null;
+}
 
 export interface VisitCategoryInfo {
   category: VisitCategory;
   /** The consultation that makes the visit a follow-up (`null` for a new consultation). */
-  anchor: { encounter_id: string; date: string } | null;
+  anchor: { appointment_id: string; date: string } | null;
+  /** 054: why — shown by the alert on booking, check-in and the Today card. */
+  follow_up_basis?: FollowUpBasis;
   /** Completed follow-ups with the provider since that consultation. */
   follow_ups_since: number;
   /** The follow-up date the provider set on their last visit, if any. */

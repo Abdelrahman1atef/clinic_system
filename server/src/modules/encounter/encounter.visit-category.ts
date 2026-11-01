@@ -3,15 +3,20 @@
  * - `GET /appointments/visit-category` (mounted in `app.ts` before the appointments router) for the booking dialog and
  *   the pre-visit box: the rule's answer for a patient, a provider and a day;
  * - the Today board's `visit_category` and `follow_ups_since_consultation` card fields (module import = registration):
- *   the category fixed on the card's visit once it has started, else the rule's answer for the card's day.
+ *   the category fixed on the card's arrival once it arrived, else the rule's answer for the card's day.
  * The appointment module imports nothing from here.
+ *
+ * 054 (MVP v1.54 §9 rule 23): the rule reads ARRIVALS (`arrivalCategoryFor`) — the paid check-in anchors the window whether or
+ * not the doctor opened the visit — and every answer carries `follow_up_basis` (why, which consultation, until when, how many used).
  */
 import { notFound } from '../../shared/errors';
-import { addDays, nowInZone, parseDate } from '../../shared/time';
-import { visitCategoryFor, type VisitCategory } from '../../shared/visit-category';
+import { addDays, nowInZone } from '../../shared/time';
+import { arrivalCategoryFor, type ArrivalCategoryResult, type VisitCategory } from '../../shared/visit-category';
 import { consultationFee } from '../../shared/billing-math';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as repo from './encounter.repository';
+import * as arrivals from './encounter.arrival.repository';
+import { toEntry } from './encounter.arrival';
 import { categorySettings, type Actor, type Scope } from './encounter.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
 
@@ -21,6 +26,31 @@ export interface VisitCategoryQuery {
   /** `YYYY-MM-DD`; the organisation's today when omitted. */
   date?: string;
 }
+
+/** The answer's `follow_up_basis` (FR-005) — the anchor's provider with the name in both languages. */
+const basisOf = async (result: ArrivalCategoryResult, organization_id: string, extraUsed = 0) => {
+  const anchor = result.basis.anchor;
+  const provider = anchor ? await arrivals.findProviderNames(anchor.provider_id, organization_id) : null;
+  return {
+    reason: result.basis.reason,
+    anchor: anchor
+      ? {
+          date: anchor.date,
+          appointment_id: anchor.id,
+          provider: provider
+            ? {
+                id: provider.id,
+                name: `${provider.first_name} ${provider.last_name}`.trim(),
+                name_ar: `${provider.first_name_ar ?? provider.first_name} ${provider.last_name_ar ?? provider.last_name}`.trim(),
+              }
+            : null,
+        }
+      : null,
+    window_ends_on: result.basis.window_ends_on,
+    used: result.basis.used + extraUsed,
+    allowed: result.basis.allowed,
+  };
+};
 
 /**
  * `GET /appointments/visit-category` — Appointments Read with its scope (§20 v1.16 note): an own-scope reader (a
@@ -37,21 +67,15 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   if (!provider?.is_provider) throw notFound('errors.provider_not_found');
 
   const day = q.date ?? nowInZone(settings.timezone).date;
-  // Every visit up to the day (the last follow-up date may be older than the window); the rule trims by time zone.
-  const history = await repo.findVisitHistory({
-    organization_id: actor.organization_id,
-    patient_ids: [q.patient_id],
-    provider_ids: [q.provider_id],
-    until: parseDate(addDays(day, 2)),
-  });
-  const answer = visitCategoryFor({
+  // Every arrival up to the day (the last follow-up date may be older than the window); the rule trims by the anchor's window.
+  const history = await arrivals.findArrivalHistory({ organization_id: actor.organization_id, patient_ids: [q.patient_id], provider_ids: [q.provider_id], until: day });
+  const answer = arrivalCategoryFor({
     provider_id: q.provider_id,
     day,
-    timeZone: settings.timezone,
     windowDays: settings.follow_up_window_days,
-    encounters: history,
     // 052 (MVP v1.50 §9 rule 23): the allowance used up makes the visit a new consultation (its fee, a new window).
     freeFollowUps: settings.free_follow_ups,
+    entries: history.map(toEntry),
   });
   // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
   const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
@@ -62,7 +86,11 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
     settings: { default_new_consultation_fee: units(fees.organization?.default_new_consultation_fee), default_follow_up_fee: units(fees.organization?.default_follow_up_fee) },
   });
   return {
-    ...answer,
+    category: answer.category,
+    anchor: answer.basis.anchor && answer.category === 'follow_up' ? { appointment_id: answer.basis.anchor.id, date: answer.basis.anchor.date } : null,
+    follow_ups_since: answer.follow_ups_since,
+    last_follow_up_date: answer.last_follow_up_date,
+    follow_up_basis: await basisOf(answer, actor.organization_id),
     window_days: settings.follow_up_window_days,
     // 052 (v1.50): the clinic's free follow-ups in the window (`null` = no limit).
     free_follow_ups: settings.free_follow_ups,
@@ -78,41 +106,54 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
 interface BoardCategory {
   visit_category: VisitCategory;
   follow_ups_since_consultation: number;
+  follow_up_basis: Awaited<ReturnType<typeof basisOf>>;
 }
 
 const loadBoardCategories = async (refs: TodayAppointmentRef[], actor: Actor) => {
   const settings = await categorySettings(actor.organization_id);
   const days = refs.map((r) => r.date).sort();
   const started = refs.flatMap((r) => (r.encounter_id ? [r.encounter_id] : []));
-  const [history, fixed] = await Promise.all([
-    repo.findVisitHistory({
+  const [history, fixed, planContext] = await Promise.all([
+    arrivals.findArrivalHistory({
       organization_id: actor.organization_id,
       patient_ids: [...new Set(refs.map((r) => r.patient_id))],
       provider_ids: [...new Set(refs.map((r) => r.provider_id))],
-      // An organisation's day lies within a day either side of the same UTC day; the rule trims the rest.
-      from: parseDate(addDays(days[0], -(settings.follow_up_window_days + 1))),
-      until: parseDate(addDays(days[days.length - 1], 2)),
+      // A window may be as long as 365 days (snapshotted on its anchor) — the rule trims the rest.
+      from: addDays(days[0], -366),
+      until: days[days.length - 1],
     }),
     started.length > 0 ? repo.findVisitCategories(started) : Promise.resolve([]),
+    arrivals.findPlanContext(actor.organization_id, refs.map((r) => r.id), [...new Set(refs.map((r) => r.patient_id))]),
   ]);
 
-  const byPatient = new Map<string, repo.VisitHistoryRow[]>();
+  const byPatient = new Map<string, arrivals.ArrivalRow[]>();
   for (const row of history) byPatient.set(row.patient_id, [...(byPatient.get(row.patient_id) ?? []), row]);
   const fixedById = new Map(fixed.map((e) => [e.id, e.visit_category]));
 
   const values = new Map<string, BoardCategory>();
   for (const ref of refs) {
-    const rule = visitCategoryFor({
+    const mine = byPatient.get(ref.patient_id) ?? [];
+    const rule = arrivalCategoryFor({
       provider_id: ref.provider_id,
       day: ref.date,
-      timeZone: settings.timezone,
       windowDays: settings.follow_up_window_days,
-      encounters: byPatient.get(ref.patient_id) ?? [],
-      excludeEncounterId: ref.encounter_id,
       freeFollowUps: settings.free_follow_ups,
+      entries: mine.map(toEntry),
+      excludeId: ref.id,
     });
-    const category = (ref.encounter_id ? fixedById.get(ref.encounter_id) : undefined) ?? rule.category;
-    values.set(ref.id, { visit_category: category, follow_ups_since_consultation: category === 'follow_up' ? rule.follow_ups_since : 0 });
+    // An arrived card shows what was fixed at its arrival; an old visit without that shows the visit's own; else the rule's answer.
+    const stamped = mine.find((row) => row.id === ref.id)?.category;
+    // Before the arrival (D6) the card predicts what the arrival will decide: a session of the plan it is booked for, or pending the doctor's call.
+    const predicted: VisitCategory | undefined = planContext.linkedToOpenPlan.has(ref.id)
+      ? 'treatment_session'
+      : planContext.unlinked.has(ref.id) && planContext.patientsWithOpenPlan.has(ref.patient_id) ? 'pending_classification' : undefined;
+    const category = stamped ?? (ref.encounter_id ? fixedById.get(ref.encounter_id) : undefined) ?? predicted ?? rule.category;
+    values.set(ref.id, {
+      visit_category: category,
+      follow_ups_since_consultation: category === 'follow_up' ? rule.follow_ups_since : 0,
+      // An arrived follow-up has used its own place of the allowance — the answer for "before it" counts one less.
+      follow_up_basis: await basisOf(rule, actor.organization_id, stamped === 'follow_up' && rule.category === 'follow_up' ? 1 : 0),
+    });
   }
   return values;
 };
@@ -135,3 +176,4 @@ const cardField = <K extends keyof BoardCategory>(key: K) => async (refs: TodayA
 
 registerTodayCardField({ key: 'visit_category', fallback: null, load: cardField('visit_category') });
 registerTodayCardField({ key: 'follow_ups_since_consultation', fallback: 0, load: cardField('follow_ups_since_consultation') });
+registerTodayCardField({ key: 'follow_up_basis', fallback: null, load: cardField('follow_up_basis') });

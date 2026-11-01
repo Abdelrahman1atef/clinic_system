@@ -8,7 +8,7 @@ import { createAppointment, dayFromToday, seedCycleContext, startVisit, type Cyc
 interface Card {
   appointment: { id: string; status: string };
   provider: { id: string };
-  visit_category: 'new_consultation' | 'follow_up' | null;
+  visit_category: 'new_consultation' | 'follow_up' | 'treatment_session' | null;
 }
 
 interface Stats {
@@ -20,6 +20,7 @@ interface Stats {
   no_show: number;
   new_consultations: number;
   follow_ups: number;
+  treatment_sessions: number;
 }
 
 /**
@@ -39,6 +40,7 @@ const countsOf = (cards: Card[]): Stats => {
     no_show: status('no_show'),
     new_consultations: booked.filter((c) => c.visit_category === 'new_consultation').length,
     follow_ups: booked.filter((c) => c.visit_category === 'follow_up').length,
+    treatment_sessions: booked.filter((c) => c.visit_category === 'treatment_session').length,
   };
 };
 
@@ -109,14 +111,14 @@ describe('GET /appointments/today/stats', () => {
   it('counts the branch for the owner: the eight figures, matching the board', async () => {
     const res = await stats(ctx.ownerToken);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ booked: 9, awaiting_payment: 1, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 8, follow_ups: 1 });
+    expect(res.body.data).toEqual({ booked: 9, awaiting_payment: 1, waiting: 2, in_chair: 1, done: 1, no_show: 1, new_consultations: 8, follow_ups: 1, treatment_sessions: 0 });
     expect(res.body.data).toEqual(await boardCounts(ctx.ownerToken));
   });
 
   it('counts only the doctor\'s own patients (own scope), whatever provider they ask for', async () => {
     const res = await stats(ctx.doctor.token);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ booked: 7, awaiting_payment: 1, waiting: 1, in_chair: 1, done: 1, no_show: 1, new_consultations: 6, follow_ups: 1 });
+    expect(res.body.data).toEqual({ booked: 7, awaiting_payment: 1, waiting: 1, in_chair: 1, done: 1, no_show: 1, new_consultations: 6, follow_ups: 1, treatment_sessions: 0 });
     expect(res.body.data).toEqual(await boardCounts(ctx.doctor.token));
     expect((await stats(ctx.doctor.token, `?provider_id=${ctx.otherDoctor.id}`)).body.data).toEqual(res.body.data);
   });
@@ -128,7 +130,7 @@ describe('GET /appointments/today/stats', () => {
     expect(res.body.data.booked).toBe(9);
 
     const one = await stats(ctx.ownerToken, `?provider_id=${ctx.otherDoctor.id}`);
-    expect(one.body.data).toEqual({ booked: 2, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 2, follow_ups: 0 });
+    expect(one.body.data).toEqual({ booked: 2, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 2, follow_ups: 0, treatment_sessions: 0 });
     expect(one.body.data).toEqual(await boardCounts(ctx.ownerToken, `?provider_id=${ctx.otherDoctor.id}`));
   });
 
@@ -147,7 +149,7 @@ describe('GET /appointments/today/stats', () => {
     expect(tomorrow.body.data).toEqual(await boardCounts(ctx.ownerToken, `?date=${dayFromToday(1)}`));
 
     const north = await stats(ctx.ownerToken, `?branch_id=${ids.northBranch}`);
-    expect(north.body.data).toEqual({ booked: 1, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 1, follow_ups: 0 });
+    expect(north.body.data).toEqual({ booked: 1, awaiting_payment: 0, waiting: 1, in_chair: 0, done: 0, no_show: 0, new_consultations: 1, follow_ups: 0, treatment_sessions: 0 });
 
     expect((await stats(ctx.ownerToken, '?branch_id=00000000-0000-4000-8000-000000000000')).status).toBe(404);
     expect((await stats(ctx.ownerToken, '?date=tomorrow')).status).toBe(400);
@@ -156,7 +158,7 @@ describe('GET /appointments/today/stats', () => {
 
   it('answers zeros for a day without appointments', async () => {
     const res = await stats(ctx.ownerToken, `?date=${dayFromToday(30)}`);
-    expect(res.body.data).toEqual({ booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
+    expect(res.body.data).toEqual({ booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0, treatment_sessions: 0 });
   });
 
   it('refuses a caller without appointments:read (403)', async () => {

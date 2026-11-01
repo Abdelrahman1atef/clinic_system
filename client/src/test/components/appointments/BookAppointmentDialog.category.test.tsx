@@ -29,7 +29,7 @@ const drB: providersApi.Provider = { ...drA, id: 'u3', first_name: 'Omar', last_
 const patient = { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active', last_visit_date: '2026-09-01T00:00:00.000Z' } as patientsApi.Patient;
 
 const followUp = (over: Partial<appointmentsApi.VisitCategoryInfo> = {}): appointmentsApi.VisitCategoryInfo => ({
-  category: 'follow_up', anchor: { encounter_id: 'e1', date: '2026-10-03' }, follow_ups_since: 1, last_follow_up_date: null, window_days: 14, ...over,
+  category: 'follow_up', anchor: { appointment_id: 'e1', date: '2026-10-03' }, follow_ups_since: 1, last_follow_up_date: null, window_days: 14, ...over,
 });
 const newConsultation: appointmentsApi.VisitCategoryInfo = { category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 };
 

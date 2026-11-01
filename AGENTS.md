@@ -127,6 +127,13 @@ same database server, give both development roles that same password (`DB_APP_PA
 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`). Never wrap Jest in `timeout`; a killed run can leave
 its jest/bash behind — find and stop only your own.
 
+**Test window (owner schedule 2026-11-01).** Sunday to Thursday, 09:00–18:00 Cairo time, the owner works in Android Studio and
+needs the memory. In those hours **run nothing heavy**: no jest, vitest, tsc, build, Playwright, browser walk or dev server.
+Coding, reviewing, docs and git are fine. Do not start a new test file after 08:45 on those days. The window opens again at
+18:00, and Friday and Saturday are open all day. Batch scripts check before each file and wait while it is closed:
+`closed() { d=$(date +%u); t=$((10#$(date +%H%M))); { [ "$d" = 7 ] || [ "$d" -le 4 ]; } && [ "$t" -ge 845 ] && [ "$t" -lt 1800 ]; }`
+then `while closed; do sleep 300; done`.
+
 | Workspace | Gate |
 |---|---|
 | `server/` | `npm run typecheck`, `npm run lint`; Jest per folder `node --max-old-space-size=3072 node_modules/jest/bin/jest.js --maxWorkers=1 --forceExit tests/<folder>` — heavy folders (billing, reports, workspace, architecture, cli, migrations, platform, communication) one file per process; never `npm test` (the whole suite in one process). A failure that disappears when the file runs alone is memory, not a defect — re-run it alone to green. |

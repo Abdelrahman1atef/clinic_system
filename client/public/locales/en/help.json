@@ -134,6 +134,43 @@
       ],
       "related": ["complete_visit", "book_appointment"]
     },
+    "follow_up_policy": {
+      "title": "Set the follow-up policy",
+      "summary": "The clinic decides how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it, whether or not the doctor opened the visit.",
+      "steps": [
+        "Open Administration, then Billing settings, and find the Follow-up policy card.",
+        "Window: the number of days (1–365) after a paid consultation in which a visit with the same doctor is a follow-up.",
+        "Follow-ups in the window: how many return visits the window holds (1–20), or tick No limit. Treatment sessions (a visit with a service done) never use one.",
+        "Follow-up fee: the clinic default (0 = free); each doctor can keep their own below.",
+        "Press Save follow-up policy. The step leaves your Finish setup list.",
+        "At the desk, the alert on booking, walk-in and check-in tells you which consultation, which doctor, how many are used and until when. Only the doctor can end a window early with Treatment finished."
+      ],
+      "related": ["finish_setup", "check_in_patient"]
+    },
+    "treatment_sessions": {
+      "title": "Treatment sessions",
+      "summary": "A treatment session is a visit that belongs to an accepted treatment plan. It has no consultation fee, never uses a follow-up, and is numbered automatically (Session 2 of 3). The doctor fills in nothing extra.",
+      "steps": [
+        "Open the treatment plan and set Expected sessions (a medical reason is asked only when you raise the number after the plan was accepted).",
+        "Press Book session on the plan: the booking opens with the patient, the plan and the doctor filled in.",
+        "At the desk, the patient checks in with no consultation fee; the card reads Session 2/3.",
+        "A visit that was not booked as a session can be linked in one click: Session of TP-… in the visit's Treatment plan section.",
+        "A cancelled or no-show session stays listed on the plan but is not counted; the other sessions close up."
+      ],
+      "related": ["create_treatment_plan", "check_in_patient"]
+    },
+    "plan_agreement": {
+      "title": "Pricing a treatment plan",
+      "summary": "When you accept a plan you choose how it is priced: per session (each item at its own price, the way plans always worked) or one fixed price for the whole plan. A fixed price is never billed above the agreed total.",
+      "steps": [
+        "On the presented plan press Accept and choose Pricing: Per session, or Fixed price.",
+        "For a fixed price enter the agreed total (it may differ from the items) and choose Full amount, or By phase with an amount for each phase that adds up to the total.",
+        "Bill it from the plan's Agreement card: Bill full amount, or Bill phase n. The patient can pay any invoice in several payments.",
+        "A fixed price is cash only for now; planned work done in a visit is covered by the agreement, while work outside the plan is billed on the visit as usual.",
+        "If an invoice is cancelled or credited, that amount can be billed again — never more than the agreed total."
+      ],
+      "related": ["create_treatment_plan", "issue_invoice"]
+    },
     "issue_invoice": {
       "title": "Issue an invoice",
       "summary": "A completed visit with something billable gets a draft invoice automatically; issuing it makes it final.",
