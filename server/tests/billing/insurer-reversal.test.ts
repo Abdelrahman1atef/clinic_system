@@ -26,7 +26,7 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
   const issued = async () => {
     seq += 1;
     const patient = await prisma.patient.create({
-      data: { branch_id: ctx.branchId, patient_number: `P-REV-${seq}`, first_name: 'Rev', last_name: `Patient${seq}`, phone: `+9665000161${String(seq).padStart(2, '0')}` },
+      data: { branch_id: ctx.branchId, patient_number: `P-REV-${seq}`, first_name: 'Rev', last_name: `Patient${seq}`, national_id: `21002${String(seq).padStart(5, '0')}`, national_id_type: 'iqama', phone: `+9665000161${String(seq).padStart(2, '0')}` },
     });
     const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20 });
     expect(set.status).toBe(200);
@@ -62,9 +62,8 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
     const row = await prisma.insurerPayment.findUniqueOrThrow({ where: { id: paid.body.data.id }, include: { allocations: true } });
     expect(row.reversed_by).toBe(ctx.accountant.id);
     expect(row.allocations).toHaveLength(2);
-    await waitForAudit();
-    const entry = await prisma.auditLog.findFirst({ where: { entity_type: 'insurer_payment', entity_id: paid.body.data.id, action: 'update' } });
-    expect(entry).not.toBeNull();
+    const entry = await waitForAudit({ entity_type: 'insurer_payment', entity_id: paid.body.data.id, action: 'update' });
+    expect(entry.changes).toMatchObject({ reversal_reason: { after: 'Bank returned the transfer' } });
   });
 
   it('is refused the second time (409), without a reason (422) and for another role or an unknown payment', async () => {
