@@ -540,19 +540,7 @@
     "submit": "Create clinic",
     "done": "Clinic created — the Owner was e-mailed a link",
     "from_lead": "Creating a clinic from the lead {{name}}. It will be linked to the lead.",
-    "first_sign_in": "Owner’s first sign-in",
-    "first_sign_in_link": "E-mail a set-password link",
-    "first_sign_in_temporary": "First-time password",
-    "temporary_password": "First-time password",
-    "temporary_password_hint": "Give it to the Owner yourself. At the first sign-in they must choose their own; this one then stops working. No e-mail is sent.",
-    "generate": "Generate another",
-    "copy": "Copy",
-    "copied": "Copied",
-    "copy_failed": "Could not copy — select the password and copy it by hand.",
-    "handover_title": "Clinic created — first-time password",
-    "handover_body": "Give this password to the Owner ({{email}}). They sign in with it once and choose their own straight away.",
-    "handover_warning": "It is not shown again and is never e-mailed. If it is lost, the Owner can use Forgot password on the sign-in page.",
-    "open_clinic": "Open the clinic"
+    "first_sign_in_note": "The Owner receives an e-mail with a link to set their own password."
   },
   "staff": {
     "title": "Staff search",
