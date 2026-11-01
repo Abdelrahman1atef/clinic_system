@@ -330,7 +330,9 @@ describe('billing: review fixes', () => {
       const added = await post(desk, `invoices/${v.invoiceId}/items`, { description: 'Mouthwash', unit_price: 10 });
       expect(added.status).toBe(201);
       expect((await put(desk, `invoice-items/${added.body.data.id}`, { unit_price: 12 })).status).toBe(200);
-      expect((await request(app).delete(`/api/v1/invoice-items/${added.body.data.id}`).set(bearer(desk))).status).toBe(200);
+      // Audit FIN-06 (D4): deleting a line counts as a discount of its value - the desk has no Invoices Discount.
+      expect((await request(app).delete(`/api/v1/invoice-items/${added.body.data.id}`).set(bearer(desk))).status).toBe(403);
+      expect((await request(app).delete(`/api/v1/invoice-items/${added.body.data.id}`).set(bearer(ctx.accountant.token))).status).toBe(200);
       expect((await put(desk, `invoices/${v.invoiceId}`, { notes: 'Front desk' })).status).toBe(200);
       expect((await post(desk, `invoices/${v.invoiceId}/refresh`)).status).toBe(200);
 

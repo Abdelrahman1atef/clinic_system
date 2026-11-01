@@ -1271,6 +1271,21 @@ const assertMayDiscountLines = async (inputs: ItemInput[], actor: Actor, base?: 
 };
 
 /**
+ * Audit FIN-06 (owner decision D4): cutting a line's price (or quantity) or deleting a line counts as a discount of that amount - the
+ * same control as a discount: Invoices Discount to do it (403 without), and within the clinic's maximum percentage of the line unless
+ * the actor sets the maximum (Services Write). `cut` and `gross` are in the currency's minor units; `gross` is the line before any cut.
+ */
+const assertMayCut = async (cut: number, gross: number, actor: Actor) => {
+  if (cut <= 0) return;
+  const rights = await discountRights(actor);
+  if (!rights.discount) throw forbidden();
+  const settings = await settingsOrThrow(actor.organization_id);
+  if (settings.max_discount_pct === null || rights.aboveCap) return;
+  const max = Number(settings.max_discount_pct.toString());
+  if (gross <= 0 || cut * 100 > gross * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
+};
+
+/**
  * `PUT /invoices/:id` (draft): due date, notes and the invoice discount (patient share only). A percentage above 100 is refused
  * against the discount as it will be stored — the body's type and amount, each falling back to the invoice's own.
  * 037 (rule 30): changing the discount needs Invoices Discount, and stays within the clinic's maximum unless the actor sets it.
@@ -1365,6 +1380,10 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
+  // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
+  const grossBefore = toUnits(item.unit_price.toString()) * item.quantity;
+  await assertMayCut(grossBefore - toUnits(line.unit_price) * line.quantity, grossBefore, actor);
+  if (line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
     repo.updateItem(tx, itemId, {
       service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,
@@ -1378,6 +1397,8 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
 /** `DELETE /invoice-items/:id`. */
 export const deleteItem = async (itemId: string, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
+  // Audit FIN-06 (D4): deleting a line is a discount of what the line was worth.
+  await assertMayCut(toUnits(item.total.toString()), toUnits(item.unit_price.toString()) * item.quantity, actor);
   await onDraft(item.invoice_id, actor.organization_id, (tx) => repo.deleteItems(tx, [itemId]));
   return { id: itemId };
 };

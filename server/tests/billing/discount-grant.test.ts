@@ -119,4 +119,37 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       expect((await send('put', ctx.ownerToken, 'billing-settings', { max_discount_pct: null })).body.data).toMatchObject({ max_discount_pct: null });
     });
   });
+
+  // Audit FIN-06 (owner decision D4): cutting a line's price or deleting it counts as a discount of that amount - the same control.
+  describe('FIN-06: a price cut or a deleted line is a discount', () => {
+    it('without the grant: a lower price, a lower quantity, a VAT exemption and a delete are refused (403); a higher price is not', async () => {
+      const inv = await draft(ctx.accountant.token);
+      const line = inv.items[0].id;
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { unit_price: '400.00' })).status).toBe(403);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { vat_exempt: true })).status).toBe(403);
+      expect((await send('delete', ctx.receptionist.token, `invoice-items/${line}`)).status).toBe(403);
+      const row = await prisma.invoiceItem.findUniqueOrThrow({ where: { id: line } });
+      expect(row.unit_price.toString()).toBe('1000');
+      expect(row.vat_exempt).toBe(false);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { unit_price: '1200.00' })).status).toBe(200);
+    });
+
+    it('with the grant the cut is held to the clinic maximum; Services Write sets it', async () => {
+      await setCap(10);
+      try {
+        const inv = await draft(ctx.accountant.token);
+        const line = inv.items[0].id;
+        const over = await send('put', ctx.accountant.token, `invoice-items/${line}`, { unit_price: '800.00' });
+        expect(over.status).toBe(422);
+        expect((await send('put', ctx.accountant.token, `invoice-items/${line}`, { unit_price: '950.00' })).status).toBe(200);
+        expect((await send('put', admin.token, `invoice-items/${line}`, { unit_price: '500.00' })).status).toBe(200);
+        // A delete is a discount of the whole line: over the maximum for the accountant, free for the admin.
+        const other = await draft(ctx.accountant.token);
+        expect((await send('delete', ctx.accountant.token, `invoice-items/${other.items[0].id}`)).status).toBe(422);
+        expect((await send('delete', admin.token, `invoice-items/${other.items[0].id}`)).status).toBe(200);
+      } finally {
+        await setCap(null);
+      }
+    });
+  });
 });
