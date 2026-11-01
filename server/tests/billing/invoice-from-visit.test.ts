@@ -307,7 +307,7 @@ describe('billing: invoice from a visit', () => {
   describe('issue and cancel', () => {
     const draftWith = async (amount: number, notes?: string) => {
       const patient = await newPatient();
-      return (await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, notes, items: amount > 0 ? [{ description: 'Service', unit_price: amount }] : [] })).body.data.id as string;
+      return (await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, notes, items: [amount > 0 ? { description: 'Service', unit_price: amount } : { description: 'Service', unit_price: 50, discount: 50 }] })).body.data.id as string; // a 0 total is a line worth nothing: an empty draft is not issued (C5-21)
     };
 
     it('numbers invoices INV-YYYY-00001 in turn and sets the due date from the payment terms', async () => {
@@ -359,7 +359,8 @@ describe('billing: invoice from a visit', () => {
       });
       const res = await post(ctx.accountant.token, `invoices/${id}/cancel`, { reason: 'Too late' });
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('invoice.has_payments'));
+      // Audit FIN-14 (D2): an issued invoice is never cancelled, with payments or without.
+      expect(res.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
     it('records issue and cancel as updates of the invoice', async () => {
