@@ -79,8 +79,8 @@ const clean = (q: PaymentQuery) => Object.fromEntries(Object.entries(q).filter((
 export const list = async (query: PaymentQuery = {}): Promise<PaymentPage> => (await api.get<PaymentPage>('/payments', { params: clean(query) })).data;
 
 /** Payments Create: takes a payment on an issued invoice (at most its patient balance). */
-export const create = async (invoiceId: string, input: PaymentInput): Promise<RecordedPayment> =>
-  (await api.post<RecordedPayment>(`/invoices/${invoiceId}/payments`, input)).data;
+export const create = async (invoiceId: string, input: PaymentInput, idempotencyKey?: string): Promise<RecordedPayment> =>
+  (await api.post<RecordedPayment>(`/invoices/${invoiceId}/payments`, input, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data;
 
 export interface RefundInput {
   amount: string | number;

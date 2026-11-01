@@ -1114,6 +1114,7 @@
     "invoice_cancelled": "This invoice is cancelled",
     "invoice_has_payments": "An invoice with payments cannot be cancelled; refund the payments first",
     "payment_exceeds_balance": "The payment is more than the patient balance",
+    "idempotency_key_reused": "The same Idempotency-Key was already used for another payment request",
     "payment_not_allowed": "This invoice cannot take a payment in its current status",
     "refund_exceeds": "The refund is more than the remaining refundable amount",
     "credit_exceeds": "The credit note is more than what remains of the invoice",

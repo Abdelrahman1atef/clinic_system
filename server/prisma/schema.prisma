@@ -2543,6 +2543,10 @@ model Payment {
   refund_reason        String?       @db.Text
   status               PaymentStatus @default(completed)
   received_by          String        @db.Uuid
+  /// Audit FIN-13 (owner decision D6): the `Idempotency-Key` of the request that recorded a patient payment, kept 24 h (then cleared on the next use).
+  idempotency_key      String?       @db.VarChar(128)
+  /// SHA-256 of the request the key was first used with: same key + same request replays, same key + another request is 409.
+  idempotency_hash     String?       @db.VarChar(64)
   created_at           DateTime      @default(now())
   updated_at           DateTime      @default(now()) @updatedAt
 
@@ -2554,6 +2558,7 @@ model Payment {
   receiver     User         @relation("PaymentReceivedBy", fields: [received_by], references: [id])
 
   @@unique([organization_id, payment_number])
+  @@unique([organization_id, idempotency_key])
   @@index([patient_id, payment_date])
   @@index([invoice_id])
   /// Spec §19 (v1.20): collected by payment day (reports)

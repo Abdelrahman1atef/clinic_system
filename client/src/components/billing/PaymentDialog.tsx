@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
@@ -49,6 +49,13 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // Audit FIN-13 (D6): one Idempotency-Key per payment request. A re-submit of the very same request (a lost answer) reuses it, so the
+  // server replays the first payment; a changed amount or method is another request and gets a new key.
+  const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const keyFor = (fingerprint: string) => {
+    if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() };
+    return attempt.current.key;
+  };
   // 061 (MVP v1.61 §12 rule 17): the issue was refused because the tax terms changed — *Refresh the draft* reads them again.
   const [vatStale, setVatStale] = useState(false);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
@@ -120,12 +127,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
         if (amount === invoice.patient_balance) payAmount = now.patient_balance;
         setAmount(payAmount);
       }
-      const recorded = await paymentsApi.create(invoiceId, {
-        amount: payAmount,
-        payment_method: method,
-        reference_number: reference.trim() || null,
-        notes: notes.trim() || null,
-      });
+      const body = { amount: payAmount, payment_method: method, reference_number: reference.trim() || null, notes: notes.trim() || null };
+      const recorded = await paymentsApi.create(invoiceId, body, keyFor(JSON.stringify([invoiceId, body])));
       setSaved(recorded);
       onSaved?.(recorded);
     } catch (err) {

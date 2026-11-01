@@ -8,9 +8,10 @@ import { isoDate, parseDate } from '../../shared/time';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
-import { PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { createHash } from 'node:crypto';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
-import { toUnits } from '../../shared/currency-context';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 
 /**
  * 022 US3 (MVP v1.17 §12 rules 8, 18, 19, §21 Billing 1): patient payments. The invoice row is locked for the
@@ -49,14 +50,54 @@ export interface PaymentInput {
   notes?: string | null;
 }
 
-/** `POST /invoices/:id/payments`. 039 (MVP v1.35 §12 rule 33): a check-in invoice paid per the clinic's rule admits its patient. */
-export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, meta: RequestMeta = invoiceService.NO_META) => {
+const isUniqueViolation = (error: unknown) => !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002';
+
+/** Audit FIN-13 (D6): what a key stands for - the invoice and the request's own fields (amounts compared in minor units). */
+const requestHash = (invoiceId: string, input: PaymentInput) =>
+  createHash('sha256')
+    .update(JSON.stringify([invoiceId, toUnits(input.amount), input.payment_method, input.payment_date || null, input.reference_number || null, input.notes || null]))
+    .digest('hex');
+
+/**
+ * `POST /invoices/:id/payments`. 039 (MVP v1.35 §12 rule 33): a check-in invoice paid per the clinic's rule admits its patient.
+ * Audit FIN-13 (owner decision D6): with an `Idempotency-Key` the same key + the same request replays the first payment (nothing is
+ * recorded twice), the same key + another request is 409 `billing.idempotency_key_reused`; a key is kept 24 h.
+ */
+export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, meta: RequestMeta = invoiceService.NO_META, idempotencyKey?: string) => {
   const today = await invoiceService.organizationToday(actor.organization_id);
-  const payment = await invoiceRepo.transaction(async (tx) => {
+  const hash = idempotencyKey ? requestHash(invoiceId, input) : null;
+  let payment;
+  try {
+    payment = await recordPayment(invoiceId, input, actor, today, idempotencyKey ?? null, hash);
+  } catch (error) {
+    // Two different invoices racing for one key: the unique index let one through.
+    if (idempotencyKey && isUniqueViolation(error)) throw conflict('billing.idempotency_key_reused');
+    throw error;
+  }
+  if (payment.replayed) return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
+  // 025 (research R7, FR-032): the branch's dashboard shows the payment at its next read.
+  await invalidateDashboard(actor.organization_id, payment.branch_id);
+  await invoiceService.admitIfPaid(invoiceId, actor, meta);
+  return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
+};
+
+const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, today: string, idempotencyKey: string | null, hash: string | null) => {
+  return invoiceRepo.transaction(async (tx) => {
     const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
+    // The invoice is locked, so two requests for one invoice and key are serialised: the second one finds the first one's payment.
+    if (idempotencyKey) {
+      const seen = await repo.findByIdempotencyKey(tx, actor.organization_id, idempotencyKey);
+      if (seen) {
+        if (Date.now() - seen.created_at.getTime() > IDEMPOTENCY_KEEP_MS) await repo.clearIdempotencyKey(tx, seen.id);
+        else if (seen.idempotency_hash === hash && seen.invoice_id === invoiceId) {
+          const settled = await invoiceRepo.findPlain(tx, invoiceId);
+          return { created: seen, settled: { status: settled.status, patient_balance: fromUnits(toUnits(settled.patient_balance.toString())) }, branch_id: locked.branch_id, replayed: true };
+        } else throw conflict('billing.idempotency_key_reused');
+      }
+    }
     if (locked.status === 'cancelled') throw conflict('billing.invoice_cancelled');
     if (!PAYABLE_STATUSES.includes(locked.status)) throw conflict('billing.payment_not_allowed');
     const invoice = await invoiceRepo.findPlain(tx, invoiceId);
@@ -77,14 +118,12 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
       reference_number: input.reference_number || null,
       notes: input.notes || null,
       received_by: actor.id,
+      idempotency_key: idempotencyKey,
+      idempotency_hash: hash,
     });
     const settled = await invoiceService.settle(tx, invoice.id);
-    return { created, settled, branch_id: locked.branch_id };
+    return { created, settled, branch_id: locked.branch_id, replayed: false };
   });
-  // 025 (research R7, FR-032): the branch's dashboard shows the payment at its next read.
-  await invalidateDashboard(actor.organization_id, payment.branch_id);
-  await invoiceService.admitIfPaid(invoiceId, actor, meta);
-  return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
 };
 
 export interface ListQuery {
