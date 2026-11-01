@@ -142,6 +142,12 @@ export const hasConsultationOnOther = async (encounter_id: string, except: reado
     where: { line_kind: 'consultation', invoice: { encounter_id, status: { not: 'cancelled' }, ...(except.length ? { id: { notIn: [...except] } } : {}) } },
   })) > 0;
 
+/** Audit FIN-06 (D4): what a visit line was priced at - its procedure's unit price and quantity. */
+export const findProcedurePrice = (id: string) => prisma.procedure.findUnique({ where: { id }, select: { unit_price: true, quantity: true } });
+
+/** Audit FIN-06 (D4): what a plan line was priced at - the planned item's price. */
+export const findPlannedPrice = (id: string) => prisma.plannedProcedure.findUnique({ where: { id }, select: { estimated_price: true } });
+
 /** 037 (MVP v1.33 §12 rule 28): the live check-in invoice of an appointment (partial unique index). */
 export const findLiveByAppointment = (appointment_id: string, tx?: Tx) =>
   (tx ?? prisma).invoice.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });

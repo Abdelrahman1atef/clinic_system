@@ -55,7 +55,7 @@ const isUniqueViolation = (error: unknown) => !!error && typeof error === 'objec
 /** Audit FIN-13 (D6): what a key stands for - the invoice and the request's own fields (amounts compared in minor units). */
 const requestHash = (invoiceId: string, input: PaymentInput) =>
   createHash('sha256')
-    .update(JSON.stringify([invoiceId, toUnits(input.amount), input.payment_method, input.payment_date || null, input.reference_number || null, input.notes || null]))
+    .update(JSON.stringify(['patient', invoiceId, toUnits(input.amount), input.payment_method, input.payment_date || null, input.reference_number || null, input.notes || null]))
     .digest('hex');
 
 /**
@@ -95,7 +95,12 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
         else if (seen.idempotency_hash === hash && seen.invoice_id === invoiceId) {
           const settled = await invoiceRepo.findPlain(tx, invoiceId);
           return { created: seen, settled: { status: settled.status, patient_balance: fromUnits(toUnits(settled.patient_balance.toString())) }, branch_id: locked.branch_id, replayed: true };
-        } else throw conflict('billing.idempotency_key_reused');
+        } else {
+          // Another invoice's payment is never answered: of a branch the caller does not work in it does not exist for them.
+          const elsewhere = await invoiceRepo.findPlain(tx, seen.invoice_id);
+          if (!worksIn(elsewhere.branch_id)) throw notFound('billing.invoice_not_found');
+          throw conflict('billing.idempotency_key_reused');
+        }
       }
     }
     if (locked.status === 'cancelled') throw conflict('billing.invoice_cancelled');

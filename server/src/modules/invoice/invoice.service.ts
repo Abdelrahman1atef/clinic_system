@@ -1271,18 +1271,56 @@ const assertMayDiscountLines = async (inputs: ItemInput[], actor: Actor, base?: 
 };
 
 /**
- * Audit FIN-06 (owner decision D4): cutting a line's price (or quantity) or deleting a line counts as a discount of that amount - the
- * same control as a discount: Invoices Discount to do it (403 without), and within the clinic's maximum percentage of the line unless
- * the actor sets the maximum (Services Write). `cut` and `gross` are in the currency's minor units; `gross` is the line before any cut.
+ * Audit FIN-06 (owner decision D4, planner rule 2026-11-01): cutting a line's price or quantity, or deleting a line, is a discount of
+ * that amount - the same control as a discount. It is measured against the line's REFERENCE price, cumulatively, not against what was
+ * stored before: the procedure's price (visit line), the planned item's price (plan line), the consultation fee, a service's default
+ * price (manual line with a service). A free-text manual line has no reference - the person typed that price, so changing or deleting
+ * it is not a discount and needs no grant. A cut needs Invoices Discount (403 without) and stays within the clinic's maximum
+ * percentage of the reference unless the actor sets the maximum (Services Write, 422 `invoice.discount_over_max`).
+ * `nextNet` = the line's new amount after its own line discount (minor units); `null` = the line is deleted.
  */
-const assertMayCut = async (cut: number, gross: number, actor: Actor) => {
-  if (cut <= 0) return;
+const referenceOf = async (item: repo.InvoiceItemRow, actor: Actor, settings: BillingSettings): Promise<number | null> => {
+  if (item.line_kind === 'plan_agreement') return null;
+  if (item.procedure_id) {
+    const p = await repo.findProcedurePrice(item.procedure_id);
+    if (p) return toUnits(p.unit_price.toString()) * p.quantity;
+  }
+  if (item.planned_procedure_id) {
+    const p = await repo.findPlannedPrice(item.planned_procedure_id);
+    if (p) return toUnits(p.estimated_price.toString());
+  }
+  if (item.line_kind === 'consultation') {
+    const invoice = await repo.findDetail(item.invoice_id, actor.organization_id);
+    if (invoice?.encounter_id) {
+      const enc = await repo.findEncounter(invoice.encounter_id, actor.organization_id);
+      const fee = enc ? feeFor(enc.provider, enc.visit_category, settings) : null;
+      return fee && fee > 0 ? fee : null;
+    }
+    if (invoice?.appointment_id) {
+      const apt = await repo.findAppointment(invoice.appointment_id, actor.organization_id);
+      const fee = apt ? (await checkInFee(apt, settings, isoDate(invoice.invoice_date), actor)).fee : null;
+      return fee && fee > 0 ? fee : null;
+    }
+    return null;
+  }
+  if (item.service_id) {
+    const service = (await repo.findServices([item.service_id], actor.organization_id))[0];
+    if (service) return toUnits(service.default_price.toString()) * item.quantity;
+  }
+  return null;
+};
+
+const assertMayCut = async (item: repo.InvoiceItemRow, nextNet: number | null, actor: Actor) => {
+  const currentNet = toUnits(item.total.toString());
+  if (nextNet !== null && nextNet >= currentNet) return;
+  const settings = await settingsOrThrow(actor.organization_id);
+  const reference = await referenceOf(item, actor, settings);
+  if (reference === null || reference <= 0) return;
   const rights = await discountRights(actor);
   if (!rights.discount) throw forbidden();
-  const settings = await settingsOrThrow(actor.organization_id);
   if (settings.max_discount_pct === null || rights.aboveCap) return;
   const max = Number(settings.max_discount_pct.toString());
-  if (gross <= 0 || cut * 100 > gross * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
+  if ((reference - (nextNet ?? 0)) * 100 > reference * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
 };
 
 /**
@@ -1381,8 +1419,7 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
-  const grossBefore = toUnits(item.unit_price.toString()) * item.quantity;
-  await assertMayCut(grossBefore - toUnits(line.unit_price) * line.quantity, grossBefore, actor);
+  await assertMayCut(item, toUnits(line.unit_price) * line.quantity - toUnits(line.discount), actor);
   if (line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
     repo.updateItem(tx, itemId, {
@@ -1398,7 +1435,7 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
 export const deleteItem = async (itemId: string, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
   // Audit FIN-06 (D4): deleting a line is a discount of what the line was worth.
-  await assertMayCut(toUnits(item.total.toString()), toUnits(item.unit_price.toString()) * item.quantity, actor);
+  await assertMayCut(item, null, actor);
   await onDraft(item.invoice_id, actor.organization_id, (tx) => repo.deleteItems(tx, [itemId]));
   return { id: itemId };
 };

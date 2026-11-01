@@ -312,9 +312,7 @@ describe('pricing agreement (057)', () => {
       expect((await send('post', ctx.receptionist.token, `invoices/${invoiceId}/refresh`)).status).toBe(200);
       expect((await readFigures(plan.id)).billed_net).toBe('1000.00');
       // Deleting the line takes it out of the count: billing again then makes exactly one line of the full amount.
-      // FIN-06 (D4): deleting a line is a discount of its value - the desk may not, the accountant (Invoices Discount) may.
-      expect((await send('delete', ctx.receptionist.token, `invoice-items/${itemId}`)).status).toBe(403);
-      expect((await send('delete', ctx.accountant.token, `invoice-items/${itemId}`)).status).toBe(200);
+      expect((await send('delete', ctx.receptionist.token, `invoice-items/${itemId}`)).status).toBe(200);
       expect((await readFigures(plan.id)).billed_net).toBe('0.00');
       const again = await bill(plan.id, { scope: 'plan' });
       expect(again.status).toBe(201);
