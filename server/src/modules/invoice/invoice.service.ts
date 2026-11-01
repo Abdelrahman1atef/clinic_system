@@ -207,12 +207,14 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
   const lines: NewLine[] = [];
   const exceptIds = except === undefined ? [] : typeof except === 'string' ? [except] : [...except];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
-  const [live, supplementary] = await Promise.all([
+  const [live, supplementary, consultationElsewhere] = await Promise.all([
     enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id, tx) : Promise.resolve(null),
     repo.hasOtherVisitInvoice(enc.id, exceptIds, tx),
+    // Audit A1: what stands for the consultation is an actual consultation line on another live invoice, not any other invoice.
+    repo.hasConsultationOnOther(enc.id, exceptIds, tx),
   ]);
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  if (fee !== null && fee > 0 && !checkIn && !supplementary) {
+  if (fee !== null && fee > 0 && !checkIn && !consultationElsewhere) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
       quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
@@ -237,7 +239,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !supplementary, supplementary };
+  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !consultationElsewhere, supplementary };
 };
 
 /**
@@ -561,7 +563,12 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
     const invoice = await persistDraft(
       { organization_id: actor.organization_id, branch_id: apt.branch_id, patient_id: apt.patient_id, encounter_id: null, treatment_plan_id: null, appointment_id: apt.id, invoice_date: day, created_by: actor.id },
       snapshot,
-      async () => [line]
+      async (tx) => {
+        // Audit C5-16: the check above ran outside the patient's billing lock - a completion draft written meanwhile may already bill the
+        // consultation, so it is checked again here, under the lock, before this line is written.
+        if (visit && (await repo.visitHasConsultation(visit.id, tx))) throw conflict('invoice.visit_already_invoiced');
+        return [line];
+      }
     );
     await recordCreate(invoice, actor, meta);
     return { invoice: await detailOf(invoice.id, actor.organization_id, 'all'), created: true };
@@ -772,6 +779,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       // What counts as billed is read under the patient's billing lock, as for every draft (review fix 9).
       await repo.lockPatientBilling(tx, enc.patient_id);
       // 052: a *Send bill* or *Create invoice* that committed a draft since the completion looked — that invoice is the visit's.
@@ -804,6 +813,8 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
 const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch_id: string; status: string }, actor: Actor): Promise<CompletionBilling> => {
   const settings = await settingsOrThrow(actor.organization_id);
   const outcome = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+    await repo.lockEncounterStatus(tx, enc.id);
     const locked = await repo.lock(tx, draft.id, actor.organization_id);
     const none: repo.VisitInvoice[] = [];
     if (!locked || locked.status !== 'draft') return { cancelled: false, live: false, fields: fieldsOf(enc), checkIn: null, others: none };
@@ -858,6 +869,8 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const outcome = await repo.transaction(async (tx) => {
+      // Audit A1: the visit row first - the order of a *Cancel visit* and a send (encounter, the visit's invoices, the patient's billing lock).
+      await repo.lockEncounterStatus(tx, enc.id);
       await repo.lockPatientBilling(tx, enc.patient_id);
       const fields = await applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, invoices.map((i) => i.id), tx)), actor);
       if (!snapshot) return { invoice: null, fields };
@@ -936,6 +949,9 @@ export const waiveVisit = async (encounterId: string, note: string, actor: Actor
   if (!enc) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
   const row = await repo.transaction(async (tx) => {
+    // Audit A1: the visit row first (encounter, the visit's invoices, the patient's billing lock) - the order of the completion's draft
+    // transaction, so a waiver and a just-closed visit's draft cannot deadlock; the status is checked again under the lock.
+    if ((await repo.lockEncounterStatus(tx, enc.id)) !== 'completed') throw conflict('invoice.encounter_not_completed');
     // Under the patient's billing lock, as drafts are made: no draft can appear between the check and the waiver. 052: any live
     // invoice of the visit (a draft, its first or a supplementary one) refuses the waiver.
     await repo.lockPatientBilling(tx, enc.patient_id);
@@ -1550,13 +1566,14 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
       // The lock order of a draft's refresh and re-completion — the invoice rows, then the patient's billing lock — so a *Close
       // visit* or a *Refresh* at the same moment waits instead of deadlocking. The visit's live invoices are locked against an
       // issue or a cancel; what counts as billed is read under the billing lock.
-      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
-      await repo.lockPatientBilling(tx, enc.patient_id);
-      // Closed or cancelled since it was read: the same refusals (read again — a row lock on the visit here would cross the
-      // completion's lock order, which writes the visit's no-charge columns after the billing lock).
-      const status = await repo.encounterStatus(tx, enc.id);
+      // Audit A1: the visit row first, like a *Cancel visit* (its update, then the invoices): a cancel and a send serialise on it, so a
+      // cancelled visit never gains a draft. A completion commits its status before its draft transaction starts, so a send that gets
+      // this lock after it reads the visit closed and leaves before any invoice lock is taken.
+      const status = await repo.lockEncounterStatus(tx, enc.id);
       if (status === 'cancelled') throw conflict('invoice.encounter_cancelled');
       if (status !== 'in_progress') throw conflict('invoice.visit_closed');
+      const invoices = await repo.lockVisitInvoices(tx, enc.id, actor.organization_id);
+      await repo.lockPatientBilling(tx, enc.patient_id);
       // A draft made between the two locks (a completion, a *Create invoice*): answer with it as it is.
       const fresh = (await repo.findVisitInvoices(enc.id, tx)).find((i) => !invoices.some((l) => l.id === i.id));
       if (fresh) return { kind: 'raced', id: fresh.id, branch_id: fresh.branch_id };
