@@ -66,4 +66,39 @@ describe('<Invoice> — VAT checked at issue (061)', () => {
     await user.click(screen.getByRole('button', { name: 'Issue' }));
     expect(await screen.findByRole('heading', { name: 'Invoice INV-2026-00002' })).toBeInTheDocument();
   });
+
+  const refusedWith = (before: object, after: object) =>
+    makeApiError(409, 'The tax terms changed since this draft was made. Refresh the draft to issue it with the current terms.', {}, { code: 'vat_changed', before, after });
+
+  it('names what changed: the rate and the citizen exemption (FR-005)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.issue).mockRejectedValueOnce(refusedWith({ vat_rate: '15.00', vat_exempt_reason: 'none' }, { vat_rate: '5.00', vat_exempt_reason: 'citizen' }));
+    renderInvoice();
+    await screen.findByRole('heading', { name: 'Invoice Draft' });
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+    const lines = await screen.findByTestId('vat-change-lines');
+    expect(lines).toHaveTextContent('VAT rate: 15 % → 5 %');
+    expect(lines).toHaveTextContent('The citizen exemption now applies to this patient');
+  });
+
+  it('names a service whose tax status changed, and the exemption ending, in Arabic too', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.issue).mockRejectedValueOnce(refusedWith({ vat_exempt_reason: 'citizen', lines: [{ id: 'l1', vat_exempt: false }] }, { vat_exempt_reason: 'none', lines: [{ id: 'l1', vat_exempt: true }] }));
+    renderInvoice();
+    await screen.findByRole('heading', { name: 'Invoice Draft' });
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+    const lines = await screen.findByTestId('vat-change-lines');
+    expect(lines).toHaveTextContent('The citizen exemption no longer applies to this patient');
+    expect(lines).toHaveTextContent('The tax status of a service on this invoice changed');
+  });
+
+  it('reads in Arabic', async () => {
+    await switchLanguage('ar');
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.issue).mockRejectedValueOnce(refusedWith({ vat_rate: '15.00' }, { vat_rate: '5.00' }));
+    renderInvoice();
+    await screen.findByRole('heading', { name: 'فاتورة مسودة' });
+    await user.click(screen.getByRole('button', { name: 'إصدار' }));
+    expect(await screen.findByTestId('vat-change-lines')).toHaveTextContent('نسبة الضريبة: 15٪ ← 5٪');
+  });
 });
