@@ -18,7 +18,7 @@ export const createPayment = async (req: Request, res: Response) =>
   createdResponse(
     res,
     // Audit FIN-13 (D6): the `Idempotency-Key` header (validated, optional) makes a re-submitted request replay the first payment.
-    await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req), (req.get('Idempotency-Key') ?? '').trim() || undefined),
+    await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req), (req.get('Idempotency-Key') ?? '').trim() || undefined, resolvedPermission(req)?.scope === 'all'),
     'messages.payment_recorded'
   );
 

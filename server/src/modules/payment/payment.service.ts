@@ -1,14 +1,14 @@
-import { AppError, conflict, notFound } from '../../shared/errors';
+import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
 
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
-import { isoDate, parseDate } from '../../shared/time';
+import { addDays, isoDate, parseDate } from '../../shared/time';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
-import { IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { BACKDATE_FREE_DAYS, IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
 import { createHash } from 'node:crypto';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
@@ -46,9 +46,24 @@ export interface PaymentInput {
   amount: number | string;
   payment_method: 'cash' | 'card' | 'bank_transfer' | 'other';
   payment_date?: string | null;
+  /** Audit C5-19: why a payment is dated more than a week back (full-scope Payments only). */
+  date_reason?: string | null;
   reference_number?: string | null;
   notes?: string | null;
 }
+
+/**
+ * Audit C5-19 (owner decision D5): never in the future; today or up to a week back for any Payments Create holder; older needs a
+ * full-scope grant and a reason, which is kept in the payment's notes (every back-dated row stays flagged in the collections reads).
+ */
+const assertPaymentDate = (input: PaymentInput, today: string, fullScope: boolean) => {
+  const date = input.payment_date;
+  if (!date) return;
+  if (date > today) throw new AppError(422, 'billing.payment_date_future', [{ field: 'payment_date', key: 'billing.payment_date_future' }]);
+  if (date >= addDays(today, -BACKDATE_FREE_DAYS)) return;
+  if (!fullScope) throw forbidden();
+  if (!input.date_reason?.trim()) throw new AppError(422, 'validation.required', [{ field: 'date_reason', key: 'validation.required' }]);
+};
 
 const isUniqueViolation = (error: unknown) => !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002';
 
@@ -63,8 +78,9 @@ const requestHash = (invoiceId: string, input: PaymentInput) =>
  * Audit FIN-13 (owner decision D6): with an `Idempotency-Key` the same key + the same request replays the first payment (nothing is
  * recorded twice), the same key + another request is 409 `billing.idempotency_key_reused`; a key is kept 24 h.
  */
-export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, meta: RequestMeta = invoiceService.NO_META, idempotencyKey?: string) => {
+export const createPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, meta: RequestMeta = invoiceService.NO_META, idempotencyKey?: string, fullScope = false) => {
   const today = await invoiceService.organizationToday(actor.organization_id);
+  assertPaymentDate(input, today, fullScope);
   const hash = idempotencyKey ? requestHash(invoiceId, input) : null;
   let payment;
   try {
@@ -121,7 +137,7 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
       payment_method: input.payment_method,
       payment_date: parseDate(input.payment_date || today),
       reference_number: input.reference_number || null,
-      notes: input.notes || null,
+      notes: input.date_reason?.trim() && input.payment_date && input.payment_date < addDays(today, -BACKDATE_FREE_DAYS) ? [input.notes, `Back-dated: ${input.date_reason.trim()}`].filter(Boolean).join(' — ') : input.notes || null,
       received_by: actor.id,
       idempotency_key: idempotencyKey,
       idempotency_hash: hash,
