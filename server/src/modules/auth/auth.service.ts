@@ -11,7 +11,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import * as announcementService from '../announcement/announcement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { releaseSlot, takeSlot } from '../../middleware/rate-limit.middleware';
-import { ACCESS_TOKEN_TTL_SECONDS, CLINIC_AUDIENCE, CLINIC_ISSUER, OPAQUE_TOKEN_BYTES, SESSION_ABSOLUTE_SECONDS, type RefreshSession } from './auth.constants';
+import { ACCESS_TOKEN_TTL_SECONDS, CLINIC_AUDIENCE, CLINIC_ISSUER, hashToken, OPAQUE_TOKEN_BYTES, SESSION_ABSOLUTE_SECONDS, type RefreshSession } from './auth.constants';
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
@@ -251,10 +251,28 @@ const accountLocked = (seconds: number) => new AppError(423, 'errors.account_loc
  * 035 (§6 rules 28, 31): checks a person's password with the lock-out on the person (identity id) — shared by the sign-in
  * and the acceptance of an invitation by someone who already has an account (rule 32). `null` identity = unknown e-mail.
  */
-export const provePassword = async (identity: identityService.IdentityRecord | null, password: string, ctx: SessionContext): Promise<identityService.IdentityRecord> => {
+export const provePassword = async (identity: identityService.IdentityRecord | null, password: string, ctx: SessionContext, email?: string): Promise<identityService.IdentityRecord> => {
   await takeAddressSlot(ctx);
   if (!identity || !identity.password_hash || identity.status !== 'active') {
-    // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
+    // D13 (audit C2-07): an unknown e-mail locks exactly like a known one - its guesses are counted under the e-mail's hash, so the
+    // answer (423 after the same number of tries) tells nobody whether the account exists. The per-address bucket counts too.
+    const key = email ? `unknown:${hashToken(email.trim().toLowerCase())}` : null;
+    if (key) {
+      const lockedFor = await authRepository.lockRemainingSeconds(key);
+      if (lockedFor > 0) {
+        await releaseAddressSlot(ctx);
+        logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
+        throw accountLocked(lockedFor);
+      }
+      const failures = await authRepository.recordLoginFailure(key);
+      if (failures > env.LOGIN_MAX_FAILURES) {
+        await authRepository.lockAccount(key);
+        await releaseAddressSlot(ctx);
+        logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
+        throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
+      }
+      if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(key);
+    }
     await bcrypt.compare(password, DUMMY_HASH);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
@@ -293,7 +311,7 @@ export const provePassword = async (identity: identityService.IdentityRecord | n
 };
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
-  const identity = await provePassword(await identityService.findByEmail(email), password, ctx);
+  const identity = await provePassword(await identityService.findByEmail(email), password, ctx, email);
   if (identity.must_change_password) return passwordChangeFor(identity, ctx);
   return openForIdentity(identity, ctx);
 };

@@ -211,10 +211,13 @@ describe('inviting a person who already has an account', () => {
     expect(await bcrypt.compare(ADMIN_PASSWORD, (await prisma.identity.findUniqueOrThrow({ where: { id: nourIdentity } })).password_hash!)).toBe(true);
   });
 
-  it('refuses to create a staff row directly for a known person, and a second invitation of a member', async () => {
+  it('turns a direct staff create for a known person into an invitation (D13), and refuses a second invitation of a member', async () => {
     const ownerToken = await loginAs(app);
     const direct = await request(app).post('/api/v1/users').set(bearer(ownerToken)).send({ email: 'owner@bright.test', first_name: 'X', last_name: 'Y', password: 'Password123', role_ids: [smile.roles.receptionist], branch_id: smile.branchId });
-    expect(direct.status).toBe(409);
+    // D13: no answer tells the clinic that this person has an account elsewhere - the request became an invitation.
+    expect(direct.status).toBe(201);
+    expect(direct.body.data.status).toBe('invited');
+    expect(outbox.some((m) => m.kind === 'staff_invitation_existing' && m.to === 'owner@bright.test')).toBe(true);
     const member = await request(app).post('/api/v1/users/invitations').set(bearer(ownerToken)).send({ email: 'nour@bright.test', first_name: 'Nour', last_name: 'H', role_ids: [smile.roles.receptionist] });
     expect(member.status).toBe(409);
   });
