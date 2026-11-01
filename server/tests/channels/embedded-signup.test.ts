@@ -56,7 +56,7 @@ describe('Embedded Signup', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ status: 'connected', connection: 'embedded_signup', sender: '+966 50 123 4567', credentials_hint: '…4d4d' });
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname.replace(/^\/v[\d.]+/, '')}`)).toEqual([
-      'GET /oauth/access_token', 'POST /waba-9/subscribed_apps', 'POST /pn-9/register', 'GET /pn-9',
+      'GET /oauth/access_token', 'POST /9000009/subscribed_apps', 'POST /9100009/register', 'GET /9100009',
     ]);
     const stored = await prisma.tenantChannelSetting.findUniqueOrThrow({ where: { organization_id_channel: { organization_id: ctx.organizationId, channel: 'whatsapp' } } });
     expect(stored).toMatchObject({ whatsapp_phone_number_id: '9100009', whatsapp_business_account_id: '9000009', endpoint_token: null });

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
+import { flushExceptSessions } from '../setup/redis';
 import { env } from '../../src/config/env';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
@@ -149,7 +150,7 @@ describe('the certificate question is throttled (audit T2-2)', () => {
   afterEach(() => setLimitOverride('tls-ask', undefined));
 
   it('answers 429 once the shared window is used up, and the answer carries no certificate decision', async () => {
-    await redis.flushdb();
+    await flushExceptSessions();
     setLimitOverride('tls-ask', 2);
     const ask = () => request(app).get('/internal/tls-ask').query({ domain: 'smile.clinics.test' });
     expect((await ask()).status).toBe(200);

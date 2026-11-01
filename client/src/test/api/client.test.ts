@@ -73,7 +73,7 @@ describe('api client', () => {
 
   // Finish plan B3 (audit C3-05): a route parameter that decoded to `../x` never becomes an API path.
   it('C3-05: refuses a request path with a dot segment, however it is written, and lets ordinary paths through', async () => {
-    for (const bad of ['/patients/../users/1', '/patients/..%2Fusers%2F1', '/patients/%2e%2e/users', '/patients/./x', '/patients/..\users']) {
+    for (const bad of ['/patients/../users/1', '/patients/..%2Fusers%2F1', '/patients/%2e%2e/users', '/patients/./x', '/patients/..\\users']) {
       expect(hasDotSegment(bad)).toBe(true);
     }
     for (const ok of ['/patients/3f2c', '/documents/file.name.pdf/download', '/reports/revenue?from=2026-01-01&x=../y', '/a/b..c/d']) {

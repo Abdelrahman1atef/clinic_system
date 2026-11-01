@@ -437,6 +437,8 @@ api.interceptors.response.use(
   },
   async (error: AxiosError<ErrorEnvelope>) => {
     const config = error.config as RetriableConfig | undefined;
+    // A request the client itself refused (a dot segment in the path - C3-05) is already an ApiError: no network was involved.
+    if (error instanceof ApiError) throw error;
     if (error.response?.status === 401) noteExpiryReason(error);
     // 028 (P48): in a support tab a 401 is the end of the session - nothing to refresh, nobody else to tell.
     if (supportMode && error.response?.status === 401) {
