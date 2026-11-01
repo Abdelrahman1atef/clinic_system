@@ -1039,6 +1039,7 @@ export const createManual = async (body: { patient_id: string; items?: ItemInput
   const settings = await settingsOrThrow(actor.organization_id);
   const day = nowInZone(settings.timezone).date;
   const lines = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
+  for (const line of lines) await assertMayAddAtPrice(line, actor);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const invoice = await persistDraft(
     // 047 (MVP v1.45 §6 rule 35): made in the member's active branch (was the patient's home branch — the same in a one-branch clinic).
@@ -1310,17 +1311,45 @@ const referenceOf = async (item: repo.InvoiceItemRow, actor: Actor, settings: Bi
   return null;
 };
 
-const assertMayCut = async (item: repo.InvoiceItemRow, nextNet: number | null, actor: Actor) => {
-  const currentNet = toUnits(item.total.toString());
-  if (nextNet !== null && nextNet >= currentNet) return;
-  const settings = await settingsOrThrow(actor.organization_id);
-  const reference = await referenceOf(item, actor, settings);
-  if (reference === null || reference <= 0) return;
+/** A manual line with a service and no procedure, plan or consultation source: something the user added, priced from the catalogue. */
+const isManualServiceLine = (item: repo.InvoiceItemRow) => !!item.service_id && !item.procedure_id && !item.planned_procedure_id && item.line_kind !== 'consultation';
+
+/** A reference above 0 and a net below it is a discount of the difference: Invoices Discount, within the maximum unless Services Write. */
+const assertWithinDiscount = async (reference: number, net: number, actor: Actor) => {
+  if (reference <= 0 || net >= reference) return;
   const rights = await discountRights(actor);
   if (!rights.discount) throw forbidden();
+  const settings = await settingsOrThrow(actor.organization_id);
   if (settings.max_discount_pct === null || rights.aboveCap) return;
   const max = Number(settings.max_discount_pct.toString());
-  if ((reference - (nextNet ?? 0)) * 100 > reference * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
+  if ((reference - net) * 100 > reference * max) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'unit_price', key: 'invoice.discount_over_max', params: { max } }], { max });
+};
+
+/**
+ * `next` = the line's new quantity and amount after its own line discount (minor units); `null` = the line is deleted. A manual service
+ * line is priced from the catalogue: only a unit price below the service's default counts (its quantity is the user's own, and deleting
+ * it only takes the bill back toward what the system built); every other line is held to its source price.
+ */
+const assertMayCut = async (item: repo.InvoiceItemRow, next: { net: number; quantity: number } | null, actor: Actor) => {
+  const currentNet = toUnits(item.total.toString());
+  if (next !== null && next.net >= currentNet) return;
+  if (isManualServiceLine(item)) {
+    if (next === null) return;
+    const service = (await repo.findServices([item.service_id as string], actor.organization_id))[0];
+    if (service) await assertWithinDiscount(toUnits(service.default_price.toString()) * next.quantity, next.net, actor);
+    return;
+  }
+  const settings = await settingsOrThrow(actor.organization_id);
+  const reference = await referenceOf(item, actor, settings);
+  if (reference === null) return;
+  await assertWithinDiscount(reference, next?.net ?? 0, actor);
+};
+
+/** A new line from the catalogue below the service's default price is a discount too (audit FIN-06: add and create). */
+const assertMayAddAtPrice = async (line: NewLine, actor: Actor) => {
+  if (!line.service_id) return;
+  const service = (await repo.findServices([line.service_id], actor.organization_id))[0];
+  if (service) await assertWithinDiscount(toUnits(service.default_price.toString()) * line.quantity, toUnits(line.unit_price) * line.quantity - toUnits(line.discount), actor);
 };
 
 /**
@@ -1378,6 +1407,7 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
 export const addItem = async (id: string, input: ItemInput, actor: Actor) => {
   await assertMayDiscountLines([input], actor);
   const line = await lineFromInput(input, actor.organization_id);
+  await assertMayAddAtPrice(line, actor);
   const created = await onDraft(id, actor.organization_id, async (tx) => {
     const invoice = await repo.findPlain(tx, id);
     const header = headerOfInvoice(invoice);
@@ -1419,8 +1449,9 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
-  await assertMayCut(item, toUnits(line.unit_price) * line.quantity - toUnits(line.discount), actor);
-  if (line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
+  await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
+  // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
+  if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
     repo.updateItem(tx, itemId, {
       service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,

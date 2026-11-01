@@ -147,15 +147,19 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       expect((await send('delete', ctx.receptionist.token, `invoice-items/${line}`)).status).toBe(200);
     });
 
-    it('a service line: without the grant a lower price, a lower quantity and a delete are refused (403), a higher price and a correction upward are not', async () => {
-      const inv = await serviceDraft(2);
+    it('a catalogue line the user added: a lower unit price needs the grant (403, also when added), a mistaken line is deleted and a quantity lowered freely', async () => {
+      const inv = await serviceDraft(3);
       const line = inv.items[0].id;
       expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { unit_price: '400.00' })).status).toBe(403);
-      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { quantity: 1 })).status).toBe(403);
-      expect((await send('delete', ctx.receptionist.token, `invoice-items/${line}`)).status).toBe(403);
       expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: line } })).unit_price.toString()).toBe('1000');
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { quantity: 1 })).status).toBe(200);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { unit_price: '1200.00' })).status).toBe(200);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { description: 'Reworded' })).status).toBe(200);
+      expect((await send('post', ctx.receptionist.token, `invoices/${inv.id}/items`, { service_id: serviceId, unit_price: '400.00' })).status).toBe(403);
+      expect((await send('post', ctx.receptionist.token, `invoices/${inv.id}/items`, { service_id: serviceId })).status).toBe(201);
+      const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-DSC-CM', first_name: 'Create', last_name: 'Manual', phone: '+966500008598' } });
+      expect((await send('post', ctx.receptionist.token, 'invoices', { patient_id: patient.id, items: [{ service_id: serviceId, unit_price: '400.00' }] })).status).toBe(403);
+      expect((await send('delete', ctx.receptionist.token, `invoice-items/${line}`)).status).toBe(200);
     });
 
     it('with the grant the cuts add up against the reference: four 5 % steps reach the 20 % maximum, the fifth is refused; Services Write sets it', async () => {
@@ -169,17 +173,26 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
         expect(over.status).toBe(422);
         expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: line } })).unit_price.toString()).toBe('800');
         expect((await send('put', admin.token, `invoice-items/${line}`, { unit_price: '500.00' })).status).toBe(200);
+        // A new line added below the default is held to the same maximum.
+        expect((await send('post', acct, `invoices/${inv.id}/items`, { service_id: serviceId, unit_price: '700.00' })).status).toBe(422);
+        expect((await send('post', acct, `invoices/${inv.id}/items`, { service_id: serviceId, unit_price: '850.00' })).status).toBe(201);
       } finally {
         await setCap(null);
       }
     });
 
-    it('a delete is a discount of the whole reference: over the maximum for the accountant, free for the admin', async () => {
+    it('a visit line (from a procedure): a delete counts against the procedure price - 403 for the desk, over the maximum for the accountant, free for the admin', async () => {
       await setCap(10);
       try {
-        const inv = await serviceDraft();
-        expect((await send('delete', ctx.accountant.token, `invoice-items/${inv.items[0].id}`)).status).toBe(422);
-        expect((await send('delete', admin.token, `invoice-items/${inv.items[0].id}`)).status).toBe(200);
+        const visit = await startVisit(app, ctx.doctor.token, { patient_id: ctx.patientId, chief_complaint: 'Polish' });
+        await prisma.encounter.update({ where: { id: visit.id }, data: { visit_category: 'follow_up' } });
+        expect((await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Polish', unit_price: '80.00' })).status).toBe(201);
+        const done = await send('post', ctx.doctor.token, `encounters/${visit.id}/complete`);
+        const invoice = await send('get', ctx.accountant.token, `invoices/${done.body.data.invoice_id}`);
+        const line = (invoice.body.data.items as { id: string; description: string }[]).find((i) => i.description === 'Polish')?.id as string;
+        expect((await send('delete', ctx.receptionist.token, `invoice-items/${line}`)).status).toBe(403);
+        expect((await send('delete', ctx.accountant.token, `invoice-items/${line}`)).status).toBe(422);
+        expect((await send('delete', admin.token, `invoice-items/${line}`)).status).toBe(200);
       } finally {
         await setCap(null);
       }
@@ -190,6 +203,14 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       const line = inv.items[0].id;
       expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { vat_exempt: true })).status).toBe(200);
       expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: line } })).vat_exempt).toBe(false);
+    });
+
+    it('switching a line to a VAT-exempt service is not a discount: the service sets the flag and the desk may do it (061)', async () => {
+      const exempt = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Exempt service', duration: 30, default_price: 1000, dental_kind: 'filling', vat_exempt: true } });
+      const inv = await serviceDraft();
+      const line = inv.items[0].id;
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { service_id: exempt.id })).status).toBe(200);
+      expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: line } })).vat_exempt).toBe(true);
     });
   });
 });
