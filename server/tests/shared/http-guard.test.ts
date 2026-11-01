@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { isBlockedAddress, safeRequest, UnsafeRequestError } from '../../src/shared/http-guard';
+import { isBlockedAddress, resolveVettedAddress, safeRequest, UnsafeRequestError } from '../../src/shared/http-guard';
 import type { SafeRequestInternals } from '../../src/shared/http-guard';
 
 /** 027 T010 (research R7): the SSRF guard — refused ranges, https only, no redirects, size cap, pinned lookup. */
@@ -103,6 +103,15 @@ describe('safeRequest', () => {
       return req;
     }) as unknown as NonNullable<SafeRequestInternals['request']>;
     await expect(safeRequest({ url: 'https://api.example.com/x', timeoutMs: 60_000, totalTimeoutMs: 30 }, { request: dripping, lookup: publicLookup })).rejects.toMatchObject({ reason: 'timeout' });
+  });
+
+  // C3-06: a non-HTTP outbound connection (SMTP) is pinned to a vetted address.
+  it('resolveVettedAddress returns the first public address, refuses a name with any blocked one, and checks an IP literal', async () => {
+    await expect(resolveVettedAddress('mail.example.com', { lookup: async () => ['93.184.216.34', '1.1.1.1'] })).resolves.toBe('93.184.216.34');
+    await expect(resolveVettedAddress('rebind.example.com', { lookup: async () => ['93.184.216.34', '10.0.0.5'] })).rejects.toMatchObject({ reason: 'address' });
+    await expect(resolveVettedAddress('nowhere.example.com', { lookup: async () => [] })).rejects.toMatchObject({ reason: 'network' });
+    await expect(resolveVettedAddress('127.0.0.1')).rejects.toMatchObject({ reason: 'address' });
+    await expect(resolveVettedAddress('8.8.8.8')).resolves.toBe('8.8.8.8');
   });
 
   it('exports a typed error', () => {

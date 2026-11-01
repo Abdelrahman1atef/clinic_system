@@ -3,7 +3,7 @@ import type { MessageChannel, Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
-import { assertPublicHttpsUrl, UnsafeRequestError } from '../../shared/http-guard';
+import { assertPublicHttpsUrl, resolveVettedAddress, UnsafeRequestError } from '../../shared/http-guard';
 import { isSecretBox, open, seal, type SecretBox } from '../../shared/secret-box';
 import * as channelRepository from './channel.repository';
 import type { SettingRow } from './channel.repository';
@@ -233,8 +233,16 @@ const parseCredentials = async (channel: MessageChannel, input: CredentialsInput
   }
   const port = Number(c.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw invalid('credentials.port');
+  const host = text(c.host, 'host', 255);
+  // C3-06: an operator-set SMTP server is held to the same rule as an SMS gateway address - a public host, never an internal one.
+  try {
+    await resolveVettedAddress(host);
+  } catch (err) {
+    if (err instanceof UnsafeRequestError) throw new AppError(422, 'errors.channel_url_not_allowed', [{ field: 'credentials.host', key: 'errors.channel_url_not_allowed' }]);
+    throw err;
+  }
   return {
-    host: text(c.host, 'host', 255),
+    host,
     port,
     ...(typeof c.user === 'string' && c.user ? { user: c.user } : {}),
     ...(typeof c.password === 'string' && c.password ? { password: c.password } : {}),
@@ -308,9 +316,11 @@ export const verifiers = {
   /** SMTP: the server must accept the login. */
   smtp: async (credentials: SmtpCredentials): Promise<void> => {
     const nodemailer = (await import('nodemailer')).default;
+    const address = await resolveVettedAddress(credentials.host); // C3-06: connect to the vetted address, keep the name for TLS
     const transport = nodemailer.createTransport({
-      host: credentials.host,
+      host: address,
       port: credentials.port,
+      tls: { servername: credentials.host },
       secure: credentials.port === 465,
       auth: credentials.user ? { user: credentials.user, pass: credentials.password } : undefined,
     });

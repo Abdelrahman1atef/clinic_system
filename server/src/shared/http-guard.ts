@@ -91,6 +91,26 @@ const vettedLookup = (resolver: (hostname: string) => Promise<string[]>) =>
   }) as unknown as RequestOptions['lookup'];
 
 /**
+ * C3-06: the address an outbound connection that is not HTTP (an SMTP server) may be pinned to. A name is resolved, every address
+ * is checked, and the first is returned - the caller connects to that address and keeps the name only for the TLS check, so a
+ * DNS answer that changes between this check and the connection cannot move it to an internal host. An IP literal is checked as is.
+ */
+export const resolveVettedAddress = async (hostname: string, internals: Pick<SafeRequestInternals, 'lookup'> = {}): Promise<string> => {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) {
+    if (isBlockedAddress(host)) throw new UnsafeRequestError('address', `Address ${host} is not allowed`);
+    return host;
+  }
+  const addresses = await (internals.lookup ?? resolveAll)(host).catch(() => {
+    throw new UnsafeRequestError('network', `Cannot resolve ${host}`);
+  });
+  if (addresses.length === 0) throw new UnsafeRequestError('network', `Cannot resolve ${host}`);
+  const bad = addresses.find(isBlockedAddress);
+  if (bad) throw new UnsafeRequestError('address', `Address ${bad} is not allowed`);
+  return addresses[0];
+};
+
+/**
  * Checks, when an address is SAVED, that it is an `https:` URL without credentials whose host resolves only to public
  * addresses (the same rules `safeRequest` enforces when it is CALLED — the DNS answer may change, so both checks exist).
  * Throws an UnsafeRequestError; resolves quietly otherwise.
