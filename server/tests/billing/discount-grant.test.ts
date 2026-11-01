@@ -17,7 +17,7 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
   let admin: { token: string; userId: string };
   let seq = 0;
 
-  const send = (method: 'post' | 'put' | 'get', token: string, url: string, body?: Record<string, unknown>) =>
+  const send = (method: 'post' | 'put' | 'get' | 'delete', token: string, url: string, body?: Record<string, unknown>) =>
     request(app)[method](`/api/v1/${url}`).set(bearer(token)).send(body ?? {});
 
   /** A draft of a new patient with one 1000 line (the patient share before discount is 1000). */
@@ -185,7 +185,7 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       }
     });
 
-    it('061: a service line's VAT flag follows its service - the request cannot flip it', async () => {
+    it('061: the VAT flag of a service line follows its service - the request cannot flip it', async () => {
       const inv = await serviceDraft();
       const line = inv.items[0].id;
       expect((await send('put', ctx.receptionist.token, `invoice-items/${line}`, { vat_exempt: true })).status).toBe(200);
