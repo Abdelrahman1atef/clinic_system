@@ -1,4 +1,4 @@
--- Rollback of 20261101100000_additional_cost_approval (feature 058). Safe only before the first additional-cost request exists:
+-- Rollback of 20261102100000_additional_cost_approval (feature 058). Safe only before the first additional-cost request exists:
 -- afterwards the table holds consent and approval records, and the procedures / planned items it created lose their link.
 ALTER TABLE "planned_procedures" DROP COLUMN IF EXISTS "additional_cost_request_id";
 ALTER TABLE "procedures" DROP COLUMN IF EXISTS "additional_cost_request_id";

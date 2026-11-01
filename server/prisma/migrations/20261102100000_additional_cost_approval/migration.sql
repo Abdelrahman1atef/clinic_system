@@ -1,5 +1,5 @@
 -- MVP v1.58 §11, §12, §19, §20 (feature 058, additional cost approval; owner decisions 2026-10-30 #5, #8, #9): additive.
--- Rollback: prisma/rollback/20261101100000_additional_cost_approval.sql (safe only before the first request).
+-- Rollback: prisma/rollback/20261102100000_additional_cost_approval.sql (safe only before the first request).
 CREATE TYPE "AdditionalCostKind" AS ENUM ('extra_session', 'extra_procedure', 'other');
 CREATE TYPE "AdditionalCostStatus" AS ENUM ('pending_patient_consent', 'pending_financial_approval', 'approved', 'rejected', 'withdrawn', 'expired');
 CREATE TYPE "ConsentOutcome" AS ENUM ('agreed', 'declined');
