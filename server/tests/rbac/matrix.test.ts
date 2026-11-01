@@ -868,7 +868,8 @@ describe('spec §20 permission matrix', () => {
     expect(grants('admin').has('organization:write')).toBe(false);
     // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 8);
+    // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 10);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);
