@@ -110,7 +110,7 @@ describe('<TenantCreate>', () => {
     vi.mocked(tenantsApi.create).mockResolvedValue({ tenant: { id: 'org-9' } as never, owner: { id: 'u', email: 'huda@alnoor.test', first_sign_in: 'set_password_link' } });
     renderPage(<TenantCreate />, { extraRoutes: <Route path="/tenants/:id" element={<p>clinic page</p>} /> });
     expect(screen.queryByRole('radio', { name: 'First-time password' })).toBeNull();
-    expect(screen.getByText(/set their own password/)).toBeInTheDocument();
+    expect(screen.getByText(/choose their own password/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Name \(English\)/), 'Al Noor');
     await userEvent.click(screen.getByRole('button', { name: 'Create clinic' }));
     await waitFor(() => expect(tenantsApi.create).toHaveBeenCalledTimes(1));

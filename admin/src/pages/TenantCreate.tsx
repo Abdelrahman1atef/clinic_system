@@ -173,7 +173,6 @@ export default function TenantCreate() {
               onChange={(e) => setOwnerIsProvider(e.target.checked)}
             />
           </div>
-          <p className="mt-ds-4 text-sm text-text-secondary">{t('tenant_create.first_sign_in_note')}</p>
         </Card>
         <div className="flex gap-ds-3">
           <Button type="submit" isLoading={busy}>{t('tenant_create.submit')}</Button>

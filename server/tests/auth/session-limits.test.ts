@@ -104,7 +104,8 @@ describe('clinic session limits (SEC-05 / D1) and token claims (C2-13)', () => {
   it('logging out ends the idle marker', async () => {
     const { token, cookie } = await loginWithCookie(app);
     const sid = claimsOf(token).ses as string;
-    await request(app).post('/api/v1/auth/logout').set('Cookie', cookie).set(sameSite());
+    const out = await request(app).post('/api/v1/auth/logout').set('Cookie', cookie).set(sameSite()).send({});
+    expect(out.status).toBe(200);
     expect(await redis.exists(IDLE_KEY(sid))).toBe(0);
   });
 
