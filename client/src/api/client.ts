@@ -265,8 +265,20 @@ export const setActiveBranchHeader = (branchId: string | null) => {
 const ACTIVE_WINDOW_MS = 60 * 1000;
 let lastInput = Date.now();
 export const lastInputAt = (): number => lastInput;
+/** The last input is shared between tabs - a second tab nobody looks at must not warn while the person works in the first. */
+const inputChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('clinic-last-input');
+let lastShared = 0;
+if (inputChannel) {
+  inputChannel.onmessage = (event: MessageEvent<number>) => {
+    if (typeof event.data === 'number' && event.data > lastInput) lastInput = event.data;
+  };
+}
 export const noteInput = (): void => {
   lastInput = Date.now();
+  if (inputChannel && lastInput - lastShared > 5000) {
+    lastShared = lastInput;
+    inputChannel.postMessage(lastInput);
+  }
 };
 if (typeof window !== 'undefined') {
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) window.addEventListener(type, noteInput, { passive: true, capture: true });

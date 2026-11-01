@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
-import api, { ApiError, setTokenGetter, API_BASE_URL } from '../../api/client';
+import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt } from '../../api/client';
 import { switchLanguage } from '../setup';
 
 /**
@@ -59,6 +59,16 @@ describe('api client', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shares the last input between tabs (another tab’s input counts here)', async () => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const before = lastInputAt();
+    const other = new BroadcastChannel('clinic-last-input');
+    other.postMessage(before + 5 * 60 * 1000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    other.close();
+    expect(lastInputAt()).toBe(before + 5 * 60 * 1000);
   });
 
   it('omits Authorization when there is no token', async () => {
