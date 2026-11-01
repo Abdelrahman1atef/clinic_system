@@ -18,6 +18,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { assertLinkable } from '../additional-cost/additional-cost.link';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
 import { invalidateAvailability } from '../../shared/cache';
 import {
@@ -883,6 +884,9 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   const diagnosis_id = (data.diagnosis_id as string | null | undefined) ?? null;
   if (diagnosis_id) await assertDiagnosisLink(diagnosis_id, encounter, actor, scope);
   else if ((await categorySettings(actor.organization_id)).services_need_diagnosis) throw procedureDiagnosisRequired();
+  // 058 (US4): the additional cost this work belongs to must still be pending, be this patient's and be one unit of work.
+  const additional_cost_request_id = (data.additional_cost_request_id as string | null | undefined) ?? null;
+  if (additional_cost_request_id) await assertLinkable(additional_cost_request_id, { patient_id: encounter.patient_id, quantity });
   const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
   const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
 
@@ -899,6 +903,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     treatment_plan_id: derived.treatment_plan_id ?? null,
     planned_procedure_id,
     diagnosis_id,
+    additional_cost_request_id,
     name,
     description: (data.description as string | undefined) ?? null,
     tooth_number,
@@ -974,6 +979,13 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   }
   const total_price = computeTotal(unit_price, quantity, discount);
 
+  // 058: a new link to an additional-cost request is checked (a link kept as it is is not checked again - the request may have been decided since).
+  if (!isStatusOnly && data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) {
+    if (data.additional_cost_request_id) await assertLinkable(data.additional_cost_request_id as string, { patient_id: encounter.patient_id, procedure_id: existing.id, quantity });
+  } else if (!isStatusOnly && existing.additional_cost_request_id && data.quantity !== undefined && quantity !== 1) {
+    await assertLinkable(existing.additional_cost_request_id, { patient_id: encounter.patient_id, procedure_id: existing.id, quantity });
+  }
+
   // 051 (rule 26): a new link is checked; with the clinic's setting on an edit may change the link but not clear it. A
   // status-only cancel is free, and a link kept as it is is not checked again (its visit may since have been cancelled).
   if (!isStatusOnly && data.diagnosis_id !== undefined && data.diagnosis_id !== existing.diagnosis_id) {
@@ -991,6 +1003,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     ...(data.status !== undefined ? { status: data.status as never } : {}),
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
     ...(data.diagnosis_id !== undefined ? { diagnosis_id: data.diagnosis_id as string | null } : {}),
+    ...(data.additional_cost_request_id !== undefined ? { additional_cost_request_id: data.additional_cost_request_id as string | null } : {}),
     quantity,
     unit_price,
     discount,
