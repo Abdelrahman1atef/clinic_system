@@ -76,6 +76,10 @@ header {
 	Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "no-referrer"
+	# C3-13: the browser features the app never uses stay off. COOP is `same-origin-allow-popups`, not `same-origin`: Meta's
+	# Embedded Signup opens a login popup that talks back through `window.opener`, which `same-origin` would cut.
+	Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+	Cross-Origin-Opener-Policy "same-origin-allow-popups"
 	# 027: Meta's Embedded Signup (WhatsApp) loads its script and frames its login — the clinic app host ONLY; the console never does.
 	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
@@ -151,6 +155,9 @@ https:// {
 		on_demand
 	}
 	import clinic_app
+	# C3-13: a clinic's own domain is not ours - `includeSubDomains` here would force HTTPS on the clinic's unrelated subdomains
+	# for a year. Same header name set again: this value replaces the snippet's.
+	header Strict-Transport-Security "max-age=31536000"
 }
 
 # ---- 027: the operator console ------------------------------------------------------------------------------------
@@ -170,6 +177,8 @@ https:// {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
