@@ -67,6 +67,14 @@ describe('<DentalChartSection> — chart productivity (021 US8)', () => {
     vi.mocked(dentalApi.updateTooth).mockReset();
   });
 
+  // Owner 2026-10-31: no inner scrollbar at normal zoom; the scroll container exists only while the chart is pinch-zoomed.
+  it('has no inner scroll container at normal zoom', async () => {
+    await renderSection(adultTeeth());
+    const wrapper = screen.getByTestId('chart-touch');
+    expect(wrapper).not.toHaveClass('overflow-auto');
+    expect(wrapper.className).not.toMatch(/overflow-/);
+  });
+
   it('selects by status and by group with the new quick filters', async () => {
     const user = userEvent.setup();
     await renderSection(adultTeeth({ 4: { status: 'implant' }, 13: { status: 'implant' }, 8: { status: 'missing' } }));

@@ -100,10 +100,10 @@ export function AnatomicalChart({
 
   return (
     <div dir="ltr" className="flex w-full flex-col items-center gap-ds-3" data-testid="anatomical-chart">
-      <div className="w-full overflow-x-auto">
+      <div className="w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="mx-auto h-auto w-full min-w-[640px] max-w-4xl select-none"
+          className="mx-auto h-auto w-full max-w-4xl select-none"
           role="group"
           aria-label={t('dental.section_title')}
         >

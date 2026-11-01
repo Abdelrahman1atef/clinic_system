@@ -4,7 +4,7 @@ import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
 import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as channelService from '../channel/channel.service';
-import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, isOwnerOnlyResource, permissionKey } from './permission.constants';
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SCOPE_RANK, SYSTEM_ROLES, permissionKey, roleMayHold } from './permission.constants';
 import type { PermissionScope } from './permission.constants';
 import * as permissionRepository from './permission.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
@@ -49,7 +49,8 @@ const loadGrants = async (userId: string) => {
   const best = new Map<string, EffectivePermission>();
   for (const g of found.grants) {
     // MVP v1.29 §6 rule 26 (audit AUD-19): an Owner-only grant counts only when it comes from the owner role.
-    if (g.role_slug !== 'owner' && isOwnerOnlyResource(g.resource)) continue;
+    // Audit SEC-02 / G8: Owner-only pairs (organization:write, domains:write) and the system-role-only audit_logs:read count only from the roles that may hold them.
+    if (!roleMayHold(g.role_slug, g.resource, g.action)) continue;
     const key = permissionKey(g.resource, g.action);
     const current = best.get(key);
     if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, { resource: g.resource, action: g.action, scope: g.scope });

@@ -19,6 +19,7 @@ import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
+import { invalidateAvailability } from '../../shared/cache';
 import {
   runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
 } from '../../shared/clinical-hooks';
@@ -477,6 +478,8 @@ export const classifyVisit = async (id: string, body: Record<string, unknown>, a
     if (fresh.appointment_id) await decision.record(tx, fresh.appointment_id);
   });
   await invalidatePatient(existing.patient_id, existing.branch_id);
+  // The appointment read carries the session label - a classification changes it.
+  await invalidateAvailability(actor.organization_id, existing.branch_id);
   const updated = await repo.findById(id, actor.organization_id);
   return serializeDetail(updated as EncounterDetailRow);
 };
@@ -947,7 +950,8 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
 
   const data = pick(body, PROCEDURE_UPDATE_FIELDS) as Record<string, unknown>;
   const isStatusOnly = Object.keys(data).length === 1 && data.status !== undefined;
-  if (!isStatusOnly) assertEditable(encounter);
+  // Audit C4-14: a status change is an edit too - a completed or cancelled visit is reopened first (spec §9 rule 9, §21 Encounter 2).
+  assertEditable(encounter);
 
   if (data.provider_id) {
     const target = await repo.findProvider(data.provider_id as string, actor.organization_id);

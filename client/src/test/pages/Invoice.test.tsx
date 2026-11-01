@@ -331,7 +331,7 @@ describe('<Invoice>', () => {
       await user.click(await screen.findByRole('button', { name: 'Record payment' }));
       expect(await screen.findByLabelText(/Amount/)).toHaveValue(115);
       await user.click(screen.getByRole('button', { name: 'Save payment' }));
-      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
       const reads = vi.mocked(invoicesApi.get).mock.calls.length;
       await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
       await waitFor(() => expect(vi.mocked(invoicesApi.get).mock.calls.length).toBeGreaterThan(reads));

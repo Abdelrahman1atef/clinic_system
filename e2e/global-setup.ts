@@ -158,7 +158,10 @@ export default async function globalSetup() {
 
   writeEnvFile({
     NODE_ENV: 'production',
-    APP_ENV: 'production',
+    // Finish plan B1 review: the e2e stack runs as `staging` — it needs the log channels and plain-http origins, which production refuses.
+    APP_ENV: 'staging',
+    // (production defaults the gateway to `none`; keep it, so staging's sandbox default does not change what the journeys see)
+    PAYMENT_GATEWAY: 'none',
     PORT: '5000',
     SITE_ADDRESS: ':80',
     IMAGE_TAG: 'e2e',
@@ -199,6 +202,11 @@ export default async function globalSetup() {
     S3_FORCE_PATH_STYLE: 'true',
     S3_SERVER_SIDE_ENCRYPTION: 'AES256',
 
+    // Audit MSG-04 / C7-25: production refuses `log` providers and a missing TLS_ASK_TOKEN — the e2e stack acknowledges the first and sets the second.
+    ALLOW_LOG_CHANNELS: 'true',
+    // Audit C7-27: the e2e stack is served on plain http://localhost — acknowledged.
+    ALLOW_LOCAL_ORIGINS: 'true',
+    TLS_ASK_TOKEN: randomSecret(48),
     WHATSAPP_PROVIDER: 'log',
     SMS_PROVIDER: 'log',
     EMAIL_PROVIDER: 'log',

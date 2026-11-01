@@ -4070,6 +4070,7 @@
     "chip_plain": "الجلسة {{number}}",
     "session_of": "جلسة من خطة علاج",
     "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
+    "type_hint": "جلسة علاج · {{plan}} — بلا رسوم كشف.",
     "not_a_session": "ليست جلسة",
     "link_to": "جلسة من {{plan}}",
     "unlink": "ليست جلسة"
