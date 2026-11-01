@@ -36,7 +36,8 @@ const subscriptionOf = async (subscriptionId: string, organization_id: string) =
 
 /** `PUT /platform/tenants/:id/subscription` — bank transfer: a new subscription with its first invoice due, or a switch. */
 export const setBankTransfer = (organization_id: string, input: { plan_id: string; cycle: Cycle }, admin_id: string, now: Date = new Date()) =>
-  runAsOrganization(organization_id, async () => {
+  // Audit C5-18: under the clinic's billing lock like the other operator actions - a double submit cannot issue two first-period invoices.
+  runAsOrganization(organization_id, () => withBillingLock(organization_id, async () => {
     if (!(await repo.findOrganization(organization_id))) throw notFound('errors.organization_not_found');
     const plan = await operatorPlan(input.plan_id);
     const actor = { kind: 'operator' as const, id: admin_id };
@@ -51,6 +52,11 @@ export const setBankTransfer = (organization_id: string, input: { plan_id: strin
       });
       await state.addEvent(live, 'method_changed', live.status, live.status, actor, { method: 'bank_transfer', plan_id: plan.id, cycle: input.cycle });
       return { subscription_id: live.id, invoice_id: null };
+    }
+    // The same request again (a double submit, now serialised): the invoice it already issued is the answer.
+    if (live && live.status === 'incomplete' && live.method === 'bank_transfer' && live.plan_id === plan.id && live.cycle === input.cycle) {
+      const open = await repo.findOpenInvoice(live.id);
+      if (open) return { subscription_id: live.id, invoice_id: open.id };
     }
     const sub = live
       ? await repo.update(live.id, { plan_id: plan.id, cycle: input.cycle, method: 'bank_transfer' })
@@ -71,7 +77,7 @@ export const setBankTransfer = (organization_id: string, input: { plan_id: strin
     await state.applyStarted((await repo.findById(sub.id, organization_id))!, issued, now, actor);
     await notifyOwners(organization_id, 'bank_invoice_issued', { number: issued.number ?? '', total: money(issued.total), due: iso(issued.due_date) });
     return { subscription_id: sub.id, invoice_id: issued.id };
-  });
+  }));
 
 /** `POST /platform/subscriptions/:id/change-plan` — now (no charge: the next invoice carries it) or at the renewal. */
 export const changePlan = (subscriptionId: string, organization_id: string, input: { plan_id: string; cycle: Cycle; effective: 'now' | 'renewal' }, admin_id: string, now: Date = new Date()) =>
