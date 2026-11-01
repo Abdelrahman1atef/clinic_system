@@ -14,6 +14,15 @@ const draw = (tooth: Tooth, props: Partial<ChartViewProps> = {}) =>
   render(<AnatomicalChart teeth={[tooth]} selectedToothIds={[]} onSelect={() => {}} labelMode="universal" view="both" showPlanned {...props} />).container;
 const has = (c: HTMLElement, sel: string) => c.querySelector(sel) !== null;
 
+/** Owner 2026-10-31: the chart has no inner scrollbar at normal zoom — it scales to its container (scrolling only while pinch-zoomed). */
+describe('<AnatomicalChart> fits its container', () => {
+  it('has no scroll wrapper and no minimum width', () => {
+    const c = draw(toothFor(3));
+    expect(has(c, '.overflow-x-auto, .overflow-auto, .overflow-scroll')).toBe(false);
+    expect(c.querySelector('svg')?.getAttribute('class')).not.toMatch(/min-w-/);
+  });
+});
+
 /** 016 FR-009–FR-012, R8 — what only the Advanced style draws. */
 describe('<AnatomicalChart> drawing rules', () => {
   it('draws canal, post, implant fixture, cap, veneer and pontic', () => {

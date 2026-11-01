@@ -1449,7 +1449,11 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   await assertMayDiscountLines([input], actor, item);
   const line = await lineFromInput(input, actor.organization_id, item);
   // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
-  await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
+  // A line that ends as a catalogue line of the user's own (a service, no procedure, plan or consultation source) is held to the NEW service's
+  // default price - also when the service was just switched (the old price stays on the line, which is a discount without a grant);
+  // every other line is held to its source price, cumulatively.
+  if (line.service_id && !item.procedure_id && !item.planned_procedure_id && line.line_kind !== 'consultation') await assertMayAddAtPrice(line, actor);
+  else await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
   // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
   if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
   await onDraft(item.invoice_id, actor.organization_id, (tx) =>
