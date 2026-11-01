@@ -1914,7 +1914,10 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     // 061 (MVP v1.61 §12 rule 17): the tax terms are read again at issue; a draft whose terms changed is refreshed by hand, never silently.
     const drift = await vatDrift(tx, invoice, actor.organization_id);
     if (drift) throw new AppError(409, 'invoice.vat_changed', { code: 'vat_changed', ...drift });
-    const exemptLines = (await repo.findItems(tx, id)).filter((i) => i.vat_exempt).map((i) => i.id);
+    const issuedItems = await repo.findItems(tx, id);
+    // Audit C5-21: an empty draft would take an INV number and become `paid` for nothing; a draft of lines worth 0 still issues (rule 17).
+    if (issuedItems.length === 0) throw conflict('invoice.no_lines');
+    const exemptLines = issuedItems.filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
     const today = dateInZone(now, settings.timezone);

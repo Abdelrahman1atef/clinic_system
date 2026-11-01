@@ -84,6 +84,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
       patientTax = scale(patient, charged.patientTax, cents(invoice.patient_total));
       insurerTax = scale(insurer, charged.insurerTax, cents(invoice.insurer_total));
     }
+    // Audit C5-21: a credit note for a line that was worth nothing would consume a number for no money.
+    if (patient <= 0 && insurer <= 0) throw fieldError(input.procedure_id ? 'procedure_id' : 'patient_amount', 'billing.credit_nothing');
     if (patient > remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds');
     if (insurer > remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds');
 
