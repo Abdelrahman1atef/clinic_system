@@ -868,6 +868,23 @@ server/src/
                                      #   net of credit notes; encounterLines treats planned items of a fixed plan as billed elsewhere (repo.findFixedPlanItemIds);
                                      #   planInvoices adds `agreement` figures (net). Client: AcceptPlanDialog `pricing` control (per session / fixed, full / by phase with a running
                                      #   sum), components/treatment-plans/AgreementCard, PlanInvoiceDialog follows the schedule, locales planAgreement.*, help topic plan_agreement.
+  # 058 (additional cost approval — the owner's decisions of 2026-10-30 #4 / #5 / #8 / #9; MVP v1.58 §11 rules 23–26, §12 rule 33, §19, §20 — see
+                                     #   specs/058-additional-cost-approval/; stacked on 057): migration 20261102100000_additional_cost_approval (enums, table
+                                     #   additional_cost_requests — forced RLS, tenant-tables KEEP, checks: amount > 0, reason 3–1000, consent record whole or absent and a guardian
+                                     #   named, decision ⇔ decided_at — procedures / planned_procedures.additional_cost_request_id, pairs + per-organisation grants; rollback only
+                                     #   before the first request). §20 resource `additional_costs` (module core.plans): request (Owner, Admin, Doctor own), record_consent (Owner,
+                                     #   Receptionist, Doctor own), approve (Owner, Accountant — role.service refuses it on the system Doctor and Receptionist), read (all).
+                                     #   modules/additional-cost: service (requestCost on an accepted / in-progress plan 409 additional_cost.plan_not_open; recordConsent names the
+                                     #   recorder and the consenter apart, agreed → pending_financial_approval with expires_at = +30 days, declined → rejected; decide only after the
+                                     #   consent, compare-and-set 409 additional_cost.stale_state, effect in the same transaction under the plan row lock; withdraw = the requester
+                                     #   or an Owner; expire = the daily step), effect (per session: planned item in the last open phase or a new phase *Additional*; fixed plan:
+                                     #   agreement version n+1, by-phase adds to the last phase; an emergency procedure becomes the work of a completed planned item at the approved
+                                     #   amount), link (assertLinkable — the encounter module's check: pending, same patient, one procedure, quantity 1), expiry (lifecycle step
+                                     #   `additional-costs`, directory read in platform-lifecycle.hosts.repository), every transition self-audited with the actor, bell notices
+                                     #   (type alert, keys notification.additional_cost_*). invoice.repository BILLABLE_PROCEDURE leaves a procedure of an unapproved request out
+                                     #   of the visit's lines and counts. Client: api/additional-costs, components/treatment-plans/{AdditionalCostsCard, AdditionalCostItem,
+                                     #   AdditionalCostDialogs} on the plan page, pages/AdditionalCostApprovals (/billing/approvals, additional_costs:approve), ProcedureDialog
+                                     #   *Additional cost* picker, VisitServicesCard *Pending approval* badge, locales additionalCosts.*, help topic additional_costs.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
