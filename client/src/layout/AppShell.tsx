@@ -7,6 +7,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { setPreference, usePreference } from '../preferences/store';
 import CookieNotice from '../components/auth/CookieNotice';
 import ConnectionBanner from './ConnectionBanner';
+import SessionWatch from './SessionWatch';
 import TenantStatusBanner from './TenantStatusBanner';
 import AnnouncementBanner from './AnnouncementBanner';
 import EntitlementRefusal from './EntitlementRefusal';
@@ -45,6 +46,7 @@ export default function AppShell() {
       <SupportSessionBanner />
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
       <ConnectionBanner />
+      <SessionWatch />
       <TenantStatusBanner />
       {/* 049 (MVP v1.47 §5 SR4, SR7): the clinic is not ready yet — the bar, and the toast of an action refused for it. */}
       <SetupBanner />

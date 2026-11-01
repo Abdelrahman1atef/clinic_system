@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { env, isTest } from '../config/env';
 import { logEvent } from './log/events';
 import { timedCall } from './log/outbound';
+import { resolveVettedAddress } from './http-guard';
 
 export interface Mail {
   to: string;
@@ -70,7 +71,8 @@ export const sendMail = async (mail: Mail, tenant?: TenantSmtp): Promise<string 
   const { fromName, replyTo, kind, ...rest } = mail;
   if (tenant) {
     return timedCall('smtp', 'send', async () => {
-      const transport = nodemailer.createTransport({ host: tenant.host, port: tenant.port, secure: tenant.port === 465, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
+      const address = await resolveVettedAddress(tenant.host); // C3-06: pinned to a vetted public address; the name stays for TLS
+      const transport = nodemailer.createTransport({ host: address, port: tenant.port, secure: tenant.port === 465, tls: { servername: tenant.host }, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
       const info = await transport.sendMail({ from: tenant.from, ...(replyTo ? { replyTo } : {}), ...rest });
       return typeof info?.messageId === 'string' ? info.messageId : undefined;
     });

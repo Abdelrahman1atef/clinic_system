@@ -236,10 +236,9 @@ export interface CreateTenantInput {
   organization: { name: string; name_ar: string | null; slug: string; type: TenantType; country: string; currency: string; timezone: string; locale: 'ar' | 'en' };
   branch: { name: string; code: string; country: string };
   /**
-   * `temporary_password` (v1.39 §25 rule P61): a first-time password instead of the e-mailed set-password link. `is_provider` (049,
    * MVP v1.47 §5 SR8): the Owner also treats patients.
    */
-  owner: { first_name: string; last_name: string; email: string; temporary_password?: string; is_provider?: boolean };
+  owner: { first_name: string; last_name: string; email: string; is_provider?: boolean };
   /** 028: start as a trial (ends after TRIAL_DAYS) and/or on an explicit plan. */
   trial?: boolean;
   plan_id?: string;
@@ -249,7 +248,7 @@ export interface CreateTenantInput {
 
 /** Creates a clinic complete; its Owner gets a set-password link by e-mail. A fresh authenticator code is required. */
 /** How the new Owner signs in the first time (v1.39 §25 rule P61). */
-export type FirstSignIn = 'set_password_link' | 'temporary_password';
+export type FirstSignIn = 'set_password_link' | 'own_password';
 
 export const create = async (input: CreateTenantInput): Promise<{ tenant: TenantDetail; owner: { id: string; email: string; first_sign_in?: FirstSignIn } }> => {
   const data = (await api.post<{ tenant: { tenant: TenantDetail }; owner: { id: string; email: string; first_sign_in?: FirstSignIn } }>('/tenants', input)).data;

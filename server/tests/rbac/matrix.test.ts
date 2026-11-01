@@ -533,7 +533,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },
-  { method: 'post', path: () => '/api/v1/communication/channels/whatsapp/connect', permission: 'message_templates:write', body: () => ({ code: 'c', waba_id: 'w', phone_number_id: 'p' }) },
+  { method: 'post', path: () => '/api/v1/communication/channels/whatsapp/connect', permission: 'message_templates:write', body: () => ({ code: 'c', waba_id: '9000002', phone_number_id: '9100002' }) },
   // 023 US1 (MVP v1.18 §13 rules 11–20, §20 *Messages*): Messages Send previews and sends (a free text to the fixture patient);
   // Messages Read reads the patient's history — the doctor's summary scope only for their own patients (the fixture gives the
   // doctor an appointment with the patient, so the allowed doctor is not refused as *not own*).

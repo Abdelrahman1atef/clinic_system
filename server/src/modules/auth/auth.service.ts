@@ -11,7 +11,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import * as announcementService from '../announcement/announcement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { releaseSlot, takeSlot } from '../../middleware/rate-limit.middleware';
-import { ACCESS_TOKEN_TTL_SECONDS, OPAQUE_TOKEN_BYTES, type RefreshSession } from './auth.constants';
+import { ACCESS_TOKEN_TTL_SECONDS, CLINIC_AUDIENCE, CLINIC_ISSUER, hashToken, OPAQUE_TOKEN_BYTES, SESSION_ABSOLUTE_SECONDS, type RefreshSession } from './auth.constants';
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
@@ -62,6 +62,9 @@ export interface SessionContext {
   origin?: string | null;
   /** 035 (§6 rule 30): the person's second factor was proven in this sign-in (kept on the refresh session). */
   factor?: boolean;
+  /** SEC-05: set by a refresh - the rotated session keeps its id and its first sign-in time (idle and absolute limits). */
+  sid?: string;
+  started_ms?: number;
 }
 
 /** 035 (§6 rule 29): the answer to a proven password when the person must choose a clinic — no session, no cookie. */
@@ -100,13 +103,20 @@ const opaqueToken = () => crypto.randomBytes(OPAQUE_TOKEN_BYTES).toString('base6
 
 /** 026 (R6): `iat_ms` is a custom millisecond-precision claim — the built-in `iat` is seconds, too coarse for
  * `authenticate` to compare reliably against `auth:revoked-before:<user>` right after a revoking write. */
-const signAccessToken = (payload: AuthUser, issuedAtMs: number) =>
-  jwt.sign({ ...payload, iat_ms: issuedAtMs }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
+const signAccessToken = (payload: AuthUser, issuedAtMs: number, sid: string) =>
+  jwt.sign({ ...payload, iat_ms: issuedAtMs, ses: sid }, env.JWT_SECRET, {
+    algorithm: 'HS256',
+    audience: CLINIC_AUDIENCE,
+    issuer: CLINIC_ISSUER,
+    expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+  });
 
 /** Issues the §6 pair: 15-minute JWT + 7-day opaque refresh token persisted (hashed) in Redis. */
 const issuePair = async (user: { id: string; email: string; branch_id: string; organization_id: string }, roles: string[], ctx: SessionContext) => {
   const payload: AuthUser = { id: user.id, email: user.email, branch_id: user.branch_id, organization_id: user.organization_id, roles };
-  const token = signAccessToken(payload, Date.now());
+  // SEC-05: a sign-in starts a session (id + start time); a refresh carries both over.
+  const sid = ctx.sid ?? crypto.randomUUID();
+  const token = signAccessToken(payload, Date.now(), sid);
   const refreshToken = opaqueToken();
   const session: RefreshSession = {
     user_id: user.id,
@@ -115,9 +125,11 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
     user_agent: ctx.user_agent,
     issued_at: new Date().toISOString(),
     ...(ctx.factor ? { factor: true } : {}),
+    sid,
+    started_ms: ctx.started_ms ?? Date.now(),
   };
   try {
-    await authRepository.saveRefreshToken(refreshToken, session);
+    await authRepository.saveRefreshToken(refreshToken, session, !ctx.sid);
   } catch (err) {
     // Never hand out a session we cannot revoke (spec edge case "Redis unavailable").
     logger.error('Cannot persist refresh token', { error: (err as Error).message });
@@ -207,7 +219,7 @@ export const openSupportSession = async (userId: string, claims: SupportTokenCla
   const user = await authRepository.findUserById(userId);
   if (!user) throw new AppError(401, 'errors.support_session_ended');
   const issue: IssueTokens = async (u, roles) => {
-    const payload = { id: u.id, email: u.email, branch_id: u.branch_id, organization_id: u.organization_id, roles, iat_ms: Date.now(), sid: claims.sid, imp: claims.imp, ro: claims.ro, aud: 'clinic', exp: Math.floor(claims.expires_at.getTime() / 1000) };
+    const payload = { id: u.id, email: u.email, branch_id: u.branch_id, organization_id: u.organization_id, roles, iat_ms: Date.now(), sid: claims.sid, imp: claims.imp, ro: claims.ro, aud: CLINIC_AUDIENCE, iss: CLINIC_ISSUER, exp: Math.floor(claims.expires_at.getTime() / 1000) };
     return { token: jwt.sign(payload, env.JWT_SECRET, { algorithm: 'HS256' }), refreshToken: '', expires_in: Math.max(1, Math.floor((claims.expires_at.getTime() - Date.now()) / 1000)) };
   };
   const { refreshToken: _none, ...session } = await runAsOrganization(user.organization_id, () => buildSession(user, ctx, issue));
@@ -239,10 +251,28 @@ const accountLocked = (seconds: number) => new AppError(423, 'errors.account_loc
  * 035 (§6 rules 28, 31): checks a person's password with the lock-out on the person (identity id) — shared by the sign-in
  * and the acceptance of an invitation by someone who already has an account (rule 32). `null` identity = unknown e-mail.
  */
-export const provePassword = async (identity: identityService.IdentityRecord | null, password: string, ctx: SessionContext): Promise<identityService.IdentityRecord> => {
+export const provePassword = async (identity: identityService.IdentityRecord | null, password: string, ctx: SessionContext, email?: string): Promise<identityService.IdentityRecord> => {
   await takeAddressSlot(ctx);
   if (!identity || !identity.password_hash || identity.status !== 'active') {
-    // Unknown accounts never touch the per-account counters (no enumeration) — the per-address bucket still does.
+    // D13 (audit C2-07): an unknown e-mail locks exactly like a known one - its guesses are counted under the e-mail's hash, so the
+    // answer (423 after the same number of tries) tells nobody whether the account exists. The per-address bucket counts too.
+    const key = email ? `unknown:${hashToken(email.trim().toLowerCase())}` : null;
+    if (key) {
+      const lockedFor = await authRepository.lockRemainingSeconds(key);
+      if (lockedFor > 0) {
+        await releaseAddressSlot(ctx);
+        logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
+        throw accountLocked(lockedFor);
+      }
+      const failures = await authRepository.recordLoginFailure(key);
+      if (failures > env.LOGIN_MAX_FAILURES) {
+        await authRepository.lockAccount(key);
+        await releaseAddressSlot(ctx);
+        logEvent('auth.login.failed', { realm: 'clinic', reason: 'locked', ip: ctx.ip_address ?? null });
+        throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
+      }
+      if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(key);
+    }
     await bcrypt.compare(password, DUMMY_HASH);
     logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
@@ -281,7 +311,7 @@ export const provePassword = async (identity: identityService.IdentityRecord | n
 };
 
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
-  const identity = await provePassword(await identityService.findByEmail(email), password, ctx);
+  const identity = await provePassword(await identityService.findByEmail(email), password, ctx, email);
   if (identity.must_change_password) return passwordChangeFor(identity, ctx);
   return openForIdentity(identity, ctx);
 };
@@ -479,14 +509,35 @@ const assertRightHost = async (user: { organization_id: string }, ctx: SessionCo
   if (await isForeignHost(ctx.origin, user.organization_id)) throw new AppError(401, 'errors.wrong_host', { code: 'wrong_host' });
 };
 
+/** SEC-05: the 12-hour cap counts from the sign-in and the idle marker from the last real request; a refresh renews neither. */
+const assertSessionAlive = async (session: { sid?: string; started_ms?: number }): Promise<void> => {
+  if (session.started_ms !== undefined && Date.now() - session.started_ms > SESSION_ABSOLUTE_SECONDS * 1000) {
+    if (session.sid) await authRepository.endIdle(session.sid);
+    throw new AppError(401, 'errors.session_expired', { code: 'session_expired' });
+  }
+  if (session.sid && !(await authRepository.hasIdle(session.sid))) throw new AppError(401, 'errors.session_idle', { code: 'session_idle' });
+};
+
 export const refreshSession = async (refreshToken: string, ctx: SessionContext): Promise<RefreshResult> => {
+  // C2-09: everything that can refuse the refresh is checked on the unspent token first - a wrong address, an inactive
+  // account or an expired session never spends the cookie (the right address can still use it).
+  const peeked = await authRepository.peekRefreshToken(refreshToken);
+  if (peeked) {
+    const owner = await authRepository.findUserById(peeked.user_id);
+    if (!owner || owner.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    await assertRightHost(owner, ctx);
+    await assertTenantAllowsSignIn(owner);
+    await assertSessionAlive(peeked);
+  }
+
   const consumed = await authRepository.consumeRefreshToken(refreshToken);
   if (consumed) {
     const user = await authRepository.findUserById(consumed.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
-    const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor) });
+    await assertSessionAlive(consumed);
+    const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor), sid: consumed.sid, started_ms: consumed.started_ms });
     return { session, rotated: true };
   }
 
@@ -494,9 +545,13 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
   if (grace) {
     const user = await authRepository.findUserById(grace.user_id);
     if (!user || user.status !== 'active') throw new AppError(401, 'errors.invalid_refresh_token');
+    // C2-10: the grace window answers a second tab, never a session that was revoked after the rotation.
+    const revokedAt = await authRepository.revokedBefore(user.id);
+    if (revokedAt !== null && (grace.at === undefined || revokedAt >= grace.at)) throw new AppError(401, 'errors.session_revoked');
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
-    const session = await openSession(user, ctx);
+    await assertSessionAlive(grace);
+    const session = await openSession(user, { ...ctx, sid: grace.sid, started_ms: grace.started_ms });
     return { session, rotated: false };
   }
 
@@ -555,6 +610,7 @@ export const logout = async (refreshToken: string | undefined, all: boolean): Pr
   if (!session) return null;
   if (all) await revokeUser(session.user_id);
   else await authRepository.revokeRefreshToken(refreshToken);
+  if (session.sid) await authRepository.endIdle(session.sid);
   logEvent('auth.logout', { realm: 'clinic', all_devices: all });
   return { userId: session.user_id, organizationId: session.organization_id, branchId: session.branch_id };
 };
@@ -716,12 +772,19 @@ export const changePassword = async (
 export const assertCurrentPassword = async (identity: identityService.IdentityRecord, currentPassword: string): Promise<void> => {
   const lockedFor = await authRepository.lockRemainingSeconds(identity.id);
   if (lockedFor > 0) throw accountLocked(lockedFor);
+  // C2-06 (AUD-22 pattern): the attempt is counted before the password is checked, so a parallel burst past the limit is
+  // refused unchecked; a right password gives its slot back.
+  const failures = await authRepository.recordLoginFailure(identity.id);
+  if (failures > env.LOGIN_MAX_FAILURES) {
+    await authRepository.lockAccount(identity.id);
+    throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
+  }
   const matches = identity.password_hash ? await bcrypt.compare(currentPassword, identity.password_hash) : false;
   if (!matches) {
-    const failures = await authRepository.recordLoginFailure(identity.id);
     if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(identity.id);
     throw new AppError(400, 'errors.current_password_wrong', [{ field: 'current_password', key: 'errors.current_password_wrong' }]);
   }
+  await authRepository.releaseLoginAttempt(identity.id);
 };
 
 // ---- 028 (research R5): the second step of a sign-in -------------------------------------------------------------------

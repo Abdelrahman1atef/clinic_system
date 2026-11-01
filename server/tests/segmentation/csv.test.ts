@@ -22,7 +22,7 @@ describe('shared CSV writer', () => {
 
   it('quotes cells with commas, quotes and line breaks (quotes doubled), joins arrays with ; and leaves null empty', () => {
     const csv = text(toCsv([{ a: 'x,y', b: 'say "hi"', c: 'one\ntwo', d: 'one\rtwo', e: ['VIP', 'Ortho'], f: null, g: undefined, h: true }]));
-    expect(csv.split('\r\n')[1]).toBe('"x,y","say ""hi""","one\ntwo","one\rtwo",VIP;Ortho,,,true');
+    expect(csv.split('\r\n')[1]).toBe('"x,y","say ""hi""","one\ntwo","one\rtwo","VIP;Ortho",,,true');
   });
 
   it('keeps Arabic text as UTF-8', () => {
@@ -52,7 +52,7 @@ describe('shared CSV writer', () => {
       ['+966500000000', "'+966500000000"],
       ['-2', "'-2"],
       ['@SUM(A1)', "'@SUM(A1)"],
-      ['\tcmd', "'\tcmd"],
+      ['	cmd', `"'	cmd"`], // C3-11: a tab is quoted too
       ['\rcmd', `"'\rcmd"`],
       ['=HYPERLINK("http://x","y")', `"'=HYPERLINK(""http://x"",""y"")"`],
     ])('prefixes %j with a quote', (value, expected) => {
@@ -69,7 +69,7 @@ describe('shared CSV writer', () => {
     });
 
     it('checks an array cell as the text it is written as', () => {
-      expect(one(['=cmd', 'VIP'])).toBe("'=cmd;VIP");
+      expect(one(['=cmd', 'VIP'])).toBe(`"'=cmd;VIP"`);
     });
 
     it('is off unless asked for (the clinical exports)', () => {
@@ -81,4 +81,11 @@ describe('shared CSV writer', () => {
       expect(text(toCsv([], { headers: { v: '=label' }, guardFormulas: true }))).toBe(`${BOM}'=label`);
     });
   });
+
+  // Finish plan B3 (audit C3-11): the list separator cannot be used to start a formula in a second piece.
+  it('C3-11: guards every ;-separated piece of an array cell and quotes a cell holding ; or a tab', () => {
+    const rows = text(toCsv([{ tags: ['x', '=1+1'], note: 'a;=2+2', tab: 'a\tb', plain: 'ok' }], { guardFormulas: true })).split('\r\n')[1];
+    expect(rows).toBe(`"x;'=1+1","a;'=2+2","a\tb",ok`);
+  });
+
 });

@@ -299,6 +299,12 @@ export const env = {
   TENANT_SUBDOMAINS: flag('TENANT_SUBDOMAINS', false),
   /** 034: the base domain of clinic addresses (decision D12), e.g. example.com; `localhost` in development. */
   APP_BASE_DOMAIN: optional('APP_BASE_DOMAIN', '').toLowerCase().replace(/^\.+|\.+$/g, ''),
+  /**
+   * C3-20 (finish plan B3): the host name clinics point their custom domains at (an A / AAAA / CNAME target, e.g. `edge.example.com`).
+   * When set, the daily check also confirms that an active custom domain still resolves to the same addresses as this name; one that
+   * was re-pointed elsewhere counts as a failed check. Empty = the address is not checked (the TXT token alone, as before).
+   */
+  TENANT_DOMAIN_TARGET: optional('TENANT_DOMAIN_TARGET', '').toLowerCase(),
   /** 034 (§25 L18): optional shared secret the reverse proxy sends to /internal/tls-ask. */
   TLS_ASK_TOKEN: optional('TLS_ASK_TOKEN', ''),
   /** The terms and privacy version a sign-up accepts (G21). */

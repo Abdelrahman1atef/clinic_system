@@ -96,6 +96,13 @@ describe('saving credentials', () => {
     expect((await put('email', { provider: 'smtp', credentials: { host: 'smtp.example.com', port: 70000 } })).status).toBe(400);
   });
 
+  // Finish plan B3 (audit C3-06): an SMTP server the operator types is held to the same rule as an SMS gateway address.
+  it.each(['127.0.0.1', '10.0.0.5', '169.254.169.254', '[::1]', 'localhost'])('C3-06: refuses the SMTP host %s (422), never stores it', async (host) => {
+    const res = await put('email', { provider: 'smtp', credentials: { host, port: 587 } });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('credentials.host');
+  });
+
   it('needs the channels:write permission and a fresh code', async () => {
     expect((await put('whatsapp', meta(), support)).status).toBe(403);
     const fresh = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));

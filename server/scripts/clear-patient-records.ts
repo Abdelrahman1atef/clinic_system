@@ -1,10 +1,11 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { assertNotProduction } from '../src/shared/deployment';
+import { assertLocalDatabase, assertNotProduction } from '../src/shared/deployment';
 
-// Ensure this script does not execute in production
+// Ensure this script does not execute in production - and never against a database that is not on this machine (C1-15)
 assertNotProduction('clear-patient-records');
+assertLocalDatabase('clear-patient-records');
 
 // 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
 import prisma from '../src/config/db-bypass';
@@ -53,9 +54,8 @@ async function main() {
     'patient_imports',
     'clinical_imports',
     'patients',
-    'audit_logs',
     'sequence_counters'
-  ];
+  ]; // C1-15: `audit_logs` is not listed any more - the audit trail is immutable (spec §17), and TRUNCATE would skip its row-level guard
 
   await prisma.$transaction(async (tx) => {
     // Truncate specified tables using raw SQL query safely

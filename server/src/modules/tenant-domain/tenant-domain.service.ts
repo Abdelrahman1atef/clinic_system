@@ -11,7 +11,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as directory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
-import { hasToken, verificationName } from './tenant-domain.dns';
+import { hasToken, pointsAtTarget, verificationName } from './tenant-domain.dns';
 import * as repo from './tenant-domain.repository';
 
 /**
@@ -149,7 +149,9 @@ const checkOne = (organization_id: string, id: string, now: Date) =>
   runAsOrganization(organization_id, async (): Promise<'verified' | 'disabled' | 'failed' | 'ok' | 'waiting' | null> => {
     const row = await repo.find(organization_id, id);
     if (!row || row.status === 'disabled') return null;
-    const found = await hasToken(row.host, row.verification_token);
+    const tokenFound = await hasToken(row.host, row.verification_token);
+    // C3-20: an ACTIVE domain must also still point at the platform; a pending one is checked for its token only (its owner is mid-setup).
+    const found = tokenFound && (row.status !== 'active' || (await pointsAtTarget(row.host, env.TENANT_DOMAIN_TARGET)));
     // An audit entry needs a person: the job's changes are recorded on behalf of the Owner who added the host.
     const system = { ip_address: null, user_agent: null };
     if (row.status === 'pending') {

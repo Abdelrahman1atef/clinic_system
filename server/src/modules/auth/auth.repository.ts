@@ -4,8 +4,8 @@ import redis from '../../config/redis';
 import { releaseWindow } from '../../shared/rate-limit';
 import {
   GraceRecord, hashToken, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
-  REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
-  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, type RefreshSession,
+  IDLE_KEY, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
+  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, SESSION_IDLE_SECONDS, type RefreshSession,
 } from './auth.constants';
 
 // ---- PostgreSQL ------------------------------------------------------------------------------
@@ -26,16 +26,28 @@ export const updateLastLogin =(id: string) => bypassDb.user.update({ where: { id
 
 // ---- Redis: refresh tokens (026 R3: keyed by sha256(token), grace + reuse detection) ----------
 
-/** Stores the new refresh token (hashed key) and registers its hash in the user's set. */
-export const saveRefreshToken = async (token: string, session: RefreshSession) => {
+/**
+ * Stores the new refresh token (hashed key) and registers its hash in the user's set. SEC-05: a sign-in also arms the
+ * session's idle marker (`armIdle`); a refresh rotation does not — the browser refreshes on its own every few minutes,
+ * and counting that as activity would keep an unattended session alive for its whole lifetime (as for the console).
+ */
+export const saveRefreshToken = async (token: string, session: RefreshSession, armIdle = true) => {
   const hash = hashToken(token);
-  await redis
+  const write = redis
     .multi()
     .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
     .sadd(REFRESH_USER_KEY(session.user_id), hash)
-    .expire(REFRESH_USER_KEY(session.user_id), REFRESH_TOKEN_TTL_SECONDS)
-    .exec();
+    .expire(REFRESH_USER_KEY(session.user_id), REFRESH_TOKEN_TTL_SECONDS);
+  if (armIdle && session.sid) write.set(IDLE_KEY(session.sid), '1', 'EX', SESSION_IDLE_SECONDS);
+  await write.exec();
 };
+
+/** SEC-05: counts a real request as activity; false when the marker had already expired (the session is idle). */
+export const touchIdle = async (sid: string): Promise<boolean> => (await redis.expire(IDLE_KEY(sid), SESSION_IDLE_SECONDS)) === 1;
+
+export const hasIdle = async (sid: string): Promise<boolean> => (await redis.exists(IDLE_KEY(sid))) === 1;
+
+export const endIdle = (sid: string) => redis.del(IDLE_KEY(sid));
 
 /**
  * Reads and deletes the session for this token and, in the same atomic step, marks the token as rotated (grace) and
@@ -46,8 +58,9 @@ export const saveRefreshToken = async (token: string, session: RefreshSession) =
 const CONSUME_AND_MARK = `
 local raw = redis.call('GETDEL', KEYS[1])
 if not raw then return false end
-local userId = cjson.decode(raw).user_id
-redis.call('SET', KEYS[2], cjson.encode({ user_id = userId }), 'EX', tonumber(ARGV[1]))
+local session = cjson.decode(raw)
+local userId = session.user_id
+redis.call('SET', KEYS[2], cjson.encode({ user_id = userId, sid = session.sid, started_ms = session.started_ms, at = tonumber(ARGV[3]) }), 'EX', tonumber(ARGV[1]))
 redis.call('SET', KEYS[3], userId, 'EX', tonumber(ARGV[2]))
 return raw`;
 
@@ -55,7 +68,7 @@ export const consumeRefreshToken = async (token: string): Promise<RefreshSession
   const hash = hashToken(token);
   const raw = (await redis.eval(
     CONSUME_AND_MARK, 3, REFRESH_KEY(hash), REFRESH_GRACE_KEY(hash), REFRESH_USED_KEY(hash),
-    String(REFRESH_GRACE_SECONDS), String(REFRESH_TOKEN_TTL_SECONDS),
+    String(REFRESH_GRACE_SECONDS), String(REFRESH_TOKEN_TTL_SECONDS), String(Date.now()),
   )) as string | null;
   if (!raw) return null;
   const session = JSON.parse(raw) as RefreshSession;

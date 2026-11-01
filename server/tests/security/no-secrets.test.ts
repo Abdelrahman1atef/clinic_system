@@ -97,7 +97,7 @@ describe('credentials stay write-only', () => {
       return { status: 200, headers: {}, body: JSON.stringify(body) };
     });
     logged.length = 0;
-    const res = await request(app).post('/api/v1/communication/channels/whatsapp/connect').set(bearer(clinicToken)).send({ code: 'ES-code-1', waba_id: 'w', phone_number_id: 'pn-es' });
+    const res = await request(app).post('/api/v1/communication/channels/whatsapp/connect').set(bearer(clinicToken)).send({ code: 'ES-code-1', waba_id: '9000001', phone_number_id: '9100003' });
     expect(res.status).toBe(200);
     const pin = (channelService.credentialsOf(await prisma.tenantChannelSetting.findUniqueOrThrow({ where: { organization_id_channel: { organization_id: ctx.organizationId, channel: 'whatsapp' } } })) as { pin: string }).pin;
     const audit = JSON.stringify(await prisma.auditLog.findMany({ orderBy: { created_at: 'desc' }, take: 3 }));

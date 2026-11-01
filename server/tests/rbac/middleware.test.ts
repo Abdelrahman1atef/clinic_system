@@ -32,7 +32,8 @@ describe('requirePermission middleware', () => {
   it('refuses a token whose user no longer exists', async () => {
     const token = jwt.sign(
       { id: '00000000-0000-4000-8000-000000000000', email: 'ghost@test.clinic', organization_id: ctx.organizationId, branch_id: ctx.branchId, roles: ['owner'] },
-      process.env.JWT_SECRET as string
+      process.env.JWT_SECRET as string,
+      { audience: 'clinic', issuer: 'clinic-api' }
     );
     const res = await request(app).get('/api/v1/patients').set(bearer(token));
     expect(res.status).toBe(401);

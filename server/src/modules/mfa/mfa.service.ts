@@ -231,7 +231,7 @@ export const reset = async (userId: string, organizationId: string, actor: { id:
   // Spec §6 rule 26 (MVP v1.29, audit AUD-18): a clinic actor resets an Owner's factor only as an Owner; platform
   // support (no clinic actor id) still resets it from the console after the identity check (§25 P39).
   if (actor.id) await permissionService.assertMayChangeOwnerAccount(actor.id, user.id);
-  if ((await repo.membershipCount(user.identity_id)) > 1) throw new AppError(409, 'errors.factor_shared');
+  if ((await repo.otherLiveMemberships(user.identity_id, user.id)) > 0) throw new AppError(409, 'errors.factor_shared');
   await clearAndTell(user, actor, meta);
 };
 
@@ -246,6 +246,7 @@ export const resetShared = async (members: { userId: string; organizationId: str
     await runAsOrganization(member.organizationId, async () => {
       const user = await repo.findFactorUserIn(member.userId, member.organizationId);
       if (!user) return;
+      await endSessionsOf(user.id);
       if (!cleared) {
         await repo.clear(user.identity_id);
         await authRepository.clearLoginFailures(user.identity_id);
@@ -258,9 +259,13 @@ export const resetShared = async (members: { userId: string; organizationId: str
   }
 };
 
+/** C2-14: a cleared factor ends the membership's sessions - whoever held one on the old factor signs in again. */
+const endSessionsOf = (userId: string): Promise<unknown> => Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
+
 const clearAndTell = async (user: User, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
   await repo.clear(user.identity_id);
   await authRepository.clearLoginFailures(user.identity_id);
+  await endSessionsOf(user.id);
   await mail(user, 'reset');
   await audit(
     user,

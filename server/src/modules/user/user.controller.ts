@@ -12,7 +12,7 @@ const actorOf = (req: Request) => {
 };
 
 export const createUser = async (req: Request, res: Response) => {
-  const user = await userService.createUser(req.body, actorOf(req));
+  const user = await userService.createUser(req.body, actorOf(req), metaOf(req));
   return createdResponse(res, user, 'messages.user_created');
 };
 

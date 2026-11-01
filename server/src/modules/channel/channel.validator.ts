@@ -31,6 +31,7 @@ export const validatePlatformDefault = [
 /** `POST /communication/channels/whatsapp/connect`: what Meta's Embedded Signup hands the browser. */
 export const validateConnectWhatsApp = [
   body('code').isString().isLength({ min: 1, max: 2000 }).withMessage(msg('validation.invalid_value', 'code')),
-  body('waba_id').isString().isLength({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'waba_id')),
-  body('phone_number_id').isString().isLength({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'phone_number_id')),
+  // C3-08: Graph ids are digits - they go into Graph paths, so nothing else (`123/`, `../x`) may pass.
+  body('waba_id').isString().matches(/^\d{1,30}$/).withMessage(msg('validation.invalid_value', 'waba_id')),
+  body('phone_number_id').isString().matches(/^\d{1,30}$/).withMessage(msg('validation.invalid_value', 'phone_number_id')),
 ];
