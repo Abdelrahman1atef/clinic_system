@@ -9,7 +9,8 @@ import { SessionsCard } from '../components/treatment-plans/SessionsCard';
 import { AgreementCard } from '../components/treatment-plans/AgreementCard';
 import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
-import { formatMoney } from '../utils/money';
+import { formatMoney, formatPlainAmount } from '../utils/money';
+import { useCurrency } from '../hooks/useCurrency';
 import { invoicePath } from '../components/billing/status';
 import { PlanInvoiceDialog } from '../components/billing/PlanInvoiceDialog';
 import { PLAN_STATUS_VARIANT, ITEM_STATUS_VARIANT, planActions } from '../components/treatment-plans/status';
@@ -39,6 +40,7 @@ export default function TreatmentPlan() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const clinicCurrency = useCurrency();
   // Audit 2026-10-25 CLN-02: plan items read in the reader's notation, never the stored Universal number.
   const [labelMode] = useToothLabelMode();
   const { can, isApprover } = usePermissions();
@@ -314,9 +316,9 @@ export default function TreatmentPlan() {
       )}
 
       <StatsGrid className="mb-ds-5">
-        <StatCard label={t('treatment_plan.totals.estimated')} value={plan.total_estimated} />
-        <StatCard label={t('treatment_plan.totals.discount')} value={plan.total_discount} />
-        <StatCard label={t('treatment_plan.totals.final')} value={plan.total_final} />
+        <StatCard label={t('treatment_plan.totals.estimated')} value={formatMoney(plan.total_estimated, clinicCurrency.currency, i18n.language)} />
+        <StatCard label={t('treatment_plan.totals.discount')} value={formatMoney(plan.total_discount, clinicCurrency.currency, i18n.language)} />
+        <StatCard label={t('treatment_plan.totals.final')} value={formatMoney(plan.total_final, clinicCurrency.currency, i18n.language)} />
       </StatsGrid>
 
       {figures && (
@@ -475,9 +477,9 @@ export default function TreatmentPlan() {
                           <TableRow key={item.id}>
                             <TableCell>{item.name}</TableCell>
                             <TableCell>{item.tooth_number ? toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, labelMode) : '—'}</TableCell>
-                            <TableCell><span dir="ltr">{item.estimated_price}</span></TableCell>
-                            <TableCell><span dir="ltr">{item.discount}</span></TableCell>
-                            <TableCell><span dir="ltr">{item.final_price}</span></TableCell>
+                            <TableCell><span dir="ltr">{formatPlainAmount(item.estimated_price, clinicCurrency.currency, i18n.language)}</span></TableCell>
+                            <TableCell><span dir="ltr">{formatPlainAmount(item.discount, clinicCurrency.currency, i18n.language)}</span></TableCell>
+                            <TableCell><span dir="ltr">{formatPlainAmount(item.final_price, clinicCurrency.currency, i18n.language)}</span></TableCell>
                             <TableCell><Badge variant={ITEM_STATUS_VARIANT[item.status]}>{t(`treatment_plan.item_status.${item.status}`)}</Badge></TableCell>
                             <TableCell>
                               {actions.canSchedule && (item.status === 'planned' || item.status === 'scheduled') ? (
