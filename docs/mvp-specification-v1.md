@@ -1293,7 +1293,10 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 36. *B2 (finish plan, 2026-11-01)* — **Session limits and token claims** (audit SEC-05, C2-13, C2-10; decision D1). A clinic session
     ends after **1 hour without a real request** and after **12 hours in any case** (NIST SP 800-63B-4 AAL2). The access token
     carries the session id (`ses`), the audience `clinic` and the issuer `clinic-api`; `authenticate` refuses a token without
-    them. Each sign-in arms an idle marker (Redis, 1 hour); every authenticated request renews it, a refresh does not — a refresh
+    them. Each sign-in arms an idle marker (Redis, 1 hour); a request renews it only when the app marks it `X-User-Active: 1` —
+    **activity = a request made within 60 seconds of the person's own input** (pointer, key, wheel, touch, the tab becoming
+    visible); the app's polls, the bell and retries carry no mark, so a tab left open on the Today board still goes idle, and a
+    request without the mark finds an expired marker refused all the same. A refresh does not renew it — a refresh
     of an idle session is refused (401 `errors.session_idle`) and so is a request after the idle hour; the 12 hours count from
     the sign-in and are carried over every rotation (401 `errors.session_expired`). The app warns two minutes before the idle
     limit with *Stay signed in* (one status read). The 20-second grace of rule 15 never answers a session revoked after the rotation

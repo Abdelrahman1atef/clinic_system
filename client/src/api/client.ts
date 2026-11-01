@@ -258,14 +258,26 @@ export const setActiveBranchHeader = (branchId: string | null) => {
 };
 
 /**
- * SEC-05 (finish plan D1): the server ends a session after an hour without a real request, so the client counts the same
- * thing - the time of its last request through `api` (a token refresh goes around it and is not activity, as on the server).
+ * SEC-05 (finish plan D1): the server ends a session after an hour without the person's own input. The client records the last
+ * real input (pointer, key, wheel, touch, the tab becoming visible - never a poll) and marks a request `X-User-Active: 1` only
+ * when that input was within the last minute; the server renews the idle marker for those requests alone.
  */
-let lastActivity = Date.now();
-export const lastActivityAt = (): number => lastActivity;
+const ACTIVE_WINDOW_MS = 60 * 1000;
+let lastInput = Date.now();
+export const lastInputAt = (): number => lastInput;
+export const noteInput = (): void => {
+  lastInput = Date.now();
+};
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) window.addEventListener(type, noteInput, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') noteInput();
+  });
+}
 
 api.interceptors.request.use((config) => {
-  lastActivity = Date.now();
+  if (Date.now() - lastInput <= ACTIVE_WINDOW_MS) config.headers.set('X-User-Active', '1');
+  else config.headers.delete('X-User-Active');
   config.headers.set('Accept-Language', i18n.language || 'en');
   if (activeBranch) config.headers.set('X-Branch-Id', activeBranch);
   else config.headers.delete('X-Branch-Id');

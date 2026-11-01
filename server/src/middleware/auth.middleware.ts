@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
 import { loadOrganizationContext, setContextActor, setContextBranchAccess, setContextSupportSession } from '../shared/request-context';
-import { revokedBefore, touchIdle } from '../modules/auth/auth.repository';
+import { hasIdle, revokedBefore, touchIdle } from '../modules/auth/auth.repository';
 import { CLINIC_AUDIENCE, CLINIC_ISSUER } from '../modules/auth/auth.constants';
 import { tenantRefusal } from './tenant-status.middleware';
 import { supportRefusal } from './support-session.middleware';
@@ -72,8 +72,13 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     if (revokedAt !== null && (user.iat_ms === undefined || user.iat_ms < revokedAt)) {
       return errorResponse(res, 401, 'errors.session_revoked');
     }
-    // SEC-05 (finish plan D1): a session idle for more than an hour is over; a real request keeps it alive (a refresh does not).
-    if (user.ses && !(await touchIdle(user.ses))) return errorResponse(res, 401, 'errors.session_idle', { code: 'session_idle' });
+    // SEC-05 (finish plan D1): a session idle for more than an hour is over. Only a request made within a minute of the person's own
+    // input (`X-User-Active: 1`) keeps it alive - the app's polls, bell and retries carry no such header, so a tab left open on
+    // the Today board still goes idle. A refresh is no activity either.
+    if (user.ses) {
+      const alive = req.headers['x-user-active'] === '1' ? await touchIdle(user.ses) : await hasIdle(user.ses);
+      if (!alive) return errorResponse(res, 401, 'errors.session_idle', { code: 'session_idle' });
+    }
   } catch {
     return errorResponse(res, 503, 'errors.service_unavailable');
   }

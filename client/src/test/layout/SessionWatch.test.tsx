@@ -9,9 +9,9 @@ import { adminUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/auth');
-vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), lastActivityAt: vi.fn(), inSupportMode: vi.fn(() => false) }));
+vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), lastInputAt: vi.fn(), noteInput: vi.fn(), inSupportMode: vi.fn(() => false) }));
 
-const idleFor = (ms: number) => vi.mocked(client.lastActivityAt).mockReturnValue(Date.now() - ms);
+const idleFor = (ms: number) => vi.mocked(client.lastInputAt).mockReturnValue(Date.now() - ms);
 const tick = async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_000);
@@ -41,6 +41,7 @@ describe('session watch (SEC-05)', () => {
     await tick();
     expect(await screen.findByText(/You will be signed out in about 2 min/)).toBeInTheDocument();
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Stay signed in' }));
+    expect(client.noteInput).toHaveBeenCalled();
     expect(authApi.tenantStatus).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('session-watch')).toBeNull();
   });

@@ -39,19 +39,26 @@ describe('clinic session limits (SEC-05 / D1) and token claims (C2-13)', () => {
     expect((await request(app).get('/api/v1/patients').set(bearer(wrongAudience))).status).toBe(401);
   });
 
-  it('SEC-05: a request after an idle hour is refused (session_idle); a real request renews the marker', async () => {
+  const active = { 'X-User-Active': '1' };
+
+  it('SEC-05: a request made on the person’s input renews the marker; a poll does not, and an idle session dies despite polls', async () => {
     const { token } = await loginWithCookie(app);
     const sid = claimsOf(token).ses as string;
     expect(await redis.ttl(IDLE_KEY(sid))).toBeGreaterThan(SESSION_IDLE_SECONDS - 60);
 
     await redis.expire(IDLE_KEY(sid), 30);
+    // a poll (no header) is answered but does not extend the session
     expect((await request(app).get('/api/v1/patients').set(bearer(token))).status).toBe(200);
+    expect(await redis.ttl(IDLE_KEY(sid))).toBeLessThanOrEqual(30);
+    // a request with the person's input renews it
+    expect((await request(app).get('/api/v1/patients').set(bearer(token)).set(active)).status).toBe(200);
     expect(await redis.ttl(IDLE_KEY(sid))).toBeGreaterThan(SESSION_IDLE_SECONDS - 60);
 
-    await redis.del(IDLE_KEY(sid)); // an hour with nothing
+    await redis.del(IDLE_KEY(sid)); // an hour with only polls
     const idle = await request(app).get('/api/v1/patients').set(bearer(token));
     expect(idle.status).toBe(401);
     expect(idle.body.message).toBe(msg('errors.session_idle'));
+    expect((await request(app).get('/api/v1/patients').set(bearer(token)).set(active)).status).toBe(401); // input cannot revive an ended session
   });
 
   it('SEC-05: a refresh is not activity - it neither renews the idle marker nor revives an idle session', async () => {

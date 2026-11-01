@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '../components/ui';
-import { inSupportMode, lastActivityAt } from '../api/client';
+import { inSupportMode, lastInputAt, noteInput } from '../api/client';
 import * as authApi from '../api/auth';
 
 /** SEC-05 (finish plan D1): the server signs a session out after an hour without a real request. */
@@ -11,8 +11,8 @@ export const WARN_BEFORE_MS = 2 * 60 * 1000;
 const CHECK_EVERY_MS = 15 * 1000;
 
 /**
- * Two minutes before the idle limit a bar says so, with *Stay signed in* — one cheap request (the status read), which is
- * the activity the server counts. Nothing shows in a support session (its token ends with its own session). The 12-hour
+ * Two minutes before the idle limit (counted from the last real input, not from polls) a bar says so, with *Stay signed in* —
+ * one cheap request (the status read) that carries the activity header. Nothing shows in a support session (its token ends with its own session). The 12-hour
  * limit is not announced: that sign-out comes with the server's own message on the sign-in page.
  */
 export default function SessionWatch() {
@@ -22,7 +22,7 @@ export default function SessionWatch() {
   useEffect(() => {
     if (inSupportMode()) return undefined;
     const check = () => {
-      const remaining = IDLE_LIMIT_MS - (Date.now() - lastActivityAt());
+      const remaining = IDLE_LIMIT_MS - (Date.now() - lastInputAt());
       setLeft(remaining > 0 && remaining <= WARN_BEFORE_MS ? remaining : null);
     };
     const timer = setInterval(check, CHECK_EVERY_MS);
@@ -31,6 +31,7 @@ export default function SessionWatch() {
 
   if (left === null) return null;
   const stay = () => {
+    noteInput(); // the click is itself input - its status read carries `X-User-Active`
     setLeft(null);
     void authApi.tenantStatus().catch(() => undefined);
   };
