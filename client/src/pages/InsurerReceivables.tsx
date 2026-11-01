@@ -8,10 +8,11 @@ import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney, magnitude } from '../utils/money';
 import { InsurerPaymentDialog } from '../components/billing/InsurerPaymentDialog';
+import { ReverseInsurerPaymentDialog } from '../components/billing/ReverseInsurerPaymentDialog';
 import { CreditDueAmount } from '../components/billing/CreditDueAmount';
 import { invoicePath } from '../components/billing/status';
 import {
-  Alert, Button, FilterBar, FilterBarItem, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
+  Alert, Badge, Button, FilterBar, FilterBarItem, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
 } from '../components/ui';
 
 /**
@@ -30,6 +31,8 @@ export default function InsurerReceivables() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [payments, setPayments] = useState<insurerApi.InsurerPayment[]>([]);
+  const [reversing, setReversing] = useState<insurerApi.InsurerPayment | null>(null);
 
   useEffect(() => {
     // Every company, inactive ones too: a company that stopped being offered may still owe money.
@@ -47,7 +50,9 @@ export default function InsurerReceivables() {
     if (!companyId) return;
     setLoading(true);
     try {
-      setData(await insurerApi.receivables(companyId));
+      const [receivables, page] = await Promise.all([insurerApi.receivables(companyId), insurerApi.list(companyId)]);
+      setData(receivables);
+      setPayments(page.items);
       setError(null);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -152,6 +157,59 @@ export default function InsurerReceivables() {
           </TableBody>
         </Table>
       </TableCard>
+
+      {data && payments.length > 0 && (
+        <>
+          <h2 className="mb-ds-2 mt-ds-6 text-lg font-semibold text-text">{t('receivables.payments_title')}</h2>
+          <TableCard>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>{t('receivables.payment_number')}</TableHeaderCell>
+                  <TableHeaderCell>{t('invoice.date')}</TableHeaderCell>
+                  <TableHeaderCell>{t('receivables.method_label')}</TableHeaderCell>
+                  <TableHeaderCell>{t('invoice.amount')}</TableHeaderCell>
+                  <TableHeaderCell><span className="sr-only">{t('receivables.reverse')}</span></TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {payments.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell><span dir="ltr">{p.payment_number}</span></TableCell>
+                    <TableCell><span dir="ltr">{p.payment_date}</span></TableCell>
+                    <TableCell>{t(`receivables.method.${p.method}`)}</TableCell>
+                    <TableCell>{money(p.amount)}</TableCell>
+                    <TableCell>
+                      {p.reversed_at ? (
+                        <div className="flex flex-col items-start gap-ds-1">
+                          <Badge variant="warning">{t('receivables.reversed')}</Badge>
+                          {p.reversal_reason && <span className="text-sm text-text-secondary">{p.reversal_reason}</span>}
+                        </div>
+                      ) : (
+                        can('invoices', 'update') && (
+                          <Button size="sm" variant="secondary" onClick={() => setReversing(p)}>{t('receivables.reverse')}</Button>
+                        )
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableCard>
+        </>
+      )}
+
+      <ReverseInsurerPaymentDialog
+        open={!!reversing}
+        payment={reversing}
+        currency={data?.currency ?? 'SAR'}
+        onClose={() => setReversing(null)}
+        onSaved={(payment) => {
+          setReversing(null);
+          toast.show({ variant: 'success', message: t('receivables.reversed_done', { number: payment.payment_number }) });
+          void load();
+        }}
+      />
 
       <InsurerPaymentDialog
         open={paying}

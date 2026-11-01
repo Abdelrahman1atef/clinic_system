@@ -47,6 +47,16 @@ export interface InsurerPayment {
   reference_number: string | null;
   notes: string | null;
   allocations: { id: string; invoice_id: string; amount: string }[];
+  /** Audit C5-17: set once the payment was reversed (never deleted); its allocations went back to their invoices. */
+  reversed_at: string | null;
+  reversal_reason: string | null;
+}
+
+export interface InsurerPaymentPage {
+  items: InsurerPayment[];
+  total: number;
+  skip: number;
+  take: number;
 }
 
 export interface InsurerPaymentInput {
@@ -64,3 +74,10 @@ export const receivables = async (companyId: string): Promise<Receivables> => (a
 
 /** Invoices Update: one payment allocated across invoices (Σ ≤ amount, each ≤ the invoice's insurer balance). */
 export const create = async (input: InsurerPaymentInput): Promise<InsurerPayment> => (await api.post<InsurerPayment>('/insurer-payments', input)).data;
+
+/** Income Read: the insurance company's payments, newest first (reversed ones included, marked). */
+export const list = async (insuranceCompanyId: string, skip = 0, take = 20): Promise<InsurerPaymentPage> =>
+  (await api.get<InsurerPaymentPage>('/insurer-payments', { params: { insurance_company_id: insuranceCompanyId, skip, take } })).data;
+
+/** Invoices Update (audit C5-17, D15): reverse a payment with a reason (3-300 characters) - the allocations go back to their invoices. */
+export const reverse = async (id: string, reason: string): Promise<InsurerPayment> => (await api.post<InsurerPayment>(`/insurer-payments/${id}/reverse`, { reason })).data;

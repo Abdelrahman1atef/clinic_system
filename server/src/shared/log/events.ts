@@ -73,6 +73,7 @@ export const LOG_EVENTS = {
   'billing.unapplied_payment': { level: 'error', fields: ['organization_id', 'payment_id'], errors: true, description: 'Payment that paid nothing could not be refunded' },
   'billing.refund_unrecorded': { level: 'error', fields: ['organization_id', 'payment_id', 'amount'], errors: true, description: 'Gateway refund made but not recorded' },
   // 044 (audit FIN-01, FIN-02): a payment applied late, a charge without an answer, an upgrade paid after its period.
+  'billing.gateway_amount_mismatch': { level: 'warn', fields: ['organization_id', 'payment_id', 'expected', 'got', 'currency'], errors: true, description: 'Gateway success for another amount or currency - payment left pending' },
   'billing.payment_reconciled': { level: 'info', fields: ['organization_id', 'payment_id'], description: 'Confirmed payment applied by the billing run' },
   'billing.payment_outcome_unknown': { level: 'warn', fields: ['organization_id', 'payment_id'], errors: true, description: 'Card charge got no answer — resumed under the same key' },
   'billing.upgrade_not_applied': { level: 'error', fields: ['organization_id', 'invoice_id', 'reason'], description: 'Upgrade paid but not applied (period ended, or the plan changed since) — finance decides' },

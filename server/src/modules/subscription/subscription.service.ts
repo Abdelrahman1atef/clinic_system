@@ -477,7 +477,7 @@ export const applyGatewayResult = async (
     // Audit FIN-09 (C5-09): a success is applied only for the amount (and currency) the payment was made for - otherwise it is left
     // pending and logged for a person to look at, never settled on the status alone.
     if (result.status === 'succeeded' && !gatewayAmountMatches(payment, result)) {
-      logger.warn('Gateway result differs from the payment - left pending', { organization_id: lookup.organization_id, payment_id: payment.id, expected: payment.amount.toString(), got: result.amount, currency: result.currency ?? null });
+      logEvent('billing.gateway_amount_mismatch', { organization_id: lookup.organization_id, payment_id: payment.id, expected: payment.amount.toString(), got: String(result.amount), currency: result.currency ?? null }, 'warn');
       return 'ignored' as const;
     }
     const saveCard = async () => {
