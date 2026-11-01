@@ -10,7 +10,7 @@ import * as c from './treatment-plan.controller';
 import {
   validateAcceptPlan, validateBulkItems, validateCancelPlan, validateCompleteItem, validateCreateItem, validateCreatePhase,
   validateCreatePlan, validateListPlans, validatePatientPlans, validatePlanId, validateUpdateItem,
-  validateUpdatePhase, validateUpdatePlan,
+  validateUpdatePhase, validateUpdatePlan, validateSessionCount,
 } from './treatment-plan.validator';
 import { uuidParam } from '../../shared/validation';
 
@@ -29,6 +29,7 @@ planRoutes.post('/', requirePermission('treatment_plans', 'write'), validateCrea
 planRoutes.get('/', requirePermission('treatment_plans', 'read'), validateListPlans, validateRequest, c.listPlans);
 planRoutes.get('/:id', requirePermission('treatment_plans', 'read'), validatePlanId, validateRequest, c.getPlan);
 planRoutes.put('/:id', requirePermission('treatment_plans', 'write'), validateUpdatePlan, validateRequest, c.updatePlan);
+planRoutes.put('/:id/sessions', requirePermission('treatment_plans', 'write'), validateSessionCount, validateRequest, c.setSessionCount);
 planRoutes.post('/:id/present', requirePermission('treatment_plans', 'write'), validatePlanId, validateRequest, c.presentPlan);
 planRoutes.post('/:id/accept', requirePermission('treatment_plans', 'write'), validateAcceptPlan, validateRequest, c.acceptPlan);
 planRoutes.post('/:id/cancel', requirePermission('treatment_plans', 'write'), validateCancelPlan, validateRequest, c.cancelPlan);

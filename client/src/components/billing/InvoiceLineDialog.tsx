@@ -113,7 +113,7 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
       discount: form.discount === '' ? 0 : form.discount,
       line_kind: form.line_kind,
       tooth_number: form.tooth_number,
-      vat_exempt: form.vat_exempt,
+      ...(form.service_id ? {} : { vat_exempt: form.vat_exempt }),
     };
     try {
       if (item) await invoicesApi.updateItem(item.id, input);
@@ -180,7 +180,12 @@ export function InvoiceLineDialog({ open, invoiceId, item, onClose, onSaved }: I
             }}
           />
         </div>
-        <Toggle name="vat_exempt" label={t('invoice.vat_exempt_line')} checked={form.vat_exempt} onChange={(v) => set('vat_exempt', v)} />
+        {/* 061 (owner decision 2026-10-31): a service line's tax follows its service; a line without one keeps its own flag. */}
+        {form.service_id ? (
+          <p className="text-sm text-text-secondary">{t('invoice.vat_follows_service')}</p>
+        ) : (
+          <Toggle name="vat_exempt" label={t('invoice.vat_exempt_line')} checked={form.vat_exempt} onChange={(v) => set('vat_exempt', v)} />
+        )}
       </form>
     </Modal>
   );

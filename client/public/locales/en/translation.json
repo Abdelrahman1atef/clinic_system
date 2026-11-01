@@ -1515,6 +1515,7 @@
     "collected": {
       "column": "Collected by",
       "not_billed": "Not billed yet",
+      "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
         "to_pay": "To pay",
@@ -3308,6 +3309,11 @@
       "part_paid": "Part paid",
       "to_pay": "To pay",
       "draft": "Draft"
+    },
+    "follow_up_chip": {
+      "follow_up": "Follow-up {{used}}/{{allowed}}",
+      "follow_up_unlimited": "Follow-up",
+      "new": "New consultation"
     }
   },
   "toothHistory": {
@@ -3959,10 +3965,88 @@
     "saved": "Insurance company saved",
     "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
   },
+  "treatmentSessions": {
+    "title": "Sessions",
+    "edit": "Expected sessions",
+    "edit_title": "Expected sessions",
+    "book": "Book session",
+    "not_estimated": "The number of sessions was not estimated yet.",
+    "none": "No session is booked or held yet.",
+    "summary": "Sessions {{done}} of {{total}} done · {{booked}} booked",
+    "last_reason": "Last change: {{reason}}",
+    "label": "Session {{number}} of {{total}} planned",
+    "label_plain": "Session {{number}}",
+    "visit_plain": "Session of the plan",
+    "expected": "Expected sessions",
+    "expected_hint": "The doctor's estimate (1–50); it can be changed later and never changes the plan's prices.",
+    "count_invalid": "Enter a whole number from 1 to 50, or leave it empty",
+    "reason": "Medical reason",
+    "reason_hint": "Required when raising the number after acceptance.",
+    "reason_required": "Give the medical reason for raising the number of sessions",
+    "states": {
+      "booked": "Booked",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "no_show": "No-show"
+    },
+    "chip": "Session {{number}} of {{total}} planned",
+    "chip_plain": "Session {{number}}",
+    "session_of": "Session of a treatment plan",
+    "session_of_hint": "A session of an open plan has no consultation fee.",
+    "not_a_session": "Not a session",
+    "link_to": "Session of {{plan}}",
+    "unlink": "Not a session"
+  },
+  "planAgreement": {
+    "title": "Agreement",
+    "vat_note": "VAT is worked out on each invoice by the patient's eligibility on its issue day; the limit stays on the amount before VAT.",
+    "total_now": "Agreed price including VAT, for this patient now",
+    "vat_now_exempt": "VAT on the agreed price for this patient now: exempt (citizen)",
+    "vat_now": "VAT on the agreed price for this patient now ({{rate}}%)",
+    "remaining_net": "Remaining to bill (before VAT)",
+    "total_billed": "Total billed (including VAT)",
+    "vat_billed": "VAT billed so far",
+    "billed_net": "Billed so far (before VAT)",
+    "agreed_price": "Agreed price (before VAT)",
+    "pricing": "Pricing",
+    "mode": {
+      "per_session": "Per session",
+      "fixed_plan": "Fixed price"
+    },
+    "per_session_hint": "Each item is billed at its own price, as the work is done or invoiced.",
+    "fixed_hint": "One agreed price for the whole plan, paid in full or phase by phase. The price is before VAT: VAT is added on each invoice as for any service, and the limit applies to the amount before VAT.",
+    "agreed_total_label": "Agreed price, before VAT ({{currency}})",
+    "schedule": "Billing",
+    "schedule_full": "Full amount",
+    "schedule_by_phase": "By phase",
+    "running_sum": "Phase amounts add up to {{sum}} of {{total}}",
+    "sum_mismatch": "The phase amounts must add up to the agreed total.",
+    "agreed_total": "Agreed price (before VAT): {{amount}}",
+    "reference_total": "Plan total (reference): {{amount}}",
+    "figures": "Billed {{billed}} before VAT · left to bill {{remaining}} before VAT",
+    "phases": "Phases",
+    "phase_figures": "{{amount}} agreed · {{billed}} billed · {{remaining}} remaining (before VAT)",
+    "bill_full": "Bill full amount",
+    "bill_phase": "Bill {{name}}",
+    "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
+    "invoice_by_phase": "This plan is billed phase by phase: choose the phase; the invoice bills its agreed amount still to bill, in cash."
+  },
+  "pendingClassification": {
+    "chip": "Pending classification",
+    "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
+    "title": "This visit is waiting for its classification",
+    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "as_session": "Session of {{plan}}",
+    "as_consultation": "New consultation or follow-up",
+    "done": "Visit classified"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification",
       "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
@@ -4128,12 +4212,14 @@
       "reasons": {
         "free_follow_up": "free follow-up",
         "covered_by_plan": "covered by plan",
-        "waived": "waived"
+        "waived": "waived",
+        "treatment_session": "treatment session"
       },
       "reason_names": {
         "free_follow_up": "Free follow-up",
         "covered_by_plan": "Covered by plan",
-        "waived": "Waived"
+        "waived": "Waived",
+        "treatment_session": "Treatment session"
       },
       "hint": "Did a procedure? Add it before leaving.",
       "mark": "Mark no charge",
@@ -4162,7 +4248,8 @@
       "consultation": "Consultation",
       "procedure": "Procedure",
       "medication": "Medication",
-      "other": "Other"
+      "other": "Other",
+      "plan_agreement": "Plan agreement"
     },
     "status_label": "Status",
     "all_statuses": "All statuses",
@@ -4227,7 +4314,9 @@
     "no_lines": "No lines yet",
     "consultation_line": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up consultation"
+      "follow_up": "Follow-up consultation",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification"
     },
     "plan": "Treatment plan",
     "open_plan": "Open the plan",
@@ -4249,6 +4338,8 @@
     "from_price_list": "From the price list",
     "custom_line": "Custom line",
     "vat_exempt_line": "VAT-exempt line",
+    "vat_follows_service": "Tax follows the service",
+    "vat_changed_refresh": "Refresh the draft",
     "payments": "Payments",
     "credit_notes": "Credit notes",
     "method": "Method",
@@ -4545,8 +4636,10 @@
     "phase": "Phase",
     "items": "Items",
     "billed": "Billed",
+    "billed_gross": "Invoiced, including VAT",
     "paid": "Paid",
     "remaining": "Remaining",
+    "remaining_owed": "Owed by the patient, including VAT",
     "already_invoiced": "already invoiced",
     "skipped": {
       "already_invoiced": "Left out, already invoiced: {{names}}",
@@ -5396,7 +5489,7 @@
       "hours": "Working hours in every branch",
       "branch_providers": "A doctor working in every branch",
       "profile": "Clinic profile — logo or VAT number",
-      "free_follow_ups": "Choose how many free follow-ups a consultation includes",
+      "follow_up_policy": "Set the follow-up policy — window, follow-ups and fee",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
       "staff": "Invite your staff",
@@ -6432,5 +6525,24 @@
     "no_link_hint": "In the clinic app: Administration → Branch settings → Call mode → Hall screens → Add screen, then open the link on this TV.",
     "revoked": "This screen's link was removed.",
     "revoked_hint": "Ask the clinic's Owner or an Admin for a new link (Branch settings → Call mode → Hall screens)."
+  },
+  "followUpPolicy": {
+    "title": "Follow-up policy",
+    "intro": "Set how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it — whether or not the doctor opened the visit.",
+    "window_hint": "Days after the consultation (1–365) in which a visit with the same doctor is a follow-up.",
+    "count": "Follow-ups in the window",
+    "count_hint": "Review visits that use the window (1–20). After that many, the next arrival is a new consultation and starts a new window. Treatment sessions never use one.",
+    "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
+    "save": "Save follow-up policy",
+    "saved": "Follow-up policy saved"
+  },
+  "followUpBasis": {
+    "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",
+    "in_window_unlimited": "Follow-up — consultation on {{date}} with {{doctor}}, until {{until}}",
+    "allowance_used": "New consultation — the {{allowed}} follow-ups of the consultation on {{date}} are used",
+    "allowance_used_one": "New consultation — the follow-up of the consultation on {{date}} is used",
+    "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
+    "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
+    "doctor_fallback": "the same doctor"
   }
 }

@@ -193,14 +193,15 @@ describe('<AdminBillingSettings>', () => {
 
     it('sends a default only when typed (an empty box is never sent), and 0 as a chosen free fee', async () => {
       vi.mocked(settingsApi.get).mockResolvedValue(unset());
-      vi.mocked(settingsApi.update).mockResolvedValue({ ...unset(), default_follow_up_fee: '0.00', billing_confirmed_at: '2026-10-28T08:00:00.000Z', providers: undefined } as never);
+      vi.mocked(settingsApi.update).mockResolvedValue({ ...unset(), default_new_consultation_fee: '0.00', billing_confirmed_at: '2026-10-28T08:00:00.000Z', providers: undefined } as never);
       renderAdmin();
-      await userEvent.type(await screen.findByLabelText(/^Follow-up fee/), '0');
+      // 054: the follow-up fee now lives in the Follow-up policy card; the new-consultation default keeps this rule.
+      await userEvent.type(await screen.findByLabelText(/^New consultation fee/), '0');
       await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(settingsApi.update).toHaveBeenCalled());
       const sent = vi.mocked(settingsApi.update).mock.calls[0][0];
-      expect(sent).toMatchObject({ default_follow_up_fee: '0' });
-      expect(sent).not.toHaveProperty('default_new_consultation_fee');
+      expect(sent).toMatchObject({ default_new_consultation_fee: '0' });
+      expect(sent).not.toHaveProperty('default_follow_up_fee');
       await waitFor(() => expect(screen.queryByText(/invoices cannot be issued before/)).not.toBeInTheDocument());
     });
 

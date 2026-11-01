@@ -22,26 +22,9 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy)
-- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
-  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
-- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
-  other session for implementation to save quota").
-- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
-- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
-
-### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
-- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
-- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
-- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
-- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
-- **Where it stopped:** no code.
-- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
-  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
-  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
-- **Commands it could not run:** none yet.
-
 ### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
+- **Progress 2026-11-01:** 056 merged in be6bf790, 057 merged in 6088698d. **058 is still open** (phase 2 of the finish plan,
+  after package A). Tick this entry when 058 merges.
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
   each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
 - **Lane / why blocked:** Lane 3 (H1, H4, H6) — **approved by the owner 2026-10-30: "all three specs approved"** (each spec's
@@ -133,6 +116,27 @@ spec and the code disagree; the agent ran out of time or context.
 - **Commands it could not run:** none yet.
 
 ## Done
+
+### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
+- **Done:** built as 054 and merged 2026-11-01 (054 merge f088e4e0; 056 be6bf790; 057 6088698d), on test evidence (057 server batch 154 files / 1827 tests green on d1937588, client shards green) under the owner rule "merge when green"; the fresh browser walk runs on merged master.
+- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
+  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
+- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
+  other session for implementation to save quota").
+- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
+- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
+
+### [x] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54) — done in f088e4e0
+- **Done:** implemented by clinic-system-98 (head abf9002c), merged 2026-11-01 by the planner session after the green gate.
+- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
+- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
+- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
+- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
+- **Where it stopped:** no code.
+- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
+  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
+  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Commands it could not run:** none yet.
 
 ### [x] 2026-10-30 — Several teeth for one service — waiting for the scenario — done in 015/051 (already built)
 - **Done:** the owner confirmed on 2026-10-31 that it is already implemented ("several teeth for one sevice this implemented already"); what is left is the chart polish entry of 2026-10-31.

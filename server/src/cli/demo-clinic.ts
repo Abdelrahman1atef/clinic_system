@@ -126,6 +126,8 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.invoice.deleteMany({ where: org }); // cascades invoice_items
     await tx.plannedProcedure.deleteMany({ where: { treatment_phase: { treatment_plan: org } } });
     await tx.treatmentPhase.deleteMany({ where: { treatment_plan: org } });
+    // 057: the agreement history pins its plan (the invoices that billed it are already gone).
+    await tx.planAgreement.deleteMany({ where: org });
     await tx.treatmentPlan.deleteMany({ where: org });
     await tx.toothProcedure.deleteMany({ where: { tooth_record: { dental_chart: { patient: org } } } });
     await tx.toothCondition.deleteMany({ where: { tooth_record: { dental_chart: { patient: org } } } });
