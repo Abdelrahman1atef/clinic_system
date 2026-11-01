@@ -132,7 +132,8 @@ describe('billing: review fixes', () => {
       expect(paid.status).toBe(201);
       const res = await post(ctx.accountant.token, `invoices/${id}/cancel`, { reason: 'Too late' });
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('invoice.has_payments'));
+      // Audit FIN-14 (D2): an issued invoice is never cancelled, whatever moved on it.
+      expect(res.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
     it('refuses an invoice that carries a credit note', async () => {
@@ -140,7 +141,8 @@ describe('billing: review fixes', () => {
       expect((await post(ctx.accountant.token, `invoices/${id}/credit-notes`, { reason: 'Goodwill', patient_amount: '10.00' })).status).toBe(201);
       const res = await post(ctx.accountant.token, `invoices/${id}/cancel`, { reason: 'Too late' });
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('invoice.has_payments'));
+      // Audit FIN-14 (D2): an issued invoice is never cancelled, whatever moved on it.
+      expect(res.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
   });
 

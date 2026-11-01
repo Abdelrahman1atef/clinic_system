@@ -352,7 +352,8 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       expect(supplementary.body.data).toMatchObject({ created: true, supplementary: true });
       expect((await post(ctx.receptionist.token, `invoices/${supplementary.body.data.invoice.id}/issue`)).status).toBe(200);
       // The first bill is cancelled; the consultation now stands on no invoice.
-      expect((await post(ctx.accountant.token, `invoices/${first.body.data.invoice.id}/cancel`, { reason: 'Issued by mistake' })).status).toBe(200);
+      // FIN-14 (D2): an issued invoice is no longer cancelled through the API - an older cancelled first bill is set directly.
+      await prisma.invoice.update({ where: { id: first.body.data.invoice.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Issued by mistake' } });
       expect(await consultationLines(v.id)).toBe(0);
       expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Polish', unit_price: '40.00' })).status).toBe(201);
       const rebuilt = await send(ctx.doctor.token, v.id, 'cash');

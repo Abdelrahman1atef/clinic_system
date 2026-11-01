@@ -67,7 +67,8 @@ describe('encounters: cancelling a billed visit (rule 19)', () => {
   it('allows the cancel once that invoice is cancelled (no money moved)', async () => {
     const v = await sentVisit();
     await issue(v.invoiceId);
-    expect((await post(ctx.accountant.token, `invoices/${v.invoiceId}/cancel`, { reason: 'Visit opened by mistake' })).status).toBe(200);
+    // Audit FIN-14 (D2): an issued invoice is no longer cancelled through the API - an older cancelled one is set directly.
+    await prisma.invoice.update({ where: { id: v.invoiceId }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Visit opened by mistake' } });
     expect((await cancel(v.id)).status).toBe(200);
   });
 

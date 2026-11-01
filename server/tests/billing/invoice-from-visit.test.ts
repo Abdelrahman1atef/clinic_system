@@ -344,7 +344,10 @@ describe('billing: invoice from a visit', () => {
 
       const issued = await draftWith(50);
       await post(ctx.accountant.token, `invoices/${issued}/issue`);
-      expect((await post(ctx.accountant.token, `invoices/${issued}/cancel`, { reason: 'Mistake' })).body.data.status).toBe('cancelled');
+      // Audit FIN-14 (D2): an issued invoice is not cancelled - it is corrected with a credit note.
+      const refused = await post(ctx.accountant.token, `invoices/${issued}/cancel`, { reason: 'Mistake' });
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
     it('refuses to cancel an invoice that has payments (409)', async () => {
