@@ -1250,6 +1250,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     membership (`invited`, holding a seat); it becomes active when the person accepts through the link by signing in with
     their existing password (and factor). `GET /api/public/invitations/:token` tells the page which form to show (rate
     limited). Creating a staff member directly with such an e-mail is refused (409 `errors.identity_exists`).
+    *B2 (finish plan D13, SEC-04, audit C1-10 / C2-07):* nothing tells a clinic that an e-mail has an account elsewhere — a staff
+    create (`POST /users`) with such an e-mail becomes the same invitation (a pending membership, 201), changing a staff e-mail to
+    an address held elsewhere answers like one taken here (409 `errors.email_taken`), and an unknown e-mail locks after the same
+    number of wrong passwords as a known one (rule 8; the counter is keyed by the e-mail's hash). A membership still `invited`
+    does not make an account shared (rules 31, 33: factor reset, e-mail and password edits keep working for the person's real
+    clinic), and an administrator cannot activate one by hand (409 `errors.invitation_accept_required`) — only the person accepting
+    with their own password opens it. The earlier sentence "creating a staff member directly with such an e-mail is refused (409
+    `errors.identity_exists`)" no longer holds.
 33. *v1.31* — **Sign-in e-mail.** The person changes their own sign-in e-mail (`PUT /users/me/sign-in-email`, current
     password required; every membership's copy follows; the old address is told). A clinic may change a staff member's
     e-mail only while the identity has no other membership (409 `errors.email_shared`). When an organisation is deleted
@@ -1282,6 +1290,19 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
       summary and timeline, the patient's appointments, visits, documents, invoices, payments and messages, and any
       single record read by id — every branch.
     Notices sent "to a branch" (the daily failure summary) go to the members of that branch.
+36. *B2 (finish plan, 2026-11-01)* — **Session limits and token claims** (audit SEC-05, C2-13, C2-10; decision D1). A clinic session
+    ends after **1 hour without a real request** and after **12 hours in any case** (NIST SP 800-63B-4 AAL2). The access token
+    carries the session id (`ses`), the audience `clinic` and the issuer `clinic-api`; `authenticate` refuses a token without
+    them. Each sign-in arms an idle marker (Redis, 1 hour); a request renews it only when the app marks it `X-User-Active: 1` —
+    **activity = a request made within 60 seconds of the person's own input** (pointer, key, wheel, touch, the tab becoming
+    visible); the app's polls, the bell and retries carry no mark, so a tab left open on the Today board still goes idle, and a
+    request without the mark finds an expired marker refused all the same. A refresh does not renew it — a refresh
+    of an idle session is refused (401 `errors.session_idle`) and so is a request after the idle hour; the 12 hours count from
+    the sign-in and are carried over every rotation (401 `errors.session_expired`). The app warns two minutes before the idle
+    limit with *Stay signed in* (one status read). The 20-second grace of rule 15 never answers a session revoked after the rotation
+    (401 `errors.session_revoked`), and a refresh checks the address, the account and the limits **before** it spends the cookie.
+    Clearing a person's second factor ends that membership's sessions. A current-password check (change password, sign-in
+    e-mail) counts its attempt before it checks, like the sign-in (rule 8).
 
 ### Authentication Flow
 
@@ -6505,7 +6526,8 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   organisation's rows; a cross-organisation insert or update is refused; no setting gives no rows and no error; one
   pooled connection reused across two organisations leaks nothing; the role cannot bypass the rules; the 026
   performance budgets still hold.
-- **P61** — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
+- **P61** — *withdrawn by the finish plan, decision D14 (audit C2-15, 2026-11-01).* The console no longer offers a first-time Owner password: `POST /platform/tenants` answers 400 on `owner.temporary_password` and the Owner always gets the e-mailed set-password link (`owner.first_sign_in` is `set_password_link`, or `own_password` for a sign-up). The text below is kept as history; §6 rule 34 still governs a person already marked `must_change_password`.
+  ~~P61~~ — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
   set-password link (the default), a **first-time password** the operator hands over (`owner.temporary_password` on
   `POST /platform/tenants`): §6 rule 7 strength and not a well-known password (400 on the field otherwise); the console
   fills a generated one (three groups of four unambiguous letters and digits) that may be replaced, and shows it once

@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
-import api, { ApiError, setTokenGetter, API_BASE_URL } from '../../api/client';
+import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt } from '../../api/client';
 import { switchLanguage } from '../setup';
 
 /**
@@ -34,6 +34,41 @@ describe('api client', () => {
     expect(seen.headers.get('Accept-Language')).toBe('ar');
     expect(seen.headers.get('Authorization')).toBe('Bearer abc');
     expect(res.data).toEqual({ ok: true }); // envelope unwrapped
+  });
+
+  // SEC-05 (finish plan D1): only a request made within a minute of the person's own input keeps the session alive.
+  it('marks a request X-User-Active only within a minute of real input - a poll an hour later carries no mark', async () => {
+    vi.useFakeTimers();
+    try {
+      let seen: any;
+      useAdapter(async (config) => {
+        seen = config;
+        return { data: { status: 'success', data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+      });
+      window.dispatchEvent(new Event('pointerdown'));
+      await api.get('/appointments/today');
+      expect(seen.headers.get('X-User-Active')).toBe('1');
+
+      vi.setSystemTime(Date.now() + 61 * 60 * 1000); // an hour of polls, no input
+      await api.get('/appointments/today');
+      expect(seen.headers.get('X-User-Active')).toBeFalsy();
+
+      window.dispatchEvent(new Event('keydown'));
+      await api.get('/appointments/today');
+      expect(seen.headers.get('X-User-Active')).toBe('1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shares the last input between tabs (another tab’s input counts here)', async () => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const before = lastInputAt();
+    const other = new BroadcastChannel('clinic-last-input');
+    other.postMessage(before + 5 * 60 * 1000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    other.close();
+    expect(lastInputAt()).toBe(before + 5 * 60 * 1000);
   });
 
   it('omits Authorization when there is no token', async () => {

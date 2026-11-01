@@ -98,14 +98,19 @@ const guardEmployeeNumber = async <T>(write: () => Promise<T>): Promise<T> => {
   }
 };
 
-export const createUser = async (body: Record<string, unknown>, actor: Actor) => {
+export const createUser = async (body: Record<string, unknown>, actor: Actor, meta: InviteMeta = { ip_address: null, user_agent: null }) => {
   refuseFreeTextAvatar(body);
   const data = pick(body, USER_CREATE_FIELDS) as Prisma.UserUncheckedCreateInput;
   // Tenant isolation: users are always created inside the actor's organisation.
   data.organization_id = actor.organization_id;
   if (await userRepository.findByEmail(actor.organization_id, data.email)) throw conflict('errors.email_taken');
-  // 035 (§6 rule 32): a person who already has an account (in another clinic) is invited — a clinic never sets their password.
-  if (await authService.emailInUse(data.email)) throw conflict('errors.identity_exists');
+  // 035 (§6 rule 32) + finish plan D13 (account enumeration, audit C1-10 / C2-07): a person who already has an account (in another
+  // clinic) is never told so - the request becomes an invitation, a pending membership of that person who accepts with their own
+  // password (a clinic never sets it). The inviter gets the same 201 a new person's creation answers with.
+  if (await authService.emailInUse(data.email)) {
+    const invited = await inviteUser({ ...body, email: data.email }, { id: actor.id, organization_id: actor.organization_id, branch_id: data.branch_id as string }, meta);
+    return getUser(invited.id, actor.organization_id);
+  }
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
@@ -149,7 +154,7 @@ const mailInvitation = async (user: { id: string; email: string; first_name: str
   if (!clinic) throw notFound('errors.not_found');
   // 035 (§6 rule 32): a person who already has an account is asked to sign in to accept, not to choose a password.
   const identityId = await identityService.identityIdOf(user.id);
-  const existingAccount = identityId ? await identityService.hasOtherMembership(identityId) : false;
+  const existingAccount = identityId ? await identityService.hasOtherMembership(identityId, user.id) : false;
   await invitation.sendInvitation(user, clinic, await invitation.issueInvitation(user.id), existingAccount);
 };
 
@@ -203,7 +208,7 @@ export const acceptInvitation = async (token: string, password: string, ctx: aut
   if (!user || user.status !== 'invited') throw refused();
   // 035 (§6 rule 32): a person who already has an account proves their own password (counted towards their lock-out)
   // before the link is spent; a new person chooses the password, which becomes the person's.
-  const existingAccount = await identityService.hasOtherMembership(user.identity_id);
+  const existingAccount = await identityService.hasOtherMembership(user.identity_id, user.id);
   if (existingAccount) {
     await authService.provePassword(await identityService.findById(user.identity_id), password, ctx);
   } else {
@@ -229,7 +234,7 @@ export const invitationInfo = async (token: string) => {
   const clinic = await runAsOrganization(user.organization_id, () => userRepository.findOrganizationBrief(user.organization_id));
   return {
     organization: { name: clinic?.name ?? '', name_ar: clinic?.name_ar ?? null },
-    existing_account: await identityService.hasOtherMembership(user.identity_id),
+    existing_account: await identityService.hasOtherMembership(user.identity_id, user.id),
   };
 };
 
@@ -257,19 +262,26 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
   const emailChange = typeof data.email === 'string' && data.email !== existing.email ? data.email.trim().toLowerCase() : null;
   const newPassword = typeof body.password === 'string' && body.password.length > 0 ? body.password : null;
   const identityId = emailChange || newPassword ? await identityService.identityIdOf(id) : null;
-  if (identityId && (await identityService.hasOtherMembership(identityId))) throw conflict(emailChange ? 'errors.email_shared' : 'errors.account_shared');
+  if (identityId && (await identityService.hasOtherMembership(identityId, id))) throw conflict(emailChange ? 'errors.email_shared' : 'errors.account_shared');
   if (emailChange) {
     // Case-insensitive (§6 rule 26): only another person's address is taken — not this user's own, in other capitals.
     const holder = await userRepository.findByEmail(actor.organization_id, emailChange);
     if (holder && holder.id !== id) throw conflict('errors.email_taken');
     const person = await identityService.findByEmail(emailChange);
-    if (person && person.id !== identityId) throw conflict('errors.identity_exists');
+    // D13: an address that belongs to a person elsewhere answers like one taken here - nothing tells the clinic who has an account.
+    if (person && person.id !== identityId) throw conflict('errors.email_taken');
     delete data.email; // written below with the identity, which keeps the copy in step
   }
   const passwordHash = newPassword ? await bcrypt.hash(newPassword, HASH_ROUNDS) : null;
   const deactivating = data.status !== undefined && data.status !== 'active' && existing.status === 'active';
   // 031: an invited user moved to any other status (deactivated, or activated by hand) — the e-mailed link dies.
   const leavesInvited = existing.status === 'invited' && data.status !== undefined && data.status !== 'invited';
+  // SEC-04 (§6 rule 32): a pending membership of a person who already has an account is opened only by that person accepting the
+  // invitation with their own password - an administrator cannot activate it by hand (it would sign them in to this clinic unasked).
+  if (existing.status === 'invited' && data.status === 'active') {
+    const person = await identityService.identityIdOf(id);
+    if (person && (await identityService.hasOtherMembership(person, id))) throw conflict('errors.invitation_accept_required');
+  }
   if (deactivating && existing.roles.some((r) => r.slug === 'owner')) await assertNotLastOwner(actor, id);
   const passwordSet = passwordHash !== null;
   // 028 (P36): reactivating a user, or switching *provider* on for an active one, adds to the plan's counts.

@@ -257,7 +257,39 @@ export const setActiveBranchHeader = (branchId: string | null) => {
   activeBranch = branchId;
 };
 
+/**
+ * SEC-05 (finish plan D1): the server ends a session after an hour without the person's own input. The client records the last
+ * real input (pointer, key, wheel, touch, the tab becoming visible - never a poll) and marks a request `X-User-Active: 1` only
+ * when that input was within the last minute; the server renews the idle marker for those requests alone.
+ */
+const ACTIVE_WINDOW_MS = 60 * 1000;
+let lastInput = Date.now();
+export const lastInputAt = (): number => lastInput;
+/** The last input is shared between tabs - a second tab nobody looks at must not warn while the person works in the first. */
+const inputChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('clinic-last-input');
+let lastShared = 0;
+if (inputChannel) {
+  inputChannel.onmessage = (event: MessageEvent<number>) => {
+    if (typeof event.data === 'number' && event.data > lastInput) lastInput = event.data;
+  };
+}
+export const noteInput = (): void => {
+  lastInput = Date.now();
+  if (inputChannel && lastInput - lastShared > 5000) {
+    lastShared = lastInput;
+    inputChannel.postMessage(lastInput);
+  }
+};
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) window.addEventListener(type, noteInput, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') noteInput();
+  });
+}
+
 api.interceptors.request.use((config) => {
+  if (Date.now() - lastInput <= ACTIVE_WINDOW_MS) config.headers.set('X-User-Active', '1');
+  else config.headers.delete('X-User-Active');
   config.headers.set('Accept-Language', i18n.language || 'en');
   if (activeBranch) config.headers.set('X-Branch-Id', activeBranch);
   else config.headers.delete('X-Branch-Id');

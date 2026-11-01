@@ -211,10 +211,13 @@ describe('inviting a person who already has an account', () => {
     expect(await bcrypt.compare(ADMIN_PASSWORD, (await prisma.identity.findUniqueOrThrow({ where: { id: nourIdentity } })).password_hash!)).toBe(true);
   });
 
-  it('refuses to create a staff row directly for a known person, and a second invitation of a member', async () => {
+  it('turns a direct staff create for a known person into an invitation (D13), and refuses a second invitation of a member', async () => {
     const ownerToken = await loginAs(app);
     const direct = await request(app).post('/api/v1/users').set(bearer(ownerToken)).send({ email: 'owner@bright.test', first_name: 'X', last_name: 'Y', password: 'Password123', role_ids: [smile.roles.receptionist], branch_id: smile.branchId });
-    expect(direct.status).toBe(409);
+    // D13: no answer tells the clinic that this person has an account elsewhere - the request became an invitation.
+    expect(direct.status).toBe(201);
+    expect(direct.body.data.status).toBe('invited');
+    expect(outbox.some((m) => m.kind === 'staff_invitation_existing' && m.to === 'owner@bright.test')).toBe(true);
     const member = await request(app).post('/api/v1/users/invitations').set(bearer(ownerToken)).send({ email: 'nour@bright.test', first_name: 'Nour', last_name: 'H', role_ids: [smile.roles.receptionist] });
     expect(member.status).toBe(409);
   });
@@ -247,5 +250,33 @@ describe('deleting a clinic', () => {
     await prisma.user.update({ where: { id: lonely.id }, data: { email: `deleted+${lonely.id}@deleted.invalid` } });
     expect(await identityService.anonymiseIfOrphan(lonely.identity_id)).toBe(true);
     expect(await prisma.identity.findUniqueOrThrow({ where: { id: lonely.identity_id } })).toMatchObject({ status: 'inactive', password_hash: null, anonymised_at: expect.any(Date) });
+  });
+});
+
+/** Finish plan B2 (audit SEC-04, MVP §6 rule 32): a membership still waiting for its person's acceptance changes nothing for their real clinic. */
+describe('a pending invitation from another clinic (SEC-04)', () => {
+  let person: string;
+  let realMembership: string;
+  let pendingMembership: string;
+
+  beforeAll(async () => {
+    realMembership = (await createUserWithRoles(app, smile, ['doctor'], 'sec04@clinic.test')).userId;
+    person = await identityOf(realMembership);
+    pendingMembership = (await addMembership(person, bright, ['doctor'], 'invited')).id;
+  });
+
+  it('the real clinic can still reset the factor and change the sign-in details while the invitation waits', async () => {
+    const ownerToken = await loginAs(app);
+    const reset = await request(app).post(`/api/v1/users/${realMembership}/factor/reset`).set(bearer(ownerToken));
+    expect(reset.status).not.toBe(409);
+    const email = await request(app).put(`/api/v1/users/${realMembership}`).set(bearer(ownerToken)).send({ email: 'sec04.renamed@clinic.test' });
+    expect(email.status).toBe(200);
+  });
+
+  it('no administrator can open the pending membership by hand - only the person accepting does', async () => {
+    const brightOwner = await createUserWithRoles(app, { ...smile, organizationId: bright.organizationId, branchId: bright.branchId, roles: bright.roles }, ['owner']);
+    const res = await request(app).put(`/api/v1/users/${pendingMembership}`).set(bearer(brightOwner.token)).send({ status: 'active' });
+    expect(res.status).toBe(409);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: pendingMembership } })).status).toBe('invited');
   });
 });

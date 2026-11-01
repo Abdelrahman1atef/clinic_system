@@ -17,7 +17,6 @@ import { errorsLastHour } from '../../shared/platform-errors';
 import { queueCounts } from '../../shared/queue';
 import * as repo from './platform-tenant.repository';
 import * as mfaService from '../mfa/mfa.service';
-import * as identityService from '../identity/identity.service';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -392,10 +391,10 @@ export interface ProvisionInput {
   };
   branch: { name: string; code: string; country: string; phone?: string | null; city?: string | null };
   /**
-   * `temporary_password` (v1.39 §25 rule P61): a first-time password the console hands over instead of the e-mailed link.
+   * D14: the console no longer hands over a typed password (`temporary_password`, §25 P61, is withdrawn) - the Owner gets the e-mailed link.
    * `is_provider` (049, MVP v1.47 §5 SR8, §25 P15): the Owner also treats patients — created with *Is provider*.
    */
-  owner: { first_name: string; last_name: string; email: string; phone?: string | null; temporary_password?: string | null; is_provider?: boolean | null };
+  owner: { first_name: string; last_name: string; email: string; phone?: string | null; is_provider?: boolean | null };
   /** 028: start as a trial (status `trialing`, ends after TRIAL_DAYS, plan defaults to Clinic). */
   trial?: boolean;
   plan_id?: string;
@@ -423,8 +422,6 @@ export interface ProvisionOptions {
 export const provisionTenant = async (input: ProvisionInput, actor: { id: string; role: PlatformRole } | null, options: ProvisionOptions = {}) => {
   const signup = options.source === 'signup';
   const email = input.owner.email.trim().toLowerCase();
-  // v1.39 §25 rule P61: the console's first-time password (never on a self-service sign-up, whose Owner chose their own).
-  const temporaryPassword = !signup && !options.ownerPasswordHash && input.owner.temporary_password ? input.owner.temporary_password : null;
   // 034 (§25 L12): the address-name rules hold from the start — never reserved, never a name any clinic had.
   if (isReservedSlug(input.organization.slug)) throw validationError([{ field: 'organization.slug', key: 'errors.address_reserved' }]);
   if (await hostsDirectory.slugInUse(input.organization.slug)) throw new AppError(409, 'errors.slug_taken', [{ field: 'organization.slug', key: 'errors.slug_taken' }]);
@@ -486,14 +483,13 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
           ...(input.owner.is_provider === true ? { is_provider: true } : {}),
           // Console: unusable until the Owner follows the set-password link (a random value nobody holds) — or, v1.39, the
           // first-time password the operator hands over. Sign-up (031): the password the Owner chose, hashed at sign-up.
-          password_hash: options.ownerPasswordHash ?? (await bcrypt.hash(temporaryPassword ?? crypto.randomBytes(32).toString('hex'), 10)),
+          password_hash: options.ownerPasswordHash ?? (await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)),
         },
         [ownerRole.id]
       );
       await invalidateReads();
-      // §6 rule 34: a first-time password opens no session — the Owner chooses their own at the first sign-in; no e-mail then.
-      if (temporaryPassword) await identityService.requirePasswordChange((await identityService.identityIdOf(owner.id)) ?? owner.id);
-      else if (!options.ownerPasswordHash) await sendOwnerLink(owner, organization.locale);
+      // D14: the Owner always sets their own password - through the e-mailed link (a sign-up already has the one the Owner chose).
+      if (!options.ownerPasswordHash) await sendOwnerLink(owner, organization.locale);
       // 028 US12 (FR-057): a clinic made from a lead is linked to it; a trial clinic without one gets a lead of its own.
       const leadId = input.lead_id ?? (trial ? await leadService.ensureForTrial({
         organization_name: organization.name,
@@ -504,7 +500,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
         language: organization.locale,
       }, actor?.id ?? null, signup ? 'Self-service sign-up' : undefined) : null);
       if (leadId) await leadService.link(leadId, organization.id, trial, actor?.id ?? null);
-      const first_sign_in = temporaryPassword ? 'temporary_password' : options.ownerPasswordHash ? 'own_password' : 'set_password_link';
+      const first_sign_in = options.ownerPasswordHash ? 'own_password' : 'set_password_link';
       return { tenant: await detail(organization.id), owner: { id: owner.id, email: owner.email, first_sign_in } };
     });
   } catch (err) {
