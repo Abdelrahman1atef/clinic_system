@@ -6,7 +6,7 @@ import { accessLog } from './middleware/access-log.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { requestContext } from './middleware/request-context.middleware';
 import { rateLimit } from './middleware/rate-limit.middleware';
-import { securityHeaders, corsPolicy } from './middleware/security.middleware';
+import { securityHeaders, corsPolicy, allowedOrigins } from './middleware/security.middleware';
 import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
 import { checkReadiness } from './shared/health';
@@ -104,6 +104,15 @@ app.use(requestContext);
 app.use(securityHeaders);
 // 031 (MVP v1.26 §26 G25, research R6): the public site's API — its own CORS (site + app origins, no credentials),
 // parser, limits and bot check — mounted before the app's credentialed CORS policy and the /api/v1 ceiling.
+// C3-03: a request that names an origin we do not know costs a Redis miss and a directory query - so those are counted per address
+// BEFORE either CORS policy (the known main origins cost nothing and are not counted); a flood of made-up origins is answered 429
+// without a lookup. Same ceiling as the general API one.
+const originLookupLimit = rateLimit({ bucket: 'origin-lookup', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true });
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin || allowedOrigins().includes(origin)) return next();
+  return originLookupLimit(req, res, next);
+});
 app.use('/api/public', publicRouter);
 // 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
 // never carries a wider Access-Control-Allow-Origin than this.

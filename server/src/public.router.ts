@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { publicReadLimit } from './middleware/public.middleware';
 import cors from 'cors';
 import i18next, { i18nMiddleware } from './config/i18n';
 import { env } from './config/env';
@@ -41,6 +42,7 @@ router.use(
     credentials: false,
   }),
 );
+router.use(publicReadLimit);
 router.use(i18nMiddleware.handle(i18next));
 router.use(express.json({ limit: '32kb' }));
 router.use(accessLog);
