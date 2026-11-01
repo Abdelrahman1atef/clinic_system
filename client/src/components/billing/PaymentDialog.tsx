@@ -4,6 +4,7 @@ import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
 import { isApiError, isVatChanged } from '../../api/client';
+import { vatChangeLines } from './vatChange';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -51,6 +52,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [saving, setSaving] = useState(false);
   // 061 (MVP v1.61 §12 rule 17): the issue was refused because the tax terms changed — *Refresh the draft* reads them again.
   const [vatStale, setVatStale] = useState(false);
+  const [vatLines, setVatLines] = useState<string[]>([]);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
@@ -130,6 +132,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       onSaved?.(recorded);
     } catch (err) {
       setVatStale(isVatChanged(err));
+      setVatLines(isVatChanged(err) ? vatChangeLines(err.details, t) : []);
       setFromError(err);
     } finally {
       setSaving(false);
@@ -240,6 +243,13 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
+          {vatStale && vatLines.length > 0 && (
+            <ul className="list-disc ps-ds-5 text-sm text-text-secondary" data-testid="vat-change-lines">
+              {vatLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           {vatStale && (
             <Button type="button" variant="secondary" size="sm" isLoading={saving} onClick={() => void refreshDraft()}>
               {t('invoice.vat_changed_refresh')}
