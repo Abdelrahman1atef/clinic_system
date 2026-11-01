@@ -198,6 +198,21 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       }
     });
 
+    it('switching the service of a line keeps no old price below the new default: from another service or from a free-text line (403), at the new default (200)', async () => {
+      const dear = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Dear service', duration: 30, default_price: 500, dental_kind: 'filling' } });
+      const cheap = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Cheap service', duration: 30, default_price: 100, dental_kind: 'filling' } });
+      seq += 1;
+      const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-DSC-W${seq}`, first_name: 'Switch', last_name: `Case${seq}`, phone: `+9665000087${String(seq).padStart(2, '0')}` } });
+      const made = await send('post', ctx.accountant.token, 'invoices', { patient_id: patient.id, items: [{ service_id: cheap.id }, { description: 'Mouthwash', unit_price: '100.00' }] });
+      expect(made.status).toBe(201);
+      const [fromService, fromFreeText] = (made.body.data.items as { id: string }[]).map((i) => i.id);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${fromService}`, { service_id: dear.id })).status).toBe(403);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${fromFreeText}`, { service_id: dear.id })).status).toBe(403);
+      expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: fromService } })).service_id).toBe(cheap.id);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${fromService}`, { service_id: dear.id, unit_price: '500.00' })).status).toBe(200);
+      expect((await send('put', ctx.receptionist.token, `invoice-items/${fromFreeText}`, { service_id: dear.id, unit_price: '500.00' })).status).toBe(200);
+    });
+
     it('061: the VAT flag of a service line follows its service - the request cannot flip it', async () => {
       const inv = await serviceDraft();
       const line = inv.items[0].id;
