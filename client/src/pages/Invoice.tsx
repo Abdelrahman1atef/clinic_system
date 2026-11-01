@@ -160,7 +160,8 @@ export default function Invoice() {
       t,
     });
   };
-  const canCancel = mayUpdate && (invoice.status === 'draft' || invoice.status === 'issued');
+  // Audit FIN-14 (owner decision D2): only a draft is cancelled; an issued invoice is corrected with a credit note.
+  const canCancel = mayUpdate && invoice.status === 'draft';
   const patientName = personName(invoice.patient, i18n.language);
   const hasInsurer = invoice.file_type === 'insurance' && !invoice.coverage_expired;
   // Kind, description, tooth, qty, unit, discount, net, patient share, VAT — plus the insurer share and the actions when shown.

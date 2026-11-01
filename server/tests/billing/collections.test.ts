@@ -176,7 +176,7 @@ describe('billing: own collections', () => {
     const before = addDays(day, -1);
     const inv = await issued(200);
     const lateBefore = await pay(colleague.token, inv, '1.00');
-    const earlyOn = await pay(colleague.token, inv, '2.00', 'cash', { payment_date: addDays(day, -5) });
+    const earlyOn = await pay(colleague.token, inv, '2.00', 'cash', { payment_date: addDays(day, -5), date_reason: 'Entered after the audit' }); // older than a week back (C5-19)
     const lateOn = await pay(colleague.token, inv, '3.00');
     const earlyAfter = await pay(colleague.token, inv, '4.00');
     await recordedAt(lateBefore, `${before}T20:59:00.000Z`);

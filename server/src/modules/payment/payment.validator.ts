@@ -15,6 +15,7 @@ export const validateCreatePayment = [
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   enumIn('payment_method', PAYMENT_METHODS, false),
   body('payment_date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'payment_date')),
+  body('date_reason').optional({ values: 'null' }).trim().isLength({ min: 3, max: 300 }).withMessage(msg('validation.max_length', 'date_reason', { max: 300 })),
   body('reference_number').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'reference_number', { max: 100 })),
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
 ];

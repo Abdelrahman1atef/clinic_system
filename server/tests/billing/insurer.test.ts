@@ -74,7 +74,7 @@ describe('billing: insurer receivables', () => {
       // A draft and a cancelled invoice owe nothing yet / any more.
       await post(ctx.accountant.token, 'invoices', { patient_id: await insuredPatient(), items: [{ description: 'Draft', unit_price: 100 }] });
       const gone = await issued();
-      await post(ctx.accountant.token, `invoices/${gone}/cancel`, { reason: 'Mistake' });
+      await prisma.invoice.update({ where: { id: gone }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Mistake' } }); // an older cancelled invoice (FIN-14: issued ones are no longer cancelled)
 
       const r = await receivables();
       expect(r.company).toMatchObject({ id: companyId, name: 'Receivable Insurer' });

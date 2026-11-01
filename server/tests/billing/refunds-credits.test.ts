@@ -188,7 +188,7 @@ describe('billing: refunds and credit notes', () => {
       const draft = await post(ctx.accountant.token, 'invoices', { patient_id: ctx.patientId, items: [{ description: 'X', unit_price: 10 }] });
       expect((await credit(ctx.accountant.token, draft.body.data.id, { reason: 'Draft', patient_amount: '1' })).status).toBe(409);
       const inv = await issued();
-      await post(ctx.accountant.token, `invoices/${inv.id}/cancel`, { reason: 'Mistake' });
+      await prisma.invoice.update({ where: { id: inv.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Mistake' } }); // an older cancelled invoice (FIN-14)
       expect((await credit(ctx.accountant.token, inv.id, { reason: 'Cancelled', patient_amount: '1' })).status).toBe(409);
     });
 

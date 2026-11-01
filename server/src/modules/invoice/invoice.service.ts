@@ -1452,7 +1452,7 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   // A line that ends as a catalogue line of the user's own (a service, no procedure, plan or consultation source) is held to the NEW service's
   // default price - also when the service was just switched (the old price stays on the line, which is a discount without a grant);
   // every other line is held to its source price, cumulatively.
-  if (line.service_id && !item.procedure_id && !item.planned_procedure_id && line.line_kind !== 'consultation') await assertMayAddAtPrice(line, actor);
+  if (line.service_id && !item.procedure_id && !item.planned_procedure_id && item.line_kind !== 'consultation') await assertMayAddAtPrice(line, actor);
   else await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
   // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
   if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
@@ -1918,7 +1918,10 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     // 061 (MVP v1.61 §12 rule 17): the tax terms are read again at issue; a draft whose terms changed is refreshed by hand, never silently.
     const drift = await vatDrift(tx, invoice, actor.organization_id);
     if (drift) throw new AppError(409, 'invoice.vat_changed', { code: 'vat_changed', ...drift });
-    const exemptLines = (await repo.findItems(tx, id)).filter((i) => i.vat_exempt).map((i) => i.id);
+    const issuedItems = await repo.findItems(tx, id);
+    // Audit C5-21: an empty draft would take an INV number and become `paid` for nothing; a draft of lines worth 0 still issues (rule 17).
+    if (issuedItems.length === 0) throw conflict('invoice.no_lines');
+    const exemptLines = issuedItems.filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
     const today = dateInZone(now, settings.timezone);
@@ -1955,6 +1958,8 @@ export const cancelInvoice = async (id: string, reason: string, actor: Actor) =>
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
     if (locked.status === 'cancelled') throw conflict('invoice.invalid_transition');
+    // Audit FIN-14 (D2): cancel is for drafts only; an issued invoice is corrected by a credit note (older cancelled invoices stay as they are).
+    if (locked.status !== 'draft') throw conflict('invoice.issued_not_cancellable');
     if (await repo.hasMoneyMoved(tx, id)) throw conflict('invoice.has_payments');
     if (!canTransition('cancel', locked.status)) throw conflict('invoice.invalid_transition');
     await repo.updateInvoice(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: reason });

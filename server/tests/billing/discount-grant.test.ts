@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { msgWith } from '../setup/i18n';
-import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
+import { createAppointment, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 /**
  * 037 (MVP v1.33 §12 rule 30, §20 (d); reception note N9, owner decision D2): a discount on a draft — the invoice's or a line's —
@@ -211,6 +211,24 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       expect((await prisma.invoiceItem.findUniqueOrThrow({ where: { id: fromService } })).service_id).toBe(cheap.id);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${fromService}`, { service_id: dear.id, unit_price: '500.00' })).status).toBe(200);
       expect((await send('put', ctx.receptionist.token, `invoice-items/${fromFreeText}`, { service_id: dear.id, unit_price: '500.00' })).status).toBe(200);
+    });
+
+    it('the consultation line cannot be re-kinded into a catalogue line to pass under a cheap service price: refused for the desk (403)', async () => {
+      await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 300, follow_up_fee: 0 } });
+      const cheap = await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Fifty service', duration: 30, default_price: 50, dental_kind: 'filling' } });
+      // A patient of its own: an earlier follow-up of the shared one would make this arrival a free follow-up (no consultation line).
+      const fresh = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-DSC-RK', first_name: 'Rekind', last_name: 'Case', phone: '+966500008597' } });
+      const apt = await createAppointment(ctx, { status: 'checked_in', startTime: '07:15', patientId: fresh.id });
+      const made = await send('post', ctx.receptionist.token, `appointments/${apt.id}/invoice`);
+      expect([200, 201]).toContain(made.status);
+      const invoice = (made.body.data.invoice ?? made.body.data) as { items: { id: string; line_kind: string }[] };
+      const consultation = invoice.items.find((i) => i.line_kind === 'consultation');
+      expect(consultation).toBeDefined();
+      const res = await send('put', ctx.receptionist.token, `invoice-items/${(consultation as { id: string }).id}`, { line_kind: 'procedure', service_id: cheap.id, unit_price: '50.00' });
+      expect(res.status).toBe(403);
+      const row = await prisma.invoiceItem.findUniqueOrThrow({ where: { id: (consultation as { id: string }).id } });
+      expect(row.line_kind).toBe('consultation');
+      expect(row.unit_price.toString()).toBe('300');
     });
 
     it('061: the VAT flag of a service line follows its service - the request cannot flip it', async () => {

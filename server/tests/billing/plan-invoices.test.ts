@@ -236,7 +236,7 @@ describe('billing: plan invoices', () => {
       const plan = await buildPlan([[100]]);
       const a = await invoicePlan(ctx.accountant.token, plan.planId, { scope: 'plan' });
       await post(ctx.accountant.token, `invoices/${a.body.data.id}/issue`);
-      await post(ctx.accountant.token, `invoices/${a.body.data.id}/cancel`, { reason: 'Wrong plan' });
+      await prisma.invoice.update({ where: { id: a.body.data.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Wrong plan' } }); // FIN-14: set directly
       expect(await figures(ctx.accountant.token, plan.planId)).toMatchObject({ billed: '0.00', remaining: '0.00' });
 
       const doctor = await get(ctx.doctor.token, `treatment-plans/${plan.planId}/invoices`);

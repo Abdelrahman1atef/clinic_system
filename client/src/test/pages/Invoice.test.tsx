@@ -106,8 +106,8 @@ describe('<Invoice>', () => {
     expect(screen.queryByRole('button', { name: 'Issue' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add line' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-    // An issued invoice can still be cancelled while no money moved.
-    expect(screen.getByRole('button', { name: 'Cancel invoice' })).toBeInTheDocument();
+    // Audit FIN-14 (D2): an issued invoice is corrected with a credit note, never cancelled.
+    expect(screen.queryByRole('button', { name: 'Cancel invoice' })).toBeNull();
   });
 
   it('shows the server message when issue is refused', async () => {
