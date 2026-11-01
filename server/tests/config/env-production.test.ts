@@ -55,7 +55,10 @@ afterEach(() => {
 
 /** Loads a fresh copy of env.ts with the current `process.env`, never from `.env`. */
 const load = (overrides: Record<string, string | undefined> = {}) => {
+  // Overrides last for this one load only — a later call in the same test starts from BASE again.
+  const before: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(overrides)) {
+    before[key] = process.env[key];
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
@@ -68,6 +71,10 @@ const load = (overrides: Record<string, string | undefined> = {}) => {
       error = err;
     }
   });
+  for (const [key, value] of Object.entries(before)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   return error;
 };
 

@@ -123,9 +123,7 @@ describe('owner account rail and owner-only grants (audit AUD-18, AUD-19)', () =
       const dir = path.join(__dirname, '../../prisma/migrations');
       const folder = fs.readdirSync(dir).find((f) => f.endsWith('_owner_only_grants_cleanup')) as string;
       const sql = fs.readFileSync(path.join(dir, folder, 'migration.sql'), 'utf8');
-      const statement = sql.slice(sql.indexOf('-- ---- DATA STEP')).split('
-').filter((l) => !l.trimStart().startsWith('--')).join('
-').trim().replace(/;$/, '');
+      const statement = sql.slice(sql.indexOf('-- ---- DATA STEP')).split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n').trim().replace(/;$/, '');
       await prisma.$executeRawUnsafe(statement);
       expect(await prisma.rolePermission.count({ where: { role_id: custom.id } })).toBe(0);
       // the system Owner and Admin roles keep what §20 gives them

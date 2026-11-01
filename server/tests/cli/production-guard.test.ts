@@ -23,6 +23,10 @@ describe('production guard (R10, FR-009)', () => {
     ALLOW_SANDBOX_EINVOICING: 'true',
     // Audit C7-25: the certificate check's token is required in production.
     TLS_ASK_TOKEN: 't'.repeat(40),
+    // Audit MSG-04 / C7-26: a `log` channel provider (the test default) is refused in production.
+    WHATSAPP_PROVIDER: 'none',
+    SMS_PROVIDER: 'none',
+    EMAIL_PROVIDER: 'none',
   };
   const NAMES = ['APP_ENV', ...Object.keys(SAFE_PRODUCTION)];
 
