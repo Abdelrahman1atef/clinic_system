@@ -23,8 +23,9 @@ export const requestCost = async (req: Request, res: Response) =>
 
 export const queue = async (req: Request, res: Response) => {
   const granted = (req as PermissionRequest).permissions ?? [];
-  const can = { consent: granted.some((g) => g.action === 'record_consent'), approve: granted.some((g) => g.action === 'approve') };
-  return successResponse(res, await service.queue(matchedData(req, { locations: ['query'] }) as { status?: never; skip?: number; take?: number }, actorOf(req), can));
+  const consent = granted.find((g) => g.action === 'record_consent');
+  const can = { consent: !!consent, approve: granted.some((g) => g.action === 'approve'), own: consent?.scope === 'own' };
+  return successResponse(res, await service.queue(matchedData(req, { locations: ['query'] }) as { status?: never; patient_id?: string; skip?: number; take?: number }, actorOf(req), can));
 };
 
 export const recordConsent = async (req: Request, res: Response) =>

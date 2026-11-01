@@ -7,6 +7,7 @@ import * as invoicesApi from '../api/invoices';
 import { isApiError } from '../api/client';
 import { SessionsCard } from '../components/treatment-plans/SessionsCard';
 import { AgreementCard } from '../components/treatment-plans/AgreementCard';
+import { AdditionalCostsCard } from '../components/treatment-plans/AdditionalCostsCard';
 import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney, formatPlainAmount } from '../utils/money';
@@ -402,6 +403,10 @@ export default function TreatmentPlan() {
                 navigate(invoicePath(invoice.id));
               }}
             />
+          )}
+          {/* 058 (MVP v1.58 §11): extra work asked of the patient and finance - request, consent, approval. */}
+          {['accepted', 'in_progress', 'completed'].includes(plan.status) && (
+            <AdditionalCostsCard planId={plan.id} planStatus={plan.status} onPlanChanged={load} />
           )}
           {/* 056 (MVP v1.56 §11): the plan's sessions - estimate, list, *Book session* (the booking opens on the Appointments page). */}
           {plan.status !== 'cancelled' && (

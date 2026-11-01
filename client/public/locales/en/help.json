@@ -416,6 +416,20 @@
       ],
       "related": ["prescriptions", "manage_drugs"]
     },
+    "additional_costs": {
+      "title": "Ask for, agree to and approve an additional cost",
+      "summary": "Extra work the treatment plan did not include goes through three separate steps: the doctor asks with the medical reason, the patient agrees (the desk records it), and finance approves. Nothing is billed before both.",
+      "steps": [
+        "Doctor: on an accepted plan choose Request additional cost - what, the medical reason and the amount. The request waits for the patient.",
+        "Doctor, front desk or Owner: choose Record consent - who agreed (the patient or a named guardian), how, and the signed paper if there is one. The record keeps your name as the person who recorded it. If the patient declines, the request ends.",
+        "Owner or Accountant: open Billing → Pending approvals and choose Approve or Reject (a rejection needs a reason). Approving adds the cost to the plan - a planned item, or a new version of a fixed price - and it can then be billed once.",
+        "Emergency work done before the approval: pick the request when you record the service in the visit. It stays off the visit invoice until the cost is approved, and is never billed if it is rejected. A request nobody decides within 30 days of the consent expires; ask again if it is still needed."
+      ],
+      "related": [
+        "complete_visit",
+        "bills_to_collect"
+      ]
+    },
     "hand_over_prescription": {
       "title": "Hand the prescription over at the desk",
       "summary": "When the doctor has issued a prescription in today's visit, the Today board shows Prescription ready on the patient's card — print it or send it to the patient.",

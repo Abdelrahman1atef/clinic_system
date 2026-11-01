@@ -36,11 +36,23 @@ export const findByPlan = (treatment_plan_id: string): Promise<RequestRow[]> =>
 export interface QueueFilters {
   branch_ids?: readonly string[];
   statuses: readonly AdditionalCostStatus[];
+  /** A doctor's (a) grant: only the requests on their own plans. */
+  provider_id?: string;
+  /** One patient's requests (the visit's *Additional cost* picker). */
+  patient_id?: string;
 }
 
 const queueWhere = (f: QueueFilters): Prisma.AdditionalCostRequestWhereInput => ({
   status: { in: [...f.statuses] },
-  ...(f.branch_ids ? { treatment_plan: { branch_id: { in: [...f.branch_ids] } } } : {}),
+  ...(f.branch_ids || f.provider_id || f.patient_id
+    ? {
+        treatment_plan: {
+          ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
+          ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+          ...(f.patient_id ? { patient_id: f.patient_id } : {}),
+        },
+      }
+    : {}),
 });
 
 export const findQueue = (f: QueueFilters, skip: number, take: number): Promise<RequestRow[]> =>

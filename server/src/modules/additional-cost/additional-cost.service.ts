@@ -130,14 +130,15 @@ export const listForPlan = async (plan_id: string, actor: Actor) => {
   return (await repo.findByPlan(plan_id)).map(present);
 };
 
-/** `GET /additional-costs?status=`: the queue - by default what waits (consent for the desk, approval for finance), oldest first. */
-export const queue = async (q: { status?: AdditionalCostStatus; skip?: number; take?: number }, actor: Actor, can: { consent: boolean; approve: boolean }) => {
+/** `GET /additional-costs?status=&patient_id=`: the queue - by default what waits (consent for the desk, approval for finance), oldest first. */
+export const queue = async (q: { status?: AdditionalCostStatus; patient_id?: string; skip?: number; take?: number }, actor: Actor, can: { consent: boolean; approve: boolean; own: boolean }) => {
   const skip = q.skip ?? 0;
   const take = q.take ?? 50;
   const statuses: AdditionalCostStatus[] = q.status
     ? [q.status]
     : [...(can.consent ? (['pending_patient_consent'] as const) : []), ...(can.approve ? (['pending_financial_approval'] as const) : [])];
-  const filters: repo.QueueFilters = { branch_ids: branchService.allowedBranchIds(), statuses };
+  // A doctor holds the consent right on their own plans only - their queue is those plans' requests.
+  const filters: repo.QueueFilters = { branch_ids: branchService.allowedBranchIds(), statuses, ...(q.patient_id ? { patient_id: q.patient_id } : {}), ...(can.own && !can.approve ? { provider_id: actor.id } : {}) };
   const [rows, total] = await Promise.all([repo.findQueue(filters, skip, take), repo.countQueue(filters)]);
   return { items: rows.map(present), total, skip, take };
 };

@@ -46,4 +46,8 @@ export const validateDecision = [
 ];
 
 /** `GET /additional-costs?status=`: the queue. */
-export const validateQueue = [query('status').optional().isIn(ADDITIONAL_COST_STATUSES as readonly string[]).withMessage(msg('validation.invalid_value', 'status')), ...pagination()];
+export const validateQueue = [
+  query('status').optional().isIn(ADDITIONAL_COST_STATUSES as readonly string[]).withMessage(msg('validation.invalid_value', 'status')),
+  query('patient_id').optional().isUUID().withMessage(msg('validation.invalid_uuid', 'patient_id')),
+  ...pagination(),
+];

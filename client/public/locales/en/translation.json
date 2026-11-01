@@ -707,6 +707,7 @@
     "receivables": "Receivables",
     "cash_summary": "Cash summary",
     "provider_income": "Provider income",
+    "pending_approvals": "Pending approvals",
     "my_collections": "My collections",
     "services": "Services",
     "billing_settings": "Billing settings",
@@ -898,7 +899,8 @@
     "domains": "Address and domains",
     "derm_chart": "Dermatology chart",
     "prescriptions": "Prescriptions",
-    "drug_catalog": "Drug list"
+    "drug_catalog": "Drug list",
+    "additional_costs": "Additional costs"
   },
   "actions": {
     "read": "Read",
@@ -922,7 +924,10 @@
     "discount": "Discount",
     "observe": "Observe and photograph",
     "access_all": "Work in every branch",
-    "print": "Print"
+    "print": "Print",
+    "request": "Request",
+    "record_consent": "Record consent",
+    "approve": "Approve"
   },
   "audit": {
     "title": "Audit log",
@@ -4421,6 +4426,91 @@
     "line_amount": "The procedure line is credited at {{amount}}.",
     "patient_amount": "Patient share",
     "insurer_amount": "Insurer share"
+  },
+  "additionalCosts": {
+    "title": "Additional costs",
+    "empty": "No additional costs on this plan",
+    "request_action": "Request additional cost",
+    "request_title": "Request an additional cost",
+    "request_save": "Send request",
+    "request_hint": "Extra work the plan did not include. The patient agrees first, then finance approves; nothing is billed before both.",
+    "requested": "Request sent - waiting for the patient",
+    "kind_label": "What",
+    "kind": {
+      "extra_session": "Extra session",
+      "extra_procedure": "Extra procedure",
+      "other": "Other"
+    },
+    "service": "Service (optional)",
+    "no_service": "No service",
+    "tooth": "Tooth (optional)",
+    "description": "Description",
+    "reason": "Medical reason",
+    "reason_hint": "Why the plan needs it - 3 to 1000 characters.",
+    "amount": "Proposed amount (before VAT)",
+    "status": {
+      "pending_patient_consent": "Waiting for the patient",
+      "pending_financial_approval": "Waiting for approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
+    },
+    "asked_by": "Asked by {{name}} {{when}}",
+    "outcome_line": {
+      "agreed": "{{who}} agreed ({{method}})",
+      "declined": "{{who}} declined ({{method}})"
+    },
+    "guardian_named": "Guardian {{name}}",
+    "given_by_label": "Who gave the consent",
+    "given_by": {
+      "patient": "The patient",
+      "guardian": "A guardian"
+    },
+    "outcome_label": "Answer",
+    "outcome": {
+      "agreed": "Agreed",
+      "declined": "Declined"
+    },
+    "giver_name": "Guardian name",
+    "method_label": "How",
+    "method": {
+      "in_person": "In person",
+      "phone": "By phone",
+      "signed_document": "Signed paper"
+    },
+    "signed_file": "Signed document (optional)",
+    "consent_action": "Record consent",
+    "consent_title": "Record the patient's consent",
+    "consent_save": "Record",
+    "consent_of": "{{patient}} - an additional {{amount}} {{currency}}",
+    "consent_form_title": "Additional cost consent - {{number}}",
+    "recorder_note": "The record names you as the person who recorded it, and the patient or guardian as the person who consented.",
+    "consent_recorded": "Consent recorded",
+    "recorded_by": "recorded by {{name}} {{when}}",
+    "open_document": "Open the signed document",
+    "decision_line": {
+      "approved": "Approved by {{name}} {{when}}",
+      "rejected": "Rejected by {{name}} {{when}}"
+    },
+    "approve": "Approve",
+    "reject": "Reject",
+    "approve_title": "Approve the additional cost",
+    "reject_title": "Reject the additional cost",
+    "decision_of": "{{patient}} - an additional {{amount}} {{currency}}. Once approved it can be billed.",
+    "note": "Note (optional)",
+    "note_required": "Why it is rejected",
+    "decision_recorded": "Decision recorded",
+    "withdraw": "Withdraw",
+    "withdrawn_by": "Withdrawn by {{name}}",
+    "expires": "Finance can decide until {{date}}",
+    "approvals_title": "Pending approvals",
+    "approvals_subtitle": "Additional costs the patient agreed to, waiting for the financial approval",
+    "approvals_empty": "Nothing is waiting for approval",
+    "pending_note": "Pending approval - not billed yet",
+    "rejected_note": "Cost not approved - not billed",
+    "link_label": "Additional cost (optional)",
+    "link_none": "Not an additional cost"
   },
   "receivables": {
     "title": "Insurer receivables",
