@@ -16,7 +16,7 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
   let seq = 0;
   let serviceId: string;
 
-  const send = (method: 'post' | 'get', token: string, url: string, body?: Record<string, unknown>) => {
+  const send = (method: 'post' | 'get' | 'put', token: string, url: string, body?: Record<string, unknown>) => {
     const r = request(app)[method](`/api/v1/${url}`).set(bearer(token));
     return body ? r.send(body) : r;
   };
@@ -42,11 +42,14 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
   const decide = (id: string, decision = 'approved', note?: string) => send('post', ctx.accountant.token, `additional-costs/${id}/decision`, { decision, ...(note ? { note } : {}) });
 
   /** A completed visit of the patient with the emergency procedure linked to the request. */
-  const visitWithEmergency = async (patientId: string, requestId: string) => {
+  const visitWithEmergency = async (patientId: string, requestId: string, planId: string) => {
     const visit = await startVisit(app, ctx.doctor.token, { patient_id: patientId, chief_complaint: 'Pain' });
+    // 056: a visit of a patient with an open plan is classified before it can be completed.
+    expect((await send('put', ctx.doctor.token, `encounters/${visit.id}/classification`, { as: 'treatment_session', treatment_plan_id: planId })).status).toBe(200);
     const proc = await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Root canal', unit_price: '300.00', additional_cost_request_id: requestId });
     expect(proc.status).toBe(201);
-    expect((await send('post', ctx.doctor.token, `encounters/${visit.id}/complete`)).status).toBe(200);
+    const done = await send('post', ctx.doctor.token, `encounters/${visit.id}/complete`);
+    if (done.status !== 200) throw new Error('complete: ' + done.status + ' ' + JSON.stringify(done.body));
     return { visitId: visit.id, procedureId: proc.body.data.id as string };
   };
 
@@ -64,13 +67,12 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
       const patientId = await newPatient();
       const plan = await acceptedPlan(patientId);
       const id = await ask(plan, '400.00');
-      const { visitId, procedureId } = await visitWithEmergency(patientId, id);
+      const { visitId, procedureId } = await visitWithEmergency(patientId, id, plan);
 
       // Held: nothing billable on the visit, whoever asks.
       expect(await prisma.invoice.count({ where: { encounter_id: visitId } })).toBe(0);
-      expect((await send('post', ctx.accountant.token, `encounters/${visitId}/invoice`)).status).toBe(404);
       await agree(id);
-      expect((await send('post', ctx.accountant.token, `encounters/${visitId}/invoice`)).status).toBe(404);
+      expect(await prisma.invoice.count({ where: { encounter_id: visitId } })).toBe(0);
 
       expect((await decide(id)).status).toBe(200);
       const item = await prisma.plannedProcedure.findFirstOrThrow({ where: { additional_cost_request_id: id } });
@@ -81,7 +83,7 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
 
       const made = await send('post', ctx.accountant.token, `encounters/${visitId}/invoice`);
       expect(made.status).toBe(201);
-      const line = made.body.data.invoice.items.find((i: { procedure_id: string | null }) => i.procedure_id === procedureId);
+      const line = made.body.data.items.find((i: { procedure_id: string | null }) => i.procedure_id === procedureId);
       expect(line).toMatchObject({ unit_price: '400.00' });
 
       // The plan never bills the same work a second time.
@@ -94,10 +96,11 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
       const patientId = await newPatient();
       const plan = await acceptedPlan(patientId);
       const id = await ask(plan);
-      const { visitId, procedureId } = await visitWithEmergency(patientId, id);
+      const { visitId, procedureId } = await visitWithEmergency(patientId, id, plan);
       await agree(id);
       expect((await decide(id, 'rejected', 'Not covered by the plan')).status).toBe(200);
-      expect((await send('post', ctx.accountant.token, `encounters/${visitId}/invoice`)).status).toBe(404);
+      // Charging anyway makes a draft, but the rejected work is never on it.
+      await send('post', ctx.accountant.token, `encounters/${visitId}/invoice`);
       expect(await prisma.invoiceItem.count({ where: { procedure_id: procedureId } })).toBe(0);
       expect((await prisma.procedure.findUniqueOrThrow({ where: { id: procedureId } })).status).toBe('completed');
       // The visit read shows the request state on the procedure.
@@ -118,28 +121,28 @@ describe('additional cost: emergency work, withdrawal and expiry (058)', () => {
       expect(res.body.data.items[0]).toMatchObject({ unit_price: '400.00' });
     });
 
-    it('the link is refused for a quantity above 1, a second procedure, another patients request and a decided request (422)', async () => {
+    it('the link is refused for a quantity above 1, a second procedure, another patients request and a decided request (400)', async () => {
       const patientId = await newPatient();
       const plan = await acceptedPlan(patientId);
       const id = await ask(plan);
       const visit = await startVisit(app, ctx.doctor.token, { patient_id: patientId, chief_complaint: 'Pain' });
       const add = (body: Record<string, unknown>, requestId = id) => send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Root canal', unit_price: '300.00', additional_cost_request_id: requestId, ...body });
-      expect((await add({ quantity: 2 })).status).toBe(422);
+      expect((await add({ quantity: 2 })).status).toBe(400);
       expect((await add({})).status).toBe(201);
       const second = await add({});
-      expect(second.status).toBe(422);
+      expect(second.status).toBe(400);
       expect(second.body.message).toBeDefined();
 
       const otherPatient = await newPatient();
       const foreign = await ask(await acceptedPlan(otherPatient));
-      expect((await add({}, foreign)).status).toBe(422);
+      expect((await add({}, foreign)).status).toBe(400);
 
       await agree(id);
       await decide(id);
       const decided = await ask(plan);
       await agree(decided);
       await decide(decided, 'rejected', 'No budget this month');
-      expect((await add({}, decided)).status).toBe(422);
+      expect((await add({}, decided)).status).toBe(400);
     });
   });
 

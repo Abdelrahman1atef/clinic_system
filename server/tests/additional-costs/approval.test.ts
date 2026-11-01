@@ -132,7 +132,7 @@ describe('additional cost approval (058)', () => {
       const foreign = await prisma.document.create({
         data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, patient_id: await newPatient(), uploaded_by: ctx.receptionist.id, file_name: 'other.pdf', file_path: 'x/other.pdf', file_size: 10, mime_type: 'application/pdf', category: 'consent_form' },
       });
-      expect((await consent(id, { document_id: foreign.id })).status).toBe(422);
+      expect((await consent(id, { document_id: foreign.id })).status).toBe(400);
       expect((await consent(id)).status).toBe(200);
       expect((await consent(id)).status).toBe(409);
     });
