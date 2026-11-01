@@ -246,6 +246,7 @@ export const resetShared = async (members: { userId: string; organizationId: str
     await runAsOrganization(member.organizationId, async () => {
       const user = await repo.findFactorUserIn(member.userId, member.organizationId);
       if (!user) return;
+      await endSessionsOf(user.id);
       if (!cleared) {
         await repo.clear(user.identity_id);
         await authRepository.clearLoginFailures(user.identity_id);
@@ -258,9 +259,13 @@ export const resetShared = async (members: { userId: string; organizationId: str
   }
 };
 
+/** C2-14: a cleared factor ends the membership's sessions - whoever held one on the old factor signs in again. */
+const endSessionsOf = (userId: string): Promise<unknown> => Promise.all([authRepository.revokeAllRefreshTokens(userId), authRepository.markRevokedBefore(userId)]);
+
 const clearAndTell = async (user: User, actor: { id: string | null; impersonator_id?: string | null; reason?: string }, meta: RequestMeta): Promise<void> => {
   await repo.clear(user.identity_id);
   await authRepository.clearLoginFailures(user.identity_id);
+  await endSessionsOf(user.id);
   await mail(user, 'reset');
   await audit(
     user,

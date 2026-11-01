@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import * as service from './support-session.service';
-import { successResponse, createdResponse, noContentResponse } from '../../utils/response';
+import { successResponse, createdResponse, noContentResponse, errorResponse } from '../../utils/response';
 import { currentAdmin } from '../../middleware/platform-auth.middleware';
 import { setAuditContext } from '../platform-audit/platform-audit.service';
 import { clientIp, userAgent } from '../../shared/request-meta';
@@ -54,6 +54,8 @@ export const exchange = async (req: Request, res: Response) =>
 export const endOwn = async (req: Request, res: Response) => {
   const supportSession = (req as AuthRequest).supportSession;
   void currentUser(req);
-  await service.endOwn(supportSession?.id as string, meta(req));
+  // C2-12: an ordinary token has no support session to end - 403, never a database error.
+  if (!supportSession) return errorResponse(res, 403, 'errors.support_session_required');
+  await service.endOwn(supportSession.id, meta(req));
   return noContentResponse(res);
 };

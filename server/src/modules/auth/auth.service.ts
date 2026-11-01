@@ -754,12 +754,19 @@ export const changePassword = async (
 export const assertCurrentPassword = async (identity: identityService.IdentityRecord, currentPassword: string): Promise<void> => {
   const lockedFor = await authRepository.lockRemainingSeconds(identity.id);
   if (lockedFor > 0) throw accountLocked(lockedFor);
+  // C2-06 (AUD-22 pattern): the attempt is counted before the password is checked, so a parallel burst past the limit is
+  // refused unchecked; a right password gives its slot back.
+  const failures = await authRepository.recordLoginFailure(identity.id);
+  if (failures > env.LOGIN_MAX_FAILURES) {
+    await authRepository.lockAccount(identity.id);
+    throw accountLocked(env.LOGIN_LOCK_MINUTES * 60);
+  }
   const matches = identity.password_hash ? await bcrypt.compare(currentPassword, identity.password_hash) : false;
   if (!matches) {
-    const failures = await authRepository.recordLoginFailure(identity.id);
     if (failures >= env.LOGIN_MAX_FAILURES) await authRepository.lockAccount(identity.id);
     throw new AppError(400, 'errors.current_password_wrong', [{ field: 'current_password', key: 'errors.current_password_wrong' }]);
   }
+  await authRepository.releaseLoginAttempt(identity.id);
 };
 
 // ---- 028 (research R5): the second step of a sign-in -------------------------------------------------------------------

@@ -208,6 +208,7 @@
     "support_session_not_active": "This support session is not active",
     "support_session_not_pending": "This support request is no longer waiting for a decision",
     "support_session_read_only": "This support session is read-only",
+    "support_session_required": "This action is only available inside a support session",
     "support_session_forbidden": "This action is not available during a support session",
     "support_session_ended": "The support session has ended",
     "mfa_code_invalid": "The code is not valid",
