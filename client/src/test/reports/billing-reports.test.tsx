@@ -99,6 +99,21 @@ describe('billing reports', () => {
     expect(invoiceTotalLines({ ...inv, insurer_total: '92.00', insurer_balance: '92.00' }, 'en', t)).toHaveLength(8);
   });
 
+  it('audit FIN-05: a discounted invoice prints its invoice discount and its line discounts', async () => {
+    await switchLanguage('en');
+    const inv = {
+      id: 'inv2', invoice_number: 'INV-2026-00003', invoice_date: '2026-10-04', due_date: null, status: 'issued', currency: 'SAR', subtotal: '90.00', discount_amount: '9.00', tax_amount: '12.15',
+      total: '93.15', patient_total: '93.15', patient_paid: '0.00', patient_balance: '93.15', insurer_total: '0.00', insurer_balance: '0.00', encounter: null,
+      items: [{ id: 'l1', line_kind: 'procedure', service_id: null, description: 'Filling', quantity: 1, unit_price: '100.00', discount: '10.00', total: '90.00', vat_exempt: false, patient_tax: '13.50', insurer_tax: '0.00' }],
+    } as unknown as Invoice;
+    const totals = invoiceTotalLines(inv, 'en', t);
+    expect(totals.map((l) => l.label)).toEqual(['invoice.subtotal', 'invoice.discount', 'reports.invoice.tax', 'invoice.total', 'invoice.patient_total', 'reports.invoice.paid', 'invoice.patient_balance']);
+    expect(totals[1].value).toMatch(/-.*9\.00/);
+    const doc = JSON.stringify(InvoiceReport({ invoice: inv, patient, organization: null, rtl: false, language: 'en', t: translate }));
+    expect(doc).toContain('10.00');
+    expect(doc).toContain('Discount');
+  });
+
   it('the credit note names its VAT line with the invoice rate', async () => {
     await switchLanguage('en');
     const lines = creditNoteLines({

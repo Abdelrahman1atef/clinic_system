@@ -45,7 +45,7 @@ describe('<PaymentDialog>', () => {
     expect(screen.getByRole('radio', { name: 'Cash' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
     expect(paymentsApi.create).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ payment_number: 'PAY-00001' }));
   });
@@ -79,8 +79,26 @@ describe('<PaymentDialog>', () => {
     await user.type(screen.getByLabelText('Reference number'), 'AUTH-9');
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
     await waitFor(() =>
-      expect(paymentsApi.create).toHaveBeenCalledWith('inv1', { amount: '50', payment_method: 'card', reference_number: 'AUTH-9', notes: null })
+      expect(paymentsApi.create).toHaveBeenCalledWith('inv1', { amount: '50', payment_method: 'card', reference_number: 'AUTH-9', notes: null }, expect.any(String))
     );
+  });
+
+  it('audit FIN-13: a re-submit of the same request carries the same Idempotency-Key; a changed amount gets a new one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(paymentsApi.create).mockRejectedValueOnce(makeApiError(503, 'The service is restarting')).mockRejectedValueOnce(makeApiError(503, 'The service is restarting'));
+    renderPage(<PaymentDialog open invoiceId="inv1" invoice={invoice} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(2));
+    const keys = vi.mocked(paymentsApi.create).mock.calls.map((c) => c[2]);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+    await user.clear(screen.getByLabelText(/Amount/));
+    await user.type(screen.getByLabelText(/Amount/), '40');
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(paymentsApi.create).mock.calls[2][2]).not.toBe(keys[0]);
   });
 
   it('offers no insurance method', () => {
@@ -132,7 +150,7 @@ describe('<PaymentDialog>', () => {
       expect(screen.getByLabelText(/Amount/)).toHaveValue(115);
 
       await user.click(screen.getByRole('button', { name: 'Issue and save payment' }));
-      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
       expect(invoicesApi.issue).toHaveBeenCalledWith('inv1');
       expect(vi.mocked(invoicesApi.issue).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(paymentsApi.create).mock.invocationCallOrder[0]);
       expect(await screen.findByTestId('payment-saved')).toHaveTextContent('PAY-00001');
