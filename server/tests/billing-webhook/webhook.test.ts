@@ -72,6 +72,33 @@ describe('payment gateway callbacks', () => {
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } })).status).toBe('active');
   });
 
+  it('audit FIN-08: a callback interrupted mid-handling (stuck as received for over 10 minutes) is handled again on its redelivery; a fresh one is still a duplicate', async () => {
+    const { rawBody, signature, paymentId } = await pendingCheckout('visa-4242');
+    expect((await deliver(rawBody, signature)).body.data.status).toBe('applied');
+    const event = await prisma.gatewayEvent.findFirstOrThrow({ where: { provider: 'sandbox' }, orderBy: { received_at: 'desc' } });
+    // The process stopped before the event was finished: still received, never processed.
+    await prisma.gatewayEvent.update({ where: { id: event.id }, data: { outcome: 'received', processed_at: null, received_at: new Date() } });
+    expect((await deliver(rawBody, signature)).body.data.status).toBe('duplicate');
+    await prisma.gatewayEvent.update({ where: { id: event.id }, data: { received_at: new Date(Date.now() - 11 * 60 * 1000) } });
+    const again = await deliver(rawBody, signature);
+    expect(again.status).toBe(200);
+    expect(again.body.data.status).not.toBe('duplicate');
+    expect((await prisma.gatewayEvent.findUniqueOrThrow({ where: { id: event.id } })).outcome).not.toBe('received');
+    expect((await prisma.platformPayment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('succeeded');
+    expect(await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId, status: 'paid', paid_by_payment_id: paymentId } })).toBe(1);
+  });
+
+  it('audit FIN-09: a success for another amount than the payment is not applied - the payment stays pending and nothing is paid', async () => {
+    const { rawBody, signature, paymentId } = await pendingCheckout('visa-4242');
+    const before = await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId, status: 'paid' } });
+    await prisma.platformPayment.update({ where: { id: paymentId }, data: { amount: '1.00' } });
+    const res = await deliver(rawBody, signature);
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).not.toBe('applied');
+    expect((await prisma.platformPayment.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe('pending');
+    expect(await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId, status: 'paid' } })).toBe(before);
+  });
+
   it('ignores a stale event: a later failure for a payment already settled changes nothing', async () => {
     const sub = await prisma.subscription.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'active' } });
     const paid = await prisma.platformPayment.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'succeeded' } });
