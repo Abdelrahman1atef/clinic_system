@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import type { $Enums } from '@prisma/client';
 import { prisma } from '../setup/db';
 import { bearer } from '../setup/auth';
+import { invalidateDashboard } from '../../src/shared/cache';
 import { reportClock } from '../../src/modules/report/report.constants';
 import { fromMinutes, nowInZone, parseDate, startOfDayInZone, toMinutes } from '../../src/shared/time';
 
@@ -112,7 +113,9 @@ export const billingWrites = (app: Express, token: string) => {
     },
     async cancel(invoiceId: string): Promise<void> {
       // Audit FIN-14 (D2): an issued invoice is no longer cancelled through the API - the report fixtures keep an older cancelled invoice by setting it.
-      await prisma.invoice.update({ where: { id: invoiceId }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Issued by mistake' } });
+      const row = await prisma.invoice.update({ where: { id: invoiceId }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Issued by mistake' } });
+      // The API would clear the dashboard cache with the write; a direct update has to do it too.
+      await invalidateDashboard(row.organization_id, row.branch_id);
     },
     async pay(invoiceId: string, amount: string, method = 'cash', day?: string): Promise<string> {
       const body: Record<string, unknown> = { amount, payment_method: method };
