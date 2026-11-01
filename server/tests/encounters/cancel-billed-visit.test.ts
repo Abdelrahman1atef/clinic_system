@@ -72,6 +72,15 @@ describe('encounters: cancelling a billed visit (rule 19)', () => {
     expect((await cancel(v.id)).status).toBe(200);
   });
 
+  it('audit FIN-14 (D2): an issued invoice with no money moved is corrected in one go - a full credit note ends it fully credited and frees the visit', async () => {
+    const v = await sentVisit();
+    await issue(v.invoiceId);
+    const total = (await prisma.invoice.findUniqueOrThrow({ where: { id: v.invoiceId } })).patient_total.toString();
+    expect((await post(ctx.accountant.token, `invoices/${v.invoiceId}/cancel`, { reason: 'Visit opened by mistake' })).status).toBe(409);
+    expect((await post(ctx.accountant.token, `invoices/${v.invoiceId}/credit-notes`, { reason: 'Visit opened by mistake', patient_amount: total })).status).toBe(201);
+    expect((await cancel(v.id)).status).toBe(200);
+  });
+
   it('refuses a paid invoice partly credited, allows it fully refunded and credited', async () => {
     const v = await sentVisit();
     const issued = await issue(v.invoiceId);
