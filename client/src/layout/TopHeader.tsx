@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react';
 import { Button } from '../components/ui';
 import LanguageToggle from './LanguageToggle';
-import TimeFormatToggle from './TimeFormatToggle';
 import HeaderPatientSearch from './HeaderPatientSearch';
 import OrgLogo from './OrgLogo';
 import AlertsBell from './AlertsBell';
@@ -48,7 +47,6 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
         <BranchSwitcher className="hidden md:block" />
         <QueueDrawerButton />
         <AlertsBell />
-        <TimeFormatToggle className="hidden lg:block" />
         <div className="hidden lg:block">
           <LanguageToggle />
         </div>
