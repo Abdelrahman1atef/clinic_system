@@ -393,7 +393,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       }
     });
 
-    it('a waiver pressed while the closed visit's draft is being made: no deadlock (no 500) and a consistent end state', async () => {
+    it('a waiver pressed while the closed visit draft is being made: no deadlock (no 500) and a consistent end state', async () => {
       for (let round = 0; round < 5; round += 1) {
         const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
         const [closed, waived] = await Promise.all([post(ctx.doctor.token, `encounters/${v.id}/complete`), post(ctx.accountant.token, `encounters/${v.id}/no-charge`, { note: 'Goodwill' })]);
