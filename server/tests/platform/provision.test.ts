@@ -104,6 +104,17 @@ describe('POST /platform/tenants', () => {
     expect(await orgCount()).toBe(0);
   });
 
+  it('audit C5-22: the currency must be a real ISO 4217 code (any case, stored upper-case) - three letters are not enough', async () => {
+    for (const currency of ['ABC', 'XXZ', 'sa', 'SARR', '']) {
+      const res = await create(body({ organization: { currency } }));
+      expect([currency, res.status]).toEqual([currency, 422]);
+    }
+    expect(await orgCount()).toBe(0);
+    const ok = await create(body({ organization: { currency: 'egp' } }));
+    expect(ok.status).toBe(201);
+    expect((await prisma.organization.findFirstOrThrow({ where: { slug } })).currency).toBe('EGP');
+  });
+
   it('writes the mail in English for an English clinic', async () => {
     await create(body({ organization: { locale: 'en' } }));
     expect(outbox[0].subject).toBe('Your clinic is ready');
