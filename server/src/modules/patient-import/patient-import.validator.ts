@@ -26,6 +26,6 @@ export const validateRows = [
 
 export const validateApply = [
   uuidParam('id'),
-  body('include_rows').optional({ values: 'null' }).isArray().withMessage(msg('validation.invalid_value', 'include_rows')).bail()
+  body('include_rows').optional({ values: 'null' }).isArray({ max: IMPORT_MAX_ROWS }).withMessage(msg('validation.invalid_value', 'include_rows')).bail()
     .custom((arr: unknown[]) => arr.every((v) => typeof v === 'number' && Number.isInteger(v))).withMessage(msg('validation.invalid_value', 'include_rows')),
 ];

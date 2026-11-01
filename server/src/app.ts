@@ -123,8 +123,10 @@ app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowS
 // 026 (R12, FR-045): the patient-import module's own 8 MB JSON parser, ahead of the 1 MB default — its preview
 // route sends the whole checked sheet (up to 10 000 rows) as JSON. Parser only (the router is mounted below, with
 // every other module, so it still passes through the access log and the audit middleware).
-app.use('/api/v1/patient-imports', express.json({ limit: '8mb' }));
-app.use(express.json({ limit: env.MAX_JSON_BODY }));
+// C3-10: the 8 MB import parser lives inside that router, after authenticate and the permission check - an anonymous request
+// never gets more than the ordinary body limit. The ordinary parser skips the import routes so it cannot refuse the larger body first.
+const ordinaryJson = express.json({ limit: env.MAX_JSON_BODY });
+app.use((req, res, next) => (req.path.startsWith('/api/v1/patient-imports') ? next() : ordinaryJson(req, res, next)));
 app.use(express.urlencoded({ extended: true, limit: env.MAX_JSON_BODY }));
 app.use(accessLog);
 app.use(auditLog);
