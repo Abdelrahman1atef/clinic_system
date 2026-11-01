@@ -342,6 +342,15 @@ describe('the deny list', () => {
     ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/issue'],
     ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/send'],
     ['POST', '/prescription-sets'],
+    // Audit SEC-12: the 034 / 035 routes.
+    ['GET', '/tenant-exports'],
+    ['POST', '/tenant-exports'],
+    ['POST', '/tenant-deletion'],
+    ['POST', '/domains'],
+    ['PUT', '/organization/address'],
+    ['POST', '/data-requests'],
+    ['GET', '/auth/memberships'],
+    ['POST', '/auth/switch'],
   ])('refuses %s %s in any session with support_session_forbidden', async (method, path) => {
     const { token } = await enter();
     const res = await request(app)[method.toLowerCase() as 'get'](`${API}${path}`).set(bearer(token)).send({});
