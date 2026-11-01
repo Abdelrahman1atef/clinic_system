@@ -29,7 +29,7 @@ export const describe = async (host: string) => {
 export const logo = async (slug: string) => {
   const owner = await directory.findBySlug(slug);
   if (!owner || owner.status === 'deleted') throw notFound('errors.not_found');
-  const image = await readImage(owner.logo);
+  const image = await readImage(owner.logo, owner.organization_id);
   if (!image) throw notFound('organization.logo_missing');
   return image;
 };

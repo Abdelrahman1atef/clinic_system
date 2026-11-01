@@ -503,7 +503,7 @@ export const uploadMyAvatar = async (actor: SelfActor, file: { buffer: Buffer },
 export const openAvatar = async (id: string, organization_id: string) => {
   const key = await userRepository.findAvatar(id, organization_id);
   if (key === undefined) throw notFound('errors.user_not_found');
-  const image = await readImage(key);
+  const image = await readImage(key, organization_id);
   if (!image) throw notFound('user.avatar_missing');
   return image;
 };

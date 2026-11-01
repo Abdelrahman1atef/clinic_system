@@ -152,7 +152,7 @@ export const download = async (token: string, meta: Meta) => {
     const row = await repo.find(claim.organizationId, claim.exportId);
     const clinic = await repo.organizationBrief(claim.organizationId);
     if (!row || !row.storage_key || row.status !== 'ready' || !clinic || clinic.status === 'deleted') throw notFound('errors.tenant_export_not_found');
-    const opened = await storage().open(row.storage_key);
+    const opened = await storage().open(row.storage_key, { organizationId: claim.organizationId });
     if (!opened) throw notFound('errors.tenant_export_not_found');
     const now = new Date();
     await repo.markDownloaded(row.id, now);

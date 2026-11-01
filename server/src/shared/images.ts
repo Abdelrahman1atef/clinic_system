@@ -61,9 +61,9 @@ export const storeImage = async (p: { organizationId: string; kind: ImageKind; o
 };
 
 /** Opens a stored image for streaming (`fileResponse`); `null` when the key is not an image or the file is gone. */
-export const readImage = async (key: string | null | undefined): Promise<{ stream: Readable; size: number; mimeType: string; fileName: string } | null> => {
+export const readImage = async (key: string | null | undefined, organizationId?: string): Promise<{ stream: Readable; size: number; mimeType: string; fileName: string } | null> => {
   if (!isImageKey(key)) return null;
-  const opened = await storage().open(key);
+  const opened = await storage().open(key, organizationId ? { organizationId } : undefined);
   if (!opened) return null;
   const ext = key.slice(key.lastIndexOf('.')) as ImageExt;
   return { ...opened, mimeType: IMAGE_MIME[ext], fileName: key.slice(key.lastIndexOf('/') + 1) };
