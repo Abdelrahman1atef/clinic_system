@@ -231,7 +231,7 @@ export const reset = async (userId: string, organizationId: string, actor: { id:
   // Spec §6 rule 26 (MVP v1.29, audit AUD-18): a clinic actor resets an Owner's factor only as an Owner; platform
   // support (no clinic actor id) still resets it from the console after the identity check (§25 P39).
   if (actor.id) await permissionService.assertMayChangeOwnerAccount(actor.id, user.id);
-  if ((await repo.membershipCount(user.identity_id)) > 1) throw new AppError(409, 'errors.factor_shared');
+  if ((await repo.otherLiveMemberships(user.identity_id, user.id)) > 0) throw new AppError(409, 'errors.factor_shared');
   await clearAndTell(user, actor, meta);
 };
 

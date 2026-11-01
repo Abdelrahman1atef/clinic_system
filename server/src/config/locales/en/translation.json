@@ -300,6 +300,7 @@
     "handoff_invalid": "This sign-in link has expired. Please sign in again.",
     "choice_invalid": "This clinic choice has expired. Please sign in again.",
     "membership_not_found": "You are not a member of that clinic.",
+    "invitation_accept_required": "This person already has an account - they join by accepting the invitation with their own password",
     "factor_shared": "This person also works in another clinic, so only platform support can reset their second factor.",
     "identity_exists": "A person with this e-mail already has an account. Invite them instead — they join with their own password.",
     "email_shared": "This person also works in another clinic. They change their sign-in e-mail themselves from My profile.",

@@ -67,7 +67,11 @@ export const openableChoices = async (identityId: string, currentUserId: string)
   (await repo.membershipsOf(identityId)).filter(isOpenable).map((m) => ({ ...choiceOf(m), current: m.id === currentUserId }));
 
 /** Whether the person belongs to another clinic as well — then no single clinic may change their sign-in (rules 31, 33). */
-export const hasOtherMembership = async (identityId: string): Promise<boolean> => (await repo.countMemberships(identityId)) > 1;
+/**
+ * SEC-04: a membership still `invited` does not make an account shared - the person's real clinic keeps its factor, e-mail and
+ * password resets while an invitation from another clinic waits (and an invitation counts only once it was accepted).
+ */
+export const hasOtherMembership = async (identityId: string, exceptUserId: string): Promise<boolean> => (await repo.countOtherLiveMemberships(identityId, exceptUserId)) > 0;
 
 export const setPassword = (identityId: string, passwordHash: string) => repo.setPassword(identityId, passwordHash);
 export const requirePasswordChange = (identityId: string) => repo.requirePasswordChange(identityId);
