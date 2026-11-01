@@ -560,10 +560,14 @@ depends on a specific provider.
   device without one reads as Light). Reached from the account menu in two clicks, applied at once in every open tab
   of that app, saved to the account so it follows the person to any browser. During a support session (§6 rule 24) the
   operator may switch their own view but nothing is saved to the staff member.
-- **T4 — Light islands.** The tooth chart (both styles, legend and selection drawing), periodontal graph, heat map,
-  comparison and 3D view, report and research charts keep their light colours on a light panel in Dark, visibly
-  separated from the dark page. Printing, PDF documents and exported images (chart images, glTF, QR codes, report
-  documents) are identical in both themes.
+- **T4 — Light islands.** The periodontal graph, heat map, comparison and 3D view, the microbiology radar, research plots
+  and QR codes keep their light colours on a light panel in Dark, visibly separated from the dark page. *Amended
+  2026-10-31 (owner):* the **tooth chart** (both styles, legend, selection, planned layer and the tooth pickers in
+  dialogs) is no longer an island — it follows the theme; the four dark material inks (amalgam, metal, metal-ceramic,
+  metal-framework) have lighter dark values so every chart ink reaches 3:1 on the dark surface; it has no inner
+  scrollbar at normal zoom (scrolling only while pinch-zoomed, §10 *Touch*). Printing, PDF documents and exported
+  images (chart images, glTF, QR codes, report documents) are identical in both themes (always the light values).
+  *Same day:* the 12 / 24-hour switch is in the user menu only, no longer in the header.
 - **T5 — Images.** Photos, radiographs, scans and avatars are shown exactly as stored; only their frame follows the
   theme.
 - **T6 — First paint.** Each browser keeps the last applied choice (the word only, no personal data) and applies it
