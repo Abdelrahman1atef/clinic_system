@@ -72,6 +72,13 @@ export const setCase = async (req: Request, res: Response) => {
   return successResponse(res, encounter, closed ? 'encounter.case_closed' : 'encounter.case_reopened');
 };
 
+/** 056: link or unlink the visit's treatment plan (a session of it). */
+export const classifyVisit = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.classifyVisit(req.params.id as string, req.body as Record<string, unknown>, actorOf(req), scopeOf(req)));
+
+export const setTreatmentPlan = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.setTreatmentPlan(req.params.id as string, (req.body.treatment_plan_id as string | null | undefined) ?? null, actorOf(req), scopeOf(req)));
+
 /** 021 research R35 — GET /appointments/visit-category (Appointments Read with its scope, resolved by the gate). */
 export const visitCategory = async (req: Request, res: Response) =>
   successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));

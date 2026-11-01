@@ -121,7 +121,7 @@ export interface VisitListFilters {
   completed_since: Date;
   /** Stale drafts: prepared before this instant. */
   draft_before: Date;
-  reason?: 'free_follow_up' | 'covered_by_plan' | 'waived';
+  reason?: 'free_follow_up' | 'covered_by_plan' | 'waived' | 'treatment_session';
   provider_id?: string;
   from?: Date;
   to?: Date;

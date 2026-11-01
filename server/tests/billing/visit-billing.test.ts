@@ -80,9 +80,9 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
     expect(res.status).toBe(200);
     const body = res.body.data as VisitBilling;
     expect(body.rows).toEqual({
-      [data.filling]: { invoice_id: data.visitInvoiceId, via_plan: false },
-      [data.crown]: { invoice_id: data.planInvoiceId, via_plan: true },
-      [data.xray]: { invoice_id: null, via_plan: false },
+      [data.filling]: { invoice_id: data.visitInvoiceId, via_plan: false, covered_by_agreement: false },
+      [data.crown]: { invoice_id: data.planInvoiceId, via_plan: true, covered_by_agreement: false },
+      [data.xray]: { invoice_id: null, via_plan: false, covered_by_agreement: false },
     });
     expect(body).toMatchObject({ encounter_status: 'in_progress', unbilled_count: 1, bill_out_of_date: true, can_bill_insurance: false });
     expect(body.invoices.map((i) => [i.id, i.source, i.supplementary])).toEqual([

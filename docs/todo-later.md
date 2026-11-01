@@ -16,7 +16,10 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [ ] **Hosting provider and region**, including where the backup copy is kept (L-2), with counsel. Options and prices:
       `docs/operations/hosting.md`.
 - [ ] **Payment provider (D7)** for charging clinics, and the subscription **prices (D4)**.
-- [ ] **Automatic tests on GitHub (CI):** turn them back on? They use the Actions minutes on your account.
+- [x] **Automatic tests on GitHub (CI):** decided 2026-11-01 — the repository **stays private** and CI stays off for now. Testing
+      continues on this computer. To speed up later, either allow paid Actions minutes (about $50–100 for the month that
+      finishes the plan, with a spending limit) and say "enable CI", or rent a server that runs the tests (it can also be
+      the staging server).
 - [ ] **Prescriptions phase 2 (sending to pharmacies)** stays on hold until you have the pharmacy data: full drug information and
       prices (your words: "keep the preseciptions phase 2 not now until get the data of pharmacy").
 
@@ -438,6 +441,40 @@ in a clinic with two branches:
 - [ ] **Patient file** — search a patient registered in the other branch: found, and the file shows its visits, invoices and
       appointments from both branches.
 - [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
+
+## 057 pricing agreement (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `057-pricing-agreement` (MVP v1.57), stacked on 056; merge on your word. **Clinic billing (H4) — walk it before the merge.**
+
+- [ ] **Confirm one difference from the spec text** (the spec's *Decided by the planner* list is already approved): the billed / remaining figures of a fixed
+  plan are in `GET /treatment-plans/:id/invoices` (Invoices Read), not in the plan read, and they are net of VAT.
+- [ ] **Walk it**: accept a plan as *Fixed price* 3,000 by phase (1,000 / 2,000) → *Bill 1. …* → try again (refused) → issue it and credit 400 → *Bill* again
+  bills 400 → phase 2 → a third time is refused; open a visit of that plan with a planned crown and an unplanned filling — only the filling is on the visit.
+
+## 056 treatment sessions (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your word.
+
+- [ ] **Confirm the four planner decisions** (spec *Decided by the planner*): a session visit has no consultation fee even outside the
+  follow-up window; any doctor may hold a session of another doctor's plan; *Expected sessions* is optional; the reason is asked only when
+  raising the number after acceptance. Also added while building: the system no-charge reason `treatment_session`, the Today stat
+  `treatment_sessions`.
+- [ ] **Walk it**: set *Expected sessions* on an accepted plan → *Book session* → check in (no fee, chip *Session 1/3*) → *Open visit* →
+  record a procedure of the plan → raise 3 → 4 with a reason; cancel one booked session and see the numbers close up.
+- [ ] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
+  and the visit do); say if you want it there too.
+
+## 054 follow-up policy (owner — the tester's scenario and your decisions of 2026-10-30)
+
+Built on `054-follow-up-policy` (MVP v1.54); merge on your word.
+
+- [ ] **Choose your policy**: Administration → Billing settings → *Follow-up policy* — window (days), follow-ups it holds or *No limit*,
+  follow-up fee; the *Finish setup* item clears on the first save. Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment
+  sessions never use a follow-up (D5); each consultation keeps the policy of its day (D6).
+- [ ] **Walk the tester's scenario**: register a patient, check in as a new consultation and pay, never open the visit; three days
+  later check in again — the alert says *Follow-up — consultation on …*, no second consultation fee.
+- [ ] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
+  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables.
 
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 

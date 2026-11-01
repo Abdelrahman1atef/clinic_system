@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
-import { isApiError } from '../../api/client';
+import { isApiError, isVatChanged } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -49,6 +49,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // 061 (MVP v1.61 §12 rule 17): the issue was refused because the tax terms changed — *Refresh the draft* reads them again.
+  const [vatStale, setVatStale] = useState(false);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
@@ -107,6 +109,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     if (saving || !invoice) return;
     setSaving(true);
     reset();
+    setVatStale(false);
     try {
       let payAmount = amount;
       if (invoice.status === 'draft') {
@@ -125,6 +128,24 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       });
       setSaved(recorded);
       onSaved?.(recorded);
+    } catch (err) {
+      setVatStale(isVatChanged(err));
+      setFromError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** 061: reads the draft's tax terms again (the refresh the refusal asks for); the amount to take follows the new balance. */
+  const refreshDraft = async () => {
+    if (!invoice || saving) return;
+    setSaving(true);
+    try {
+      const updated = await invoicesApi.refresh(invoice.id);
+      setDiscounted(updated);
+      setAmount(updated.patient_balance);
+      setVatStale(false);
+      reset();
     } catch (err) {
       setFromError(err);
     } finally {
@@ -219,6 +240,11 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
+          {vatStale && (
+            <Button type="button" variant="secondary" size="sm" isLoading={saving} onClick={() => void refreshDraft()}>
+              {t('invoice.vat_changed_refresh')}
+            </Button>
+          )}
           <p className="text-sm text-text-secondary">
             {t('payment.for_invoice', { number: invoiceLabel(invoice, t('invoice.draft')), patient: personName(invoice.patient, i18n.language) })}
             {invoice.provider && ` · ${t('payment.provider', { name: personName(invoice.provider, i18n.language) })}`}

@@ -33,7 +33,7 @@ export const PUT_STATUSES: readonly AppointmentStatus[] = ['confirmed', 'schedul
 
 export const APPOINTMENT_CREATE_FIELDS = [
   'branch_id', 'patient_id', 'provider_id', 'room_id', 'service_id', 'date', 'start_time', 'duration', 'type', 'priority',
-  'chief_complaint', 'notes', 'source', 'rebooked_from',
+  'chief_complaint', 'notes', 'source', 'rebooked_from', 'treatment_plan_id',
 ] as const;
 
 /** MVP v1.16 §8 rule 17: what a booking may name as the appointment it replaces. */
@@ -46,7 +46,7 @@ export const WALK_IN_DEFAULT_TYPE: AppointmentType = 'emergency';
 export const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
 
 export const APPOINTMENT_UPDATE_FIELDS = [
-  'provider_id', 'room_id', 'service_id', 'date', 'start_time', 'duration', 'type', 'priority', 'chief_complaint', 'notes', 'source', 'status',
+  'provider_id', 'room_id', 'service_id', 'date', 'start_time', 'duration', 'type', 'priority', 'chief_complaint', 'notes', 'source', 'status', 'treatment_plan_id',
 ] as const;
 
 export const DEFAULT_DURATION = 30;

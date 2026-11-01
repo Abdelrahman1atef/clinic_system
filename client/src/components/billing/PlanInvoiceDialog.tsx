@@ -31,11 +31,14 @@ export function PlanInvoiceDialog({ open, plan, invoicedIds = [], onClose, onCre
   const { fieldErrors, banner, setFromError, reset } = useFieldErrors();
 
   const items = useMemo(() => plan.phases.flatMap((p) => p.procedures).filter((i) => i.status !== 'cancelled'), [plan]);
+  // 057 (MVP v1.57 §12): a fixed-price plan is billed by its agreement - the whole amount, or one phase - never item by item.
+  const fixed = plan.pricing_mode === 'fixed_plan';
+  const byPhase = fixed && plan.agreement?.billing_schedule === 'by_phase';
 
   useEffect(() => {
     if (!open) return;
     reset();
-    setScope('plan');
+    setScope(byPhase ? 'phase' : 'plan');
     setPhaseId(plan.phases[0]?.id ?? '');
     setPicked(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,8 +84,9 @@ export function PlanInvoiceDialog({ open, plan, invoicedIds = [], onClose, onCre
     >
       <form id="plan-invoice-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
-        <p className="text-sm text-text-secondary">{t('planInvoice.hint')}</p>
-        <SegmentedControl
+        {!fixed && <p className="text-sm text-text-secondary">{t('planInvoice.hint')}</p>}
+        {fixed && <Alert variant="info">{t(byPhase ? 'planAgreement.invoice_by_phase' : 'planAgreement.invoice_full')}</Alert>}
+        {!fixed && <SegmentedControl
           name="plan-invoice-scope"
           label={t('planInvoice.scope.label')}
           value={scope}
@@ -92,7 +96,7 @@ export function PlanInvoiceDialog({ open, plan, invoicedIds = [], onClose, onCre
             { value: 'phase', label: t('planInvoice.scope.phase') },
             { value: 'items', label: t('planInvoice.scope.items') },
           ]}
-        />
+        />}
         {scope === 'phase' && (
           <Select
             name="phase_id"
