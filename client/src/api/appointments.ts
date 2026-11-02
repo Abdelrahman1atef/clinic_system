@@ -78,6 +78,8 @@ export interface Appointment {
     no_show_count: number; no_show_flag: boolean;
     /** 014 (S008-5): medical alerts carried with the appointment. */
     allergies?: string[]; chronic_conditions?: string[]; current_medications?: string[];
+    /** Free-text medical notes of the patient file (an import's clinical note, a registration's note) - an alert like the lists. */
+    medical_notes?: string | null;
     /** 026 (D21, FR-048a): no date of birth or no gender. */
     details_incomplete?: boolean;
   };

@@ -384,6 +384,12 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
             </Alert>
           ) : null;
         })}
+        {a.patient.medical_notes?.trim() && (
+          <Alert variant="error">
+            <span className="font-semibold">{t('patient_profile.alert_medical_notes')}: </span>
+            {a.patient.medical_notes.trim()}
+          </Alert>
+        )}
 
         <DetailCard>
           <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />

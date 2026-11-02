@@ -11,7 +11,7 @@ import {
 import { anonymise } from './anonymise';
 import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
-import { TEETH } from '../../shared/teeth';
+import { TEETH, toothInBothNotations } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
 import * as dentalRepo from '../dental/dental.repository';
 import { TEETH } from '../../shared/teeth';
@@ -327,7 +327,7 @@ const mapConditionResource = (resource: Record<string, unknown>): ImportItem => 
     return {
       id,
       kind: 'condition',
-      summary: `Condition ${icd ?? 'unknown code'} on tooth ${toothNumber ?? '?'}`,
+      summary: `Condition ${icd ?? 'unknown code'} on tooth ${toothNumber == null ? '?' : toothInBothNotations(toothNumber)}`,
       mappable: false,
       reason: !conditionType ? 'Unrecognised code system' : 'Unrecognised tooth coding',
       resource,
@@ -337,7 +337,7 @@ const mapConditionResource = (resource: Record<string, unknown>): ImportItem => 
   return {
     id,
     kind: 'condition',
-    summary: `${conditionType} on tooth ${toothNumber}`,
+    summary: `${conditionType} on tooth ${toothInBothNotations(toothNumber)}`,
     mappable: true,
     resource,
     toothNumber,
@@ -384,7 +384,7 @@ export const previewImport = async (user: AuthUser, patientId: string, file: { b
       items.push({
         id: (resource.id as string) ?? randomUUID(),
         kind: 'procedure',
-        summary: `Procedure on tooth ${toothNumber ?? '?'}`,
+        summary: `Procedure on tooth ${toothNumber == null ? '?' : toothInBothNotations(toothNumber)}`,
         mappable: false,
         reason: 'Unsupported procedure mapping',
         resource,

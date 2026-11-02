@@ -11,6 +11,8 @@ export const APPOINTMENT_INCLUDE = {
     select: {
       id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true,
       allergies: true, chronic_conditions: true, current_medications: true,
+      // Audit 043 leftover: the medical notes an import or a registration left on the file sit beside the other alerts.
+      medical_notes: true,
       // 026 (D21, FR-048a): whether the patient is *Incomplete* — computed in `appointment.service.ts` `serialize`.
       date_of_birth: true, gender: true,
     },
