@@ -129,7 +129,7 @@ describe('building and downloading', () => {
     expect((await request(app).post(`${API}/${exportId}/download-link`).set(bearer(doctorToken))).status).toBe(403);
     const link = await request(app).post(`${API}/${exportId}/download-link`).set(bearer(ownerToken));
     expect(link.status).toBe(200);
-    expect(link.body.data).toMatchObject({ expires_in: 300, url: expect.stringMatching(/^\/api\/v1\/tenant-exports\/download\/[A-Za-z0-9_-]{43}$/) });
+    expect(link.body.data).toMatchObject({ expires_in: 300, url: expect.stringMatching(/^\/api\/v1\/tenant-exports\/download\?token=[A-Za-z0-9_-]{43}$/) });
     const first = await request(app).get(link.body.data.url).buffer(true).parse((res, done) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));

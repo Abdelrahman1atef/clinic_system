@@ -213,7 +213,7 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
    *Locked yourself out?* From the server shell edit `PLATFORM_ALLOWED_IPS` in `deploy/.env` and run
    `docker compose up -d web api`; no data is touched.
 3. **Master key (required in production)**: create `deploy/secrets/platform-master-key.json` containing
-   `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` (for example `openssl rand -base64 32`), mode 600, never committed, and set
+   `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` (for example `openssl rand -base64 32`), **readable by the API's user (uid 1000)**: `chown 1000:1000 deploy/secrets/platform-master-key.json && chmod 400` (a root-owned file with mode 600 is unreadable inside the container and the API refuses to start - audit C7-24), never committed, and set
    `PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json` and `PLATFORM_MASTER_KEY_ID=k1`. It seals clinic channel
    credentials and operators' authenticator secrets. The API refuses to start in production without it, or when a stored secret
    names a key the file lacks. **Back the file up separately from the database backups** — without it those secrets cannot be opened.

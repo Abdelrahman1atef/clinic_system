@@ -5,8 +5,10 @@ import {
   DeleteObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { S3FileStorage, sha256Hex, type S3LikeClient } from '../../src/shared/storage';
+import { captureLogs } from '../setup/log-capture';
 
 /**
  * 026 (R18, FR-021–FR-022, T043): `S3FileStorage` against an in-memory fake of the AWS SDK client — no network, no
@@ -24,8 +26,18 @@ class FakeS3Client implements S3LikeClient {
   }
 
   async send(
-    command: PutObjectCommand | GetObjectCommand | DeleteObjectCommand | HeadBucketCommand | HeadObjectCommand
+    command: PutObjectCommand | GetObjectCommand | DeleteObjectCommand | HeadBucketCommand | HeadObjectCommand | ListObjectsV2Command
   ): Promise<unknown> {
+    if (command instanceof ListObjectsV2Command) {
+      const keys = [...this.objects.keys()].filter((k) => k.startsWith(`${command.input.Bucket!}/`)).sort();
+      const start = command.input.ContinuationToken ? Number(command.input.ContinuationToken) : 0;
+      const page = keys.slice(start, start + 2); // two per page, to exercise the continuation
+      return {
+        Contents: page.map((k) => ({ Key: k.slice(command.input.Bucket!.length + 1), Size: this.objects.get(k)!.body.length, LastModified: new Date('2026-01-01T00:00:00Z') })),
+        IsTruncated: start + 2 < keys.length,
+        NextContinuationToken: String(start + 2),
+      };
+    }
     if (command instanceof PutObjectCommand) {
       const { Bucket, Key, Body, ContentType, Metadata, ServerSideEncryption } = command.input;
       this.objects.set(this.key(Bucket!, Key!), {
@@ -140,6 +152,40 @@ describe('S3FileStorage (R18, FR-021–FR-022) — unit, in-memory fake client',
     client.nextGetError = Object.assign(new Error('AccessDenied'), { name: 'AccessDenied' });
     await expect(store.open('whatever.jpg')).rejects.toThrow('AccessDenied');
   });
+
+  // Finish plan D2: a missing key is an answer, not an outbound failure - the call is logged as ok (it must not page obs-dependency-failing).
+  it('list() walks every page and yields key, size and modified time', async () => {
+    for (const k of ['a/1.jpg', 'a/2.jpg', 'b/3.jpg', 'b/4.jpg', 'c/5.jpg']) await store.put(k, Buffer.from(k), 'image/jpeg');
+    const listed: { key: string; size: number; modified: Date }[] = [];
+    for await (const f of store.list()) listed.push(f);
+    expect(listed.map((f) => f.key)).toEqual(['a/1.jpg', 'a/2.jpg', 'b/3.jpg', 'b/4.jpg', 'c/5.jpg']);
+    expect(listed[0]).toMatchObject({ size: 'a/1.jpg'.length });
+    expect(typeof listed[0].modified.getTime()).toBe('number');
+  });
+
+  it('a missing key is logged as an ok call, not an error (open and head)', async () => {
+    const capture = captureLogs();
+    try {
+      await expect(store.open('missing/key.jpg')).resolves.toBeNull();
+      await expect(store.head('missing/key.jpg')).resolves.toBeNull();
+      const calls = capture.events('outbound.call').filter((l) => l.target === 's3');
+      expect(calls.length).toBeGreaterThanOrEqual(2);
+      expect(calls.map((l) => l.outcome)).toEqual(expect.not.arrayContaining(['error', 'timeout']));
+    } finally {
+      capture.restore();
+    }
+  });
+
+  it('a real storage error is still logged as an error and thrown', async () => {
+    const capture = captureLogs();
+    try {
+      client.nextGetError = new Error('connection reset');
+      await expect(store.open('some/key.jpg')).rejects.toThrow('connection reset');
+      expect(capture.events('outbound.call').some((l) => l.target === 's3' && l.outcome === 'error')).toBe(true);
+    } finally {
+      capture.restore();
+    }
+  });
 });
 
 describe('storage() driver selection (R18)', () => {
@@ -174,4 +220,5 @@ describe('storage() driver selection (R18)', () => {
     expect(storage()).toBeInstanceOf(ReloadedS3FileStorage);
     setStorage(null);
   });
+
 });

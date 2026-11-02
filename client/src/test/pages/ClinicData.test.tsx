@@ -48,12 +48,12 @@ describe('<ClinicData>', () => {
   });
 
   it('downloads through a single-use link', async () => {
-    vi.mocked(lifecycleApi.downloadLink).mockResolvedValue({ url: '/api/v1/tenant-exports/download/abc', expires_in: 300 });
+    vi.mocked(lifecycleApi.downloadLink).mockResolvedValue({ url: '/api/v1/tenant-exports/download?token=abc', expires_in: 300 });
     const assign = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, assign, origin: 'http://localhost' }, writable: true });
     render();
     await userEvent.click(await screen.findByRole('button', { name: 'Download' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringContaining('/api/v1/tenant-exports/download/abc')));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringContaining('/api/v1/tenant-exports/download?token=abc')));
   });
 
   it('learns of the download shortly after it starts (the deletion card then knows a copy was taken)', async () => {
@@ -62,7 +62,7 @@ describe('<ClinicData>', () => {
       .mockResolvedValueOnce({ deletion: scheduled, slug: 'smile', export_downloaded: false })
       .mockResolvedValueOnce({ deletion: scheduled, slug: 'smile', export_downloaded: false })
       .mockResolvedValue({ deletion: scheduled, slug: 'smile', export_downloaded: true });
-    vi.mocked(lifecycleApi.downloadLink).mockResolvedValue({ url: '/api/v1/tenant-exports/download/abc', expires_in: 300 });
+    vi.mocked(lifecycleApi.downloadLink).mockResolvedValue({ url: '/api/v1/tenant-exports/download?token=abc', expires_in: 300 });
     Object.defineProperty(window, 'location', { value: { ...window.location, assign: vi.fn(), origin: 'http://localhost' }, writable: true });
     render();
     expect(await screen.findByLabelText('The clinic keeps its records elsewhere')).toBeInTheDocument();

@@ -7,6 +7,18 @@ node_modules/
 .env.production
 .env.development
 .env.staging
+# D2 (audit SEC-09, C3-14, C3-15): any other .env variant (.env.prod, .env.e2e, .env.backup ...) in any folder, and local archives and
+# dumps - a `git add -A` must never publish them. The tracked ones are the examples and server/.env.test (test placeholders only).
+.env*
+!.env.example
+!.env.test
+*.rar
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.dump
 dist/
 build/
 uploads/

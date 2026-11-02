@@ -69,6 +69,9 @@ COMMIT;
 SQL
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
+# D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
+pg_restore --list "$WORK/backup.dump" >/dev/null || fail "dump-integrity"
+
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
 
@@ -76,7 +79,10 @@ rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fa
 rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
 
 HOUR="$(date -u +%H)"
-if [ "$HOUR" = "02" ]; then
+# D2 (audit C7-31): the daily copy is the first successful run of the UTC day, normally the 02:00 one - and when that run failed, the next
+# hour that works makes it, so one failure no longer leaves a day without a daily backup.
+TODAY="$(date -u +%Y%m%d)"
+if [ "$HOUR" = "02" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | grep -q "^$TODAY"; then
   rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/daily/$TS.dump.age" || fail "upload-dump-daily"
   rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
 fi

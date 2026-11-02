@@ -9,6 +9,7 @@ import {
   DeleteObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   type ServerSideEncryption,
 } from '@aws-sdk/client-s3';
 import { env } from '../config/env';
@@ -30,6 +31,8 @@ export interface FileStorage {
   ready(): Promise<boolean>;
   /** 034 (research R1): stores a file from local disk by streaming it (export archives can be gigabytes). */
   putFile?(key: string, filePath: string, contentType: string): Promise<void>;
+  /** D2 (the orphan-file sweep): every stored file with its size and last-modified time. Optional - a test fake need not list. */
+  list?(): AsyncIterable<{ key: string; size: number; modified: Date }>;
 }
 
 /**
@@ -61,6 +64,26 @@ export function documentKey(params: {
 
 export class LocalFileStorage implements FileStorage {
   constructor(private readonly root: string) {}
+
+  async *list(): AsyncIterable<{ key: string; size: number; modified: Date }> {
+    const walk = async function* (dir: string, prefix: string): AsyncIterable<{ key: string; size: number; modified: Date }> {
+      let entries: fs.Dirent[];
+      try {
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) yield* walk(full, `${prefix}${entry.name}/`);
+        else if (entry.isFile()) {
+          const stat = await fs.promises.stat(full);
+          yield { key: `${prefix}${entry.name}`, size: stat.size, modified: stat.mtime };
+        }
+      }
+    };
+    yield* walk(this.root, '');
+  }
 
   private resolve(key: string): string {
     const resolved = path.resolve(this.root, key);
@@ -132,7 +155,7 @@ export class LocalFileStorage implements FileStorage {
 
 /** The narrow slice of `S3Client` this module calls — lets unit tests inject an in-memory fake. */
 export interface S3LikeClient {
-  send(command: PutObjectCommand | GetObjectCommand | DeleteObjectCommand | HeadBucketCommand | HeadObjectCommand): Promise<unknown>;
+  send(command: PutObjectCommand | GetObjectCommand | DeleteObjectCommand | HeadBucketCommand | HeadObjectCommand | ListObjectsV2Command): Promise<unknown>;
 }
 
 /**
@@ -194,16 +217,36 @@ export class S3FileStorage implements FileStorage {
 
   async open(key: string, options?: { organizationId?: string }): Promise<{ stream: Readable; size: number } | null> {
     if (options?.organizationId && !keyBelongsTo(key, options.organizationId)) return null;
-    try {
-      const result = (await timedCall('s3', 'get', () => this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
-        Body?: unknown;
-        ContentLength?: number;
+    // D2 (audit: an S3 "not found" counted as an outbound error and would page `obs-dependency-failing`): a missing key is an answer,
+    // not a failure - it is turned into `null` INSIDE the timed call, so the log line says `ok`.
+    const result = (await timedCall(
+      's3',
+      'get',
+      async () => {
+        try {
+          return await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+        } catch (err) {
+          if (isS3NotFound(err)) return null;
+          throw err;
+        }
+      },
+      { level: 'debug' }
+    )) as { Body?: unknown; ContentLength?: number } | null;
+    if (!result) return null;
+    return { stream: result.Body as Readable, size: result.ContentLength ?? 0 };
+  }
+
+  async *list(): AsyncIterable<{ key: string; size: number; modified: Date }> {
+    let token: string | undefined;
+    do {
+      const page = (await timedCall('s3', 'list', () => this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, ContinuationToken: token })), { level: 'debug' })) as {
+        Contents?: { Key?: string; Size?: number; LastModified?: Date }[];
+        IsTruncated?: boolean;
+        NextContinuationToken?: string;
       };
-      return { stream: result.Body as Readable, size: result.ContentLength ?? 0 };
-    } catch (err) {
-      if (isS3NotFound(err)) return null;
-      throw err;
-    }
+      for (const item of page.Contents ?? []) if (item.Key) yield { key: item.Key, size: item.Size ?? 0, modified: item.LastModified ?? new Date(0) };
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
   }
 
   async remove(key: string): Promise<void> {
@@ -224,16 +267,21 @@ export class S3FileStorage implements FileStorage {
    * body — `null` when the key does not exist yet.
    */
   async head(key: string): Promise<{ size: number; sha256?: string } | null> {
-    try {
-      const result = (await timedCall('s3', 'head', () => this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
-        ContentLength?: number;
-        Metadata?: Record<string, string>;
-      };
-      return { size: result.ContentLength ?? 0, sha256: result.Metadata?.sha256 };
-    } catch (err) {
-      if (isS3NotFound(err)) return null;
-      throw err;
-    }
+    const result = (await timedCall(
+      's3',
+      'head',
+      async () => {
+        try {
+          return await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+        } catch (err) {
+          if (isS3NotFound(err)) return null;
+          throw err;
+        }
+      },
+      { level: 'debug' }
+    )) as { ContentLength?: number; Metadata?: Record<string, string> } | null;
+    if (!result) return null;
+    return { size: result.ContentLength ?? 0, sha256: result.Metadata?.sha256 };
   }
 }
 
