@@ -9,6 +9,18 @@ import prisma from '../../config/db-bypass';
 
 export type PlatformAdminRow = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
+/**
+ * B4 (audit SEC-07): the clinic's audit list shows who in the platform acted - `{ id, name }` and nothing else about them. It used to
+ * join `platform_admins` through the application client; that role no longer holds any privilege on the table, so the names are
+ * read here (the audited bypass client) for the ids the page actually holds.
+ */
+export const findNamesByIds = async (ids: readonly string[]): Promise<Map<string, { id: string; name: string }>> =>
+  new Map(
+    ids.length === 0
+      ? []
+      : (await prisma.platformAdmin.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } })).map((a) => [a.id, a] as const)
+  );
+
 export const findById = (id: string) => prisma.platformAdmin.findUnique({ where: { id } });
 
 /** E-mail is unique case-insensitively (a `lower(email)` index in the migration). */

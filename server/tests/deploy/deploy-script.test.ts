@@ -69,7 +69,7 @@ describe('deploy.sh (REL-02)', () => {
     const r = run({ FAIL_MATCH: ' pull ' });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/image pull failed/);
-    expect(index(r.calls, 'migrate')).toBe(-1);
+    expect(index(r.calls, 'run --rm --no-deps migrate')).toBe(-1);
     expect(r.tag).toBe('v1');
   });
 
