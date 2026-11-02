@@ -117,6 +117,18 @@ style, and approved this plan the same day. It extends the D3 line in `17-finish
     the ingress, `backup` as a scheduled job.
 - Kubernetes manifests are written only once the owner picks a provider that needs them.
 
+**P10 — Live hardening, moved here from D2 (planner decision 2026-11-02; both need a real Docker stack to verify)**
+- SEC-08 / C7-24: give the backup container a minimal environment. `verify-restore` and `restore.sh` load `config/env`, so first
+  split what a restore needs from the API's production refusals. Prove it with a live backup → restore rehearsal.
+- SEC-10 remainder:
+  - Caddy and backup images run as non-root;
+  - base images pinned by digest;
+  - a docker.sock proxy for Alloy;
+  - SBOM and image scan in CI.
+  Each item is verified with real `docker build` / `compose up` runs in the P9 recipes.
+- Also from D1: one live `deploy.sh` run, including a forced unhealthy API that triggers the automatic revert, plus the MinIO
+  127.0.0.1 bind check.
+
 ## Verification
 
 - **P1:**
