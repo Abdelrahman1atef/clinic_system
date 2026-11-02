@@ -56,6 +56,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'manage_drugs', roles: ['owner', 'admin'], screens: ['admin/drugs'] },
   // 053 phase 1b (§28 RX16–RX18): the clinic's prescription sets, and the front desk's hand-over of today's prescription.
   { id: 'prescription_sets', roles: ['owner', 'admin', 'doctor'], screens: ['admin/prescription-sets'] },
+  // 058 (MVP v1.58 §11): additional costs - the doctor asks, the desk records the consent, finance approves.
+  { id: 'additional_costs', roles: ['doctor', 'receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/approvals'] },
   { id: 'hand_over_prescription', roles: ['receptionist', 'owner', 'admin'], screens: ['today'] },
 
   { id: 'record_intake', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },

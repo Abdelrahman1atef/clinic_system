@@ -4,6 +4,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as costsApi from '../../api/additional-costs';
 import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -102,6 +103,9 @@ export function ProcedureDialog({
   // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — pre-picked until the user chooses one themselves.
   const [diagnosisId, setDiagnosisId] = useState('');
   const [diagnosisTouched, setDiagnosisTouched] = useState(false);
+  // 058 (MVP v1.58 US4): emergency work recorded before its additional cost is approved - the patient's requests still pending.
+  const [costRequestId, setCostRequestId] = useState('');
+  const [pendingCosts, setPendingCosts] = useState<costsApi.AdditionalCost[]>([]);
   const visitDiagnoses = useMemo(() => diagnoses.filter((d) => d.kind === 'diagnosis'), [diagnoses]);
   // FR-038: free-text material recorded before 021 on another kind — shown as recorded and kept.
   const legacyMaterial = procedure?.dental && procedure.dental.kind !== 'other' ? (procedure.dental.material ?? '') : '';
@@ -170,8 +174,28 @@ export function ProcedureDialog({
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
     setDiagnosisId(procedure?.diagnosis_id ?? '');
     setDiagnosisTouched(!!procedure);
+    setCostRequestId(procedure?.additional_cost_request_id ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open, resetKey]);
+
+  // 058: a new procedure may name a pending additional cost of this patient (the doctor who asked, an Owner); nothing is shown without one.
+  useEffect(() => {
+    if (!open || procedure || !can('additional_costs', 'request')) {
+      setPendingCosts([]);
+      return;
+    }
+    let live = true;
+    void Promise.all([
+      costsApi.queue({ patient_id: patientId, status: 'pending_patient_consent', take: 50 }),
+      costsApi.queue({ patient_id: patientId, status: 'pending_financial_approval', take: 50 }),
+    ])
+      .then(([consent, finance]) => live && setPendingCosts([...consent.items, ...finance.items]))
+      .catch(() => live && setPendingCosts([]));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, patientId, procedure?.id]);
 
   const plannedItemOptions = useMemo(() => {
     const opts = [{ value: '', label: t('encounter.procedure.from_plan_none') }];
@@ -371,6 +395,8 @@ export function ProcedureDialog({
         ...(first && canLinkPlan && plannedProcedureId !== initialPlannedProcedureId
           ? { planned_procedure_id: plannedProcedureId || null }
           : {}),
+        // 058: the work of an additional cost is one unit; it names the request on the first procedure only (the server allows one).
+        ...(first && !procedure && costRequestId ? { additional_cost_request_id: costRequestId } : {}),
         ...(hasDental
           ? {
               dental: {
@@ -583,6 +609,19 @@ export function ProcedureDialog({
           onAdded={(diagnosis) => onDiagnosisAdded?.(diagnosis)}
           onOpenDiagnosis={onOpenDiagnosis}
         />
+        {pendingCosts.length > 0 && (
+          <Select
+            name="additional_cost_request_id"
+            label={t('additionalCosts.link_label')}
+            value={costRequestId}
+            error={form.fieldErrors.additional_cost_request_id}
+            onChange={(e) => {
+              setCostRequestId(e.target.value);
+              form.clearField('additional_cost_request_id');
+            }}
+            options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${c.proposed_amount} ${c.currency}` }))]}
+          />
+        )}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />

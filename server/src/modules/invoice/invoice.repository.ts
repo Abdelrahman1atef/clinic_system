@@ -309,6 +309,12 @@ export const findItem = (id: string, organization_id: string) =>
 
 // ---- what billing reads of other modules ------------------------------------------------------------------------
 
+/**
+ * 058 (MVP v1.58 §12 rule 33, FR-005, TR-008): work recorded for an additional cost that is not approved is not billable - left off the visit
+ * invoice (and out of its counts) until the finance approval, and for good when the request is rejected, withdrawn or expired.
+ */
+export const BILLABLE_PROCEDURE = { OR: [{ additional_cost_request_id: null }, { additional_cost_request: { status: 'approved' as const } }] };
+
 const ENCOUNTER_SELECT = {
   id: true,
   patient_id: true,
@@ -329,7 +335,7 @@ const ENCOUNTER_SELECT = {
   // 049 (MVP v1.47 §5 SR4): the names too — a fee not set is refused naming the provider.
   provider: { select: { new_consultation_fee: true, follow_up_fee: true, is_provider: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   procedures: {
-    where: { status: 'completed' as const },
+    where: { status: 'completed' as const, ...BILLABLE_PROCEDURE },
     orderBy: [{ performed_at: 'asc' as const }, { id: 'asc' as const }],
     select: {
       id: true, service_id: true, planned_procedure_id: true, name: true, quantity: true, unit_price: true, discount: true, tooth_number: true,
@@ -411,7 +417,7 @@ export const findBillingStates = (encounter_ids: string[]) =>
     where: { id: { in: encounter_ids } },
     select: {
       id: true, status: true, no_charge_reason: true, appointment_id: true,
-      procedures: { where: { status: 'completed' }, select: { id: true, planned_procedure_id: true } },
+      procedures: { where: { status: 'completed', ...BILLABLE_PROCEDURE }, select: { id: true, planned_procedure_id: true } },
     },
   });
 

@@ -316,8 +316,9 @@ describe('treatment-plans: link', () => {
     let item = getItem(plan, itemAId);
     expect(item.status).toBe('planned');
 
+    // Audit C4-14: a status change is an edit - a cancelled visit is reopened first, so the later save is refused and changes nothing.
     const statusOnly = await updateProcedure(linked.body.data.id, { status: 'completed' });
-    expect(statusOnly.status).toBe(200);
+    expect(statusOnly.status).toBe(409);
 
     plan = await getPlan(planId);
     item = getItem(plan, itemAId);

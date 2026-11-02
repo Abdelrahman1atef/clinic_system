@@ -59,3 +59,7 @@ export const addressFacts = async (organization_id: string): Promise<{ slug: str
   });
   return org ? { slug: org.slug, status: org.status, domain: org.tenant_domains[0]?.host ?? null } : null;
 };
+
+/** 058: additional-cost requests the patient agreed to whose 30 days ran out without a financial decision (the daily expiry step). */
+export const additionalCostsDue = (now: Date) =>
+  prisma.additionalCostRequest.findMany({ where: { status: 'pending_financial_approval', expires_at: { lte: now } }, select: { id: true, organization_id: true } });

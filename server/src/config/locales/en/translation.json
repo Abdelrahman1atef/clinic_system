@@ -25,6 +25,7 @@
     "role_in_use": "This role is still assigned to one or more users",
     "owner_role_restricted": "Only an owner can grant or revoke the owner role",
     "owner_account_restricted": "Only an owner can change another owner's e-mail, password, status or second factor",
+    "approve_not_for_role": "The financial approval of additional costs cannot be given to the Doctor or Receptionist role",
     "owner_only_grant": "Subscription, Support access, Clinic data, clinic settings and domain permissions — and audit-log reading — belong to the system roles only",
     "permission_not_found": "Unknown permission",
     "invalid_refresh_token": "Session expired, please sign in again",
@@ -467,6 +468,10 @@
     "invoice_item_deleted": "Line removed",
     "visit_no_charge": "Visit marked as no charge",
     "bill_sent": "Bill sent to the front desk",
+    "additional_cost_requested": "Additional cost requested - waiting for the patient",
+    "additional_cost_consent_recorded": "Patient consent recorded",
+    "additional_cost_decided": "Decision recorded",
+    "additional_cost_withdrawn": "Request withdrawn",
     "bill_unchanged": "The bill is already issued and nothing new was added",
     "bill_withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
     "message_template_saved": "Template saved",
@@ -1232,6 +1237,19 @@
     "nothing_to_change": "Send at least one preference",
     "method_invalid": "Choose in person, by phone or a signed form"
   },
+  "additional_cost": {
+    "not_found": "Additional cost request not found",
+    "stale_state": "This request has already moved on - reload it",
+    "plan_not_open": "The treatment plan must be accepted or in progress",
+    "expired": "The 30 days to decide this request have passed",
+    "withdraw_not_allowed": "Only the person who asked, or an owner, can withdraw this request",
+    "encounter_invalid": "That visit does not belong to this patient",
+    "document_invalid": "Pick a consent form document of this patient",
+    "link_invalid": "That additional cost request does not belong to this patient",
+    "link_closed": "That additional cost request is already decided, withdrawn or expired",
+    "link_taken": "Another procedure is already recorded for that request",
+    "link_quantity": "Work recorded for an additional cost is one unit - quantity must be 1"
+  },
   "notification": {
     "bill_sent": {
       "title": "New bill to collect",
@@ -1244,6 +1262,26 @@
     "arrived_owing": {
       "title": "Patient arrived with a balance",
       "body": "{{patient}} checked in — owes {{amount}} {{currency}} from earlier visits"
+    },
+    "additional_cost_consent": {
+      "title": "Additional cost waits for approval",
+      "body": "{{patient}} agreed to an additional {{amount}} {{currency}} requested by Dr {{user}}"
+    },
+    "additional_cost_declined": {
+      "title": "Patient declined an additional cost",
+      "body": "{{patient}} declined the additional {{amount}} {{currency}} you requested"
+    },
+    "additional_cost_approved": {
+      "title": "Additional cost approved",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was approved"
+    },
+    "additional_cost_rejected": {
+      "title": "Additional cost rejected",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was rejected"
+    },
+    "additional_cost_expired": {
+      "title": "Additional cost request expired",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was not decided in 30 days and expired"
     },
     "not_found": "Notification not found",
     "appointment_created": {

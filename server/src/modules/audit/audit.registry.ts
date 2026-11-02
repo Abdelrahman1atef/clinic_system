@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -120,8 +120,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     // 022: GET /:id/invoices (billed / paid / remaining) is a read of the plan; POST /:id/invoices is recorded by the invoice
     // service as the `invoice` create (the middleware would record it a second time).
     readSubs: ['invoices'],
-    selfAudited: ['invoices'],
+    // 058: POST /:id/additional-costs is recorded by the additional-cost service as the request's create (with the actor).
+    selfAudited: ['invoices', 'additional-costs'],
   },
+  // 058 (MVP v1.58 AU-001): consent, decision and withdrawal are recorded by their service - the recorder and the consenter are separate facts.
+  { route: 'additional-costs', entityType: 'additional_cost_request', model: 'additionalCostRequest', sensitiveRead: false, selfAudited: ['consent', 'decision', 'withdraw'] },
   {
     route: 'treatment-phases',
     entityType: 'treatment_phase',

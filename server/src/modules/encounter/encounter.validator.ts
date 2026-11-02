@@ -209,6 +209,8 @@ export const validateProcedure = [
   uuidBody('planned_procedure_id', true),
   // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats; null clears it (refused by the service when required).
   uuidBody('diagnosis_id', true),
+  // 058: the additional-cost request this work belongs to (pending; one procedure per request).
+  uuidBody('additional_cost_request_id', true),
   optionalString('notes', 2000),
 ];
 

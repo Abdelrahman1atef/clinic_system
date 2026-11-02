@@ -719,6 +719,7 @@
     "receivables": "مستحقات التأمين",
     "cash_summary": "ملخص الصندوق",
     "provider_income": "دخل الأطباء",
+    "pending_approvals": "طلبات بانتظار الاعتماد",
     "my_collections": "تحصيلاتي",
     "services": "الخدمات",
     "billing_settings": "إعدادات الفوترة",
@@ -914,7 +915,8 @@
     "domains": "العنوان والنطاقات",
     "derm_chart": "مخطط الجلدية",
     "prescriptions": "الوصفات الطبية",
-    "drug_catalog": "قائمة الأدوية"
+    "drug_catalog": "قائمة الأدوية",
+    "additional_costs": "التكاليف الإضافية"
   },
   "actions": {
     "read": "قراءة",
@@ -938,7 +940,10 @@
     "discount": "الخصم",
     "observe": "الملاحظة والتصوير",
     "access_all": "العمل في كل الفروع",
-    "print": "طباعة"
+    "print": "طباعة",
+    "request": "طلب",
+    "record_consent": "تسجيل الموافقة",
+    "approve": "اعتماد"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -4511,6 +4516,91 @@
     "line_amount": "يتم احتساب بند الإجراء بمبلغ {{amount}}.",
     "patient_amount": "حصة المريض",
     "insurer_amount": "حصة شركة التأمين"
+  },
+  "additionalCosts": {
+    "title": "التكاليف الإضافية",
+    "empty": "لا توجد تكاليف إضافية على هذه الخطة",
+    "request_action": "طلب تكلفة إضافية",
+    "request_title": "طلب تكلفة إضافية",
+    "request_save": "إرسال الطلب",
+    "request_hint": "عمل إضافي لم تتضمنه الخطة. يوافق المريض أولًا ثم يعتمد القسم المالي؛ ولا يُحاسَب شيء قبل الاثنين.",
+    "requested": "تم إرسال الطلب - بانتظار موافقة المريض",
+    "kind_label": "ماذا",
+    "kind": {
+      "extra_session": "جلسة إضافية",
+      "extra_procedure": "إجراء إضافي",
+      "other": "أخرى"
+    },
+    "service": "الخدمة (اختياري)",
+    "no_service": "بدون خدمة",
+    "tooth": "السن (اختياري)",
+    "description": "الوصف",
+    "reason": "السبب الطبي",
+    "reason_hint": "لماذا تحتاجه الخطة - من 3 إلى 1000 حرف.",
+    "amount": "المبلغ المقترح (قبل الضريبة)",
+    "status": {
+      "pending_patient_consent": "بانتظار المريض",
+      "pending_financial_approval": "بانتظار الاعتماد",
+      "approved": "معتمد",
+      "rejected": "مرفوض",
+      "withdrawn": "مسحوب",
+      "expired": "منتهي"
+    },
+    "asked_by": "طلبه {{name}} {{when}}",
+    "outcome_line": {
+      "agreed": "{{who}} وافق ({{method}})",
+      "declined": "{{who}} رفض ({{method}})"
+    },
+    "guardian_named": "الوصي {{name}}",
+    "given_by_label": "من أعطى الموافقة",
+    "given_by": {
+      "patient": "المريض",
+      "guardian": "وصي المريض"
+    },
+    "outcome_label": "الإجابة",
+    "outcome": {
+      "agreed": "وافق",
+      "declined": "رفض"
+    },
+    "giver_name": "اسم الوصي",
+    "method_label": "كيف",
+    "method": {
+      "in_person": "حضوريًا",
+      "phone": "هاتفيًا",
+      "signed_document": "ورقة موقعة"
+    },
+    "signed_file": "المستند الموقع (اختياري)",
+    "consent_action": "تسجيل الموافقة",
+    "consent_title": "تسجيل موافقة المريض",
+    "consent_save": "تسجيل",
+    "consent_of": "{{patient}} - تكلفة إضافية {{amount}} {{currency}}",
+    "consent_form_title": "موافقة على تكلفة إضافية - {{number}}",
+    "recorder_note": "يُسجَّل اسمك كمن سجّل الموافقة، ويُسجَّل المريض أو وصيّه كمن أعطاها.",
+    "consent_recorded": "تم تسجيل الموافقة",
+    "recorded_by": "سجّلها {{name}} {{when}}",
+    "open_document": "فتح المستند الموقع",
+    "decision_line": {
+      "approved": "اعتمدها {{name}} {{when}}",
+      "rejected": "رفضها {{name}} {{when}}"
+    },
+    "approve": "اعتماد",
+    "reject": "رفض",
+    "approve_title": "اعتماد التكلفة الإضافية",
+    "reject_title": "رفض التكلفة الإضافية",
+    "decision_of": "{{patient}} - تكلفة إضافية {{amount}} {{currency}}. بعد الاعتماد يمكن محاسبتها.",
+    "note": "ملاحظة (اختياري)",
+    "note_required": "سبب الرفض",
+    "decision_recorded": "تم تسجيل القرار",
+    "withdraw": "سحب",
+    "withdrawn_by": "سحبها {{name}}",
+    "expires": "يمكن للقسم المالي البت حتى {{date}}",
+    "approvals_title": "طلبات بانتظار الاعتماد",
+    "approvals_subtitle": "تكاليف إضافية وافق عليها المريض وتنتظر الاعتماد المالي",
+    "approvals_empty": "لا شيء بانتظار الاعتماد",
+    "pending_note": "بانتظار الاعتماد - لم تُحاسَب بعد",
+    "rejected_note": "التكلفة غير معتمدة - لن تُحاسَب",
+    "link_label": "تكلفة إضافية (اختياري)",
+    "link_none": "ليست تكلفة إضافية"
   },
   "receivables": {
     "title": "مستحقات شركات التأمين",

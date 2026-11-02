@@ -60,6 +60,8 @@ export const MAX_FINDING_TEETH = 52;
 export const PROCEDURE_CREATE_FIELDS = [
   'service_id', 'name', 'description', 'tooth_number', 'tooth_surface', 'quantity', 'unit_price', 'discount',
   'planned_procedure_id', 'diagnosis_id', 'notes',
+  // 058 (MVP v1.58 §9, US4): emergency work recorded before an additional cost is approved - left off the visit invoice until it is.
+  'additional_cost_request_id',
 ] as const;
 
 /** 051 (MVP v1.49 §9 rule 26): a service links a finding of these kinds only — a chronic condition is history, not a reason. */

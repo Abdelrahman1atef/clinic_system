@@ -43,6 +43,8 @@ export const DETAIL_INCLUDE = {
       provider: { select: { id: true, first_name: true, last_name: true } },
       tooth_procedure: { where: { deleted_at: null } },
       diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
+      // 058: the additional-cost request the work belongs to (the visit page's *Pending approval* note).
+      additional_cost_request: { select: { id: true, status: true } },
     },
   },
 } as const;
@@ -340,6 +342,8 @@ const PROCEDURE_INCLUDE = {
   provider: { select: { id: true, first_name: true, last_name: true } },
   tooth_procedure: { where: { deleted_at: null } },
   diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
+  // 058: the request the work belongs to - its state tells the visit whether the cost is still waiting.
+  additional_cost_request: { select: { id: true, status: true } },
 } as const;
 
 export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>

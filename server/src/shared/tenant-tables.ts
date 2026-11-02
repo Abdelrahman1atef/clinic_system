@@ -58,6 +58,8 @@ export const DELETE = [
   'PrescriptionSet',
   // 057 (MVP v1.57 §11): the pricing agreement of a treatment plan - exported, and it leaves with the clinic.
   'PlanAgreement',
+  // 058 (MVP v1.58 §11): additional-cost requests with their consent and approval records - exported, and they leave with the clinic.
+  'AdditionalCostRequest',
   // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
   'FollowUpEntitlement', 'FollowUpRedemption',
 ] as const;

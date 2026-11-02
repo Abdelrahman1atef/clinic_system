@@ -109,6 +109,9 @@ export interface Procedure {
   /** 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — absent on answers from before 051. */
   diagnosis_id?: string | null;
   diagnosis?: LinkedDiagnosis | null;
+  /** 058 (MVP v1.58): the additional cost this emergency work belongs to - not billable until it is approved. */
+  additional_cost_request_id?: string | null;
+  additional_cost_request?: { id: string; status: string } | null;
   notes: string | null;
   performed_at: string;
   dental: {
