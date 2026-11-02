@@ -351,7 +351,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       if (!quickTooth || quickStatus) return;
       setQuickStatus(true);
       try {
-        const saved = await dentalApi.updateTooth(quickTooth.id, { status });
+        const saved = await dentalApi.updateTooth(quickTooth.id, { status, ...(quickTooth.updated_at ? { expected_updated_at: quickTooth.updated_at } : {}) });
         show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: toothLabelOf(quickTooth.tooth_number, labelMode), status: t(`dental.tooth_status.${status}`) }) });
         const warnings = saved.warnings ?? [];
         if (warnings.length > 0) show({ variant: 'warning', message: warnings.map((key) => t(key)).join(' ') });

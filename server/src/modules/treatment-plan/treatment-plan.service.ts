@@ -4,6 +4,7 @@ import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { assertCurrent, expectedVersion, staleWrite, isCurrent } from '../../shared/version';
 import { money, roundMoney } from '../../shared/money';
 import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
 import * as repo from './treatment-plan.repository';
@@ -322,6 +323,9 @@ export const listPlansForPatient = async (patientId: string, actor: Actor, opts:
 
 export const updatePlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const existing = await loadPlan(id, actor.organization_id);
+  // Audit CLN-04: an edit made on a plan another tab has since changed is refused (409) - checked here and again inside the lock.
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, PLAN_UPDATE_FIELDS) as Record<string, unknown>;
 
   const groups = groupsForFields(data);
@@ -333,6 +337,7 @@ export const updatePlan = async (id: string, body: Record<string, unknown>, acto
   }
 
   await repo.withPlanLock(id, async (tx) => {
+    if (!isCurrent((await repo.lockedPlanState(tx, id)).updated_at, expected)) throw staleWrite();
     const update: Prisma.TreatmentPlanUncheckedUpdateInput = {
       ...(data.title !== undefined ? { title: data.title as string } : {}),
       ...(data.description !== undefined ? { description: data.description as string | null } : {}),
@@ -369,6 +374,7 @@ export const presentPlan = async (id: string, actor: Actor) => {
   if (nonCancelled.length === 0) throw new AppError(409, 'errors.plan_empty');
 
   await repo.withPlanLock(id, async (tx) => {
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'presented');
     await repo.updatePlanFields(tx, id, { status: 'presented', presented_at: new Date() });
   });
 
@@ -444,6 +450,8 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
 
   let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
+    // Audit C4-25: the status is checked again under the lock - an accept and a cancel at once cannot both pass.
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'accepted');
     await repo.updatePlanFields(tx, id, {
       status: 'accepted',
       accepted_at: new Date(),
@@ -524,6 +532,8 @@ export const amendPlan = async (id: string, actor: Actor) => {
 
   let newPlanId = '';
   await repo.withPlanLock(id, async (tx) => {
+    const lockedStatus = (await repo.lockedPlanState(tx, id)).status as PlanStatus;
+    if (!PENDING_AMEND_SOURCE_STATUSES.includes(lockedStatus)) throw new AppError(409, 'errors.invalid_plan_transition', undefined, { from: lockedStatus, to: 'draft' });
     const created = await repo.createPlanTx(tx, {
       branch_id: plan.branch_id,
       patient_id: plan.patient.id,
@@ -584,6 +594,7 @@ export const cancelPlan = async (id: string, body: Record<string, unknown>, acto
 
   let discountClamped = false;
   await repo.withPlanLock(id, async (tx) => {
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'cancelled');
     await repo.updatePlanFields(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancel_reason: reason });
     for (const item of openItems) {
       assertItemTransition(item.status as ItemStatus, 'cancelled');

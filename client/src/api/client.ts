@@ -109,6 +109,10 @@ export const isSetupRefusal = (err: unknown): err is ApiError & { details: Setup
 export const isVatChanged = (err: unknown): err is ApiError =>
   err instanceof ApiError && err.status === 409 && !!err.details && typeof err.details === 'object' && (err.details as { code?: unknown }).code === 'vat_changed';
 
+/** Audit CLN-04 (MVP v1.61.1 §9 rule 29): a save refused because the record changed since it was read - the caller keeps the typed text and offers a reload. */
+export const isStaleWrite = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.status === 409 && !!err.details && typeof err.details === 'object' && (err.details as { code?: unknown }).code === 'stale_write';
+
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
 const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 'get').toLowerCase() !== 'get' && BACKGROUND_CALLS.some((re) => re.test(url ?? ''));

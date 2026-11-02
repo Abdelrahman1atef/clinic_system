@@ -11,6 +11,7 @@ import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../.
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import { isoDate, parseDate } from '../../shared/time';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
@@ -275,6 +276,9 @@ export const getPatientById = async (id: string, organization_id: string) => {
 export const updatePatient = async (id: string, body: Record<string, unknown>, organization_id: string, now = new Date()) => {
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
+  // Audit C4-27: two staff adding different allergies at once - the second save, made on the older file, is refused (409) instead of overwriting.
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
   checkNationality(data);
   await assertBirthDateNotAfterToday(data as Record<string, unknown>, organization_id, now);
@@ -289,7 +293,8 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   // 013 B008-2: `null` clears the field and its canonical twin.
   if (data.phone_secondary === null) data.phone_secondary_normalized = null;
   if (data.whatsapp_number === null) data.whatsapp_normalized = null;
-  const updated = await patientRepository.update(id, data);
+  const updated = expected ? await patientRepository.updateIfCurrent(id, expected, data) : await patientRepository.update(id, data);
+  if (!updated) throw staleWrite();
   await invalidatePatient(id, existing.branch_id, organization_id);
   return serialize(updated);
 };

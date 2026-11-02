@@ -102,6 +102,12 @@ export const updateTooth = (id: string, data: Prisma.ToothRecordUncheckedUpdateI
 export const updateToothWithRecorder = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) =>
   prisma.toothRecord.update({ where: { id }, data, include: { mobility_recorder: { select: PERSON_SELECT } } });
 
+/** Audit CLN-04: the tooth update only when the record is still at the version the writer read; `null` when someone changed it first. */
+export const updateToothIfCurrent = async (id: string, expected: Date, data: Prisma.ToothRecordUncheckedUpdateInput) => {
+  const claimed = await prisma.toothRecord.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ToothRecordUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.toothRecord.findUniqueOrThrow({ where: { id }, include: { mobility_recorder: { select: PERSON_SELECT } } }) : null;
+};
+
 /** 015 R12: one transaction; only rows whose status differs are written (the caller filters). 021: a status change
  * clears the missing-tooth detail (MVP v1.16 §10, `missing_detail` only while missing); US7: a tooth set missing loses
  * its chart mobility. */

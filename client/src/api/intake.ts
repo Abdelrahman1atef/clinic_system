@@ -28,6 +28,8 @@ export interface Intake {
 
 /** The whole intake: a save replaces it, so `null` (or a missing key) clears the value. */
 export interface IntakeInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   systolic: number | null;
   diastolic: number | null;
   pulse: number | null;

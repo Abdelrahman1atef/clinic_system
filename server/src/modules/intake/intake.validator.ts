@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalString, uuidParam } from '../../shared/validation';
+import { enumIn, expectedUpdatedAt, msg, optionalString, uuidParam } from '../../shared/validation';
 import { GLUCOSE_TIMINGS, INTAKE_FIELDS, INTAKE_FIELD_NAMES, MAX_INTAKE_NOTES, isValidIntakeValue, type IntakeFieldName } from '../../shared/intake';
 
 /** A JSON number, or a numeric string; anything else is `NaN` and fails the range rule. */
@@ -40,7 +40,7 @@ const intakeBody = [
 ];
 
 export const validateAppointmentIntake = [uuidParam('appointmentId')];
-export const validateSaveAppointmentIntake = [uuidParam('appointmentId'), ...intakeBody];
+export const validateSaveAppointmentIntake = [uuidParam('appointmentId'), expectedUpdatedAt(), ...intakeBody];
 
 export const validateEncounterIntake = [uuidParam('encounterId')];
-export const validateSaveEncounterIntake = [uuidParam('encounterId'), ...intakeBody];
+export const validateSaveEncounterIntake = [uuidParam('encounterId'), expectedUpdatedAt(), ...intakeBody];

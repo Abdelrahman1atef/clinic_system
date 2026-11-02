@@ -52,7 +52,8 @@ export default function EditPatient() {
   const submit = async (values: PatientFormValues, extras: PatientFormExtras) => {
     if (!initial) return;
     const patch = changedFields(initial, values);
-    if (Object.keys(patch).length > 0) await patientsApi.update(id, patch);
+    // Audit C4-27: the file as it was loaded - a file another user changed since answers 409 instead of losing their allergy.
+    if (Object.keys(patch).length > 0) await patientsApi.update(id, { ...patch, ...(patient?.updated_at ? { expected_updated_at: patient.updated_at } : {}) });
     // 021 US18: a new photo is uploaded after the fields (a refused photo keeps the saved fields).
     await savePhoto(id, extras.photo);
     toast.show({ variant: 'success', message: t('edit_patient.saved') });

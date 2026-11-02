@@ -210,6 +210,8 @@ describe('<IntakeDialog>', () => {
       expect(intakeApi.saveForAppointment).toHaveBeenCalledWith('a1', {
         systolic: 120, diastolic: 80, pulse: 72, respiratory_rate: 16, temperature: 36.8, oxygen_saturation: 98, blood_glucose: 110,
         glucose_timing: 'fasting', weight: 75, height: 172, notes: 'Calm, no complaints',
+        // Audit CLN-04: an edit names the version of the intake it started from.
+        expected_updated_at: '2026-10-01T08:15:00.000Z',
       })
     );
   });

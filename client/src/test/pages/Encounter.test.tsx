@@ -986,6 +986,36 @@ describe('<Encounter>', () => {
       await waitFor(() => expect(done('procedures')).toBe(true));
     });
 
+    // Audit CLN-04 (MVP v1.61.1 §9 rule 29): a save refused as stale says so, keeps the typed text and offers a reload that shows the other save.
+    it('a notes save refused as stale keeps the typed text; Reload the visit shows what the other person saved and the next save names the new version', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z', chief_complaint: null }));
+      vi.mocked(encountersApi.update)
+        .mockRejectedValueOnce(makeApiError(409, 'This record was changed by someone else', {}, { code: 'stale_write' }))
+        .mockResolvedValueOnce(detail({ updated_at: '2026-10-04T09:10:00.000Z', chief_complaint: 'My complaint', clinical_notes: 'Their note' }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+
+      const field = document.querySelector('textarea[name="chief_complaint"]') as HTMLTextAreaElement;
+      await user.type(field, 'My complaint');
+      await user.click(screen.getByRole('button', { name: 'Save notes' }));
+      expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ expected_updated_at: '2026-10-04T09:00:00.000Z' }));
+      const notice = await screen.findByTestId('stale-visit-notice');
+      expect(notice).toHaveTextContent('This visit was changed by someone else');
+      expect(field).toHaveValue('My complaint');
+
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:05:00.000Z', chief_complaint: null, clinical_notes: 'Their note' }));
+      await user.click(within(notice).getByRole('button', { name: 'Reload the visit' }));
+      const latest = await screen.findByTestId('stale-visit-latest');
+      expect(latest).toHaveTextContent('Their note');
+      expect(document.querySelector('textarea[name="chief_complaint"]')).toHaveValue('My complaint');
+
+      await user.click(screen.getByRole('button', { name: 'Save notes' }));
+      await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(2));
+      expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ expected_updated_at: '2026-10-04T09:05:00.000Z', chief_complaint: 'My complaint' }));
+      await waitFor(() => expect(screen.queryByTestId('stale-visit-latest')).toBeNull());
+    });
+
     it('clears the Diagnosis tick when the last diagnosis is removed', async () => {
       const user = userEvent.setup();
       vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
