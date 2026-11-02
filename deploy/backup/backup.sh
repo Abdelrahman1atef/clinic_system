@@ -1,11 +1,26 @@
 #!/bin/sh
 # 026 (R20, FR-024–FR-026, contracts/operations.md): one consistent `pg_dump` snapshot + a row-count/migration
 # manifest, both encrypted with the owner's public `age` key (the server never holds the private key) and
-# uploaded to `$BACKUP_REMOTE`. Hourly always; also to `daily/` at 02:00 UTC. Local-disk documents are mirrored to
+# uploaded to `$BACKUP_REMOTE`. Hourly always; also to `daily/` with `--daily` (the 02:00 UTC schedule entry) and, when no daily copy
+# of the UTC day exists yet, on the next run that works. Local-disk documents are mirrored to
 # `$BACKUP_REMOTE/files/` (never deleted there). Retention only removes backups past the window, and only after
 # this run's own upload succeeded. A successful run pings `$BACKUP_HEARTBEAT_URL`; a failed run logs an alert line
 # and exits non-zero without touching retention or the heartbeat — so a missing heartbeat is itself the alert.
+#
+# D3 P7 (backup as a job): the same script runs three ways - hourly and at 02:00 from crond inside the image (deploy/backup/crontab), as a
+# one-off `docker run <backup image> /backup.sh [--daily]` / `docker compose exec backup /backup.sh`, or as a platform's scheduled job
+# (a Kubernetes CronJob: schedule `0 * * * *`, plus `0 2 * * *` with `--daily`). Its log lines go to stdout/stderr - the only place a
+# job runner reads them - and the crontab entries copy them to the container's own log; nothing here depends on the clock for the daily copy.
+#
+#   backup.sh [--daily]
 set -eu
+
+DAILY=false
+case "${1:-}" in
+  "") ;;
+  --daily) DAILY=true ;;
+  *) echo "usage: backup.sh [--daily]" >&2; exit 2 ;;
+esac
 
 # Audit 2026-10-19 (AUD-07): the dump and the row counts run as the audited bypass role (clinic_bypass, BYPASSRLS + SELECT on
 # every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
@@ -78,11 +93,10 @@ age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json
 rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"
 rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
 
-HOUR="$(date -u +%H)"
-# D2 (audit C7-31): the daily copy is the first successful run of the UTC day, normally the 02:00 one - and when that run failed, the next
-# hour that works makes it, so one failure no longer leaves a day without a daily backup.
+# D2 (audit C7-31): the daily copy is made by `--daily` (the 02:00 entry) - and when no copy of the UTC day exists yet, by the next run that
+# works, so one failure no longer leaves a day without a daily backup. D3 P7: no test of the clock hour any more.
 TODAY="$(date -u +%Y%m%d)"
-if [ "$HOUR" = "02" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | grep -q "^$TODAY"; then
+if [ "$DAILY" = "true" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | grep -q "^$TODAY"; then
   rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/daily/$TS.dump.age" || fail "upload-dump-daily"
   rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
 fi

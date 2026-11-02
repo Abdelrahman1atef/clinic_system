@@ -33,12 +33,17 @@ COPY --from=build /app/dist ./dist
 
 COPY deploy/backup/backup.sh /backup.sh
 COPY deploy/backup/restore.sh /restore.sh
-COPY deploy/backup/crontab /etc/crontabs/root
-RUN chmod +x /backup.sh /restore.sh
+# D3 P7: runs as the image's non-root `node` user (uid 1000, the same as the API, so it reads the documents volume the API wrote).
+# BusyBox crond reads the crontab named after the user it runs as; the directories below are where a fresh named volume takes its owner
+# from (restore --files /restored, a local backup remote /backups).
+COPY deploy/backup/crontab /etc/crontabs/node
+RUN chmod +x /backup.sh /restore.sh && mkdir -p /uploads /restored /backups && chown node:node /uploads /restored /backups
+USER node
 
 # D3 P6: named and labelled like the api and web images.
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-backup
 
-CMD ["crond", "-f", "-l", "2"]
+# The same image is a long-lived crond service (compose) or a one-off job: `docker run <image> /backup.sh [--daily]`.
+CMD ["crond", "-f", "-l", "2", "-c", "/etc/crontabs"]
