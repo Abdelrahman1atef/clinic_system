@@ -198,6 +198,8 @@ jobs:
         working-directory: server
       - run: node scripts/check-migration-safety.mjs
         working-directory: server
+      - run: node scripts/check-migration-safety.mjs --all
+        working-directory: server
 
   audit:
     if: github.event_name != 'schedule'

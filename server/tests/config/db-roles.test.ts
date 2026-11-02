@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { roleStatements } from '../../src/cli/db-roles';
+import { PLATFORM_ONLY_TABLES, roleStatements } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -18,6 +18,38 @@ describe('db-roles statements', () => {
 
   it('leaves passwords alone when none is given', () => {
     expect(roleStatements({}).join(';')).not.toContain('PASSWORD');
+  });
+});
+
+// Finish plan B4 (audit SEC-07): the application role holds nothing on the platform-only tables, and cannot write the migration ledger.
+describe('platform-only tables are closed to the application role', () => {
+  const owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
+  afterAll(() => owner.$disconnect());
+
+  const has = async (table: string, privilege: string, role = 'clinic_app'): Promise<boolean> =>
+    (await owner.$queryRawUnsafe<{ ok: boolean }[]>(`SELECT has_table_privilege('${role}', 'public.${table}', '${privilege}') AS ok`))[0].ok;
+
+  it.each([...PLATFORM_ONLY_TABLES])('clinic_app has no privilege on %s, while clinic_bypass keeps them all', async (table) => {
+    for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+      expect(await has(table, privilege)).toBe(false);
+      expect(await has(table, privilege, 'clinic_bypass')).toBe(true);
+    }
+  });
+
+  it('reads the migration ledger but never writes it; the clinic tables stay open', async () => {
+    expect(await has('_prisma_migrations', 'SELECT')).toBe(true);
+    for (const privilege of ['INSERT', 'UPDATE', 'DELETE']) expect(await has('_prisma_migrations', privilege)).toBe(false);
+    expect(await has('patients', 'SELECT')).toBe(true);
+    expect(await has('patients', 'INSERT')).toBe(true);
+  });
+
+  it('keeps a table the clinic side really uses: the permission catalogue is readable, the sign-up and site-event tables writable', async () => {
+    expect(await has('permissions', 'SELECT')).toBe(true);
+    for (const privilege of ['INSERT', 'UPDATE', 'DELETE']) expect(await has('permissions', privilege)).toBe(false); // read-only for the application role
+    expect(await has('permissions', 'INSERT', 'clinic_bypass')).toBe(true);
+    expect(await has('role_permissions', 'INSERT')).toBe(true); // the role editor is clinic data under row-level security
+    expect(await has('pending_signups', 'INSERT')).toBe(true);
+    expect(await has('site_events', 'INSERT')).toBe(true);
   });
 });
 

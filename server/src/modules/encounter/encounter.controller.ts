@@ -84,7 +84,7 @@ export const visitCategory = async (req: Request, res: Response) =>
   successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));
 
 export const completeEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req), requestMeta(req));
   return successResponse(res, encounter, 'messages.encounter_completed');
 };
 

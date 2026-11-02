@@ -154,6 +154,12 @@ describe('production environment refusals (FR-034)', () => {
     expect((load({ APP_ENV: 'development', JWT_SECRET: 'short-secret' }) as Error)?.message).toMatch(/JWT_SECRET/);
   });
 
+  // Finish plan D1 (audit OPS-06, C7-16): Caddy splits the list on whitespace only.
+  it('OPS-06: refuses a comma-separated PLATFORM_ALLOWED_IPS and accepts a space-separated one', () => {
+    expect((load({ PLATFORM_ALLOWED_IPS: '203.0.113.7,203.0.113.8' }) as Error)?.message).toMatch(/space-separated/);
+    expect(load({ PLATFORM_ALLOWED_IPS: '203.0.113.7 203.0.113.8' })).toBeUndefined();
+  });
+
   it('refuses a missing CLIENT_URL', () => {
     const error = load({ CLIENT_URL: '' });
     expect((error as Error)?.message).toMatch(/CLIENT_URL/);

@@ -1,4 +1,5 @@
 import { Queue, type ConnectionOptions } from 'bullmq';
+import { redisSecurityOptions } from './redis-options';
 import { env } from '../config/env';
 
 /**
@@ -9,6 +10,7 @@ export const queueConnection = (): ConnectionOptions => ({
   host: env.REDIS_HOST,
   port: env.REDIS_PORT,
   password: env.REDIS_PASSWORD,
+  ...redisSecurityOptions(),
   db: env.REDIS_DB,
   maxRetriesPerRequest: null,
   enableOfflineQueue: false,
