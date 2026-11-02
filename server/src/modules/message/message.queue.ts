@@ -228,9 +228,10 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
   const attempts = await messageRepository.claimAttempt(id);
   if (attempts === null) return { outcome: 'noop' };
 
+  let result: { provider_message_id?: string | null };
   try {
     const template = approvedTemplateName(row);
-    const result = await (await driverForOrganization(row.branch.organization_id, row.channel)).send({
+    result = await (await driverForOrganization(row.branch.organization_id, row.channel)).send({
       id: row.id,
       channel: row.channel,
       recipient: row.recipient,
@@ -240,15 +241,36 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
       whatsapp_template: row.channel === 'whatsapp' && template ? { name: template, parameters: [...row.template_params] } : null,
       ...(campaignMessage ? { marketing: true } : {}),
     });
-    return { outcome: (await messageRepository.markSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop' };
   } catch (err) {
-    const text = failureText(err);
-    if (isTemporary(err) && attempts < MAX_ATTEMPTS) {
+    // E1 (audit C6-12): a WhatsApp / SMS provider that did not answer in time may still have accepted the message, and neither has an
+    // idempotency key - a retry could deliver it twice. The outcome is recorded as unknown and the message is not sent again by itself.
+    const outcomeUnknown = (row.channel === 'whatsapp' || row.channel === 'sms') && (err as { code?: unknown } | null)?.code === 'timeout';
+    const text = outcomeUnknown ? FAIL.outcome_unknown : failureText(err);
+    if (!outcomeUnknown && isTemporary(err) && attempts < MAX_ATTEMPTS) {
       await messageRepository.recordError(id, text);
       throw err;
     }
     await fail(row, now, text);
     throw new UnrecoverableError(text);
+  }
+  // E1 (audit C6-12): the provider accepted the message. Writing that down is outside the provider `try` - a database error here must never be
+  // classed as a temporary provider failure (the retry would send it again). It is retried briefly; if the row cannot be written the message stays
+  // queued with its attempt counted and the job ends without another send (the id is logged for the operator).
+  return { outcome: (await recordSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop' };
+};
+
+const RECORD_ATTEMPTS = 3;
+const recordSent = async (id: string, now: Date, providerId: string | null): Promise<boolean> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await messageRepository.markSent(id, now, providerId);
+    } catch (err) {
+      if (attempt >= RECORD_ATTEMPTS) {
+        logEvent('message.sent_unrecorded', { message_id: id, provider_message_id: providerId });
+        throw new UnrecoverableError(`message ${id} was accepted by the provider but could not be recorded: ${(err as Error).message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+    }
   }
 };
 

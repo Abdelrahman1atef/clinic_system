@@ -143,6 +143,8 @@ export const env = {
   CLIENT_URL: optional('CLIENT_URL', 'http://localhost:5173'),
   SMTP_HOST: process.env.SMTP_HOST || undefined,
   SMTP_PORT: parseInt(optional('SMTP_PORT', '587'), 10),
+  /** E1 (audit C6-10): the platform's SMTP connection must upgrade to TLS (STARTTLS) unless the port is 465 (implicit TLS) - `false` only for a local test relay. */
+  SMTP_REQUIRE_TLS: flag('SMTP_REQUIRE_TLS', true),
   SMTP_USER: process.env.SMTP_USER || undefined,
   SMTP_PASSWORD: process.env.SMTP_PASSWORD || undefined,
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@clinic.local'),

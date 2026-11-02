@@ -72,6 +72,8 @@ export const FAIL = {
   invalid_recipient: 'message.fail.invalid_recipient',
   provider: 'message.fail.provider',
   channel_unavailable: 'message.fail.channel_unavailable',
+  /** E1 (audit C6-12): a WhatsApp / SMS provider did not answer in time - the message may have been delivered, so it is not sent again by itself. */
+  outcome_unknown: 'message.fail.outcome_unknown',
 } as const;
 
 /** The audit entity of a manual send / resend (research R14). */

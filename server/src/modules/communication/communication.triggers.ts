@@ -128,7 +128,7 @@ const reminders = (trigger: ReminderTrigger, org: TickOrganization, automation: 
       const dueAt = minutesLater(start, -due);
       return dueAt <= now && now < minutesLater(start, -until) && a.created_at <= dueAt && dueAt >= on;
     })
-    .map((a) => ({ patient_id: a.patient_id, dedup_key: dedupKey(trigger, a.patient_id, isoDate(a.date)), related: appointmentRef(a.id) }));
+    .map((a) => ({ patient_id: a.patient_id, dedup_key: dedupKey(trigger, a.patient_id, isoDate(a.date), a.start_time), related: appointmentRef(a.id) }));
 };
 
 // ---- invoices and follow-ups (US6) ----------------------------------------------------------------------------

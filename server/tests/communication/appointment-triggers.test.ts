@@ -136,7 +136,7 @@ describe('automatic appointment messages (the tick)', () => {
     await runTick(at('2030-04-15', '10:01'));
     const reminders = await messagesOf(patient, 'appointment_reminder_24h');
     expect(reminders).toHaveLength(1);
-    expect(reminders[0]).toMatchObject({ dedup_key: `r24:${patient}:2030-04-16`, related_entity_id: appointment, template_type: 'appointment_reminder', status: 'queued' });
+    expect(reminders[0]).toMatchObject({ dedup_key: `r24:${patient}:2030-04-16:10:00`, related_entity_id: appointment, template_type: 'appointment_reminder', status: 'queued' });
     expect(reminders[0].body).toContain(`on ${formatDate('2030-04-16', 'en')} at ${formatTime('10:00', 'en')}`);
   });
 
@@ -197,7 +197,7 @@ describe('automatic appointment messages (the tick)', () => {
       ['appointment_confirmation', rebooked],
       ['appointment_reminder_24h', rebooked],
     ]);
-    expect(messages[2].dedup_key).toBe(`r24:${patient}:2030-05-13`);
+    expect(messages[2].dedup_key).toBe(`r24:${patient}:2030-05-13:11:00`);
   });
 
   it('sends the 2-hour reminder only when it is switched on', async () => {
@@ -211,7 +211,20 @@ describe('automatic appointment messages (the tick)', () => {
     await runTick(at('2030-05-20', '10:02'));
     const reminders = await messagesOf(patient, 'appointment_reminder_2h');
     expect(reminders).toHaveLength(1);
-    expect(reminders[0].dedup_key).toBe(`r2:${patient}:2030-05-20`);
+    expect(reminders[0].dedup_key).toBe(`r2:${patient}:2030-05-20:12:00`);
+  });
+
+  // E1 (decision D19, audit C6-20): the reminder key carries the appointment's start time, so a second appointment of the day - or one moved to another
+  // time - gets its own reminder instead of being swallowed by the key of the first.
+  it('reminds each appointment of the same patient on the same day separately', async () => {
+    const patient = await newPatient();
+    const morning = await book(patient, '2030-06-16', '10:00', at('2030-06-10', '12:00'));
+    const afternoon = await book(patient, '2030-06-16', '15:00', at('2030-06-10', '12:00'));
+    await runTick(at('2030-06-15', '15:01'));
+    await runTick(at('2030-06-15', '15:02'));
+    const reminders = await messagesOf(patient, 'appointment_reminder_24h');
+    expect(reminders.map((m) => m.related_entity_id).sort()).toEqual([morning, afternoon].sort());
+    expect(reminders.map((m) => m.dedup_key).sort()).toEqual([`r24:${patient}:2030-06-16:10:00`, `r24:${patient}:2030-06-16:15:00`]);
   });
 
   it('creates nothing outside the send window: a reminder waits for it to open, and is dropped when its period ended first (§21 #10)', async () => {

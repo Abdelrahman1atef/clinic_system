@@ -1213,7 +1213,8 @@
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
       "channel_unavailable": "This channel is not set up on the server",
-      "channel_not_connected": "This clinic has not connected this channel"
+      "channel_not_connected": "This clinic has not connected this channel",
+      "outcome_unknown": "The provider did not answer in time, so the message may or may not have been delivered - check with the patient before sending it again"
     },
     "marketing_campaign_only": "Marketing templates are sent only in campaigns; choose another template",
     "campaign_not_resendable": "A campaign message cannot be sent again; send a new campaign instead"

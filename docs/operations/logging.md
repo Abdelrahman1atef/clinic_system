@@ -79,6 +79,7 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `support_session.ended` | info | `session_id`, `ended_by` | — | — | Support session ended |
 | `platform.action` | info | `action`, `target_type` | — | — | Platform operator action |
 | `message.dispatch.failed` | warn | `message_id`, `channel`, `will_retry` | yes | — | Patient message send attempt failed |
+| `message.sent_unrecorded` | error | `message_id`, `provider_message_id` | — | — | A provider accepted a patient message but its row could not be updated (not sent again) |
 | `mail.not_configured` | warn | `kind`, `length` | — | — | SMTP not configured, e-mail not sent |
 | `client.error` | warn | `route`, `error_class`, `client_version` | — | — | Client error reported |
 | `setup.action_refused` | info | `item`, `route` | — | — | 049: an action refused until a setup step is done (`consultation_fees` / `billing`, MVP v1.47 §5 SR4) — never the provider or patient |
