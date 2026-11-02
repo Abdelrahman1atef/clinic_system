@@ -403,7 +403,12 @@ if (env.META_APP_ID || env.META_APP_SECRET || env.META_EMBEDDED_SIGNUP_CONFIG_ID
 if (env.SMS_PROVIDER === 'http') requireFor('SMS_PROVIDER=http', ['SMS_API_URL', 'SMS_API_KEY']);
 if (env.EMAIL_PROVIDER === 'smtp') requireFor('EMAIL_PROVIDER=smtp', ['SMTP_HOST']);
 if (env.STORAGE_DRIVER === 's3') {
-  requireFor('STORAGE_DRIVER=s3', ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']);
+  requireFor('STORAGE_DRIVER=s3', ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET']);
+  // D3 P8: static keys are optional - with neither set the SDK's default credential chain applies (an instance, task or workload identity,
+  // AWS_* environment variables, a profile). One without the other is a mistake, never a silent fall-back to the chain.
+  const hasId = Boolean(process.env.S3_ACCESS_KEY_ID?.trim());
+  const hasSecret = Boolean(process.env.S3_SECRET_ACCESS_KEY?.trim());
+  if (hasId !== hasSecret) throw new Error('STORAGE_DRIVER=s3 requires S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY together (or neither, to use the SDK default credential chain)');
 }
 
 export const isDevelopment = env.NODE_ENV === 'development';

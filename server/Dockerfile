@@ -43,4 +43,8 @@ LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.ti
 
 USER node
 EXPOSE 5000
+# D3 P8: an image-level liveness probe for runtimes that read it (plain `docker run`, Swarm, Nomad); Compose and Kubernetes bring their own
+# (readiness is GET /health/ready, which also checks the database, Redis and storage - a slow dependency must not restart a live process).
+# A `worker` process answers on WORKER_HEALTH_PORT, or - with none set - has nothing to probe and reports healthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3   CMD node -e "const w=process.env.PROCESS_ROLE==='worker';const p=w?process.env.WORKER_HEALTH_PORT:(process.env.PORT||5000);if(!p||p==='0')process.exit(0);require('http').get('http://127.0.0.1:'+p+'/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 CMD ["node", "dist/server.js"]
