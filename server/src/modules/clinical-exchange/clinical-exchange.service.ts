@@ -14,7 +14,6 @@ import { toCsv } from './csv';
 import { TEETH, toothInBothNotations } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
 import * as dentalRepo from '../dental/dental.repository';
-import { TEETH } from '../../shared/teeth';
 
 export interface ReportEventInput {
   kind: ReportKind;
