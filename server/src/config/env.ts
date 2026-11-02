@@ -3,6 +3,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { expandEnvVars } from './expand-env';
 import { parseRedisUrl } from './redis-url';
+import { PROCESS_ROLES, type ProcessRole } from '../shared/process-role';
 
 dotenv.config();
 // The three database URLs may reference DB_* values (`${DB_PASSWORD}`); Prisma gets them explicitly, so expand here.
@@ -125,6 +126,10 @@ const redisUrl = parseRedisUrl(process.env.REDIS_URL);
 export const env = {
   NODE_ENV: nodeEnv,
   PORT: parseInt(optional('PORT', '5000'), 10),
+  /** D3 P3: `all` (default) = HTTP + workers in one process; `api` = HTTP only; `worker` = queue workers and schedulers only. */
+  PROCESS_ROLE: oneOf<ProcessRole>('PROCESS_ROLE', PROCESS_ROLES, 'all'),
+  /** D3 P3: a `worker` answers GET /health on this port (0 = no listener) for platforms that probe a port. */
+  WORKER_HEALTH_PORT: parseInt(optional('WORKER_HEALTH_PORT', '0'), 10),
   DATABASE_URL: required('DATABASE_URL'),
   JWT_SECRET: required('JWT_SECRET'),
   JWT_EXPIRES_IN: optional('JWT_EXPIRES_IN', '15m'),
