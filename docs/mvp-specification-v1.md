@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.61.1 (1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
+> **Document Version:** 1.62 (1.62 — 2026-11-03, production readiness audit E1 (MSG-03, MSG-07, MSG-08, C6-09, C6-10, C6-12 to C6-15, C6-19; decisions D7, D8, D19): §13 — a queued message expires (6 hours for an automatic one, 24 for a manual or campaign one, from its creation) and the worker re-checks, at sending time, the appointment a reminder is about (cancelled, done, gone or under way → skipped) and the send window (automatic: the message window; campaign: the marketing window — outside it the job waits for the window to open, no attempt used); a WhatsApp or SMS provider that does not answer in time is not retried (outcome unknown, the sender is told); recording an accepted send is outside the provider call; the monthly allowance is checked and the row inserted under one lock; the platform e-mail sender carries the clinic's Reply-To and SMTP must start TLS (STARTTLS, or port 465); a reminder's dedup key carries the appointment's start time; §14 rule 20 — the stop words are stop, unsubscribe, cancel, end, quit, opt out, إيقاف, ايقاف, توقف, الغاء, إلغاء, الغاء الاشتراك, matched after normalising case, punctuation, diacritics and Arabic letter forms, the opt-out is confirmed once, and on the shared platform number a stop belongs to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in the last 30 days; the campaign runner needs the segmentation module; §25 P23 — an entry for a number nobody owns is skipped and noted, the call still answers 200; 1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
 > clinical writes at the version the writer saw: a write may carry `expected_updated_at` (the record's `updated_at` as the client read it); a
 > record changed since answers 409 `errors.stale_write` and is never overwritten (the patient file with its allergy lists, the visit's notes and
 > follow-up, findings, procedures, tooth records, treatment plans, the visit intake); visit status moves are decided once; a plan transition
@@ -4218,8 +4218,8 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     the message with the provider's reason. An unsigned or wrongly signed report is refused. SMS and e-mail stay at
     `sent`. *v1.22*: the signature is checked over the raw body with the secret of the Meta app the number is connected
     through (the platform's app for Embedded Signup, the stored app secret for a manually connected number); each entry
-    of a call is routed to the organisation owning its account id and phone number id **before** any
-    `provider_message_id` is matched; an unknown number is refused and logged (§25 rule P23). *v1.42*: the shared
+    of a call is routed to the organisation owning its phone number id **before** any
+    `provider_message_id` is matched; an entry for a number nobody owns is skipped and noted, and the call still answers 200 (§25 rule P23). *v1.42*: the shared
     route `POST /webhooks/whatsapp` is on whenever `META_APP_SECRET` is set (Embedded Signup numbers), not only with
     `WHATSAPP_PROVIDER=meta`; its handshake accepts `META_WEBHOOK_VERIFY_TOKEN` (or the platform's
     `WHATSAPP_VERIFY_TOKEN`). A manually connected number posts to its own route `/webhooks/whatsapp/<token>`, whose
@@ -4481,10 +4481,14 @@ rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segme
     default `in_person`); every marketing change stores `marketing_changed_at` and `marketing_changed_by` (rule 13 of
     §13 still stores `consent_date` and `updated_by` for every change). Registration records the choices when they
     differ from the defaults.
-20. **Patient reply**: a signed WhatsApp incoming message (§13 rule 22) whose text, folded (case, spaces, Arabic letter
-    forms), is exactly `STOP`, `إيقاف` or `ايقاف`, or whose quick-reply button payload is the template's stop button,
-    sets `marketing_opt_in = false` with `marketing_method = patient_reply` for every patient whose WhatsApp number
-    (else phone) is that number in canonical form; no reply is sent. Other incoming messages are ignored.
+20. **Patient reply**: a signed WhatsApp incoming message (§13 rule 22) whose text, normalised (case, spaces, punctuation and
+    emoji dropped, Arabic letter forms and diacritics folded), is exactly one of `stop`, `unsubscribe`, `cancel`, `end`, `quit`,
+    `opt out`, `إيقاف`, `ايقاف`, `توقف`, `الغاء`, `إلغاء`, `الغاء الاشتراك` (*v1.62*; before: `STOP`, `إيقاف`, `ايقاف` exactly), or
+    whose quick-reply button payload is the template's stop button, sets `marketing_opt_in = false` with
+    `marketing_method = patient_reply` for every patient whose WhatsApp number (else phone) is that number in canonical form.
+    *v1.62*: each patient switched off gets one WhatsApp text confirming it, in their language; on the platform's shared number the
+    stop applies to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in
+    the last 30 days. Other incoming messages are ignored.
 21. **Window**: `marketing_window_start` < `marketing_window_end`, both HH:mm, set with Message Templates Write on the
     communication settings; the default sits inside Saudi promotional hours (09:00–22:00; the clinic adjusts it for
     Ramadan).
@@ -6287,8 +6291,8 @@ unique per organisation and date.
   default*; otherwise the message fails with `errors.channel_not_connected`. A token or credential that stops working
   sets the channel to `error` (shown to the Owner with *Reconnect*, and on the health page); nothing falls back.
 - **P23** — Incoming WhatsApp calls are verified over the raw body with the secret of the Meta app the number is
-  connected through, then each entry is routed by account id and phone number id to its organisation before any message
-  is matched; unknown numbers are refused and logged. *v1.42*: a call on a manual number's own route is routed to that
+  connected through, then each entry is routed by phone number id to its organisation before any message
+  is matched; an entry for a number nobody owns is skipped and noted, and the call still answers 200 (*v1.62*: the earlier wording said "refused"). *v1.42*: a call on a manual number's own route is routed to that
   organisation only (another organisation's or the platform's number in it is refused as unknown); a wrongly signed
   call on it is recorded with the reason `invalid_signature` in the console's webhook errors.
 - **P24** — **Envelope encryption.** Each secret (channel credentials, business tokens, TOTP secrets) gets a random data

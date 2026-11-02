@@ -28,8 +28,11 @@ import { nextOpening, windowOf } from './message.window';
  * calls a second. The worker is started by `server.ts` only — under Jest nothing consumes the queue; tests call
  * `processMessage` directly with the memory driver.
  *
- * `processMessage` re-reads the row before every attempt, so a message is sent at most once and the state at sending time
- * wins: a message no longer queued is left alone; an inactive patient or a channel the patient has opted out of since
+ * `processMessage` re-reads the row before every attempt, so the state at sending time wins (a message is normally sent once, but it is
+ * not an at-most-once guarantee: a provider can accept a message and answer late or not at all - E1, audit C6-12 - which is why a
+ * WhatsApp / SMS timeout is recorded as an unknown outcome instead of being retried): a message no longer queued is left alone; one that
+ * waited longer than it stays worth sending (E1, MSG-03: 6 h automatic, 24 h manual or campaign), or whose appointment is gone, is
+ * `skipped`; outside its send window the job waits for the window to open; an inactive patient or a channel the patient has opted out of since
  * → `skipped` (the consent applies at sending time, §21 #7); an unusable recipient → `failed` at once, one attempt
  * (§21 #2); a temporary provider error → `attempts` + 1 and rethrown (BullMQ retries); a permanent one, or the 4th
  * attempt → `failed` with the reason, and the sender of a manual message is told (`shared/message-events.ts`).

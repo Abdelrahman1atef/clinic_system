@@ -764,6 +764,7 @@
     "free_text": "Free text",
     "custom_text": "Your text",
     "custom_text_hint": "Inserted where the template says {{placeholder}}",
+    "care_only_hint": "For care messages only (appointments, instructions, results). Offers and promotions go out as campaigns, with the patient's marketing consent.",
     "subject": "Subject",
     "body": "Message",
     "preview": "Preview",

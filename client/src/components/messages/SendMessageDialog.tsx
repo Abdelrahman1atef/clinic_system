@@ -296,6 +296,7 @@ export function SendMessageDialog({ open, patient, presetType = 'general', relat
                       suggestions="message_text"
                       name="body"
                       label={t('messages.body')}
+                      hint={t('messages.care_only_hint')}
                       required
                       rows={5}
                       dir={textDir(language)}
