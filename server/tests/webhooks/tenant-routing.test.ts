@@ -1,4 +1,5 @@
 import request from 'supertest';
+import i18next from '../../src/config/i18n';
 import { createHmac } from 'crypto';
 import app from '../../src/app';
 import { env } from '../../src/config/env';
@@ -104,6 +105,19 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(res.body.data).toMatchObject({ opted_out: 1 });
     expect(await marketingOf(patientA)).toBe(false);
     expect(await marketingOf(patientB)).toBe(true);
+  });
+
+  // E1 (decision D7): each patient a STOP switches off gets one confirmation text; a repeated STOP switches nobody off and sends nothing more.
+  it('confirms the opt-out once, in the patient\'s language, and a repeated STOP sends no second confirmation', async () => {
+    const confirmations = () => prisma.message.findMany({ where: { patient_id: patientA, dedup_key: { startsWith: 'optout-confirm:' } } });
+    await post(entryFor('PNID-A', { messages: [stop()] }));
+    const [first] = await confirmations();
+    expect(first).toMatchObject({ channel: 'whatsapp', recipient: E164, status: 'queued', trigger: null, sent_by: null, template_type: 'general' });
+    expect(first.body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed'));
+    await post(entryFor('PNID-A', { messages: [stop()] }));
+    expect(await confirmations()).toHaveLength(1);
+    // The other clinic\'s patient was not switched off and hears nothing.
+    expect(await prisma.message.count({ where: { patient_id: patientB, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(0);
   });
 
   it('D-1: a STOP sent to B\'s number opts out only B\'s patient', async () => {

@@ -13,6 +13,7 @@ import { messagesQueue, processMessage } from '../../src/modules/message/message
 import { queueCampaignMessage, type CampaignContent } from '../../src/modules/message/message.service';
 import { createCampaign as createCampaignIn, type CampaignInput } from '../../src/modules/campaign/campaign.service';
 import { runCampaignTick } from '../../src/modules/campaign/campaign.runner';
+import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
 import { CAMPAIGN_LIMITS } from '../../src/modules/campaign/campaign.constants';
 import { CAMPAIGN_TICK_PATTERN } from '../../src/modules/campaign/campaign.queue';
 
@@ -111,6 +112,24 @@ describe('campaign runner', () => {
 
   it('runs every minute', () => {
     expect(CAMPAIGN_TICK_PATTERN).toBe('* * * * *');
+  });
+
+  // E1 (audit C6-13, MVP §25 P33): a tool module the plan no longer includes is refused entirely - a downgraded clinic's campaigns neither start nor release.
+  it('starts and releases nothing for a clinic whose plan no longer includes segmentation; they resume when it is back', async () => {
+    const w = await patient('ent', 'ENT-1');
+    const created = await campaign('ent', OPEN);
+    const spy = jest.spyOn(entitlementService, 'hasModule').mockImplementation(async (_org, key) => key !== 'core.segmentation');
+    try {
+      const refused = await runCampaignTick(OPEN, { rate: 5 });
+      expect(refused).toMatchObject({ started: 0, released: 0, cancelled: 0 });
+      expect((await campaignRow(created.id)).status).toBe('scheduled');
+      expect(await prisma.campaignRecipient.count({ where: { campaign_id: created.id } })).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+    const resumed = await runCampaignTick(at('2026-10-08T07:01:00.000Z'), { rate: 5 });
+    expect(resumed).toMatchObject({ started: 1, released: 1 });
+    expect((await recipients(created.id))[w].status).toBe('released');
   });
 
   it('starts a due campaign only inside the marketing window (§21 #7): every matched patient pending or excluded with the reason', async () => {
