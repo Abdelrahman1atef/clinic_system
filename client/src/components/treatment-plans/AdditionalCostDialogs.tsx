@@ -6,6 +6,7 @@ import * as servicesApi from '../../api/services';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { useCurrency } from '../../hooks/useCurrency';
+import { formatMoney } from '../../utils/money';
 import { ACCEPT, precheck } from '../documents/documents';
 import { Alert, Button, FilePicker, Input, Modal, Select, SegmentedControl } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
@@ -168,7 +169,7 @@ export interface ConsentDialogProps {
 }
 
 export function RecordConsentDialog({ open, cost, onClose, onSaved }: ConsentDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const canFile = can('documents', 'upload');
   const [outcome, setOutcome] = useState<costsApi.ConsentOutcome>('agreed');
@@ -254,7 +255,7 @@ export function RecordConsentDialog({ open, cost, onClose, onSaved }: ConsentDia
     >
       <form id="additional-cost-consent-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
-        {cost && <p className="text-sm text-text-secondary">{t('additionalCosts.consent_of', { patient: cost.plan.patient.name, amount: cost.proposed_amount, currency: cost.currency })}</p>}
+        {cost && <p className="text-sm text-text-secondary">{t('additionalCosts.consent_of', { patient: cost.plan.patient.name, amount: formatMoney(cost.proposed_amount, cost.currency, i18n.language) })}</p>}
         <SegmentedControl
           name="outcome"
           label={t('additionalCosts.outcome_label')}
@@ -321,7 +322,7 @@ export interface DecisionDialogProps {
 }
 
 export function DecisionDialog({ open, cost, decision, onClose, onSaved }: DecisionDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -363,7 +364,7 @@ export function DecisionDialog({ open, cost, decision, onClose, onSaved }: Decis
     >
       <form id="additional-cost-decision-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
         {banner && <Alert variant="error">{banner}</Alert>}
-        {cost && <p className="text-sm text-text-secondary">{t('additionalCosts.decision_of', { patient: cost.plan.patient.name, amount: cost.proposed_amount, currency: cost.currency })}</p>}
+        {cost && <p className="text-sm text-text-secondary">{t('additionalCosts.decision_of', { patient: cost.plan.patient.name, amount: formatMoney(cost.proposed_amount, cost.currency, i18n.language) })}</p>}
         <SuggestedTextarea
           suggestions="billing_notes"
           name="note"
