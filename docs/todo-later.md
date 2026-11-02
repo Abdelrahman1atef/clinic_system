@@ -748,6 +748,11 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] The light theme changed slightly for contrast (WCAG AA): faint text, warning/success colours and form-control
   borders are darker than before — confirm you are happy with the look.
 
+## Audit C2 follow-ups (2026-11-02)
+
+- [ ] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow.
+- [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
+
 ## Housekeeping
 
 - [ ] **Re-enable GitHub Actions CI** — the `CI` workflow (`.github/workflows/ci.yml`) was disabled on GitHub on 2026-10-18 at the
