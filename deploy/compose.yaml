@@ -170,12 +170,15 @@ services:
     logging: *default-logging
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-clinic}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-clinic-minio-password}
+      # D1 (audit OPS-08, C7-22): no default password - the profile is for local and staging stacks, and a published default made every
+      # such stack open to the network behind it. Set MINIO_ROOT_PASSWORD (8+ characters) in the env file; MinIO refuses an empty one.
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
     volumes:
       - minio_data:/bitnami/minio/data
+    # D1 (OPS-08): the S3 API and console answer on this host only - a staging or drill stack may hold real data.
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     restart: unless-stopped
 
 volumes:

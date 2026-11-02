@@ -151,3 +151,10 @@ go-live-checklist.md` section C and `docs/operations/pilot-exit.md`:
 retention or the heartbeat run — so a missing heartbeat alone is the alert, and nothing already backed up is ever
 deleted because of a failed run. Fix the remote's connectivity/credentials and the next scheduled run (at most an
 hour later) catches up; there is nothing to manually replay.
+
+## A restore drill holds real patient data (audit OPS-08)
+
+A restored production dump is production data. Run the drill on a machine that is not shared and is firewalled, with
+production-strength secrets in its `.env` — `APP_ENV=staging` loosens the start-up refusals, so it is no excuse for weak
+ones. The `local-s3` MinIO of the compose file has **no default password** (set `MINIO_ROOT_PASSWORD`, 8 or more
+characters) and answers on `127.0.0.1` only. Delete the restored database and files when the drill is done.
