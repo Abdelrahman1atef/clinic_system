@@ -140,6 +140,9 @@ export const env = {
   REDIS_HOST: optional('REDIS_HOST', 'localhost'),
   REDIS_PORT: parseInt(optional('REDIS_PORT', '6379'), 10),
   REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
+  /** D1 (audit OPS-10, C7-20): a managed Redis often needs TLS and an ACL user - `REDIS_TLS=true`, `REDIS_USERNAME`. */
+  REDIS_TLS: flag('REDIS_TLS', false),
+  REDIS_USERNAME: process.env.REDIS_USERNAME || undefined,
   /** Logical Redis database; tests use a separate index so flushing never touches development data. */
   REDIS_DB: parseInt(optional('REDIS_DB', '0'), 10),
   /** 029 (R3): validated; `debug` in development, `info` everywhere else. */
@@ -479,6 +482,11 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.PLATFORM_ALLOWED_IPS.trim()) {
     throw new Error('PLATFORM_ALLOWED_IPS is required in production (the console must not be open to the internet)');
+  }
+  // D1 (audit OPS-06, C7-16): Caddy reads this list when its configuration loads and splits it on whitespace only - one comma makes
+  // the range invalid and takes the app, the console and the public site down together. The API would accept a comma; Caddy does not.
+  if (vars.PLATFORM_ALLOWED_IPS.includes(',')) {
+    throw new Error('PLATFORM_ALLOWED_IPS must be space-separated, not comma-separated - Caddy reads it as written and a comma breaks its whole configuration');
   }
   if (!vars.PLATFORM_MASTER_KEY_FILE) {
     throw new Error('PLATFORM_MASTER_KEY_FILE is required in production');

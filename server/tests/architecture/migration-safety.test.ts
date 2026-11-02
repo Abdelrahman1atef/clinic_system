@@ -64,6 +64,38 @@ describe('check-migration-safety.mjs (US6, R22, FR-032)', () => {
     expect(status).toBe(0);
     expect(stdout).toMatch(/no new migrations/i);
   });
+
+  // Finish plan D1 (audit REL-03, C7-12): an enum value added by a migration needs the same note as a dropped column.
+  it('flags ALTER TYPE ... ADD VALUE without a rollback-safe note, and accepts it with one', () => {
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mig-safety-'));
+    try {
+      const bare = path.join(tmp, 'bare.sql');
+      const noted = path.join(tmp, 'noted.sql');
+      fs.writeFileSync(bare, `ALTER TYPE "AppointmentStatus" ADD VALUE 'awaiting_payment';\n`);
+      fs.writeFileSync(noted, `-- rollback-safe: nothing writes the new value until the next release\nALTER TYPE "AppointmentStatus" ADD VALUE IF NOT EXISTS 'awaiting_payment';\n`);
+      expect(runCheck([bare]).status).toBe(1);
+      expect(runCheck([bare]).stdout).toMatch(/ADD VALUE/);
+      expect(runCheck([noted]).status).toBe(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  // The diff-based check does nothing on master itself - full-history mode looks at every migration against a reviewed baseline.
+  it('--all passes on the repository as it is: every unannotated migration is in the reviewed baseline, and the baseline holds nothing stale', () => {
+    const cwd = path.resolve(__dirname, '../..');
+    let out = '';
+    let status = 0;
+    try {
+      out = execFileSync('node', [scriptPath, '--all'], { cwd, encoding: 'utf8' });
+    } catch (err) {
+      const e = err as { status: number; stdout: string; stderr: string };
+      status = e.status;
+      out = `${e.stdout}${e.stderr}`;
+    }
+    expect({ status, out }).toEqual({ status: 0, out: expect.stringContaining('check-migration-safety --all:') });
+  });
+
 });
 
 function execFileSyncSafe(args: string[]): { status: number; stdout: string } {

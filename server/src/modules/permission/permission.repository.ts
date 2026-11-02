@@ -1,6 +1,7 @@
 import { organizationsForJob } from '../../shared/jobs';
 import type { PermissionScope } from '@prisma/client';
 import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
 
 export interface EffectiveGrant {
   resource: string;
@@ -14,8 +15,10 @@ export const findAll = () => prisma.permission.findMany({ orderBy: [{ resource: 
 
 export const countCatalogue = () => prisma.permission.count();
 
+// B4 (audit SEC-07): the catalogue is global (no organisation) and the application role may only READ it - the boot sync that
+// keeps it in step with config/permissions.ts runs as the bypass role.
 export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; action: string }>) =>
-  prisma.$transaction(async (tx) => {
+  bypassDb.$transaction(async (tx) => {
     const rows = [];
     for (const e of entries) {
       rows.push(

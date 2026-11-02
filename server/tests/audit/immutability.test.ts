@@ -1,5 +1,6 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
+import { truncateTables } from '../setup/truncate';
 
 /** Spec §17 business rule 1 (US3, SC-003): audit rows can neither be updated nor deleted, even directly. */
 describe('audit_logs immutability trigger', () => {
@@ -25,8 +26,16 @@ describe('audit_logs immutability trigger', () => {
     expect(await prisma.auditLog.count({ where: { id } })).toBe(1);
   });
 
-  it('still allows the test reset (TRUNCATE bypasses row triggers by design)', async () => {
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE "audit_logs"`);
+  // Finish plan B4 (audit C1-15): TRUNCATE skips row triggers, so a statement trigger refuses it as well.
+  it('refuses TRUNCATE, alone or among other tables', async () => {
+    await expect(prisma.$executeRawUnsafe(`TRUNCATE TABLE "audit_logs"`)).rejects.toThrow(/audit logs are immutable/);
+    await expect(prisma.$executeRawUnsafe(`TRUNCATE TABLE "rooms", "audit_logs" CASCADE`)).rejects.toThrow(/audit logs are immutable/);
+    expect(await prisma.auditLog.count({ where: { id } })).toBe(1);
+  });
+
+  it('still allows the test reset, which switches the trigger off for its own transaction and back on', async () => {
+    await truncateTables(prisma, '"audit_logs"');
     expect(await prisma.auditLog.count()).toBe(0);
+    await expect(prisma.$executeRawUnsafe(`TRUNCATE TABLE "audit_logs"`)).rejects.toThrow(/audit logs are immutable/);
   });
 });

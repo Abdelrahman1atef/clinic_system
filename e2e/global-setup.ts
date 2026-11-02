@@ -18,6 +18,7 @@ import {
   repoRoot,
   type BootstrapInfo,
 } from './env';
+import { E2E_MARKER, assertSafeToWrite } from './guard';
 
 const HEALTH_URL = process.env.E2E_BASE_URL ? `${process.env.E2E_BASE_URL}/health/ready` : 'http://localhost/health/ready';
 const READY_TIMEOUT_MS = 180_000;
@@ -33,7 +34,7 @@ const randomSecret = (bytes: number) => crypto.randomBytes(bytes).toString('base
 const ownerPassword = () => `E2e-${randomSecret(9)}1Aa`;
 
 function writeEnvFile(vars: Record<string, string>) {
-  const lines = Object.entries(vars).map(([key, value]) => `${key}=${value}`);
+  const lines = [E2E_MARKER, ...Object.entries(vars).map(([key, value]) => `${key}=${value}`)];
   fs.mkdirSync(deployDir, { recursive: true });
   fs.writeFileSync(envE2ePath, lines.join('\n') + '\n', 'utf8');
 }
@@ -146,6 +147,7 @@ function writeMasterKeyFile() {
 }
 
 export default async function globalSetup() {
+  assertSafeToWrite(deployDir); // D1 (OPS-07): never over a real deployment's .env or master key
   writeMasterKeyFile();
   const postgresPassword = randomSecret(24);
   const redisPassword = randomSecret(24);

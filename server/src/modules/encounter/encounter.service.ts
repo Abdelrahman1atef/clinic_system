@@ -13,7 +13,7 @@ import * as arrivals from './encounter.arrival.repository';
 import { toEntry, decideByRule } from './encounter.arrival';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
-import { AUDIT_ENCOUNTER_CANCELLED } from '../appointment/appointment.constants';
+import { AUDIT_ENCOUNTER_CANCELLED, AUDIT_ENCOUNTER_COMPLETED, AUDIT_ENCOUNTER_STARTED } from '../appointment/appointment.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
@@ -281,7 +281,8 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   let warnings: string[] = [];
   if (appointment_id) {
     created = await repo.create({ ...encounterData, appointment_id, treatment_plan_id: treatmentPlanId }, actor.organization_id, categoryOf, fixedCategory);
-    await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+    const started = await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+    await appointmentService.afterEncounterTransition(started, actor, `${AUDIT_ENCOUNTER_STARTED}:${created.encounter_number}`, meta);
   } else {
     // 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit gets its appointment in the same transaction.
     const type = body.appointment_type as appointmentService.WalkInInput['type'];
@@ -488,7 +489,7 @@ export const classifyVisit = async (id: string, body: Record<string, unknown>, a
 const isEmptyEncounter = (row: EncounterDetailRow) =>
   !row.chief_complaint?.trim() && !row.clinical_notes?.trim() && !row.examination_notes?.trim() && row.diagnoses.length === 0 && row.procedures.length === 0;
 
-export const completeEncounter = async (id: string, actor: Actor, scope: Scope) => {
+export const completeEncounter = async (id: string, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   await assertProvider(actor);
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'completed');
@@ -503,6 +504,7 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope) 
   if (existing.appointment_id) {
     const result = await appointmentService.applyEncounterTransition(existing.appointment_id, 'completed', actor);
     if (!result.applied) warnings = ['appointment_not_updated'];
+    await appointmentService.afterEncounterTransition(result, actor, `${AUDIT_ENCOUNTER_COMPLETED}:${existing.encounter_number}`, meta);
   }
 
   // 022 research R4: billing (and any later module) reacts after the completion is saved; it never blocks it.

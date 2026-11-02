@@ -22,6 +22,9 @@ const DANGEROUS_PATTERNS = [
   { name: 'RENAME TO', re: /\bRENAME\s+TO\b/i },
   { name: 'ALTER COLUMN ... TYPE', re: /\bALTER\s+COLUMN\b(?:(?!;).)*?\bTYPE\b/is },
   { name: 'SET NOT NULL', re: /\bSET\s+NOT\s+NULL\b/i },
+  // D1 (audit REL-03, C7-12): the previous release's Prisma client cannot read a row that holds an enum value it does not know, so a
+  // value added here may be WRITTEN only one release later - the note says how the previous release copes (or that nothing writes it yet).
+  { name: 'ALTER TYPE ... ADD VALUE', re: /\bALTER\s+TYPE\b(?:(?!;).)*?\bADD\s+VALUE\b/is },
 ];
 
 const ROLLBACK_SAFE_RE = /^\s*--\s*rollback-safe:\s*\S.*$/im;
@@ -63,16 +66,54 @@ export function checkAddedMigrations({ base, migrationsDir = 'prisma/migrations'
   });
 }
 
+/**
+ * D1 (REL-03): full-history mode. The diff-based check is a no-op on `master` itself (nothing is "added on this branch"), so a
+ * migration that slipped through stays unseen. `--all` checks EVERY migration.sql; the ones that were already in the history when
+ * this mode began and carry no note are listed in `migration-safety-baseline.json` (reviewed once, never grown without a reason).
+ * A migration with a dangerous statement that is neither annotated nor in the baseline fails; so does a baseline entry that is gone
+ * or no longer needs it, so the list cannot rot.
+ */
+export function checkAllMigrations({ migrationsDir = 'prisma/migrations', baselineFile = 'prisma/migration-safety-baseline.json', cwd = process.cwd() } = {}) {
+  const dir = path.join(cwd, migrationsDir);
+  const names = fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'migration.sql'))).sort();
+  const baselinePath = path.join(cwd, baselineFile);
+  const baseline = new Set(fs.existsSync(baselinePath) ? JSON.parse(fs.readFileSync(baselinePath, 'utf8')) : []);
+  const unannotated = [];
+  for (const name of names) {
+    const result = checkMigrationSql(fs.readFileSync(path.join(dir, name, 'migration.sql'), 'utf8'));
+    if (!result.ok) unannotated.push(name);
+  }
+  return {
+    unannotated,
+    newlyFailing: unannotated.filter((n) => !baseline.has(n)),
+    staleBaseline: [...baseline].filter((n) => !unannotated.includes(n)),
+  };
+}
+
 function parseArgs(argv) {
   const baseIdx = argv.indexOf('--base');
   const base = baseIdx >= 0 ? argv[baseIdx + 1] : 'origin/master';
   const checkIdx = argv.indexOf('--check');
   const checkFiles = checkIdx >= 0 ? argv.slice(checkIdx + 1) : null;
-  return { base, checkFiles };
+  return { base, checkFiles, all: argv.includes('--all'), writeBaseline: argv.includes('--write-baseline') };
 }
 
 function main() {
-  const { base, checkFiles } = parseArgs(process.argv.slice(2));
+  const { base, checkFiles, all, writeBaseline } = parseArgs(process.argv.slice(2));
+
+  if (all || writeBaseline) {
+    const outcome = checkAllMigrations({});
+    if (writeBaseline) {
+      fs.writeFileSync('prisma/migration-safety-baseline.json', `${JSON.stringify(outcome.unannotated, null, 2)}\n`);
+      console.log(`check-migration-safety: baseline written (${outcome.unannotated.length} migrations).`);
+      return;
+    }
+    for (const name of outcome.newlyFailing) console.error(`FAIL ${name}: dangerous statement without '-- rollback-safe: <reason>' and not in the baseline`);
+    for (const name of outcome.staleBaseline) console.error(`STALE ${name}: in the baseline but no longer needs it (or is gone) - remove it from prisma/migration-safety-baseline.json`);
+    console.log(`check-migration-safety --all: ${outcome.unannotated.length} unannotated in history, ${outcome.newlyFailing.length} new, ${outcome.staleBaseline.length} stale.`);
+    process.exitCode = outcome.newlyFailing.length || outcome.staleBaseline.length ? 1 : 0;
+    return;
+  }
 
   // `--check <file...>`: test-only / scripting escape hatch that checks specific migration.sql files directly,
   // without a git history to diff against (used by tests/architecture/migration-safety.test.ts via a child
