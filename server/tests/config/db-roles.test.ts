@@ -1,5 +1,7 @@
 import { PrismaClient } from '@prisma/client';
-import { PLATFORM_ONLY_TABLES, roleStatements } from '../../src/cli/db-roles';
+import fs from 'fs';
+import path from 'path';
+import { BYPASS_GROUP, PLATFORM_ONLY_TABLES, bypassPolicyStatements, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -18,6 +20,55 @@ describe('db-roles statements', () => {
 
   it('leaves passwords alone when none is given', () => {
     expect(roleStatements({}).join(';')).not.toContain('PASSWORD');
+  });
+});
+
+// D3 P1: managed PostgreSQL gives no superuser and no BYPASSRLS - the cross-organisation roles bypass the tenant policies by membership of a group role.
+describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
+  const superuser = { superuser: true, bypassPolicies: false };
+
+  it('a non-superuser owner never names SUPERUSER or BYPASSRLS (PostgreSQL refuses it) and still creates the group role, the memberships and the policies', () => {
+    const managed = { superuser: false, bypassPolicies: true };
+    const sql = roleStatements({ app: 'a', bypass: 'b' }, managed).join(';\n');
+    expect(sql).not.toMatch(/\bNOSUPERUSER\b|\bSUPERUSER\b|\bBYPASSRLS\b|\bNOBYPASSRLS\b/);
+    expect(sql).toContain(`CREATE ROLE ${BYPASS_GROUP} NOLOGIN NOCREATEDB NOCREATEROLE`);
+    expect(sql).toContain(`GRANT ${BYPASS_GROUP} TO clinic_bypass`);
+    expect(sql).toContain(`REVOKE ${BYPASS_GROUP} FROM clinic_app`);
+    expect(sql).toContain(`pg_has_role(current_user, '${BYPASS_GROUP}', 'MEMBER')`);
+    expect(sql).toContain('CREATE POLICY "rls_bypass"');
+  });
+
+  it('a superuser keeps BYPASSRLS on clinic_bypass until every table has its policy, then drops it; the application role never has it', () => {
+    expect(roleAttributes(superuser).clinic_bypass).toContain(' BYPASSRLS ');
+    expect(roleAttributes({ superuser: true, bypassPolicies: true }).clinic_bypass).toContain('NOBYPASSRLS');
+    for (const context of [superuser, { superuser: true, bypassPolicies: true }]) {
+      expect(roleAttributes(context).clinic_app).toBe('LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE');
+      expect(roleAttributes(context)[BYPASS_GROUP]).toContain('NOLOGIN');
+    }
+  });
+
+  it('creates the group role before any statement that names it', () => {
+    const statements = roleStatements({}, superuser);
+    const group = statements.findIndex((s) => s.includes(`CREATE ROLE ${BYPASS_GROUP}`));
+    const named = statements.findIndex((s, i) => i !== group && s.includes(BYPASS_GROUP));
+    expect(group).toBe(0);
+    expect(named).toBeGreaterThan(group);
+  });
+
+  it('the policy sweep adds one permissive policy to every table under row-level security that lacks it', () => {
+    const sql = bypassPolicyStatements().join('\n');
+    expect(sql).toContain('c.relrowsecurity');
+    expect(sql).toContain("p.policyname = 'rls_bypass'");
+    expect(sql).toContain(`AS PERMISSIVE FOR ALL TO ${BYPASS_GROUP} USING (true) WITH CHECK (true)`);
+  });
+
+  it('prisma/roles.sql (the psql route) keeps the same rules', () => {
+    const sql = fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8');
+    expect(sql).toContain('CREATE ROLE clinic_rls_bypass NOLOGIN');
+    expect(sql).toContain('GRANT clinic_rls_bypass TO clinic_bypass');
+    expect(sql).toContain('REVOKE clinic_rls_bypass FROM clinic_app');
+    expect(sql).toContain('CREATE POLICY "rls_bypass"');
+    expect(sql).toMatch(/\\if :su\nALTER ROLE clinic_app NOSUPERUSER NOBYPASSRLS;/);
   });
 });
 

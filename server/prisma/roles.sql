@@ -3,22 +3,76 @@
 --   psql "$DATABASE_MIGRATION_URL" -v app_password="'...'" -v bypass_password="'...'" -f prisma/roles.sql
 -- clinic_app    — the API: no superuser, no BYPASSRLS, owns nothing, so every policy applies to it.
 -- clinic_bypass — the audited cross-organisation client (platform console, jobs, sign-in look-ups).
--- Policies reference no role; tables created by later migrations are granted through default privileges.
+-- D3 P1: clinic_bypass and the owner bypass the tenant policies through MEMBERSHIP of the NOLOGIN group role clinic_rls_bypass (one permissive
+-- `rls_bypass` policy per table, created by the migration and by the sweep at the end of this file) - not through the BYPASSRLS attribute,
+-- which managed PostgreSQL does not hand out. SUPERUSER / BYPASSRLS are named only when this connection is a superuser (a non-superuser may not).
+-- Tables created by later migrations are granted through default privileges. Keep in step with src/cli/db-roles.ts (tests/config/db-roles.test.ts).
+
+SELECT rolsuper AS su FROM pg_roles WHERE rolname = current_user \gset
+
+-- The group role first: every policy below names it.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_rls_bypass') THEN
+    CREATE ROLE clinic_rls_bypass NOLOGIN;
+  END IF;
+END
+$$;
+\if :su
+ALTER ROLE clinic_rls_bypass NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+\endif
+
+-- Every table under row-level security carries the permissive bypass policy before BYPASSRLS may go.
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN
+    SELECT c.relname FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')
+  LOOP
+    EXECUTE format('CREATE POLICY "rls_bypass" ON %I AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true)', t.relname);
+  END LOOP;
+END
+$$;
+SELECT (
+  EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname = 'rls_bypass')
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
+      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')
+  )
+) AS ready \gset
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN
-    CREATE ROLE clinic_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    CREATE ROLE clinic_app LOGIN NOCREATEDB NOCREATEROLE;
   ELSE
-    ALTER ROLE clinic_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    ALTER ROLE clinic_app LOGIN NOCREATEDB NOCREATEROLE;
   END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') THEN
-    CREATE ROLE clinic_bypass LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
+    CREATE ROLE clinic_bypass LOGIN NOCREATEDB NOCREATEROLE;
   ELSE
-    ALTER ROLE clinic_bypass LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
+    ALTER ROLE clinic_bypass LOGIN NOCREATEDB NOCREATEROLE;
   END IF;
 END
 $$;
+-- A superuser also names the attributes (a non-superuser may not): the application role never bypasses; the audited role keeps
+-- BYPASSRLS until the policies exist, then drops it.
+\if :su
+ALTER ROLE clinic_app NOSUPERUSER NOBYPASSRLS;
+\if :ready
+ALTER ROLE clinic_bypass NOSUPERUSER NOBYPASSRLS;
+\else
+ALTER ROLE clinic_bypass NOSUPERUSER BYPASSRLS;
+\endif
+\endif
+
+-- Who bypasses the tenant policies: the audited client and this (owner) connection; never the application role.
+GRANT clinic_rls_bypass TO clinic_bypass;
+DO $$ BEGIN IF NOT pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') THEN EXECUTE format('GRANT clinic_rls_bypass TO %I', current_user); END IF; END $$;
+REVOKE clinic_rls_bypass FROM clinic_app;
 
 -- Passwords come from psql variables (-v app_password="'secret'"); skipped when not given so a re-run keeps them.
 \if :{?app_password}
