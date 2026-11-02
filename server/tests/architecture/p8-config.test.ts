@@ -66,3 +66,28 @@ describe('API image health check (P8)', () => {
     expect(script).toContain('r.statusCode===200?0:1');
   });
 });
+
+// D3 P10 (audit SEC-08 / C7-24): the scheduled backup does not get the API's whole environment.
+describe('backup container environment (P10)', () => {
+  const compose = read('deploy/compose.yaml');
+  const backup = compose.slice(compose.indexOf('
+  backup:'), compose.indexOf('# ---- local-services profile'));
+
+  it('lists the few variables it needs and no longer loads the API env file', () => {
+    expect(backup).not.toMatch(/env_file: \.env/);
+    for (const key of ['DATABASE_BYPASS_URL', 'BACKUP_AGE_RECIPIENT', 'BACKUP_REMOTE', 'BACKUP_HEARTBEAT_URL', 'STORAGE_DRIVER']) expect(backup).toContain(`${key}: `);
+    for (const secret of ['JWT_SECRET', 'PLATFORM_JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET', 'META_APP_SECRET', 'DATABASE_MIGRATION_URL', 'PUBLIC_CHALLENGE_SECRET', 'DB_APP_PASSWORD']) {
+      expect(backup).not.toContain(secret);
+    }
+  });
+
+  it('keeps an optional, never-committed file for rclone remotes configured through the environment', () => {
+    expect(backup).toMatch(/path: \.env\.backup
+\s+required: false/);
+  });
+
+  it('restore.sh runs verify-restore with development defaults and a placeholder JWT secret instead of the API environment', () => {
+    const restore = read('deploy/backup/restore.sh');
+    expect(restore).toContain('env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}"');
+  });
+});

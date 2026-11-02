@@ -144,7 +144,20 @@ services:
     # D3 P6: named and tagged like the api and web images - pulled by deploy.sh, built by deploy/scripts/build-images.sh.
     image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-backup:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
-    env_file: .env
+    # D3 P10 (audit SEC-08 / C7-24): a minimal environment - the scheduled backup needs the bypass database URL, the age recipient, the remote
+    # and the heartbeat, not the API's secrets (JWT, payment, Meta, sealed-key settings). A restore run supplies the rest on demand
+    # (`docker compose run --rm -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD … backup /restore.sh`, backup-restore.md).
+    # rclone remotes configured through RCLONE_CONFIG_<REMOTE>_* variables go in deploy/.env.backup (optional, ignored by git and by every image build).
+    environment:
+      DATABASE_BYPASS_URL: ${DATABASE_BYPASS_URL:-}
+      DB_BYPASS_PASSWORD: ${DB_BYPASS_PASSWORD:-}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+    env_file:
+      - path: .env.backup
+        required: false
     volumes:
       - uploads:/uploads:ro
     restart: unless-stopped
