@@ -3963,7 +3963,8 @@
     "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}",
     "announcement": "إعلان",
     "dismiss_named": "إخفاء: {{title}}",
-    "biopsy_overdue": "لم تصل بعد نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}})"
+    "biopsy_overdue": "لم تصل بعد نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}})",
+    "biopsy_result_untold": "نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}}) مسجلة ولم يُبلَّغ بها المريض"
   },
   "previsit": {
     "title": "قبل الزيارة",

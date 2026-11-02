@@ -3887,7 +3887,8 @@
     "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
     "announcement": "Announcement",
     "dismiss_named": "Dismiss: {{title}}",
-    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet"
+    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet",
+    "biopsy_result_untold": "{{name}}'s biopsy result (lesion #{{number}}, taken {{date}}) is recorded but the patient has not been told"
   },
   "previsit": {
     "title": "Before the visit",
