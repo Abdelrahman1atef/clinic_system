@@ -115,6 +115,63 @@ spec and the code disagree; the agent ran out of time or context.
   implementer is free first takes it.
 - **Commands it could not run:** none yet.
 
+### [ ] 2026-11-02 — Compact diagnosis workspace with patient avatar and coverage details
+
+- **Asked by the owner (verbatim):**
+
+  > اريد اجراء بعض التعديلات علي صفحة التشخيص في الزيارة
+  > لابراز العرض افضل مع عدم تكرار المعلومات الغير ضرورية
+  > بحيث نبدء من فوق بظهور كرت بيانات المريض  وابراز صورة ايقونية بجنس المريض لسهولة التعرف البصري اذا لم نضف صورة للمريض في ملف المريض  ,
+  > وبجانبه كرت فيه نوع الزيارة (نقدي او نقدي مع خصم او تامين او اشتراك شركات) وبيانات الزيارة وزر لابراز بيانات بوليسة التامين اذا كان المريض مؤمن عليه وله تغطية تامينية
+  > وبعدها ابراز القياسات الحوية تحت كروت البيانات السابقة لكن بشكل اصغر وواضح
+  > القسم التالي ايظهر فيها الشكوي الرئيسية للمريض وبجانبها الاعراض والعلامات  والتشخيص
+  > لاختصار العرض
+  > وتحتهم الملاحظات وتفاصيل الزيارة
+
+- **Lane / why blocked:** Lane 3 H1 for the requested company-subscription type: `FileType` currently permits only
+  `cash`, `discount`, `insurance` (MVP §7 rule 13). No company-subscription meaning, stored value, or billing rule was
+  found; do not invent one or reinterpret an insurance company as a subscription. Changing the visit card's spec-defined
+  `file type = visit category` wording also needs a §9 rule 16 clarification. AGENTS.md §0 requires the owner's "go"
+  before a spec amendment. Independently, §2's conflict check found the unmerged `origin/bugfix/audit-c2-clinical`
+  changing `client/src/pages/Encounter.tsx`, `client/src/components/patients/PatientStrip.tsx`, both translation files,
+  and the patient/encounter API types. Wait for that branch or finish it through its existing owner before editing
+  those files; do not merge its unfinished clinical/security work into this task.
+- **What was done:** inspected the supplied screenshot and MVP §§7, 9, 12; constitution; rules; `Encounter.tsx`,
+  `PatientStrip`, `ImageAvatar`, `EncounterIntakeCard`, `IntakeValues`, findings cards, existing page tests and
+  `api/coverage.ts`. Fetched origin and checked every unmerged remote branch's diff. No application code or tests changed.
+  `EncounterPatient` has gender but no photo URL; `ImageAvatar` already supports the gender-based figure. The visit card
+  currently mislabels the consultation/follow-up category as file type. Patient/photo and coverage reads must retain
+  Patients Read, with no permission widening. A failed coverage read must never silently display Cash.
+- **Concrete layout proposal (pending approval):**
+  1. Top row: patient card with photo (existing male/female figure fallback; initials for other/unknown), linked name,
+     file number, age, gender and phone; adjacent visit card with date, provider, appointment, consultation/follow-up
+     category separately from the recorded coverage type, and the existing visit actions. Consolidate the duplicate
+     identity/appointment/intake strip while preserving clinical alerts, running medication courses and read-only notice.
+  2. Insurance only: one button opens a kit Modal showing recorded insurer, class, policy name/number, member number,
+     expiry/status and copay values. Preserve expired-coverage warnings and distinguish recorded coverage from an
+     invoice explicitly sent as cash; do not change billing calculations or infer a financing type from a discount amount.
+  3. Compact vitals directly below the two cards: recorded values and units, BMI and the existing record/edit action;
+     retain notes and recorder information through accessible details. Keep one intake loader/editor and preserve drafts.
+  4. Next row on wide screens: Chief complaint, Signs and symptoms, Diagnosis in three columns; Notes below, with
+     clinical/examination fields side by side when space permits. Single-column reading order on mobile, no lost actions,
+     no duplicate values, and no hidden clinical warnings. Retain the section bar and existing visit-detail actions.
+  5. Arabic/English, RTL/LTR, both themes; verify at 390 px and 1366 px using existing kit components and tokens.
+- **Where it stopped:** documentation branch `codex/diagnosis-layout-review`, based on `origin/master` `e1391363`;
+  only this queue entry changed. Initial sandboxed `git fetch origin` failed with `error: cannot open '.git/FETCH_HEAD':
+  Permission denied`; elevated retry succeeded. This is not an outstanding network/sandbox blocker.
+- **Next steps for Claude:** obtain the owner's "go" and clarify whether company subscription means an existing discount
+  agreement or a new corporate payer/contract (no billing design approved). Resolve the overlapping clinical branch,
+  then re-size the complete task, amend the spec if approved, and create the next free numbered feature with spec,
+  Constitution Check, plan and tasks. Update page/layout tests first and observe red; cover real photo and all avatar
+  fallbacks, each approved coverage state, missing permissions, failed coverage reads, policy modal, clinical warnings,
+  drafts surviving panel/language changes, and the new card order. Implement, run the client gate, update feature docs,
+  and merge only after the required gate and Lane 3 planner check. Any newly required server change needs its own scope
+  and the appropriate server gate.
+- **Commands it could not run:** implementation not started, so red/green and client gate not run:
+  `npm run typecheck --workspace client`, `npm run lint --workspace client`,
+  `npx vitest run --maxWorkers=1 --shard=k/4` from `client/` for k=1..4, and
+  `npm run build:check --workspace client`. Browser layout not checked. No production, money, or secret command required.
+
 ## Done
 
 ### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
