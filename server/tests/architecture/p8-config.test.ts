@@ -47,7 +47,7 @@ describe('API image health check (P8)', () => {
   const dockerfile = read('server/Dockerfile');
 
   it('probes /health on the API port, or the worker health port for the worker role', () => {
-    expect(dockerfile).toMatch(/^HEALTHCHECK --interval=\d+s --timeout=\d+s --start-period=\d+s --retries=\d+ \\n\s+CMD node -e /m);
+    expect(dockerfile).toMatch(/^HEALTHCHECK --interval=\d+s --timeout=\d+s --start-period=\d+s --retries=\d+ +CMD node -e /m);
     expect(dockerfile).toContain("'http://127.0.0.1:'+p+'/health'");
     expect(dockerfile).toContain("process.env.PROCESS_ROLE==='worker'");
     expect(dockerfile).toContain('process.env.WORKER_HEALTH_PORT');
@@ -73,10 +73,11 @@ describe('backup container environment (P10)', () => {
   const backup = compose.slice(compose.indexOf('\n  backup:'), compose.indexOf('# ---- local-services profile'));
 
   it('lists the few variables it needs and no longer loads the API env file', () => {
-    expect(backup).not.toMatch(/env_file: \.env/);
-    for (const key of ['DATABASE_BYPASS_URL', 'BACKUP_AGE_RECIPIENT', 'BACKUP_REMOTE', 'BACKUP_HEARTBEAT_URL', 'STORAGE_DRIVER']) expect(backup).toContain(`${key}: `);
+    const config = backup.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n'); // the comments name what is NOT passed
+    expect(config).not.toMatch(/env_file: \.env\b/);
+    for (const key of ['DATABASE_BYPASS_URL', 'BACKUP_AGE_RECIPIENT', 'BACKUP_REMOTE', 'BACKUP_HEARTBEAT_URL', 'STORAGE_DRIVER']) expect(config).toContain(`${key}: `);
     for (const secret of ['JWT_SECRET', 'PLATFORM_JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET', 'META_APP_SECRET', 'DATABASE_MIGRATION_URL', 'PUBLIC_CHALLENGE_SECRET', 'DB_APP_PASSWORD']) {
-      expect(backup).not.toContain(secret);
+      expect(config).not.toContain(secret);
     }
   });
 

@@ -110,7 +110,7 @@ describe('observability stack — versions and buffers (029 T045, R14, R15)', ()
   it('pins every stack image to an exact release (no latest, no major-only tag)', () => {
     for (const name of STACK) {
       const image = obs.services[name].image ?? '';
-      expect(image).toMatch(/^grafana\/(loki|alloy|grafana):v?\d+\.\d+\.\d+$/);
+      expect(image).toMatch(/^grafana\/(loki|alloy|grafana):v?\d+\.\d+\.\d+(@sha256:[0-9a-f]{64})?$/);
     }
   });
 

@@ -9,7 +9,7 @@ import path from 'path';
  * heartbeat. Run against fake `psql`, `pg_dump`, `pg_restore`, `age`, `rclone` and `curl` that record their calls.
  */
 const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/backup.sh');
-const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
+const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
 
 let tmp: string;
 let log: string;

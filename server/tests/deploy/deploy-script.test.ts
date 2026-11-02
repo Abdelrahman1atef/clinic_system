@@ -59,7 +59,7 @@ describe('deploy.sh (REL-02)', () => {
     expect(r.status).toBe(0);
     // D3 P6: the backup image is pulled with the others - nothing is built on the host.
     expect(r.calls.some((c) => / pull migrate api web backup$/.test(c))).toBe(true);
-    expect(index(r.calls, 'build backup')).toBe(-1);
+    expect(index(r.calls, ' build backup')).toBe(-1); // (`up -d --no-build backup` is not a build)
     const order = ['pull', 'up -d --no-build backup', 'exec -T backup /backup.sh', 'run --rm --no-deps migrate', '--wait'].map((n) => index(r.calls, n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -81,7 +81,7 @@ describe('deploy.sh (REL-02)', () => {
     expect(r.status).toBe(0);
     expect(r.calls.some((c) => /up -d .*api$/.test(c) && !c.includes('--no-build'))).toBe(true);
     // D3 P6: a local-only tag builds the backup image on this host.
-    expect(index(r.calls, 'build backup')).toBeGreaterThanOrEqual(0);
+    expect(index(r.calls, ' build backup')).toBeGreaterThanOrEqual(0);
   });
 
   it('D3 P6: an empty tag and latest are refused before anything runs', () => {

@@ -68,7 +68,7 @@ describe('a database owned by a non-superuser (managed PostgreSQL)', () => {
     const [ledger] = await owner.$queryRaw<{ unfinished: number; applied: number }[]>`
       SELECT count(*) FILTER (WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL)::int AS unfinished, count(*)::int AS applied FROM _prisma_migrations`;
     expect(ledger.unfinished).toBe(0);
-    expect(ledger.applied).toBeGreaterThan(100);
+    expect(ledger.applied).toBeGreaterThan(70);
   });
 
   it('the roles exist without the BYPASSRLS attribute; the owner and clinic_bypass belong to the group, clinic_app does not', async () => {

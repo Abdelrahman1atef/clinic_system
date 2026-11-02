@@ -56,8 +56,7 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
   });
 
   it('creates no policy itself: policies are schema, and schema comes from migrations only', () => {
-    const sql = roleStatements({ app: 'a', bypass: 'b' }, superuser).join('
-');
+    const sql = roleStatements({ app: 'a', bypass: 'b' }, superuser).join('\n');
     expect(sql).not.toContain('CREATE POLICY');
     expect(fs.readFileSync(path.resolve(__dirname, '../../src/cli/db-roles.ts'), 'utf8')).not.toContain('CREATE POLICY "rls_bypass"');
   });
