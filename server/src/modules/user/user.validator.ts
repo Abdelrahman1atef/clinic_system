@@ -1,4 +1,4 @@
-import { body, param, query } from 'express-validator';
+import { body, query } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalString, optionalUserEmail, requiredString, requiredUserEmail, strongPassword, uuidBody, uuidParam,
   uuidArray,
