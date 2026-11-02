@@ -92,8 +92,9 @@ header @assets Cache-Control "public, max-age=31536000, immutable"
 header @themeInit Cache-Control "no-cache"
 
 # /api/* and /health* -> the API container (the hosting monitor polls GET /health/ready through the public
-# address, same as any other API call). Active health checks against the same GET /health/ready the compose
-# healthcheck uses, so Caddy notices an unreachable/restarting API as fast as Docker does.
+# address, same as any other API call). Active health checks use the LIVENESS endpoint GET /health (finish plan D1, audit
+# OPS-05): a slow S3 or Redis answer in /health/ready must never take every route - sign-in and webhooks included - offline.
+# Readiness stays for monitors and for the compose healthcheck, which gates the deploy.
 # Audit 2026-10-19 (AUD-06): the platform paths are excluded here — `handle` blocks with named matchers keep their file
 # order, so a plain `/api/*` matched the console's API first and the 404 below never ran (seen with `caddy adapt`).
 @api {
@@ -103,7 +104,7 @@ header @themeInit Cache-Control "no-cache"
 handle @api {
 	request_header -X-Request-Id
 	reverse_proxy api:5000 {
-		health_uri /health/ready
+		health_uri /health
 		health_interval 5s
 		health_timeout 2s
 	}
@@ -191,7 +192,7 @@ https:// {
 	handle @platformApi {
 		request_header -X-Request-Id
 		reverse_proxy api:5000 {
-			health_uri /health/ready
+			health_uri /health
 			health_interval 5s
 			health_timeout 2s
 		}

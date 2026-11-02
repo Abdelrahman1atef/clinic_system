@@ -15,6 +15,11 @@
 # with OBSERVABILITY=true in the env file (or the environment) every compose command also uses
 # compose.observability.yaml and the log stack (Loki, Alloy, Grafana) is started after the web proxy — refused when
 # LOG_RETENTION_DAYS is outside 7–90 or the Grafana administrator password file is missing or empty.
+#
+# Finish plan D1 (audit REL-02, C7-11, C7-13, C7-14): a failed image pull stops the deploy (it used to be ignored, and Compose then built
+# the "release" from this server's checkout) unless ALLOW_LOCAL_IMAGES=true says the tag is local-only; a backup is taken before the
+# migration runs; the new API must become healthy (`up --wait`), and when it does not the previous release is started again and the
+# script exits non-zero.
 set -euo pipefail
 
 usage() {
@@ -62,6 +67,12 @@ if [ "$OBSERVABILITY" = "true" ]; then
     exit 1
   }
 fi
+# D1 (REL-02): images come from the registry unless this host is deliberately running a local-only tag.
+ALLOW_LOCAL_IMAGES="${ALLOW_LOCAL_IMAGES:-$(env_value ALLOW_LOCAL_IMAGES)}"
+BUILD_FLAGS=()
+[ "$ALLOW_LOCAL_IMAGES" = "true" ] || BUILD_FLAGS=(--no-build)
+WAIT_TIMEOUT="${WAIT_TIMEOUT:-120}"
+
 compose() {
   docker compose "${COMPOSE_FILES[@]}" --env-file "$ENV_FILE" "$@"
 }
@@ -82,10 +93,6 @@ fi
 set_tag "$TAG"
 echo "deploying tag $TAG"
 
-# Pulls the tag's images when a registry is configured; a local-only tag (e.g. the pilot smoke test) just means
-# nothing new to pull — the steps below still use whatever is already tagged locally.
-compose pull migrate api web 2>/dev/null || echo "pull skipped (images may be local-only)"
-
 abort() {
   echo "$1 for tag $TAG — leaving the previous release running" >&2
   if [ -n "$CURRENT_TAG" ]; then
@@ -95,15 +102,33 @@ abort() {
   exit 1
 }
 
+# D1 (REL-02): the previous release comes back when the new one does not become healthy - the old containers are replaced as soon
+# as `up` names them, so "leaving the previous release running" is only true up to that point.
+revert_running() {
+  if [ -n "$CURRENT_TAG" ] && [ "$CURRENT_TAG" != "$TAG" ]; then
+    echo "starting the previous release ($CURRENT_TAG) again" >&2
+    set_tag "$CURRENT_TAG"
+    compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT" api web >&2 || echo "WARNING: the previous release did not come back healthy either - see docker compose logs api" >&2
+  fi
+}
+
+# Pulls the tag's images. A failed pull is fatal (REL-02): Compose would otherwise build the release from whatever this server's
+# checkout holds, and the tag would name code nobody built or tested. A local-only tag (the pilot smoke test) says so with
+# ALLOW_LOCAL_IMAGES=true in the environment or the env file.
+if ! compose pull migrate api web; then
+  if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
+    echo "pull failed - ALLOW_LOCAL_IMAGES=true, using the images already on this host"
+  else
+    abort "the image pull failed (set ALLOW_LOCAL_IMAGES=true only when the tag is local-only)"
+  fi
+fi
+
 # 043 (audit 2026-10-25 BKP-01, BKP-05): a release without backups is a failed release. The backup image is rebuilt
 # from this checkout on every deploy (so fixes to backup.sh / restore.sh / verify-restore reach the server) BEFORE
 # anything changes, and the backup service must be running before the new API replaces the old one. Until 043 a
 # build failure here was only a warning — the backup image could not be built at all and no backup ever ran.
 echo "building the backup image"
 compose build backup || abort "the backup image failed to build"
-
-echo "applying migrations (tag $TAG)"
-compose run --rm --no-deps migrate || abort "migration failed"
 
 backup_running() {
   compose ps --status running --services 2>/dev/null | grep -qx backup
@@ -112,8 +137,25 @@ compose up -d backup || abort "the backup service failed to start"
 sleep 5
 backup_running || abort "the backup service is not running (docker compose logs backup)"
 
-compose up -d api || abort "API failed to start"
-compose up -d web
+# D1 (C7-14): a dump taken right before the migration - up to an hour of writes would be lost to the last hourly one otherwise.
+echo "taking a backup before the migration"
+compose exec -T backup /backup.sh || abort "the pre-deploy backup failed"
+
+echo "applying migrations (tag $TAG)"
+compose run --rm --no-deps migrate || abort "migration failed"
+
+# D1 (C7-11): `--wait` returns only when the API's own health check (/health/ready) passes; a crash loop, a missing master key or a
+# failed role check fails here instead of reporting "complete" while the clinic sees the maintenance page.
+if ! compose up -d "${BUILD_FLAGS[@]}" --wait --wait-timeout "$WAIT_TIMEOUT" api; then
+  echo "the API of $TAG did not become healthy within ${WAIT_TIMEOUT}s (docker compose logs api)" >&2
+  revert_running
+  exit 1
+fi
+compose up -d "${BUILD_FLAGS[@]}" --wait --wait-timeout "$WAIT_TIMEOUT" web || {
+  echo "the web proxy of $TAG did not become healthy" >&2
+  revert_running
+  exit 1
+}
 # 029 (R14): the log stack is supplementary too — a failure here never rolls the release back (the logs-stopped alert
 # and the runbook cover it), but it is reported.
 if [ "$OBSERVABILITY" = "true" ]; then
