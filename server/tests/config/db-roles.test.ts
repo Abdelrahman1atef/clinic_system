@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
-import { BYPASS_GROUP, PLATFORM_ONLY_TABLES, bypassPolicyStatements, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { BYPASS_GROUP, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -35,7 +35,7 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
     expect(sql).toContain(`GRANT ${BYPASS_GROUP} TO clinic_bypass`);
     expect(sql).toContain(`REVOKE ${BYPASS_GROUP} FROM clinic_app`);
     expect(sql).toContain(`pg_has_role(current_user, '${BYPASS_GROUP}', 'MEMBER')`);
-    expect(sql).toContain('CREATE POLICY "rls_bypass"');
+    expect(sql).not.toContain('CREATE POLICY');
   });
 
   it('a superuser keeps BYPASSRLS on clinic_bypass until every table has its policy, then drops it; the application role never has it', () => {
@@ -55,11 +55,11 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
     expect(named).toBeGreaterThan(group);
   });
 
-  it('the policy sweep adds one permissive policy to every table under row-level security that lacks it', () => {
-    const sql = bypassPolicyStatements().join('\n');
-    expect(sql).toContain('c.relrowsecurity');
-    expect(sql).toContain("p.policyname = 'rls_bypass'");
-    expect(sql).toContain(`AS PERMISSIVE FOR ALL TO ${BYPASS_GROUP} USING (true) WITH CHECK (true)`);
+  it('creates no policy itself: policies are schema, and schema comes from migrations only', () => {
+    const sql = roleStatements({ app: 'a', bypass: 'b' }, superuser).join('
+');
+    expect(sql).not.toContain('CREATE POLICY');
+    expect(fs.readFileSync(path.resolve(__dirname, '../../src/cli/db-roles.ts'), 'utf8')).not.toContain('CREATE POLICY "rls_bypass"');
   });
 
   it('prisma/roles.sql (the psql route) keeps the same rules', () => {
@@ -67,7 +67,7 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
     expect(sql).toContain('CREATE ROLE clinic_rls_bypass NOLOGIN');
     expect(sql).toContain('GRANT clinic_rls_bypass TO clinic_bypass');
     expect(sql).toContain('REVOKE clinic_rls_bypass FROM clinic_app');
-    expect(sql).toContain('CREATE POLICY "rls_bypass"');
+    expect(sql).not.toContain('CREATE POLICY');
     expect(sql).toMatch(/\\if :su\nALTER ROLE clinic_app NOSUPERUSER NOBYPASSRLS;/);
   });
 });

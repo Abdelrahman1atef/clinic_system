@@ -11,7 +11,8 @@ import { PrismaClient } from '@prisma/client';
  *
  * D3 P1 (managed PostgreSQL without a superuser or BYPASSRLS): the cross-organisation roles no longer depend on the `BYPASSRLS`
  * attribute, which managed services refuse to hand out. A NOLOGIN group role `clinic_rls_bypass` has one permissive policy on every
- * table under row-level security (`rls_bypass`, USING (true) WITH CHECK (true)); `clinic_bypass` and the migration owner are members,
+ * table under row-level security (`rls_bypass`, USING (true) WITH CHECK (true) - created by the migrations, never by this script);
+ * `clinic_bypass` and the migration owner are members,
  * `clinic_app` never is. Permissive policies combine with OR, so members see every row and everyone else stays held to
  * `tenant_isolation`. Attributes that only a superuser may name (SUPERUSER, BYPASSRLS) are named only when the owner connection is one.
  */
@@ -76,26 +77,6 @@ const ensureRole = (role: string, attributes: string): string =>
 /** The group role that carries the bypass policies (created before any policy names it). */
 export const groupRoleStatements = (context: RoleContext): string[] => [ensureRole(BYPASS_GROUP, roleAttributes(context)[BYPASS_GROUP])];
 
-/**
- * One permissive `rls_bypass` policy on every table that has row-level security switched on and does not carry it yet. A table
- * created by a later migration is covered by the next run (the deploy `migrate` job runs this after `prisma migrate deploy`, and
- * `rls-check` fails when one is missing); a migration that also fills the new table with data under a non-superuser owner adds the
- * policy itself, next to `tenant_isolation` (docs/rules.md, migrations).
- */
-export const bypassPolicyStatements = (): string[] => [
-  `DO $$
-DECLARE t record;
-BEGIN
-  FOR t IN
-    SELECT c.relname FROM pg_class c
-    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
-      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')
-  LOOP
-    EXECUTE format('CREATE POLICY "rls_bypass" ON %I AS PERMISSIVE FOR ALL TO ${BYPASS_GROUP} USING (true) WITH CHECK (true)', t.relname);
-  END LOOP;
-END $$`,
-];
-
 export const roleStatements = (passwords: RolePasswords, context: RoleContext = { superuser: true, bypassPolicies: false }): string[] => {
   const attributes = roleAttributes(context);
   const statements: string[] = [...groupRoleStatements(context)];
@@ -120,7 +101,6 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
-    ...bypassPolicyStatements(),
   );
   return statements;
 };
@@ -158,8 +138,10 @@ export const ensureRoles = async (ownerUrl: string, passwords: RolePasswords): P
   try {
     const [who] = await owner.$queryRawUnsafe<{ superuser: boolean }[]>('SELECT rolsuper AS superuser FROM pg_roles WHERE rolname = current_user');
     const superuser = who?.superuser === true;
-    // First the group role and the policies it carries, so the readiness below sees them; BYPASSRLS goes only once they exist.
-    await run(owner, [...groupRoleStatements({ superuser, bypassPolicies: false }), ...bypassPolicyStatements()]);
+    // Policies are schema: they come from the migrations only (the migration that adds a tenant table adds its rls_bypass policy). The
+    // group role must exist before the first of them (the migration creates it too, so a bare `prisma migrate deploy` works); BYPASSRLS
+    // goes only once every table under row-level security has its policy.
+    await run(owner, groupRoleStatements({ superuser, bypassPolicies: false }));
     const [state] = await owner.$queryRawUnsafe<{ ready: boolean }[]>(READY_QUERY);
     // DB_KEEP_BYPASSRLS=true leaves the attribute on clinic_bypass (a role is cluster-wide: development and test servers hold several databases,
     // not all migrated yet). Production has one database per cluster and takes the default.

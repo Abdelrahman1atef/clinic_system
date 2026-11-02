@@ -180,11 +180,11 @@ page), is **not done**.
    (`pending_signups`, `site_events`) are on the row-level-security exempt list with a reason.
 6. **D3 P1 — the second door of every row-level-security table:** the audited `clinic_bypass` role and the migration owner reach every
    organisation through ONE permissive policy per table, `rls_bypass ... TO clinic_rls_bypass USING (true) WITH CHECK (true)`, not
-   through the `BYPASSRLS` attribute (managed PostgreSQL does not give it out). `db-roles` (run by the deploy `migrate` job before and after
-   `prisma migrate deploy`) adds it to any table under row-level security that lacks it, and `rls-check` fails when one does; a migration
-   that creates a tenant table AND fills it with data must create the policy itself, right after `tenant_isolation` (the owner is a
-   member of the group, but a table with no `rls_bypass` policy yet is invisible to it under `FORCE ROW LEVEL SECURITY`). The
-   application role is never a member of `clinic_rls_bypass` (start-up and `rls-check` refuse it).
+   through the `BYPASSRLS` attribute (managed PostgreSQL does not give it out). Policies are schema: a migration that creates a tenant
+   table creates `tenant_isolation` AND `rls_bypass` side by side (`tests/architecture/rls-bypass-migrations.test.ts` fails when a
+   migration after `20261102400000_rls_bypass_policies` forgets the second; `rls-check` fails on a forced table without it). `db-roles`
+   only creates the group role and the memberships; the application role is never a member of `clinic_rls_bypass` (start-up and
+   `rls-check` refuse it).
 7. **032 — payments:** card data never reaches our servers. Card details are typed only on the payment gateway's own
    page (`shared/payments/gateway.ts` — `createCheckout` / `createCardSetup` return its address); the system keeps a
    gateway token **sealed** (`shared/secret-box.ts`, `token_sealed`) and the brand, last four digits and expiry — no
