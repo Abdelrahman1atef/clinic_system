@@ -37,6 +37,7 @@ const holding = (...grants: string[]) => ({ ...adminUser, permissions: ['patient
 const doctor = holding('additional_costs:read', 'additional_costs:request', 'additional_costs:record_consent');
 const desk = holding('additional_costs:read', 'additional_costs:record_consent');
 const finance = holding('additional_costs:read', 'additional_costs:approve');
+const owner = holding('additional_costs:read', 'additional_costs:request', 'additional_costs:record_consent', 'additional_costs:approve');
 
 const renderCard = (user = doctor, status = 'accepted', onPlanChanged = vi.fn()) =>
   renderPage(<AdditionalCostsCard planId="p1" planStatus={status} onPlanChanged={onPlanChanged} />, { route: '/x', path: '/x', user });
@@ -177,7 +178,7 @@ describe('additional costs (058)', () => {
       const u = userEvent.setup();
       await switchLanguage('ar');
       vi.mocked(costsApi.forPlan).mockResolvedValue([cost(), consented({ id: 'c2' })]);
-      renderCard(adminUser);
+      renderCard(owner);
       const items = await screen.findAllByTestId('additional-cost');
       await u.click(within(items[0]).getByRole('button', { name: 'تسجيل الموافقة' }));
       let dialog = await screen.findByRole('dialog');
