@@ -119,34 +119,34 @@ describe('encounters: workflow', () => {
     const walkIn = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Consult' });
     const id = walkIn.body.data.id;
 
-    const tooEarly = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send();
+    const tooEarly = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send({ reason: 'Reopened for the test' });
     expect(tooEarly.status).toBe(409);
 
     await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ clinical_notes: 'done' });
     await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
 
     const otherDoctor = await seedProvider(app, ctx, { schedule: false, email: 'reopen-other-doc@test.clinic' });
-    const foreign = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(otherDoctor.token)).send();
+    const foreign = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(otherDoctor.token)).send({ reason: 'Reopened for the test' });
     expect(foreign.status).toBe(404);
 
     const assistant = await createUserWithRoles(app, ctx, ['assistant'], 'reopen-assistant@test.clinic');
-    const denied = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(assistant.token)).send();
+    const denied = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(assistant.token)).send({ reason: 'Reopened for the test' });
     expect(denied.status).toBe(403);
 
-    const own = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(provider.token)).send();
+    const own = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(provider.token)).send({ reason: 'Reopened for the test' });
     expect(own.status).toBe(200);
     expect(own.body.data.status).toBe('in_progress');
     expect(own.body.data.end_time).toBeNull();
     expect(own.body.data.reopened_by).toBe(provider.id);
 
     await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
-    const byOwner = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send();
+    const byOwner = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send({ reason: 'Reopened for the test' });
     expect(byOwner.status).toBe(200);
     expect(byOwner.body.data.reopened_by).toBe(ctx.userId);
 
     const second = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId });
     await request(app).post(`/api/v1/encounters/${second.body.data.id}/cancel`).set(bearer(provider.token)).send({ reason: 'Patient left' });
-    const cancelled = await request(app).post(`/api/v1/encounters/${second.body.data.id}/reopen`).set(bearer(provider.token)).send();
+    const cancelled = await request(app).post(`/api/v1/encounters/${second.body.data.id}/reopen`).set(bearer(provider.token)).send({ reason: 'Reopened for the test' });
     expect(cancelled.status).toBe(409);
   });
 

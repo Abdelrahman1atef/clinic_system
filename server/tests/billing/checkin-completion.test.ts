@@ -85,7 +85,7 @@ describe('billing: completion after a check-in invoice (rule 29)', () => {
     const { apt } = await checkedIn({ pay: true });
     const encounterId = await visitOf(apt.id, [{ name: 'Scaling', unit_price: '150.00' }]);
     const first = await complete(encounterId);
-    expect((await post(ctx.ownerToken, `encounters/${encounterId}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${encounterId}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     const again = await complete(encounterId);
     expect(again.invoice_id).toBe(first.invoice_id);
     expect((await linesOf(again.invoice_id)).map((l) => l.line_kind)).toEqual(['procedure']);

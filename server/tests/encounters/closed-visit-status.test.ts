@@ -57,7 +57,7 @@ describe('procedure status on a closed visit (C4-14)', () => {
   it('after the owner reopens the visit the change goes through', async () => {
     const v = await visitWithProcedure();
     expect((await post(ctx.doctor.token, `encounters/${v.visitId}/complete`)).status).toBe(200);
-    expect((await post(ctx.ownerToken, `encounters/${v.visitId}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${v.visitId}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await put(ctx.doctor.token, `procedures/${v.procedureId}`, { status: 'cancelled' })).status).toBe(200);
   });
 });

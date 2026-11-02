@@ -66,7 +66,7 @@ describe('billing: no-charge visits (rule 27)', () => {
     return { id: started.id, patientId, procedureIds, done };
   };
 
-  const reopen = async (id: string) => expect((await post(ctx.ownerToken, `encounters/${id}/reopen`)).status).toBe(200);
+  const reopen = async (id: string) => expect((await post(ctx.ownerToken, `encounters/${id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
   const complete = async (id: string) => {
     const res = await post(ctx.otherDoctor.token, `encounters/${id}/complete`);
     expect(res.status).toBe(200);

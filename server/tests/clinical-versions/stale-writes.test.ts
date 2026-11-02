@@ -133,7 +133,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     it('reopening twice at once: one reopens it, the other is refused', async () => {
       const { visit } = await visitWithProcedure();
       await owner('post', `encounters/${visit.id}/complete`);
-      const answers = await Promise.all([owner('post', `encounters/${visit.id}/reopen`), owner('post', `encounters/${visit.id}/reopen`)]);
+      const answers = await Promise.all([owner('post', `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' }), owner('post', `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })]);
       expect(answers.map((r) => r.status).sort()).toEqual([200, 409]);
     });
   });
