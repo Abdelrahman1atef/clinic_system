@@ -930,11 +930,15 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
 };
 
 /**
- * E1 (audit MSG-08, decision D7): after a patient's STOP the clinic confirms the opt-out once - one WhatsApp text in the patient's language,
- * queued like any other message (consent, window and expiry are checked by the worker). Nothing when WhatsApp is not set up, the patient has no
- * usable number or is inactive. The caller runs as the patient's organisation. Never throws: a confirmation is a courtesy, the opt-out already happened.
+ * E1 (audit MSG-08, decision D7): after a STOP the opt-out is confirmed once - one WhatsApp text in the patient's language, queued like any other
+ * message (consent, window and expiry are checked by the worker). The caller names ONE patient per STOP (the webhook tries the switched-off
+ * patients in turn until one can take it), so the sender gets a single confirmation even when the stop reached several clinics. Nothing when WhatsApp
+ * is not set up, the patient has no usable number or is inactive. Never throws: a confirmation is a courtesy, the opt-out already happened.
  */
-export const queueOptOutConfirmation = async (patient_id: string, organization_id: string, now: Date = new Date()): Promise<boolean> => {
+export const queueOptOutConfirmation = (patient_id: string, organization_id: string, now: Date = new Date()): Promise<boolean> =>
+  runAsOrganization(organization_id, () => queueOptOutConfirmationIn(patient_id, organization_id, now));
+
+const queueOptOutConfirmationIn = async (patient_id: string, organization_id: string, now: Date): Promise<boolean> => {
   try {
     const patient = await messageRepository.findPatient(patient_id, organization_id);
     if (!patient || patient.status !== 'active') return false;

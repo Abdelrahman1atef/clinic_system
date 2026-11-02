@@ -318,10 +318,15 @@ export const receive = async (payload: unknown, now: Date = new Date(), onlyOrga
       if (!isStop(message)) continue;
       let organizationIds = owner.organizationIds;
       if (owner.shared) organizationIds = await sharedNumberOwners(message, owner.organizationIds, now);
+      const switchedOff: Array<{ patientId: string; organizationId: string }> = [];
       opted_out += await consentService.optOutByWhatsApp(message.from, organizationIds, now, async (patientIds, organizationId) => {
-        // E1 (D7): the opt-out is confirmed once, to each patient it switched off (a repeated STOP switches nobody off, so it sends nothing).
-        for (const patientId of patientIds) await messageService.queueOptOutConfirmation(patientId, organizationId, now);
+        for (const patientId of patientIds) switchedOff.push({ patientId, organizationId });
       });
+      // E1 (D7): the sender hears ONE confirmation per STOP - not one per clinic or per patient it switched off (a repeated STOP switches nobody off,
+      // so it sends nothing). The first switched-off patient who can take the text carries it.
+      for (const { patientId, organizationId } of switchedOff) {
+        if (await messageService.queueOptOutConfirmation(patientId, organizationId, now)) break;
+      }
     }
   }
   return { processed, opted_out };

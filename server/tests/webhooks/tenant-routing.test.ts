@@ -120,6 +120,14 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(await prisma.message.count({ where: { patient_id: patientB, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(0);
   });
 
+  it('two patients of the same clinic on one phone are both opted out and hear one confirmation between them', async () => {
+    const sibling = await patientIn((await prisma.patient.findUniqueOrThrow({ where: { id: patientA } })).branch_id, 'A2');
+    await consentOn(sibling);
+    const res = await post(entryFor('PNID-A', { messages: [stop()] }));
+    expect(res.body.data).toMatchObject({ opted_out: 2 });
+    expect(await prisma.message.count({ where: { patient_id: { in: [patientA, sibling] }, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(1);
+  });
+
   it('D-1: a STOP sent to B\'s number opts out only B\'s patient', async () => {
     await post(entryFor('PNID-B', { messages: [stop()] }));
     expect(await marketingOf(patientA)).toBe(true);
@@ -189,11 +197,24 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
       expect(await marketingOf(patientB)).toBe(false);
     });
 
-    it('without context, every clinic that messaged the phone in the last 30 days is opted out of', async () => {
+    it('without context, every clinic that messaged the phone in the last 30 days is opted out of - each records its own opt-out, the sender gets ONE confirmation', async () => {
       const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
       expect(res.body.data).toMatchObject({ opted_out: 2 });
       expect(await marketingOf(patientA)).toBe(false);
       expect(await marketingOf(patientB)).toBe(false);
+      // Each clinic's own consent row carries the patient reply as its method (a clinic's record is its own).
+      const methods = await prisma.marketingConsent.findMany({ where: { patient_id: { in: [patientA, patientB] } }, select: { patient_id: true, marketing_method: true } });
+      expect(methods.map((m) => m.marketing_method)).toEqual(['patient_reply', 'patient_reply']);
+      // One text for the stop, not one per clinic.
+      expect(await prisma.message.count({ where: { patient_id: { in: [patientA, patientB] }, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(1);
+    });
+
+    it('a clinic that did not message the phone in the last 30 days is not touched at all - nor does it send anything', async () => {
+      await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(await marketingOf(patientB)).toBe(true);
+      expect((await prisma.marketingConsent.findUniqueOrThrow({ where: { patient_id: patientB } })).marketing_method).not.toBe('patient_reply');
+      expect(await prisma.message.count({ where: { patient_id: patientB, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(0);
     });
 
     it('a clinic whose last message to the phone is older than 30 days is left alone', async () => {
