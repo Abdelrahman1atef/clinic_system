@@ -194,16 +194,23 @@ export class S3FileStorage implements FileStorage {
 
   async open(key: string, options?: { organizationId?: string }): Promise<{ stream: Readable; size: number } | null> {
     if (options?.organizationId && !keyBelongsTo(key, options.organizationId)) return null;
-    try {
-      const result = (await timedCall('s3', 'get', () => this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
-        Body?: unknown;
-        ContentLength?: number;
-      };
-      return { stream: result.Body as Readable, size: result.ContentLength ?? 0 };
-    } catch (err) {
-      if (isS3NotFound(err)) return null;
-      throw err;
-    }
+    // D2 (audit: an S3 "not found" counted as an outbound error and would page `obs-dependency-failing`): a missing key is an answer,
+    // not a failure - it is turned into `null` INSIDE the timed call, so the log line says `ok`.
+    const result = (await timedCall(
+      's3',
+      'get',
+      async () => {
+        try {
+          return await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+        } catch (err) {
+          if (isS3NotFound(err)) return null;
+          throw err;
+        }
+      },
+      { level: 'debug' }
+    )) as { Body?: unknown; ContentLength?: number } | null;
+    if (!result) return null;
+    return { stream: result.Body as Readable, size: result.ContentLength ?? 0 };
   }
 
   async remove(key: string): Promise<void> {
@@ -224,16 +231,21 @@ export class S3FileStorage implements FileStorage {
    * body — `null` when the key does not exist yet.
    */
   async head(key: string): Promise<{ size: number; sha256?: string } | null> {
-    try {
-      const result = (await timedCall('s3', 'head', () => this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key })), { level: 'debug' })) as {
-        ContentLength?: number;
-        Metadata?: Record<string, string>;
-      };
-      return { size: result.ContentLength ?? 0, sha256: result.Metadata?.sha256 };
-    } catch (err) {
-      if (isS3NotFound(err)) return null;
-      throw err;
-    }
+    const result = (await timedCall(
+      's3',
+      'head',
+      async () => {
+        try {
+          return await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+        } catch (err) {
+          if (isS3NotFound(err)) return null;
+          throw err;
+        }
+      },
+      { level: 'debug' }
+    )) as { ContentLength?: number; Metadata?: Record<string, string> } | null;
+    if (!result) return null;
+    return { size: result.ContentLength ?? 0, sha256: result.Metadata?.sha256 };
   }
 }
 

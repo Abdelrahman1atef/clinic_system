@@ -7,6 +7,7 @@ import {
   HeadObjectCommand,
 } from '@aws-sdk/client-s3';
 import { S3FileStorage, sha256Hex, type S3LikeClient } from '../../src/shared/storage';
+import { captureLogs } from '../setup/log-capture';
 
 /**
  * 026 (R18, FR-021–FR-022, T043): `S3FileStorage` against an in-memory fake of the AWS SDK client — no network, no
@@ -174,4 +175,30 @@ describe('storage() driver selection (R18)', () => {
     expect(storage()).toBeInstanceOf(ReloadedS3FileStorage);
     setStorage(null);
   });
+
+  // Finish plan D2: a missing key is an answer, not an outbound failure - the call is logged as ok (it must not page obs-dependency-failing).
+  it('a missing key is logged as an ok call, not an error (open and head)', async () => {
+    const capture = captureLogs();
+    try {
+      await expect(store.open('missing/key.jpg')).resolves.toBeNull();
+      await expect(store.head('missing/key.jpg')).resolves.toBeNull();
+      const calls = capture.events('outbound.call').filter((l) => l.target === 's3');
+      expect(calls.length).toBeGreaterThanOrEqual(2);
+      expect(calls.map((l) => l.outcome)).toEqual(expect.not.arrayContaining(['error', 'timeout']));
+    } finally {
+      capture.restore();
+    }
+  });
+
+  it('a real storage error is still logged as an error and thrown', async () => {
+    const capture = captureLogs();
+    try {
+      client.nextGetError = new Error('connection reset');
+      await expect(store.open('some/key.jpg')).rejects.toThrow('connection reset');
+      expect(capture.events('outbound.call').some((l) => l.target === 's3' && l.outcome === 'error')).toBe(true);
+    } finally {
+      capture.restore();
+    }
+  });
+
 });
