@@ -6,6 +6,7 @@ import * as branchService from '../branch/branch.service';
 import * as workingHoursRepository from '../working-hours/working-hours.repository';
 import * as permissionService from '../permission/permission.service';
 import { DEFAULT_SLOT_DURATION } from './provider.constants';
+import * as auditService from '../audit/audit.service';
 
 export interface ScheduleEntryInput {
   day_of_week: number;
@@ -42,7 +43,8 @@ export const setSchedule = async (
   branch_id: string,
   entries: ScheduleEntryInput[],
   actor: { id: string; organization_id: string },
-  canManageUsers: boolean
+  canManageUsers: boolean,
+  meta: { ip_address: string | null; user_agent: string | null } = { ip_address: null, user_agent: null }
 ) => {
   if (!canManageUsers && actor.id !== providerId) throw forbidden();
   await getProvider(providerId, actor.organization_id);
@@ -68,7 +70,24 @@ export const setSchedule = async (
     slot_duration: e.slot_duration ?? DEFAULT_SLOT_DURATION,
     is_available: e.is_available ?? true,
   }));
-  return providerRepository.replaceSchedule(providerId, branch_id, rows);
+  // B4 (audit AUDT-01): a schedule decides who can be booked when - the change is recorded, with what it replaced.
+  const brief = (list: { day_of_week: number; start_time: string; end_time: string; slot_duration: number; is_available: boolean }[]) =>
+    list.map((e) => ({ day_of_week: e.day_of_week, start_time: e.start_time, end_time: e.end_time, slot_duration: e.slot_duration, is_available: e.is_available }));
+  const before = brief(await providerRepository.findSchedule(providerId, branch_id));
+  const saved = await providerRepository.replaceSchedule(providerId, branch_id, rows);
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: 'provider_schedule',
+    entity_id: providerId,
+    description: `update provider_schedule ${providerId}`,
+    changes: { schedule: { before, after: brief(rows as never) } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+  return saved;
 };
 
 export const canManageUsers = async (userId: string) => {

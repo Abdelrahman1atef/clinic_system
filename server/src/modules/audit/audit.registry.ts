@@ -255,5 +255,7 @@ export const ENTITY_TYPES = [
     // 034 (MVP v1.30 §25 L20): recorded by their own services — whole-clinic exports (request `export`, download `read`),
     // deletion steps, data-subject requests, the address name and custom domains.
     'tenant_export', 'tenant_deletion', 'data_subject_request', 'organization_address', 'tenant_domain',
+    // B4 (audit AUDT-01): a provider's weekly schedule (PUT /providers/:id/schedule) - recorded by the provider service.
+    'provider_schedule',
   ]),
 ];

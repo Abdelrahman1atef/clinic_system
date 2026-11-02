@@ -21,6 +21,26 @@ const ROLE_ATTRIBUTES = {
   clinic_bypass: 'LOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE',
 } as const;
 
+/**
+ * Finish plan B4 (audit SEC-07 / C1-02, C2-18): tables only the platform side touches - the operator accounts (password hashes,
+ * sealed factors), passkeys, settings, the operator audit trail, leads and demo requests (prospect data), the payment gateway's
+ * callbacks and the restore drills. Every platform module reaches them through the audited bypass client (checked: none of the
+ * clinic modules reads or writes them with the application client), so the application role holds no privilege on them at all - an
+ * injection in the clinic realm cannot read an operator's password hash. Taken back after the blanket grant, as `identities` is.
+ */
+export const PLATFORM_ONLY_TABLES = [
+  'platform_admins',
+  'platform_passkeys',
+  'platform_settings',
+  'platform_audit_logs',
+  'leads',
+  'lead_events',
+  'demo_requests',
+  'specialty_requests',
+  'gateway_events',
+  'restore_drills'
+] as const;
+
 export const roleStatements = (passwords: RolePasswords): string[] => {
   const statements: string[] = [];
   for (const [role, attributes] of Object.entries(ROLE_ATTRIBUTES)) {
@@ -39,6 +59,9 @@ export const roleStatements = (passwords: RolePasswords): string[] => {
     // 035 (research R13): a person's sign-in (password hash, factor) is never readable by the application role — taken
     // back after the blanket grant above, once the table exists.
     `DO $$ BEGIN IF to_regclass('public.identities') IS NOT NULL THEN REVOKE ALL ON TABLE public.identities FROM clinic_app; END IF; END $$`,
+    ...PLATFORM_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE ALL ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
+    // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
+    `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
   );
   return statements;
 };
