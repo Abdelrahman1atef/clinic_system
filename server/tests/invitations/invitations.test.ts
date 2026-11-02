@@ -34,6 +34,20 @@ describe('staff invitations', () => {
   afterEach(() => setEnforcement(false));
   afterAll(disconnectDb);
 
+  // Finish plan D2 (SEC-06): only the API call moved to the query string - a link already e-mailed (`/invite?token=`) still opens the same page.
+  it('the e-mailed link is still /invite?token=<token> (the client page), and that token works with the lookup in the query', async () => {
+    outbox.length = 0;
+    expect((await invite({ email: 'link-check@clinic.test' })).status).toBe(201);
+    const mail = [...outbox].reverse().find((m) => m.to === 'link-check@clinic.test');
+    expect(mail?.text).toMatch(/https?:\/\/[^\s]+\/invite\?token=[\w-]{20,}/);
+    const linked = linkFor('link-check@clinic.test') as string;
+    const info = await request(app).get('/api/public/invitations').query({ token: linked });
+    expect(info.status).toBe(200);
+    expect(info.body.data).toMatchObject({ existing_account: false });
+    // the old path form is gone - it would put the token in the access log
+    expect((await request(app).get(`/api/public/invitations/${linked}`)).status).toBe(404);
+  });
+
   it('creates an invited user with roles and the provider flag, and e-mails a link in the clinic language', async () => {
     outbox.length = 0;
     const res = await invite({ email: 'Rana@Clinic.test', is_provider: true });
