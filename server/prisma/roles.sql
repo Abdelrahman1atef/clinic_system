@@ -4,7 +4,7 @@
 -- clinic_app    — the API: no superuser, no BYPASSRLS, owns nothing, so every policy applies to it.
 -- clinic_bypass — the audited cross-organisation client (platform console, jobs, sign-in look-ups).
 -- D3 P1: clinic_bypass and the owner bypass the tenant policies through MEMBERSHIP of the NOLOGIN group role clinic_rls_bypass (one permissive
--- `rls_bypass` policy per table, created by the migration and by the sweep at the end of this file) - not through the BYPASSRLS attribute,
+-- `rls_bypass` policy per table, created by the migrations) - not through the BYPASSRLS attribute,
 -- which managed PostgreSQL does not hand out. SUPERUSER / BYPASSRLS are named only when this connection is a superuser (a non-superuser may not).
 -- Tables created by later migrations are granted through default privileges. Keep in step with src/cli/db-roles.ts (tests/config/db-roles.test.ts).
 
@@ -22,19 +22,7 @@ $$;
 ALTER ROLE clinic_rls_bypass NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 \endif
 
--- Every table under row-level security carries the permissive bypass policy before BYPASSRLS may go.
-DO $$
-DECLARE t record;
-BEGIN
-  FOR t IN
-    SELECT c.relname FROM pg_class c
-    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
-      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')
-  LOOP
-    EXECUTE format('CREATE POLICY "rls_bypass" ON %I AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true)', t.relname);
-  END LOOP;
-END
-$$;
+-- BYPASSRLS goes only once every table under row-level security carries its `rls_bypass` policy (created by the migrations, never by this file).
 SELECT (
   EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname = 'rls_bypass')
   AND NOT EXISTS (

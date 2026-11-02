@@ -2,8 +2,8 @@
 -- A NOLOGIN group role `clinic_rls_bypass` gets one PERMISSIVE policy beside `tenant_isolation` on every table under row-level security;
 -- `clinic_bypass` and the migration owner are members (db-roles grants it), `clinic_app` never is. Permissive policies combine with
 -- OR: members see every row, everyone else is still held to `tenant_isolation`. It works under FORCE ROW LEVEL SECURITY on any
--- managed service. Tables a later migration adds get theirs from the next `db-roles` run (the deploy migrate job runs it after this
--- one) - or from the migration itself.
+-- managed service. Policies are schema: a later migration that adds a tenant table adds its `rls_bypass` policy next to
+-- `tenant_isolation` (tests/architecture/rls-bypass-migrations.test.ts fails when one forgets).
 -- rollback-safe: additive policies; prisma/rollback/20261102400000_rls_bypass_policies.sql drops them (the roles keep working while BYPASSRLS stays on clinic_bypass)
 
 -- The group role (db-roles creates it first; this makes a bare `prisma migrate deploy` work too) and the owner's membership: the data
