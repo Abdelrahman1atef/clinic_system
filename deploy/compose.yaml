@@ -57,6 +57,8 @@ services:
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
       # 031: the public site host (<domain>, e.g. "clinic.example, www.clinic.example"); localhost:8443 when unset.
       PUBLIC_SITE_ADDRESS: ${PUBLIC_SITE_ADDRESS:-localhost:8443}
+      # D3 P5: the clinic app's address for the public site's links, read at run time (empty = the address the image was built with).
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
       PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
       # 029 (FR-002): `env` on every proxy access line (deploy/Caddyfile `access_log` snippet).
       APP_ENV: ${APP_ENV:-production}

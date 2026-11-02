@@ -35,6 +35,8 @@ ARG PUBLIC_SUPPORT_EMAIL=
 ARG PUBLIC_BRAND_NAME="Clinic System"
 ARG PUBLIC_BRAND_NAME_AR="نظام العيادة"
 ENV PUBLIC_BRAND_NAME=$PUBLIC_BRAND_NAME PUBLIC_BRAND_NAME_AR=$PUBLIC_BRAND_NAME_AR
+# D3 P5: the public site calls its own origin for /api/public (the Caddyfile proxies it) - no API address in the page, CSP connect-src 'self'.
+ENV PUBLIC_API_SAME_ORIGIN=true
 ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_API_URL=$PUBLIC_API_URL PUBLIC_SIGNUP_ENABLED=$PUBLIC_SIGNUP_ENABLED \
     PUBLIC_SUPPORT_PHONE=$PUBLIC_SUPPORT_PHONE PUBLIC_SUPPORT_WHATSAPP=$PUBLIC_SUPPORT_WHATSAPP PUBLIC_SUPPORT_EMAIL=$PUBLIC_SUPPORT_EMAIL \
     VITE_PUBLIC_SITE_URL=$PUBLIC_SITE_URL
@@ -56,6 +58,8 @@ COPY --from=build /app/landing/dist /srv/landing
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY deploy/modes /etc/caddy/modes
 COPY deploy/maintenance /srv/maintenance
+# D3 P5: a template, rendered per request by Caddy from the container's environment (the public site's /site-config.js).
+COPY deploy/site-config.js /srv/site-config/site-config.js
 COPY deploy/web-entrypoint.sh /usr/local/bin/web-entrypoint.sh
 RUN chmod +x /usr/local/bin/web-entrypoint.sh
 # 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.

@@ -3,6 +3,7 @@ import { Alert, Button } from '@clinic/ui';
 import type { Copy } from '../i18n';
 import type { Lang } from '../data/site';
 import { initIslandI18n } from './i18n';
+import { baseOf } from './base';
 
 /** 031 (MVP §26 G19): the one-click unsubscribe page of lead e-mails — checks the link, then one button withdraws. */
 export function Unsubscribe({ lang, copy, apiBase }: { lang: Lang; copy: Copy; apiBase: string }) {
@@ -18,7 +19,7 @@ export function Unsubscribe({ lang, copy, apiBase }: { lang: Lang; copy: Copy; a
       setState('invalid');
       return;
     }
-    fetch(`${apiBase}/api/public/unsubscribe?token=${encodeURIComponent(value)}`)
+    fetch(`${baseOf(apiBase)}/api/public/unsubscribe?token=${encodeURIComponent(value)}`)
       .then((res) => res.json())
       .then((json) => setState(json?.data?.status === 'valid' ? 'valid' : 'invalid'))
       .catch(() => setState('invalid'));
@@ -26,7 +27,7 @@ export function Unsubscribe({ lang, copy, apiBase }: { lang: Lang; copy: Copy; a
 
   const confirm = async () => {
     setState('busy');
-    const res = await fetch(`${apiBase}/api/public/unsubscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => null);
+    const res = await fetch(`${baseOf(apiBase)}/api/public/unsubscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => null);
     setState(res?.ok ? 'done' : 'invalid');
   };
 

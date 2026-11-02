@@ -232,6 +232,36 @@ import edge_sites
 	@pages path / /en /en/ *.html */
 	header @pages Cache-Control "public, max-age=300"
 
+	# 034: the certificate question and every other private route stay unanswered on a public host.
+	@internal path /internal /internal/*
+	handle @internal {
+		respond 404
+	}
+
+	# D3 P5: the site's own host proxies the public API (and only it) - the page calls its own origin, so the CSP stays
+	# `connect-src 'self'` and no API address is baked into the build. The API's per-address limits read the client from
+	# X-Forwarded-For, which Caddy sets here (TRUST_PROXY counts this hop, like on the app host).
+	@publicApi path /api/public /api/public/*
+	handle @publicApi {
+		request_header -X-Request-Id
+		reverse_proxy api:5000 {
+			health_uri /health
+			health_interval 5s
+			health_timeout 2s
+		}
+	}
+
+	# D3 P5: the clinic app's address, rendered from the environment at run time (the image carries one build for every environment).
+	handle /site-config.js {
+		root * /srv/site-config
+		header Cache-Control "no-cache"
+		header Content-Type "text/javascript; charset=utf-8"
+		templates {
+			mime text/javascript
+		}
+		file_server
+	}
+
 	handle {
 		root * /srv/landing
 		try_files {path} {path}/index.html {path}.html

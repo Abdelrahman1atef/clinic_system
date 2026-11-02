@@ -41,8 +41,11 @@ describe('public site in the proxy (031 T037)', () => {
     expect(code).toMatch(/handle_errors 404 \{[\s\S]*rewrite \* \/404\.html/);
   });
 
-  it('has no API of its own and leaves the CSP to Astro’s meta tag', () => {
-    expect(code).not.toMatch(/reverse_proxy/);
+  // D3 P5: the site's own host proxies /api/public/* and nothing else of the API, so the page's CSP stays connect-src 'self'.
+  it('proxies only /api/public to the API, answers 404 for /internal and leaves the CSP to Astro’s meta tag', () => {
+    expect(code.match(/reverse_proxy/g)).toHaveLength(1);
+    expect(code).toMatch(/@publicApi path \/api\/public \/api\/public\/\*\nhandle @publicApi \{\nrequest_header -X-Request-Id\nreverse_proxy api:5000 \{/);
+    expect(code).toMatch(/@internal path \/internal \/internal\/\*\nhandle @internal \{\nrespond 404\n\}/);
     expect(code).not.toMatch(/Content-Security-Policy/);
     expect(code).toMatch(/X-Frame-Options "DENY"/);
     expect(code).toMatch(/Strict-Transport-Security/);
@@ -71,5 +74,20 @@ describe('public site in the proxy (031 T037)', () => {
     const astro = fs.readFileSync(path.resolve(__dirname, '../../../landing/astro.config.mjs'), 'utf8');
     expect(astro).toMatch(/csp/);
     expect(astro).toMatch(/PUBLIC_API_URL/);
+    // D3 P5: with the same-origin proxy the shipped build allows no other origin to connect to.
+    expect(astro).toContain('PUBLIC_API_SAME_ORIGIN');
+    expect(astro).toContain('"connect-src \'self\'"');
+    expect(read('web.Dockerfile')).toMatch(/^ENV PUBLIC_API_SAME_ORIGIN=true$/m);
+  });
+
+  // D3 P5: one image for every environment - the clinic app's address is read from the environment per request.
+  it('renders /site-config.js from the container environment with Caddy templates', () => {
+    expect(code).toMatch(/handle \/site-config\.js \{\nroot \* \/srv\/site-config\nheader Cache-Control "no-cache"/);
+    expect(code).toMatch(/templates \{\nmime text\/javascript\n\}\nfile_server/);
+    expect(read('site-config.js')).toContain('{{ env "PUBLIC_APP_URL" | printf "%q" }}');
+    expect(read('web.Dockerfile')).toContain('COPY deploy/site-config.js /srv/site-config/site-config.js');
+    expect(read('compose.yaml')).toMatch(/PUBLIC_APP_URL: \$\{PUBLIC_APP_URL:-\}/);
+    const base = fs.readFileSync(path.resolve(__dirname, '../../../landing/src/layouts/Base.astro'), 'utf8');
+    expect(base).toContain('src="/site-config.js"');
   });
 });

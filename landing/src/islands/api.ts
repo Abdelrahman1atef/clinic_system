@@ -1,4 +1,5 @@
 import { solveChallenge, type PowChallenge, type PowSolution } from '@clinic/ui/pow';
+import { baseOf } from './base';
 
 /**
  * 031 (contracts/public-api.md): the site's calls to `/api/public` — the bot check solved in the background, envelope
@@ -10,7 +11,7 @@ export type SubmitResult =
   | { ok: false; kind: 'rate_limited' | 'offline' | 'challenge' | 'server' };
 
 export const getChallenge = async (apiBase: string): Promise<PowChallenge> => {
-  const res = await fetch(`${apiBase}/api/public/challenge`);
+  const res = await fetch(`${baseOf(apiBase)}/api/public/challenge`);
   if (!res.ok) throw new Error(`challenge ${res.status}`);
   return (await res.json()).data as PowChallenge;
 };
@@ -21,7 +22,7 @@ export const solvedPow = async (apiBase: string, signal?: AbortSignal): Promise<
 export const postPublic = async (apiBase: string, route: string, body: object, lang: string): Promise<SubmitResult> => {
   let res: Response;
   try {
-    res = await fetch(`${apiBase}/api/public/${route}`, {
+    res = await fetch(`${baseOf(apiBase)}/api/public/${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': lang },
       body: JSON.stringify(body),

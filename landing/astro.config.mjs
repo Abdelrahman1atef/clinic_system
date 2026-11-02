@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 const site = process.env.PUBLIC_SITE_URL || 'http://localhost:4321';
 const api = process.env.PUBLIC_API_URL || 'http://localhost:5000';
+// D3 P5: the shipped image proxies /api/public on the public site's own host - the page calls its own origin (see src/islands/base.ts).
+const apiSameOrigin = process.env.PUBLIC_API_SAME_ORIGIN === 'true';
 
 export default defineConfig({
   site,
@@ -28,7 +30,7 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        `connect-src 'self' ${new URL(api).origin}`,
+        apiSameOrigin ? "connect-src 'self'" : `connect-src 'self' ${new URL(api).origin}`,
         "img-src 'self' data:",
         "font-src 'self'",
         "object-src 'none'",

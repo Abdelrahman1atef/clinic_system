@@ -116,8 +116,8 @@ describe('reverse-proxy access log (029 T024, R8)', () => {
     visit(main, 'Caddyfile');
     visit(logsSite, 'observability/logs.caddy');
     expect(offenders).toEqual([]);
-    // There is something to check: the API (twice) and Grafana.
-    expect(read('Caddyfile').match(/^\s*reverse_proxy\b/gm)).toHaveLength(2);
+    // There is something to check: the API (the app host, the public site's /api/public - D3 P5) and Grafana.
+    expect(read('Caddyfile').match(/^\s*reverse_proxy\b/gm)).toHaveLength(3);
     expect(read('observability/logs.caddy').match(/^\s*reverse_proxy\b/gm)).toHaveLength(1);
   });
 
