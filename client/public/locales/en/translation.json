@@ -2241,6 +2241,7 @@
     "empty": "No treatment plans yet."
   },
   "treatment_plan": {
+    "tooth_differs": "This procedure is on a different tooth than the planned item it completes - check that the right tooth is marked done.",
     "acceptance_form_title": "Signed acceptance form {{number}}",
     "signed_form": "Signed form",
     "signed_file": "Signed form file (optional)",

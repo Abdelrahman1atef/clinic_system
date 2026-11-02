@@ -1076,6 +1076,13 @@ const isPlanClosed = async (planId: string, organization_id: string): Promise<bo
  * `beforeProcedureSave` handler (contracts/clinical-hooks.md) — validates a requested
  * `planned_procedure_id` link before anything is persisted. Four branches, first match wins.
  */
+/**
+ * Audit C4-24 (MVP v1.61.1 §11): a procedure linked to a planned item on a tooth the procedure does not name - the plan would mark the planned
+ * tooth done for work done on another. The save goes through; the answer carries a warning (the dialog pre-fills the item's tooth, but it can be changed).
+ */
+const toothWarning = (plannedTooth: number | null, procedureTooth: number | null | undefined): { warnings?: string[] } =>
+  plannedTooth != null && plannedTooth !== (procedureTooth ?? null) ? { warnings: ['treatment_plan.tooth_differs'] } : {};
+
 export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Promise<ProcedureDerivations> => {
   const previousLink = ctx.existingProcedure?.planned_procedure_id ?? null;
   const requested = ctx.planned_procedure_id;
@@ -1097,7 +1104,7 @@ export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Prom
   if (requested === previousLink) {
     const item = await repo.findItem(requested, ctx.actor.organization_id);
     if (!item) return { treatment_plan_id: null };
-    return { treatment_plan_id: item.treatment_phase.treatment_plan_id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+    return { treatment_plan_id: item.treatment_phase.treatment_plan_id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'], ...toothWarning(item.tooth_number, ctx.tooth_number) };
   }
 
   // 4. A new or different link.
@@ -1114,7 +1121,7 @@ export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Prom
   if (!(OPEN_ITEM_STATUSES as readonly string[]).includes(item.status)) {
     throw new AppError(409, 'errors.planned_procedure_not_linkable', { reason: 'not_open' });
   }
-  return { treatment_plan_id: plan.id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+  return { treatment_plan_id: plan.id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'], ...toothWarning(item.tooth_number, ctx.tooth_number) };
 };
 
 /** Reopens (or, in a closed plan, cancels — FR-015) the item this procedure used to complete. */
