@@ -250,12 +250,14 @@ jobs:
           context: server
           file: server/Dockerfile
           push: false
+          load: true
           tags: clinic-api:ci
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: deploy/web.Dockerfile
           push: false
+          load: true
           tags: clinic-web:ci
       # 044 (audit BKP-01 / BKP-05): the backup image is part of every release — it was unbuildable for weeks unseen.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -263,7 +265,21 @@ jobs:
           context: .
           file: deploy/backup/Dockerfile
           push: false
+          load: true
           tags: clinic-backup:ci
+      # D3 P10 (audit SEC-10): every image of the release is scanned for known vulnerabilities (a fixable CRITICAL one stops the build) and gets a
+      # CycloneDX software bill of materials, kept as a build artifact. Trivy itself is pinned by digest (0.76.1).
+      - name: Scan the images and write their SBOMs
+        run: |
+          mkdir -p sbom
+          for image in api web backup; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --exit-code 1 --severity CRITICAL --ignore-unfixed "clinic-$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom
+          path: sbom
 
   # 026 (US6, R24, FR-036, FR-037, T063–T064): the 23-step critical path (English) + the Arabic pass, in a real
   # browser against the built images. `e2e/global-setup.ts` builds and brings up its own throwaway
@@ -337,6 +353,8 @@ jobs:
           file: server/Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/clinic-api:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
           build-args: |
             APP_VERSION=${{ steps.version.outputs.app_version }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -345,6 +363,8 @@ jobs:
           file: deploy/web.Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/clinic-web:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
           build-args: |
             APP_VERSION=${{ steps.version.outputs.app_version }}
       # D3 P6: the backup image is a release image too - deploy.sh pulls it by the same tag.
@@ -354,5 +374,7 @@ jobs:
           file: deploy/backup/Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/clinic-backup:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
           build-args: |
             APP_VERSION=${{ steps.version.outputs.app_version }}
