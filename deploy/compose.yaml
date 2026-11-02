@@ -62,14 +62,18 @@ services:
       APP_ENV: ${APP_ENV:-production}
       # 034 (§25 L18): the on-demand TLS ask (deploy/Caddyfile global options) — the same token the API checks.
       TLS_ASK_TOKEN: ${TLS_ASK_TOKEN:-}
+      # D3 P4: `caddy` (default - Caddy ends TLS) or `proxy` (a balancer / ingress / Cloudflare does; Caddy serves plain HTTP and trusts
+      # X-Forwarded-For only from TRUSTED_PROXY_CIDRS, `private_ranges` by default).
+      EDGE_MODE: ${EDGE_MODE:-caddy}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-private_ranges}
     ports:
       - '80:80'
       - '443:443'
       # 031: the public site's local default address (with a real domain it shares 443).
       - '8443:8443'
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./maintenance:/srv/maintenance:ro
+      # D3 P5: the Caddyfile, its mode files and the maintenance page are baked into the image; to try a changed one without a rebuild,
+      # add a bind mount of it over /etc/caddy/Caddyfile, /etc/caddy/modes or /srv/maintenance in a compose override file.
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

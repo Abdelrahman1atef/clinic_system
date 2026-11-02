@@ -51,6 +51,13 @@ COPY --from=build /app/client/dist /srv/app
 COPY --from=build /app/admin/dist /srv/admin
 # 031: the public site (Astro static build), served on its own host by deploy/Caddyfile.
 COPY --from=build /app/landing/dist /srv/landing
+# D3 P5: the proxy configuration travels WITH the image - a deploy by tag needs no checkout on the host (a mounted file stays possible as an
+# override). The mode files select what differs between a Caddy that ends TLS itself and one behind a balancer (deploy/modes).
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/modes /etc/caddy/modes
+COPY deploy/maintenance /srv/maintenance
+COPY deploy/web-entrypoint.sh /usr/local/bin/web-entrypoint.sh
+RUN chmod +x /usr/local/bin/web-entrypoint.sh
 # 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.
 RUN mkdir -p /etc/caddy/conf.d
 # 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).
@@ -58,3 +65,6 @@ ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 
 EXPOSE 80 443
+# D3 P4: picks EDGE_MODE (caddy | proxy) and starts Caddy.
+ENTRYPOINT ["/usr/local/bin/web-entrypoint.sh"]
+CMD []

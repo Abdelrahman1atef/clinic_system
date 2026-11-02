@@ -322,6 +322,12 @@ export const env = {
   TENANT_DOMAIN_TARGET: optional('TENANT_DOMAIN_TARGET', '').toLowerCase(),
   /** 034 (§25 L18): optional shared secret the reverse proxy sends to /internal/tls-ask. */
   TLS_ASK_TOKEN: optional('TLS_ASK_TOKEN', ''),
+  /**
+   * D3 P4: `caddy` (default) = Caddy ends TLS and asks the API before certifying a clinic address (TLS_ASK_TOKEN is then required in
+   * production); `proxy` = a provider balancer / ingress / Cloudflare ends TLS in front of a plain-HTTP Caddy, which asks nothing.
+   * The web container reads the same variable (deploy/web-entrypoint.sh).
+   */
+  EDGE_MODE: oneOf<'caddy' | 'proxy'>('EDGE_MODE', ['caddy', 'proxy'] as const, 'caddy'),
   /** The terms and privacy version a sign-up accepts (G21). */
   TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
   /** The consent text version recorded with public lead forms (G18). */
@@ -539,8 +545,9 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   // 034 (§25 L18) + audit C7-25: the reverse proxy's certificate check must prove itself — always, not only with clinic addresses on
   // (custom domains ask too, and without a token anyone on the network could make the clinic request certificates).
-  if (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN)) {
-    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask');
+  // D3 P4: only with EDGE_MODE=caddy - behind a balancer (proxy) no certificate is ever asked for, so there is nothing to protect.
+  if (vars.EDGE_MODE === 'caddy' && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
+    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy needs none)');
   }
   // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
   if (!vars.ALLOW_LOG_CHANNELS) {
