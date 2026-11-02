@@ -111,7 +111,7 @@ export function VisitServicesCard({
     // One at a time: each cancel reverts its own plan item and chart work on the server.
     for (const procedure of chosen) {
       try {
-        done.push(await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' }));
+        done.push(await encountersApi.updateProcedure(procedure.id, { status: 'cancelled', ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) }));
       } catch (err) {
         failure = err;
         break;

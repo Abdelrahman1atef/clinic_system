@@ -144,11 +144,24 @@ export const createWithAppointment = async <T extends { appointment: { id: strin
   });
 
 /** 021 research R7 (MVP v1.16 §8 rule 15): the visit's update and the move it causes on its appointment commit together. */
-export const updateAlongside = async <T>(id: string, data: Prisma.EncounterUncheckedUpdateInput, alongside: (tx: Prisma.TransactionClient) => Promise<T>) =>
+export const updateAlongside = async <T>(
+  id: string,
+  data: Prisma.EncounterUncheckedUpdateInput,
+  alongside: (tx: Prisma.TransactionClient) => Promise<T>,
+  /** Audit CLN-04: the status the writer read - the update is made only while the visit is still in it (else `StaleStatus`, rolling everything back). */
+  fromStatus?: Prisma.EncounterWhereInput['status']
+) =>
   prisma.$transaction(async (tx) => {
-    const updated = await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+    if (fromStatus) {
+      const claimed = await tx.encounter.updateMany({ where: { id, status: fromStatus }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+      if (claimed.count !== 1) throw new StaleStatus();
+    }
+    const updated = fromStatus ? await tx.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
     return { updated, alongside: await alongside(tx) };
   });
+
+/** The visit left the status its writer read (another tab completed, cancelled or reopened it first). */
+export class StaleStatus extends Error {}
 
 export const findById = (id: string, organization_id: string) =>
   prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, include: DETAIL_INCLUDE });
@@ -194,6 +207,18 @@ export const count = (filters: ListFilters) => prisma.encounter.count({ where: w
 
 export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput) =>
   prisma.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+
+/** Audit CLN-04: the update only when the visit is still at the version the writer read; `null` when someone changed it first. */
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.EncounterUncheckedUpdateInput) => {
+  const claimed = await prisma.encounter.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
+};
+
+/** Audit CLN-04: a status move made only from the status the writer read (a double click or two tabs: one wins); `null` for the other. */
+export const updateFromStatus = async (id: string, from: Prisma.EncounterWhereInput['status'], data: Prisma.EncounterUncheckedUpdateInput) => {
+  const claimed = await prisma.encounter.updateMany({ where: { id, status: from }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
+};
 
 /** 056 (MVP v1.56 §9): a visit's procedures that belong to a plan (an unlink is refused while there are any). */
 export const countPlanProcedures = (encounter_id: string, treatment_plan_id: string) =>
@@ -261,6 +286,12 @@ export const findDiagnosesByEncounter = (encounter_id: string) =>
 
 export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
   prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING } });
+
+/** Audit CLN-04: a finding update only at the version the writer read; `null` when someone changed it first. */
+export const updateDiagnosisIfCurrent = async (id: string, expected: Date, data: Prisma.DiagnosisUncheckedUpdateInput) => {
+  const claimed = await prisma.diagnosis.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.DiagnosisUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING } }) : null;
+};
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
@@ -362,6 +393,12 @@ export const findProceduresByEncounter = (encounter_id: string) =>
 
 export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
   prisma.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+
+/** Audit CLN-04: a procedure update only at the version the writer read; `null` when someone changed it first. */
+export const updateProcedureIfCurrent = async (id: string, expected: Date, data: Prisma.ProcedureUncheckedUpdateInput) => {
+  const claimed = await prisma.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+};
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 

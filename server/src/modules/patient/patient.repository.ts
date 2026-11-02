@@ -29,6 +29,12 @@ export const findRecord = (id: string, organization_id: string) => prisma.patien
 
 export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => prisma.patient.update({ where: { id }, data });
 
+/** Audit C4-27: the update only when the file is still at the version the writer read - `null` when someone changed it first. */
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.PatientUncheckedUpdateInput) => {
+  const claimed = await prisma.patient.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.PatientUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.patient.findUniqueOrThrow({ where: { id } }) : null;
+};
+
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
 const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

@@ -1,6 +1,7 @@
 import { AppError, badRequest, conflict } from '../../shared/errors';
 import { INTAKE_FIELD_NAMES, bmi, isEmptyIntake, type GlucoseTiming, type IntakeFieldName } from '../../shared/intake';
 import { nowInZone } from '../../shared/time';
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import * as appointmentService from '../appointment/appointment.service';
 import * as auditService from '../audit/audit.service';
 import * as encounterService from '../encounter/encounter.service';
@@ -152,7 +153,9 @@ const persist = async (
   find: () => Promise<repo.IntakeRow | null>,
   data: IntakeData,
   actor: Actor,
-  meta: RequestMeta
+  meta: RequestMeta,
+  /** Audit CLN-04: the version of the row the writer read (`expected_updated_at`); none = no check. */
+  expected: Date | null = null
 ): Promise<SaveResult> => {
   let existing = await find();
   if (!existing) {
@@ -166,15 +169,19 @@ const persist = async (
     if (!existing) throw conflict();
   }
 
+  // A save made on a row another user has since replaced is refused (409), not silently overwritten.
+  assertCurrent(existing.updated_at, expected);
   const changes = changesBetween(storedOf(existing), data);
   const valuesChanged = Object.keys(changes).length > 0;
   const relinked = parent.encounter_id !== null && existing.encounter_id !== parent.encounter_id;
   if (!valuesChanged && !relinked) return { intake: toIntake(existing), created: false };
 
-  const updated = await repo.update(existing.id, {
+  const patch = {
     ...(valuesChanged ? { ...data, updated_by: actor.id } : {}),
     ...(relinked ? { encounter_id: parent.encounter_id } : {}),
-  });
+  };
+  const updated = expected ? await repo.updateIfCurrent(existing.id, expected, patch) : await repo.update(existing.id, patch);
+  if (!updated) throw staleWrite();
   if (relinked) changes.encounter_id = { before: existing.encounter_id, after: parent.encounter_id };
   await audit('update', updated.id, actor, meta, changes);
   return { intake: toIntake(updated), created: false };
@@ -239,7 +246,8 @@ export const saveForAppointment = async (
     () => repo.findByAppointment(appointment.id),
     data,
     actor,
-    meta
+    meta,
+    expectedVersion(body)
   );
 };
 
@@ -294,6 +302,7 @@ export const saveForEncounter = async (
     () => findForEncounter(encounter),
     data,
     actor,
-    meta
+    meta,
+    expectedVersion(body)
   );
 };

@@ -1,6 +1,6 @@
 import { body, query } from 'express-validator';
 import {
-  clinicMoney, enumIn, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
+  clinicMoney, enumIn, expectedUpdatedAt, msg, optionalString, pagination, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { BILLING_SCHEDULES, PRICING_MODES } from './treatment-plan.agreement';
@@ -62,6 +62,7 @@ export const validateCreatePlan = [
 
 export const validateUpdatePlan = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalString('title', 255),
   optionalString('description', 5000),
   optionalString('notes', 5000),

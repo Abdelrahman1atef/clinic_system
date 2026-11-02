@@ -1258,6 +1258,16 @@
     "examination_notes": "Examination notes",
     "save_notes": "Save notes",
     "notes_saved": "Notes saved",
+    "stale": {
+      "title": "This visit was changed by someone else",
+      "body": "Someone saved this visit while you were typing, so your notes were not saved. Your text below is kept exactly as you typed it. Reload the visit to see what they saved, then add your text to it and save again.",
+      "reload": "Reload the visit",
+      "reloaded_title": "The latest saved version of this visit",
+      "reloaded_body": "Your text is still in the fields above. These are the fields as someone else saved them - add what you need from them to yours, then save.",
+      "same": "The saved notes are the same as yours - you can save.",
+      "empty": "(empty)",
+      "dismiss": "Hide"
+    },
     "notes_title": "Notes",
     "follow_up": "Follow-up",
     "follow_up_needed": "Follow-up needed",

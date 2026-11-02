@@ -111,6 +111,7 @@ export interface PlanSession {
 }
 
 export interface PlanDetail extends PlanSummary {
+  updated_at?: string;
   description: string | null;
   notes: string | null;
   acknowledgment_method: AcknowledgmentMethod | null;
@@ -166,7 +167,10 @@ export interface PlanCreateInput {
   total_discount?: number;
 }
 
-export type PlanUpdateInput = Partial<Omit<PlanCreateInput, 'patient_id' | 'encounter_id'>>;
+export type PlanUpdateInput = Partial<Omit<PlanCreateInput, 'patient_id' | 'encounter_id'>> & {
+  /** Audit CLN-04: the version of the plan as it was read - a plan changed since answers 409 (reload it). */
+  expected_updated_at?: string;
+};
 
 export interface AcceptInput {
   acknowledgment_method: AcknowledgmentMethod;

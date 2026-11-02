@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { clinicMoney, enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
   PROCEDURE_STATUSES,
@@ -41,6 +41,7 @@ const followUpFields = [
 
 export const validateUpdateEncounter = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),
   optionalString('examination_notes', 4000),
@@ -51,6 +52,7 @@ export const validateUpdateEncounter = [
 /** 021 research R11 (MVP v1.16 §9 rule 20): the follow-up fields only, at least one of them. */
 export const validateUpdateFollowUp = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   ...followUpFields,
   body()
     .custom((_value, { req }) => ENCOUNTER_FOLLOW_UP_FIELDS.some((field) => req.body?.[field] !== undefined))
@@ -170,6 +172,7 @@ export const validateDiagnosis = [
 
 export const validateDiagnosisUpdate = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalString('name', 255),
   enumIn('type', DIAGNOSIS_TYPES),
   enumIn('certainty', CERTAINTIES),
@@ -216,6 +219,7 @@ export const validateProcedure = [
 
 export const validateProcedureUpdate = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   ...validateProcedure,
   enumIn('status', PROCEDURE_STATUSES),
   uuidBody('provider_id', true),

@@ -177,7 +177,7 @@ export function EncounterFindingsCard({
     setSaving((s) => new Set(s).add(finding.id));
     onChange((rows) => rows.map((r) => (r.id === finding.id ? { ...r, ...(change as Partial<encountersApi.Diagnosis>) } : r)));
     try {
-      const saved = await encountersApi.updateDiagnosis(finding.id, change);
+      const saved = await encountersApi.updateDiagnosis(finding.id, { ...change, ...(finding.updated_at ? { expected_updated_at: finding.updated_at } : {}) });
       onChange((rows) => upsert(rows, saved));
     } catch (err) {
       onChange((rows) => rows.map((r) => (r.id === finding.id ? finding : r)));

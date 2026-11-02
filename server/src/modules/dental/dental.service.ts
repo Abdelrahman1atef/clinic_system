@@ -10,6 +10,8 @@ import {
   type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
 } from './dental.constants';
 import { pick } from '../../shared/validation';
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import type { Prisma } from '@prisma/client';
 import { personRef } from '../../shared/person';
 import {
   runToothReadingSources, type BeforeProcedureSaveContext, type ProcedureSavedContext, type ToothReading,
@@ -252,6 +254,9 @@ const mobilityWrite = (value: number | null, actor: Actor) =>
 export const updateToothStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const tooth = await loadToothScoped(id, actor);
   assertPatientWritable(tooth.dental_chart.patient);
+  // Audit CLN-04: a status or note written from an older read of the tooth is refused (409) instead of overwriting another user's.
+  const expected = expectedVersion(body);
+  assertCurrent(tooth.updated_at, expected);
   const data = pick(body, [...TOOTH_UPDATE_FIELDS]);
   const given = (field: string) => data[field] !== undefined;
 
@@ -272,7 +277,7 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
     : statusChanges && status === 'missing' && tooth.mobility != null ? MOBILITY_CLEARED : {};
 
   // Rule 18: the orthodontic markers, audited like the status (the audit middleware diffs this write).
-  const updated = await repo.updateToothWithRecorder(id, {
+  const patch: Prisma.ToothRecordUncheckedUpdateInput = {
     ...(given('status') ? { status: data.status as never } : {}),
     ...(given('notes') ? { notes: data.notes as string | null } : {}),
     ...(missingDetail !== undefined ? { missing_detail: missingDetail as never } : {}),
@@ -281,7 +286,9 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
     ...(given('ortho_drift') ? { ortho_drift: (data.ortho_drift ?? null) as never } : {}),
     ...(given('ortho_vertical') ? { ortho_vertical: (data.ortho_vertical ?? null) as never } : {}),
     ...(given('ortho_rotated') ? { ortho_rotated: data.ortho_rotated === true } : {}),
-  });
+  };
+  const updated = expected ? await repo.updateToothIfCurrent(id, expected, patch) : await repo.updateToothWithRecorder(id, patch);
+  if (!updated) throw staleWrite();
   await repo.touchChart(tooth.dental_chart_id);
 
   const perms = await permissionService.effectivePermissions(actor.id);
