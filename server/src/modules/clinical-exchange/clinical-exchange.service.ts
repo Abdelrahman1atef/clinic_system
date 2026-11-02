@@ -11,6 +11,7 @@ import {
 import { anonymise } from './anonymise';
 import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
+import { TEETH } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
 import * as dentalRepo from '../dental/dental.repository';
 import { TEETH } from '../../shared/teeth';
@@ -118,9 +119,15 @@ const resolveExportAccess = async (user: AuthUser, patientId: string, wantsIdent
   return { mustAnonymise: true };
 };
 
+/**
+ * Audit CLN-06 / C4-08: a tooth in a file is written in both notations, each in its own labelled column - the stored number mixes Universal 1-32 with
+ * FDI 51-85 for baby teeth, so a bare `tooth` column could be read the wrong way (wrong-tooth risk). Universal is the letter for a baby tooth.
+ */
+const teethColumns = (stored: number) => ({ tooth_fdi: TEETH.get(stored)?.fdi ?? stored, tooth_universal: TEETH.get(stored)?.universal_label ?? String(stored) });
+
 const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>) =>
   conditions.map((c) => ({
-    tooth: c.tooth_record.tooth_number,
+    ...teethColumns(c.tooth_record.tooth_number),
     condition: c.condition,
     severity: c.severity,
     surfaces: c.surfaces,
@@ -130,7 +137,7 @@ const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findCondi
 
 const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>) =>
   procedures.map((p) => ({
-    tooth: p.tooth_record.tooth_number,
+    ...teethColumns(p.tooth_record.tooth_number),
     kind: p.kind,
     surfaces: p.surfaces,
     performed_at: toIso(p.performed_at),
@@ -182,8 +189,10 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
       anonymise: shouldAnonymise,
     });
   } else {
-    const rows = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
-    payload = shouldAnonymise ? rows : rows; // rows carry no direct identifier either way
+    const plain = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
+    // Audit CLN-06 / C4-08: an identified file names its patient (the file number, no name) so a saved copy can be tied back; an anonymised one stays without.
+    const rows = shouldAnonymise ? plain : plain.map((row) => ({ patient_number: patient.patient_number, ...row }));
+    payload = rows;
     // Audit 2026-10-19 (2026-10 review F1): the formula guard every other CSV export already uses.
     if (query.format === 'csv') payload = toCsv(rows, { guardFormulas: true });
   }

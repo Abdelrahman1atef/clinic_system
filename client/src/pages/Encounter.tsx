@@ -19,6 +19,7 @@ import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError, isStaleWrite } from '../api/client';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { StaleVisitNotice } from '../components/encounters/StaleVisitNotice';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -51,7 +52,8 @@ import { VisitSessionControl } from '../components/treatment-plans/VisitSessionC
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
-import { VisitServicesCard } from '../components/encounters/VisitServicesCard';
+import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
+import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
 import { ageParts, localToday, dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
@@ -147,6 +149,8 @@ export default function Encounter() {
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
   const toast = useToast();
   const form = useFieldErrors();
+  // Audit CLN-06: the tooth notation the user reads in; the visit report prints it (Palmer as FDI).
+  const [labelMode] = useToothLabelMode();
 
   const [encounter, setEncounter] = useState<encountersApi.EncounterDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -794,8 +798,16 @@ export default function Encounter() {
     patient: encounter.patient,
     complaint: encounter.chief_complaint ?? undefined,
     intake: intake ? [{ label: t('reports.visit.intake'), value: intakeSummaryLine(intake, t) }] : [],
-    findings: encounter.diagnoses.map((d) => ({ label: d.name, value: t(`encounter.findings.kind.${d.kind}`) })),
-    procedures: activeProcedures.map((p) => ({ label: p.name, value: `${p.total_price}` })),
+    // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
+    findings: encounter.diagnoses.map((d) => ({
+      label: d.tooth_numbers.length > 0 ? `${d.name} (${d.tooth_numbers.map((n) => toothLabelOf(n, printLabelMode(labelMode))).join(', ')})` : d.name,
+      value: t(`encounter.findings.kind.${d.kind}`),
+    })),
+    procedures: activeProcedures.map((p) => {
+      const teeth = procedureTeethOf(p, printLabelMode(labelMode));
+      return { label: teeth ? `${p.name} (${teeth})` : p.name, value: `${p.total_price}` };
+    }),
     plan: plans.map((p) => ({ label: p.title, value: t(`treatment_plan.status.${p.status}`) })),
     followUp: followUp.follow_up_needed
       ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]

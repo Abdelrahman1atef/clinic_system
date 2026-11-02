@@ -137,6 +137,8 @@ export const buildPerioReportSections = (source: PerioReportSource, can: Permiss
 
 export interface VisitReportSource {
   patient: ReportPatientHeader;
+  /** Audit CLN-06: the tooth numbering the lines use, named under the patient line ("Tooth numbering: FDI"). */
+  notation?: string;
   intake: ReportLine[];
   findings: ReportLine[];
   procedures: ReportLine[];
