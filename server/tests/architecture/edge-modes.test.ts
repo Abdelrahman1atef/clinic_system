@@ -80,8 +80,7 @@ describe('one web image for every environment (P5)', () => {
   it('runs Caddy as an unprivileged user after taking over an existing data volume', () => {
     const dockerfileText = read('web.Dockerfile');
     expect(dockerfileText).toMatch(/adduser -S -u 1000 -G caddy/);
-    expect(dockerfileText).toMatch(/chown -R caddy:caddy [^
-]*\/data \/config/);
+    expect(dockerfileText).toMatch(/chown -R caddy:caddy [^\n]*\/data \/config/);
     const entry = read('web-entrypoint.sh');
     expect(entry).toContain('exec su-exec caddy "$0" "$@"');
     expect(entry.indexOf('su-exec')).toBeLessThan(entry.indexOf('exec caddy run'));
