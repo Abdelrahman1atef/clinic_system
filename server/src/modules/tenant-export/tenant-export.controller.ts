@@ -19,8 +19,8 @@ export const request = async (req: Request, res: Response) => acceptedResponse(r
 /** `POST /tenant-exports/:id/download-link` — a single-use URL valid 5 minutes. */
 export const downloadLink = async (req: Request, res: Response) => successResponse(res, await service.downloadLink(actorOf(req), String(req.params.id)));
 
-/** `GET /tenant-exports/download/:token` — the archive itself (the token is the only credential, used once). */
+/** `GET /tenant-exports/download?token=` — the archive itself (the token is the only credential, used once). */
 export const download = async (req: Request, res: Response) => {
-  const file = await service.download(String(req.params.token), meta(req));
+  const file = await service.download(String(req.query.token), meta(req));
   return fileResponse(res, { stream: file.stream, size: file.size, mimeType: 'application/gzip', fileName: file.fileName });
 };

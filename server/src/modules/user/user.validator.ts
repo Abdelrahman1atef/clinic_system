@@ -1,4 +1,4 @@
-import { body, param } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalString, optionalUserEmail, requiredString, requiredUserEmail, strongPassword, uuidBody, uuidParam,
   uuidArray,
@@ -82,7 +82,8 @@ export const validateAcceptInvitation = [
 
 /** 035 (§6 rule 32): the invitation link's token in the address (the same shape the accept body checks). */
 export const validateInvitationToken = [
-  param('token').isString().isLength({ min: 20, max: 100 }).withMessage(msg('errors.invitation_invalid', 'token')),
+  // D2 (audit SEC-06): in the query string, not the path - the access log masks the query and would have kept the path.
+  query('token').isString().isLength({ min: 20, max: 100 }).withMessage(msg('errors.invitation_invalid', 'token')),
 ];
 
 /** 035 (§6 rule 33): the new sign-in e-mail and the current password. */

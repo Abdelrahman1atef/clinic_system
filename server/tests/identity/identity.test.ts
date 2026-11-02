@@ -195,7 +195,7 @@ describe('inviting a person who already has an account', () => {
     invitedId = res.body.data.id;
     expect(await prisma.user.findUniqueOrThrow({ where: { id: invitedId } })).toMatchObject({ identity_id: nourIdentity, status: 'invited' });
     inviteToken = tokenOfMail();
-    const info = await request(app).get(`/api/public/invitations/${inviteToken}`);
+    const info = await request(app).get('/api/public/invitations').query({ token: inviteToken });
     expect(info.status).toBe(200);
     expect(info.body.data).toMatchObject({ existing_account: true });
   });

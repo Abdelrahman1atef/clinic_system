@@ -140,7 +140,7 @@ export const downloadLink = (actor: ExportActor, exportId: string) =>
     if (row.status !== 'ready' || !row.storage_key) throw new AppError(409, 'errors.tenant_export_not_ready', { code: 'tenant_export_not_ready' });
     const token = crypto.randomBytes(32).toString('base64url');
     await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null }), 'EX', LINK_TTL_SECONDS);
-    return { url: `/api/v1/tenant-exports/download/${token}`, expires_in: LINK_TTL_SECONDS };
+    return { url: `/api/v1/tenant-exports/download?token=${token}`, expires_in: LINK_TTL_SECONDS };
   });
 
 /** Opens the archive for a download token (consumed on use). */
