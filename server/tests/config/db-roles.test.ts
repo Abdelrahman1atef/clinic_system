@@ -45,6 +45,9 @@ describe('platform-only tables are closed to the application role', () => {
 
   it('keeps a table the clinic side really uses: the permission catalogue is readable, the sign-up and site-event tables writable', async () => {
     expect(await has('permissions', 'SELECT')).toBe(true);
+    for (const privilege of ['INSERT', 'UPDATE', 'DELETE']) expect(await has('permissions', privilege)).toBe(false); // read-only for the application role
+    expect(await has('permissions', 'INSERT', 'clinic_bypass')).toBe(true);
+    expect(await has('role_permissions', 'INSERT')).toBe(true); // the role editor is clinic data under row-level security
     expect(await has('pending_signups', 'INSERT')).toBe(true);
     expect(await has('site_events', 'INSERT')).toBe(true);
   });

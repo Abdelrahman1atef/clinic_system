@@ -27,6 +27,9 @@ const ALLOWED: RegExp[] = [
   // The development-only quick sign-in looks accounts up before any clinic is known, as the typed sign-in does.
   /^modules\/dev\/dev\.repository\.ts$/,
   /^modules\/channel\/channel\.repository\.ts$/,
+  // B4 (audit SEC-07): the permission catalogue is global; its boot sync is the only writer and runs as the bypass role, so the
+  // application role can be limited to reading it.
+  /^modules\/permission\/permission\.repository\.ts$/,
   // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
