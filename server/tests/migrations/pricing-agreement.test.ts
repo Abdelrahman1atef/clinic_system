@@ -12,6 +12,9 @@ import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
  */
 const folder = fs.readdirSync(path.resolve(__dirname, '../../prisma/migrations')).find((f) => f.endsWith('_pricing_agreement')) as string;
 const ROLLBACK = fs.readFileSync(path.resolve(__dirname, `../../prisma/rollback/${folder}.sql`), 'utf8');
+// 058: additional_cost_requests points at plan_agreements, so its rollback runs first (the later migration is undone first).
+const costFolder = fs.readdirSync(path.resolve(__dirname, '../../prisma/migrations')).find((f) => f.endsWith('_additional_cost_approval')) as string;
+const COST_ROLLBACK = fs.readFileSync(path.resolve(__dirname, `../../prisma/rollback/${costFolder}.sql`), 'utf8');
 
 class Rollback extends Error {}
 
@@ -54,7 +57,7 @@ describe('migration: pricing agreement (057)', () => {
   });
 
   it('the rollback drops the table, the columns and the enums (and a rolled-back transaction brings them back)', async () => {
-    const statements = ROLLBACK.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n').split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+    const statements = (`${COST_ROLLBACK}\n${ROLLBACK}`).split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n').split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
     await expect(
       prisma.$transaction(async (tx) => {
         for (const statement of statements) await tx.$executeRawUnsafe(statement);

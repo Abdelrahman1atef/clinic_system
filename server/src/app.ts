@@ -40,6 +40,7 @@ import invoiceRoutes, {
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import reportRoutes from './modules/report/report.routes';
+import additionalCostRoutes, { planAdditionalCostRoutes } from './modules/additional-cost/additional-cost.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
 import onboardingRoutes from './modules/onboarding/onboarding.routes';
@@ -239,6 +240,8 @@ app.use('/api/v1/dental-charts', dentalChartRoutes);
 app.use('/api/v1/teeth', teethRoutes);
 app.use('/api/v1/tooth-conditions', toothConditionRoutes);
 app.use('/api/v1/treatment-plans/:id/invoices', planInvoiceRoutes);
+app.use('/api/v1/treatment-plans/:id/additional-costs', planAdditionalCostRoutes);
+app.use('/api/v1/additional-costs', additionalCostRoutes);
 app.use('/api/v1/treatment-plans', planRoutes);
 app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);

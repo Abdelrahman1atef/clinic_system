@@ -61,6 +61,11 @@ export const setPermissions = async (id: string, grants: Array<Partial<Grant>>, 
   if (grants.some((g) => typeof g.resource === 'string' && typeof g.action === 'string' && !roleMayHold(existing.slug, g.resource, g.action))) {
     throw validationError([{ field: 'permissions', key: 'errors.owner_only_grant' }]);
   }
+  // MVP v1.58 s20 (owner decision 2026-10-30 #8): the financial approval of an additional cost is never the system Doctor's or Receptionist's.
+  if ((existing.slug === 'doctor' || existing.slug === 'receptionist') && existing.is_system
+    && grants.some((g) => g.resource === 'additional_costs' && g.action === 'approve')) {
+    throw validationError([{ field: 'permissions', key: 'errors.approve_not_for_role' }]);
+  }
   const unique = new Map<string, Grant>();
   for (const g of grants) {
     const grant: Grant = { resource: g.resource as string, action: g.action as string, scope: g.scope ?? 'all' };

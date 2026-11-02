@@ -62,6 +62,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
       // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
+      // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
+      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'] },
     ],
   },
   {

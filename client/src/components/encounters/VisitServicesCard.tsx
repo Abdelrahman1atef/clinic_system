@@ -208,6 +208,11 @@ export function VisitServicesCard({
                   )}
                   <TableCell>
                     {p.name}
+                    {p.additional_cost_request && p.additional_cost_request.status !== 'approved' && (
+                      <Badge variant={p.additional_cost_request.status.startsWith('pending') ? 'warning' : 'neutral'} className="ms-ds-2" data-testid="pending-approval">
+                        {t(p.additional_cost_request.status.startsWith('pending') ? 'additionalCosts.pending_note' : 'additionalCosts.rejected_note')}
+                      </Badge>
+                    )}
                     {showPlanBadges && p.treatment_plan_id && (
                       <Badge variant="info" className="ms-ds-2">
                         {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}

@@ -442,6 +442,17 @@ in a clinic with two branches:
       appointments from both branches.
 - [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
 
+## 058 additional cost approval (owner — your decisions of 2026-10-30 #4 / #5 / #8 / #9)
+
+Built on `058-additional-cost-approval` (MVP v1.58), stacked on 057; the planner merges after checking (Lane 3). **Clinic billing (H4) — walk it before it goes live.**
+
+- [ ] **Walk it**: the doctor requests an extra crown (400) on an accepted plan → the receptionist records the consent (a guardian, in person, a signed paper) →
+  the doctor and the receptionist cannot approve → the accountant approves in *Billing → Pending approvals* → a per-session plan gains a planned item of 400,
+  a fixed plan an agreement version n+1; approve twice quickly and see one item. Emergency: record a procedure in a visit choosing the request, close the
+  visit — it is not on the invoice; approve — it is billed once at 400; reject another — never billed.
+- [ ] **Two small differences from the spec text**: an emergency procedure can name a request only while it is still pending (an approved request is carried out
+  through its planned item), and the work is one unit (quantity 1) priced at the approved amount; and the Receptionist may read the requests of a plan (Additional Costs Read).
+
 ## 057 pricing agreement (owner — your analysis document and decisions of 2026-10-30)
 
 Built on `057-pricing-agreement` (MVP v1.57), stacked on 056; merge on your word. **Clinic billing (H4) — walk it before the merge.**
