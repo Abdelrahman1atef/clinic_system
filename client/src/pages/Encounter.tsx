@@ -436,7 +436,11 @@ export default function Encounter() {
       followUp.follow_up_date !== savedFollowUp.follow_up_date ||
       followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
 
+  // Audit CLN-04: every visit write names the version of the visit as this page last read it.
+  const version = (): { expected_updated_at: string } => ({ expected_updated_at: encounter.updated_at });
+
   const followUpInput = (): encountersApi.UpdateInput => ({
+    ...version(),
     follow_up_needed: followUp.follow_up_needed,
     follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
     follow_up_notes: followUp.follow_up_notes || undefined,
@@ -447,6 +451,7 @@ export default function Encounter() {
     isOpen
       ? encountersApi.update(encounter.id, followUpInput())
       : encountersApi.updateFollowUp(encounter.id, {
+          ...version(),
           follow_up_needed: followUp.follow_up_needed,
           follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
           follow_up_notes: followUp.follow_up_notes || null,
@@ -456,7 +461,7 @@ export default function Encounter() {
   const flushPending = async () => {
     if (!notesDirty && !followUpDirty) return;
     const updated = notesDirty
-      ? await encountersApi.update(encounter.id, { ...notes, ...(followUpDirty ? followUpInput() : {}) })
+      ? await encountersApi.update(encounter.id, { ...notes, ...version(), ...(followUpDirty ? followUpInput() : {}) })
       : await saveFollowUpRequest();
     setEncounter(updated);
   };
@@ -465,7 +470,7 @@ export default function Encounter() {
     setBusy(true);
     form.reset();
     try {
-      const updated = await encountersApi.update(encounter.id, { ...notes });
+      const updated = await encountersApi.update(encounter.id, { ...notes, ...version() });
       setEncounter(updated);
       toast.show({ variant: 'success', message: t('encounter.notes_saved') });
     } catch (err) {

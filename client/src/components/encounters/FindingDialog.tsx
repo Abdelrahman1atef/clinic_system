@@ -100,7 +100,7 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
       };
       const names: encountersApi.DiagnosisInput = namesLocked ? {} : { name: draft.name, name_ar: draft.name_ar || undefined, code: draft.code || undefined };
       const saved = finding
-        ? await encountersApi.updateDiagnosis(finding.id, { ...names, ...shared })
+        ? await encountersApi.updateDiagnosis(finding.id, { ...names, ...shared, ...(finding.updated_at ? { expected_updated_at: finding.updated_at } : {}) })
         : await encountersApi.addDiagnosis(encounterId, { kind: effectiveKind, ...names, ...shared });
       onSaved(saved);
     } catch (err) {

@@ -59,6 +59,7 @@ export function PlanFormDialog({ open, patientId, encounterId, plan, onClose, on
         // 013 B011-5: send only what changed — an unchanged provider or discount must not trip change control.
         const discount = draft.total_discount === '' ? 0 : Number(draft.total_discount);
         const updated = await treatmentPlansApi.update(plan.id, {
+          ...(plan.updated_at ? { expected_updated_at: plan.updated_at } : {}),
           title: draft.title,
           description: draft.description || undefined,
           notes: draft.notes || undefined,

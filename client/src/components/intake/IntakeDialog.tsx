@@ -108,7 +108,13 @@ export function IntakeDialog({ open, onClose, target, patient, initial, onSaved 
       return;
     }
     const note = notes.trim();
-    const input: IntakeInput = { ...numbers, glucose_timing: numbers.blood_glucose === null ? null : timing, notes: note === '' ? null : note };
+    const input: IntakeInput = {
+      ...numbers,
+      glucose_timing: numbers.blood_glucose === null ? null : timing,
+      notes: note === '' ? null : note,
+      // Audit CLN-04: an edit names the version it started from - values another user saved since are not overwritten.
+      ...(initial?.updated_at ? { expected_updated_at: initial.updated_at } : {}),
+    };
     if (isEmptyIntake(input)) {
       setEmptyError(true);
       return;

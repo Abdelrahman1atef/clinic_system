@@ -41,6 +41,7 @@ export interface SummaryPrescriptions {
 export type NationalIdType = 'national_id' | 'iqama' | 'passport' | 'border_number';
 
 export interface Patient {
+  updated_at?: string;
   id: string;
   patient_number: string;
   first_name: string;
@@ -153,6 +154,8 @@ export interface CreatePatientInput {
 
 /** Spec §7 update (013 B008-2): every registration field except the branch; `null` clears an optional one. */
 export type UpdatePatientInput = {
+  /** Audit C4-27: the version of the patient file as it was read - a file changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   [K in Exclude<keyof CreatePatientInput, 'branch_id'>]?: CreatePatientInput[K] | null;
 };
 

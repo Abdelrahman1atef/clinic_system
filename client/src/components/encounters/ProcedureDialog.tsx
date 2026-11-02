@@ -421,7 +421,9 @@ export function ProcedureDialog({
     try {
       for (const tooth of targets) {
         const input = inputFor(tooth, done === 0);
-        const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
+        const saved = procedure
+          ? await encountersApi.updateProcedure(procedure.id, { ...input, ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) })
+          : await encountersApi.addProcedure(encounterId, input);
         for (const key of saved.warnings ?? []) if (!warnings.includes(key)) warnings.push(key);
         done += 1;
         last = saved;
@@ -464,7 +466,7 @@ export function ProcedureDialog({
     form.reset();
     try {
       // Status only: the server keeps the stored dental fields and reverts linked plan/chart work (§10 rule 5, §11 rule 15).
-      const saved = await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' });
+      const saved = await encountersApi.updateProcedure(procedure.id, { status: 'cancelled', ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) });
       if (saved.warnings && saved.warnings.length > 0) {
         setConfirmingCancel(false);
         setSavedWithWarnings({ saved, again: false });

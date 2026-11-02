@@ -45,6 +45,7 @@ export interface EncounterPatient {
 }
 
 export interface Diagnosis {
+  updated_at?: string;
   id: string;
   encounter_id: string;
   patient_id: string;
@@ -90,6 +91,7 @@ export interface EarlierDiagnosis {
 }
 
 export interface Procedure {
+  updated_at?: string;
   id: string;
   encounter_id: string;
   patient_id: string;
@@ -228,6 +230,8 @@ export interface CreateInput {
 }
 
 export interface UpdateInput {
+  /** Audit CLN-04: the `updated_at` of the visit as it was read - a visit changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   chief_complaint?: string;
   clinical_notes?: string;
   examination_notes?: string;
@@ -238,6 +242,8 @@ export interface UpdateInput {
 }
 
 export interface DiagnosisInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   /** Required unless `catalog_item_id` is given (the server then copies code and names). */
   name?: string;
   code?: string;
@@ -257,6 +263,8 @@ export interface DiagnosisInput {
 }
 
 export interface ProcedureInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   service_id?: string;
   name?: string;
   description?: string;
@@ -298,6 +306,8 @@ export const update = async (id: string, input: UpdateInput): Promise<EncounterD
 
 /** 021 (MVP v1.16 §9 rule 20): only the follow-up — allowed on an in-progress and a completed visit. */
 export interface FollowUpInput {
+  /** Audit CLN-04: the `updated_at` of the visit as it was read - a visit changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   follow_up_needed?: boolean;
   follow_up_date?: string | null;
   follow_up_notes?: string | null;
