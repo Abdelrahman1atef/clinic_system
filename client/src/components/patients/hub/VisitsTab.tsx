@@ -145,7 +145,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                   <TableCell>
                     <span className="flex flex-wrap items-center gap-ds-1">
                       <Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge>
-                      <EditedMark at={e.reopened_at} by={e.reopened_by_user ? providersApi.providerName(e.reopened_by_user, i18n.language) : null} />
+                      <EditedMark at={e.reopened_at} by={e.reopened_by_user ? providersApi.providerName(e.reopened_by_user, i18n.language) : null} reason={(e as { reopen_reason?: string | null }).reopen_reason} />
                     </span>
                   </TableCell>
                   <TableCell className="max-w-[260px] truncate">{e.chief_complaint ?? <span className="text-text-faint">—</span>}</TableCell>

@@ -1568,6 +1568,9 @@
     },
     "edited_after_completion": "Edited after completion",
     "edited_by": "Reopened by {{name}} on {{date}}",
+    "reopen_reason": "Why is it being reopened?",
+    "reopen_reason_hint": "Required, 3-300 characters - shown with the visit in its history.",
+    "edited_reason": "Reason: {{reason}}",
     "edited_on": "Reopened on {{date}}"
   },
   "dental": {

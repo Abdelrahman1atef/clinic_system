@@ -1584,6 +1584,9 @@
     },
     "edited_after_completion": "عُدّلت بعد الإكمال",
     "edited_by": "أعاد فتحها {{name}} في {{date}}",
+    "reopen_reason": "لماذا تُعاد فتحها؟",
+    "reopen_reason_hint": "مطلوب، من 3 إلى 300 حرف - يظهر مع الزيارة في سجلها.",
+    "edited_reason": "السبب: {{reason}}",
     "edited_on": "أُعيد فتحها في {{date}}"
   },
   "dental": {

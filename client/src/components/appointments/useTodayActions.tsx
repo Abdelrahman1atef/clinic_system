@@ -15,7 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { holdBoard } from './boardHold';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
-import { Button, Modal, useToast, type BadgeVariant } from '../ui';
+import { Button, Modal, Textarea, useToast, type BadgeVariant } from '../ui';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
@@ -102,6 +102,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [confirmClose, setConfirmClose] = useState(false);
   // 059 (MVP §9 rule 25): *Reopen visit* from a *Closed visits* row waits for the same confirmation as the visit page.
   const [confirmReopen, setConfirmReopen] = useState(false);
+  // Audit T2-4 (D21): the reason a completed visit is reopened (3-300 characters).
+  const [reopenReason, setReopenReason] = useState('');
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
 
@@ -289,7 +291,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const reopenVisit = () =>
     act('reopen_visit', async () => {
       if (!encounter) return;
-      await encountersApi.reopen(encounter.id);
+      await encountersApi.reopen(encounter.id, reopenReason.trim());
+      setReopenReason('');
       toast.show({ variant: 'success', message: t('today.visit_reopened', { name }) });
       onChanged();
     });
@@ -401,6 +404,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
               <Button variant="secondary" onClick={() => setConfirmReopen(false)}>{t('common.cancel')}</Button>
               <Button
                 isLoading={busy === 'reopen_visit'}
+                disabled={reopenReason.trim().length < 3 || reopenReason.trim().length > 300}
                 onClick={() => {
                   setConfirmReopen(false);
                   void reopenVisit();
@@ -411,7 +415,17 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
             </>
           }
         >
-          <p className="text-md text-text">{t('encounter.reopen_confirm')}</p>
+          <p className="mb-ds-3 text-md text-text">{t('encounter.reopen_confirm')}</p>
+          <Textarea
+            name="reopen_reason"
+            required
+            label={t('encounter.reopen_reason')}
+            hint={t('encounter.reopen_reason_hint')}
+            maxLength={300}
+            value={reopenReason}
+            onChange={(e) => setReopenReason(e.target.value)}
+            rows={2}
+          />
         </Modal>
       )}
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount

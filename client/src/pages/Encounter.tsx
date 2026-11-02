@@ -203,6 +203,8 @@ export default function Encounter() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
+  // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
+  const [reopenReason, setReopenReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
@@ -569,8 +571,9 @@ export default function Encounter() {
   const reopen = async () => {
     setBusy(true);
     try {
-      const updated = await encountersApi.reopen(encounter.id);
+      const updated = await encountersApi.reopen(encounter.id, reopenReason.trim());
       setEncounter(updated);
+      setReopenReason('');
       setCompletionInvoiceId(null);
       setAnsweredBilling(null);
       // 051: an open visit offers the earlier diagnoses — read them for the reopened visit.
@@ -928,7 +931,7 @@ export default function Encounter() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
-            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} />
+            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
@@ -1447,11 +1450,24 @@ export default function Encounter() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>{t('common.cancel')}</Button>
-            <Button isLoading={busy} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
+            <Button isLoading={busy} disabled={confirmAction === 'reopen' && (reopenReason.trim().length < 3 || reopenReason.trim().length > 300)} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
           </>
         }
       >
         <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
+        {confirmAction === 'reopen' && (
+          <SuggestedTextarea
+            suggestions="cancellation_reason"
+            name="reopen_reason"
+            required
+            label={t('encounter.reopen_reason')}
+            hint={t('encounter.reopen_reason_hint')}
+            maxLength={300}
+            value={reopenReason}
+            onValueChange={setReopenReason}
+            rows={2}
+          />
+        )}
       </Modal>
 
       <AppointmentDialog appointment={openedAppointment} onClose={() => setOpenedAppointment(null)} onChanged={setOpenedAppointment} />
