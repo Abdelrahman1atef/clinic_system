@@ -683,6 +683,7 @@
     "other": "أخرى",
     "submit": "تسجيل المريض",
     "duplicate_warning": "تم العثور على مرضى محتملين مكررين:",
+    "same_national_id": "نفس رقم الهوية",
     "emergency_contact": "جهة اتصال الطوارئ",
     "emergency_contact_name": "اسم جهة الاتصال",
     "emergency_contact_phone": "هاتف جهة الاتصال",
@@ -2610,6 +2611,9 @@
       "has_perio": "لديه فحص لثة",
       "has_microbiology": "لديه عينة ميكروبيولوجية",
       "has_clinical_import": "لديه سجل سريري مستورد",
+      "has_derm": "لديه سجلات جلدية",
+      "has_prescriptions": "لديه وصفات طبية",
+      "has_follow_up_entitlement": "لديه استحقاق زيارة متابعة",
       "has_campaign": "كان ضمن حملة",
       "edited": "تم تعديله"
     }

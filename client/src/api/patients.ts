@@ -101,6 +101,8 @@ export interface Patient {
 
 export interface DuplicateMatch {
   id: string;
+  /** Audit CLN-09: why the file was offered - the phone and name, the national ID, or the Arabic name and date of birth. */
+  matched_on?: ('phone_name' | 'national_id' | 'name_ar_dob')[];
   patient_number: string;
   first_name: string;
   last_name: string;
@@ -412,7 +414,7 @@ export const search = async (q: string, branch_id?: string): Promise<Patient[]> 
 export const advancedSearch = async (input: AdvancedSearchInput): Promise<Page<Patient>> =>
   (await api.post<Page<Patient>>('/patients/search', input)).data;
 
-export const duplicates = async (input: { phone: string; first_name: string; last_name: string }): Promise<DuplicateMatch[]> =>
+export const duplicates = async (input: { phone: string; first_name: string; last_name: string; national_id?: string; first_name_ar?: string; last_name_ar?: string; date_of_birth?: string }): Promise<DuplicateMatch[]> =>
   (await api.get<DuplicateMatch[]>('/patients/duplicates', { params: input })).data;
 
 export const get = async (id: string): Promise<Patient> => (await api.get<Patient>(`/patients/${id}`)).data;

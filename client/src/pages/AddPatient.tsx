@@ -14,7 +14,7 @@ import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto'
 import { registrationConsentInput } from '../components/messages/consent';
 
 const DUPLICATE_DEBOUNCE_MS = 500;
-const DUPLICATE_FIELDS = new Set(['phone', 'first_name', 'last_name']);
+const DUPLICATE_FIELDS = new Set(['phone', 'first_name', 'last_name', 'national_id', 'first_name_ar', 'last_name_ar', 'date_of_birth']);
 /** The consent warning stays long enough to reach its *Open Messages* action after the page changes. */
 const CONSENT_WARNING_MS = 10_000;
 
@@ -29,13 +29,18 @@ export default function AddPatient() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savePhoto = useSavePatientPhoto();
 
-  const checkDuplicates = useCallback((phone: string, first_name: string, last_name: string) => {
+  const checkDuplicates = useCallback((next: PatientFormValues) => {
+    const { phone, first_name, last_name } = next;
     if (!phone.trim() || !first_name.trim() || !last_name.trim()) {
       setDuplicates([]);
       return;
     }
     patientsApi
-      .duplicates({ phone, first_name, last_name })
+      .duplicates({
+        phone, first_name, last_name,
+        ...(next.national_id.trim() ? { national_id: next.national_id.trim() } : {}),
+        ...(next.first_name_ar.trim() && next.last_name_ar.trim() && next.date_of_birth ? { first_name_ar: next.first_name_ar.trim(), last_name_ar: next.last_name_ar.trim(), date_of_birth: next.date_of_birth } : {}),
+      })
       .then(setDuplicates)
       .catch(() => setDuplicates([]));
   }, []);
@@ -47,7 +52,7 @@ export default function AddPatient() {
   const onValuesChange = (next: PatientFormValues, field: string) => {
     if (!DUPLICATE_FIELDS.has(field)) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => checkDuplicates(next.phone, next.first_name, next.last_name), DUPLICATE_DEBOUNCE_MS);
+    debounceRef.current = setTimeout(() => checkDuplicates(next), DUPLICATE_DEBOUNCE_MS);
   };
 
   /**
@@ -108,6 +113,7 @@ export default function AddPatient() {
                 {d.first_name} {d.last_name} — {d.patient_number}
               </Link>{' '}
               <span dir="ltr">({d.phone})</span>
+              {d.matched_on?.includes('national_id') && <Badge variant="danger" className="ms-ds-1">{t('add_patient.same_national_id')}</Badge>}
               {/* 013 B008-3: an inactive or deceased match is easy to miss — say so. */}
               {d.status !== 'active' && (
                 <Badge variant="warning" className="ms-ds-1">

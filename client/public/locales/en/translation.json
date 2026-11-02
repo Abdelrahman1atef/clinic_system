@@ -671,6 +671,7 @@
     "other": "Other",
     "submit": "Register Patient",
     "duplicate_warning": "Possible duplicate patients found:",
+    "same_national_id": "Same national ID",
     "emergency_contact": "Emergency contact",
     "emergency_contact_name": "Contact name",
     "emergency_contact_phone": "Contact phone",
@@ -2590,6 +2591,9 @@
       "has_perio": "has a periodontal exam",
       "has_microbiology": "has a microbiology sample",
       "has_clinical_import": "has an imported clinical record",
+      "has_derm": "has dermatology records",
+      "has_prescriptions": "has prescriptions",
+      "has_follow_up_entitlement": "has a follow-up entitlement",
       "has_campaign": "was in a campaign",
       "edited": "was edited"
     }
