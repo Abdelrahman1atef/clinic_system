@@ -317,6 +317,7 @@
     "derm_observation_mismatch": "الملاحظة لآفة أخرى",
     "photo_consent_required": "سجّل موافقة المريض على التصوير (أو أكّد الموافقة الشفهية) قبل إضافة صورة",
     "photo_consent_withdrawn": "سحب المريض موافقته على التصوير — سجّل موافقة جديدة أولًا",
+    "photo_consent_refused": "رفض المريض الموافقة على التصوير - سجّل موافقة جديدة (ومن أعطاها ومتى) قبل التصوير",
     "derm_photo_not_found": "الصورة غير موجودة",
     "derm_document_mismatch": "المستند لمريض آخر",
     "derm_consent_not_found": "موافقة التصوير غير موجودة",

@@ -1,5 +1,6 @@
 import request from 'supertest';
 import app from '../../src/app';
+import { msg } from '../setup/i18n';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -132,6 +133,22 @@ describe('dermatology observations and photographs', () => {
       const again = await request(app).post(`/api/v1/patients/${ctx.patientId}/photo-consents`).set(bearer(ctx.doctorToken)).send({ clinical_record: true, teaching: true, publication: false, consented_on: today() });
       expect(again.status).toBe(201);
       expect((await uploadPhoto(app, ctx.doctorToken, lesionId)).status).toBe(201);
+    });
+
+    // Audit C4-15 (D11): a recorded refusal blocks photographs until a NEW consent is recorded - the verbal tick of the upload cannot override it.
+    it('a recorded refusal blocks photographs even with the verbal tick, until a new consent (with who and when) is recorded', async () => {
+      const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-REFUSE-1', first_name: 'Refuses', last_name: 'Photos', phone: '+966500099111' } });
+      const lesion = (await createLesion(app, ctx.doctorToken, patient.id)).body.data.id as string;
+      const refusal = await request(app).post(`/api/v1/patients/${patient.id}/photo-consents`).set(bearer(ctx.doctorToken)).send({ clinical_record: false, teaching: false, publication: false, consented_on: today() });
+      expect(refusal.status).toBe(201);
+      const ticked = await uploadPhoto(app, ctx.assistantToken, lesion, { verbal_consent: 'true' });
+      expect(ticked.status).toBe(409);
+      expect(ticked.body.message).toBe(msg('errors.photo_consent_refused'));
+      expect(await prisma.dermPhotoConsent.count({ where: { patient_id: patient.id, verbal: true } })).toBe(0);
+      expect((await uploadPhoto(app, ctx.doctorToken, lesion)).status).toBe(409);
+      const again = await request(app).post(`/api/v1/patients/${patient.id}/photo-consents`).set(bearer(ctx.doctorToken)).send({ clinical_record: true, teaching: false, publication: false, consented_on: today(), verbal: true });
+      expect(again.status).toBe(201);
+      expect((await uploadPhoto(app, ctx.doctorToken, lesion)).status).toBe(201);
     });
 
     it('unlinks a photograph (lesion edit) and archives its document, still restorable', async () => {

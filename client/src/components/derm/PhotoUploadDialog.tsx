@@ -28,14 +28,16 @@ export function PhotoUploadDialog({ lesion, observations, consent, encounterId, 
   const [error, setError] = useState<string | null>(null);
   const withdrawn = Boolean(consent?.withdrawn_on);
   const needsConsent = !consent || !consent.allows_photos;
+  // Audit C4-15 (D11): a recorded refusal blocks photographs until a new consent is recorded - the verbal tick does not override it.
+  const refused = Boolean(consent) && !withdrawn && !consent!.clinical_record;
 
   const save = async () => {
     if (!file) {
       setError(t('derm.photo.file_required'));
       return;
     }
-    if (needsConsent && (withdrawn || !verbal)) {
-      setError(withdrawn ? t('derm.photo.consent_withdrawn') : t('derm.photo.consent_required'));
+    if (needsConsent && (withdrawn || refused || !verbal)) {
+      setError(withdrawn ? t('derm.photo.consent_withdrawn') : refused ? t('derm.photo.consent_refused') : t('derm.photo.consent_required'));
       return;
     }
     setError(null);
@@ -64,14 +66,15 @@ export function PhotoUploadDialog({ lesion, observations, consent, encounterId, 
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button isLoading={progress !== null} disabled={needsConsent && withdrawn} onClick={save}>{t('derm.photo.upload')}</Button>
+          <Button isLoading={progress !== null} disabled={needsConsent && (withdrawn || refused)} onClick={save}>{t('derm.photo.upload')}</Button>
         </>
       }
     >
       <div className="space-y-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
         {needsConsent && withdrawn && <Alert variant="warning">{t('derm.photo.consent_withdrawn')}</Alert>}
-        {needsConsent && !withdrawn && (
+        {needsConsent && refused && <Alert variant="warning">{t('derm.photo.consent_refused')}</Alert>}
+        {needsConsent && !withdrawn && !refused && (
           <Alert variant="info">
             <div className="space-y-ds-2">
               <p>{t('derm.photo.no_consent')}</p>

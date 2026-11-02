@@ -317,6 +317,7 @@
     "derm_observation_mismatch": "The observation belongs to another lesion",
     "photo_consent_required": "Record the patient's photo consent (or confirm verbal consent) before adding a photograph",
     "photo_consent_withdrawn": "The patient withdrew photo consent — record a new consent first",
+    "photo_consent_refused": "The patient refused photo consent - record a new consent (with who gave it and when) before photographing",
     "derm_photo_not_found": "Photograph not found",
     "derm_document_mismatch": "The document belongs to another patient",
     "derm_consent_not_found": "Photo consent not found",
