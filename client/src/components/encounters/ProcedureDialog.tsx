@@ -25,6 +25,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import DermSettingsSection from '../derm/DermSettingsSection';
 import { useCurrency } from '../../hooks/useCurrency';
 import { plainAmount } from '../../utils/currencyUnits';
+import { formatMoney } from '../../utils/money';
 import { DiagnosisPicker, autoPickDiagnosis } from './DiagnosisPicker';
 
 /** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
@@ -70,7 +71,7 @@ export function ProcedureDialog({
   open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote,
   diagnoses = NO_DIAGNOSES, earlierDiagnoses = NO_EARLIER, diagnosisRequired = false, onDiagnosisAdded, onOpenDiagnosis,
 }: ProcedureDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const units = useCurrency();
   const { can } = usePermissions();
   const { hasModule } = useEntitlements();
@@ -619,7 +620,7 @@ export function ProcedureDialog({
               setCostRequestId(e.target.value);
               form.clearField('additional_cost_request_id');
             }}
-            options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${c.proposed_amount} ${c.currency}` }))]}
+            options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${formatMoney(c.proposed_amount, c.currency, i18n.language)}` }))]}
           />
         )}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
