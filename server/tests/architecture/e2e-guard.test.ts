@@ -1,7 +1,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { E2E_MARKER, assertSafeToWrite, isE2eEnvFile } from '../../../e2e/guard';
+// e2e/ is outside the server's tsconfig rootDir, so it is loaded at run time (a type import fails `npm run typecheck` with TS6059).
+const { E2E_MARKER, assertSafeToWrite, isE2eEnvFile } = require('../../../e2e/guard') as {
+  E2E_MARKER: string;
+  assertSafeToWrite: (deployDir: string, env?: NodeJS.ProcessEnv) => void;
+  isE2eEnvFile: (content: string) => boolean;
+};
 
 /** Finish plan D1 (audit OPS-07, C7-17): the e2e suite never overwrites a real deployment's deploy/.env or platform master key. */
 describe('e2e overwrite guard', () => {
