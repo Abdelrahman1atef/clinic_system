@@ -347,3 +347,12 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/clinic-web:${{ github.sha }}
           build-args: |
             APP_VERSION=${{ steps.version.outputs.app_version }}
+      # D3 P6: the backup image is a release image too - deploy.sh pulls it by the same tag.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/backup/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/clinic-backup:${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}

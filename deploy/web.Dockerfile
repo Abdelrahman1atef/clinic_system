@@ -67,6 +67,8 @@ RUN mkdir -p /etc/caddy/conf.d
 # 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# D3 P6: deploy.sh reads the release from the image itself - no checkout on the host.
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-web
 
 EXPOSE 80 443
 # D3 P4: picks EDGE_MODE (caddy | proxy) and starts Caddy.

@@ -11,7 +11,10 @@
 #
 #   deploy/scripts/deploy.sh <tag>
 #
-# 029 (R2, R14): exports APP_VERSION (the 12-character source revision) so any image compose builds locally carries it;
+# D3 P6: a deploy needs only this folder (compose files, .env) and a registry - no git checkout. All three images (api, web, backup) are
+# pulled by tag from IMAGE_REGISTRY; the release revision is read from the image's own label; an empty tag and `latest` are refused.
+#
+# 029 (R2, R14): with ALLOW_LOCAL_IMAGES=true, exports APP_VERSION (the 12-character source revision) so any image compose builds locally carries it;
 # with OBSERVABILITY=true in the env file (or the environment) every compose command also uses
 # compose.observability.yaml and the log stack (Loki, Alloy, Grafana) is started after the web proxy — refused when
 # LOG_RETENTION_DAYS is outside 7–90 or the Grafana administrator password file is missing or empty.
@@ -28,6 +31,11 @@ usage() {
 }
 [ "${1:-}" ] || usage
 TAG="$1"
+# D3 P6: no moving tag - rollback.sh records the tag it must come back to.
+if [ "$TAG" = "latest" ]; then
+  echo "refusing the tag \"latest\": a release tag is the immutable revision CI published" >&2
+  exit 1
+fi
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DEPLOY_DIR"
@@ -46,8 +54,6 @@ env_value() {
   grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]#.*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true
 }
 
-# 029 (FR-003, R2): the release version baked into locally built images (CI-published images already carry it).
-export APP_VERSION="${APP_VERSION:-$(git -C "$DEPLOY_DIR/.." rev-parse --short=12 HEAD 2>/dev/null || echo dev)}"
 
 # 029 (R14): the optional log stack.
 OBSERVABILITY="${OBSERVABILITY:-$(env_value OBSERVABILITY)}"
@@ -71,6 +77,12 @@ fi
 ALLOW_LOCAL_IMAGES="${ALLOW_LOCAL_IMAGES:-$(env_value ALLOW_LOCAL_IMAGES)}"
 BUILD_FLAGS=()
 [ "$ALLOW_LOCAL_IMAGES" = "true" ] || BUILD_FLAGS=(--no-build)
+# 029 (FR-003, R2) / D3 P6: only an image built on this host needs a version stamp from the checkout; a pulled image carries its own (label).
+if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
+  export APP_VERSION="${APP_VERSION:-$(git -C "$DEPLOY_DIR/.." rev-parse --short=12 HEAD 2>/dev/null || echo dev)}"
+fi
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-$(env_value IMAGE_REGISTRY)}"
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/clinic}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-120}"
 
 compose() {
@@ -115,7 +127,7 @@ revert_running() {
 # Pulls the tag's images. A failed pull is fatal (REL-02): Compose would otherwise build the release from whatever this server's
 # checkout holds, and the tag would name code nobody built or tested. A local-only tag (the pilot smoke test) says so with
 # ALLOW_LOCAL_IMAGES=true in the environment or the env file.
-if ! compose pull migrate api web; then
+if ! compose pull migrate api web backup; then
   if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
     echo "pull failed - ALLOW_LOCAL_IMAGES=true, using the images already on this host"
   else
@@ -123,17 +135,22 @@ if ! compose pull migrate api web; then
   fi
 fi
 
-# 043 (audit 2026-10-25 BKP-01, BKP-05): a release without backups is a failed release. The backup image is rebuilt
-# from this checkout on every deploy (so fixes to backup.sh / restore.sh / verify-restore reach the server) BEFORE
-# anything changes, and the backup service must be running before the new API replaces the old one. Until 043 a
-# build failure here was only a warning — the backup image could not be built at all and no backup ever ran.
-echo "building the backup image"
-compose build backup || abort "the backup image failed to build"
+# D3 P6: the release revision, read from the pulled image's own label (empty for a local-only tag).
+REVISION="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE_REGISTRY/clinic-api:$TAG" 2>/dev/null || true)"
+[ -z "$REVISION" ] || echo "release $TAG = revision $REVISION"
+
+# 043 (audit 2026-10-25 BKP-01, BKP-05): a release without backups is a failed release. The backup image is part of the release
+# (D3 P6: pulled with the others, so fixes to backup.sh / restore.sh / verify-restore reach the server with the tag) and the backup
+# service must be running before the new API replaces the old one. Only a local-only tag builds it on this host.
+if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
+  echo "building the backup image"
+  compose build backup || abort "the backup image failed to build"
+fi
 
 backup_running() {
   compose ps --status running --services 2>/dev/null | grep -qx backup
 }
-compose up -d backup || abort "the backup service failed to start"
+compose up -d "${BUILD_FLAGS[@]}" backup || abort "the backup service failed to start"
 sleep 5
 backup_running || abort "the backup service is not running (docker compose logs backup)"
 

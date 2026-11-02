@@ -38,6 +38,8 @@ RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
 # the error-tracking release. Passed as a build arg by deploy/scripts/deploy.sh and the CI publish job; `dev` otherwise.
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# D3 P6: deploy.sh reads the release from the image itself - no checkout on the host.
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-api
 
 USER node
 EXPOSE 5000

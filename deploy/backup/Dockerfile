@@ -36,4 +36,9 @@ COPY deploy/backup/restore.sh /restore.sh
 COPY deploy/backup/crontab /etc/crontabs/root
 RUN chmod +x /backup.sh /restore.sh
 
+# D3 P6: named and labelled like the api and web images.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-backup
+
 CMD ["crond", "-f", "-l", "2"]
