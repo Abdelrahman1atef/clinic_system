@@ -10,6 +10,7 @@ import { canMove } from '../../shared/message-status';
 import { emitMessageFailure } from '../../shared/message-events';
 import { personRef } from '../../shared/person';
 import { isStopButton, isStopReply } from '../../shared/marketing';
+import * as messageService from '../message/message.service';
 import { FAIL } from '../message/message.constants';
 import * as consentService from '../consent/consent.service';
 import * as channelService from '../channel/channel.service';
@@ -194,6 +195,8 @@ export interface IncomingMessage {
   type: IncomingType;
   /** A text's body; a quick-reply button's payload and label; an interactive reply's id and title (strings only). */
   values: string[];
+  /** E1 (MSG-07): the id of the message this one replies to (`context.id`) - what ties a STOP on the shared number to one clinic. */
+  contextId: string | null;
 }
 
 const textsOf = (...values: unknown[]): string[] => values.filter((v): v is string => typeof v === 'string');
@@ -235,7 +238,8 @@ export const incomingOf = (payload: unknown): IncomingMessage[] => {
         if (!message || !isIncomingType(type)) continue;
         const from = senderOf(message.from);
         const values = valuesOf(message, type);
-        if (from && values.length) incoming.push({ from, type, values });
+        const contextId = objectOf(message.context)?.id;
+        if (from && values.length) incoming.push({ from, type, values, contextId: typeof contextId === 'string' && contextId !== '' ? contextId : null });
       }
     }
   }
@@ -248,6 +252,22 @@ export const incomingOf = (payload: unknown): IncomingMessage[] => {
  */
 export const isStop = (message: IncomingMessage): boolean =>
   message.type === 'text' ? isStopReply(message.values[0]) : message.values.some((value) => isStopButton(value) || isStopReply(value));
+
+/** E1 (audit MSG-07, decision D8): how long a clinic that messaged a patient from the shared number still counts as one the patient may be opting out of. */
+export const SHARED_STOP_LOOKBACK_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * E1 (audit MSG-07, decision D8): which clinics a STOP on the shared platform number is for. The message the patient replied to
+ * (`context.id`) names the clinic; without it (a plain text reply) every clinic that messaged that patient from the shared number in the last
+ * 30 days is opted out of - the most protective reading for the patient. Nobody, when no clinic did.
+ */
+export const sharedNumberOwners = async (message: IncomingMessage, candidates: readonly string[], now: Date): Promise<string[]> => {
+  if (message.contextId) {
+    const replied = await webhookRepository.organizationOfReplied(message.contextId, candidates);
+    if (replied) return [replied];
+  }
+  return webhookRepository.messagedSince(message.from, candidates, new Date(now.getTime() - SHARED_STOP_LOOKBACK_MS));
+};
 
 /** The `(entry, change)` pairs of a payload, each with the phone number id it was received on. */
 const changesOf = (payload: unknown): Array<{ phoneNumberId: string | null; change: unknown }> => {
@@ -267,8 +287,8 @@ const changesOf = (payload: unknown): Array<{ phoneNumberId: string | null; chan
  * many). Other incoming messages are ignored.
  *
  * 027 (D-1, D-2, P23): each change is routed by the number it was received on to its organisation — a report is matched
- * and a stop applied inside that organisation only; on the platform's shared number a stop belongs to the organisation
- * that last messaged the sender; a number nobody owns is skipped.
+ * and a stop applied inside that organisation only; on the platform's shared number a stop belongs to the clinic whose message the patient
+ * replied to (`context.id`), else to every clinic that messaged them from it in the last 30 days (E1, D8); a number nobody owns is skipped.
  */
 export const receive = async (payload: unknown, now: Date = new Date(), onlyOrganizationId?: string): Promise<{ processed: number; opted_out: number }> => {
   let processed = 0;
@@ -297,11 +317,11 @@ export const receive = async (payload: unknown, now: Date = new Date(), onlyOrga
     for (const message of incomingOf(part)) {
       if (!isStop(message)) continue;
       let organizationIds = owner.organizationIds;
-      if (owner.shared) {
-        const last = await webhookRepository.lastMessagedBy(message.from, owner.organizationIds);
-        organizationIds = last ? [last] : [];
-      }
-      opted_out += await consentService.optOutByWhatsApp(message.from, organizationIds, now);
+      if (owner.shared) organizationIds = await sharedNumberOwners(message, owner.organizationIds, now);
+      opted_out += await consentService.optOutByWhatsApp(message.from, organizationIds, now, async (patientIds, organizationId) => {
+        // E1 (D7): the opt-out is confirmed once, to each patient it switched off (a repeated STOP switches nobody off, so it sends nothing).
+        for (const patientId of patientIds) await messageService.queueOptOutConfirmation(patientId, organizationId, now);
+      });
     }
   }
   return { processed, opted_out };

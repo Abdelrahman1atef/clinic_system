@@ -34,8 +34,9 @@ const contextFor = (job: Job): RequestContext => {
  * same job) while keeping the queuing request's reference as `origin_reference` and the organisation from the job
  * data, when present.
  */
-export const withJobContext = <J extends Job, R>(processor: (job: J) => Promise<R>): ((job: J) => Promise<R>) => {
-  return (job: J) => runWithContext(contextFor(job), () => processor(job));
+export const withJobContext = <J extends Job, R>(processor: (job: J, token?: string) => Promise<R>): ((job: J, token?: string) => Promise<R>) => {
+  // BullMQ hands the processor its lock token as a second argument (a processor that moves its own job - `moveToDelayed` - needs it).
+  return (job: J, token?: string) => runWithContext(contextFor(job), () => processor(job, token));
 };
 
 const startTimes = new WeakMap<Job, bigint>();

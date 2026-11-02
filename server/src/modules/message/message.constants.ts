@@ -52,6 +52,21 @@ export const SKIP = {
   organization_suspended: 'message.skip.organization_suspended',
   /** 028 (MVP v1.23 §25 P37): the plan's monthly message allowance is used up. */
   plan_limit: 'message.skip.plan_limit',
+  /** E1 (audit MSG-03): the message waited in the queue longer than it stays worth sending (an outage or a backlog). */
+  expired: 'message.skip.expired',
+  /** E1 (audit MSG-03): the appointment a reminder is about is cancelled, done, gone or already under way. */
+  appointment_changed: 'message.skip.appointment_changed',
+} as const;
+
+/**
+ * E1 (audit MSG-03): how long a queued message stays worth sending, measured from its creation. After an outage or a backlog the worker skips
+ * what is older - a stale reminder or a night-time campaign does more harm than a missing one. An automatic message (reminder, invoice, follow-up)
+ * is time-bound; a staff message and a campaign message may wait a day.
+ */
+export const EXPIRY_MS = {
+  automatic: 6 * 60 * 60_000,
+  manual: 24 * 60 * 60_000,
+  campaign: 24 * 60 * 60_000,
 } as const;
 export const FAIL = {
   invalid_recipient: 'message.fail.invalid_recipient',

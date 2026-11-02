@@ -44,7 +44,9 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
       },
     ],
   });
-  const stop = () => ({ from: PHONE, id: `wamid.IN${++n}`, timestamp: String(TS), type: 'text', text: { body: 'STOP' } });
+  const stop = (contextId?: string) => ({
+    from: PHONE, id: `wamid.IN${++n}`, timestamp: String(TS), type: 'text', text: { body: 'STOP' }, ...(contextId ? { context: { from: '966500000000', id: contextId } } : {}),
+  });
   const delivered = (id: string) => ({ id, status: 'delivered', timestamp: String(TS), recipient_id: PHONE });
 
   const patientIn = async (branch_id: string, tag: string) =>
@@ -151,13 +153,54 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(await statusOf(messageA)).toBe('sent');
   });
 
-  it('the shared platform number: a STOP opts out only the organisation that last messaged the phone', async () => {
-    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: { in: [orgA, orgB] } }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
-    await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2030-03-16T10:00:00Z') } });
-    await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2030-03-17T10:00:00Z') } });
-    const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
-    expect(res.body.data).toMatchObject({ opted_out: 1 });
-    expect(await marketingOf(patientA)).toBe(true);
-    expect(await marketingOf(patientB)).toBe(false);
+  // E1 (audit MSG-07, decision D8): on the shared platform number a STOP belongs to the clinic whose message the patient replied to; without that
+  // it is applied to every clinic that messaged the patient from the number in the last 30 days.
+  describe('the shared platform number (D8)', () => {
+    beforeEach(async () => {
+      await prisma.tenantChannelSetting.updateMany({ where: { organization_id: { in: [orgA, orgB] } }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
+      await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2030-03-16T10:00:00Z') } });
+      await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2030-03-17T10:00:00Z') } });
+    });
+
+    it('a reply to one clinic\'s message (context.id) opts the patient out of that clinic only', async () => {
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.A1')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 1 });
+      expect(await marketingOf(patientA)).toBe(false);
+      expect(await marketingOf(patientB)).toBe(true);
+    });
+
+    it('a reply to the other clinic\'s message opts out of that one only', async () => {
+      await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.B1')] }));
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(false);
+    });
+
+    it('without context, every clinic that messaged the phone in the last 30 days is opted out of', async () => {
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(res.body.data).toMatchObject({ opted_out: 2 });
+      expect(await marketingOf(patientA)).toBe(false);
+      expect(await marketingOf(patientB)).toBe(false);
+    });
+
+    it('a clinic whose last message to the phone is older than 30 days is left alone', async () => {
+      await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(res.body.data).toMatchObject({ opted_out: 1 });
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(false);
+    });
+
+    it('a context.id that no clinic owns falls back to the 30-day rule', async () => {
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.UNKNOWN')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 2 });
+    });
+
+    it('nobody messaged the phone: nothing changes', async () => {
+      await prisma.message.updateMany({ where: { id: { in: [messageA, messageB] } }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.UNKNOWN')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 0 });
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(true);
+    });
   });
 });

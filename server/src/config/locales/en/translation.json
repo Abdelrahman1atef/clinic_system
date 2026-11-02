@@ -1205,7 +1205,9 @@
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent",
       "organization_suspended": "The clinic is suspended",
-      "plan_limit": "The monthly message allowance of the plan is used up"
+      "plan_limit": "The monthly message allowance of the plan is used up",
+      "expired": "The message waited too long and was not sent",
+      "appointment_changed": "The appointment was cancelled, completed or had already started"
     },
     "fail": {
       "invalid_recipient": "The number or e-mail address is not valid",
@@ -1546,7 +1548,8 @@
       "sms_no_phone": "To stop our offers, contact {{clinic}}.",
       "email": "To stop our offers, call us on {{phone}}.",
       "email_no_phone": "To stop our offers, contact {{clinic}}."
-    }
+    },
+    "opt_out_confirmed": "You will no longer receive our offers. Your appointment and billing messages continue."
   },
   "reports": {
     "invalid_range": "The end date cannot be before the start date",

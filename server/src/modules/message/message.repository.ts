@@ -216,6 +216,11 @@ const SENDING_SELECT = {
   template_params: true,
   template: { select: { whatsapp_template_name: true } },
   branch: { select: { organization_id: true } },
+  /** E1 (MSG-03): when it was queued, what it is about, and the clinic's clock and windows - the worker re-checks them at sending time. */
+  created_at: true,
+  related_entity_type: true,
+  related_entity_id: true,
+  organization: { select: { timezone: true, message_window_start: true, message_window_end: true, marketing_window_start: true, marketing_window_end: true } },
   patient: { select: { id: true, patient_number: true, status: true, ...NAMES } },
   /**
    * 024 research R12: a campaign message is skipped once its campaign is cancelled (the worker checks before sending);
@@ -226,6 +231,10 @@ const SENDING_SELECT = {
 } satisfies Prisma.MessageSelect;
 
 export type SendingRow = Prisma.MessageGetPayload<{ select: typeof SENDING_SELECT }>;
+
+/** E1 (MSG-03): the state of the appointment a reminder is about - `null` when it no longer exists. */
+export const findAppointmentState = (id: string) =>
+  prisma.appointment.findUnique({ where: { id }, select: { status: true, date: true, start_time: true } });
 
 export const findForSending = (id: string) => prisma.message.findUnique({ where: { id }, select: SENDING_SELECT });
 
@@ -321,6 +330,35 @@ export const findLastWhatsAppOrganizationForPhone = async (e164: string, organiz
     if (row?.sent_at && (!latest || row.sent_at > latest.sentAt)) latest = { organizationId, sentAt: row.sent_at };
   }
   return latest?.organizationId ?? null;
+};
+
+/**
+ * E1 (audit MSG-07, decision D8): of the candidate organisations, the one whose WhatsApp message carries this provider id - the message a
+ * patient replied to (`context.id` of the incoming message). Null when none does.
+ */
+export const findOrganizationOfWhatsAppMessage = async (provider_message_id: string, organizationIds: readonly string[]): Promise<string | null> => {
+  for (const organizationId of organizationIds) {
+    const row = await runAsOrganization(organizationId, () =>
+      prisma.message.findFirst({ where: { channel: 'whatsapp', provider_message_id, branch: { organization_id: organizationId } }, select: { id: true } })
+    );
+    if (row) return organizationId;
+  }
+  return null;
+};
+
+/** E1 (audit MSG-07, decision D8): every candidate organisation whose WhatsApp message went to this number since `since`. */
+export const findWhatsAppOrganizationsForPhoneSince = async (e164: string, organizationIds: readonly string[], since: Date): Promise<string[]> => {
+  const found: string[] = [];
+  for (const organizationId of organizationIds) {
+    const row = await runAsOrganization(organizationId, () =>
+      prisma.message.findFirst({
+        where: { channel: 'whatsapp', recipient: e164, sent_at: { gte: since }, branch: { organization_id: organizationId } },
+        select: { id: true },
+      })
+    );
+    if (row) found.push(organizationId);
+  }
+  return found;
 };
 
 /**

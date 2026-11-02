@@ -907,6 +907,38 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
   }
 };
 
+/**
+ * E1 (audit MSG-08, decision D7): after a patient's STOP the clinic confirms the opt-out once - one WhatsApp text in the patient's language,
+ * queued like any other message (consent, window and expiry are checked by the worker). Nothing when WhatsApp is not set up, the patient has no
+ * usable number or is inactive. The caller runs as the patient's organisation. Never throws: a confirmation is a courtesy, the opt-out already happened.
+ */
+export const queueOptOutConfirmation = async (patient_id: string, organization_id: string, now: Date = new Date()): Promise<boolean> => {
+  try {
+    const patient = await messageRepository.findPatient(patient_id, organization_id);
+    if (!patient || patient.status !== 'active') return false;
+    if (!(await isChannelAvailable(organization_id, 'whatsapp'))) return false;
+    const recipient = recipientFor('whatsapp', patient, patient.branch.country);
+    if (!recipient.valid) return false;
+    const language = languageOf(patient.preferred_language);
+    const row = await messageRepository.create({
+      branch_id: patient.branch_id,
+      patient_id: patient.id,
+      template_type: 'general',
+      sent_by: null,
+      channel: 'whatsapp',
+      recipient: recipient.recipient as string,
+      body: i18next.getFixedT(language)('campaign.opt_out_confirmed').slice(0, bodyLimit('whatsapp')),
+      status: 'queued',
+      language,
+      dedup_key: `optout-confirm:${patient.id}:${isoDate(now)}`,
+    });
+    await enqueueQuietly([row.id], organization_id);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** 028: an automatic message is created as the organisation it names (row-level security). */
 export const queueAutomatic = (input: AutomaticInput, now: Date = new Date(), options: { enqueue?: boolean } = {}): Promise<AutomaticResult> =>
   runAsOrganization(input.organization_id, () => queueAutomaticIn(input, now, options));
