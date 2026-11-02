@@ -70,8 +70,7 @@ describe('API image health check (P8)', () => {
 // D3 P10 (audit SEC-08 / C7-24): the scheduled backup does not get the API's whole environment.
 describe('backup container environment (P10)', () => {
   const compose = read('deploy/compose.yaml');
-  const backup = compose.slice(compose.indexOf('
-  backup:'), compose.indexOf('# ---- local-services profile'));
+  const backup = compose.slice(compose.indexOf('\n  backup:'), compose.indexOf('# ---- local-services profile'));
 
   it('lists the few variables it needs and no longer loads the API env file', () => {
     expect(backup).not.toMatch(/env_file: \.env/);
@@ -82,8 +81,7 @@ describe('backup container environment (P10)', () => {
   });
 
   it('keeps an optional, never-committed file for rclone remotes configured through the environment', () => {
-    expect(backup).toMatch(/path: \.env\.backup
-\s+required: false/);
+    expect(backup).toMatch(/path: \.env\.backup\n\s+required: false/);
   });
 
   it('restore.sh runs verify-restore with development defaults and a placeholder JWT secret instead of the API environment', () => {
