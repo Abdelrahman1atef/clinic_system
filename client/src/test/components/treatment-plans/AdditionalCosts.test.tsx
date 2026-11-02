@@ -37,6 +37,7 @@ const holding = (...grants: string[]) => ({ ...adminUser, permissions: ['patient
 const doctor = holding('additional_costs:read', 'additional_costs:request', 'additional_costs:record_consent');
 const desk = holding('additional_costs:read', 'additional_costs:record_consent');
 const finance = holding('additional_costs:read', 'additional_costs:approve');
+const owner = holding('additional_costs:read', 'additional_costs:request', 'additional_costs:record_consent', 'additional_costs:approve');
 
 const renderCard = (user = doctor, status = 'accepted', onPlanChanged = vi.fn()) =>
   renderPage(<AdditionalCostsCard planId="p1" planStatus={status} onPlanChanged={onPlanChanged} />, { route: '/x', path: '/x', user });
@@ -171,6 +172,25 @@ describe('additional costs (058)', () => {
       renderCard(finance, 'accepted');
       await waitFor(() => expect(costsApi.forPlan).toHaveBeenCalledTimes(2));
       expect(screen.queryByTestId('additional-costs-card')).toBeNull();
+    });
+
+    it('Arabic: the consent and decision dialogs write the amount as money (Arabic-Indic digits, the riyal sign), not as Latin text', async () => {
+      const u = userEvent.setup();
+      await switchLanguage('ar');
+      vi.mocked(costsApi.forPlan).mockResolvedValue([cost(), consented({ id: 'c2' })]);
+      renderCard(owner);
+      const items = await screen.findAllByTestId('additional-cost');
+      await u.click(within(items[0]).getByRole('button', { name: 'تسجيل الموافقة' }));
+      let dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('٤٠٠');
+      expect(dialog).not.toHaveTextContent('400.00');
+      expect(dialog).not.toHaveTextContent('SAR');
+      await u.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await u.click(within(items[1]).getByRole('button', { name: 'اعتماد' }));
+      dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('٤٠٠');
+      expect(dialog).not.toHaveTextContent('400.00');
     });
 
     it('Arabic: the title, the chip and the actions are translated', async () => {

@@ -277,5 +277,19 @@ describe('additional cost approval (058)', () => {
       const doctorNotice = await prisma.notification.findFirst({ where: { user_id: ctx.doctor.id, event_key: `additional-cost:${id}:approved` } });
       expect(doctorNotice?.action_url).toBe(`/treatment-plans/${plan.id}`);
     });
+
+    it('an Arabic reader gets the amount in Arabic-Indic digits and the currency by name, an English reader the plain amount', async () => {
+      const plan = await acceptedPlan(await newPatient());
+      const id = (await ask(plan.id, { proposed_amount: '1250.50' })).body.data.id as string;
+      await consent(id);
+      const read = (lang: string) => request(app).get('/api/v1/notifications').set(bearer(ctx.accountant.token)).set('Accept-Language', lang);
+      const bodyOf = async (lang: string) => {
+        const res = await read(lang);
+        const item = (res.body.data.items as { body: string; action_url: string }[]).find((n) => n.action_url === '/billing/approvals' && n.body.includes(lang === 'ar' ? '١٢٥٠٫٥٠' : '1250.50'));
+        return item?.body ?? '';
+      };
+      expect(await bodyOf('ar')).toMatch(/١٢٥٠٫٥٠ ريال/);
+      expect(await bodyOf('en')).toContain('1250.50 SAR');
+    });
   });
 });
