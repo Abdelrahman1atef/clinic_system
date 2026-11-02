@@ -49,8 +49,8 @@
 
 ## Phase 8: Polish
 
-- [ ] T025 Docs: `phases.md`, `specs/README.md` row, `docs/status-report.md` row, `CLAUDE.md` `# 058` block, `docs/todo-later.md` (walk only; the planner decisions are already approved)
-- [ ] T026 Gate (one test process at a time): server tsc + lint, Jest one file per process, migration safety, client tsc / lint / 4 shards / build:check; numbers into `quickstart.md`
+- [X] T025 Docs: `phases.md`, `specs/README.md` row, `docs/status-report.md` row, `CLAUDE.md` `# 058` block, `docs/todo-later.md` (walk only; the planner decisions are already approved)
+- [X] T026 Gate (one test process at a time): server tsc + lint, Jest one file per process, migration safety, client tsc / lint / 4 shards / build:check; numbers into `quickstart.md`
 
 ## Dependencies
 
