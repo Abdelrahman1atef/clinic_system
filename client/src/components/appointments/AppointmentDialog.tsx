@@ -274,6 +274,10 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           {t('appointments.complete_without_visit.action')}
         </Button>
       )}
+      {/* The desk is told why there is no Complete button, instead of the action silently missing. */}
+      {canUpdate && allows('completed') && a.encounter === null && !isApprover && (
+        <p className="basis-full text-sm text-text-secondary" data-testid="complete-needs-visit">{t('appointments.complete_without_visit.staff_hint')}</p>
+      )}
       {canUpdate && allows('completed') && a.encounter !== null && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.complete(a.id))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />

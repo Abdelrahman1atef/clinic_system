@@ -494,7 +494,8 @@
       "confirm": "Complete",
       "hint": "{{name}} has no visit. A closed appointment normally has a record; completing it without one is kept with your reason and listed in Visits to invoice.",
       "reason": "Reason",
-      "reason_hint": "Required, {{min}}-{{max}} characters."
+      "reason_hint": "Required, {{min}}-{{max}} characters.",
+      "staff_hint": "This appointment has no visit, so it cannot be completed here. The doctor opens a visit and closes it; an Owner or Admin can complete it with a reason."
     },
     "admit_unpaid": {
       "action": "Let in without payment",
