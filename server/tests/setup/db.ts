@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { TEST_DATABASE_URL } from './env';
+import { truncateTables } from './truncate';
 import { closeAudit, drainAudit } from '../../src/modules/audit/audit.queue';
 import { closeMessages } from '../../src/modules/message/message.queue';
 import { closeCampaigns } from '../../src/modules/campaign/campaign.queue';
@@ -33,7 +34,7 @@ export const resetDb = async () => {
   // the quiet audit write is allowed to lose; the TRUNCATE settles again and retries.
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+      await truncateTables(prisma, list);
       break;
     } catch (err) {
       if (attempt >= 3 || !String((err as Error).message).includes('40P01')) throw err;

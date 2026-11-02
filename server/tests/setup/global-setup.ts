@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
 import { ensureRoles } from '../../src/cli/db-roles';
+import { truncateTables } from './truncate';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the
@@ -59,7 +60,7 @@ export default async function globalSetup() {
     );
     if (tables.length > 0) {
       const list = tables.map((t) => `"${t.tablename}"`).join(', ');
-      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+      await truncateTables(prisma, list);
     }
   } finally {
     await prisma.$disconnect();
