@@ -42,7 +42,7 @@ const PUBLIC: Route[] = [
   // 034 (§6 rule 27, §25 L3, L18): the hand-over code, the single-use export download token and the proxy's certificate
   // question (private network, optional shared token) are their own credentials.
   { method: 'post', path: '/api/v1/auth/handoff/redeem' },
-  { method: 'get', path: '/api/v1/tenant-exports/download/:token' },
+  { method: 'get', path: '/api/v1/tenant-exports/download' },
   { method: 'get', path: '/internal/tls-ask' },
   // 035 (§6 rule 29): the clinic chooser's single-use token is its own credential (issued after a proven password).
   { method: 'post', path: '/api/v1/auth/choose' },

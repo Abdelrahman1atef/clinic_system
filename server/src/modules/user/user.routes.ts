@@ -47,6 +47,6 @@ router.get('/:id/avatar', validateUserId, validateRequest, getAvatar);
 export const invitationAcceptRoutes = Router({ caseSensitive: true });
 invitationAcceptRoutes.post('/invitations/accept', publicAddressLimit, validateAcceptInvitation, validateRequest, acceptInvitation);
 // 035 (§6 rule 32): which form the invitation page shows (nothing is spent) — under the same address limit.
-invitationAcceptRoutes.get('/invitations/:token', publicAddressLimit, validateInvitationToken, validateRequest, invitationInfo);
+invitationAcceptRoutes.get('/invitations', publicAddressLimit, validateInvitationToken, validateRequest, invitationInfo);
 
 export default router;

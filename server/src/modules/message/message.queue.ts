@@ -36,6 +36,17 @@ import {
 export const MESSAGES_QUEUE = queueName('messages');
 export const SEND_JOB = 'message:send';
 
+/**
+ * D2: `message.dispatch.failed` used to log `channel: 'unknown'` - the failed-job event has no row. The worker remembers each message's
+ * channel while it works on it, and the event reads it back (bounded: the oldest entries go first).
+ */
+const channelByMessage = new Map<string, string>();
+export const rememberChannel = (id: string, channel: string): void => {
+  channelByMessage.set(id, channel);
+  if (channelByMessage.size > 1000) channelByMessage.delete(channelByMessage.keys().next().value as string);
+};
+export const channelOfMessage = (id: string): string => channelByMessage.get(id) ?? 'unknown';
+
 export interface SendJobData {
   id: string;
   /** 027: the organisation, for the fair-share priority and its in-flight count (absent on recovered jobs). */
@@ -155,6 +166,7 @@ export const processMessage = async (id: string, now: Date = new Date()): Promis
 
 const processOwnMessage = async (id: string, now: Date): Promise<ProcessOutcome> => {
   const row = await messageRepository.findForSending(id);
+  if (row) rememberChannel(id, row.channel);
   if (!row || row.status !== 'queued') return 'noop';
 
   // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic sends nothing — what was queued before is marked skipped.
@@ -235,7 +247,7 @@ export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
       // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
       const maxAttempts = job?.opts?.attempts ?? 1;
       const willRetry = (job?.attemptsMade ?? 0) < maxAttempts && !(err instanceof UnrecoverableError);
-      if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: 'unknown', will_retry: willRetry });
+      if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: channelOfMessage(job.data.id), will_retry: willRetry });
       if (!willRetry) {
         if (job?.data.org) void fairness.release(job.data.org);
         void reportError(err, { extra: { queue: 'message', jobId: job?.id } });

@@ -36,8 +36,8 @@ export const acceptInvitation = async (req: Request, res: Response) => {
   return sendSignInResult(res, result);
 };
 
-/** Public (`GET /api/public/invitations/:token`, 035): which form the invitation page shows. */
-export const invitationInfo = async (req: Request, res: Response) => successResponse(res, await userService.invitationInfo(String(req.params.token)));
+/** Public (`GET /api/public/invitations?token=`, 035): which form the invitation page shows. */
+export const invitationInfo = async (req: Request, res: Response) => successResponse(res, await userService.invitationInfo(String(req.query.token)));
 
 /** `PUT /users/me/sign-in-email` (035, §6 rule 33): the person's own sign-in e-mail, with the current password. */
 export const changeMySignInEmail = async (req: Request, res: Response) => {

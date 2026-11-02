@@ -17,3 +17,11 @@ Fonts/
 *.tar
 *.tar.gz
 *.tgz
+# D2 (audit SEC-09): archives and the mounted secrets never enter a build context.
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.dump
+deploy/secrets
