@@ -28,7 +28,7 @@ const siteBlock = (text: string, header: string): string => {
 
 describe('public site in the proxy (031 T037)', () => {
   const caddy = read('Caddyfile');
-  const site = siteBlock(caddy, '{$PUBLIC_SITE_ADDRESS:localhost:8443}');
+  const site = siteBlock(caddy, '{$EDGE_SCHEME}{$PUBLIC_SITE_ADDRESS:localhost:8443}');
   const code = site
     .split(/\r?\n/)
     .map((line) => line.replace(/#.*$/, '').trim())

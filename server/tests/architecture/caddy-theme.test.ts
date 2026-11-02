@@ -33,7 +33,8 @@ const sites = (text: string): string[] => {
   });
   const blocks: string[] = [];
   for (let i = 0; i < lines.length; i += 1) {
-    if (!/^\{\$[A-Z_]+[^}]*\}\s*\{$/.test(lines[i])) continue;
+    // D3 P4: every site address is prefixed by `{$EDGE_SCHEME}` (empty with Caddy-terminated TLS, `http://` behind a balancer).
+    if (!/^(\{\$EDGE_SCHEME\})?\{\$[A-Z_]+[^}]*\}\s*\{$/.test(lines[i])) continue;
     blocks.push(bodyAt(lines, i).replace(/^\s*import ([a-z_]+)\s*$/gm, (whole, name: string) => snippets.get(name) ?? whole));
   }
   return blocks;

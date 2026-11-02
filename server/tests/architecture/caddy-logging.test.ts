@@ -61,14 +61,24 @@ const flatten = (block: Block, snippets: Map<string, Block>): string[] => {
 const main = parse(read('Caddyfile'));
 const logsSite = parse(read('observability/logs.caddy'));
 const snippets = new Map(main.children.filter((b) => /^\(.+\)$/.test(b.header)).map((b) => [b.header.slice(1, -1), b]));
+// D3 P4: the on-demand catch-all site lives in the caddy mode file's `edge_sites` snippet; its body is checked like every other site.
+const caddyMode = parse(read('modes/caddy.caddy'));
+const edgeSites = caddyMode.children.find((b) => b.header === '(edge_sites)')!;
 const sites = [
   ...main.children.filter((b) => b.header !== '' && !/^\(.+\)$/.test(b.header)).map((b) => ({ file: 'Caddyfile', block: b })),
+  ...edgeSites.children.map((b) => ({ file: 'modes/caddy.caddy', block: b })),
   ...logsSite.children.map((b) => ({ file: 'observability/logs.caddy', block: b })),
 ];
 
 describe('reverse-proxy access log (029 T024, R8)', () => {
   it('finds the clinic app, console and log screen sites', () => {
-    expect(sites.map((s) => s.block.header)).toEqual(['{$SITE_ADDRESS}', 'https://', '{$ADMIN_ADDRESS:admin.localhost}', '{$PUBLIC_SITE_ADDRESS:localhost:8443}', '{$LOGS_HOST:logs.localhost}']);
+    expect(sites.map((s) => s.block.header)).toEqual([
+      '{$EDGE_SCHEME}{$SITE_ADDRESS}',
+      '{$EDGE_SCHEME}{$ADMIN_ADDRESS:admin.localhost}',
+      '{$EDGE_SCHEME}{$PUBLIC_SITE_ADDRESS:localhost:8443}',
+      'https://',
+      '{$LOGS_HOST:logs.localhost}',
+    ]);
   });
 
   it.each(sites.map((s) => [`${s.file} ${s.block.header}`, s.block] as const))('%s has a JSON access log that strips the query and headers', (_name, block) => {
