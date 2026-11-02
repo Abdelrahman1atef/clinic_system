@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { execSync } from 'child_process';
 import { expandEnvVars } from './expand-env';
+import { parseRedisUrl } from './redis-url';
 
 dotenv.config();
 // The three database URLs may reference DB_* values (`${DB_PASSWORD}`); Prisma gets them explicitly, so expand here.
@@ -118,6 +119,9 @@ export const SELLER_PLACEHOLDERS = {
   SELLER_CITY: 'Riyadh',
 } as const;
 
+// D3 P2: parsed once, before the object below reads it (an invalid REDIS_URL stops the start-up with a clear message).
+const redisUrl = parseRedisUrl(process.env.REDIS_URL);
+
 export const env = {
   NODE_ENV: nodeEnv,
   PORT: parseInt(optional('PORT', '5000'), 10),
@@ -137,14 +141,17 @@ export const env = {
   SMTP_USER: process.env.SMTP_USER || undefined,
   SMTP_PASSWORD: process.env.SMTP_PASSWORD || undefined,
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@clinic.local'),
-  REDIS_HOST: optional('REDIS_HOST', 'localhost'),
-  REDIS_PORT: parseInt(optional('REDIS_PORT', '6379'), 10),
-  REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
-  /** D1 (audit OPS-10, C7-20): a managed Redis often needs TLS and an ACL user - `REDIS_TLS=true`, `REDIS_USERNAME`. */
-  REDIS_TLS: flag('REDIS_TLS', false),
-  REDIS_USERNAME: process.env.REDIS_USERNAME || undefined,
+  // D3 P2: `REDIS_URL` (redis:// or rediss://) wins over the individual variables, which keep working as before.
+  REDIS_HOST: redisUrl?.host ?? optional('REDIS_HOST', 'localhost'),
+  REDIS_PORT: redisUrl?.port ?? parseInt(optional('REDIS_PORT', '6379'), 10),
+  REDIS_PASSWORD: redisUrl?.password ?? (process.env.REDIS_PASSWORD || undefined),
+  /** D1 (audit OPS-10, C7-20): a managed Redis often needs TLS and an ACL user - `REDIS_TLS=true` (or `rediss://`), `REDIS_USERNAME`. */
+  REDIS_TLS: redisUrl?.tls || flag('REDIS_TLS', false),
+  REDIS_USERNAME: redisUrl?.username ?? (process.env.REDIS_USERNAME || undefined),
+  /** D3 P2: a PEM file with the CA that signed a private Redis' certificate (managed services usually use a public CA and need none). */
+  REDIS_TLS_CA_FILE: process.env.REDIS_TLS_CA_FILE || undefined,
   /** Logical Redis database; tests use a separate index so flushing never touches development data. */
-  REDIS_DB: parseInt(optional('REDIS_DB', '0'), 10),
+  REDIS_DB: redisUrl?.db ?? parseInt(optional('REDIS_DB', '0'), 10),
   /** 029 (R3): validated; `debug` in development, `info` everywhere else. */
   LOG_LEVEL: oneOf<LogLevel>('LOG_LEVEL', LOG_LEVELS, nodeEnv === 'development' ? 'debug' : 'info'),
   /** 029 (R3): `json` (one object per line) everywhere but development, where `pretty` is the readable default. */

@@ -10,6 +10,7 @@ import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
+import { checkEvictionPolicy } from './shared/redis-options';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
 import { startDevClock } from './modules/dev/dev.clock';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
@@ -81,6 +82,8 @@ const startServer = async () => {
 
     await redisClient.ping();
     logger.info('Redis ping successful');
+    // D3 P2: the queues and sessions need `noeviction`; a managed Redis often defaults to an evicting policy - say so (never stops the start).
+    await checkEvictionPolicy(redisClient);
 
     // 055: the development clock shift, restored from Redis before any queue or scheduler reads the time.
     if (isDevClockEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL })) {
