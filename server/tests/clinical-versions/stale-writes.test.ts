@@ -110,6 +110,18 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).status).toBe('completed');
     });
 
+    it('the completion billing hook runs exactly once under that race: one draft invoice with one line for the procedure (A1 lock order kept)', async () => {
+      const { visit, procedure } = await visitWithProcedure();
+      await Promise.all([owner('post', `encounters/${visit.id}/complete`), owner('post', `encounters/${visit.id}/complete`), owner('post', `encounters/${visit.id}/complete`)]);
+      const invoices = await prisma.invoice.findMany({ where: { encounter_id: visit.id }, include: { items: true } });
+      expect(invoices).toHaveLength(1);
+      expect(invoices[0].items.filter((i) => i.procedure_id === procedure.id)).toHaveLength(1);
+      // The visit is still billable afterwards: sending/refreshing finds that one draft, never a second invoice.
+      const again = await owner('post', `encounters/${visit.id}/invoice`);
+      expect(again.status).toBe(200);
+      expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(1);
+    });
+
     it('completing and cancelling at once: exactly one wins and the visit ends in that status', async () => {
       const { visit } = await visitWithProcedure();
       const [complete, cancel] = await Promise.all([owner('post', `encounters/${visit.id}/complete`), owner('post', `encounters/${visit.id}/cancel`, { reason: 'Patient left' })]);

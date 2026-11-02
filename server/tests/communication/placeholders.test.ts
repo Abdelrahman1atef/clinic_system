@@ -1,7 +1,7 @@
 import fixture from '../fixtures/message-placeholders-reference.json';
 import {
   ALLOWED_BY_TYPE, BODY_LIMITS, COMMON, PLACEHOLDERS, SUBJECT_LIMIT, TEMPLATE_TYPES,
-  bodyLimit, extractPlaceholders, formatAmount, formatDate, formatPrescriptionLines, formatTime, invalidPlaceholders, render,
+  bodyLimit, currencyName, extractPlaceholders, formatAmount, formatDate, formatPrescriptionLines, formatTime, invalidPlaceholders, render,
   type MessageChannelName, type MessageLanguage, type PlaceholderValues, type PrescriptionLine, type TemplateType,
 } from '../../src/shared/message-placeholders';
 import { MessageTemplateType } from '@prisma/client';
@@ -68,5 +68,23 @@ describe('message placeholders', () => {
       const words = (s: string) => s.replace(/[,،]/g, ' ').split(/\s+/).filter(Boolean);
       expect(words(formatDate(c.iso, c.lang as MessageLanguage))).toEqual(words(intl));
     }
+  });
+});
+
+/** The bell writes an amount's currency by name for an Arabic reader (additional-cost and bill notices): all eight operating currencies, the code for any other. */
+describe('currency names', () => {
+  it('names SAR, AED, KWD, QAR, BHD, OMR, EGP and JOD in Arabic, and keeps the ISO code in English', () => {
+    const arabic: Record<string, string> = { SAR: 'ريال', AED: 'درهم', KWD: 'دينار', QAR: 'ريال', BHD: 'دينار', OMR: 'ريال', EGP: 'جنيه', JOD: 'دينار' };
+    for (const [code, name] of Object.entries(arabic)) {
+      expect(currencyName(code, 'ar')).toBe(name);
+      expect(currencyName(code, 'en')).toBe(code);
+    }
+  });
+
+  it('falls back to the ISO code for any other currency, whatever its case or spacing', () => {
+    expect(currencyName('usd', 'ar')).toBe('USD');
+    expect(currencyName(' EUR ', 'ar')).toBe('EUR');
+    expect(formatAmount('12.345', 'KWD', 'ar')).toBe('12.345 دينار');
+    expect(formatAmount('12.5', 'USD', 'ar')).toBe('12.50 USD');
   });
 });

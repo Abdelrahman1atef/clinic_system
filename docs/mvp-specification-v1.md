@@ -1,6 +1,6 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.62 (1.62 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
+> **Document Version:** 1.61.1 (1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
 > clinical writes at the version the writer saw: a write may carry `expected_updated_at` (the record's `updated_at` as the client read it); a
 > record changed since answers 409 `errors.stale_write` and is never overwritten (the patient file with its allergy lists, the visit's notes and
 > follow-up, findings, procedures, tooth records, treatment plans, the visit intake); visit status moves are decided once; a plan transition
@@ -2525,7 +2525,7 @@ Appointment → Completed
     Sending never changes the encounter's or the appointment's status (the appointment stays In-progress until *Close
     visit*); a cancelled visit cannot be sent; a closed one is billed by the desk (*Create invoice*, §12 rule 13). Work
     added after the visit's invoice was issued — also after a reopen — goes on a supplementary invoice (§12 rule 39).
-29. *v1.62* (audit CLN-04, C4-27, C4-25) — **Writes at the version the writer saw.** A clinical write may carry `expected_updated_at`, the
+29. *v1.61.1* (audit CLN-04, C4-27, C4-25) — **Writes at the version the writer saw.** A clinical write may carry `expected_updated_at`, the
     `updated_at` of the record as the client read it. When the record has been changed since, the write is refused with 409
     `errors.stale_write` and nothing is saved (the client reloads); the check is made in the update itself, so two writers holding one version
     cannot both win. It covers `PUT /patients/:id` (the allergy and chronic lists included), `PUT /encounters/:id` and its follow-up,
@@ -5514,9 +5514,9 @@ migrations/
 | 9 | *v1.49* — A linked diagnosis's visit cancelled later | The link stays; that diagnosis is not offered or accepted for new links |
 | 10 | *v1.49* — One service on several teeth | One procedure per tooth, quantity 1 each; spanning work keeps its quantity (§9 rule 27) |
 | 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Open* |
-| 12 | *v1.62* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
-| 13 | *v1.62* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
-| 14 | *v1.62* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
+| 12 | *v1.61.1* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
+| 13 | *v1.61.1* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
+| 14 | *v1.61.1* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
 
 ### Dental Chart (*v1.9*)
 

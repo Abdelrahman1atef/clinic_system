@@ -18,7 +18,8 @@ import * as invoicesApi from '../api/invoices';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
-import { isApiError } from '../api/client';
+import { isApiError, isStaleWrite } from '../api/client';
+import { StaleVisitNotice } from '../components/encounters/StaleVisitNotice';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -153,6 +154,9 @@ export default function Encounter() {
   const [notes, setNotes] = useState({ chief_complaint: '', clinical_notes: '', examination_notes: '' });
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
   const [busy, setBusy] = useState(false);
+  // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
+  const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
+  const [latest, setLatest] = useState<encountersApi.EncounterDetail | null>(null);
   // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
   const [caseBusy, setCaseBusy] = useState(false);
 
@@ -466,15 +470,32 @@ export default function Encounter() {
     setEncounter(updated);
   };
 
+  /** Audit CLN-04: takes the visit as it stands now (the next save is made on that version) and keeps what the person typed in the fields. */
+  const reloadVisit = async () => {
+    setBusy(true);
+    try {
+      const fresh = await encountersApi.get(encounter.id);
+      setEncounter(fresh);
+      setLatest(fresh);
+      setStale('reloaded');
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveNotes = async () => {
     setBusy(true);
     form.reset();
     try {
       const updated = await encountersApi.update(encounter.id, { ...notes, ...version() });
       setEncounter(updated);
+      setStale(null);
       toast.show({ variant: 'success', message: t('encounter.notes_saved') });
     } catch (err) {
-      form.setFromError(err);
+      if (isStaleWrite(err)) setStale('stale');
+      else form.setFromError(err);
     } finally {
       setBusy(false);
     }
@@ -1067,6 +1088,7 @@ export default function Encounter() {
       </div>
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
+      {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
 
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
