@@ -119,3 +119,12 @@ docker compose -f deploy/compose.yaml ps
 Confirm `api`/`web` are healthy and the version behaving as expected (walk one or two screens). Keep
 `deploy/.release-previous` and `deploy/.env`'s `IMAGE_TAG` as the source of truth for "what is running now" — do
 not hand-edit `IMAGE_TAG` outside these two scripts, or the next rollback will record the wrong previous tag.
+
+## Moving a pinned image (D3 P10)
+
+Every third-party image (the Dockerfiles' base images and the Compose services: Postgres, Redis, MinIO, Loki, Alloy, Grafana, the
+Docker socket proxy, Caddy) is pinned by digest - `image: name:tag@sha256:...`. To move one on purpose: pull the new tag, read its
+index digest with `docker buildx imagetools inspect <name>:<tag>`, replace the digest everywhere it appears
+(`tests/architecture/image-pins.test.ts` lists the files), rebuild, run the gate, and release as usual. CI scans every image with a
+digest-pinned Trivy (a fixable CRITICAL finding fails the build) and keeps a CycloneDX SBOM per image as the `sbom` artifact; the
+published images carry SBOM and provenance attestations (`docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`).

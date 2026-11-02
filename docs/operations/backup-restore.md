@@ -65,7 +65,15 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
 ## Restore procedure
 
 Run it inside the backup image (it carries `pg_restore`, `age`, `rclone` and the compiled server), e.g.
-`docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro backup /restore.sh …`:
+`docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD backup /restore.sh …`:
+
+*D3 P10 (audit SEC-08):* the running `backup` service holds only what a scheduled backup needs (`DATABASE_BYPASS_URL`,
+`DB_BYPASS_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, `BACKUP_HEARTBEAT_URL`, `STORAGE_DRIVER`, plus the optional
+`deploy/.env.backup` for `RCLONE_CONFIG_*`) - not the API's secrets. A restore run passes the extra values it needs with `-e`
+(the owner URL of the target, the two role passwords, and `STORAGE_DRIVER` / `S3_*` when documents are verified on object
+storage); `restore.sh` runs `verify-restore` with the development defaults of `config/env`, so no production refusal and no JWT
+secret is involved. The restore starts with `db-roles` (the group role `clinic_rls_bypass` must exist before `pg_restore`: the
+dump's policies are `TO clinic_rls_bypass`) and runs it again after the data is in.
 
 ```sh
 /restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> \
