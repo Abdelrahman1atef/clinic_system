@@ -113,7 +113,9 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     await post(entryFor('PNID-A', { messages: [stop()] }));
     const [first] = await confirmations();
     expect(first).toMatchObject({ channel: 'whatsapp', recipient: E164, status: 'queued', trigger: null, sent_by: null, template_type: 'general' });
-    expect(first.body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed'));
+    // One clinic was reached: the text names it (the patient's language is Arabic; the clinic's Arabic name when it has one).
+    const clinic = await prisma.organization.findUniqueOrThrow({ where: { id: orgA } });
+    expect(first.body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed_clinic', { clinic: clinic.name_ar || clinic.name, interpolation: { escapeValue: false } }));
     await post(entryFor('PNID-A', { messages: [stop()] }));
     expect(await confirmations()).toHaveLength(1);
     // The other clinic\'s patient was not switched off and hears nothing.
@@ -206,7 +208,10 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
       const methods = await prisma.marketingConsent.findMany({ where: { patient_id: { in: [patientA, patientB] } }, select: { patient_id: true, marketing_method: true } });
       expect(methods.map((m) => m.marketing_method)).toEqual(['patient_reply', 'patient_reply']);
       // One text for the stop, not one per clinic.
-      expect(await prisma.message.count({ where: { patient_id: { in: [patientA, patientB] }, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(1);
+      const confirmations = await prisma.message.findMany({ where: { patient_id: { in: [patientA, patientB] }, dedup_key: { startsWith: 'optout-confirm:' } } });
+      expect(confirmations).toHaveLength(1);
+      // Several clinics were reached: the text is generic - it names none of them.
+      expect(confirmations[0].body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed'));
     });
 
     it('a clinic that did not message the phone in the last 30 days is not touched at all - nor does it send anything', async () => {

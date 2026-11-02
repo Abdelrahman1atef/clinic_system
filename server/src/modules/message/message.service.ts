@@ -935,10 +935,10 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
  * patients in turn until one can take it), so the sender gets a single confirmation even when the stop reached several clinics. Nothing when WhatsApp
  * is not set up, the patient has no usable number or is inactive. Never throws: a confirmation is a courtesy, the opt-out already happened.
  */
-export const queueOptOutConfirmation = (patient_id: string, organization_id: string, now: Date = new Date()): Promise<boolean> =>
-  runAsOrganization(organization_id, () => queueOptOutConfirmationIn(patient_id, organization_id, now));
+export const queueOptOutConfirmation = (patient_id: string, organization_id: string, now: Date = new Date(), options: { nameClinic?: boolean } = {}): Promise<boolean> =>
+  runAsOrganization(organization_id, () => queueOptOutConfirmationIn(patient_id, organization_id, now, options));
 
-const queueOptOutConfirmationIn = async (patient_id: string, organization_id: string, now: Date): Promise<boolean> => {
+const queueOptOutConfirmationIn = async (patient_id: string, organization_id: string, now: Date, options: { nameClinic?: boolean }): Promise<boolean> => {
   try {
     const patient = await messageRepository.findPatient(patient_id, organization_id);
     if (!patient || patient.status !== 'active') return false;
@@ -953,7 +953,12 @@ const queueOptOutConfirmationIn = async (patient_id: string, organization_id: st
       sent_by: null,
       channel: 'whatsapp',
       recipient: recipient.recipient as string,
-      body: i18next.getFixedT(language)('campaign.opt_out_confirmed').slice(0, bodyLimit('whatsapp')),
+      // The words STOP / CANCEL / END can mean "cancel my appointment": the text says that only promotions stopped and where to go for an appointment.
+      // It names the clinic when the stop reached exactly one, and is generic when it reached several.
+      body: (options.nameClinic
+        ? i18next.getFixedT(language)('campaign.opt_out_confirmed_clinic', { clinic: (language === 'ar' ? patient.branch.organization.name_ar : null) || patient.branch.organization.name, interpolation: { escapeValue: false } })
+        : i18next.getFixedT(language)('campaign.opt_out_confirmed')
+      ).slice(0, bodyLimit('whatsapp')),
       status: 'queued',
       language,
       dedup_key: `optout-confirm:${patient.id}:${isoDate(now)}`,

@@ -4486,7 +4486,7 @@ rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segme
     `opt out`, `إيقاف`, `ايقاف`, `توقف`, `الغاء`, `إلغاء`, `الغاء الاشتراك` (*v1.61.3*; before: `STOP`, `إيقاف`, `ايقاف` exactly), or
     whose quick-reply button payload is the template's stop button, sets `marketing_opt_in = false` with
     `marketing_method = patient_reply` for every patient whose WhatsApp number (else phone) is that number in canonical form.
-    *v1.61.3*: the sender gets ONE WhatsApp text confirming it, in the language of the first patient it switched off - one per stop, however many clinics or patients it reached; on the platform's shared number the
+    *v1.61.3*: the sender gets ONE WhatsApp text confirming it, in the language of the first patient it switched off - one per stop, however many clinics or patients it reached; it says that promotional messages stopped, that appointment and care messages continue and that the clinic is the place to change or cancel an appointment (STOP, CANCEL and END often mean the latter), and names the clinic when exactly one was reached; on the platform's shared number the
     stop applies to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in
     the last 30 days. Other incoming messages are ignored.
 21. **Window**: `marketing_window_start` < `marketing_window_end`, both HH:mm, set with Message Templates Write on the

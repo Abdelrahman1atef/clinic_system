@@ -1550,7 +1550,8 @@
       "email": "To stop our offers, call us on {{phone}}.",
       "email_no_phone": "To stop our offers, contact {{clinic}}."
     },
-    "opt_out_confirmed": "You will no longer receive our offers. Your appointment and billing messages continue."
+    "opt_out_confirmed": "Promotional messages are stopped. Your appointment and care messages continue. To change or cancel an appointment, please contact the clinic.",
+    "opt_out_confirmed_clinic": "Promotional messages from {{clinic}} are stopped. Your appointment and care messages continue. To change or cancel an appointment, please contact the clinic."
   },
   "reports": {
     "invalid_range": "The end date cannot be before the start date",

@@ -324,8 +324,10 @@ export const receive = async (payload: unknown, now: Date = new Date(), onlyOrga
       });
       // E1 (D7): the sender hears ONE confirmation per STOP - not one per clinic or per patient it switched off (a repeated STOP switches nobody off,
       // so it sends nothing). The first switched-off patient who can take the text carries it.
+      // It names the clinic when the stop reached exactly one, and is generic when it reached several.
+      const nameClinic = new Set(switchedOff.map((s) => s.organizationId)).size === 1;
       for (const { patientId, organizationId } of switchedOff) {
-        if (await messageService.queueOptOutConfirmation(patientId, organizationId, now)) break;
+        if (await messageService.queueOptOutConfirmation(patientId, organizationId, now, { nameClinic })) break;
       }
     }
   }

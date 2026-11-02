@@ -40,6 +40,20 @@ describe('marketing opt-out rules', () => {
     for (const payload of ['Book now', 'promotions', '', 'Stop the promotions', 'حجز موعد', null, undefined, 1]) expect(isStopButton(payload)).toBe(false);
   });
 
+  // E1: CANCEL / END / إلغاء are stop words, and in a clinic they often mean "cancel my appointment" - the confirmation says only promotions stopped.
+  it('words the opt-out confirmation in both languages: promotions stopped, appointment and care messages continue, contact the clinic to change or cancel one', () => {
+    for (const lng of ['en', 'ar'] as const) {
+      const t = i18next.getFixedT(lng);
+      const generic = t('campaign.opt_out_confirmed');
+      const named = t('campaign.opt_out_confirmed_clinic', { clinic: 'Smile Clinic', interpolation: { escapeValue: false } });
+      for (const key of ['campaign.opt_out_confirmed', 'campaign.opt_out_confirmed_clinic']) expect(t(key)).not.toBe(key);
+      expect(named).toContain('Smile Clinic');
+      expect(generic).not.toContain('{{');
+      const expected = lng === 'en' ? ['Promotional messages', 'appointment and care messages continue', 'change or cancel an appointment', 'contact the clinic'] : ['الرسائل الترويجية', 'تستمر رسائل المواعيد والرعاية', 'لتعديل موعد أو إلغائه', 'التواصل مع العيادة'];
+      for (const text of [generic, named]) for (const phrase of expected) expect(text).toContain(phrase);
+    }
+  });
+
   it('picks the opt-out line by channel, with the clinic-name variant when the branch has no phone', () => {
     expect(optOutLineKey('whatsapp', true)).toBe('campaign.opt_out.whatsapp');
     expect(optOutLineKey('whatsapp', false)).toBe('campaign.opt_out.whatsapp');
