@@ -117,11 +117,12 @@ unaffected once storage is reachable again; nothing is lost by this outage alone
 
 ### Failed deploy
 
-`deploy/scripts/deploy.sh <tag>` stops and reverts `IMAGE_TAG` when **the backup image does not build, the migration
-fails, or the backup service is not running** — all before the new API is started, so the previous release keeps
-serving. It does **not** notice an API that starts and then crash-loops (for example a production setting the new
-release refuses — `docker compose logs api` names it): `compose up -d api` returns as soon as the container exists
-(audit 2026-10-25 DOC-OPS-06). So after every deploy check readiness yourself and roll back when it does not come back:
+`deploy/scripts/deploy.sh <tag>` stops and reverts `IMAGE_TAG` when **the image pull fails, the backup image does not build, the backup
+service is not running, the pre-deploy backup fails, or the migration fails** — all before the new API is started, so the previous release
+keeps serving. When the new API **does not become healthy within 120 s** (a crash loop, or a production setting the new release refuses —
+`docker compose logs api` names it) the script starts the **previous release again** and exits 1 (finish plan D1; until then it reported
+"complete" and the clinic saw the maintenance page). The database migration has already run at that point, so a release that cannot
+run against the previous schema needs the rollback rehearsal of `release-rollback.md`. Check readiness after every deploy all the same:
 
 ```sh
 curl -s https://<SITE_ADDRESS>/health/ready      # ready within a minute, or:
