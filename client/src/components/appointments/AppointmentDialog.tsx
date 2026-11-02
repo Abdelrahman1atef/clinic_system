@@ -26,6 +26,8 @@ import { PrescriptionReadyActions } from '../prescriptions/PrescriptionReadyActi
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
+// Audit CLN-13 (D9): rarely opened too.
+const CompleteWithoutVisitDialog = lazy(() => import('./CompleteWithoutVisitDialog'));
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -67,7 +69,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const backTo = from ?? searchParams.get('from');
-  const { can, isProvider } = usePermissions();
+  const { can, isProvider, isApprover } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
@@ -84,6 +86,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   // 039 (MVP v1.35 §8 rule 22): the check-in invoice being paid at the desk, and *Let in without payment*.
   const [payingId, setPayingId] = useState<string | null>(null);
   const [admitting, setAdmitting] = useState(false);
+  const [completingWithoutVisit, setCompletingWithoutVisit] = useState(false);
   // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, waits for the desk's confirmation.
   const [confirming, setConfirming] = useState<'check_in' | 'no_show' | null>(null);
   // A warning the server gave with a done action (an early arrival's clash today, an undone no-show's taken time).
@@ -264,7 +267,14 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           {t('appointments.actions.start')}
         </Button>
       )}
-      {canUpdate && allows('completed') && (
+      {/* Audit CLN-13 (D9): no closed appointment without a record - one with no visit is closed by an Owner or Admin, with a reason. */}
+      {canUpdate && allows('completed') && a.encounter === null && isApprover && (
+        <Button size="sm" isLoading={busy} onClick={() => setCompletingWithoutVisit(true)}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.complete_without_visit.action')}
+        </Button>
+      )}
+      {canUpdate && allows('completed') && a.encounter !== null && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.complete(a.id))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.complete')}
@@ -493,6 +503,19 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
             void appointmentsApi.get(a.id).then(onChanged, () => undefined);
           }}
         />
+      )}
+      {completingWithoutVisit && (
+        <Suspense fallback={null}>
+          <CompleteWithoutVisitDialog
+            complete={(reason) => appointmentsApi.complete(a.id, reason)}
+            patientName={patientLabel.trim()}
+            onClose={() => setCompletingWithoutVisit(false)}
+            onCompleted={(updated) => {
+              setCompletingWithoutVisit(false);
+              onChanged(updated);
+            }}
+          />
+        </Suspense>
       )}
       {admitting && (
         <Suspense fallback={null}>

@@ -488,6 +488,14 @@
     "open_profile": "Open profile",
     "checked_in_patient": "{{name}} is checked in",
     "awaiting_payment_patient": "{{name}} is checked in — awaiting payment",
+    "complete_without_visit": {
+      "action": "Complete without a visit",
+      "title": "Complete without a visit",
+      "confirm": "Complete",
+      "hint": "{{name}} has no visit. A closed appointment normally has a record; completing it without one is kept with your reason and listed in Visits to invoice.",
+      "reason": "Reason",
+      "reason_hint": "Required, {{min}}-{{max}} characters."
+    },
     "admit_unpaid": {
       "action": "Let in without payment",
       "title": "Let in without payment",
@@ -4775,11 +4783,14 @@
     "states": {
       "not_invoiced": "Not invoiced",
       "no_charge": "No charge",
-      "stale_draft": "Drafts not issued"
+      "stale_draft": "Drafts not issued",
+      "no_visit": "Closed without a visit"
     },
     "reason": "Reason",
     "all_reasons": "All reasons",
     "visit": "Visit",
+    "appointment": "Appointment",
+    "no_visit_reason": "Why it was closed without a visit",
     "date": "Date",
     "patient": "Patient",
     "provider": "Doctor",
@@ -4790,7 +4801,8 @@
     "empty": {
       "not_invoiced": "Every completed visit is invoiced or marked no charge.",
       "no_charge": "No visit is marked no charge.",
-      "stale_draft": "No draft has waited more than two days."
+      "stale_draft": "No draft has waited more than two days.",
+      "no_visit": "Every appointment has a visit - none was closed without one."
     },
     "create_named": "Create invoice for visit {{visit}}",
     "mark_named": "Mark visit {{visit}} as no charge",

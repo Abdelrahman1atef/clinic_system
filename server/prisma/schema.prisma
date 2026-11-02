@@ -1168,6 +1168,9 @@ model Appointment {
   no_show_marked_by   String?             @db.Uuid
   /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
   unpaid_admission_reason String?         @db.Text
+  /// Audit CLN-13 (D9, MVP v1.61.1 §8 rule 16): an Owner or Admin closed this appointment with no visit - why, and who.
+  completed_without_visit_reason String?  @db.Text
+  completed_without_visit_by     String?  @db.Uuid
   source              AppointmentSource   @default(walk_in)
   /// Spec §8 rule 8: the appointment this one replaced.
   rescheduled_from    String?             @db.Uuid

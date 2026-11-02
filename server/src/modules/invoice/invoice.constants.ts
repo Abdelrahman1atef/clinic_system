@@ -70,7 +70,8 @@ export const BILLING_STATES = ['invoiced', 'no_charge', 'not_invoiced'] as const
 export type BillingState = (typeof BILLING_STATES)[number];
 
 /** Rule 27 *Visits to invoice*: the three lists — not invoiced, no charge, and drafts left unissued. */
-export const VISIT_LIST_STATES = ['not_invoiced', 'no_charge', 'stale_draft'] as const;
+// Audit CLN-13 (D9): `no_visit` lists the appointments an Owner or Admin closed with no visit (and why) - nothing to invoice, listed so none is lost.
+export const VISIT_LIST_STATES = ['not_invoiced', 'no_charge', 'stale_draft', 'no_visit'] as const;
 export type VisitListState = (typeof VISIT_LIST_STATES)[number];
 
 /** Rule 27: a visit's draft is *stale* when it was prepared more than this many days ago (organisation time zone). */

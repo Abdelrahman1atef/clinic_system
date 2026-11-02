@@ -722,6 +722,8 @@ export const transition = async (
   extra: {
     cancellation_reason?: string;
     early?: boolean;
+    /** CLN-13 (D9): why an Owner or Admin closes an appointment that has no visit. */
+    complete_reason?: string;
     warnings?: string[];
     /** The demo-data CLIs only: their story books a later day and checks in there (no rule 28 / 29 — the history is made up). */
     keepDay?: boolean;
@@ -750,6 +752,14 @@ export const transition = async (
   // 021 research R7 (MVP v1.16 §8 rule 16): while the visit is open, the appointment completes with the visit, not here.
   if (to === 'completed' && existing.encounter?.status === 'in_progress') {
     throw new AppError(409, 'appointment.visit_open', { encounter_id: existing.encounter.id }, { number: existing.encounter.encounter_number });
+  }
+  // Audit CLN-13 (D9, MVP v1.61.1 §8 rule 16): no closed appointment without a record. Staff cannot complete an appointment that has no visit (the doctor
+  // opens one and closes it); an Owner or Admin may, with a reason that is kept, audited and listed in *Visits to invoice*.
+  let withoutVisitReason: string | null = null;
+  if (to === 'completed' && !existing.encounter) {
+    if (!(await canOverride(actor.id))) throw conflict('appointment.complete_needs_visit');
+    withoutVisitReason = extra.complete_reason?.trim() ?? '';
+    if (withoutVisitReason.length < 3 || withoutVisitReason.length > 300) throw validationError([{ field: 'reason', key: 'validation.required' }]);
   }
   // 054 (MVP v1.54 §9 rule 23): the first arrival (or an early one that moves to today) fixes the visit category — decided under
   // the (organisation, patient, provider) lock, with the status write in the same transaction, so two arrivals at once cannot both
@@ -789,6 +799,10 @@ export const transition = async (
       if (!existing.checked_in_by) data.checked_in_by = actor.id;
     }
     if (to === 'completed') data.check_out_time = new Date();
+    if (withoutVisitReason) {
+      data.completed_without_visit_reason = withoutVisitReason;
+      data.completed_without_visit_by = actor.id;
+    }
     if (to === 'cancelled') {
       if (!extra.cancellation_reason?.trim()) throw validationError([{ field: 'cancellation_reason', key: 'validation.required' }]);
       data.cancellation_reason = extra.cancellation_reason.trim();
