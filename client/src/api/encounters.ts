@@ -146,6 +146,8 @@ export interface EncounterListItem {
   counts: { diagnoses: number; procedures: number };
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion*. */
   reopened_at?: string | null;
+  /** Audit T2-4 (D21): why the visit was reopened. */
+  reopen_reason?: string | null;
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   created_at: string;
   updated_at: string;
@@ -178,6 +180,7 @@ export interface EncounterDetail {
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion* (its appointment stays Completed). */
   reopened_at?: string | null;
   reopened_by?: string | null;
+  reopen_reason?: string | null;
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
@@ -336,7 +339,8 @@ export const complete = async (id: string): Promise<EncounterDetail> => (await a
 
 export const cancel = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/cancel`, { reason })).data;
 
-export const reopen = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, {})).data;
+/** Audit T2-4 (D21): a completed visit is reopened for a stated reason (3-300 characters), shown with *Edited after completion*. */
+export const reopen = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, { reason })).data;
 
 export const addDiagnosis = async (encounterId: string, input: DiagnosisInput): Promise<Diagnosis> =>
   (await api.post<Diagnosis>(`/encounters/${encounterId}/diagnoses`, input)).data;

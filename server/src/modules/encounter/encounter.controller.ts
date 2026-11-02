@@ -94,7 +94,7 @@ export const cancelEncounter = async (req: Request, res: Response) => {
 };
 
 export const reopenEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.reopenEncounter(req.params.id as string, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.reopenEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return successResponse(res, encounter, 'messages.encounter_reopened');
 };
 

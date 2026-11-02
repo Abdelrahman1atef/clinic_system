@@ -169,16 +169,40 @@ export const advancedSearch = async (f: AdvancedFilters, skip: number, take: num
 
 /** Spec §7 rule 3 (v1.5): same phone (canonical form, or the raw value for rows without one) + first + last
  * name anywhere in the organisation (inactive included). */
-export const findDuplicates = (organization_id: string, canonical: string | null, phones: string[], first_name: string, last_name: string, excludeId?: string) =>
+export interface DuplicateQuery {
+  canonical: string | null;
+  phones: string[];
+  first_name: string;
+  last_name: string;
+  /** Audit CLN-09 / C4-10: the same national ID (any spelling of the name, any phone) is the same person until a person says otherwise. */
+  national_id?: string | null;
+  /** The Arabic name with the date of birth is a second way to the same person. */
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
+  date_of_birth?: Date | null;
+}
+
+export const findDuplicates = (organization_id: string, q: DuplicateQuery, excludeId?: string) =>
   prisma.patient.findMany({
     where: {
       branch: { organization_id },
-      OR: [...(canonical ? [{ phone_normalized: canonical }] : []), { phone: { in: phones } }],
-      first_name: { equals: first_name, mode: 'insensitive' },
-      last_name: { equals: last_name, mode: 'insensitive' },
+      OR: [
+        {
+          OR: [...(q.canonical ? [{ phone_normalized: q.canonical }] : []), { phone: { in: q.phones } }],
+          first_name: { equals: q.first_name, mode: 'insensitive' },
+          last_name: { equals: q.last_name, mode: 'insensitive' },
+        },
+        ...(q.national_id ? [{ national_id: { equals: q.national_id, mode: 'insensitive' as const } }] : []),
+        ...(q.first_name_ar && q.last_name_ar && q.date_of_birth
+          ? [{ first_name_ar: { equals: q.first_name_ar, mode: 'insensitive' as const }, last_name_ar: { equals: q.last_name_ar, mode: 'insensitive' as const }, date_of_birth: q.date_of_birth }]
+          : []),
+      ],
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
-    select: { id: true, patient_number: true, first_name: true, last_name: true, phone: true, status: true, branch_id: true, date_of_birth: true },
+    select: {
+      id: true, patient_number: true, first_name: true, last_name: true, phone: true, phone_normalized: true, status: true, branch_id: true, date_of_birth: true,
+      national_id: true, first_name_ar: true, last_name_ar: true,
+    },
     take: 10,
   });
 

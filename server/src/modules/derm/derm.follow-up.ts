@@ -10,7 +10,7 @@ import { personRef } from '../../shared/person';
 import * as permissionService from '../permission/permission.service';
 import { alertScopeOf, registerAlertSource, type AlertItem } from '../user/user.alerts';
 import { registerFollowUpSource, type FollowUpRow, type FollowUpSource } from '../follow-up/follow-up.sources';
-import { BIOPSY_TURNAROUND_DAYS } from './derm.constants';
+import { BIOPSY_TELL_DAYS, BIOPSY_TURNAROUND_DAYS } from './derm.constants';
 import * as repo from './derm.repository';
 
 const mayRead = async (userId: string): Promise<boolean> => {
@@ -33,7 +33,8 @@ export const biopsySource: FollowUpSource = {
         follow_up_date: awaiting ? addDays(taken, BIOPSY_TURNAROUND_DAYS) : isoDate(b.resulted_on ?? b.taken_on),
         // The row's line: lesion number, method and what is still to do (the client words it in the reader's language).
         follow_up_notes: `#${b.lesion.number} · ${b.method} · ${awaiting ? 'awaiting_result' : 'patient_to_be_told'}`,
-        overdue: awaiting && taken < overdueFrom,
+        // Audit CLN-10 (D10): a result not yet told to the patient is overdue too, once its result is a couple of days old (or it was already overdue).
+        overdue: awaiting ? taken < overdueFrom : (b.resulted_on ? isoDate(b.resulted_on) < addDays(query.today, -BIOPSY_TELL_DAYS) : false) || taken < overdueFrom,
         patient: b.lesion.patient,
         provider: b.recorder,
         booking: null,
@@ -52,12 +53,14 @@ registerAlertSource({
     const ownOnly = alertScopeOf(viewer, 'derm_chart:read') === 'own' || !clinicWide;
     const before = parseDate(addDays(viewer.today, -BIOPSY_TURNAROUND_DAYS));
     const rows = await repo.overdueBiopsies(viewer.organization_id, before, ownOnly ? viewer.id : undefined);
-    return rows.map((b): AlertItem => {
+    // Audit CLN-10 (D10): the alert stays open until the patient is told, whatever the result.
+    const untold = await repo.untoldBiopsies(viewer.organization_id, parseDate(addDays(viewer.today, -BIOPSY_TELL_DAYS)), before, ownOnly ? viewer.id : undefined);
+    return [...rows.map((b) => ({ b, key: 'alerts.biopsy_overdue' })), ...untold.map((b) => ({ b, key: 'alerts.biopsy_result_untold' }))].map(({ b, key }): AlertItem => {
       const patient = personRef(b.lesion.patient);
       return {
         kind: 'biopsy_overdue',
         severity: 'warning',
-        title_key: 'alerts.biopsy_overdue',
+        title_key: key,
         params: { name: patient.name, name_ar: patient.name_ar, number: b.lesion.number, date: isoDate(b.taken_on), patient_id: b.lesion.patient.id },
         link: `/patients/${b.lesion.patient.id}?tab=skin&lesion=${b.lesion.id}`,
       };

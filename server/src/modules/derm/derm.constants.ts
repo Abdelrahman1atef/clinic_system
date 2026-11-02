@@ -93,6 +93,8 @@ export const SETTINGS_KIND_VALUES = Object.values(DermSettingsKind);
 export const WARNING_SIZE_MM = 6;
 /** DM7: a biopsy awaiting its result for more days than this is overdue. */
 export const BIOPSY_TURNAROUND_DAYS = 14;
+/** Audit CLN-10 (D10): a recorded result whose patient is not yet told is an overdue item after this many days (at once when the biopsy was already overdue). */
+export const BIOPSY_TELL_DAYS = 2;
 
 export const SIZE_MIN_MM = 0.1;
 export const SIZE_MAX_MM = 999.9;

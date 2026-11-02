@@ -1,6 +1,13 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.61.1 (1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
+> **Document Version:** 1.61.2 (1.61.2 — 2026-11-02, production readiness audit C2 (CLN-13 / D9, T2-4 / D21, CLN-10 / D10, C4-15 / D11, CLN-08, CLN-09, CLN-06,
+> C4-24): §8 rule 16 — an appointment with no visit is completed only by an Owner or Admin, with a reason that is kept, audited and listed in *Visits to
+> invoice* (`state=no_visit`); §9 rule 9 / 30 — reopening a completed visit needs a reason shown with *Edited after completion*; §7 rule 3 — duplicate
+> detection also matches the national ID and the Arabic name with the date of birth, and the pickers show file number, age and ID; §10 X5 / §16 —
+> reports and exports name their tooth notation (visit report teeth, CSV `tooth_fdi` / `tooth_universal`); §11 — a procedure linked to a planned item on
+> another tooth warns; §27 DM6 — a recorded photo-consent refusal blocks photographs until a new consent is recorded; DM7 — the biopsy alert and follow-up
+> stay open until the patient is told, whatever the result; migrations `…_complete_without_visit`, `…_visit_reopen_reason`.)
+> (1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
 > clinical writes at the version the writer saw: a write may carry `expected_updated_at` (the record's `updated_at` as the client read it); a
 > record changed since answers 409 `errors.stale_write` and is never overwritten (the patient file with its allergy lists, the visit's notes and
 > follow-up, findings, procedures, tooth records, treatment plans, the visit intake); visit status moves are decided once; a plan transition
@@ -1495,7 +1502,10 @@ Patient Hub
 
 1. `patient_number` is auto-generated per organization with configurable prefix (default: "P-").
 2. Phone number is required and should be validated (format).
-3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
+3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.61.2* (audit CLN-09): a file with the **same national ID**, or the same Arabic
+   name and date of birth, is offered too (`matched_on`: `phone_name` / `national_id` / `name_ar_dob`); still a warning, never a block, and there is no merge. The
+   patient pickers (booking, waitlist, walk-in, data requests, invoices) show file number, age and national ID beside the name and keep only the newest search's answer
+   (audit CLN-08). *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
 4. Deleting a patient is always a soft-delete (status → inactive). Patients with encounters can never be hard-deleted.
    *v1.21*: the one exception is undoing an import (rule 18), which removes imported patients nobody has touched.
 5. `last_visit_date` is automatically updated when an encounter is completed.
@@ -1849,7 +1859,11 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     update whose description names the encounter. A Completed appointment is never changed by this rule.
 16. *v1.16* — **Open visit**: `POST /appointments/:id/complete` is refused (409, with the encounter's id) while the
     appointment's encounter is In-progress; completing the encounter completes the appointment (§9 rule 4). An
-    In-progress appointment without an encounter stays completable.
+    *v1.61.2* (audit CLN-13, decision D9) — an In-progress appointment **without** an encounter is no longer completable by staff (409
+    `appointment.complete_needs_visit`: a closed appointment has a record - the doctor opens a visit and closes it). An Owner or Admin may
+    complete it with `{ reason }` (3-300 characters): the reason and the user are kept on the appointment
+    (`completed_without_visit_reason` / `_by`), the change is audited, and the appointment is listed in *Visits to invoice* under
+    *Closed without a visit* (`GET /billing/visits-to-invoice?state=no_visit`).
 17. *v1.16* — **Rebooking a past appointment**: a booking may name `rebooked_from` — a No-show or Cancelled appointment
     of the same patient and branch. It is an ordinary booking (all of rule 1 applies) that records the link; the old
     appointment is unchanged. Re-booking a future Cancelled or No-show appointment at its own time
@@ -2525,6 +2539,9 @@ Appointment → Completed
     Sending never changes the encounter's or the appointment's status (the appointment stays In-progress until *Close
     visit*); a cancelled visit cannot be sent; a closed one is billed by the desk (*Create invoice*, §12 rule 13). Work
     added after the visit's invoice was issued — also after a reopen — goes on a supplementary invoice (§12 rule 39).
+30. *v1.61.2* (audit T2-4, decision D21) — **Reopening needs a reason.** `POST /encounters/:id/reopen` takes `{ reason }` (3-300 characters; refused 422
+    without it). The reason is kept on the visit (`reopen_reason`), audited with the reopen and shown with *Edited after completion* on the visit, in the visit lists
+    and in the patient timeline. Grants are unchanged (§9 rule 9, §20). Visits reopened earlier have no reason.
 29. *v1.61.1* (audit CLN-04, C4-27, C4-25) — **Writes at the version the writer saw.** A clinical write may carry `expected_updated_at`, the
     `updated_at` of the record as the client read it. When the record has been changed since, the write is refused with 409
     `errors.stale_write` and nothing is saved (the client reloads); the check is made in the update itself, so two writers holding one version
@@ -7208,11 +7225,15 @@ No core table gains a dermatology column: a specialty keeps its data in its own 
   visit when taken in one) and linked to the lesion; reading one is a sensitive read (§17). Adding a photograph needs a
   current consent with `clinical_record` yes, or the uploader confirms verbal consent, which records a consent
   (`verbal`, clinical record only) by that user. A withdrawn consent blocks new photographs; existing ones stay in the
-  record.
+  record. *v1.61.2* (audit C4-15, decision D11): a **recorded refusal** (the latest consent says clinical record no) also blocks new photographs - the
+  verbal tick of an upload cannot override it (409 `errors.photo_consent_refused`); only a new consent (written or verbal, with who and when) lets photographs in
+  again. A patient with no consent on file can still be photographed on the verbal tick.
 - **DM7** — Biopsy loop: a biopsy `awaiting_result`, or `resulted` with no `patient_informed_on`, is a follow-up row
   (source `biopsy`). One awaiting its result more than 14 days after `taken_on` is an alert (`biopsy_overdue`, warning)
   for its recorder and for Owners / Admins. A result clears the lesion's `warning_abcde`; `excisional` with `clear`
-  margins marks the lesion `excised`. Cancelling needs a reason.
+  margins marks the lesion `excised`. Cancelling needs a reason. *v1.61.2* (audit CLN-10, decision D10): the follow-up row **and the alert stay open
+  until `patient_informed_on` is recorded, whatever the result** - a recorded result not yet told is an alert too (`biopsy_overdue` with the wording *result
+  recorded, patient not told*) once the result is 2 days old, at once when the biopsy was already overdue.
 - **DM8** — Procedures and courses: dermatology services are ordinary services (§12); a visit procedure may carry
   `DermProcedureSettings` (laser / light: device, wavelength nm, fluence J/cm², spot mm, pulses, area; cryotherapy:
   cycles, freeze seconds; injection: product, dose or units, sites) and treated lesions. Courses are treatment plans

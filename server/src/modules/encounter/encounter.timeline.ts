@@ -30,7 +30,7 @@ registerTimelineSource({
       description: e.chief_complaint ?? null,
       actor: { id: e.provider.id, name: `${e.provider.first_name} ${e.provider.last_name}` },
       edited: e.reopened_at
-        ? { at: e.reopened_at.toISOString(), by: e.reopened_by_user ? { id: e.reopened_by_user.id, name: `${e.reopened_by_user.first_name} ${e.reopened_by_user.last_name}` } : null }
+        ? { at: e.reopened_at.toISOString(), by: e.reopened_by_user ? { id: e.reopened_by_user.id, name: `${e.reopened_by_user.first_name} ${e.reopened_by_user.last_name}` } : null, reason: e.reopen_reason ?? null }
         : null,
       ref: { entity_type: 'encounter', id: e.id },
     }));

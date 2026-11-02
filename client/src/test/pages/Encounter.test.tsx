@@ -309,8 +309,11 @@ describe('<Encounter>', () => {
     renderEncounter(adminUser);
     const reopenBtn = await screen.findByText('Reopen visit');
     await user.click(reopenBtn);
+    // Audit T2-4 (D21): Confirm stays disabled until a reason of 3-300 characters is typed.
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/Why is it being reopened/), 'Forgot the second filling');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e1'));
+    await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e1', 'Forgot the second filling'));
   });
 
   it('renders in Arabic', async () => {

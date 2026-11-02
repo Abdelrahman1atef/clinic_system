@@ -221,7 +221,7 @@ describe('billing: refunds and credit notes', () => {
       const invoiceId = done.body.data.invoice_id as string;
       expect((await post(ctx.accountant.token, `invoices/${invoiceId}/issue`)).status).toBe(200);
 
-      expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`)).status).toBe(200);
+      expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       const cancelled = await request(app).put(`/api/v1/procedures/${procedure.body.data.id}`).set(bearer(ctx.ownerToken)).send({ status: 'cancelled' });
       expect(cancelled.status).toBe(200);
       expect(cancelled.body.data.warnings).toContain('billing.credit_note_suggested');
@@ -238,7 +238,7 @@ describe('billing: refunds and credit notes', () => {
       const visit = await startVisit(app, ctx.ownerToken, { patient_id: patient.id, chief_complaint: 'Pain' });
       const procedure = await post(ctx.ownerToken, `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '100.00' });
       await post(ctx.ownerToken, `encounters/${visit.id}/complete`);
-      await post(ctx.ownerToken, `encounters/${visit.id}/reopen`);
+      await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' });
       const cancelled = await request(app).put(`/api/v1/procedures/${procedure.body.data.id}`).set(bearer(ctx.ownerToken)).send({ status: 'cancelled' });
       expect(cancelled.status).toBe(200);
       expect(cancelled.body.data.warnings ?? []).not.toContain('billing.credit_note_suggested');

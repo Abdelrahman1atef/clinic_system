@@ -215,14 +215,14 @@ describe('billing: invoice from a visit', () => {
       const id = v.done?.body.data.invoice_id as string;
       expect((await invoiceOf(id)).items).toHaveLength(1);
 
-      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Extra', unit_price: '25' });
       const again = await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
       expect(again.body.data.invoice_id).toBe(id);
       expect((await invoiceOf(id)).items.map((i) => i.description)).toEqual(['Filling', 'Extra']);
 
       expect((await post(ctx.accountant.token, `invoices/${id}/issue`)).status).toBe(200);
-      await post(ctx.ownerToken, `encounters/${v.id}/reopen`);
+      await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' });
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Late', unit_price: '5' });
       const late = await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
       expect((await invoiceOf(id)).items.map((i) => i.description)).toEqual(['Filling', 'Extra']);

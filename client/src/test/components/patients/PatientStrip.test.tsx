@@ -26,3 +26,17 @@ describe('<PatientStrip> — the patient name', () => {
     await switchLanguage('en');
   });
 });
+
+/** Audit C4-17: a long medical note wraps inside its chip - it is never cut with an ellipsis or capped to a fixed width. */
+describe('<PatientStrip> - alert chips', () => {
+  it('wraps a long medical note instead of truncating it', () => {
+    const note = 'Takes blood thinners after the 2024 valve replacement; ask the cardiologist before any extraction or deep scaling';
+    renderPage(<PatientStrip patient={stripPatientOf({ ...PATIENT, medical_notes: note })} hubTab="visits" />, { route: '/encounters/e1', path: '/encounters/:id' });
+    const text = screen.getAllByTestId('strip-alert-text').find((el) => el.textContent?.includes('blood thinners'));
+    expect(text).toBeDefined();
+    expect(text).toHaveTextContent(note);
+    expect(text?.className).toContain('break-words');
+    expect(text?.className).not.toContain('truncate');
+    expect(text?.closest('[title]')?.className).toContain('whitespace-normal');
+  });
+});

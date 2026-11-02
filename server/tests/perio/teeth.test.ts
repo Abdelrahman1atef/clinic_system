@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { bearer } from '../setup/auth';
+import { toothInBothNotations } from '../../src/shared/teeth';
 import { saveTooth, seedPerioContext, startExam, type PerioContext } from './fixtures';
 
 /** 019 US1 (FR-003, FR-004, FR-006, P3, P4, R4): saving one tooth and its sites. */
@@ -90,7 +91,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
     it('refuses furcation.l on an upper molar', async () => {
       const res = await saveTooth(app, ctx.doctorToken, examId, 3, { furcation: { l: 1 } });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Tooth 3 has no l furcation entrance');
+      expect(res.body.message).toBe(`Tooth ${toothInBothNotations(3)} has no l furcation entrance`);
     });
 
     it('refuses furcation.m on a lower molar and any furcation on tooth 8', async () => {
@@ -108,7 +109,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
       await prisma.perioToothReading.updateMany({ where: { perio_exam_id: examId, tooth_number: 30 }, data: { implant: true } });
       const res = await saveTooth(app, ctx.doctorToken, examId, 30, { furcation: { b: 1 } });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Tooth 30 has no b furcation entrance');
+      expect(res.body.message).toBe(`Tooth ${toothInBothNotations(30)} has no b furcation entrance`);
       expect((await saveTooth(app, ctx.doctorToken, examId, 30, { sites: { mb: { probing_depth: 3 } } })).status).toBe(200);
     });
   });

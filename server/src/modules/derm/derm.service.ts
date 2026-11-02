@@ -365,6 +365,9 @@ export const addObservation = async (lesionId: string, body: Record<string, unkn
 const consentForPhoto = async (patientId: string, verbal: boolean, actor: Actor, meta: RequestMeta) => {
   const current = await repo.latestConsent(patientId, actor.organization_id);
   if (current?.withdrawn_on) throw conflict('errors.photo_consent_withdrawn');
+  // Audit C4-15 (D11): a recorded refusal blocks photographs until a NEW consent (written or verbal, with who and when) is recorded - the verbal tick of
+  // this upload cannot override it. Only a patient with no consent on file can be photographed on the verbal tick.
+  if (current && !current.clinical_record) throw conflict('errors.photo_consent_refused');
   if (current?.clinical_record) return current;
   if (!verbal) throw conflict('errors.photo_consent_required');
   const today = await todayOf(actor.organization_id);

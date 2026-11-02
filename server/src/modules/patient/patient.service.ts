@@ -113,14 +113,39 @@ const countryOfBranch = async (branch_id: string | undefined) =>
  * Spec §7 rule 3 (v1.5): look-alikes by first + last name and the *canonical* phone, organisation-wide.
  * `branch_id` supplies the dialling code for a number typed without one (the registering user's branch).
  */
-export const findDuplicates = async (
-  organization_id: string,
-  input: { phone: string; first_name: string; last_name: string; branch_id?: string },
-  excludeId?: string,
-) => {
+export interface DuplicateInput {
+  phone: string;
+  first_name: string;
+  last_name: string;
+  branch_id?: string;
+  national_id?: string | null;
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
+  date_of_birth?: string | Date | null;
+}
+
+/** Why a file was offered: `phone_name` (the phone and the name), `national_id`, or `name_ar_dob` (the Arabic name and the date of birth). */
+export type DuplicateReason = 'phone_name' | 'national_id' | 'name_ar_dob';
+
+export const findDuplicates = async (organization_id: string, input: DuplicateInput, excludeId?: string) => {
   const canonical = canonicalPhone(input.phone, await countryOfBranch(input.branch_id));
   const phones = [...new Set([input.phone.trim(), ...(canonical ? [canonical] : [])])];
-  return patientRepository.findDuplicates(organization_id, canonical, phones, input.first_name.trim(), input.last_name.trim(), excludeId);
+  const nationalId = input.national_id?.trim() || null;
+  const nameAr = { first: input.first_name_ar?.trim() || null, last: input.last_name_ar?.trim() || null };
+  const dob = input.date_of_birth ? (input.date_of_birth instanceof Date ? input.date_of_birth : parseDate(String(input.date_of_birth).slice(0, 10))) : null;
+  const rows = await patientRepository.findDuplicates(
+    organization_id,
+    { canonical, phones, first_name: input.first_name.trim(), last_name: input.last_name.trim(), national_id: nationalId, first_name_ar: nameAr.first, last_name_ar: nameAr.last, date_of_birth: dob },
+    excludeId
+  );
+  const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+  return rows.map(({ phone_normalized, national_id, first_name_ar, last_name_ar, ...row }) => {
+    const matched_on: DuplicateReason[] = [];
+    if (same(row.first_name, input.first_name) && same(row.last_name, input.last_name) && (phones.includes(row.phone) || (!!canonical && phone_normalized === canonical))) matched_on.push('phone_name');
+    if (nationalId && same(national_id, nationalId)) matched_on.push('national_id');
+    if (nameAr.first && nameAr.last && dob && same(first_name_ar, nameAr.first) && same(last_name_ar, nameAr.last)) matched_on.push('name_ar_dob');
+    return { ...row, matched_on };
+  });
 };
 
 // ---- rules -------------------------------------------------------------------------------------
@@ -239,7 +264,14 @@ export const createPatient = async (body: Record<string, unknown>, created_by: s
   const whatsapp_normalized = typeof data.whatsapp_number === 'string' ? canonicalPhone(data.whatsapp_number, branch.country) : null;
   const created = await patientRepository.create({ ...data, phone_normalized, phone_secondary_normalized, whatsapp_normalized, patient_number, created_by });
   // Spec §7 rule 3 / §21 case 1: warn about look-alikes, never block.
-  const possible_duplicates = await findDuplicates(organization_id, { phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id }, created.id);
+  const possible_duplicates = await findDuplicates(
+    organization_id,
+    {
+      phone: created.phone, first_name: created.first_name, last_name: created.last_name, branch_id: created.branch_id,
+      national_id: created.national_id, first_name_ar: created.first_name_ar, last_name_ar: created.last_name_ar, date_of_birth: created.date_of_birth,
+    },
+    created.id
+  );
   await invalidatePatient(created.id, created.branch_id, organization_id);
   return { ...serialize(created), possible_duplicates };
 };

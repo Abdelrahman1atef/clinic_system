@@ -191,12 +191,16 @@ export interface Touches {
   microbiology: Set<string>;
   clinical_import: Set<string>;
   campaign: Set<string>;
+  // Audit C4-13: tables added after the undo was written that also keep a patient (every one of them refuses the delete).
+  derm: Set<string>;
+  prescription: Set<string>;
+  follow_up_entitlement: Set<string>;
 }
 
 const EMPTY_TOUCHES = (): Touches => ({
   appointment: new Set(), waitlist: new Set(), encounter: new Set(), dental_chart: new Set(), plan: new Set(),
   document: new Set(), invoice: new Set(), payment: new Set(), coverage: new Set(), consent: new Set(), message: new Set(), intake: new Set(),
-  perio: new Set(), microbiology: new Set(), clinical_import: new Set(), campaign: new Set(),
+  perio: new Set(), microbiology: new Set(), clinical_import: new Set(), campaign: new Set(), derm: new Set(), prescription: new Set(), follow_up_entitlement: new Set(),
 });
 
 /** §7 rule 18 (FR-049): every child record that makes an imported patient "touched" — looked up in bulk, once. */
@@ -204,7 +208,7 @@ export const findTouches = async (patientIds: readonly string[]): Promise<Touche
   if (patientIds.length === 0) return EMPTY_TOUCHES();
   const where = { patient_id: { in: [...patientIds] } };
   const toSet = (rows: { patient_id: string }[]) => new Set(rows.map((r) => r.patient_id));
-  const [appointment, waitlist, encounter, dental_chart, plan, document, invoice, payment, coverage, consent, message, intake, perioExam, perioAssessment, microbiology, clinicalImport, campaign] = await Promise.all([
+  const [appointment, waitlist, encounter, dental_chart, plan, document, invoice, payment, coverage, consent, message, intake, perioExam, perioAssessment, microbiology, clinicalImport, campaign, dermLesion, dermConsent, prescription, entitlement] = await Promise.all([
     prisma.appointment.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.waitlistEntry.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.encounter.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
@@ -222,12 +226,17 @@ export const findTouches = async (patientIds: readonly string[]): Promise<Touche
     prisma.microbiologySample.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.clinicalImport.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.campaignRecipient.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.dermLesion.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.dermPhotoConsent.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.prescription.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.followUpEntitlement.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
   ]);
   return {
     appointment: toSet(appointment), waitlist: toSet(waitlist), encounter: toSet(encounter), dental_chart: toSet(dental_chart),
     plan: toSet(plan), document: toSet(document), invoice: toSet(invoice), payment: toSet(payment), coverage: toSet(coverage),
     consent: toSet(consent), message: toSet(message), intake: toSet(intake),
     perio: toSet([...perioExam, ...perioAssessment]), microbiology: toSet(microbiology), clinical_import: toSet(clinicalImport), campaign: toSet(campaign),
+    derm: toSet([...dermLesion, ...dermConsent]), prescription: toSet(prescription), follow_up_entitlement: toSet(entitlement),
   };
 };
 

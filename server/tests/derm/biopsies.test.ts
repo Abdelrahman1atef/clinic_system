@@ -51,11 +51,12 @@ describe('dermatology biopsies', () => {
     const rows = await followUpKinds(ctx.doctorToken);
     expect(rows.find((r) => r.id === biopsy.id)?.overdue).toBe(true);
 
-    // The result stops the alert; the row stays until the patient is told.
+    // Audit CLN-10 (D10): the result does not close the loop - the alert (now worded for the untold result) and the row stay until the patient is told.
     const done = await result(ctx.doctorToken, biopsy.id, { resulted_on: today(), diagnosis_text: 'Compound naevus', margins: 'not_stated' });
     expect(done.status).toBe(200);
     expect(done.body.data).toMatchObject({ status: 'resulted', margins: 'not_stated', diagnosis: { name: 'Compound naevus' } });
-    expect(await alertsOf(ctx.doctorToken)).not.toContain(`lesion=${lesion.id}`); // the alert of this lesion is gone
+    expect(await alertsOf(ctx.doctorToken)).toContain('biopsy_result_untold');
+    expect(await alertsOf(ctx.doctorToken)).toContain(`lesion=${lesion.id}`);
     const pending = (await followUpKinds(ctx.doctorToken)).find((r) => r.id === biopsy.id);
     expect(pending?.follow_up_notes).toContain('patient_to_be_told');
 
@@ -63,6 +64,7 @@ describe('dermatology biopsies', () => {
     expect(told.status).toBe(200);
     expect(told.body.data).toMatchObject({ patient_informed_on: today(), patient_informed_how: 'phone' });
     expect((await followUpKinds(ctx.doctorToken)).find((r) => r.id === biopsy.id)).toBeUndefined();
+    expect(await alertsOf(ctx.doctorToken)).not.toContain(`lesion=${lesion.id}`);
     expect((await notified(ctx.doctorToken, biopsy.id, { patient_informed_on: today(), patient_informed_how: 'phone' })).status).toBe(409);
   });
 

@@ -22,6 +22,10 @@ const SENSITIVE_KEY = new RegExp(
     'recipient', '^to$', 'subject', '^text$', '^html$', 'content', 'preview', '^code$', 'otp', 'recovery', 'hand_?off',
     'card', 'cvv', 'iban', 'api_?key', 'credential', 'first_name', 'last_name', 'middle_name', 'full_name', 'name_ar',
     'patient_name', '^patient_number$', 'contact_name', 'address', 'date_of_birth', 'dob', 'birth',
+    // Audit C4-19: clinical and financial free text the list above missed - the singular note (derm `note`, `dermoscopy_note`, `financial_note`),
+    // every `*_reason` (cancel, unpaid admission, clinical, reversal - a bare `reason` stays: sign-in and access events use it as a code), a
+    // description, and a guardian's name (058).
+    '^note$', '_note$', '_reason$', '^description$', 'giver_name',
   ].join('|'),
   'i'
 );

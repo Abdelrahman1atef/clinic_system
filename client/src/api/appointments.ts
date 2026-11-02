@@ -78,6 +78,8 @@ export interface Appointment {
     no_show_count: number; no_show_flag: boolean;
     /** 014 (S008-5): medical alerts carried with the appointment. */
     allergies?: string[]; chronic_conditions?: string[]; current_medications?: string[];
+    /** Free-text medical notes of the patient file (an import's clinical note, a registration's note) - an alert like the lists. */
+    medical_notes?: string | null;
     /** 026 (D21, FR-048a): no date of birth or no gender. */
     details_incomplete?: boolean;
   };
@@ -225,7 +227,9 @@ export const calls = async (q: { branch_id?: string; date?: string } = {}): Prom
 export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string; treatment_plan_id?: string }): Promise<Appointment & { warnings: string[] }> =>
   (await api.post<Appointment & { warnings: string[] }>('/appointments/walk-in', input)).data;
 export const start = action('start');
-export const complete = action('complete');
+/** Audit CLN-13 (D9): an appointment with no visit is completed only by an Owner or Admin, with a `reason` (3-300 characters). */
+export const complete = async (id: string, reason?: string): Promise<Appointment> =>
+  (await api.post<Appointment>(`/appointments/${id}/complete`, reason ? { reason } : {})).data;
 /** 046 (MVP v1.44 §8 rule 29): before the appointment's time the server answers 409 `appointment.no_show_early` unless `early`. */
 export const noShow = async (id: string, opts: { early?: boolean } = {}): Promise<Appointment> =>
   (await api.post<Appointment>(`/appointments/${id}/no-show`, opts.early ? { early: true } : {})).data;

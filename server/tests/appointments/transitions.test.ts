@@ -55,7 +55,9 @@ describe('appointments: state machine', () => {
     expect(checkedIn.body.data.check_in_time).toBeTruthy();
 
     expect((await act(appt.id, 'start')).body.data.status).toBe('in_progress');
-    const done = await act(appt.id, 'complete');
+    // Audit D9 (CLN-13): no visit - an Owner/Admin completes it, and only with a stated reason.
+    expect((await act(appt.id, 'complete')).status).toBe(400);
+    const done = await act(appt.id, 'complete', { reason: 'Seen elsewhere, no record needed' });
     expect(done.body.data.status).toBe('completed');
     expect(done.body.data.check_out_time).toBeTruthy();
 

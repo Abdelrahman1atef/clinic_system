@@ -17,8 +17,8 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
   let slot = 0;
   const nextStart = () => `${String(8 + Math.floor(slot / 2)).padStart(2, '0')}:${slot++ % 2 === 0 ? '00' : '30'}`;
   // 046 (§8 rule 29): a no-show before its booked time is confirmed (`early`), so the suite passes at any hour.
-  const act = (id: string, action: string, token = ctx.ownerToken) =>
-    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(action === 'no-show' ? { early: true } : {});
+  const act = (id: string, action: string, token = ctx.ownerToken, body: Record<string, unknown> = {}) =>
+    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(action === 'no-show' ? { early: true, ...body } : body);
 
   beforeAll(async () => {
     await resetDb();
@@ -96,10 +96,10 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
     expect((await getAppointment(app, ctx.ownerToken, appointment.id)).body.data).toMatchObject({ status: 'completed', encounter: { id: visit.id, status: 'completed' } });
   });
 
-  it('still completes an in-progress appointment that has no visit', async () => {
+  it('an Owner still completes an in-progress appointment that has no visit - with a reason (D9)', async () => {
     const appointment = await createAppointment(ctx, { status: 'checked_in', startTime: nextStart() });
     expect((await act(appointment.id, 'start')).body.data.status).toBe('in_progress');
-    const done = await act(appointment.id, 'complete');
+    const done = await act(appointment.id, 'complete', ctx.ownerToken, { reason: 'Seen elsewhere, no record needed' });
     expect(done.status).toBe(200);
     expect(done.body.data.status).toBe('completed');
   });
@@ -109,7 +109,7 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: appointment.id });
     await cancelVisit(app, ctx.doctor.token, visit.id);
     expect((await act(appointment.id, 'start')).status).toBe(200);
-    const done = await act(appointment.id, 'complete');
+    const done = await act(appointment.id, 'complete', ctx.ownerToken, { reason: 'Seen elsewhere, no record needed' });
     expect(done.status).toBe(200);
   });
 
