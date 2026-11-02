@@ -19,7 +19,15 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   `verify-restore`. Both scripts drop Prisma's `?schema=public` (and its other connection parameters) and fill `${DB_*}`
   references before calling `pg_dump` / `psql` / `pg_restore` — libpq refuses `schema` (`invalid URI query parameter`),
   and `deploy/env.production.example` writes it into every database URL.
-- **Daily**, at 02:00 UTC: the same dump + manifest, also uploaded to `$BACKUP_REMOTE/daily/`. Kept 35 days.
+- **Daily**, at 02:00 UTC: the same dump + manifest, also uploaded to `$BACKUP_REMOTE/daily/`. Kept 35 days. *D3 P7*: the 02:00
+  crontab entry runs `backup.sh --daily` (the other 23 hours run it without the flag - there is no test of the clock hour
+  inside the script), and when no daily copy of the UTC day exists yet, the next run that works takes it.
+- **Backup as a job (D3 P7).** The image runs as the non-root `node` user and is the same image whether a long-lived `crond`
+  service (compose) or a scheduled job: `docker run --rm --env-file deploy/.env <registry>/clinic-backup:<tag> /backup.sh`
+  (add `--daily` at 02:00). On Kubernetes or a platform scheduler, run two jobs from the image - `0 * * * *` `/backup.sh` and
+  `0 2 * * *` `/backup.sh --daily` - and give them `DATABASE_BYPASS_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE` (+ the rclone
+  remote's own settings) and `BACKUP_HEARTBEAT_URL`. Log lines go to stdout/stderr. A restore that writes documents into a
+  volume needs that volume writable by uid 1000 (or `--user root`).
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
   (decision D9/D10) — `backup.sh` does not touch it.
@@ -57,7 +65,15 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
 ## Restore procedure
 
 Run it inside the backup image (it carries `pg_restore`, `age`, `rclone` and the compiled server), e.g.
-`docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro backup /restore.sh …`:
+`docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD backup /restore.sh …`:
+
+*D3 P10 (audit SEC-08):* the running `backup` service holds only what a scheduled backup needs (`DATABASE_BYPASS_URL`,
+`DB_BYPASS_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, `BACKUP_HEARTBEAT_URL`, `STORAGE_DRIVER`, plus the optional
+`deploy/.env.backup` for `RCLONE_CONFIG_*`) - not the API's secrets. A restore run passes the extra values it needs with `-e`
+(the owner URL of the target, the two role passwords, and `STORAGE_DRIVER` / `S3_*` when documents are verified on object
+storage); `restore.sh` runs `verify-restore` with the development defaults of `config/env`, so no production refusal and no JWT
+secret is involved. The restore starts with `db-roles` (the group role `clinic_rls_bypass` must exist before `pg_restore`: the
+dump's policies are `TO clinic_rls_bypass`) and runs it again after the data is in.
 
 ```sh
 /restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> \

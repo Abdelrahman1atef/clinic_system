@@ -38,7 +38,7 @@ const siteBlock = (header: string): string => {
 };
 
 describe('platform API on the clinic host (audit AUD-06)', () => {
-  const app = siteBlock('{$SITE_ADDRESS}');
+  const app = siteBlock('{$EDGE_SCHEME}{$SITE_ADDRESS}');
 
   it('excludes the platform paths from the API proxy matcher', () => {
     const api = /@api \{([^}]*)\}/.exec(app);

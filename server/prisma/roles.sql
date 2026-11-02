@@ -22,9 +22,10 @@ $$;
 ALTER ROLE clinic_rls_bypass NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 \endif
 
--- BYPASSRLS goes only once every table under row-level security carries its `rls_bypass` policy (created by the migrations, never by this file).
+-- BYPASSRLS goes only once there is at least one table under row-level security and every one carries its `rls_bypass` policy (created by the
+-- migrations, never by this file); an empty database - a restore target - proves nothing, and roles are cluster-wide.
 SELECT (
-  EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname = 'rls_bypass')
+  EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity)
   AND NOT EXISTS (
     SELECT 1 FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity

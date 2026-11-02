@@ -3,6 +3,8 @@
  * per-tab session id (sessionStorage), batched and sent to the public API; no cookie, no personal data, never blocking.
  * Event names and property keys are allow-listed here and again on the server.
  */
+import { baseOf } from './base';
+
 export type SiteEventName =
   | 'landing_view'
   | 'journey_started'
@@ -74,7 +76,7 @@ export const cleanProps = (props: EventProps = {}): Record<string, string> =>
   );
 
 export const configureTracking = (apiBase: string) => {
-  endpoint = `${apiBase.replace(/\/$/, '')}/api/public/events`;
+  endpoint = `${baseOf(apiBase)}/api/public/events`;
 };
 
 export const flush = () => {

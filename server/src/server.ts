@@ -10,6 +10,9 @@ import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
+import { checkEvictionPolicy } from './shared/redis-options';
+import { runsApi, runsWorkers } from './shared/process-role';
+import { startWorkerHealthServer } from './shared/worker-health';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
 import { startDevClock } from './modules/dev/dev.clock';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
@@ -32,6 +35,8 @@ process.on('unhandledRejection', onUnhandledRejection);
 
 /** The real HTTP server once `startServer` binds it — `undefined` until then (and in every test). */
 let httpServer: http.Server | undefined;
+/** D3 P3: a `worker` process's small /health listener (when WORKER_HEALTH_PORT is set). */
+let workerHealthServer: http.Server | undefined;
 
 /** Test-only: lets `tests/observability/shutdown.test.ts` exercise the drain order without binding a real port. */
 export const __setHttpServerForTest = (server: http.Server | undefined): void => {
@@ -46,6 +51,8 @@ export const __setHttpServerForTest = (server: http.Server | undefined): void =>
 export const gracefulShutdown = async (signal: string, server: http.Server | undefined = httpServer): Promise<void> => {
   logEvent('process.stopping', { signal });
   stopHeartbeat();
+  // D3 P3: a worker's /health listener goes first - the platform stops sending it probes while the jobs drain.
+  if (workerHealthServer) await new Promise<void>((resolve) => workerHealthServer?.close(() => resolve()));
   if (server) {
     await new Promise<void>((resolve) => {
       let settled = false;
@@ -71,16 +78,24 @@ const startServer = async () => {
     // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
     await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn('Application database role check', { detail: message }) });
 
-    // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
-    await provisionAllOrganizations();
-    logger.info('Permission catalogue and system roles provisioned');
+    logger.info('Process role', { role: env.PROCESS_ROLE, http: runsApi(env.PROCESS_ROLE), workers: runsWorkers(env.PROCESS_ROLE) });
 
-    // 028 (FR-050): flag, never change, a specialty whose module keys do not match the module registry.
-    const inconsistent = await inconsistentSlugs();
-    if (inconsistent.length > 0) logger.warn('Specialties with inconsistent module keys', { specialties: inconsistent });
+    // D3 P3: the start-up chores that touch every organisation belong to the process that owns the jobs - an `api` process skips them,
+    // so two processes never race to provision the same rows.
+    if (runsWorkers(env.PROCESS_ROLE)) {
+      // Spec §6 rule 1 / §20: the permission catalogue and the six system roles exist for every organization.
+      await provisionAllOrganizations();
+      logger.info('Permission catalogue and system roles provisioned');
+
+      // 028 (FR-050): flag, never change, a specialty whose module keys do not match the module registry.
+      const inconsistent = await inconsistentSlugs();
+      if (inconsistent.length > 0) logger.warn('Specialties with inconsistent module keys', { specialties: inconsistent });
+    }
 
     await redisClient.ping();
     logger.info('Redis ping successful');
+    // D3 P2: the queues and sessions need `noeviction`; a managed Redis often defaults to an evicting policy - say so (never stops the start).
+    await checkEvictionPolicy(redisClient);
 
     // 055: the development clock shift, restored from Redis before any queue or scheduler reads the time.
     if (isDevClockEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL })) {
@@ -88,55 +103,67 @@ const startServer = async () => {
       logger.warn('DEV_TIME_TRAVEL is ON: the API clock may be shifted — development only');
     }
 
-    // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
-    startAuditWorker();
-    await auditQueue().waitUntilReady();
-    logger.info('Audit queue ready');
+    if (runsWorkers(env.PROCESS_ROLE)) {
+      // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
+      startAuditWorker();
+      await auditQueue().waitUntilReady();
+      logger.info('Audit queue ready');
 
-    // 022 US9: the hourly overdue sweep (never started under Jest - only this entry point does).
-    await startBillingJobs();
-    logger.info('Billing jobs scheduled');
+      // 022 US9: the hourly overdue sweep (never started under Jest - only this entry point does).
+      await startBillingJobs();
+      logger.info('Billing jobs scheduled');
 
-    // 023 (MVP v1.18 §13 rule 18): the patient-message send worker; queued messages a crash left behind are re-enqueued.
-    await startMessageWorker();
-    logger.info('Message worker started');
+      // 023 (MVP v1.18 §13 rule 18): the patient-message send worker; queued messages a crash left behind are re-enqueued.
+      await startMessageWorker();
+      logger.info('Message worker started');
 
-    // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
-    await startCommunicationJobs();
-    logger.info('Communication jobs scheduled');
+      // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
+      await startCommunicationJobs();
+      logger.info('Communication jobs scheduled');
+    }
+
     // 027 (FR-043): every stored secret must open with a key this server holds - production refuses to start otherwise.
     if (isProduction) await assertStoredKeysResolvable();
     // Live walk 2026-10-20: elsewhere a key file that is set is read now, not at the first seal (a 500 on set-up).
     else if (env.PLATFORM_MASTER_KEY_FILE) assertKeysResolvable([]);
 
-    // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
-    await startUsageJobs();
-    logger.info('Usage jobs scheduled');
+    if (runsWorkers(env.PROCESS_ROLE)) {
+      // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
+      await startUsageJobs();
+      logger.info('Usage jobs scheduled');
 
-    // 028 (US6): the daily trial run - notices, trial end, grace end.
-    await startTrialJobs();
-    logger.info('Trial jobs scheduled');
-    // 034: exports on demand and the daily lifecycle run (deletions, reminders, cleanup, domain checks).
-    await startLifecycleJobs();
-    logger.info('Lifecycle jobs scheduled');
+      // 028 (US6): the daily trial run - notices, trial end, grace end.
+      await startTrialJobs();
+      logger.info('Trial jobs scheduled');
+      // 034: exports on demand and the daily lifecycle run (deletions, reminders, cleanup, domain checks).
+      await startLifecycleJobs();
+      logger.info('Lifecycle jobs scheduled');
 
-    // 032 (research R9): the hourly subscription billing run - renewals, retries, grace, reminders, e-invoice retries.
-    await startSubscriptionBillingJobs();
-    logger.info('Subscription billing jobs scheduled');
+      // 032 (research R9): the hourly subscription billing run - renewals, retries, grace, reminders, e-invoice retries.
+      await startSubscriptionBillingJobs();
+      logger.info('Subscription billing jobs scheduled');
 
-    // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
-    await startCampaignJobs();
-    logger.info('Campaign jobs scheduled');
+      // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
+      await startCampaignJobs();
+      logger.info('Campaign jobs scheduled');
 
-    // 026 US5 (R32): the patient-import apply worker and the hourly expired-preview cleanup.
-    await startPatientImportJobs();
-    logger.info('Patient-import jobs scheduled');
+      // 026 US5 (R32): the patient-import apply worker and the hourly expired-preview cleanup.
+      await startPatientImportJobs();
+      logger.info('Patient-import jobs scheduled');
+    }
 
-    httpServer = app.listen(env.PORT, () => {
-      logEvent('process.started', { node: process.version, pid: process.pid, port: env.PORT });
-      // 029 (R16, FR-024): the signal the "logs stopped" alert watches instead of raw traffic.
+    if (runsApi(env.PROCESS_ROLE)) {
+      httpServer = app.listen(env.PORT, () => {
+        logEvent('process.started', { node: process.version, pid: process.pid, port: env.PORT });
+        // 029 (R16, FR-024): the signal the "logs stopped" alert watches instead of raw traffic.
+        startHeartbeat();
+      });
+    } else {
+      // D3 P3: a worker has no HTTP API - an optional /health listener for platforms that probe a port, and the same heartbeat.
+      if (env.WORKER_HEALTH_PORT > 0) workerHealthServer = await startWorkerHealthServer(env.WORKER_HEALTH_PORT);
+      logEvent('process.started', { node: process.version, pid: process.pid, port: env.WORKER_HEALTH_PORT });
       startHeartbeat();
-    });
+    }
   } catch (error) {
     logger.error('Failed to start server', { error: error instanceof Error ? error.message : String(error) });
     process.exit(1);

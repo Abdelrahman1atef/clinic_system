@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Journey from '../../islands/Journey';
 import Classic from '../sections/Classic.astro';
 import { dict, journeyCopy } from '../../i18n';
-import { apiUrl, signupEnabled, signupUrl, siteUrl, whatsappLink } from '../../data/config';
+import { apiBase, appUrl, signupEnabled, signupUrl, siteUrl, whatsappLink } from '../../data/config';
 import { journeySnapshot, plans, type Lang, type Snapshot } from '../../data/site';
 import snapshot from '../../data/snapshot.json';
 
@@ -38,8 +38,9 @@ const structuredData = [
     lang={lang}
     copy={journeyCopy(lang)}
     snapshot={journeySnapshot(snapshot as unknown as Snapshot)}
-    apiBase={apiUrl()}
+    apiBase={apiBase()}
     signupBase={signupEnabled() ? signupUrl(lang) : null}
+    appBase={appUrl()}
     whatsapp={whatsappLink()}
   />
   <Classic lang={lang} />

@@ -5,6 +5,7 @@ import type { Copy } from '../i18n';
 import { CopyProvider } from './copy';
 import { bySlug, type Lang, type Snapshot, type Specialty } from '../data/site';
 import { useLiveRegistry } from './registry';
+import { rebaseApp } from './base';
 import { BodyExplorer, DentalArchScene, RegionScene, SpecialtyList, StatusScreen, Tour, prefetchJourney, prefetchWhenIdle, sceneOf } from './scenes';
 import type { TourStep } from './workspace/workspace';
 import { configureTracking, track } from './track';
@@ -30,6 +31,8 @@ export interface JourneyProps {
   apiBase: string;
   /** `null` when self-service sign-up is off — only *Book a demo* is offered. */
   signupBase: string | null;
+  /** D3 P5: the build-time app address `signupBase` starts with - lets the runtime address (/site-config.js) replace it. */
+  appBase?: string;
   whatsapp: string;
 }
 
@@ -74,7 +77,7 @@ export function Journey(props: JourneyProps) {
   );
 }
 
-function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: JourneyProps) {
+function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, appBase, whatsapp }: JourneyProps) {
   const d = copy;
   const live = useLiveRegistry(snapshot, apiBase);
   const liveRef = useRef(live);
@@ -147,7 +150,8 @@ function JourneyStages({ lang, copy, snapshot, apiBase, signupBase, whatsapp }: 
     setStage('tour');
   };
 
-  const signupHref = signupBase && specialty ? `${signupBase}&s=${encodeURIComponent(specialty.slug)}` : signupBase;
+  const signupLink = signupBase && specialty ? `${signupBase}&s=${encodeURIComponent(specialty.slug)}` : signupBase;
+  const signupHref = signupLink && appBase ? rebaseApp(signupLink, appBase) : signupLink;
   const Scene = specialty && sceneOf(specialty, live) === 'dental' ? DentalArchScene : RegionScene;
 
   return (

@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { execSync } from 'child_process';
 import { expandEnvVars } from './expand-env';
+import { parseRedisUrl } from './redis-url';
+import { PROCESS_ROLES, type ProcessRole } from '../shared/process-role';
 
 dotenv.config();
 // The three database URLs may reference DB_* values (`${DB_PASSWORD}`); Prisma gets them explicitly, so expand here.
@@ -118,9 +120,16 @@ export const SELLER_PLACEHOLDERS = {
   SELLER_CITY: 'Riyadh',
 } as const;
 
+// D3 P2: parsed once, before the object below reads it (an invalid REDIS_URL stops the start-up with a clear message).
+const redisUrl = parseRedisUrl(process.env.REDIS_URL);
+
 export const env = {
   NODE_ENV: nodeEnv,
   PORT: parseInt(optional('PORT', '5000'), 10),
+  /** D3 P3: `all` (default) = HTTP + workers in one process; `api` = HTTP only; `worker` = queue workers and schedulers only. */
+  PROCESS_ROLE: oneOf<ProcessRole>('PROCESS_ROLE', PROCESS_ROLES, 'all'),
+  /** D3 P3: a `worker` answers GET /health on this port (0 = no listener) for platforms that probe a port. */
+  WORKER_HEALTH_PORT: parseInt(optional('WORKER_HEALTH_PORT', '0'), 10),
   DATABASE_URL: required('DATABASE_URL'),
   JWT_SECRET: required('JWT_SECRET'),
   JWT_EXPIRES_IN: optional('JWT_EXPIRES_IN', '15m'),
@@ -137,14 +146,17 @@ export const env = {
   SMTP_USER: process.env.SMTP_USER || undefined,
   SMTP_PASSWORD: process.env.SMTP_PASSWORD || undefined,
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@clinic.local'),
-  REDIS_HOST: optional('REDIS_HOST', 'localhost'),
-  REDIS_PORT: parseInt(optional('REDIS_PORT', '6379'), 10),
-  REDIS_PASSWORD: process.env.REDIS_PASSWORD || undefined,
-  /** D1 (audit OPS-10, C7-20): a managed Redis often needs TLS and an ACL user - `REDIS_TLS=true`, `REDIS_USERNAME`. */
-  REDIS_TLS: flag('REDIS_TLS', false),
-  REDIS_USERNAME: process.env.REDIS_USERNAME || undefined,
+  // D3 P2: `REDIS_URL` (redis:// or rediss://) wins over the individual variables, which keep working as before.
+  REDIS_HOST: redisUrl?.host ?? optional('REDIS_HOST', 'localhost'),
+  REDIS_PORT: redisUrl?.port ?? parseInt(optional('REDIS_PORT', '6379'), 10),
+  REDIS_PASSWORD: redisUrl?.password ?? (process.env.REDIS_PASSWORD || undefined),
+  /** D1 (audit OPS-10, C7-20): a managed Redis often needs TLS and an ACL user - `REDIS_TLS=true` (or `rediss://`), `REDIS_USERNAME`. */
+  REDIS_TLS: redisUrl?.tls || flag('REDIS_TLS', false),
+  REDIS_USERNAME: redisUrl?.username ?? (process.env.REDIS_USERNAME || undefined),
+  /** D3 P2: a PEM file with the CA that signed a private Redis' certificate (managed services usually use a public CA and need none). */
+  REDIS_TLS_CA_FILE: process.env.REDIS_TLS_CA_FILE || undefined,
   /** Logical Redis database; tests use a separate index so flushing never touches development data. */
-  REDIS_DB: parseInt(optional('REDIS_DB', '0'), 10),
+  REDIS_DB: redisUrl?.db ?? parseInt(optional('REDIS_DB', '0'), 10),
   /** 029 (R3): validated; `debug` in development, `info` everywhere else. */
   LOG_LEVEL: oneOf<LogLevel>('LOG_LEVEL', LOG_LEVELS, nodeEnv === 'development' ? 'debug' : 'info'),
   /** 029 (R3): `json` (one object per line) everywhere but development, where `pretty` is the readable default. */
@@ -310,6 +322,12 @@ export const env = {
   TENANT_DOMAIN_TARGET: optional('TENANT_DOMAIN_TARGET', '').toLowerCase(),
   /** 034 (§25 L18): optional shared secret the reverse proxy sends to /internal/tls-ask. */
   TLS_ASK_TOKEN: optional('TLS_ASK_TOKEN', ''),
+  /**
+   * D3 P4: `caddy` (default) = Caddy ends TLS and asks the API before certifying a clinic address (TLS_ASK_TOKEN is then required in
+   * production); `proxy` = a provider balancer / ingress / Cloudflare ends TLS in front of a plain-HTTP Caddy, which asks nothing.
+   * The web container reads the same variable (deploy/web-entrypoint.sh).
+   */
+  EDGE_MODE: oneOf<'caddy' | 'proxy'>('EDGE_MODE', ['caddy', 'proxy'] as const, 'caddy'),
   /** The terms and privacy version a sign-up accepts (G21). */
   TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
   /** The consent text version recorded with public lead forms (G18). */
@@ -385,7 +403,12 @@ if (env.META_APP_ID || env.META_APP_SECRET || env.META_EMBEDDED_SIGNUP_CONFIG_ID
 if (env.SMS_PROVIDER === 'http') requireFor('SMS_PROVIDER=http', ['SMS_API_URL', 'SMS_API_KEY']);
 if (env.EMAIL_PROVIDER === 'smtp') requireFor('EMAIL_PROVIDER=smtp', ['SMTP_HOST']);
 if (env.STORAGE_DRIVER === 's3') {
-  requireFor('STORAGE_DRIVER=s3', ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']);
+  requireFor('STORAGE_DRIVER=s3', ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET']);
+  // D3 P8: static keys are optional - with neither set the SDK's default credential chain applies (an instance, task or workload identity,
+  // AWS_* environment variables, a profile). One without the other is a mistake, never a silent fall-back to the chain.
+  const hasId = Boolean(process.env.S3_ACCESS_KEY_ID?.trim());
+  const hasSecret = Boolean(process.env.S3_SECRET_ACCESS_KEY?.trim());
+  if (hasId !== hasSecret) throw new Error('STORAGE_DRIVER=s3 requires S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY together (or neither, to use the SDK default credential chain)');
 }
 
 export const isDevelopment = env.NODE_ENV === 'development';
@@ -527,8 +550,9 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   // 034 (§25 L18) + audit C7-25: the reverse proxy's certificate check must prove itself — always, not only with clinic addresses on
   // (custom domains ask too, and without a token anyone on the network could make the clinic request certificates).
-  if (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN)) {
-    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask');
+  // D3 P4: only with EDGE_MODE=caddy - behind a balancer (proxy) no certificate is ever asked for, so there is nothing to protect.
+  if (vars.EDGE_MODE === 'caddy' && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
+    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy needs none)');
   }
   // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
   if (!vars.ALLOW_LOG_CHANNELS) {

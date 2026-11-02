@@ -54,10 +54,13 @@ const run = (extraEnv: Record<string, string> = {}) => {
 const index = (calls: string[], needle: string | RegExp) => calls.findIndex((c) => (typeof needle === 'string' ? c.includes(needle) : needle.test(c)));
 
 describe('deploy.sh (REL-02)', () => {
-  it('pulls, builds and starts the backup, takes a backup, migrates, and only then brings the API up and waits for it', () => {
+  it('pulls (the backup image too), starts the backup, takes a backup, migrates, and only then brings the API up and waits for it', () => {
     const r = run();
     expect(r.status).toBe(0);
-    const order = ['pull', 'build backup', 'up -d backup', 'exec -T backup /backup.sh', 'run --rm --no-deps migrate', '--wait'].map((n) => index(r.calls, n));
+    // D3 P6: the backup image is pulled with the others - nothing is built on the host.
+    expect(r.calls.some((c) => / pull migrate api web backup$/.test(c))).toBe(true);
+    expect(index(r.calls, ' build backup')).toBe(-1); // (`up -d --no-build backup` is not a build)
+    const order = ['pull', 'up -d --no-build backup', 'exec -T backup /backup.sh', 'run --rm --no-deps migrate', '--wait'].map((n) => index(r.calls, n));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 api$/.test(c))).toBe(true);
@@ -77,6 +80,27 @@ describe('deploy.sh (REL-02)', () => {
     const r = run({ FAIL_MATCH: ' pull ', ALLOW_LOCAL_IMAGES: 'true' });
     expect(r.status).toBe(0);
     expect(r.calls.some((c) => /up -d .*api$/.test(c) && !c.includes('--no-build'))).toBe(true);
+    // D3 P6: a local-only tag builds the backup image on this host.
+    expect(index(r.calls, ' build backup')).toBeGreaterThanOrEqual(0);
+  });
+
+  it('D3 P6: an empty tag and latest are refused before anything runs', () => {
+    for (const tag of ['', 'latest']) {
+      const bin = posix(path.join(tmp, 'bin'));
+      const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" "${tag}"`], {
+        env: { ...process.env, FAKE_LOG: posix(log) },
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(1);
+      expect(fs.readFileSync(log, 'utf8')).toBe('');
+      expect(/^IMAGE_TAG=(.*)$/m.exec(fs.readFileSync(envFile, 'utf8'))?.[1]).toBe('v1');
+    }
+  });
+
+  it('D3 P6: the release revision is read from the pulled image label, and a deploy needs no git checkout', () => {
+    const r = run();
+    expect(r.calls.some((c) => c.startsWith('image inspect') && c.includes('org.opencontainers.image.revision') && c.includes('ghcr.io/clinic/clinic-api:v2'))).toBe(true);
+    expect(run({ IMAGE_REGISTRY: 'registry.example.com/team' }).calls.some((c) => c.startsWith('image inspect') && c.includes('registry.example.com/team/clinic-api:v2'))).toBe(true);
   });
 
   it('a failed backup before the migration stops the deploy: no migration, the old tag back', () => {

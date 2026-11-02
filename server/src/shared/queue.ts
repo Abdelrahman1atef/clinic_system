@@ -1,5 +1,5 @@
 import { Queue, type ConnectionOptions } from 'bullmq';
-import { redisSecurityOptions } from './redis-options';
+import { redisConnectionOptions } from './redis-options';
 import { env } from '../config/env';
 
 /**
@@ -7,11 +7,7 @@ import { env } from '../config/env';
  * from these options; BullMQ requires maxRetriesPerRequest = null on worker connections.
  */
 export const queueConnection = (): ConnectionOptions => ({
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  password: env.REDIS_PASSWORD,
-  ...redisSecurityOptions(),
-  db: env.REDIS_DB,
+  ...redisConnectionOptions(),
   maxRetriesPerRequest: null,
   enableOfflineQueue: false,
 });

@@ -33,7 +33,7 @@ const NAMES = [
   'DATABASE_BYPASS_URL', 'TRIAL_DAYS', 'TRIAL_GRACE_DAYS', 'LEAD_RETENTION_MONTHS', 'WEBAUTHN_RP_NAME',
   'PUBLIC_CHALLENGE_SECRET', 'PAYMENT_GATEWAY', 'PAYMENT_WEBHOOK_SECRET', 'ALLOW_SANDBOX_BILLING', 'BACKUP_HEARTBEAT_URL',
   'ALLOW_LOCAL_ORIGINS', 'ALLOW_LOG_CHANNELS', 'WHATSAPP_PROVIDER', 'SMS_PROVIDER', 'EMAIL_PROVIDER', 'DEV_QUICK_LOGIN', 'DEV_TIME_TRAVEL', 'MFA_ENFORCE_PRIVILEGED',
-  'ALLOW_SANDBOX_EINVOICING', 'SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS', 'SELLER_CITY',
+  'EDGE_MODE', 'S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'ALLOW_SANDBOX_EINVOICING', 'SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS', 'SELLER_CITY',
 ];
 
 const saved: Record<string, string | undefined> = {};
@@ -158,6 +158,24 @@ describe('production environment refusals (FR-034)', () => {
   it('OPS-06: refuses a comma-separated PLATFORM_ALLOWED_IPS and accepts a space-separated one', () => {
     expect((load({ PLATFORM_ALLOWED_IPS: '203.0.113.7,203.0.113.8' }) as Error)?.message).toMatch(/space-separated/);
     expect(load({ PLATFORM_ALLOWED_IPS: '203.0.113.7 203.0.113.8' })).toBeUndefined();
+  });
+
+  // D3 P8: static S3 keys are optional (the SDK's default credential chain), but never half of a pair.
+  it('P8: STORAGE_DRIVER=s3 takes static keys together or not at all', () => {
+    const s3 = { STORAGE_DRIVER: 's3', S3_ENDPOINT: 'https://s3.eu-central-1.amazonaws.com', S3_REGION: 'eu-central-1', S3_BUCKET: 'clinic-documents' };
+    expect(load({ ...s3 })).toBeUndefined();
+    expect(load({ ...s3, S3_ACCESS_KEY_ID: 'AKIA1234', S3_SECRET_ACCESS_KEY: 'secret' })).toBeUndefined();
+    expect((load({ ...s3, S3_ACCESS_KEY_ID: 'AKIA1234' }) as Error)?.message).toMatch(/together/);
+    expect((load({ ...s3, S3_SECRET_ACCESS_KEY: 'secret' }) as Error)?.message).toMatch(/together/);
+    expect((load({ ...s3, S3_BUCKET: undefined }) as Error)?.message).toMatch(/S3_BUCKET/);
+  });
+
+  // D3 P4: the certificate question exists only when Caddy ends TLS itself.
+  it('P4: TLS_ASK_TOKEN is required with EDGE_MODE=caddy (the default) and not with EDGE_MODE=proxy; another mode is refused', () => {
+    expect((load({ TLS_ASK_TOKEN: undefined }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
+    expect((load({ TLS_ASK_TOKEN: undefined, EDGE_MODE: 'caddy' }) as Error)?.message).toMatch(/TLS_ASK_TOKEN/);
+    expect(load({ TLS_ASK_TOKEN: undefined, EDGE_MODE: 'proxy' })).toBeUndefined();
+    expect((load({ EDGE_MODE: 'cloudflare' }) as Error)?.message).toMatch(/EDGE_MODE/);
   });
 
   it('refuses a missing CLIENT_URL', () => {

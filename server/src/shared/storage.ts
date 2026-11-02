@@ -164,6 +164,13 @@ export interface S3LikeClient {
  * pre-signed links ever leave this file). `client` is injectable so unit tests can exercise the mapping logic
  * against an in-memory fake without a real S3/MinIO endpoint.
  */
+/**
+ * D3 P8: static keys when both are configured; otherwise `undefined`, which leaves the SDK on its default credential chain (an instance or
+ * workload identity, AWS_* variables, a profile) - the way a cloud-hosted deployment authenticates without a long-lived secret.
+ */
+export const s3Credentials = (keys: { S3_ACCESS_KEY_ID?: string; S3_SECRET_ACCESS_KEY?: string }) =>
+  keys.S3_ACCESS_KEY_ID && keys.S3_SECRET_ACCESS_KEY ? { accessKeyId: keys.S3_ACCESS_KEY_ID, secretAccessKey: keys.S3_SECRET_ACCESS_KEY } : undefined;
+
 export class S3FileStorage implements FileStorage {
   private readonly client: S3LikeClient;
   private readonly serverSideEncryption?: ServerSideEncryption;
@@ -175,10 +182,7 @@ export class S3FileStorage implements FileStorage {
         region: env.S3_REGION,
         endpoint: env.S3_ENDPOINT,
         forcePathStyle: env.S3_FORCE_PATH_STYLE,
-        credentials: {
-          accessKeyId: env.S3_ACCESS_KEY_ID ?? '',
-          secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? '',
-        },
+        credentials: s3Credentials(env),
       });
     this.serverSideEncryption = (serverSideEncryption ?? env.S3_SERVER_SIDE_ENCRYPTION) as ServerSideEncryption | undefined;
   }

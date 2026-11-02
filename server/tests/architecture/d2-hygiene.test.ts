@@ -13,8 +13,8 @@ describe('backup.sh edge cases (C7-31)', () => {
     expect(script.indexOf('dump-integrity')).toBeLessThan(script.indexOf('encrypt-dump'));
   });
 
-  it('makes the daily copy at 02:00 or, when that run failed, at the first successful run of the UTC day', () => {
-    expect(script).toContain('if [ "$HOUR" = "02" ] || ! rclone lsf "$BACKUP_REMOTE/daily/"');
+  it('makes the daily copy with --daily or, when that run failed, at the first successful run of the UTC day', () => {
+    expect(script).toContain('if [ "$DAILY" = "true" ] || ! rclone lsf "$BACKUP_REMOTE/daily/"');
     expect(script).toContain('TODAY="$(date -u +%Y%m%d)"');
   });
 });

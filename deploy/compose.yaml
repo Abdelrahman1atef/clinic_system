@@ -27,7 +27,7 @@ x-api-image: &api-image
     # 029 (FR-003, R2): deploy.sh exports APP_VERSION=$(git rev-parse --short=12 HEAD) before any local build.
     args:
       APP_VERSION: ${APP_VERSION:-dev}
-  image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-api:${IMAGE_TAG:-latest}
+  image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
   logging: *default-logging
 
 services:
@@ -49,7 +49,7 @@ services:
         PUBLIC_SUPPORT_EMAIL: ${PUBLIC_SUPPORT_EMAIL:-}
         PUBLIC_BRAND_NAME: ${PUBLIC_BRAND_NAME:-Clinic System}
         PUBLIC_BRAND_NAME_AR: ${PUBLIC_BRAND_NAME_AR:-نظام العيادة}
-    image: ghcr.io/${GHCR_OWNER:-clinic}/clinic-web:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-web:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
     environment:
       # 027: the clinic app host (APP_ADDRESS, falling back to the pre-027 SITE_ADDRESS) and the console host.
@@ -57,19 +57,25 @@ services:
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
       # 031: the public site host (<domain>, e.g. "clinic.example, www.clinic.example"); localhost:8443 when unset.
       PUBLIC_SITE_ADDRESS: ${PUBLIC_SITE_ADDRESS:-localhost:8443}
+      # D3 P5: the clinic app's address for the public site's links, read at run time (empty = the address the image was built with).
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
       PLATFORM_ALLOWED_IPS: ${PLATFORM_ALLOWED_IPS:-127.0.0.1 ::1}
       # 029 (FR-002): `env` on every proxy access line (deploy/Caddyfile `access_log` snippet).
       APP_ENV: ${APP_ENV:-production}
       # 034 (§25 L18): the on-demand TLS ask (deploy/Caddyfile global options) — the same token the API checks.
       TLS_ASK_TOKEN: ${TLS_ASK_TOKEN:-}
+      # D3 P4: `caddy` (default - Caddy ends TLS) or `proxy` (a balancer / ingress / Cloudflare does; Caddy serves plain HTTP and trusts
+      # X-Forwarded-For only from TRUSTED_PROXY_CIDRS, `private_ranges` by default).
+      EDGE_MODE: ${EDGE_MODE:-caddy}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-private_ranges}
     ports:
       - '80:80'
       - '443:443'
       # 031: the public site's local default address (with a real domain it shares 443).
       - '8443:8443'
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./maintenance:/srv/maintenance:ro
+      # D3 P5: the Caddyfile, its mode files and the maintenance page are baked into the image; to try a changed one without a rebuild,
+      # add a bind mount of it over /etc/caddy/Caddyfile, /etc/caddy/modes or /srv/maintenance in a compose override file.
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -133,15 +139,32 @@ services:
     build:
       context: ..
       dockerfile: deploy/backup/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    # D3 P6: named and tagged like the api and web images - pulled by deploy.sh, built by deploy/scripts/build-images.sh.
+    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-backup:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
-    env_file: .env
+    # D3 P10 (audit SEC-08 / C7-24): a minimal environment - the scheduled backup needs the bypass database URL, the age recipient, the remote
+    # and the heartbeat, not the API's secrets (JWT, payment, Meta, sealed-key settings). A restore run supplies the rest on demand
+    # (`docker compose run --rm -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD … backup /restore.sh`, backup-restore.md).
+    # rclone remotes configured through RCLONE_CONFIG_<REMOTE>_* variables go in deploy/.env.backup (optional, ignored by git and by every image build).
+    environment:
+      DATABASE_BYPASS_URL: ${DATABASE_BYPASS_URL:-}
+      DB_BYPASS_PASSWORD: ${DB_BYPASS_PASSWORD:-}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+    env_file:
+      - path: .env.backup
+        required: false
     volumes:
       - uploads:/uploads:ro
     restart: unless-stopped
 
   # ---- local-services profile: a self-contained Postgres + Redis for a VM without managed services ------------
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
     profiles: ['local-services']
     logging: *default-logging
     environment:
@@ -158,7 +181,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
     profiles: ['local-services']
     logging: *default-logging
     command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
@@ -178,7 +201,7 @@ services:
   # minio` is pullable anonymously and verified to work as a drop-in (same MINIO_ROOT_USER/PASSWORD, S3 API on 9000,
   # console on 9001, no `command` override — its own entrypoint reads the env vars); data lives under /bitnami/minio/data.
   minio:
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
     profiles: ['local-s3']
     logging: *default-logging
     environment:

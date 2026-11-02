@@ -8,7 +8,7 @@ import RequestForm from '../../islands/RequestForm';
 import DemoForm from '../../islands/DemoForm';
 import Unsubscribe from '../../islands/Unsubscribe';
 import { copyFor, dict } from '../../i18n';
-import { apiUrl, whatsappLink } from '../../data/config';
+import { apiBase, whatsappLink } from '../../data/config';
 import type { Lang, Snapshot } from '../../data/site';
 import snapshot from '../../data/snapshot.json';
 
@@ -38,9 +38,9 @@ const whatsapp = whatsappLink();
       </p>
     </noscript>
     <div class="mt-ds-6">
-      {kind === 'request' && <RequestForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiUrl()} />}
-      {kind === 'demo' && <DemoForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiUrl()} />}
-      {kind === 'unsubscribe' && <Unsubscribe client:load lang={lang} copy={copyFor(lang)} apiBase={apiUrl()} />}
+      {kind === 'request' && <RequestForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiBase()} />}
+      {kind === 'demo' && <DemoForm client:load lang={lang} copy={copyFor(lang)} snapshot={data} apiBase={apiBase()} />}
+      {kind === 'unsubscribe' && <Unsubscribe client:load lang={lang} copy={copyFor(lang)} apiBase={apiBase()} />}
     </div>
   </div>
 </Base>
