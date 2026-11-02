@@ -68,7 +68,11 @@ describe('backup role (audit AUD-07)', () => {
     const restore = code(read('restore.sh'));
     expect(restore).toMatch(/pg_restore [^\n]*--no-owner --no-privileges/);
     const restoreAt = restore.indexOf('pg_restore ');
-    const rolesAt = restore.indexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
+    // D3 P1: db-roles runs twice - before pg_restore (the dump's policies are TO clinic_rls_bypass, a role no dump carries) and after it (grants on the restored tables).
+    const rolesBeforeAt = restore.indexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
+    const rolesAt = restore.lastIndexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
+    expect(rolesBeforeAt).toBeGreaterThan(-1);
+    expect(rolesBeforeAt).toBeLessThan(restoreAt);
     const rlsAt = restore.indexOf('DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js');
     const verifyAt = restore.indexOf('/app/dist/cli/verify-restore.js');
     expect(restoreAt).toBeGreaterThan(-1);

@@ -13,7 +13,7 @@ const folders = fs.readdirSync(migrations).filter((f) => fs.statSync(path.join(m
 const sql = (folder: string) => fs.readFileSync(path.join(migrations, folder, 'migration.sql'), 'utf8');
 
 const tablesOf = (text: string, policy: string): string[] =>
-  [...text.matchAll(new RegExp(`CREATE POLICY\s+"${policy}"\s+ON\s+"?([a-z_0-9]+)"?`, 'gi'))].map((m) => m[1]);
+  [...text.matchAll(new RegExp(`CREATE POLICY\\s+"${policy}"\\s+ON\\s+"?([a-z_0-9]+)"?`, 'gi'))].map((m) => m[1]);
 
 describe('every tenant table has its rls_bypass policy in a migration (D3 P1)', () => {
   const after = folders.filter((f) => f > GATE);

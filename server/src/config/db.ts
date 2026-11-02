@@ -164,7 +164,7 @@ export const assertApplicationRoleIsSafe = async (
     FROM pg_roles WHERE rolname = current_user`;
   const role = rows[0];
   if (role && !role.rolsuper && !role.rolbypassrls && !role.bypass_member) return;
-  const how = role?.bypass_member ? 'is a member of clinic_rls_bypass' : 'bypasses row-level security (superuser or BYPASSRLS)';
+  const how = role?.rolsuper || role?.rolbypassrls ? 'bypasses row-level security (superuser or BYPASSRLS)' : 'is a member of clinic_rls_bypass';
   const message = `The application database role "${role?.rolname ?? 'unknown'}" ${how} — connect as clinic_app (npm run db:roles)`;
   if (report.production) throw new Error(message);
   report.warn(message);
