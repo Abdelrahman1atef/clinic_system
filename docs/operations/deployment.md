@@ -40,28 +40,30 @@ and the identity migration checks (`identity.md`).
 
 ## 2. Get the images
 
-**CI is switched off** (since 2026-10-18 — `docs/todo-later.md`; re-enable with `gh workflow enable CI`), so no image
-is published for later commits and `deploy.sh`'s `pull` finds nothing (audit 2026-10-25 DOC-OPS-04). Until CI is back,
-**build the images on the server** from the release commit, after `deploy/.env` is filled (§3 — the `web` image bakes
-the public site's `PUBLIC_*` addresses in at build time, so an image built elsewhere points at `localhost`, DOC-OPS-05):
+Three images make a release, named `<IMAGE_REGISTRY>/clinic-api`, `clinic-web` and `clinic-backup`, tagged with the release
+revision (D3 P6). There is no `latest`: `deploy.sh` and `build-images.sh` refuse an empty tag and `latest`, because a moving tag
+cannot be rolled back to.
+
+Build and publish them from **any machine with Docker and a checkout of the release commit** — not necessarily the server:
 
 ```sh
-git -C /path/to/clinic_system checkout <sha>           # the release commit — record it (release-rollback.md)
-cd deploy && APP_VERSION=$(git rev-parse --short=12 HEAD) \
-  docker compose -f compose.yaml --env-file .env build api migrate web backup
+git checkout <sha>                                      # the release commit - record it (release-rollback.md)
+set -a; . deploy/.env; set +a                           # IMAGE_REGISTRY and the public site's PUBLIC_* build settings
+deploy/scripts/build-images.sh <sha12> --push           # api, web, backup -> $IMAGE_REGISTRY (docker login first)
 ```
 
-Use the `<sha>` as the `<tag>` (`IMAGE_TAG`) every command below uses, and run the local gate (`AGENTS.md` §3) on that
-commit first. When CI publishes again, its `publish` job pushes `ghcr.io/<owner>/clinic-api:<sha>` and
-`clinic-web:<sha>` for every green `master` commit — but it passes no `PUBLIC_*` build arguments, so rebuild `web` on
-the server whenever the public site is exposed.
+The `web` image bakes the public site's `PUBLIC_*` build settings in (an image built without them points at `localhost`,
+DOC-OPS-05); only `PUBLIC_APP_URL` can also be changed at run time, from the web container's environment (`/site-config.js`).
+When CI is switched on (`gh workflow enable CI`), its `publish` job pushes `ghcr.io/<owner>/clinic-api|clinic-web|clinic-backup:<sha>`
+for every green `master` commit — without `PUBLIC_*` build arguments, so build `web` yourself whenever the public site is exposed.
+Local-only testing: `ALLOW_LOCAL_IMAGES=true` lets `deploy.sh` use (and build) images that are not in a registry.
 
 ## 3. Lay down the deployment files
 
-On the server (or wherever `docker compose` will run from), you need **a full clone of this repository** at the release
-commit: `deploy/` holds the compose files, Caddy and scripts, and the `backup` image (always part of the stack) is built
-from `server/` as well as `deploy/backup/` (audit 2026-10-25 DOC-OPS-02). The backup is not optional: since 043
-`deploy.sh` stops the release when the backup image does not build or the service is not running.
+On the server (or wherever `docker compose` will run from) you need only the **`deploy/` folder** — the compose files, the
+scripts and your `.env` — and access to the registry (D3 P6: a deploy pulls the three images by tag and needs no git
+checkout; the Caddyfile and the maintenance page are inside the web image). The backup is not optional: since 043
+`deploy.sh` stops the release when the backup service is not running.
 
 Copy the example to the real env file (never commit it — it is already in `.gitignore`):
 
@@ -123,8 +125,8 @@ skip the policies:
 | Variable | Role | Used by |
 |---|---|---|
 | `DATABASE_URL` | `clinic_app` — no superuser, no `BYPASSRLS`, owns nothing | the API: every clinic query carries the organisation |
-| `DATABASE_BYPASS_URL` | `clinic_bypass` — `BYPASSRLS` | the audited cross-organisation client (console, jobs, sign-in look-ups) |
-| `DATABASE_MIGRATION_URL` | the database owner | `prisma migrate deploy` and the role script only |
+| `DATABASE_BYPASS_URL` | `clinic_bypass` — member of the group role `clinic_rls_bypass` (D3 P1: one permissive `rls_bypass` policy per table; no `BYPASSRLS` attribute needed, so a managed PostgreSQL works) | the audited cross-organisation client (console, jobs, sign-in look-ups) |
+| `DATABASE_MIGRATION_URL` | the database owner (`CREATEROLE`, `CREATEDB`; a superuser is not needed) — also a member of `clinic_rls_bypass`, so migration data steps see every clinic | `prisma migrate deploy` and the role script only |
 
 - **Bundled Postgres** (`local-services`): the `migrate` service creates/refreshes both roles before every deploy
   (`node dist/cli/db-roles.js`, from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`), runs the migrations, then grants again.
@@ -133,7 +135,7 @@ skip the policies:
   idempotent — re-run it after a restore to a new instance.
 - **Verify** after the first deploy and after every restore: `docker compose … run --rm api node dist/cli/rls-check.js`
   prints the covered and the global tables and the application role's flags; it exits 1 when a clinic table has no
-  forced policy or the role can bypass. The API refuses to start in production when `DATABASE_URL` connects as a superuser
+  forced policy, a table lacks its `rls_bypass` policy, or the application role can bypass (superuser, `BYPASSRLS` or a member of `clinic_rls_bypass`). The API refuses to start in production when `DATABASE_URL` connects as a superuser
   or a `BYPASSRLS` role, or when `DATABASE_BYPASS_URL` is missing.
 - **Development**: `npm run db:roles` (needs `DATABASE_MIGRATION_URL`), then point `DATABASE_URL` at `clinic_app`
   (`server/.env.example`). A superuser `DATABASE_URL` still works but logs a warning and gives no isolation.
