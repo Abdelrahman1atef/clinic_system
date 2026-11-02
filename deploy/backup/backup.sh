@@ -10,6 +10,8 @@ set -eu
 # Audit 2026-10-19 (AUD-07): the dump and the row counts run as the audited bypass role (clinic_bypass, BYPASSRLS + SELECT on
 # every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
 # refuses to dump a table it cannot bypass, and its counts would read 0 — so it is never used here.
+# D3 P1: clinic_bypass bypasses the policies by membership of clinic_rls_bypass (a permissive policy per table), not by the BYPASSRLS attribute, so
+# pg_dump must run with --enable-row-security (its default, row_security=off, refuses a table the role does not own or BYPASS).
 : "${DATABASE_BYPASS_URL:?DATABASE_BYPASS_URL is required (the clinic_bypass role) — the API role cannot dump row-level secured tables}"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
@@ -34,6 +36,13 @@ libpq_url() {
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
+# D3 P1: with --enable-row-security a role that does NOT bypass the tenant policies dumps only the rows the policies show it - here none (no organisation
+# is set) - and the manifest below, counted in the same snapshot by the same role, would agree with that empty dump: a green, useless backup.
+# So before anything is dumped the role must really bypass: a superuser or BYPASSRLS, or a member of clinic_rls_bypass while every table under
+# row-level security carries its rls_bypass policy. Otherwise the run fails loudly (no upload, no heartbeat).
+BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
+[ "$BYPASS_OK" = "t" ] || fail "rls-bypass-missing"
+
 echo "backup: starting $TS"
 
 # 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
@@ -48,7 +57,7 @@ psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/manifest.json" <<'SQL'
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! pg_dump -Fc --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+\! pg_dump -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)

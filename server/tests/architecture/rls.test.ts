@@ -59,7 +59,7 @@ describe('row-level security coverage', () => {
 
   it('every policy tests the transaction-local organisation, for reads and writes', async () => {
     const policies = await prisma.$queryRaw<{ tablename: string; qual: string | null; with_check: string | null }[]>`
-      SELECT tablename, qual, with_check FROM pg_policies WHERE schemaname = 'public'`;
+      SELECT tablename, qual, with_check FROM pg_policies WHERE schemaname = 'public' AND policyname <> 'rls_bypass'`;
     expect(policies.length).toBeGreaterThan(40);
     for (const policy of policies) {
       expect(policy.qual ?? '').toContain('app.organization_id');

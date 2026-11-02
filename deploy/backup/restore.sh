@@ -111,6 +111,11 @@ fetch "$MANIFEST_REF" "$WORK/manifest.json.age"
 age -d -i "$KEY_FILE" -o "$WORK/backup.dump" "$WORK/backup.dump.age"
 age -d -i "$KEY_FILE" -o "$WORK/manifest.json" "$WORK/manifest.json.age"
 
+# D3 P1: a dump holds no roles, and its policies are `TO clinic_rls_bypass` - the group role (and the other application roles) must exist in the
+# target before pg_restore, as well as after it (below) for the grants on the restored tables. The data loads before the policies are created.
+echo "restore: application roles (db-roles), before the data"
+node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+
 echo "restore: pg_restore into $SAFE_TARGET as $ROLE"
 pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
 

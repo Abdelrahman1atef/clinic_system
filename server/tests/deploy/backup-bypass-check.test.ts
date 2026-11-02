@@ -1,0 +1,78 @@
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * D3 P1: the backup is dumped with --enable-row-security as the bypass role, so a role that does not really bypass the tenant policies would
+ * produce a partial (empty) dump AND a manifest that agrees with it. backup.sh checks the role first and fails loudly - before any dump, upload or
+ * heartbeat. Run against fake `psql`, `pg_dump`, `pg_restore`, `age`, `rclone` and `curl` that record their calls.
+ */
+const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/backup.sh');
+const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
+
+let tmp: string;
+let log: string;
+
+const fake = (name: string, body: string) => fs.writeFileSync(path.join(tmp, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-sh-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  log = path.join(tmp, 'calls.log');
+  fs.writeFileSync(log, '');
+  // psql: the role check answers $FAKE_BYPASS_OK; every other call (the snapshot session) is only recorded and produces no dump marker.
+  fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\n' "$FAKE_BYPASS_OK" ;; esac\nexit 0`);
+  for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) fake(tool, `echo "${tool} $*" >> "$FAKE_LOG"\nexit 0`);
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const run = (bypassOk: string) => {
+  const bin = posix(path.join(tmp, 'bin'));
+  const result = spawnSync('sh', [posix(SCRIPT)], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_LOG: posix(log),
+      FAKE_BYPASS_OK: bypassOk,
+      DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+      BACKUP_AGE_RECIPIENT: 'age1fake',
+      BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+      BACKUP_HEARTBEAT_URL: 'https://heartbeat.example/ping',
+    },
+    encoding: 'utf8',
+  });
+  return { status: result.status, stderr: result.stderr, calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+};
+
+describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
+  it('fails with a structured alert before any dump, upload or heartbeat when the role check says no', () => {
+    const r = run('f');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"event":"backup_failed"');
+    expect(r.stderr).toContain('"reason":"rls-bypass-missing"');
+    expect(r.calls.filter((c) => c.startsWith('psql'))).toHaveLength(1); // the role check, nothing else
+    for (const tool of ['pg_dump', 'pg_restore', 'age ', 'rclone', 'curl']) expect(r.calls.some((c) => c.startsWith(tool))).toBe(false);
+  });
+
+  it('fails too when the check returns nothing usable', () => {
+    const r = run('');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"rls-bypass-missing"');
+  });
+
+  it('checks superuser / BYPASSRLS / group membership AND the presence of every rls_bypass policy in one query', () => {
+    const script = fs.readFileSync(SCRIPT, 'utf8');
+    for (const needle of ['r.rolsuper OR r.rolbypassrls', "pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')", "p.policyname = 'rls_bypass'", 'c.relrowsecurity']) {
+      expect(script).toContain(needle);
+    }
+    expect(script.indexOf('rls-bypass-missing')).toBeLessThan(script.indexOf('pg_export_snapshot'));
+  });
+
+  it('goes on to the dump when the role does bypass (the fake dump never writes its marker, so it stops there)', () => {
+    const r = run('t');
+    expect(r.stderr).not.toContain('rls-bypass');
+    expect(r.stderr).toContain('"reason":"pg_dump"');
+    expect(r.calls.filter((c) => c.startsWith('psql')).length).toBeGreaterThanOrEqual(2); // the role check, then the snapshot session
+  });
+});

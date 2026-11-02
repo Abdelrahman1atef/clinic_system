@@ -23,6 +23,10 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env.test'), override: true
 if (preset.DATABASE_URL !== undefined) process.env.DATABASE_URL = preset.DATABASE_URL;
 if (preset.REDIS_DB !== undefined) process.env.REDIS_DB = preset.REDIS_DB;
 process.env.NODE_ENV = 'test';
+// D3 P1: roles are cluster-wide and this server holds several test databases (other sessions' branches are not all migrated to the bypass
+// policies yet) - the global setup must not take BYPASSRLS away from clinic_bypass. The policy-only route is proven with a role that never
+// had the attribute (tests/rls/bypass-policies.test.ts) and on a throwaway cluster owned by a non-superuser (tests/rls/managed-owner).
+process.env.DB_KEEP_BYPASSRLS = 'true';
 // 028 (rule 22): the owner / admin second-factor requirement is exercised by tests/mfa; every other test signs in with a password only.
 process.env.MFA_ENFORCE_PRIVILEGED = 'false';
 // 031 (G15): public writes need a solved proof-of-work challenge — keep the work tiny in tests.

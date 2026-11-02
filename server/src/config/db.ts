@@ -156,11 +156,16 @@ export default prisma;
 export const assertApplicationRoleIsSafe = async (
   report: { production: boolean; warn: (message: string) => void }
 ): Promise<void> => {
-  const rows = await basePrisma.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }[]>`
-    SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+  // D3 P1: the cross-organisation roles bypass the policies through membership of `clinic_rls_bypass` (a permissive policy per table), so
+  // the application role must be neither a superuser, nor BYPASSRLS, nor a member of that group - directly or inherited.
+  const rows = await basePrisma.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean; bypass_member: boolean }[]>`
+    SELECT rolname, rolsuper, rolbypassrls,
+           (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')) AS bypass_member
+    FROM pg_roles WHERE rolname = current_user`;
   const role = rows[0];
-  if (role && !role.rolsuper && !role.rolbypassrls) return;
-  const message = `The application database role "${role?.rolname ?? 'unknown'}" bypasses row-level security (superuser or BYPASSRLS) — connect as clinic_app (npm run db:roles)`;
+  if (role && !role.rolsuper && !role.rolbypassrls && !role.bypass_member) return;
+  const how = role?.rolsuper || role?.rolbypassrls ? 'bypasses row-level security (superuser or BYPASSRLS)' : 'is a member of clinic_rls_bypass';
+  const message = `The application database role "${role?.rolname ?? 'unknown'}" ${how} — connect as clinic_app (npm run db:roles)`;
   if (report.production) throw new Error(message);
   report.warn(message);
 };
