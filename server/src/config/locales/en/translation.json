@@ -1,5 +1,6 @@
 {
   "errors": {
+    "stale_write": "This record was changed by someone else - reload it and try again",
     "patient_not_found": "Patient not found",
     "user_not_found": "User not found",
     "organization_not_found": "Organization not found",

@@ -3,6 +3,7 @@ import { assertSessionPlan } from '../../shared/session-plan';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import { foldSearchText } from '../../shared/arabic';
 import { TEETH, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
@@ -370,6 +371,9 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
 export const updateEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   assertEditable(existing);
+  // Audit CLN-04: notes written on a visit another tab has since changed are refused (409), not silently overwritten.
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_UPDATE_FIELDS) as Record<string, unknown>;
 
   if (data.provider_id) {
@@ -387,7 +391,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
   };
 
-  const updated = await repo.update(id, update);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -400,6 +405,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
 export const updateFollowUp = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_FOLLOW_UP_FIELDS) as Record<string, unknown>;
 
   const update: Prisma.EncounterUncheckedUpdateInput = {
@@ -408,7 +415,8 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
     ...(data.follow_up_notes !== undefined ? { follow_up_notes: (data.follow_up_notes as string | null) || null } : {}),
   };
 
-  const updated = await repo.update(id, update);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -496,7 +504,9 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope) 
   if (existing.visit_category === 'pending_classification') throw conflict('encounter.classification_pending');
   if (isEmptyEncounter(existing)) throw badRequest('errors.encounter_empty');
 
-  const updated = await repo.update(id, { status: 'completed', end_time: new Date() });
+  // Audit CLN-04: from the status read above only - a second tab completing, cancelling or reopening it at once loses (409).
+  const updated = await repo.updateFromStatus(id, existing.status, { status: 'completed', end_time: new Date() });
+  if (!updated) throw staleWrite();
   await repo.setPatientLastVisit(existing.patient_id, existing.encounter_date);
 
   let warnings: string[] | undefined;
@@ -525,6 +535,7 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
   // 052 (MVP v1.50 §12 rule 19): billing may refuse first, in that transaction — a visit whose invoice is issued and not fully
   // credited is not cancelled (the refusal rolls the cancel back).
   const appointmentId = existing.appointment_id;
+  // Audit CLN-04: cancelled from the status read above only - a tab that completed or cancelled it first wins (this one answers 409).
   const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, async (tx) => {
     await runBeforeEncounterCancel({
       actor,
@@ -535,6 +546,8 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
     return appointmentId
       ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx, { fromCompleted: existing.reopened_at !== null })
       : null;
+  }, existing.status).catch((err: unknown) => {
+    throw err instanceof repo.StaleStatus ? staleWrite() : err;
   });
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);
@@ -557,7 +570,8 @@ export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) =>
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
 
-  const updated = await repo.update(id, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
+  const updated = await repo.updateFromStatus(id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
+  if (!updated) throw staleWrite();
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
@@ -705,7 +719,13 @@ export const updateDiagnosis = async (diagnosisId: string, body: Record<string, 
   if ('laterality' in data) data.laterality = laterality;
   assertLaterality(laterality, (data.tooth_numbers as number[] | undefined) ?? diagnosis.tooth_numbers, data.laterality != null ? 'laterality' : 'tooth_numbers');
 
-  const updated = await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
+  // Audit CLN-04: a finding edited from an older read is refused (409).
+  const expected = expectedVersion(body);
+  assertCurrent(diagnosis.updated_at, expected);
+  const updated = expected
+    ? await repo.updateDiagnosisIfCurrent(diagnosisId, expected, data as Prisma.DiagnosisUncheckedUpdateInput)
+    : await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
+  if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return updated;
 };
@@ -1043,7 +1063,10 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   update.treatment_plan_id = derived.treatment_plan_id ?? null;
   update.planned_procedure_id = planned_procedure_id;
 
-  const updated = await repo.updateProcedure(procedureId, update);
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
+  const updated = expected ? await repo.updateProcedureIfCurrent(procedureId, expected, update) : await repo.updateProcedure(procedureId, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
   await runProcedureSaved({

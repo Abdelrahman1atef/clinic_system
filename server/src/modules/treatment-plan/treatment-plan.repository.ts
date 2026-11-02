@@ -304,6 +304,12 @@ export const withPlanLock = <T>(planId: string, fn: (tx: Tx) => Promise<T>): Pro
     return fn(tx);
   });
 
+/**
+ * Audit C4-25: the plan's status and version read again INSIDE the lock (`withPlanLock` holds the row), so a transition checked on a read made
+ * before the lock cannot pass on a status another request has moved since (accept against cancel, two clicks, two tabs).
+ */
+export const lockedPlanState = (tx: Tx, id: string) => tx.treatmentPlan.findUniqueOrThrow({ where: { id }, select: { status: true, updated_at: true } });
+
 /** 011 US6 (T059) — locks and loads the amended original for closure, inside the acceptance's transaction. */
 export const lockPlanForClose = async (tx: Tx, id: string) => {
   await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${id}::uuid FOR UPDATE`;

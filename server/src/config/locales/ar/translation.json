@@ -1,5 +1,6 @@
 {
   "errors": {
+    "stale_write": "تم تعديل هذا السجل من قبل شخص آخر - أعد تحميله وحاول مرة أخرى",
     "patient_not_found": "المريض غير موجود",
     "user_not_found": "المستخدم غير موجود",
     "organization_not_found": "المؤسسة غير موجودة",

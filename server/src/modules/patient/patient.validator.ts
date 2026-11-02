@@ -1,6 +1,6 @@
 import { body, param, query } from 'express-validator';
 import {
-  enumIn, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
+  enumIn, expectedUpdatedAt, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import {
   ALLERGY_STATUSES, BLOOD_TYPE_LITERALS, GENDERS, NATIONAL_ID_TYPES, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, PREGNANCY_STATUSES, REFERRAL_SOURCES,
@@ -96,6 +96,7 @@ export const validateCreatePatient = [
 
 export const validateUpdatePatient = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   // 013 B008-2: absent = unchanged; a sent value (even null/'') must be valid — these columns are required.
   body('first_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'first_name')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),

@@ -186,6 +186,10 @@ export const uuidArray = (field: string, min = 1): ValidationChain =>
     .custom((arr: unknown[]) => arr.every((v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)))
     .withMessage(msg('validation.invalid_uuid', field));
 
+/** Audit CLN-04 / C4-27: the version a clinical write was made at (`updated_at` as the client read it); absent = no check. */
+export const expectedUpdatedAt = (): ValidationChain =>
+  body('expected_updated_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'expected_updated_at'));
+
 export const pagination = (): ValidationChain[] => [
   query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   query('take').optional().isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
