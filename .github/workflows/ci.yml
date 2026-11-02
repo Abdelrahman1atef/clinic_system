@@ -10,7 +10,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # D2 (audit C7-29): a newer push to master must not cancel the run that is publishing the previous one's images.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 # 044 (audit 2026-10-25 REL-01 / SEC-10): the token is read-only unless a job asks for more (only `publish` writes
 # packages); every action is pinned to a commit (`# vN` = the tag it stood for when pinned) so a moved tag cannot change
