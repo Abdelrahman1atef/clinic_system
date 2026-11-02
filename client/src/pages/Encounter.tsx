@@ -441,7 +441,7 @@ export default function Encounter() {
       followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
 
   // Audit CLN-04: every visit write names the version of the visit as this page last read it.
-  const version = (): { expected_updated_at: string } => ({ expected_updated_at: encounter.updated_at });
+  const version = (): { expected_updated_at?: string } => (encounter.updated_at ? { expected_updated_at: encounter.updated_at } : {});
 
   const followUpInput = (): encountersApi.UpdateInput => ({
     ...version(),

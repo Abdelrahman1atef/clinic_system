@@ -153,6 +153,8 @@ export interface EncounterListItem {
 
 export interface EncounterDetail {
   id: string;
+  /** Audit CLN-04: the visit's version - a write names it as `expected_updated_at`. */
+  updated_at?: string;
   encounter_number: string;
   encounter_date: string;
   start_time: string;
