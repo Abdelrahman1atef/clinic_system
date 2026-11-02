@@ -129,7 +129,7 @@ describe('reverse-proxy access log (029 T024, R8)', () => {
 
   it('pins an exact Caddy release in the web image and stamps APP_VERSION', () => {
     const dockerfile = read('web.Dockerfile');
-    expect(dockerfile).toMatch(/^FROM caddy:\d+\.\d+\.\d+-alpine AS runtime$/m);
+    expect(dockerfile).toMatch(/^FROM caddy:\d+\.\d+\.\d+-alpine@sha256:[0-9a-f]{64} AS runtime$/m);
     expect(dockerfile).toMatch(/^ARG APP_VERSION=dev$/m);
     expect(dockerfile).toMatch(/^ENV APP_VERSION=\$APP_VERSION$/m);
   });

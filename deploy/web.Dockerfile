@@ -5,7 +5,7 @@
 # workspaces (client/, packages/ui/) share one root lockfile; the root `.dockerignore` keeps server/ and e2e/ out.
 
 ### ---- build ---------------------------------------------------------------------------------------------------
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
@@ -47,7 +47,7 @@ RUN npm run build -w landing
 ### ---- runtime --------------------------------------------------------------------------------------------------
 # 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.7, released 2026-10-03) — never a
 # floating `2-alpine`.
-FROM caddy:2.11.7-alpine AS runtime
+FROM caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5 AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin

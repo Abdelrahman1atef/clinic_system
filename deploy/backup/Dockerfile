@@ -11,7 +11,7 @@
 # `dockerfile: deploy/backup/Dockerfile`) — unlike the api/web images, it needs both `server/` and this folder.
 
 ### ---- build the server (same two stages as server/Dockerfile) ------------------------------------------------
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
@@ -23,7 +23,7 @@ COPY server/src ./src
 RUN npm run build
 
 ### ---- runtime: postgres client + age + rclone + curl + the compiled server -----------------------------------
-FROM node:24-alpine
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
 RUN apk add --no-cache openssl postgresql16-client age rclone curl bash
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
