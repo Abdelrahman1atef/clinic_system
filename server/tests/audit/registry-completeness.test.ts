@@ -47,8 +47,13 @@ describe('audit registry completeness (AUDIT-01)', () => {
   );
   const unresolved = [...new Set(mutating.filter((r) => resolveRoute(r.method, concrete(r.path)) === null).map(key))].sort();
 
+  // The list maps each route to WHY the middleware does not record it: self-audited by its service (named), a read despite the
+  // method, an auth / session step, or a signed provider callback. Regenerating keeps the reasons written; a new route gets an
+  // empty one, which fails the test below until someone writes the reason (or fixes the gap).
+  const readList = (): Record<string, string> => JSON.parse(fs.readFileSync(LIST, 'utf8'));
   if (process.env.UPDATE_AUDIT_ROUTES === '1') {
-    fs.writeFileSync(LIST, `${JSON.stringify(unresolved, null, 2)}\n`);
+    const before = readList();
+    fs.writeFileSync(LIST, `${JSON.stringify(Object.fromEntries(unresolved.map((k) => [k, before[k] ?? ''])), null, 2)}\n`);
   }
 
   it('walks a believable number of mutating routes', () => {
@@ -56,15 +61,19 @@ describe('audit registry completeness (AUDIT-01)', () => {
   });
 
   it('every mutating route resolves to an audit entry or is on the known list of self-audited / unrecorded routes', () => {
-    const known = new Set<string>(JSON.parse(fs.readFileSync(LIST, 'utf8')));
+    const known = new Set<string>(Object.keys(readList()));
     const added = unresolved.filter((k) => !known.has(k));
     expect({ newlyUnrecorded: added }).toEqual({ newlyUnrecorded: [] });
   });
 
   it('the known list holds no route that has gone or is recorded by the middleware now', () => {
-    const known: string[] = JSON.parse(fs.readFileSync(LIST, 'utf8'));
-    const stale = known.filter((k) => !unresolved.includes(k));
+    const stale = Object.keys(readList()).filter((k) => !unresolved.includes(k));
     expect({ stale }).toEqual({ stale: [] });
+  });
+
+  it('every listed route says why it is not recorded by the middleware', () => {
+    const withoutReason = Object.entries(readList()).filter(([, why]) => typeof why !== 'string' || why.trim().length < 15).map(([route]) => route);
+    expect({ withoutReason }).toEqual({ withoutReason: [] });
   });
 
   it('the provider schedule write (AUDIT-01) is recorded by its service, so it is on the list - and not by silence', () => {
