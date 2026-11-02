@@ -105,9 +105,13 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
   return statements;
 };
 
-/** True when every table under row-level security has its `rls_bypass` policy (and there is at least one). */
+/**
+ * True when the database has at least one table under row-level security AND every such table has its `rls_bypass` policy. An empty database
+ * (a restore target - restore.sh runs db-roles before pg_restore) has no such table, so "every table has it" would be vacuously true there;
+ * roles are cluster-wide, so BYPASSRLS must never be dropped on that evidence.
+ */
 const READY_QUERY = `SELECT (
-    EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND policyname = 'rls_bypass')
+    EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity)
     AND NOT EXISTS (
       SELECT 1 FROM pg_class c
       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity
@@ -116,6 +120,12 @@ const READY_QUERY = `SELECT (
   ) AS ready`;
 
 type Owner = Pick<PrismaClient, '$executeRawUnsafe' | '$queryRawUnsafe'>;
+
+/** Whether the connected database has row-level-security tables and every one of them carries its `rls_bypass` policy (read-only). */
+export const bypassPoliciesReady = async (owner: Pick<PrismaClient, '$queryRawUnsafe'>): Promise<boolean> => {
+  const [state] = await owner.$queryRawUnsafe<{ ready: boolean }[]>(READY_QUERY);
+  return state?.ready === true;
+};
 
 const run = async (owner: Owner, statements: string[]): Promise<void> => {
   for (const statement of statements) {
@@ -142,10 +152,10 @@ export const ensureRoles = async (ownerUrl: string, passwords: RolePasswords): P
     // group role must exist before the first of them (the migration creates it too, so a bare `prisma migrate deploy` works); BYPASSRLS
     // goes only once every table under row-level security has its policy.
     await run(owner, groupRoleStatements({ superuser, bypassPolicies: false }));
-    const [state] = await owner.$queryRawUnsafe<{ ready: boolean }[]>(READY_QUERY);
+    const ready = await bypassPoliciesReady(owner);
     // DB_KEEP_BYPASSRLS=true leaves the attribute on clinic_bypass (a role is cluster-wide: development and test servers hold several databases,
     // not all migrated yet). Production has one database per cluster and takes the default.
-    const dropAttribute = state?.ready === true && process.env.DB_KEEP_BYPASSRLS !== 'true';
+    const dropAttribute = ready && process.env.DB_KEEP_BYPASSRLS !== 'true';
     await run(owner, roleStatements(passwords, { superuser, bypassPolicies: dropAttribute }));
   } finally {
     await owner.$disconnect();
