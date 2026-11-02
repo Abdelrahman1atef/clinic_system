@@ -152,40 +152,6 @@ describe('S3FileStorage (R18, FR-021–FR-022) — unit, in-memory fake client',
     client.nextGetError = Object.assign(new Error('AccessDenied'), { name: 'AccessDenied' });
     await expect(store.open('whatever.jpg')).rejects.toThrow('AccessDenied');
   });
-});
-
-describe('storage() driver selection (R18)', () => {
-  afterEach(() => {
-    jest.dontMock('../../src/config/env');
-    jest.resetModules();
-  });
-
-  it('selects LocalFileStorage when STORAGE_DRIVER=local (today\'s default)', async () => {
-    const { storage, setStorage, LocalFileStorage } = await import('../../src/shared/storage');
-    setStorage(null);
-    expect(storage()).toBeInstanceOf(LocalFileStorage);
-    setStorage(null);
-  });
-
-  it('selects S3FileStorage when STORAGE_DRIVER=s3', async () => {
-    jest.resetModules();
-    jest.doMock('../../src/config/env', () => ({
-      env: {
-        ...jest.requireActual('../../src/config/env').env,
-        STORAGE_DRIVER: 's3',
-        S3_BUCKET: 'pilot-bucket',
-        S3_ENDPOINT: 'http://localhost:9000',
-        S3_REGION: 'us-east-1',
-        S3_ACCESS_KEY_ID: 'test',
-        S3_SECRET_ACCESS_KEY: 'test',
-        S3_FORCE_PATH_STYLE: true,
-      },
-    }));
-    const { storage, setStorage, S3FileStorage: ReloadedS3FileStorage } = await import('../../src/shared/storage');
-    setStorage(null);
-    expect(storage()).toBeInstanceOf(ReloadedS3FileStorage);
-    setStorage(null);
-  });
 
   // Finish plan D2: a missing key is an answer, not an outbound failure - the call is logged as ok (it must not page obs-dependency-failing).
   it('list() walks every page and yields key, size and modified time', async () => {
@@ -219,6 +185,40 @@ describe('storage() driver selection (R18)', () => {
     } finally {
       capture.restore();
     }
+  });
+});
+
+describe('storage() driver selection (R18)', () => {
+  afterEach(() => {
+    jest.dontMock('../../src/config/env');
+    jest.resetModules();
+  });
+
+  it('selects LocalFileStorage when STORAGE_DRIVER=local (today\'s default)', async () => {
+    const { storage, setStorage, LocalFileStorage } = await import('../../src/shared/storage');
+    setStorage(null);
+    expect(storage()).toBeInstanceOf(LocalFileStorage);
+    setStorage(null);
+  });
+
+  it('selects S3FileStorage when STORAGE_DRIVER=s3', async () => {
+    jest.resetModules();
+    jest.doMock('../../src/config/env', () => ({
+      env: {
+        ...jest.requireActual('../../src/config/env').env,
+        STORAGE_DRIVER: 's3',
+        S3_BUCKET: 'pilot-bucket',
+        S3_ENDPOINT: 'http://localhost:9000',
+        S3_REGION: 'us-east-1',
+        S3_ACCESS_KEY_ID: 'test',
+        S3_SECRET_ACCESS_KEY: 'test',
+        S3_FORCE_PATH_STYLE: true,
+      },
+    }));
+    const { storage, setStorage, S3FileStorage: ReloadedS3FileStorage } = await import('../../src/shared/storage');
+    setStorage(null);
+    expect(storage()).toBeInstanceOf(ReloadedS3FileStorage);
+    setStorage(null);
   });
 
 });
