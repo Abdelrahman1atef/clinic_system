@@ -159,9 +159,9 @@ describe('audit C2 clinical decisions', () => {
   describe('CLN-06 - teeth named in both notations where the reader cannot choose', () => {
     it('writes a stored tooth as FDI and Universal', () => {
       const permanent = TEETH.get(19)!;
-      expect(toothInBothNotations(19)).toBe(`FDI ${permanent.fdi} / Universal ${permanent.universal_label}`);
+      expect(toothInBothNotations(19)).toBe(`FDI ${permanent.fdi}, Universal ${permanent.universal_label}`);
       const baby = TEETH.get(55)!;
-      expect(toothInBothNotations(55)).toBe(`FDI ${baby.fdi} / Universal ${baby.universal_label}`);
+      expect(toothInBothNotations(55)).toBe(`FDI ${baby.fdi}, Universal ${baby.universal_label}`);
       expect(toothInBothNotations(999)).toBe('999');
     });
   });

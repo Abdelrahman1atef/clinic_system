@@ -127,10 +127,10 @@ export const dedupeSurfaces = (arr: readonly string[]): ToothSurface[] => {
 };
 
 /**
- * Audit CLN-06: a stored tooth number written so that no notation is assumed - "FDI 36 / Universal 19" - for messages and previews that cannot know the
+ * Audit CLN-06: a stored tooth number written so that no notation is assumed - "FDI 36, Universal 19" (no slash: i18next HTML-escapes it in a message parameter) - for messages and previews that cannot know the
  * reader's chosen notation (the stored number mixes Universal 1-32 with FDI 51-85 for baby teeth).
  */
 export const toothInBothNotations = (stored: number): string => {
   const tooth = TEETH.get(stored);
-  return tooth ? `FDI ${tooth.fdi} / Universal ${tooth.universal_label}` : String(stored);
+  return tooth ? `FDI ${tooth.fdi}, Universal ${tooth.universal_label}` : String(stored);
 };
