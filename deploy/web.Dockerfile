@@ -61,7 +61,10 @@ COPY deploy/maintenance /srv/maintenance
 # D3 P5: a template, rendered per request by Caddy from the container's environment (the public site's /site-config.js).
 COPY deploy/site-config.js /srv/site-config/site-config.js
 COPY deploy/web-entrypoint.sh /usr/local/bin/web-entrypoint.sh
-RUN chmod +x /usr/local/bin/web-entrypoint.sh
+# D3 P10 (audit SEC-10): Caddy runs as an unprivileged user. The binary carries the file capability to bind ports 80 and 443 (checked on this Caddy
+# release, also under no-new-privileges); the entrypoint starts as root only long enough to hand an older, root-owned /data volume (certificates)
+# to that user, then drops to it with su-exec - a platform that starts the container as a non-root user skips that step.
+RUN apk add --no-cache su-exec  && addgroup -S -g 1000 caddy && adduser -S -u 1000 -G caddy -h /home/caddy caddy  && mkdir -p /home/caddy && chown -R caddy:caddy /home/caddy /data /config /etc/caddy /srv  && chmod +x /usr/local/bin/web-entrypoint.sh
 # 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.
 RUN mkdir -p /etc/caddy/conf.d
 # 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).

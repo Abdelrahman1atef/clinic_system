@@ -56,14 +56,31 @@ services:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-deploy}
     volumes:
       - ./observability/alloy.alloy:/etc/alloy/config.alloy:ro
-      # Read-only: list containers and read their output, nothing else.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       # Read positions — collection resumes where it stopped after a restart.
       - alloy-data:/var/lib/alloy/data
     networks:
       - observability
     depends_on:
       - loki
+      - docker-proxy
+    logging: *default-logging
+    restart: unless-stopped
+
+  # D3 P10 (audit SEC-10): Alloy no longer holds the Docker socket - whoever owns Alloy would own the host. This proxy is the only
+  # container that mounts it (read-only), and it answers Alloy's GET requests for containers and networks and refuses everything else
+  # (every write verb, exec, images, volumes, secrets ... are off by default).
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - observability
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
     restart: unless-stopped
 
