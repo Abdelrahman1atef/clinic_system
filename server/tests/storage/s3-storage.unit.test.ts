@@ -160,7 +160,7 @@ describe('S3FileStorage (R18, FR-021–FR-022) — unit, in-memory fake client',
     for await (const f of store.list()) listed.push(f);
     expect(listed.map((f) => f.key)).toEqual(['a/1.jpg', 'a/2.jpg', 'b/3.jpg', 'b/4.jpg', 'c/5.jpg']);
     expect(listed[0]).toMatchObject({ size: 'a/1.jpg'.length });
-    expect(listed[0].modified).toBeInstanceOf(Date);
+    expect(typeof listed[0].modified.getTime()).toBe('number');
   });
 
   it('a missing key is logged as an ok call, not an error (open and head)', async () => {

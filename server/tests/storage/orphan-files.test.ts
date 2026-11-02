@@ -44,7 +44,7 @@ describe('LocalFileStorage.list', () => {
       for await (const f of store.list()) listed.push(f);
       expect(listed.map((f) => f.key).sort()).toEqual(['images/org-1/logo/l.png', 'org-1/p/2026/a.pdf']);
       expect(listed.find((f) => f.key === 'org-1/p/2026/a.pdf')).toMatchObject({ size: 3 });
-      expect(listed[0].modified).toBeInstanceOf(Date);
+      expect(typeof listed[0].modified.getTime()).toBe('number'); // not toBeInstanceOf: jest's realm differs from fs's
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

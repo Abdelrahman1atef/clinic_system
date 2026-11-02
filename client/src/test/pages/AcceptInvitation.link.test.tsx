@@ -18,10 +18,10 @@ describe('the e-mailed invitation link', () => {
   });
 
   it('opens the invitation page, which reads the token from the link and asks the API for the clinic', async () => {
-    vi.mocked(publicApi.invitationInfo).mockResolvedValue({ organization: { name: 'Al Noor Clinic', name_ar: null }, existing_account: false });
+    vi.mocked(publicApi.invitationInfo).mockResolvedValue({ organization: { name: 'Al Noor Clinic', name_ar: null }, existing_account: true });
     renderAnonymous(<AcceptInvitation />, '/invite?token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG');
     await waitFor(() => expect(publicApi.invitationInfo).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'));
-    expect(await screen.findByText(/Al Noor Clinic/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Join Al Noor Clinic' })).toBeInTheDocument();
   });
 
   it('a link with no token says it is invalid and asks nothing', async () => {
