@@ -18,9 +18,16 @@ export interface PermissionRequest extends AuthRequest {
   permissions?: ResolvedPermission[];
 }
 
+/**
+ * F1 (audit C2-17): every gate below carries this marker, so the route walk (tests/architecture/route-guards.test.ts) can prove that each
+ * authenticated route passes through a permission or role check - or is a documented self-service route. It changes nothing at run time.
+ */
+export const ACCESS_GUARD = Symbol.for('clinic.access-guard');
+const marked = <T extends object>(gate: T): T => Object.assign(gate, { [ACCESS_GUARD]: true });
+
 /** Role gate by slug (spec §6). Prefer `requirePermission`; this exists for role-only rules such as "owners only". */
 export const requireRoles = (allowedRoles: string[]) => {
-  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+  return marked(async (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
@@ -29,7 +36,7 @@ export const requireRoles = (allowedRoles: string[]) => {
       return errorResponse(res, 403, 'errors.forbidden');
     }
     return next();
-  };
+  });
 };
 
 /** 028: 403 `module_not_entitled` when the role grants a pair that the plan removed, else `forbidden`. */
@@ -50,7 +57,7 @@ const refusal = async (res: Response, userId: string, pairs: [string, string][])
  *  - otherwise `req.permission` carries the most permissive scope held.
  */
 export const requirePermission = (resource: string, action: string, options: { allowWhenModuleOff?: boolean } = {}) => {
-  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
+  return marked(async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
@@ -64,7 +71,7 @@ export const requirePermission = (resource: string, action: string, options: { a
     }
     req.permission = { resource, action, scope: grant.scope };
     return next();
-  };
+  });
 };
 
 /**
@@ -73,7 +80,7 @@ export const requirePermission = (resource: string, action: string, options: { a
  * resolved grant. Same 401/403 semantics as `requirePermission`.
  */
 export const requirePermissions = (...pairs: [resource: string, action: string][]) => {
-  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
+  return marked(async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
@@ -93,7 +100,7 @@ export const requirePermissions = (...pairs: [resource: string, action: string][
     }
     req.permission = first;
     return next();
-  };
+  });
 };
 
 /**
@@ -108,7 +115,7 @@ export const requireAnyPermissionAllowWhenModuleOff = (...pairs: [resource: stri
   anyPermission({ allowWhenModuleOff: true }, pairs);
 
 const anyPermission = (options: { allowWhenModuleOff?: boolean }, pairs: [resource: string, action: string][]) => {
-  return async (req: PermissionRequest, res: Response, next: NextFunction) => {
+  return marked(async (req: PermissionRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 401, 'errors.unauthorized');
     }
@@ -129,7 +136,7 @@ const anyPermission = (options: { allowWhenModuleOff?: boolean }, pairs: [resour
     req.permissions = matched;
     req.permission = matched.reduce((best, m) => (SCOPE_RANK[m.scope] > SCOPE_RANK[best.scope] ? m : best));
     return next();
-  };
+  });
 };
 
 /** Narrow helper for controllers: the permission the gate resolved (routes always run `requirePermission` first). */
