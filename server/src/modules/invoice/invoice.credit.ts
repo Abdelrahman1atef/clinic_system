@@ -3,6 +3,7 @@ import { invalidateDashboard } from '../../shared/cache';
 
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import * as repo from './invoice.repository';
+import { runBeforeIssue, runOnIssued } from '../../shared/einvoice-hooks';
 import * as invoiceService from './invoice.service';
 import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
 import { worksIn } from '../branch/branch.service';
@@ -55,6 +56,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
     if (!locked) throw notFound('billing.invoice_not_found');
     if (!CREDITABLE_STATUSES.includes(locked.status)) throw conflict('billing.credit_not_allowed');
     const invoice = await repo.findPlain(tx, invoiceId);
+    // 063: the certificate gate before anything is written (the credit note's own document is made after it exists, below).
+    await runBeforeIssue({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: invoiceId, issued_at: new Date() });
     const remainingPatient = cents(invoice.patient_total) - cents(invoice.credit_patient);
     const remainingInsurer = cents(invoice.insurer_total) - cents(invoice.credit_insurer);
     const charged = chargedOf(invoice, await repo.findItems(tx, invoiceId));
@@ -108,6 +111,9 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
       credit_insurer: fromUnits(toUnits(invoice.credit_insurer.toString()) + insurer),
     });
     await invoiceService.settle(tx, invoiceId);
+    // 063: LAST in the transaction - the credit note's e-invoice document (a Phase 1 credit note when its invoice has no signed document).
+    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: new Date() });
+    if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoiceMode(tx, created.id, einvoice.mode);
     return { created, after: await repo.findPlain(tx, invoiceId) };
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.

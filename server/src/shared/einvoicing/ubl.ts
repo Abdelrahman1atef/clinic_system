@@ -44,6 +44,8 @@ export interface UblLine {
   vatAmount: string;
   vatRate: string;
   category: TaxCategory;
+  /** `quantity x unitPrice - net` when the invoice discount lowered the line (a line-level allowance keeps price x quantity - allowance = net). */
+  allowance?: string;
 }
 
 export interface UblTaxSubtotal {
@@ -121,7 +123,7 @@ const party = (p: UblParty, role: 'seller' | 'buyer'): string => {
         ? el('cac:PartyIdentification', text('cbc:ID', p.nationalId, 'schemeID="NAT"'))
         : '';
   const tax = p.vatNumber ? el('cac:PartyTaxScheme', text('cbc:CompanyID', p.vatNumber) + el('cac:TaxScheme', text('cbc:ID', 'VAT'))) : '';
-  const legal = el('cac:PartyLegalEntity', text('cbc:RegistrationName', p.name));
+  const legal = p.name ? el('cac:PartyLegalEntity', text('cbc:RegistrationName', p.name)) : '';
   return el('cac:Party', ids + address(p.address) + tax + legal);
 };
 
@@ -150,6 +152,9 @@ export const buildUbl = (doc: UblDocumentInput, assembly: UblAssembly = {}): str
         text('cbc:ID', String(line.id)) +
           text('cbc:InvoicedQuantity', line.quantity, 'unitCode="PCE"') +
           amount('cbc:LineExtensionAmount', line.net) +
+          (line.allowance
+            ? el('cac:AllowanceCharge', text('cbc:ChargeIndicator', 'false') + text('cbc:AllowanceChargeReason', 'discount') + amount('cbc:Amount', line.allowance))
+            : '') +
           el('cac:TaxTotal', amount('cbc:TaxAmount', line.vatAmount) + amount('cbc:RoundingAmount', (Number(line.net) + Number(line.vatAmount)).toFixed(2))) +
           el(
             'cac:Item',

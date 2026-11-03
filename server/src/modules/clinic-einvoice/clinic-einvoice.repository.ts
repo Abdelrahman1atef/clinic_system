@@ -1,0 +1,205 @@
+import prisma from '../../config/db';
+import { Prisma } from '@prisma/client';
+import type { Environment } from './clinic-einvoice.constants';
+
+/**
+ * 063 (MVP v1.63 §12 rule 43): the only file of the module that talks to Prisma. Every function takes the organisation. Key and secret columns are selected
+ * only by the three `*Secrets` functions below, which only the module's own services call - never into a DTO (tests/architecture/clinic-einvoice.test.ts).
+ */
+type Tx = Prisma.TransactionClient;
+
+// ---- settings ---------------------------------------------------------------------------------------------------------------------------
+
+export const findSettings = (organization_id: string) => prisma.eInvoiceSettings.findUnique({ where: { organization_id } });
+
+export const upsertSettings = (organization_id: string, data: Prisma.EInvoiceSettingsUncheckedUpdateInput) =>
+  prisma.eInvoiceSettings.upsert({
+    where: { organization_id },
+    create: { organization_id, ...(data as Prisma.EInvoiceSettingsUncheckedCreateInput) },
+    update: data,
+  });
+
+export const findSettingsTx = (tx: Tx, organization_id: string) => tx.eInvoiceSettings.findUnique({ where: { organization_id } });
+
+// ---- units ------------------------------------------------------------------------------------------------------------------------------
+
+/** What an answer may show of a unit: never a key, secret, certificate request or sealed box. */
+export const UNIT_PUBLIC_SELECT = {
+  id: true,
+  environment: true,
+  status: true,
+  branch_id: true,
+  certificate_expires_at: true,
+  compliance_checks: true,
+  last_icv: true,
+  last_hash: true,
+  onboarded_at: true,
+  revoked_at: true,
+  created_at: true,
+} as const;
+
+const LIVE = ['registered', 'compliance', 'onboarded'] as const;
+
+export const findLiveUnit = (organization_id: string, environment: Environment) =>
+  prisma.eInvoiceUnit.findFirst({ where: { organization_id, environment, branch_id: null, status: { in: [...LIVE] } }, select: UNIT_PUBLIC_SELECT });
+
+/** The newest unit of an environment in any state (a revoked or expired one still explains the screen). */
+export const findLatestUnit = (organization_id: string, environment: Environment) =>
+  prisma.eInvoiceUnit.findFirst({ where: { organization_id, environment, branch_id: null }, orderBy: { created_at: 'desc' }, select: UNIT_PUBLIC_SELECT });
+
+export const findUnitPublic = (id: string, organization_id: string) => prisma.eInvoiceUnit.findFirst({ where: { id, organization_id }, select: UNIT_PUBLIC_SELECT });
+
+export const createUnit = (data: Prisma.EInvoiceUnitUncheckedCreateInput) => prisma.eInvoiceUnit.create({ data, select: UNIT_PUBLIC_SELECT });
+
+export const updateUnit = (id: string, organization_id: string, data: Prisma.EInvoiceUnitUncheckedUpdateInput) =>
+  prisma.eInvoiceUnit.updateMany({ where: { id, organization_id }, data });
+
+/** The unit's sealed material for signing and for talking to ZATCA - only the module's own services call this. */
+export const findUnitSecrets = (id: string, organization_id: string) =>
+  prisma.eInvoiceUnit.findFirst({
+    where: { id, organization_id },
+    select: {
+      id: true,
+      environment: true,
+      status: true,
+      private_key_box: true,
+      csr_pem: true,
+      compliance_certificate: true,
+      compliance_secret_box: true,
+      compliance_request_id: true,
+      production_certificate: true,
+      production_secret_box: true,
+      certificate_expires_at: true,
+      common_name: true,
+      serial: true,
+    },
+  });
+
+/** The chain row, locked until the transaction ends (the caller takes it LAST, data-model.md locking order). */
+export const lockUnitChain = async (tx: Tx, id: string, organization_id: string) => {
+  const rows = await tx.$queryRaw<{ id: string; last_icv: bigint; last_hash: string; status: string; environment: Environment }[]>`
+    SELECT "id", "last_icv", "last_hash", "status", "environment" FROM "einvoice_units" WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid FOR UPDATE`;
+  return rows[0] ?? null;
+};
+
+export const advanceChain = (tx: Tx, id: string, icv: bigint, hash: string) => tx.eInvoiceUnit.update({ where: { id }, data: { last_icv: icv, last_hash: hash }, select: { id: true } });
+
+/** The unit the issue path signs with: the onboarded one of the environment, with its production material. */
+export const findOnboardedUnitTx = (tx: Tx, organization_id: string, environment: Environment) =>
+  tx.eInvoiceUnit.findFirst({
+    where: { organization_id, environment, branch_id: null, status: 'onboarded' },
+    select: { id: true, certificate_expires_at: true, private_key_box: true, production_certificate: true },
+  });
+
+/** The newest unit of the settings' environment in any state - the certificate gate reads its status and expiry (inside the issue transaction). */
+export const findUnitForGateTx = (tx: Tx, organization_id: string, environment: Environment) =>
+  tx.eInvoiceUnit.findFirst({ where: { organization_id, environment, branch_id: null }, orderBy: { created_at: 'desc' }, select: { id: true, status: true, certificate_expires_at: true } });
+
+/** The unit's sealed signing material, read in the issue transaction. */
+export const findSigningMaterialTx = (tx: Tx, id: string, organization_id: string) =>
+  tx.eInvoiceUnit.findFirst({ where: { id, organization_id }, select: { id: true, private_key_box: true, production_certificate: true } });
+
+// ---- the clinic records a document is made from (read-only, inside the issue transaction) -----------------------------------------------------
+
+const PATIENT_SELECT = { first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, national_id: true, national_id_type: true } as const;
+
+export const findInvoiceFactsTx = (tx: Tx, organization_id: string, id: string) =>
+  tx.invoice.findFirst({
+    where: { id, organization_id },
+    select: {
+      id: true,
+      invoice_number: true,
+      status: true,
+      einvoice_mode: true,
+      vat_rate: true,
+      vat_exempt_reason: true,
+      total: true,
+      tax_amount: true,
+      patient_total: true,
+      insurer_total: true,
+      patient: { select: PATIENT_SELECT },
+      organization: { select: { currency: true } },
+      items: { orderBy: { created_at: 'asc' }, select: { description: true, quantity: true, unit_price: true, total: true, patient_share: true, insurer_share: true, patient_tax: true, insurer_tax: true, vat_exempt: true } },
+    },
+  });
+
+export const findCreditFactsTx = (tx: Tx, organization_id: string, id: string) =>
+  tx.creditNote.findFirst({
+    where: { id, organization_id },
+    select: { id: true, credit_number: true, reason: true, patient_amount: true, insurer_amount: true, patient_tax: true, insurer_tax: true, invoice_id: true },
+  });
+
+// ---- documents and counts ---------------------------------------------------------------------------------------------------------------
+
+export const DOCUMENT_LIST_SELECT = {
+  id: true,
+  invoice_id: true,
+  credit_note_id: true,
+  kind: true,
+  buyer_kind: true,
+  doc_type: true,
+  icv: true,
+  total: true,
+  vat_total: true,
+  issued_at: true,
+  status: true,
+  first_pending_at: true,
+  attempts: true,
+  reported_at: true,
+  zatca_message: true,
+  environment: true,
+} as const;
+
+export interface DocumentFilter {
+  status?: 'pending' | 'reported' | 'cleared' | 'rejected';
+  kind?: 'invoice' | 'credit_note';
+  invoice_id?: string;
+  from?: Date;
+  to?: Date;
+  skip: number;
+  take: number;
+}
+
+const where = (organization_id: string, f: Partial<DocumentFilter>): Prisma.EInvoiceDocumentWhereInput => ({
+  organization_id,
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.kind ? { kind: f.kind } : {}),
+  ...(f.invoice_id ? { invoice_id: f.invoice_id } : {}),
+  ...(f.from || f.to ? { issued_at: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } } : {}),
+});
+
+export const listDocuments = async (organization_id: string, f: DocumentFilter) => {
+  const [items, total] = await Promise.all([
+    prisma.eInvoiceDocument.findMany({ where: where(organization_id, f), orderBy: [{ issued_at: 'desc' }], skip: f.skip, take: f.take, select: DOCUMENT_LIST_SELECT }),
+    prisma.eInvoiceDocument.count({ where: where(organization_id, f) }),
+  ]);
+  return { items, total };
+};
+
+export const findDocument = (id: string, organization_id: string) =>
+  prisma.eInvoiceDocument.findFirst({
+    where: { id, organization_id },
+    select: { ...DOCUMENT_LIST_SELECT, attempt_rows: { orderBy: { at: 'desc' }, take: 20, select: { at: true, action: true, outcome: true, http_status: true, message: true } } },
+  });
+
+export const findDocumentXml = (id: string, organization_id: string) =>
+  prisma.eInvoiceDocument.findFirst({ where: { id, organization_id }, select: { id: true, xml: true, cleared_xml: true, kind: true, icv: true } });
+
+export const countByStatus = async (organization_id: string) => {
+  const rows = await prisma.eInvoiceDocument.groupBy({ by: ['status'], where: { organization_id }, _count: { _all: true } });
+  return Object.fromEntries(rows.map((r) => [r.status, r._count._all])) as Partial<Record<'pending' | 'reported' | 'cleared' | 'rejected', number>>;
+};
+
+export const oldestPending = (organization_id: string) =>
+  prisma.eInvoiceDocument.findFirst({ where: { organization_id, status: 'pending' }, orderBy: { first_pending_at: 'asc' }, select: { first_pending_at: true } });
+
+// ---- documents written inside the issue transaction ------------------------------------------------------------------------------------
+
+export const createDocumentTx = (tx: Tx, data: Prisma.EInvoiceDocumentUncheckedCreateInput) => tx.eInvoiceDocument.create({ data, select: { id: true, icv: true, status: true } });
+
+export const createAttempt = (data: Prisma.EInvoiceAttemptUncheckedCreateInput) => prisma.eInvoiceAttempt.create({ data, select: { id: true } });
+
+export const updateDocument = (id: string, organization_id: string, data: Prisma.EInvoiceDocumentUncheckedUpdateInput) =>
+  prisma.eInvoiceDocument.updateMany({ where: { id, organization_id }, data });
+
+export const organizationCurrency = async (organization_id: string) => (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;

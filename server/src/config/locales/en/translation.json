@@ -1836,5 +1836,42 @@
   "setup": {
     "consultation_fee_not_set": "{{name}}'s consultation fee is not set yet — choose it in Billing settings first (0 means free).",
     "billing_not_confirmed": "Review the billing settings and press Save first — invoices cannot be issued before."
+  },
+  "einvoicing": {
+    "otp_invalid": "The one-time code was not accepted. Generate a new code in the Fatoora portal and try again.",
+    "otp_expired": "The one-time code has expired. Generate a new code in the Fatoora portal and try again.",
+    "compliance_step_failed": "ZATCA did not accept this step: {{reason}}",
+    "gateway_unavailable": "ZATCA is not reachable right now. Nothing was changed; try again in a few minutes.",
+    "tax_details_incomplete": "Complete the clinic tax details first (VAT number, legal name and national address).",
+    "no_unit": "There is no e-invoicing unit yet. Start the setup first.",
+    "unit_exists": "This clinic already has an e-invoicing unit for this environment.",
+    "step_out_of_order": "This step cannot be done now. Follow the setup steps in order.",
+    "sandbox_refused_in_production": "The sandbox environment is not allowed on a production server.",
+    "environment_locked": "The environment cannot be changed while a unit exists for the current one.",
+    "switch_on": "Turn e-invoicing off before changing the environment.",
+    "not_onboarded": "Finish the ZATCA setup with a valid certificate before turning e-invoicing on.",
+    "currency_unsupported": "E-invoicing needs the clinic currency to be Saudi riyal (SAR).",
+    "certificate_not_valid": "The clinic e-invoicing certificate is not valid, so this invoice cannot be issued. Renew the certificate or ask the Owner to use the emergency switch.",
+    "exempt_line_unsupported": "These services are VAT-exempt and cannot be e-invoiced yet: {{services}}.",
+    "vat_not_configured": "The VAT rate is not set but the invoice carries tax. Check the billing settings.",
+    "buyer_id_missing": "The patient national ID is missing or is not a citizen ID. Fix the patient file or admit the patient without payment.",
+    "amount_mismatch": "The invoice amounts cannot be reproduced exactly in the e-invoice document. Review the invoice lines.",
+    "split_not_built": "Splitting an insurance invoice into insurer and patient documents is not available yet.",
+    "document_not_found": "E-invoice document not found.",
+    "document_not_pending": "Only a pending document can be retried.",
+    "vat_number_format": "The VAT number must be 15 digits, starting and ending with 3.",
+    "building_format": "The building number must be 4 digits.",
+    "postal_format": "The postal code must be 5 digits.",
+    "otp_format": "The one-time code must be 6 digits.",
+    "messages": {
+      "settings_saved": "E-invoicing settings saved.",
+      "unit_created": "The e-invoicing unit was created.",
+      "compliance_csid": "The compliance certificate was issued.",
+      "production_csid": "The production certificate was issued. The clinic is onboarded.",
+      "renewed": "The certificate was renewed.",
+      "revoked": "The certificate was revoked.",
+      "switch_saved": "E-invoicing switch saved.",
+      "emergency_saved": "Emergency switch saved."
+    }
   }
 }

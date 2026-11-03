@@ -1,0 +1,42 @@
+import type { Prisma } from '@prisma/client';
+
+/**
+ * 063 (MVP v1.63 §12 rule 43; plan.md): the seam between billing and clinic e-invoicing, like `clinical-hooks` and `checkin-payment`. The invoice module
+ * calls `runBeforeIssue` and `runOnIssued` inside its issue (and credit-note) transaction and never imports the e-invoicing module; the module registers its
+ * handlers once at boot. With nothing registered (the CLIs, the platform, tests of other modules) both are no-ops and the document mode stays `none`.
+ *
+ * LOCK ORDER (data-model.md): `runOnIssued` must be the LAST thing the caller does in its transaction, after every other write - it takes the unit's chain
+ * row `FOR UPDATE`, and a row lock lasts until COMMIT.
+ */
+export type EInvoiceMode = 'none' | 'phase1' | 'phase2';
+
+export interface EInvoiceIssueContext {
+  tx: Prisma.TransactionClient;
+  organization_id: string;
+  actor_id: string;
+  branch_id: string;
+  kind: 'invoice' | 'credit_note';
+  /** The invoice id, or the credit note id. */
+  record_id: string;
+  /** The one instant of the issue: the printed time and the document time are the same. */
+  issued_at: Date;
+}
+
+export interface EInvoiceHooks {
+  /** May refuse the issue (throws an `AppError`): certificate gate, unsupported lines, missing buyer ID, amount mismatch. */
+  beforeIssue(ctx: EInvoiceIssueContext): Promise<void>;
+  /** Creates the document(s) in the caller's transaction and answers the mode to stamp on the invoice / credit note. */
+  onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }>;
+}
+
+let hooks: EInvoiceHooks | null = null;
+
+export const registerEInvoiceHooks = (registered: EInvoiceHooks | null) => {
+  hooks = registered;
+};
+
+export const runBeforeIssue = async (ctx: EInvoiceIssueContext): Promise<void> => {
+  if (hooks) await hooks.beforeIssue(ctx);
+};
+
+export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });

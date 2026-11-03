@@ -19,6 +19,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
+import { runBeforeIssue, runOnIssued } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
 import {
@@ -1921,6 +1922,9 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     const issuedItems = await repo.findItems(tx, id);
     // Audit C5-21: an empty draft would take an INV number and become `paid` for nothing; a draft of lines worth 0 still issues (rule 17).
     if (issuedItems.length === 0) throw conflict('invoice.no_lines');
+    // 063 (MVP v1.63 §12 rule 43): in an e-invoicing clinic everything that would stop the signed document (certificate, unsupported lines, buyer ID, amounts) is found
+    // here, before this issue writes anything; a clinic that does not use the feature takes no step of it.
+    await runBeforeIssue({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: new Date() });
     const exemptLines = issuedItems.filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
@@ -1936,6 +1940,9 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
+    // 063: LAST in the transaction - the e-invoice document(s) and the unit's chain row (a row lock lasts until COMMIT; data-model.md, locking order).
+    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: now });
+    if (einvoice.mode !== 'none') await repo.updateInvoice(tx, id, { einvoice_mode: einvoice.mode });
     return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
   });
   // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).

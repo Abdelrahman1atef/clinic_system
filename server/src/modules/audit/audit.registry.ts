@@ -236,6 +236,8 @@ export const ENTITY_TYPES = [
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
     // 044 (MVP v1.42 §8 rule 26): hall-screen links.
     'waiting_display',
+    // 063 (MVP v1.63 §12 rule 43): clinic e-invoicing settings, onboarding, switch and XML downloads (self-audited, never a secret).
+    'einvoice',
     'message', 'communication_settings', 'marketing_consent', 'notification',
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
     // clinical-exchange services; on-screen report reads are not recorded.

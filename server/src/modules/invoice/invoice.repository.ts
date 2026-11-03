@@ -618,6 +618,9 @@ export const findPatientCreditNotes = (patient_id: string, organization_id: stri
 
 export const createCreditNote = (tx: Tx, data: Prisma.CreditNoteUncheckedCreateInput) => tx.creditNote.create({ data });
 
+/** 063: the e-invoice mode of a credit note, stamped in its own transaction after the e-invoice seam ran. */
+export const setCreditNoteEInvoiceMode = (tx: Tx, id: string, mode: 'none' | 'phase1' | 'phase2') => tx.creditNote.update({ where: { id }, data: { einvoice_mode: mode } });
+
 export const findItemByProcedure = (tx: Tx, invoice_id: string, procedure_id: string) => tx.invoiceItem.findFirst({ where: { invoice_id, procedure_id } });
 
 /** An issued (not draft, not cancelled) invoice line that bills this procedure — for the credit-note suggestion. */
