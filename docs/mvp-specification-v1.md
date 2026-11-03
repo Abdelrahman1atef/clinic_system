@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.61.3 (1.61.3 — 2026-11-03, production readiness audit E1 (MSG-03, MSG-07, MSG-08, C6-09, C6-10, C6-12 to C6-15, C6-19; decisions D7, D8, D19): §13 — a queued message expires (6 hours for an automatic one, 24 for a manual or campaign one, from its creation) and the worker re-checks, at sending time, the appointment a reminder is about (cancelled, done, gone or under way → skipped) and the send window (automatic: the message window; campaign: the marketing window — outside it the job waits for the window to open, no attempt used); a WhatsApp or SMS provider that does not answer in time is not retried (outcome unknown, the sender is told); recording an accepted send is outside the provider call; the monthly allowance is checked and the row inserted under one lock; the platform e-mail sender carries the clinic's Reply-To and SMTP must start TLS (STARTTLS, or port 465); a reminder's dedup key carries the start of the patient's earliest appointment that day (a move to another time is reminded afresh); §14 rule 20 — the stop words are stop, unsubscribe, cancel, end, quit, opt out, إيقاف, ايقاف, توقف, الغاء, إلغاء, الغاء الاشتراك, matched after normalising case, punctuation, diacritics and Arabic letter forms, the opt-out is confirmed once per stop, and on the shared platform number a stop belongs to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in the last 30 days; the campaign runner needs the segmentation module; §25 P23 — an entry for a number nobody owns is skipped and noted, the call still answers 200; 1.61.2 — 2026-11-02, production readiness audit C2 (CLN-13 / D9, T2-4 / D21, CLN-10 / D10, C4-15 / D11, CLN-08, CLN-09, CLN-06,
+> **Document Version:** 1.61.4 (1.61.4 — 2026-11-03, production readiness audit C2b (CLN-05 / D12): §10 — perio bleeding is *not recorded* until it is entered
+> (`PerioSite.bleeding` nullable; the entry grid records it in three states and offers *No bleeding on the other sites*), and P19 suggests *health* and
+> *gingivitis* only when bleeding was recorded (yes or no) on every probed site, else nothing is suggested and *bleeding* is named as missing; migration
+> `…_perio_bleeding_not_recorded`.)
+> (1.61.3 — 2026-11-03, production readiness audit E1 (MSG-03, MSG-07, MSG-08, C6-09, C6-10, C6-12 to C6-15, C6-19; decisions D7, D8, D19): §13 — a queued message expires (6 hours for an automatic one, 24 for a manual or campaign one, from its creation) and the worker re-checks, at sending time, the appointment a reminder is about (cancelled, done, gone or under way → skipped) and the send window (automatic: the message window; campaign: the marketing window — outside it the job waits for the window to open, no attempt used); a WhatsApp or SMS provider that does not answer in time is not retried (outcome unknown, the sender is told); recording an accepted send is outside the provider call; the monthly allowance is checked and the row inserted under one lock; the platform e-mail sender carries the clinic's Reply-To and SMTP must start TLS (STARTTLS, or port 465); a reminder's dedup key carries the start of the patient's earliest appointment that day (a move to another time is reminded afresh); §14 rule 20 — the stop words are stop, unsubscribe, cancel, end, quit, opt out, إيقاف, ايقاف, توقف, الغاء, إلغاء, الغاء الاشتراك, matched after normalising case, punctuation, diacritics and Arabic letter forms, the opt-out is confirmed once per stop, and on the shared platform number a stop belongs to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in the last 30 days; the campaign runner needs the segmentation module; §25 P23 — an entry for a number nobody owns is skipped and noted, the call still answers 200)
+> (1.61.2 — 2026-11-02, production readiness audit C2 (CLN-13 / D9, T2-4 / D21, CLN-10 / D10, C4-15 / D11, CLN-08, CLN-09, CLN-06,
 > C4-24): §8 rule 16 — an appointment with no visit is completed only by an Owner or Admin, with a reason that is kept, audited and listed in *Visits to
 > invoice* (`state=no_visit`); §9 rule 9 / 30 — reopening a completed visit needs a reason shown with *Edited after completion*; §7 rule 3 — duplicate
 > detection also matches the national ID and the Arabic name with the date of birth, and the pickers show file number, age and ID; §10 X5 / §16 —
@@ -2960,7 +2965,7 @@ condition is created from an exam.
 | site               | Enum      | mb/b/db/ml/l/dl; unique per tooth reading | Mesio-buccal … disto-lingual (lingual = palatal on upper teeth) |
 | probing_depth      | SmallInt  | Optional, 0–15 mm    |                                    |
 | gingival_margin    | SmallInt  | Optional, −5 to +10 mm | Positive = recession (margin apical to the CEJ) |
-| bleeding           | Boolean   | Default false        | Bleeding on probing                |
+| bleeding           | Boolean   | Nullable, no default | Bleeding on probing; *v1.61.4* null = not recorded yet, false = recorded none |
 | suppuration        | Boolean   | Default false        |                                    |
 | plaque             | Boolean   | Optional (null = not assessed) | *v1.16* — O'Leary plaque  |
 | plaque_index       | SmallInt  | Optional, 0–3        | *v1.16* — Silness–Löe              |
@@ -3052,7 +3057,11 @@ condition is created from an exam.
     HbA1c < 7.0 % at least B; smoking ≥ 10 a day or HbA1c ≥ 7.0 % C. Without bone loss or age the grade stays B
     (raised by risk factors) and the reason says which input was missing.
   - *Health and gingivitis* (Chapple et al. 2018): health when bleeding < 10 % and no site > 3 mm; gingivitis when
-    bleeding ≥ 10 % and no site > 3 mm (localised 10–30 %, generalised > 30 %).
+    bleeding ≥ 10 % and no site > 3 mm (localised 10–30 %, generalised > 30 %). *v1.61.4* (audit CLN-05, decision D12):
+    both need bleeding **recorded** (yes or no) on every probed site - an unrecorded bleeding is not "no bleeding". Otherwise
+    nothing is suggested and the missing input *bleeding* is named. The entry grid records bleeding in three states (click:
+    bleeding, again: none, again: bleeding; clearing a cell = not recorded) and *No bleeding on the other N probed sites*
+    records none on every probed site with nothing entered. Migration: exams with no bleeding mark anywhere read as not recorded.
   - A diagnosis or stage whose inputs are missing (too few measured teeth) is not suggested; the missing input is
     named.
   - The clinician records the risk factors (they live on the assessment, pre-filled from the patient's previous

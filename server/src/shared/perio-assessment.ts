@@ -69,6 +69,8 @@ interface ToothFigures {
   mobility: number;
   measuredSites: number;
   bleedingSites: number;
+  /** Audit CLN-05 (D12): measured sites whose bleeding was entered (yes or no) - null / undefined is *not recorded*. */
+  bleedingRecordedSites: number;
   ge4Sites: number;
   ge5Sites: number;
   ge6Sites: number;
@@ -82,6 +84,7 @@ const toothFigures = (tooth: PerioToothInput): ToothFigures => {
   let maxPd: number | null = null;
   let measuredSites = 0;
   let bleedingSites = 0;
+  let bleedingRecordedSites = 0;
   let ge4Sites = 0;
   let ge5Sites = 0;
   let ge6Sites = 0;
@@ -93,6 +96,7 @@ const toothFigures = (tooth: PerioToothInput): ToothFigures => {
     measuredSites += 1;
     maxPd = maxPd == null ? site.probing_depth : Math.max(maxPd, site.probing_depth);
     if (site.bleeding) bleedingSites += 1;
+    if (site.bleeding === true || site.bleeding === false) bleedingRecordedSites += 1;
     if (site.probing_depth >= 4) ge4Sites += 1;
     if (site.probing_depth >= 5) ge5Sites += 1;
     if (site.probing_depth >= 6) ge6Sites += 1;
@@ -119,6 +123,7 @@ const toothFigures = (tooth: PerioToothInput): ToothFigures => {
     mobility: tooth.mobility ?? 0,
     measuredSites,
     bleedingSites,
+    bleedingRecordedSites,
     ge4Sites,
     ge5Sites,
     ge6Sites,
@@ -151,16 +156,20 @@ export const assess = (teeth: readonly PerioToothInput[], options: AssessOptions
   const isPeriodontitis = interdentalLossTeeth.length >= 2 || midfacialQualifyingTeeth.length >= 2;
 
   const bopPct = recallFigures.bop_pct;
+  // Audit CLN-05 (D12, 2017 AAP/EFP): health and gingivitis rest on bleeding, so they are suggested only when bleeding was recorded
+  // (yes or no) on every probed site - an unrecorded bleeding is not "no bleeding".
+  const measuredSitesTotal = figures.reduce((sum, f) => sum + f.measuredSites, 0);
+  const bleedingRecorded = measuredSitesTotal > 0 && figures.reduce((sum, f) => sum + f.bleedingRecordedSites, 0) === measuredSitesTotal;
   const maxPdOverall = Math.max(0, ...figures.map((f) => f.maxPd ?? 0));
 
   let diagnosis: PerioDiagnosisValue | null;
   if (isPeriodontitis) {
     diagnosis = 'periodontitis';
     reasons.push({ field: 'diagnosis', rule: 'P19.case_definition', values: { interdental_teeth: interdentalLossTeeth.length, midfacial_teeth: midfacialQualifyingTeeth.length } });
-  } else if (bopPct != null && bopPct >= 10 && maxPdOverall <= 3) {
+  } else if (bleedingRecorded && bopPct != null && bopPct >= 10 && maxPdOverall <= 3) {
     diagnosis = 'gingivitis';
     reasons.push({ field: 'diagnosis', rule: 'P19.gingivitis', values: { bop_pct: bopPct } });
-  } else if (bopPct != null && bopPct < 10 && maxPdOverall <= 3) {
+  } else if (bleedingRecorded && bopPct != null && bopPct < 10 && maxPdOverall <= 3) {
     diagnosis = 'health';
     reasons.push({ field: 'diagnosis', rule: 'P19.health', values: { bop_pct: bopPct } });
   } else {
@@ -168,7 +177,7 @@ export const assess = (teeth: readonly PerioToothInput[], options: AssessOptions
     // definition could not judge (no gingival margin, so no attachment level) or bleeding not recorded used to fall
     // through to "health" — now nothing is suggested and the missing input is named.
     diagnosis = null;
-    if (bopPct == null) missing.push('bleeding');
+    if (!bleedingRecorded) missing.push('bleeding');
     if (maxPdOverall > 3 && figures.some((f) => (f.maxPd ?? 0) > 3 && f.interdentalCal == null)) missing.push('gingival_margin');
     reasons.push({ field: 'diagnosis', rule: 'P19.undetermined', values: { bop_pct: bopPct, max_pd: maxPdOverall } });
   }

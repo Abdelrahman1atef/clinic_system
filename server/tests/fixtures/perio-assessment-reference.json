@@ -26587,6 +26587,1428 @@
           "gingival_margin"
         ]
       }
+    },
+    "health_bleeding_not_recorded": {
+      "teeth": [
+        {
+          "tooth_number": 1,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 2,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 3,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 4,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 5,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 6,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 7,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 8,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 9,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 10,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 11,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 12,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 13,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 14,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 15,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 16,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 17,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 18,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 19,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 20,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 21,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 22,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 23,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 24,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 25,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 26,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 27,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 28,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 29,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 30,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 31,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        },
+        {
+          "tooth_number": 32,
+          "skipped": false,
+          "mobility": 0,
+          "furcation": {},
+          "sites": {
+            "mb": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "b": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "db": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "ml": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "l": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            },
+            "dl": {
+              "probing_depth": 1,
+              "gingival_margin": 0,
+              "bleeding": null,
+              "suppuration": false
+            }
+          }
+        }
+      ],
+      "options": {},
+      "expected": {
+        "diagnosis": null,
+        "stage": null,
+        "grade": null,
+        "recall_interval_months": 12,
+        "missing": [
+          "bleeding"
+        ]
+      }
     }
   },
   "recall": [

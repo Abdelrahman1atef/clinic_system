@@ -2821,6 +2821,7 @@
       "row_header_label": "{{row}} — Space للتعبئة، Shift+Space للمسح",
       "row_filled": "تم تعبئة {{row}}",
       "row_cleared": "تم مسح {{row}}",
+      "no_bleeding_elsewhere": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
       "highlights": {
         "label": "تمييز",
         "plaque": "اللويحة",
