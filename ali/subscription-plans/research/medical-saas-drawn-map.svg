@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2520" height="2910" viewBox="0 0 2520 2910" role="img" aria-labelledby="map-title map-desc">
+<title id="map-title">خريطة المؤسسة الطبية متعددة الفروع على منصة SaaS</title><desc id="map-desc">كيان قانوني واحد وملف مريض موحد وتسعير مركزي. ثلاثة فروع لكل منها تخصصات وغرف وأطباء متناوبون ومختبر وأشعة وصيدلية، وتنفيذ خدمات داخلي وعبر الفروع وخارجي.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#8193AA" stroke-width="1.7"/></marker><marker id="arrowStart" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M 9 1 L 1 5 L 9 9" fill="none" stroke="#8193AA" stroke-width="1.7"/></marker></defs>
+<rect width="2520" height="2910" fill="#F5F8FC"/>
+<text x="1260" y="86" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="62" font-weight="600" fill="#172A43">المؤسسة الطبية متعددة الفروع</text>
+<text x="1260" y="139" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="31" font-weight="400" fill="#52657D">تصور مستقبلي مبني على قراراتك • الأسماء والجداول أمثلة توضيحية</text>
+<rect x="920" y="188" width="680" height="96" rx="22" fill="#172A43" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="247.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="600" fill="#FFFFFF">منصة SaaS</text>
+<polyline points="1260,284 1260,332" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="740" y="332" width="1040" height="130" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="388.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#137A79">مؤسسة طبية واحدة</text>
+<text x="1260" y="435.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">اشتراك واحد • كيان قانوني واحد • عدة فروع</text>
+<polyline points="1260,462 1260,514" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="90" y="514" width="2340" height="220" rx="28" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="558" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#172A43">طبقة مشتركة لجميع الفروع</text>
+<rect x="130" y="586" width="710" height="118" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="485" y="636.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#245FA9">إدارة مركزية</text>
+<text x="485" y="683.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">المستخدمون والصلاحيات وتقارير المؤسسة</text>
+<rect x="905" y="586" width="710" height="118" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="636.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#245FA9">خدمات وأسعار مركزية</text>
+<text x="1260" y="683.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">استثناء سعر لكل فرع عند الحاجة</text>
+<rect x="1680" y="586" width="710" height="118" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2035" y="636.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">سجل مرضى موحّد</text>
+<text x="2035" y="683.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">رقم ملف فريد داخل المؤسسة: ١٠٠٢٥</text>
+<polyline points="1260,734 1260,784" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="460,784 2060,784" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="460,784 460,836" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1260,784 1260,836" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2060,784 2060,836" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1700" y="836" width="720" height="1185" rx="28" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<path d="M 1728 836 H 2392 Q 2420 836 2420 864 V 932 H 1700 V 864 Q 1700 836 1728 836" fill="#172A43"/>
+<text x="2060" y="895" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#FFFFFF">الفرع الرئيسي</text>
+<polyline points="2060,932 2060,979" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2060,956 2396,956 2396,1746 2317,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1738" y="979" width="644" height="144" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2060" y="1022.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="37" font-weight="600" fill="#245FA9">التخصصات الطبية</text>
+<text x="2060" y="1069.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">باطنة • أطفال • نساء • أسنان • جلدية</text>
+<text x="2060" y="1109.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">قلب • عظام • عيون • تخصصات أخرى</text>
+<polyline points="2060,1123 2060,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1885,1163 2235,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1885,1163 1885,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2235,1163 2235,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1738" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1885" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ١</text>
+<rect x="2088" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2235" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ٢</text>
+<polyline points="1885,1300 1885,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2235,1300 2235,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1738" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1885" y="1430" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="600" fill="#172A43">طبيب واحد</text>
+<text x="1885" y="1477" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. أحمد</text>
+<text x="1885" y="1517" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">دوام واحد</text>
+<rect x="2088" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2235" y="1410" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="600" fill="#172A43">٣ دوامات • ٢٤ ساعة</text>
+<text x="2235" y="1457" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. خالد: الدوام الليلي</text>
+<text x="2235" y="1497" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. مريم: الدوام الصباحي</text>
+<text x="2235" y="1537" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. يوسف: الدوام المسائي</text>
+<text x="2060" y="1625" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">لكل تخصص غرفة أو أكثر • الإسناد حسب الدوام</text>
+<text x="2060" y="1682" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">وحدات مساندة داخل الفرع</text>
+<polyline points="1825,1746 2317,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1825,1746 1825,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2060,1746 2060,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="2295,1746 2295,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1724" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1825" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الصيدلية</text>
+<text x="1825" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">صيدلي ومخزون</text>
+<text x="1825" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">وصفة وصرف</text>
+<rect x="1959" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2060" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الأشعة</text>
+<text x="2060" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">غرفة وجهاز</text>
+<text x="2060" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">فحص وتقرير</text>
+<rect x="2194" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2295" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">المختبر</text>
+<text x="2295" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">سحب وتحليل</text>
+<text x="2295" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">نتائج معتمدة</text>
+<text x="2060" y="1993" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">فريق وصلاحيات وموارد وجداول لكل فرع</text>
+<rect x="900" y="836" width="720" height="1185" rx="28" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<path d="M 928 836 H 1592 Q 1620 836 1620 864 V 932 H 900 V 864 Q 900 836 928 836" fill="#172A43"/>
+<text x="1260" y="895" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#FFFFFF">فرع الشمال</text>
+<polyline points="1260,932 1260,979" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1260,956 1596,956 1596,1746 1517,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="938" y="979" width="644" height="144" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="1022.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="37" font-weight="600" fill="#245FA9">التخصصات الطبية</text>
+<text x="1260" y="1069.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">باطنة • أطفال • نساء • أسنان • جلدية</text>
+<text x="1260" y="1109.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">قلب • عظام • عيون • تخصصات أخرى</text>
+<polyline points="1260,1123 1260,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1085,1163 1435,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1085,1163 1085,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1435,1163 1435,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="938" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1085" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ١</text>
+<rect x="1288" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1435" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ٢</text>
+<polyline points="1085,1300 1085,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1435,1300 1435,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="938" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1085" y="1430" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="600" fill="#172A43">طبيبان بالتناوب</text>
+<text x="1085" y="1477" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. سارة: دوام صباحي</text>
+<text x="1085" y="1517" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. عمر: دوام مسائي</text>
+<rect x="1288" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1435" y="1430" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="600" fill="#172A43">طبيبان بالتناوب</text>
+<text x="1435" y="1477" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. ندى: دوام أول</text>
+<text x="1435" y="1517" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. علي: دوام ثانٍ</text>
+<text x="1260" y="1625" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">لكل تخصص غرفة أو أكثر • الإسناد حسب الدوام</text>
+<text x="1260" y="1682" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">وحدات مساندة داخل الفرع</text>
+<polyline points="1025,1746 1517,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1025,1746 1025,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1260,1746 1260,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="1495,1746 1495,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="924" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1025" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الصيدلية</text>
+<text x="1025" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">صيدلي ومخزون</text>
+<text x="1025" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">وصفة وصرف</text>
+<rect x="1159" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الأشعة</text>
+<text x="1260" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">غرفة وجهاز</text>
+<text x="1260" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">فحص وتقرير</text>
+<rect x="1394" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1495" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">المختبر</text>
+<text x="1495" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">سحب وتحليل</text>
+<text x="1495" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">نتائج معتمدة</text>
+<text x="1260" y="1993" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">فريق وصلاحيات وموارد وجداول لكل فرع</text>
+<rect x="100" y="836" width="720" height="1185" rx="28" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<path d="M 128 836 H 792 Q 820 836 820 864 V 932 H 100 V 864 Q 100 836 128 836" fill="#172A43"/>
+<text x="460" y="895" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#FFFFFF">فرع الشرق</text>
+<polyline points="460,932 460,979" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="460,956 796,956 796,1746 717,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="138" y="979" width="644" height="144" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="460" y="1022.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="37" font-weight="600" fill="#245FA9">التخصصات الطبية</text>
+<text x="460" y="1069.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">باطنة • أطفال • نساء • أسنان • جلدية</text>
+<text x="460" y="1109.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">قلب • عظام • عيون • تخصصات أخرى</text>
+<polyline points="460,1123 460,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="285,1163 635,1163" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="285,1163 285,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="635,1163 635,1203" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="138" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="285" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ١</text>
+<rect x="488" y="1203" width="294" height="97" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="635" y="1263" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#137A79">غرفة ٢</text>
+<polyline points="285,1300 285,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="635,1300 635,1344" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="138" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="285" y="1430" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="600" fill="#172A43">طبيب واحد</text>
+<text x="285" y="1477" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. ليلى</text>
+<text x="285" y="1517" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">دوام واحد</text>
+<rect x="488" y="1344" width="294" height="229" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="635" y="1430" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="600" fill="#172A43">طبيبان بالتناوب</text>
+<text x="635" y="1477" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. حسام: دوام صباحي</text>
+<text x="635" y="1517" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">د. نور: دوام مسائي</text>
+<text x="460" y="1625" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">لكل تخصص غرفة أو أكثر • الإسناد حسب الدوام</text>
+<text x="460" y="1682" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">وحدات مساندة داخل الفرع</text>
+<polyline points="225,1746 717,1746" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="225,1746 225,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="460,1746 460,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<polyline points="695,1746 695,1786" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="124" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="225" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الصيدلية</text>
+<text x="225" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">صيدلي ومخزون</text>
+<text x="225" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">وصفة وصرف</text>
+<rect x="359" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="460" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">الأشعة</text>
+<text x="460" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">غرفة وجهاز</text>
+<text x="460" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">فحص وتقرير</text>
+<rect x="594" y="1786" width="202" height="164" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="695" y="1839.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#137A79">المختبر</text>
+<text x="695" y="1886.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">سحب وتحليل</text>
+<text x="695" y="1926.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">نتائج معتمدة</text>
+<text x="460" y="1993" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">فريق وصلاحيات وموارد وجداول لكل فرع</text>
+<text x="1260" y="2086" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="600" fill="#172A43">مصدر الطلب ومكان التنفيذ مستقلان</text>
+<rect x="1710" y="2156" width="700" height="151" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2060" y="2223" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="35" font-weight="600" fill="#172A43">داخل الفرع نفسه</text>
+<text x="2060" y="2270" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">العيادة ← مختبر / أشعة / صيدلية الفرع</text>
+<rect x="910" y="2156" width="700" height="151" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="2223" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="35" font-weight="600" fill="#172A43">في أي فرع آخر</text>
+<text x="1260" y="2270" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">طلب من الرئيسي ← تنفيذ في الشمال أو الشرق</text>
+<rect x="110" y="2156" width="700" height="151" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="460" y="2223" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="35" font-weight="600" fill="#172A43">لدى جهة خارجية</text>
+<text x="460" y="2270" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">إحالة واردة أو خدمة منفّذة خارج المؤسسة</text>
+<polyline points="1710,2232 1610,2232" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrowStart)"/>
+<polyline points="910,2232 810,2232" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrowStart)"/>
+<text x="1260" y="2361" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="31" font-weight="400" fill="#52657D">حفظ الجهة الطالبة والجهة المنفّذة • جمع النتائج في نفس ملف المريض</text>
+<text x="1260" y="2440" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="600" fill="#172A43">رحلة المريض عبر المؤسسة</text>
+<rect x="2090" y="2487" width="340" height="137" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="2260" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#137A79">ملف موحّد</text>
+<text x="2260" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">نفس الرقم بكل الفروع</text>
+<polyline points="2090,2555 2030,2555" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1690" y="2487" width="340" height="137" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1860" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">حجز ودوام</text>
+<text x="1860" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">فرع + غرفة + طبيب</text>
+<polyline points="1690,2555 1630,2555" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1290" y="2487" width="340" height="137" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1460" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">كشف وطلب</text>
+<text x="1460" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">طلب فحص أو وصفة</text>
+<polyline points="1290,2555 1230,2555" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="890" y="2487" width="340" height="137" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1060" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">تنفيذ الخدمة</text>
+<text x="1060" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">بالفرع أو خارجه</text>
+<polyline points="890,2555 830,2555" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="490" y="2487" width="340" height="137" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="660" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">نتيجة أو صرف</text>
+<text x="660" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">مرتبطان بالطلب</text>
+<polyline points="490,2555 430,2555" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="90" y="2487" width="340" height="137" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="260" y="2547" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#137A79">تحديث الملف</text>
+<text x="260" y="2594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">سجل مؤسسي واحد</text>
+<rect x="210" y="2690" width="2100" height="149" rx="25" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1260" y="2745" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="39" font-weight="600" fill="#245FA9">التسعير: استثناء الفرع إن وُجد، وإلا السعر المركزي</text>
+<text x="1260" y="2800" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">رقم ملف المريض موحّد داخل المؤسسة • ربط الطبيب بالغرفة زمني • منع تعارض الطبيب والموارد</text>
+<text x="1260" y="2880" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">مخطط تصوري للمستقبل • كل مؤسسة عميلة لها نطاق بيانات مستقل</text>
+</svg>
