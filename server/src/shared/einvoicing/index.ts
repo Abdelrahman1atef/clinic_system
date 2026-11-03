@@ -21,3 +21,4 @@ export { generateKeyAndCsr, readOwnCsr } from './csr';
 export type { CsrInput, CsrEnvironment, KeyAndCsr } from './csr';
 export { GatewayRejection } from './provider';
 export type { ZatcaGateway, UnitCredentials, IssuedCertificate, ProductionCertificate, ComplianceResult, GatewayAnswer, UnitInvoiceTypes } from './provider';
+export { zatcaGateway } from './zatca-gateway';

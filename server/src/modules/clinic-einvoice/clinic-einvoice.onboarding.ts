@@ -186,7 +186,8 @@ export const complianceChecks = async (actor: Actor) => {
     pending = answer.pendingChecks;
     previous = hash;
   }
-  const done = pending.length === 0;
+  // The real gateway names no pending list (ZATCA decides at the production step), so a refused document must also hold the step back.
+  const done = pending.length === 0 && results.every((r) => r.passed);
   await repo.updateUnit(unit.id, actor.organization_id, { compliance_checks: results.filter((r) => r.passed).map((r) => r.name) });
   return { passed: done, pending, results };
 };
