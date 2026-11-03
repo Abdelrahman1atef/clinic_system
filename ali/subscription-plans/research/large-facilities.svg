@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1610" viewBox="0 0 1480 1610" role="img"><title>مؤسسات متعددة الفروع • نمو وتشغيل مستمر</title><desc>مخططات تشغيلية افتراضية مع توزيع المستخدمين وسعة اشتراك مقترحة لكل منشأة</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#8193AA" stroke-width="1.7"/></marker></defs><rect width="1480" height="1610" fill="#F5F8FC"/>
+<text x="740" y="83" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="49" font-weight="600" fill="#172A43">مؤسسات متعددة الفروع • نمو وتشغيل مستمر</text>
+<text x="740" y="138" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">ملف مرضى موحّد • أسعار مركزية واستثناءات للفروع • المستخدم يحسب مرة داخل المؤسسة</text>
+<rect x="740" y="190" width="660" height="1300" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<rect x="758" y="210" width="624" height="112" rx="22" fill="#172A43" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="257" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="38" font-weight="600" fill="#FFFFFF">مؤسسة متعددة الفروع</text>
+<text x="1070" y="300" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#D7E2EF">متوسطة • مثال افتراضي</text>
+<polyline points="1070,322 1070,367" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="780" y="367" width="580" height="120" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="418" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#245FA9">مؤسسة واحدة • ٣ فروع</text>
+<text x="1070" y="461" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">٦ غرف لكل فرع • مثال</text>
+<polyline points="1070,487 1070,533" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="810" y="533" width="520" height="101" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="35" font-weight="600" fill="#137A79">الفريق: ١٠٠ مستخدمًا مسمّى</text>
+<polyline points="1070,634 1070,678" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="857,678 1283,678" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1282,678 1282,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="1190" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1282" y="785" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">٣٠</text>
+<text x="1282" y="828" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">أطباء</text>
+<polyline points="1070,678 1070,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="978" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="765.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">٣٦</text>
+<text x="1070" y="808.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">تمريض</text>
+<text x="1070" y="847.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">وفنيون</text>
+<polyline points="858,678 858,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="766" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="858" y="765.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">٣٤</text>
+<text x="858" y="808.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">استقبال</text>
+<text x="858" y="847.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">وإدارة</text>
+<text x="1070" y="902" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">مسار العمل</text>
+<rect x="780" y="927" width="580" height="128" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="982" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#172A43">ملف واحد لكل الفروع</text>
+<text x="1070" y="1025" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">طلبات وأسعار مشتركة</text>
+<text x="1070" y="1106" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">الوحدات المطلوبة</text>
+<text x="1070" y="1153" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">تعدد الفروع والتخصصات</text>
+<text x="1070" y="1197" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">مختبر وأشعة وصيدلية</text>
+<rect x="768" y="1250" width="604" height="156" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="1070" y="1299.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="36" font-weight="600" fill="#137A79">سعة مقترحة: ١٢٠ مستخدمًا</text>
+<text x="1070" y="1342.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">شبكة</text>
+<text x="1070" y="1381.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">المتاح فوق المثال: ٢٠ حسابات</text>
+<text x="1070" y="1456" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">فروع + مستخدمون + وحدات</text>
+<rect x="40" y="190" width="660" height="1300" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<rect x="58" y="210" width="624" height="112" rx="22" fill="#172A43" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="257" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="38" font-weight="600" fill="#FFFFFF">مؤسسة كبيرة • ٢٤ ساعة</text>
+<text x="370" y="300" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#D7E2EF">كبيرة • مثال افتراضي</text>
+<polyline points="370,322 370,367" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="80" y="367" width="580" height="120" rx="22" fill="#EBF2FC" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="418" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="600" fill="#245FA9">مؤسسة واحدة • ٥ فروع</text>
+<text x="370" y="461" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">١٢ غرفة لكل فرع • ٣ دوامات</text>
+<polyline points="370,487 370,533" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="110" y="533" width="520" height="101" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="594" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="35" font-weight="600" fill="#137A79">الفريق: ٣٠٠ مستخدمًا مسمّى</text>
+<polyline points="370,634 370,678" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="157,678 583,678" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="582,678 582,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="490" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="582" y="785" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">٩٠</text>
+<text x="582" y="828" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">أطباء</text>
+<polyline points="370,678 370,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="278" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="765.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">١٠٥</text>
+<text x="370" y="808.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">تمريض</text>
+<text x="370" y="847.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">وفنيون</text>
+<polyline points="158,678 158,721" fill="none" stroke="#8193AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="66" y="721" width="184" height="146" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="158" y="765.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="600" fill="#172A43">١٠٥</text>
+<text x="158" y="808.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">استقبال</text>
+<text x="158" y="847.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">وإدارة</text>
+<text x="370" y="902" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">مسار العمل</text>
+<rect x="80" y="927" width="580" height="128" rx="22" fill="#FFFFFF" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="982" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#172A43">٣ دوامات • تشغيل مستمر</text>
+<text x="370" y="1025" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">تنسيق ومتابعة بين الفروع</text>
+<text x="370" y="1106" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="33" font-weight="600" fill="#172A43">الوحدات المطلوبة</text>
+<text x="370" y="1153" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">التشغيل المؤسسي الكامل</text>
+<text x="370" y="1197" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="29" font-weight="400" fill="#52657D">تكاملات ودعم حسب العقد</text>
+<rect x="68" y="1250" width="604" height="156" rx="22" fill="#EAF6F3" stroke="#D7E2EF" stroke-width="2"/>
+<text x="370" y="1299.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="36" font-weight="600" fill="#137A79">سعة مقترحة: ٣٦٠ مستخدمًا</text>
+<text x="370" y="1342.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">مؤسسية • سعة تعاقدية</text>
+<text x="370" y="1381.5" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">المتاح فوق المثال: ٦٠ حسابات</text>
+<text x="370" y="1456" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">حجم التشغيل + التخزين + الدعم</text>
+<text x="740" y="1544" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="400" fill="#52657D">أعداد تصميمية للمقارنة وليست معايير توظيف • كل شخص بحساب مستقل • جميع الدوامات محسوبة</text>
+<text x="740" y="1587" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#52657D">تسعير مستقل لكل سوق • المسارات والوحدات المستقبلية تحتاج تحديد نطاق قبل البيع</text>
+</svg>

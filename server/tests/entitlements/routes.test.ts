@@ -128,6 +128,22 @@ describe('entitlements on the routes (P33)', () => {
     });
   });
 
+  // F1 (audit C2-17): the dermatology records module belongs to a specialty these clinics do not hold (038), so its writes are refused - and
+  // the refusal is the module gate (403 module_not_entitled), not a missing permission (the owner holds derm_chart write). The clinic that
+  // holds the specialty is tests/derm/lesions.test.ts; an override alone does not entitle a specialty module (P32: the specialty must be held).
+  describe('records module derm.chart (specialty dermatology) - C2-17', () => {
+    it('a clinic without dermatology reads the skin record and is refused every write with module_not_entitled', async () => {
+      const read = await as(tokenA).get(`/patients/${patientA}/skin`);
+      expect(read.status).not.toBe(403);
+      const write = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
+      expect(write.status).toBe(403);
+      expect(JSON.stringify(write.body)).toMatch(/not included in your clinic plan/i);
+      const other = await as(tokenA).post(`/derm-lesions/${UUID}/observations`, {});
+      expect(other.status).toBe(403);
+      expect(JSON.stringify(other.body)).toMatch(/not included in your clinic plan/i);
+    });
+  });
+
   it('the session payload lists modules, read-only modules and features, and follows a change after the cache bust', async () => {
     await turnOff(a.organizationId, 'dental.perio');
     await turnOff(a.organizationId, 'core.segmentation');

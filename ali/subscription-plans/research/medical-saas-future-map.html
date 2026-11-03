@@ -1,0 +1,279 @@
+<div id="medical-future-map" dir="rtl" lang="ar">
+  <style>
+    #medical-future-map { color:var(--foreground); }
+    #medical-future-map [hidden] { display:none; }
+    #medical-future-map .stack { display:grid; gap:calc(var(--font-size-base) * 1); }
+    #medical-future-map .compact { display:grid; gap:calc(var(--font-size-base) * .5); }
+    #medical-future-map .branch { border-inline-start:1px solid var(--border); padding-inline-start:calc(var(--font-size-base) * 1); margin-inline-start:calc(var(--font-size-base) * .5); }
+    #medical-future-map .node { display:flex; align-items:center; gap:calc(var(--font-size-base) * .5); flex-wrap:wrap; }
+    #medical-future-map summary { color:var(--foreground); padding-block:calc(var(--font-size-base) * .4); }
+    #medical-future-map summary span { margin-inline-start:calc(var(--font-size-base) * .5); }
+    #medical-future-map .flow { display:grid; grid-template-columns:1fr; gap:calc(var(--font-size-base) * .5); padding-inline-start:calc(var(--font-size-base) * 1.5); }
+    #medical-future-map .flow li { padding-block:calc(var(--font-size-base) * .25); }
+    #medical-future-map .step { border-inline-start:2px solid var(--viz-series-1); padding-inline-start:calc(var(--font-size-base) * .75); }
+    #medical-future-map .arrow { color:var(--muted-foreground); padding-inline-start:calc(var(--font-size-base) * 1); }
+    #medical-future-map h3 { margin-block-end:calc(var(--font-size-base) * .25); }
+    #medical-future-map table { text-align:start; }
+    #medical-future-map th { text-align:start; }
+    #medical-future-map [role="tabpanel"] { margin-block-start:calc(var(--font-size-base) * 1); }
+    #medical-future-map .room-list { display:grid; gap:calc(var(--font-size-base) * .75); }
+    #medical-future-map .legend { display:flex; gap:calc(var(--font-size-base) * 1); flex-wrap:wrap; }
+    #medical-future-map strong { font-weight:500; }
+    #medical-future-map .cap { padding-inline-end:90px; }
+    @media (max-width:480px) { #medical-future-map .cap { padding-inline-end:0; } }
+  </style>
+  <div class="stack">
+    <div class="compact cap">
+      <h2>منصة واحدة ← مؤسسة ← فروع ← أقسام ← غرف وموارد</h2>
+      <div class="text-small text-muted">تصور مستقبلي محدّث بقراراتك · أسماء وجداول توضيحية</div>
+      <div class="legend text-small"><span>كيان قانوني واحد</span><span>ملف مريض موحّد</span><span>دوامات حتى ٢٤ ساعة</span><span>تنفيذ داخلي وخارجي</span><span>أسعار مركزية واستثناءات فروع</span></div>
+    </div>
+    <div class="nav nav-pills" role="tablist" aria-label="محاور خريطة المؤسسة الطبية">
+      <button type="button" class="nav-link active" id="mf-tab-structure" role="tab" aria-selected="true" aria-controls="mf-structure">الهيكل</button>
+      <button type="button" class="nav-link" id="mf-tab-rooms" role="tab" aria-selected="false" aria-controls="mf-rooms">الغرف والأطباء</button>
+      <button type="button" class="nav-link" id="mf-tab-journey" role="tab" aria-selected="false" aria-controls="mf-journey">رحلة المريض</button>
+      <button type="button" class="nav-link" id="mf-tab-subscribe" role="tab" aria-selected="false" aria-controls="mf-subscribe">الاشتراك والتجهيز</button>
+      <button type="button" class="nav-link" id="mf-tab-data" role="tab" aria-selected="false" aria-controls="mf-data">البيانات والصلاحيات</button>
+      <button type="button" class="nav-link" id="mf-tab-roadmap" role="tab" aria-selected="false" aria-controls="mf-roadmap">مراحل البناء</button>
+    </div>
+  </div>
+
+  <section id="mf-structure" role="tabpanel" aria-labelledby="mf-tab-structure" class="stack">
+    <div class="node"><i data-lucide="cloud" aria-hidden="true"></i><strong>منصة SaaS</strong><span class="text-small text-muted">تشغيل المنصة · الباقات · اشتراكات المؤسسات</span></div>
+    <div class="branch stack">
+      <div class="node"><i data-lucide="building-2" aria-hidden="true"></i><strong>مؤسسة الشفاء الطبية — عميل واحد / نطاق بيانات مستقل</strong></div>
+      <div class="branch compact">
+        <div>مالك المؤسسة + الإدارة المركزية</div>
+        <div class="text-small text-muted">اشتراك المؤسسة · كيان قانوني واحد · كتالوج وأسعار مركزية · ملف مريض ورقم مؤسسي موحّد · تقارير الفروع</div>
+        <div>المريض رقم ١٠٠٢٥ ← نفس الملف في الرئيسي والشمال والشرق ← زيارات ونتائج ووصفات مجمّعة</div>
+      </div>
+      <div class="viz-controls" aria-label="اختيار الفرع في المثال">
+        <button class="btn" type="button" data-branch="central" aria-pressed="true">الفرع الرئيسي</button>
+        <button class="btn" type="button" data-branch="north" aria-pressed="false">فرع الشمال</button>
+        <button class="btn" type="button" data-branch="east" aria-pressed="false">فرع الشرق</button>
+      </div>
+      <div id="mf-branch-title" class="node" aria-live="polite"></div>
+      <div class="branch stack">
+        <details open>
+          <summary class="cursor-interaction"><strong>العيادات والتخصصات الطبية</strong><span class="text-small text-muted">خدمات وغرف مستقلة لكل فرع</span></summary>
+          <div class="branch compact">
+            <details open>
+              <summary class="cursor-interaction">الباطنة</summary>
+              <div class="branch compact"><div id="mf-internal-rooms"></div><div>خدمات: كشف · متابعة · إجراءات</div></div>
+            </details>
+            <details>
+              <summary class="cursor-interaction">طب الأسنان</summary>
+              <div class="branch compact"><div>غرفة أسنان ١ ← طبيب أسنان</div><div>غرفة أسنان ٢ ← طبيبان بجدول إسناد</div><div>غرفة أسنان ٣ ← طبيب زائر</div><div>تجهيزات الغرفة + خطط العلاج + جلسات العلاج</div></div>
+            </details>
+            <details>
+              <summary class="cursor-interaction">الأطفال · النساء والولادة · الجلدية</summary>
+              <div class="branch compact"><div>لكل تخصص: غرفة أو أكثر</div><div>لكل غرفة: أطباء متناوبون حسب عدد الدوامات؛ يشمل ثلاثة أطباء للتشغيل ٢٤ ساعة</div><div>جدول خدمات وتوافر مستقل لكل تخصص</div></div>
+            </details>
+            <details>
+              <summary class="cursor-interaction">القلب · العظام · الأنف والأذن · العيون · الأعصاب</summary>
+              <div class="branch compact"><div>تخصصات مفعّلة حسب ترخيص وتجهيز الفرع</div><div>غرف كشف + غرف إجراءات عند الحاجة</div><div>إحالات داخلية ومتابعات بين التخصصات</div></div>
+            </details>
+            <details>
+              <summary class="cursor-interaction">الجراحة · المسالك · الطب العام · تخصصات إضافية</summary>
+              <div class="branch compact"><div>كتالوج تخصصات قابل للتوسّع</div><div>التخصص قد يوجد في عدة فروع</div><div>الغرفة تتبع فرعًا محددًا؛ قابلية استخدامها لأكثر من تخصص تُضبط صراحةً</div></div>
+            </details>
+          </div>
+        </details>
+        <details open>
+          <summary class="cursor-interaction"><strong>المختبر</strong><span class="text-small text-muted">وحدة تشغيل بخطوات خاصة</span></summary>
+          <div class="branch compact"><div>استقبال طلب التحليل ← سحب العينة ← استلام ومعالجة ← مراجعة واعتماد ← نتيجة</div><div>موارد: غرفة سحب عينات · محطات تحليل · أجهزة</div><div>فريق: فنيون + مسؤول اعتماد حسب الصلاحيات</div></div>
+        </details>
+        <details open>
+          <summary class="cursor-interaction"><strong>الأشعة والتصوير</strong><span class="text-small text-muted">غرف وأجهزة ومواعيد</span></summary>
+          <div class="branch compact"><div>طلب تصوير ← موعد الجهاز ← تنفيذ الفحص ← قراءة واعتماد التقرير ← نتيجة</div><div>موارد: غرفة أشعة · غرفة موجات صوتية · جهاز لكل مورد</div><div>فريق: فني تصوير + طبيب قارئ أو مشرف</div></div>
+        </details>
+        <details open>
+          <summary class="cursor-interaction"><strong>الصيدلية</strong><span class="text-small text-muted">صرف ومخزون</span></summary>
+          <div class="branch compact"><div>وصفة ← مراجعة الصيدلي ← صرف كلي / جزئي ← تحديث المخزون</div><div>موارد: نقطة صرف · مخزن · تشغيلة وصلاحية</div><div>فريق: صيدلي + صلاحيات تشغيل ومخزون</div></div>
+        </details>
+        <details>
+          <summary class="cursor-interaction"><strong>الخدمات المشتركة داخل الفرع</strong></summary>
+          <div class="branch compact"><div>استقبال ومواعيد · انتظار وتمريض · تحصيل وتأمين</div><div>إدارة الفرع · مخزون ومشتريات · تقارير تشغيلية</div><div>كل حجز وطلب وصرف يسجل الفرع المنفّذ</div></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="mf-rooms" role="tabpanel" aria-labelledby="mf-tab-rooms" hidden class="stack">
+    <h3>الطبيب عضو في المؤسسة؛ ارتباطه بالغرفة إسناد بوقت محدد</h3>
+    <div class="node"><strong>المؤسسة</strong><span>← طبيب ← فروع مصرح بها ← تخصصات مؤهّل لها ← إسنادات الغرف</span></div>
+    <div class="room-list">
+      <div class="step compact"><strong>غرفة باطنة ١ — طبيب واحد</strong><div>الفرع الرئيسي ← الباطنة ← غرفة ١ ← د. أحمد</div><div class="text-small text-muted">الإسناد: أيام ومواعيد محددة · للغرفة سعة تشغيل مستقلة</div></div>
+      <div class="step compact"><strong>غرفة باطنة ٢ — طبيبان بالتناوب</strong><div>د. سارة: ٠٩:٠٠–١٣:٠٠ ← د. عمر: ١٤:٠٠–١٨:٠٠</div><div class="text-small text-muted">الطبيبان مرتبطان بالغرفة؛ الحجوزات تتبع وردية كل طبيب</div></div>
+      <div class="step compact"><strong>غرفة تعمل ٢٤ ساعة — ثلاثة أطباء بثلاث دوامات</strong><div>د. خالد: ٠٠:٠٠–٠٨:٠٠ ← د. مريم: ٠٨:٠٠–١٦:٠٠ ← د. يوسف: ١٦:٠٠–٠٠:٠٠ اليوم التالي</div><div class="text-small text-muted">تغطية الغرفة بالتناوب · الزيارة تسجّل الطبيب المسؤول · بداية ونهاية الدوام محفوظتان بالتاريخ</div></div>
+      <div class="step compact"><strong>طبيب يعمل في أكثر من فرع</strong><div>د. أحمد ← الرئيسي: الأحد والثلاثاء ← الشمال: الاثنين والأربعاء</div><div class="text-small text-muted">فحص التعارض على مستوى المؤسسة + مهلة انتقال قابلة للضبط بين الفروع</div></div>
+    </div>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>عنصر الحجز</th><th>ما يجب تثبيته</th></tr></thead><tbody>
+      <tr><td>المكان</td><td>المؤسسة ← الفرع ← القسم ← الغرفة / محطة الخدمة</td></tr>
+      <tr><td>المعالج</td><td>الطبيب المسؤول وفق الدوام المحجوز؛ الطبيب التالي يستلم وفق جدول التناوب</td></tr>
+      <tr><td>الوقت</td><td>البداية والنهاية + مدة الخدمة + تجهيز المورد عند الحاجة</td></tr>
+      <tr><td>التوافر</td><td>وردية الطبيب + ساعات الفرع + الغرفة + الجهاز المطلوب</td></tr>
+      <tr><td>عدد الأطباء</td><td>يتبع عدد الدوامات؛ طبيب أو طبيبان أو ثلاثة حسب التشغيل؛ الإسنادات مؤرّخة ومحفوظة</td></tr>
+      <tr><td>منتصف الليل</td><td>الدوام الليلي والموعد الممتد يسجّلان تاريخ البداية وتاريخ النهاية الفعليين</td></tr>
+      <tr><td>منع التعارض</td><td>الطبيب والغرفة والجهاز والسعة؛ حجز الموارد معًا</td></tr>
+      <tr><td>الوحدات المساندة</td><td>غرفة سحب أو تصوير ترتبط بفريقها ومواردها؛ الصيدلية بنقطة صرف وصيدلي</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="mf-journey" role="tabpanel" aria-labelledby="mf-tab-journey" hidden class="stack">
+    <h3>زيارة واحدة تربط التخصصات والخدمات المساندة</h3>
+    <ol class="flow">
+      <li><strong>تحديد المريض</strong> ← البحث في سجل المؤسسة المشترك ← استخدام نفس الملف والرقم في أي فرع</li>
+      <li><strong>الحجز</strong> ← الفرع + التخصص + الخدمة + الطبيب + الغرفة + الوقت</li>
+      <li><strong>الوصول</strong> ← استقبال + تحقق من الاستحقاق + انتظار + قياسات أولية عند الحاجة</li>
+      <li><strong>الكشف</strong> ← زيارة بطبيب مسؤول + توثيق سريري + خطة الرعاية</li>
+    </ol>
+    <div class="branch stack">
+      <div class="step compact"><strong>مسار التحاليل</strong><div>طلب داخلي أو خارجي ← ربط بملف المريض ← مختبر الفرع / فرع آخر / جهة خارجية ← عينة ← نتيجة معتمدة</div></div>
+      <div class="step compact"><strong>مسار الأشعة</strong><div>طلب داخلي أو خارجي ← ربط بملف المريض ← تصوير بالفرع / فرع آخر / جهة خارجية ← صور وتقرير معتمد</div></div>
+      <div class="step compact"><strong>مسار الدواء</strong><div>وصفة داخلية أو خارجية ← مراجعة الصيدلي ← صرف من صيدلية الفرع أو فرع آخر؛ توثيق الصرف الخارجي عند توفره</div></div>
+      <div class="step compact"><strong>مسار تخصص آخر</strong><div>إحالة داخلية ← موعد جديد مرتبط بالإحالة ← الطبيب المستقبِل ← نتيجة الاستشارة</div></div>
+    </div>
+    <div class="arrow">↓</div>
+    <div class="step compact"><strong>المراجعة والمتابعة</strong><div>كل النتائج والطلبات والوصفات تتجمع في نفس الملف؛ ارتباط بالزيارة الأصلية إن وجدت + مصدر الطلب + مكان التنفيذ</div></div>
+    <div class="step compact"><strong>الجانب المالي</strong><div>كيان قانوني واحد ← بنود خدمات ← تحصيل / تأمين ← تقارير الفرع ← تجميع المؤسسة</div><div class="text-small text-muted">القواعد التفصيلية لترقيم المستندات والفوترة تُصمَّم ضمن المواصفات التنفيذية</div></div>
+    <div class="step compact"><strong>مصدر الطلب ومكان التنفيذ مستقلان</strong><div>المصدر: نفس الفرع / فرع آخر / إحالة خارجية ← التنفيذ: نفس الفرع / فرع آخر / جهة خارجية</div><div class="text-small text-muted">الطلب يحتفظ بالجهة الطالبة والمنفّذة والمرجع الخارجي؛ ربط النتائج بنفس ملف المريض</div></div>
+    <div class="step compact"><strong>التسعير المركزي واستثناء الفرع</strong><div>كتالوج المؤسسة ← سعر مركزي للخدمة ← استثناء صريح للفرع عند الحاجة ← السعر المطبّق على الطلب</div><div class="text-small text-muted">سعر استثناء الفرع إن وجد، وإلا السعر المركزي؛ تاريخ الأسعار محفوظ</div></div>
+  </section>
+
+  <section id="mf-subscribe" role="tabpanel" aria-labelledby="mf-tab-subscribe" hidden class="stack">
+    <h3>من أول اشتراك إلى تشغيل شبكة الفروع</h3>
+    <ol class="flow">
+      <li><strong>العميل يختار نوع المؤسسة</strong> ← مؤسسة متعددة الفروع / مجمعات طبية</li>
+      <li><strong>يضبط حجم الاشتراك</strong> ← عدد الفروع + المستخدمون / الممارسون + الوحدات + التخزين</li>
+      <li><strong>تُنشأ المؤسسة ومالكها</strong> ← نطاق بيانات مستقل + اشتراك على مستوى المؤسسة</li>
+      <li><strong>يضبط الهيكل القانوني</strong> ← كيان قانوني واحد تتبعه جميع الفروع</li>
+      <li><strong>يفعّل سجل المرضى المؤسسي</strong> ← ملف موحّد + رقم ملف فريد داخل المؤسسة + بحث مشترك بين الفروع</li>
+      <li><strong>يضيف الفروع</strong> ← العنوان + التوقيت + ساعات العمل + مدير الفرع</li>
+      <li><strong>يفعّل أقسام كل فرع</strong> ← تخصصات طبية + مختبر + أشعة + صيدلية حسب الباقة</li>
+      <li><strong>يجهّز الموارد</strong> ← الغرف + محطات الخدمة + الأجهزة + نقاط الصرف والمخازن</li>
+      <li><strong>يدعو الفريق</strong> ← أطباء + تمريض + استقبال + فنيون + صيادلة + إدارة</li>
+      <li><strong>يضبط الصلاحيات</strong> ← دور المستخدم + الفروع المسموحة + نطاق الاطلاع السريري والمالي</li>
+      <li><strong>يربط الأطباء بالغرف</strong> ← تناوب حسب الدوامات + تشغيل ٢٤ ساعة بثلاث دوامات عند الحاجة + تاريخ سريان</li>
+      <li><strong>يضبط كتالوج التشغيل</strong> ← خدمات وأسعار مركزية + استثناءات للفروع + تغطيات وأدوية وفحوصات</li>
+      <li><strong>يعرّف جهات التنفيذ والإحالة</strong> ← الفروع الداخلية + المختبرات ومراكز التصوير والصيدليات الخارجية</li>
+      <li><strong>يراجع الجاهزية</strong> ← حجز تجريبي + طلب مختبر + طلب تصوير + صرف تجريبي</li>
+      <li><strong>يبدأ التشغيل</strong> ← متابعة كل فرع + نظرة مجمعة للإدارة المركزية</li>
+    </ol>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>مستوى الاشتراك</th><th>الضبط المقترح</th></tr></thead><tbody>
+      <tr><td>المؤسسة</td><td>باقة وعقد وحدود استخدام واحدة؛ الأسعار التجارية تُحدد لاحقًا</td></tr>
+      <tr><td>الفرع</td><td>وحدات مفعلة من استحقاقات المؤسسة + موارد ومستخدمون</td></tr>
+      <tr><td>التخصص</td><td>قوالب وخدمات وإجراءات تناسبه؛ لا يحتاج اشتراك عميل منفصل</td></tr>
+      <tr><td>الغرفة</td><td>مورد تشغيلي قابل للتوسع؛ احتسابه في التسعير قرار تجاري</td></tr>
+      <tr><td>التوسع</td><td>إضافة فرع أو وحدة أو مستخدمين دون إعادة إنشاء المؤسسة أو ملفات مرضاها</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="mf-data" role="tabpanel" aria-labelledby="mf-tab-data" hidden class="stack">
+    <h3>العلاقات الأساسية المقترحة</h3>
+    <div class="compact branch"><div>المنصة ← مؤسسات متعددة منفصلة</div><div>المؤسسة ← كيان قانوني واحد + اشتراك + فروع + سجل مرضى مشترك + عضويات مستخدمين</div><div>الفرع ← أقسام + غرف + أجهزة + مخازن + استثناءات أسعار</div><div>التخصص ← أقسام تخصصية في فروع متعددة</div><div>الطبيب ↔ الفروع ↔ إسنادات غرف ودوامات مؤرّخة</div><div>المريض ورقم ملفه المؤسسي ← كل المواعيد والزيارات والطلبات والنتائج والوصفات عبر الفروع</div><div>كتالوج الخدمات المركزي ← سعر مركزي ← استثناءات أسعار الفروع</div><div>الطلب ← مصدر داخلي أو خارجي ← منفّذ داخلي أو خارجي ← نتيجة مرتبطة بالملف نفسه</div></div>
+    <details open>
+      <summary class="cursor-interaction"><strong>كيانات البيانات</strong></summary>
+      <div class="table-responsive"><table class="table table-sm"><thead><tr><th>الكيان</th><th>وظيفته</th></tr></thead><tbody>
+        <tr><td>المؤسسة / الفرع</td><td>حدود العميل + مكان التشغيل</td></tr>
+        <tr><td>الكيان القانوني</td><td>كيان واحد على مستوى المؤسسة؛ كل الفروع تتبعه</td></tr>
+        <tr><td>المريض ورقم الملف</td><td>مريض واحد داخل المؤسسة + رقم فريد على مستوى المؤسسة؛ الفرع يسجّل زيارة جديدة على نفس الملف</td></tr>
+        <tr><td>إصدار رقم الملف</td><td>توليد مركزي آمن من التعارض + قيد فريد على المؤسسة ورقم الملف؛ البحث عن المريض قبل إنشاء ملف</td></tr>
+        <tr><td>كتالوج التخصصات / أقسام الفروع</td><td>تعريف التخصص مستقل عن تفعيله في فرع معين</td></tr>
+        <tr><td>الغرفة / المورد / الجهاز</td><td>المكان والسعة والمتطلبات التشغيلية؛ تخصص أساسي واستخدامات مصرح بها</td></tr>
+        <tr><td>الممارس / عضوية المستخدم</td><td>ملف مهني وصلاحيات داخل المؤسسة؛ المستخدم قد لا يكون طبيبًا</td></tr>
+        <tr><td>إسناد الطبيب للغرفة</td><td>الطبيب + الفرع + الغرفة + الدور + أيام العمل + بداية ونهاية السريان</td></tr>
+        <tr><td>الموعد / الزيارة / الدوام</td><td>طبيب مسؤول في الدوام المحدد + الغرفة + الفرع + تاريخ ووقت البداية والنهاية</td></tr>
+        <tr><td>كتالوج الخدمة / سعرها / استثناء الفرع</td><td>تعريف وسعر مركزيان؛ استثناء مؤرّخ للفرع عند الحاجة</td></tr>
+        <tr><td>جهة الإحالة / جهة التنفيذ</td><td>مرجع فرع داخلي أو جهة خارجية؛ مصدر الطلب مستقل عن منفّذه</td></tr>
+        <tr><td>طلب المختبر / العينة / النتيجة</td><td>سلسلة الطلب والتنفيذ والاعتماد</td></tr>
+        <tr><td>طلب التصوير / الفحص / التقرير</td><td>الغرفة والجهاز والمنفّذ والقارئ والمرفقات</td></tr>
+        <tr><td>الوصفة / الصرف / المخزون</td><td>ما وُصف وما صُرف فعليًا ومن أي فرع وتشغيلة</td></tr>
+        <tr><td>المعاملة المالية</td><td>مصدر الخدمة + الجهة المستحقة + الفرع المنفّذ؛ قواعدها تُصمم مستقلاً</td></tr>
+      </tbody></table></div>
+    </details>
+    <details open>
+      <summary class="cursor-interaction"><strong>من يرى ماذا؟</strong></summary>
+      <div class="table-responsive"><table class="table table-sm"><thead><tr><th>الدور</th><th>النطاق المقترح</th></tr></thead><tbody>
+        <tr><td>مالك المؤسسة</td><td>الاشتراك والإدارة والتفويض؛ السجل السريري بصلاحية محددة</td></tr>
+        <tr><td>الإدارة المركزية</td><td>فروع محددة أو جميع الفروع + تقارير مجمعة حسب التفويض</td></tr>
+        <tr><td>مدير الفرع</td><td>تشغيل فرعه وفريقه؛ الصلاحيات السريرية والمالية منفصلة</td></tr>
+        <tr><td>الطبيب</td><td>ملف المريض المؤسسي المشترك وسياقه السريري عبر الفروع حسب الصلاحية؛ العمل على زياراته ودواماته المسموحة</td></tr>
+        <tr><td>الاستقبال / التمريض</td><td>الحجز والوصول / مهام الرعاية اللازمة دون صلاحيات تلقائية لبقية البيانات</td></tr>
+        <tr><td>فني المختبر / مسؤول الاعتماد</td><td>تنفيذ طلبات المختبر / اعتماد النتائج بصلاحيتين منفصلتين</td></tr>
+        <tr><td>فني الأشعة / الطبيب القارئ</td><td>تنفيذ الفحص / اعتماد التقرير وفق الدور</td></tr>
+        <tr><td>الصيدلي</td><td>الوصفات ومعلومات الصرف اللازمة + مخزون الصيدلية المصرح بها</td></tr>
+        <tr><td>المحاسب</td><td>مستندات وتقارير مالية حسب الفرع؛ لا وصول سريري شامل تلقائي</td></tr>
+        <tr><td>مشغّل منصة SaaS</td><td>تشغيل المنصة والاشتراكات؛ لا وصول سريري تلقائي لبيانات العملاء</td></tr>
+      </tbody></table></div>
+    </details>
+    <div class="legend text-small"><span>عزل بين المؤسسات</span><span>نطاق فروع داخل المؤسسة</span><span>وصول حسب الدور</span><span>سجل تدقيق</span><span>تاريخ إسنادات محفوظ</span></div>
+  </section>
+
+  <section id="mf-roadmap" role="tabpanel" aria-labelledby="mf-tab-roadmap" hidden class="stack">
+    <h3>ترتيب البناء المستقبلي</h3>
+    <ol class="flow">
+      <li><strong>تثبيت قرارات المؤسسة</strong> ← كيان قانوني واحد + ملفات موحّدة + دوامات + تنفيذ داخلي وخارجي + أسعار مركزية</li>
+      <li><strong>أساس المؤسسة متعددة الفروع</strong> ← الفروع والصلاحيات وعزل بيانات العملاء + سجل مرضى ورقم ملف مؤسسي فريد</li>
+      <li><strong>محرك الأقسام والغرف والأطباء</strong> ← إسناد زمني + ثلاثة دوامات للتشغيل ٢٤ ساعة + منع تعارض الموارد</li>
+      <li><strong>الزيارة والإحالات والطلبات المشتركة</strong> ← مصادر ومنفذون داخليون وخارجيون + متابعة الحالة والنتيجة</li>
+      <li><strong>المختبر</strong> ← الطلب والعينة والنتيجة والاعتماد؛ تكامل الأجهزة لاحقًا</li>
+      <li><strong>الأشعة</strong> ← حجز الموارد والفحص والتقرير؛ تكامل الصور والأجهزة لاحقًا</li>
+      <li><strong>الصيدلية والمخزون</strong> ← الوصفة والصرف والتشغيلات والصلاحية والتحويلات</li>
+      <li><strong>الأسعار والتجميع المالي والتأمين والتحليلات</strong> ← أسعار مركزية واستثناءات فروع + تقارير الفرع والمؤسسة</li>
+      <li><strong>التوسع والتكاملات</strong> ← أجهزة ومزودون خارجيون وبوابة مريض حسب الأولوية</li>
+    </ol>
+    <details open>
+      <summary class="cursor-interaction"><strong>القرارات الخمسة المعتمدة للتصور</strong></summary>
+      <div class="branch compact"><div>١ · جميع الفروع تتبع كيانًا قانونيًا واحدًا</div><div>٢ · سجل مرضى مشترك بين الفروع؛ رقم الملف فريد داخل المؤسسة</div><div>٣ · الأطباء يتناوبون حسب الدوامات؛ ثلاثة أطباء لثلاث دوامات وتشغيل ٢٤ ساعة</div><div>٤ · مصدر الطلب وتنفيذه يمكن أن يكونا في الفرع أو فرع آخر أو جهة خارجية</div><div>٥ · التسعير مركزي مع استثناءات للفروع</div></div>
+    </details>
+    <details>
+      <summary class="cursor-interaction"><strong>تفاصيل لاحقة في المواصفات التنفيذية</strong></summary>
+      <div class="branch compact"><div>تمييز المريض ومنع تسجيل الشخص نفسه مرتين، مع مسار معالجة التكرار عند اكتشافه</div><div>ضبط صلاحيات قراءة الملف المؤسسي والعمل على زيارات الفروع</div><div>تحديد الفرع المرجعي للسعر عند اختلاف الفرع الطالب والفرع المنفّذ</div><div>اعتماد النتائج الخارجية وربطها بالطلب والملف الطبي</div><div>وحدات احتساب اشتراك SaaS التجاري وتكلفة الخدمات الخارجية</div></div>
+    </details>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('medical-future-map');
+  const branches = {
+    central: { title:'الفرع الرئيسي — مجمع متعدد التخصصات', rooms:'غرفة باطنة ١ ← د. أحمد · غرفة باطنة ٢ ← د. سارة / د. عمر' },
+    north: { title:'فرع الشمال — مجمع متعدد التخصصات', rooms:'غرفة باطنة ١ ← د. أحمد في أيام فرع الشمال · غرفة باطنة ٢ ← د. ليلى' },
+    east: { title:'فرع الشرق — مجمع متعدد التخصصات · مثال تشغيل ٢٤ ساعة', rooms:'غرفة باطنة ١ ← د. خالد / د. مريم / د. يوسف — ثلاثة دوامات متعاقبة' }
+  };
+  const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+  const branchButtons = Array.from(root.querySelectorAll('[data-branch]'));
+  let state = { branch:'central', tab:'mf-tab-structure' };
+  function drawBranch() {
+    const selected = branches[state.branch];
+    root.querySelector('#mf-branch-title').textContent = selected.title;
+    root.querySelector('#mf-internal-rooms').textContent = selected.rooms;
+    branchButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.branch === state.branch)));
+  }
+  function drawTab() {
+    tabs.forEach(tab => {
+      const active = tab.id === state.tab;
+      tab.setAttribute('aria-selected',String(active));
+      tab.classList.toggle('active',active);
+      root.querySelector('#'+tab.getAttribute('aria-controls')).hidden = !active;
+    });
+  }
+  function restore(saved) {
+    const incoming = saved && (saved.modelContent || saved);
+    if (incoming && branches[incoming.branch]) state.branch = incoming.branch;
+    if (incoming && tabs.some(tab => tab.id === incoming.tab)) state.tab = incoming.tab;
+    drawBranch(); drawTab();
+  }
+  function save() {
+    if (window.openai && window.openai.setWidgetState) {
+      window.openai.setWidgetState({modelContent:{branch:state.branch,tab:state.tab},privateContent:null}).catch(() => {});
+    }
+  }
+  branchButtons.forEach(button => button.addEventListener('click',() => { state.branch = button.dataset.branch; drawBranch(); save(); }));
+  tabs.forEach(tab => tab.addEventListener('click',() => { state.tab = tab.id; drawTab(); save(); }));
+  restore(window.openai && window.openai.widgetState);
+  window.addEventListener('openai:set_globals',event => {
+    if (event.detail && event.detail.globals && Object.prototype.hasOwnProperty.call(event.detail.globals,'widgetState')) restore(event.detail.globals.widgetState);
+  });
+})();
+</script>
