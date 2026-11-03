@@ -5,7 +5,7 @@ import { bearer } from '../setup/auth';
 import { saveTooth, seedPerioContext, startExam, type PerioContext } from '../perio/fixtures';
 
 /**
- * Audit CLN-05 (finish plan D12, MVP v1.61.3 §10 P19): bleeding is "not recorded" until it is entered, and "health" / "gingivitis" are suggested only when
+ * Audit CLN-05 (finish plan D12, MVP v1.61.4 §10 P19): bleeding is "not recorded" until it is entered, and "health" / "gingivitis" are suggested only when
  * bleeding was recorded (yes or no) on every probed site.
  */
 describe('perio bleeding is not recorded until entered (D12)', () => {
