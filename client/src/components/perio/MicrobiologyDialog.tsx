@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { microbiologyApi, PANEL_CODES, type MicrobiologySampleInput, type PanelCode } from '../../api/microbiology';
+import { microbiologyApi, PANEL_CODES, type MicrobiologySample, type MicrobiologySampleInput, type PanelCode } from '../../api/microbiology';
 import { isApiError } from '../../api/client';
 import { localToday } from '../../utils/date';
 import { Alert, Button, Input, Modal } from '../ui';
@@ -8,18 +8,20 @@ import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 
 export interface MicrobiologyDialogProps {
   patientId: string;
+  /** Audit F-005 (D20, spec section 10 P23): given, the dialog corrects this sample instead of recording a new one. */
+  sample?: MicrobiologySample;
   onClose: () => void;
   onSaved: () => void;
 }
 
-/** 021 US15 (FR-096) — record a microbiology sample: date, sites, laboratory and the 12-species panel. */
-export function MicrobiologyDialog({ patientId, onClose, onSaved }: MicrobiologyDialogProps) {
+/** 021 US15 (FR-096) — record (or, with `sample`, correct) a microbiology sample: date, sites, laboratory and the 12-species panel. */
+export function MicrobiologyDialog({ patientId, sample, onClose, onSaved }: MicrobiologyDialogProps) {
   const { t } = useTranslation();
-  const [sampleDate, setSampleDate] = useState(localToday());
-  const [sites, setSites] = useState('');
-  const [laboratory, setLaboratory] = useState('');
-  const [notes, setNotes] = useState('');
-  const [counts, setCounts] = useState<Partial<Record<PanelCode, number>>>({});
+  const [sampleDate, setSampleDate] = useState(sample ? sample.sample_date.slice(0, 10) : localToday());
+  const [sites, setSites] = useState(sample?.sites ?? '');
+  const [laboratory, setLaboratory] = useState(sample?.laboratory ?? '');
+  const [notes, setNotes] = useState(sample?.notes ?? '');
+  const [counts, setCounts] = useState<Partial<Record<PanelCode, number>>>(sample?.counts ?? {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +40,8 @@ export function MicrobiologyDialog({ patientId, onClose, onSaved }: Microbiology
     setError(null);
     const body: MicrobiologySampleInput = { sample_date: sampleDate, sites: sites || null, laboratory: laboratory || null, notes: notes || null, counts };
     try {
-      await microbiologyApi.create(patientId, body);
+      if (sample) await microbiologyApi.update(sample.id, body);
+      else await microbiologyApi.create(patientId, body);
       onSaved();
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -51,7 +54,7 @@ export function MicrobiologyDialog({ patientId, onClose, onSaved }: Microbiology
     <Modal
       open
       onClose={onClose}
-      title={t('perio.micro.add')}
+      title={sample ? t('perio.micro.edit') : t('perio.micro.add')}
       size="md"
       footer={
         <>
