@@ -35,6 +35,17 @@ export interface EInvoiceDocumentSummary {
   /** A sandbox document is a test document: it is marked on the print and never counts for ZATCA. */
   test: boolean;
   zatca_message: string | null;
+  /** The instant of the document - the printed time of the invoice (Annex 2: date and time of issue). */
+  issued_at: string;
+}
+
+/** The seller as the document names it (Annex 2: name, address, VAT number) - read from the clinic's e-invoicing settings. */
+export interface EInvoiceSeller {
+  name: string;
+  name_en: string | null;
+  vat_number: string | null;
+  cr_number: string | null;
+  address: string;
 }
 
 export interface EInvoiceHooks {
@@ -44,6 +55,8 @@ export interface EInvoiceHooks {
   onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }>;
   /** The documents of an invoice (and of its credit notes), for the invoice page and print. */
   documentsOf(organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]>;
+  /** The seller block of the print; `null` while the clinic has not entered its e-invoicing details. */
+  sellerOf(organization_id: string): Promise<EInvoiceSeller | null>;
 }
 
 let hooks: EInvoiceHooks | null = null;
@@ -57,5 +70,7 @@ export const runBeforeIssue = async (ctx: EInvoiceIssueContext): Promise<void> =
 };
 
 export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });
+
+export const runSellerOf = async (organization_id: string): Promise<EInvoiceSeller | null> => (hooks ? hooks.sellerOf(organization_id) : null);
 
 export const runDocumentsOf = async (organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]> => (hooks ? hooks.documentsOf(organization_id, invoice_id) : []);

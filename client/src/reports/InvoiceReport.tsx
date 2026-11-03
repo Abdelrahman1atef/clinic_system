@@ -1,6 +1,8 @@
 import { View, Text } from '@react-pdf/renderer';
 import { EInvoiceQr } from './EInvoiceQr';
 import type { QrPath } from './qr';
+import { sellerLines } from './einvoiceLines';
+import type { InvoiceEInvoice } from '../api/einvoicing';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
@@ -17,7 +19,7 @@ export interface InvoiceReportProps {
   language: string;
   t: Translate;
   /** 063: the e-invoice's QR (Phase 2) and its state - without it the print is exactly the pre-e-invoicing print. */
-  einvoice?: { qr: QrPath | null; test: boolean } | null;
+  einvoice?: { qr: QrPath | null; test: boolean; seller?: InvoiceEInvoice['seller']; issuedAt?: string } | null;
 }
 
 /** The lines of the totals block: what was billed, the tax, and what the patient and the insurer owe. */
@@ -51,6 +53,9 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
       organization={organization}
       watermark={einvoice?.test ? t('reports.einvoice.test_document') : undefined}
     >
+      {einvoice && sellerLines(einvoice.seller, einvoice.issuedAt, language, t).length > 0 && (
+        <ReportSection title={t('reports.einvoice.seller')} rtl={rtl} lines={sellerLines(einvoice.seller, einvoice.issuedAt, language, t)} />
+      )}
       <ReportSection
         title={t('invoice.details')}
         rtl={rtl}

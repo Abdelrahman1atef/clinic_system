@@ -79,7 +79,9 @@ export interface EInvoiceDocumentRow {
 /** What an invoice answer shows of its documents (no XML). */
 export interface InvoiceEInvoice {
   mode: EInvoiceMode;
-  documents: { id: string; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
+  /** The seller block of the print (Annex 2) - `null` while the clinic has not entered its e-invoicing details. */
+  seller?: { name: string; name_en: string | null; vat_number: string | null; cr_number: string | null; address: string } | null;
+  documents: { id: string; issued_at?: string; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
 }
 
 export const getStatus = async (): Promise<EInvoiceStatus> => (await api.get<EInvoiceStatus>('/einvoicing/status')).data;

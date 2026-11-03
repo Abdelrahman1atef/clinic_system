@@ -209,6 +209,19 @@ const documentsOf: EInvoiceHooks['documentsOf'] = async (organization_id, invoic
     qr: d.cleared_qr ?? d.qr,
     test: d.environment === 'sandbox',
     zatca_message: d.zatca_message,
+    issued_at: d.issued_at.toISOString(),
   }));
 
-export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf };
+const sellerOf: EInvoiceHooks['sellerOf'] = async (organization_id) => {
+  const s = await repo.findSettings(organization_id);
+  if (!s?.legal_name || !s.vat_number) return null;
+  return {
+    name: s.legal_name,
+    name_en: s.legal_name_en,
+    vat_number: s.vat_number,
+    cr_number: s.cr_number,
+    address: [s.address_building, s.address_street, s.address_district, s.address_city, s.address_postal].filter(Boolean).join(', '),
+  };
+};
+
+export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf, sellerOf };

@@ -3880,7 +3880,13 @@
       "credit_title": "Credit Note | إشعار دائن",
       "includes_vat": "Amounts include VAT | المبالغ شاملة ضريبة القيمة المضافة",
       "scan": "Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة",
-      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة"
+      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة",
+      "seller": "Seller | البائع",
+      "seller_name": "Seller name | اسم البائع",
+      "seller_vat": "VAT number | الرقم الضريبي",
+      "seller_address": "Address | العنوان",
+      "seller_cr": "Commercial registration | السجل التجاري",
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار"
     }
   },
   "exchange": {

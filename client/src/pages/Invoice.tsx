@@ -134,7 +134,7 @@ export default function Invoice() {
     ]);
     // 063: a signed document of this invoice draws its Phase 2 QR (a sandbox one is marked as a test document); no document, no change to the print.
     const document = invoice.einvoice?.documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient');
-    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test } : null;
+    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test, seller: invoice.einvoice?.seller ?? null, issuedAt: document.issued_at } : null;
     return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice });
   };
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
@@ -158,7 +158,7 @@ export default function Invoice() {
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
     const document = invoice.einvoice?.documents.find((d) => d.credit_note_id === note.id);
-    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test } : null;
+    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test, seller: invoice.einvoice?.seller ?? null, issuedAt: document.issued_at } : null;
     return buildCreditNoteReportBlob({
       einvoice,
       note,
