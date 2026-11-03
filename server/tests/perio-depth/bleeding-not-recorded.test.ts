@@ -28,7 +28,7 @@ describe('perio bleeding is not recorded until entered (D12)', () => {
     const id = (await startExam(app, ctx, patient.id)).body.data.id as string;
     const teeth = [1, 2, 3, 5, 6, 7];
     for (const [index, tooth] of teeth.entries()) {
-      const site: Record<string, unknown> = { probing_depth: 2, gingival_margin: 0 };
+      const site: Record<string, unknown> = { probing_depth: 1, gingival_margin: 0 }; // 1 mm: an interdental CAL of 2 mm or more would be periodontitis
       if (bleeding !== undefined && index < recordedTeeth) site.bleeding = bleeding;
       await saveTooth(app, ctx.doctorToken, id, tooth, { sites: { mb: site } });
     }

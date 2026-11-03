@@ -44,7 +44,7 @@ describe('perio_bleeding_not_recorded data step', () => {
     seq += 1;
     const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-PERIO-MIG-${seq}`, first_name: 'Mig', last_name: `${seq}`, phone: `+96650000${5000 + seq}` } });
     const id = (await startExam(app, ctx, patient.id)).body.data.id as string;
-    for (const tooth of [1, 2, 3, 5, 6, 7]) await saveTooth(app, ctx.doctorToken, id, tooth, { sites: { mb: { probing_depth: 2, gingival_margin: 0 } } });
+    for (const tooth of [1, 2, 3, 5, 6, 7]) await saveTooth(app, ctx.doctorToken, id, tooth, { sites: { mb: { probing_depth: 1, gingival_margin: 0 } } });
     expect((await request(app).post(`/api/v1/perio-exams/${id}/complete`).set(bearer(ctx.doctorToken))).status).toBe(200);
     // As before the upgrade: nothing was ever "not recorded" - every site holds false, the marked tooth holds a true.
     await prisma.perioSite.updateMany({ where: { tooth_reading: { perio_exam_id: id } }, data: { bleeding: false } });
