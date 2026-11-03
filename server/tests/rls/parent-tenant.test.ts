@@ -41,7 +41,7 @@ afterAll(async () => {
 /** The migration's own filter, read from the live catalogue: single-column keys between two tables that both carry a NOT NULL organization_id. */
 const ELIGIBLE = `
   SELECT c.conname, cl.relname AS child, ch.attname AS child_column, pl.relname AS parent,
-         'ptg_' || left(cl.relname || '_' || ch.attname, 40) || '_' || left(md5(c.conname), 8) AS guard
+         'ptg_' || left(cl.relname || '_' || ch.attname, 40) || '_' || left(md5(cl.relname || '.' || c.conname), 8) AS guard
     FROM pg_constraint c
     JOIN pg_class cl ON cl.oid = c.conrelid
     JOIN pg_namespace cn ON cn.oid = cl.relnamespace AND cn.nspname = 'public'
@@ -70,6 +70,20 @@ describe('every foreign key between clinic tables has a parent-tenant guard (C1-
     expect(missing.map((m) => `${m.child}.${m.child_column} -> ${m.parent}`)).toEqual([]);
   });
 
+  it('no guard is left without its foreign key (a dropped or renamed key, a dropped table)', async () => {
+    const stale = await prisma.$queryRawUnsafe<{ tgname: string; child: string }[]>(
+      `SELECT tg.tgname, cl.relname AS child FROM pg_trigger tg JOIN pg_class cl ON cl.oid = tg.tgrelid
+        WHERE NOT tg.tgisinternal AND tg.tgname LIKE 'ptg\\_%' AND tg.tgname NOT IN (SELECT guard FROM (${ELIGIBLE}) e)
+        ORDER BY 2, 1`,
+    );
+    expect(stale.map((s) => `${s.child}: ${s.tgname}`)).toEqual([]);
+    const orphanFunctions = await prisma.$queryRawUnsafe<{ proname: string }[]>(
+      `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace AND n.nspname = 'public'
+        WHERE p.proname LIKE 'ptg\\_%' AND p.proname NOT IN (SELECT guard FROM (${ELIGIBLE}) e) ORDER BY 1`,
+    );
+    expect(orphanFunctions.map((f) => f.proname)).toEqual([]);
+  });
+
   it('no multi-column foreign key between clinic tables exists (the guards only cover single-column keys)', async () => {
     const rows = await prisma.$queryRawUnsafe<{ conname: string; child: string }[]>(
       `SELECT c.conname, cl.relname AS child FROM pg_constraint c
@@ -80,6 +94,83 @@ describe('every foreign key between clinic tables has a parent-tenant guard (C1-
           AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.confrelid AND x.attname = 'organization_id')`,
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('ensure_parent_tenant_guards() keeps the guard catalogue true (scratch tables, owner connection)', () => {
+  const ensure = async () => (await prisma.$queryRawUnsafe<{ made: number; dropped: number }[]>('SELECT * FROM public.ensure_parent_tenant_guards()'))[0];
+  const guardsOn = async (table: string) =>
+    (
+      await prisma.$queryRawUnsafe<{ tgname: string }[]>(
+        `SELECT tg.tgname FROM pg_trigger tg JOIN pg_class cl ON cl.oid = tg.tgrelid
+          WHERE NOT tg.tgisinternal AND tg.tgname LIKE 'ptg\\_%' AND cl.relname = '${table}' ORDER BY 1`,
+      )
+    ).map((r) => r.tgname);
+  const functionCount = async (names: string[]) =>
+    Number(
+      (await prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM pg_proc WHERE proname IN (${names.map((n) => `'${n}'`).join(',') || "''"})`))[0].n,
+    );
+  const orgOne = '11111111-1111-4111-8111-111111111111';
+  const orgTwo = '22222222-2222-4222-8222-222222222222';
+  const parentId = '33333333-3333-4333-8333-333333333333';
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe('DROP TABLE IF EXISTS scratch_child');
+    await prisma.$executeRawUnsafe('DROP TABLE IF EXISTS scratch_parent');
+    await prisma.$executeRawUnsafe('CREATE TABLE scratch_parent (id uuid PRIMARY KEY, organization_id uuid NOT NULL)');
+    await prisma.$executeRawUnsafe(
+      'CREATE TABLE scratch_child (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, parent_id uuid, CONSTRAINT scratch_child_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES scratch_parent (id))',
+    );
+    await prisma.$executeRawUnsafe(`INSERT INTO scratch_parent (id, organization_id) VALUES ('${parentId}', '${orgOne}')`);
+  });
+  afterEach(async () => {
+    await prisma.$executeRawUnsafe('DROP TABLE IF EXISTS scratch_child');
+    await prisma.$executeRawUnsafe('DROP TABLE IF EXISTS scratch_parent');
+    await ensure(); // the scratch guards' keys are gone: this removes them too
+  });
+
+  it('a new key gets its guard: the same organisation passes, another is refused, a NULL parent passes', async () => {
+    await ensure();
+    expect(await guardsOn('scratch_child')).toHaveLength(1);
+    await expect(prisma.$executeRawUnsafe(`INSERT INTO scratch_child (organization_id, parent_id) VALUES ('${orgOne}', '${parentId}')`)).resolves.toBe(1);
+    await expect(prisma.$executeRawUnsafe(`INSERT INTO scratch_child (organization_id, parent_id) VALUES ('${orgTwo}', '${parentId}')`)).rejects.toThrow(/parent_tenant_mismatch/);
+    await expect(prisma.$executeRawUnsafe(`INSERT INTO scratch_child (organization_id, parent_id) VALUES ('${orgTwo}', NULL)`)).resolves.toBe(1);
+  });
+
+  it('runs again without duplicating anything', async () => {
+    const first = await ensure();
+    const second = await ensure();
+    expect(second.made).toBe(first.made);
+    expect(Number(second.dropped)).toBe(0);
+    expect(await guardsOn('scratch_child')).toHaveLength(1);
+  });
+
+  it("a dropped key's guard, trigger and function, is removed by the next run", async () => {
+    await ensure();
+    const [name] = await guardsOn('scratch_child');
+    expect(await functionCount([name])).toBe(1);
+    await prisma.$executeRawUnsafe('ALTER TABLE scratch_child DROP CONSTRAINT scratch_child_parent_id_fkey');
+    const after = await ensure();
+    expect(Number(after.dropped)).toBeGreaterThanOrEqual(1);
+    expect(await guardsOn('scratch_child')).toEqual([]);
+    expect(await functionCount([name])).toBe(0);
+  });
+
+  it('a renamed key leaves exactly one guard, under the new name', async () => {
+    await ensure();
+    const [before] = await guardsOn('scratch_child');
+    await prisma.$executeRawUnsafe('ALTER TABLE scratch_child RENAME CONSTRAINT scratch_child_parent_id_fkey TO scratch_child_parent_renamed_fkey');
+    await ensure();
+    const after = await guardsOn('scratch_child');
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toBe(before);
+    expect(await functionCount([before])).toBe(0);
+  });
+
+  it('refuses to continue when old data already crosses organisations, naming the key and the count', async () => {
+    await prisma.$executeRawUnsafe(`INSERT INTO scratch_child (organization_id, parent_id) VALUES ('${orgTwo}', '${parentId}')`);
+    await expect(ensure()).rejects.toThrow(/parent_tenant_existing_data: scratch_child\.parent_id -> scratch_parent holds 1 row/);
+    expect(await guardsOn('scratch_child')).toEqual([]);
   });
 });
 

@@ -185,6 +185,10 @@ page), is **not done**.
    migration after `20261102400000_rls_bypass_policies` forgets the second; `rls-check` fails on a forced table without it). `db-roles`
    only creates the group role and the memberships; the application role is never a member of `clinic_rls_bypass` (start-up and
    `rls-check` refuse it).
+   **C1-08 — a child never points at another clinic's parent:** a migration that adds, renames or drops a foreign key ends with
+   `SELECT public.ensure_parent_tenant_guards();` (it adds the key's `ptg_*` guard trigger, drops the guards of keys that are gone, and
+   stops the migration when old data already crosses organisations). `tests/rls/parent-tenant.test.ts` and `rls-check` fail on a foreign
+   key without its guard or a guard without its key. Fix a fixture that builds a child under another organisation, never the guard.
 7. **032 — payments:** card data never reaches our servers. Card details are typed only on the payment gateway's own
    page (`shared/payments/gateway.ts` — `createCheckout` / `createCardSetup` return its address); the system keeps a
    gateway token **sealed** (`shared/secret-box.ts`, `token_sealed`) and the brand, last four digits and expiry — no
