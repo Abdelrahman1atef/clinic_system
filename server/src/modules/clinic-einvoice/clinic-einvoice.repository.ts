@@ -203,3 +203,41 @@ export const updateDocument = (id: string, organization_id: string, data: Prisma
   prisma.eInvoiceDocument.updateMany({ where: { id, organization_id }, data });
 
 export const organizationCurrency = async (organization_id: string) => (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
+
+// ---- the reporting run (runs as the organisation, inside runAsOrganization) --------------------------------------------------------------------
+
+/** Pending documents whose next attempt is due, oldest chain place first per unit (reports go in ICV order). */
+export const findDueDocuments = (organization_id: string, now: Date, take: number) =>
+  prisma.eInvoiceDocument.findMany({
+    where: { organization_id, status: 'pending', OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }] },
+    orderBy: [{ unit_id: 'asc' }, { icv: 'asc' }],
+    take,
+    select: { id: true, unit_id: true, doc_type: true, kind: true, uuid: true, hash: true, xml: true, icv: true, attempts: true, environment: true, invoice_id: true, credit_note_id: true },
+  });
+
+/** Pending documents that crossed the 20 h or 24 h mark of their deadline and have not been warned about at that mark yet. */
+export const findDocumentsToWarn = (organization_id: string, now: Date) => {
+  const h = 3_600_000;
+  return prisma.eInvoiceDocument.findMany({
+    where: {
+      organization_id,
+      status: 'pending',
+      OR: [
+        { first_pending_at: { lte: new Date(now.getTime() - 20 * h) }, warned_20h_at: null },
+        { first_pending_at: { lte: new Date(now.getTime() - 24 * h) }, warned_24h_at: null },
+      ],
+    },
+    select: { id: true, first_pending_at: true, warned_20h_at: true, warned_24h_at: true },
+  });
+};
+
+/** Recipients of a notice: active members holding one of the roles. */
+export const findRecipients = (organization_id: string, roles: readonly string[]) =>
+  prisma.user.findMany({
+    where: { organization_id, status: 'active', user_roles: { some: { role: { slug: { in: [...roles] } } } } },
+    select: { id: true, email: true },
+    orderBy: { created_at: 'asc' },
+  });
+
+export const findOrganizationLocale = async (organization_id: string): Promise<string> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { locale: true } }))?.locale ?? 'ar';

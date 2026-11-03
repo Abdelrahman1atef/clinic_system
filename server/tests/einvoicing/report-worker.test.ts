@@ -1,0 +1,149 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { bearer } from '../setup/auth';
+import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { setSandboxFailure } from '../../src/shared/einvoicing';
+import { nextPause, runReportTick } from '../../src/modules/clinic-einvoice/clinic-einvoice.report';
+import { bustStatus } from '../../src/shared/tenant-status';
+import redis from '../../src/config/redis';
+
+/**
+ * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): pending documents reach ZATCA in chain order; an outage keeps them pending with growing pauses and
+ * never fails the desk; a refusal is `rejected` with ZATCA's words and tells the Owner; notices at 20 h and 24 h once per episode.
+ */
+describe('clinic e-invoicing: the reporting run (063)', () => {
+  let ctx: CycleContext;
+  let seq = 0;
+  const TAX = {
+    vat_number: '399999999900003', legal_name: 'عيادة الاختبار', legal_name_en: 'Test Clinic', address_building: '1234', address_street: 'King Fahd Road', address_district: 'Olaya',
+    address_city: 'Riyadh', address_postal: '12345',
+  };
+  const api = (method: 'get' | 'post' | 'put', token: string, url: string, body?: Record<string, unknown>) => {
+    const r = request(app)[method](`/api/v1/${url}`).set(bearer(token));
+    return body ? r.send(body) : r;
+  };
+  const issueOne = async () => {
+    seq += 1;
+    const patient = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-RW-${seq}`, first_name: 'Rep', last_name: `P${seq}`, phone: `+9665000064${String(seq).padStart(2, '0')}`, nationality: 'EG' } });
+    const draft = await api('post', ctx.accountant.token, 'invoices', { patient_id: patient.id, items: [{ description: 'Filling', unit_price: 100 }] });
+    const issued = await api('post', ctx.accountant.token, `invoices/${draft.body.data.id}/issue`);
+    expect(issued.status).toBe(200);
+    return (await prisma.eInvoiceDocument.findFirstOrThrow({ where: { invoice_id: draft.body.data.id } })).id;
+  };
+  const doc = (id: string) => prisma.eInvoiceDocument.findUniqueOrThrow({ where: { id } });
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedCycleContext(app);
+    await api('put', ctx.ownerToken, 'einvoicing/settings', TAX);
+    await api('post', ctx.ownerToken, 'einvoicing/onboarding/start');
+    await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-csid', { otp: '123456' });
+    await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-checks');
+    await api('post', ctx.ownerToken, 'einvoicing/onboarding/production-csid');
+    expect((await api('put', ctx.ownerToken, 'einvoicing/switch', { enabled: true })).status).toBe(200);
+  });
+  afterEach(() => setSandboxFailure('none'));
+  afterAll(disconnectDb);
+
+  it('the pauses grow: 5 min, 15 min, 1 h, then hourly', () => {
+    expect([1, 2, 3, 4, 9].map((n) => nextPause(n) / 60_000)).toEqual([5, 15, 60, 60, 60]);
+  });
+
+  it('reports pending documents in chain order and marks them reported', async () => {
+    const a = await issueOne();
+    const b = await issueOne();
+    const result = await runReportTick(new Date());
+    expect(result.reported).toBeGreaterThanOrEqual(2);
+    expect(await doc(a)).toMatchObject({ status: 'reported', attempts: 1 });
+    expect(await doc(b)).toMatchObject({ status: 'reported' });
+    expect((await doc(a)).reported_at!.getTime()).toBeLessThanOrEqual((await doc(b)).reported_at!.getTime());
+    expect(await prisma.eInvoiceAttempt.count({ where: { document_id: a, outcome: 'accepted' } })).toBe(1);
+  });
+
+  it('an unavailable gateway keeps the document pending with a growing pause - and never fails the desk', async () => {
+    setSandboxFailure('unavailable');
+    const id = await issueOne(); // the issue itself does not call ZATCA, so a down gateway never blocks it
+    const now = new Date();
+    await runReportTick(now);
+    const first = await doc(id);
+    expect(first).toMatchObject({ status: 'pending', attempts: 1 });
+    expect(first.next_attempt_at!.getTime() - now.getTime()).toBe(5 * 60_000);
+    // not due yet: a run a minute later does nothing
+    await runReportTick(new Date(now.getTime() + 60_000));
+    expect((await doc(id)).attempts).toBe(1);
+    // due: the second attempt waits 15 minutes
+    const later = new Date(now.getTime() + 6 * 60_000);
+    await runReportTick(later);
+    const second = await doc(id);
+    expect(second.attempts).toBe(2);
+    expect(second.next_attempt_at!.getTime() - later.getTime()).toBe(15 * 60_000);
+    // the gateway returns: the document is delivered, never dropped
+    setSandboxFailure('none');
+    await runReportTick(new Date(later.getTime() + 16 * 60_000));
+    expect((await doc(id)).status).toBe('reported');
+  });
+
+  it('a refusal marks the document rejected with the reason and tells the Owner', async () => {
+    setSandboxFailure('reject');
+    const id = await issueOne();
+    const result = await runReportTick(new Date());
+    expect(result.rejected).toBeGreaterThanOrEqual(1);
+    const rejected = await doc(id);
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.next_attempt_at).toBeNull();
+    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
+    const notice = await prisma.notification.findFirst({ where: { user_id: owner.id, title_key: 'notification.einvoice_rejected.title' } });
+    expect(notice).not.toBeNull();
+    // a second run does not report it again
+    setSandboxFailure('none');
+    await runReportTick(new Date());
+    expect((await doc(id)).status).toBe('rejected');
+  });
+
+  it('warns at 20 h and at 24 h of waiting, once each', async () => {
+    setSandboxFailure('unavailable');
+    const id = await issueOne();
+    const issued = (await doc(id)).first_pending_at;
+    const at = (hours: number) => new Date(issued.getTime() + hours * 3_600_000);
+    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
+    const count = (key: string) => prisma.notification.count({ where: { user_id: owner.id, title_key: `notification.${key}.title` } });
+    const nearBefore = await count('einvoice_deadline_near');
+    const lateBefore = await count('einvoice_deadline_passed');
+
+    await runReportTick(at(21));
+    await runReportTick(at(21.5));
+    expect(await count('einvoice_deadline_near')).toBe(nearBefore + 1);
+    expect((await doc(id)).warned_20h_at).not.toBeNull();
+
+    await runReportTick(at(25));
+    await runReportTick(at(26));
+    expect(await count('einvoice_deadline_passed')).toBe(lateBefore + 1);
+    expect(await count('einvoice_deadline_near')).toBe(nearBefore + 1);
+    expect((await doc(id)).status).toBe('pending'); // never dropped, even after the deadline
+  });
+
+  it('skips a suspended clinic', async () => {
+    const id = await issueOne();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'suspended' } });
+    await bustStatus(ctx.organizationId);
+    try {
+      await runReportTick(new Date());
+      expect((await doc(id)).status).toBe('pending');
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'active' } });
+      await bustStatus(ctx.organizationId);
+    }
+    await runReportTick(new Date());
+    expect((await doc(id)).status).toBe('reported');
+  });
+
+  it('a run that finds the lock taken does nothing', async () => {
+    await redis.set('einvoice:tick:lock', 'someone-else', 'EX', 30);
+    try {
+      expect(await runReportTick(new Date())).toMatchObject({ skipped_locked: true });
+    } finally {
+      await redis.del('einvoice:tick:lock');
+    }
+  });
+});

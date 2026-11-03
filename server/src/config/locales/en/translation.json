@@ -1447,6 +1447,22 @@
     "lifecycle_domain_disabled": {
       "title": "Your custom domain was disabled",
       "body": "{{host}} no longer shows its verification record."
+    },
+    "einvoice_deadline_near": {
+      "title": "E-invoices are close to the 24-hour deadline",
+      "body": "{{count}} e-invoice(s) have not reached ZATCA for 20 hours. We keep trying; open E-invoicing to see why."
+    },
+    "einvoice_deadline_passed": {
+      "title": "E-invoices passed the 24-hour reporting deadline",
+      "body": "{{count}} e-invoice(s) were not reported to ZATCA within 24 hours. Open E-invoicing and follow the late-report steps."
+    },
+    "einvoice_rejected": {
+      "title": "ZATCA refused an e-invoice",
+      "body": "The e-invoice number {{number}} was refused. Open E-invoicing to read the reason, then credit and reissue the invoice."
+    },
+    "einvoice_certificate_expiring": {
+      "title": "The e-invoicing certificate expires soon",
+      "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."
     }
   },
   "webhook": {

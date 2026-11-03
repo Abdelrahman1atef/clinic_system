@@ -1,0 +1,134 @@
+import { logger } from '../../config/logger';
+import { reportError } from '../../shared/error-tracking';
+import { open } from '../../shared/secret-box';
+import { tryLock, unlock } from '../../shared/lock';
+import { asOrganization, organizationsForJob } from '../../shared/jobs';
+import { canRunJobs } from '../../shared/tenant-status';
+import type { UnitCredentials } from '../../shared/einvoicing';
+import * as repo from './clinic-einvoice.repository';
+import { gatewayFor } from './clinic-einvoice.onboarding';
+import { notifyEInvoice } from './clinic-einvoice.notices';
+import type { Environment } from './clinic-einvoice.constants';
+
+/**
+ * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): the reporting run. Pending documents are sent to ZATCA in chain order, oldest first, one clinic at a
+ * time as that clinic. An outage keeps a document pending with a growing pause (5 min, 15 min, 1 h, then hourly) and never drops it; a refusal marks it
+ * `rejected` with ZATCA's words and tells the Owner; a repeated answer ("already received") counts as reported. Notices at 20 h and 24 h of waiting, once.
+ * The desk never waits for any of this: documents are made at issue, this run only delivers them.
+ */
+const LOCK_KEY = 'einvoice:tick:lock';
+const LOCK_MS = 4 * 60 * 1000;
+const BATCH = 50;
+const MINUTE = 60_000;
+
+export interface ReportRunResult {
+  reported: number;
+  cleared: number;
+  rejected: number;
+  postponed: number;
+  warned: number;
+  errors: number;
+  skipped_locked?: true;
+}
+
+/** The pause before the next attempt after `attempts` unanswered tries. */
+export const nextPause = (attempts: number): number => (attempts <= 1 ? 5 * MINUTE : attempts === 2 ? 15 * MINUTE : 60 * MINUTE);
+
+type Due = Awaited<ReturnType<typeof repo.findDueDocuments>>[number];
+
+const credentialsOf = async (organization_id: string, unitId: string): Promise<UnitCredentials | null> => {
+  const unit = await repo.findUnitSecrets(unitId, organization_id);
+  if (!unit?.production_certificate || !unit.production_secret_box) return null;
+  return { certificatePem: unit.production_certificate, secret: open(unit.production_secret_box as never, `einvoice:${organization_id}:${unit.id}:production`) };
+};
+
+const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentials, now: Date, result: ReportRunResult): Promise<'continue' | 'stop'> => {
+  const gateway = gatewayFor(doc.environment as Environment);
+  const standard = doc.doc_type === 'standard';
+  try {
+    const answer = standard ? await gateway.clear(doc.xml, doc.hash, doc.uuid, creds) : await gateway.report(doc.xml, doc.hash, doc.uuid, creds);
+    const action = standard ? 'clear' : 'report';
+    if (answer.status === 'accepted' || answer.status === 'duplicate') {
+      const clearedXml = 'clearedXml' in answer ? (answer.clearedXml as string | undefined) : undefined;
+      await repo.updateDocument(doc.id, organization_id, {
+        status: standard ? 'cleared' : 'reported',
+        reported_at: now,
+        next_attempt_at: null,
+        attempts: doc.attempts + 1,
+        zatca_message: answer.message ?? null,
+        ...(clearedXml ? { cleared_xml: clearedXml } : {}),
+      });
+      await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: answer.status, message: answer.message?.slice(0, 500) });
+      if (standard) result.cleared += 1;
+      else result.reported += 1;
+      return 'continue';
+    }
+    await repo.updateDocument(doc.id, organization_id, { status: 'rejected', next_attempt_at: null, attempts: doc.attempts + 1, zatca_message: answer.message ?? null });
+    await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'rejected', message: answer.message?.slice(0, 500) });
+    result.rejected += 1;
+    await notifyEInvoice(organization_id, 'rejected', { number: String(doc.icv) }, doc.id);
+    // A refused document stays in the chain (its place is used); the next one is still sent.
+    return 'continue';
+  } catch (err) {
+    const attempts = doc.attempts + 1;
+    await repo.updateDocument(doc.id, organization_id, { attempts, next_attempt_at: new Date(now.getTime() + nextPause(attempts)) });
+    await repo.createAttempt({ organization_id, document_id: doc.id, action: standard ? 'clear' : 'report', outcome: 'unavailable', message: String((err as Error).message).slice(0, 200) });
+    result.postponed += 1;
+    return 'stop';
+  }
+};
+
+const warnAbout = async (organization_id: string, now: Date, result: ReportRunResult) => {
+  const due = await repo.findDocumentsToWarn(organization_id, now);
+  const h = 3_600_000;
+  const late = due.filter((d) => now.getTime() - d.first_pending_at.getTime() >= 24 * h && !d.warned_24h_at);
+  const near = due.filter((d) => now.getTime() - d.first_pending_at.getTime() >= 20 * h && !d.warned_20h_at && !late.includes(d));
+  if (late.length > 0) {
+    await notifyEInvoice(organization_id, 'deadline_passed', { count: late.length }, `24:${late[0].id}`);
+    for (const d of late) await repo.updateDocument(d.id, organization_id, { warned_24h_at: now, warned_20h_at: d.warned_20h_at ?? now });
+    result.warned += late.length;
+  }
+  if (near.length > 0) {
+    await notifyEInvoice(organization_id, 'deadline_near', { count: near.length }, `20:${near[0].id}`);
+    for (const d of near) await repo.updateDocument(d.id, organization_id, { warned_20h_at: now });
+    result.warned += near.length;
+  }
+};
+
+export const runReportTick = async (now: Date = new Date()): Promise<ReportRunResult> => {
+  const result: ReportRunResult = { reported: 0, cleared: 0, rejected: 0, postponed: 0, warned: 0, errors: 0 };
+  const token = await tryLock(LOCK_KEY, LOCK_MS);
+  if (!token) return { ...result, skipped_locked: true };
+  try {
+    const organizations = await organizationsForJob({ where: { einvoice_documents: { some: { status: 'pending' } } }, select: { id: true, status: true } });
+    for (const organization of organizations) {
+      if (!canRunJobs(organization.status)) continue;
+      try {
+        await asOrganization(organization.id, async () => {
+          const due = await repo.findDueDocuments(organization.id, now, BATCH);
+          const blockedUnits = new Set<string>();
+          const credentials = new Map<string, UnitCredentials | null>();
+          for (const doc of due) {
+            // Chain order: after an outage on a unit's document, its later documents wait for the next run.
+            if (blockedUnits.has(doc.unit_id)) continue;
+            if (!credentials.has(doc.unit_id)) credentials.set(doc.unit_id, await credentialsOf(organization.id, doc.unit_id));
+            const creds = credentials.get(doc.unit_id);
+            if (!creds) {
+              blockedUnits.add(doc.unit_id);
+              continue;
+            }
+            if ((await reportOne(organization.id, doc, creds, now, result)) === 'stop') blockedUnits.add(doc.unit_id);
+          }
+          await warnAbout(organization.id, now, result);
+        });
+      } catch (err) {
+        result.errors += 1;
+        logger.error('E-invoice report step failed', { organization_id: organization.id, error: (err as Error).message });
+        void reportError(err as Error, { extra: { job: 'einvoice:tick' } });
+      }
+    }
+  } finally {
+    await unlock(LOCK_KEY, token);
+  }
+  return result;
+};
