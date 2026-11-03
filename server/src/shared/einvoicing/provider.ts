@@ -62,3 +62,58 @@ export interface EInvoicingProvider {
   /** Clears (standard) or reports (simplified); throws when the provider cannot be reached (the document stays pending). */
   submit(document: EInvoiceDocument, place: ChainPlace, prepared: PreparedDocument): Promise<Submission>;
 }
+
+// ---- 063 (MVP v1.63 §12 rule 43; specs/063-clinic-einvoicing/contracts/gateway.md): the clinic's port to ZATCA ------------------------------------
+// The platform keeps using `EInvoicingProvider.submit` above (unchanged). A clinic onboards a solution unit and then reports / clears its own signed
+// XML documents through `ZatcaGateway`; the sandbox implements it in-process, `zatca-gateway.ts` over HTTPS.
+
+/** The unit's API credentials: the issued certificate is the client id, the issued secret the password (Basic auth, Security Features Standard section 5). */
+export interface UnitCredentials {
+  certificatePem: string;
+  secret: string;
+}
+
+export interface IssuedCertificate {
+  certificatePem: string;
+  secret: string;
+  requestId: string;
+}
+
+export interface ProductionCertificate extends IssuedCertificate {
+  expiresAt: Date;
+}
+
+/** Which invoice types the unit will issue - decides the compliance checks ZATCA asks for. */
+export type UnitInvoiceTypes = 'simplified' | 'standard' | 'both';
+
+export interface ComplianceResult {
+  passed: boolean;
+  /** The checks still required (named like `simplified_invoice`, `standard_credit_note`) - the screen follows this list, not a fixed count. */
+  pendingChecks: string[];
+  message?: string;
+}
+
+export type GatewayAnswer = { status: 'accepted' | 'rejected' | 'duplicate'; message?: string };
+
+/** ZATCA (or the sandbox) refused the request for a reason the user can act on (a wrong or expired one-time code, a failed check). Not thrown for an outage. */
+export class GatewayRejection extends Error {
+  constructor(
+    readonly reason: 'otp_invalid' | 'otp_expired' | 'checks_pending' | 'rejected',
+    message: string
+  ) {
+    super(message);
+    this.name = 'GatewayRejection';
+  }
+}
+
+export interface ZatcaGateway {
+  readonly name: 'sandbox' | 'zatca';
+  requestComplianceCsid(csrPem: string, otp: string, invoiceTypes: UnitInvoiceTypes): Promise<IssuedCertificate>;
+  submitComplianceDocument(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<ComplianceResult>;
+  requestProductionCsid(requestId: string, creds: UnitCredentials): Promise<ProductionCertificate>;
+  renewProductionCsid(csrPem: string, otp: string, creds: UnitCredentials): Promise<ProductionCertificate>;
+  /** Simplified documents. Unreachable or 5xx: THROWS (the document stays pending). A refusal is `status: 'rejected'`. */
+  report(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<GatewayAnswer>;
+  /** Standard documents; the answer may carry ZATCA's stamped copy and its QR. */
+  clear(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<GatewayAnswer & { clearedXml?: string; clearedQr?: string }>;
+}

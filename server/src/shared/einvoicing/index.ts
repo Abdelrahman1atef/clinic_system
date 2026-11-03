@@ -16,3 +16,8 @@ export const einvoicingProvider = (): EInvoicingProvider => {
 
 export { prepare, typeFor, INITIAL_PIH, documentHash, verifyPrepared } from './chain';
 export type { EInvoiceDocument, ChainPlace, PreparedDocument, Party, DocumentLine, EInvoiceType, Submission } from './provider';
+export { sandboxZatcaGateway, setSandboxCertificateLifetimeDays, setSandboxFailure, checkNameOf } from './sandbox';
+export { generateKeyAndCsr, readOwnCsr } from './csr';
+export type { CsrInput, CsrEnvironment, KeyAndCsr } from './csr';
+export { GatewayRejection } from './provider';
+export type { ZatcaGateway, UnitCredentials, IssuedCertificate, ProductionCertificate, ComplianceResult, GatewayAnswer, UnitInvoiceTypes } from './provider';
