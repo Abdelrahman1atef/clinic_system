@@ -2,6 +2,7 @@ import request from 'supertest';
 import i18next from '../../src/config/i18n';
 import { createHmac } from 'crypto';
 import app from '../../src/app';
+import * as channelDriver from '../../src/modules/channel/channel.driver';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
@@ -96,7 +97,10 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     saved = { WHATSAPP_PROVIDER: env.WHATSAPP_PROVIDER, WHATSAPP_APP_SECRET: env.WHATSAPP_APP_SECRET };
     setEnv({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_APP_SECRET: SECRET });
   });
-  afterEach(() => setEnv(saved));
+  afterEach(() => {
+    setEnv(saved);
+    jest.restoreAllMocks();
+  });
   afterAll(disconnectDb);
 
   it('D-1: a STOP sent to A\'s number opts out only A\'s patient, though B has a patient with the same phone', async () => {
@@ -107,8 +111,12 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(await marketingOf(patientB)).toBe(true);
   });
 
+  // The fixtures' connected rows hold no credentials, so WhatsApp counts as unavailable to the message module - the confirmation tests say it is set up.
+  const whatsappAvailable = () => jest.spyOn(channelDriver, 'isChannelAvailable').mockResolvedValue(true);
+
   // E1 (decision D7): each patient a STOP switches off gets one confirmation text; a repeated STOP switches nobody off and sends nothing more.
   it('confirms the opt-out once, in the patient\'s language, and a repeated STOP sends no second confirmation', async () => {
+    whatsappAvailable();
     const confirmations = () => prisma.message.findMany({ where: { patient_id: patientA, dedup_key: { startsWith: 'optout-confirm:' } } });
     await post(entryFor('PNID-A', { messages: [stop()] }));
     const [first] = await confirmations();
@@ -123,6 +131,7 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
   });
 
   it('two patients of the same clinic on one phone are both opted out and hear one confirmation between them', async () => {
+    whatsappAvailable();
     const sibling = await patientIn((await prisma.patient.findUniqueOrThrow({ where: { id: patientA } })).branch_id, 'A2');
     await consentOn(sibling);
     const res = await post(entryFor('PNID-A', { messages: [stop()] }));
@@ -200,6 +209,7 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     });
 
     it('without context, every clinic that messaged the phone in the last 30 days is opted out of - each records its own opt-out, the sender gets ONE confirmation', async () => {
+    whatsappAvailable();
       const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
       expect(res.body.data).toMatchObject({ opted_out: 2 });
       expect(await marketingOf(patientA)).toBe(false);

@@ -1,5 +1,6 @@
 import type { CampaignExclusion, MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
 import i18next from '../../config/i18n';
+import { logger } from '../../config/logger';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage, type PlaceholderValues } from '../../shared/message-placeholders';
 import { optOutLineKey } from '../../shared/marketing';
@@ -967,7 +968,8 @@ const queueOptOutConfirmationIn = async (patient_id: string, organization_id: st
     });
     await enqueueQuietly([row.id], organization_id);
     return true;
-  } catch {
+  } catch (err) {
+    logger.warn('Opt-out confirmation could not be queued', { patient_id, organization_id, error: (err as Error).message });
     return false;
   }
 };

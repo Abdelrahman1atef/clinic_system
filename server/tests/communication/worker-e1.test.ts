@@ -13,7 +13,8 @@ import { parseDate } from '../../src/shared/time';
  * gone or under way, and a message outside its send window (which waits for the window to open, no attempt used); a provider timeout on WhatsApp
  * or SMS is an unknown outcome, never a retry; and recording an accepted send is outside the provider call.
  *
- * Time: 2030-03-10 07:00Z is 10:00 in Riyadh - inside the message window (08:00-20:00) and the marketing window (09:00-21:00).
+ * Time: 2030-03-10 07:00Z is 10:00 in Riyadh - inside the message window (08:00-21:00) and the marketing window (09:00-21:00). Rows are created at
+ * NOW (a message's age is measured from its creation).
  */
 const NOW = new Date('2030-03-10T07:00:00.000Z');
 const HOURS = 60 * 60_000;
@@ -25,7 +26,7 @@ describe('send worker - expiry, appointment and window re-checks (E1)', () => {
 
   const insert = (over: Record<string, unknown> = {}) =>
     prisma.message.create({
-      data: { branch_id: ctx.branchId, patient_id: patientId, template_type: 'general', channel: 'sms', recipient: '+966501234567', body: 'Hi', status: 'queued', ...over },
+      data: { branch_id: ctx.branchId, patient_id: patientId, template_type: 'general', channel: 'sms', recipient: '+966501234567', body: 'Hi', status: 'queued', created_at: NOW, ...over },
     });
   const rowOf = (id: string) => prisma.message.findUniqueOrThrow({ where: { id } });
   const appointment = async (over: Record<string, unknown> = {}) => {
@@ -126,8 +127,8 @@ describe('send worker - expiry, appointment and window re-checks (E1)', () => {
       expect((await processMessageResult(message.id, new Date('2030-03-10T05:00:00.000Z'))).outcome).toBe('sent');
     });
 
-    it('after the evening close the next opening is tomorrow morning', async () => {
-      const evening = new Date('2030-03-10T17:30:00.000Z'); // 20:30
+    it('after the evening close (21:00) the next opening is tomorrow morning', async () => {
+      const evening = new Date('2030-03-10T18:30:00.000Z'); // 21:30 - the message window closes at 21:00
       const message = await insert({ trigger: 'follow_up_due', template_type: 'follow_up', created_at: evening });
       expect(await processMessageResult(message.id, evening)).toEqual({ outcome: 'deferred', retryAt: new Date('2030-03-11T05:00:00.000Z') });
     });
@@ -141,6 +142,7 @@ describe('send worker - expiry, appointment and window re-checks (E1)', () => {
           status: 'sending', scheduled_at: NOW, created_by: ctx.userId,
         },
       });
+      await prisma.marketingConsent.upsert({ where: { patient_id: patientId }, update: { marketing_opt_in: true }, create: { patient_id: patientId, marketing_opt_in: true } });
       const early = new Date('2030-03-10T05:30:00.000Z'); // 08:30 local
       const automatic = await insert({ trigger: 'invoice_overdue', template_type: 'payment_reminder', created_at: early });
       const marketing = await insert({ campaign_id: campaign.id, template_type: 'marketing', created_at: early });

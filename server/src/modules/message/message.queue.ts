@@ -187,6 +187,13 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
   if (!row || row.status !== 'queued') return { outcome: 'noop' };
   const skipped = async (reason: string): Promise<ProcessResult> => ({ outcome: (await messageRepository.markSkipped(id, reason)) ? 'skipped' : 'noop' });
 
+  // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic sends nothing — what was queued before is marked skipped.
+  if (!canRunJobs(await statusOf(row.branch.organization_id))) {
+    return skipped(SKIP.organization_suspended);
+  }
+  if (row.patient.status !== 'active') {
+    return skipped(SKIP.patient_inactive);
+  }
   // E1 (audit MSG-03): what waited too long is not sent - an outage or a backlog must not turn into stale reminders.
   const expiry = row.campaign_id !== null ? EXPIRY_MS.campaign : row.trigger !== null ? EXPIRY_MS.automatic : EXPIRY_MS.manual;
   if (now.getTime() - row.created_at.getTime() > expiry) return skipped(SKIP.expired);
@@ -199,13 +206,6 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
     if (!upcoming) return skipped(SKIP.appointment_changed);
   }
 
-  // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic sends nothing — what was queued before is marked skipped.
-  if (!canRunJobs(await statusOf(row.branch.organization_id))) {
-    return skipped(SKIP.organization_suspended);
-  }
-  if (row.patient.status !== 'active') {
-    return skipped(SKIP.patient_inactive);
-  }
   // 024 (MVP v1.19 §14 rules 17–18, research R12): a campaign message waits on its campaign and on marketing consent.
   const campaignMessage = row.campaign_id !== null;
   if (campaignMessage && row.campaign?.status === 'cancelled') {

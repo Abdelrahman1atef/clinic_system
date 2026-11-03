@@ -214,17 +214,20 @@ describe('automatic appointment messages (the tick)', () => {
     expect(reminders[0].dedup_key).toBe(`r2:${patient}:2030-05-20:12:00`);
   });
 
-  // E1 (decision D19, audit C6-20): the reminder key carries the appointment's start time, so a second appointment of the day - or one moved to another
-  // time - gets its own reminder instead of being swallowed by the key of the first.
-  it('reminds each appointment of the same patient on the same day separately', async () => {
+  // E1 (decision D19, audit C6-20): the reminder key carries the start of the patient's earliest appointment that day, so an appointment moved to another
+  // time is reminded afresh, while a second appointment later the same day is still not (§21 #4, the test above).
+  it('reminds an appointment again when it is moved to another time the same day', async () => {
     const patient = await newPatient();
-    const morning = await book(patient, '2030-06-16', '10:00', at('2030-06-10', '12:00'));
-    const afternoon = await book(patient, '2030-06-16', '15:00', at('2030-06-10', '12:00'));
+    const appointment = await book(patient, '2030-06-16', '10:00', at('2030-06-10', '12:00'));
+    await runTick(at('2030-06-15', '10:00'));
+    expect((await messagesOf(patient, 'appointment_reminder_24h')).map((m) => m.dedup_key)).toEqual([`r24:${patient}:2030-06-16:10:00`]);
+
+    await prisma.appointment.update({ where: { id: appointment }, data: { start_time: '15:00', end_time: '15:30' } });
     await runTick(at('2030-06-15', '15:01'));
     await runTick(at('2030-06-15', '15:02'));
     const reminders = await messagesOf(patient, 'appointment_reminder_24h');
-    expect(reminders.map((m) => m.related_entity_id).sort()).toEqual([morning, afternoon].sort());
-    expect(reminders.map((m) => m.dedup_key).sort()).toEqual([`r24:${patient}:2030-06-16:10:00`, `r24:${patient}:2030-06-16:15:00`]);
+    expect(reminders.map((m) => m.dedup_key)).toEqual([`r24:${patient}:2030-06-16:10:00`, `r24:${patient}:2030-06-16:15:00`]);
+    expect(reminders[1].body).toContain(formatTime('15:00', 'en'));
   });
 
   it('creates nothing outside the send window: a reminder waits for it to open, and is dropped when its period ended first (§21 #10)', async () => {
