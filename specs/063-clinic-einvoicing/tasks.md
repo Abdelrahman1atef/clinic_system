@@ -17,8 +17,8 @@ Paths: `server/…`, `client/…`, `docs/…` from the repo root.
 
 ## Phase 1: Setup
 
-- [ ] T001 Amend `docs/mvp-specification-v1.md` to **v1.63** BEFORE any code: §12 new rules (e-invoice documents, one chain per unit, issued invoice never cancelled, Phase 1 / Phase 2 modes), §20 permission pair `einvoicing:read` (Owner, Admin, Accountant) / `einvoicing:manage` (Owner), §19 data model for the four tables and the two columns, §25 part 3 note that the clinic reuses `shared/einvoicing`; header entry citing D2, D3, D18 and the planner decisions of 2026-11-03
-- [ ] T002 [P] Add the e-invoicing block to `phases.md` (items unticked, ⚠ notes for owner-gated items: insurer share, certificate behaviour, real simulation walk) and a row in `docs/status-report.md`
+- [X] T001 Amend `docs/mvp-specification-v1.md` to **v1.63** BEFORE any code: §12 new rules (e-invoice documents, one chain per unit, issued invoice never cancelled, Phase 1 / Phase 2 modes), §20 permission pair `einvoicing:read` (Owner, Admin, Accountant) / `einvoicing:manage` (Owner), §19 data model for the four tables and the two columns, §25 part 3 note that the clinic reuses `shared/einvoicing`; header entry citing D2, D3, D18 and the planner decisions of 2026-11-03
+- [X] T002 [P] Add the e-invoicing block to `phases.md` (items unticked, ⚠ notes for owner-gated items: insurer share, certificate behaviour, real simulation walk) and a row in `docs/status-report.md`
 - [ ] T003 [P] Add dependencies in `server/package.json`: `jsrsasign`, `xml-crypto`, `@xmldom/xmldom` (+ types), pin the latest releases (`jsrsasign` ≥ 11.1.x, `xml-crypto` 6.x, `@xmldom/xmldom` latest), run `npm audit` for the three; add the safe-use rule (own documents only; never verify an outside signature; never parse untrusted XML) to the module header and to the architecture test T019; record the justification link to plan.md Complexity Tracking in the commit message
 - [ ] T004 [P] Extend `server/src/shared/redact.ts` key list (`private_key`, `csid`, `compliance_secret`, `production_secret`, `otp`, `csr`) and add the cases to `server/tests/observability/redact.test.ts`
 

@@ -288,6 +288,18 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Specialty module — on the existing clinical seams, own tables linked to patient and visit, catalogue seed, module keys and permissions, bilingual templates and PDFs, guided-visit steps (038 dermatology, merged 2026-10-23; MVP v1.34 §27)
 - [ ] Design-partner beta — registry status moves beta → available only after the acceptance criteria and the partners' walk (038 ships *beta*; the partners' walk and the move to *available* are the owner's)
 
+## Phase 12 — Clinic e-invoicing (ZATCA) *(feature 063, MVP v1.63; Lane 3; in progress)*
+
+> **Feature 063 `clinic-einvoicing`** (finish plan D2, D3, D18). Exit: a VAT-registered clinic can onboard with ZATCA from the app, and every invoice and credit note it issues has a signed e-invoice document, a Phase 2 QR and a report to ZATCA within 24 hours; off until onboarded.
+
+- [ ] Onboarding screen — tax details, one-time code, compliance checks, production certificate, renew and revoke; keys sealed (063 US1)
+- [ ] Documents and chain — UBL XML, XAdES signature, Phase 2 QR, one gapless chain per unit, printed fields per Annex 2, cancel refused on issued invoices (063 US2)
+- [ ] Reporting — background report within 24 hours, retries, 20 h / 24 h warnings, rejection and *Credit and reissue* (063 US3)
+- [ ] Visibility and switch — status panel, document list, XML download, certificate notice, on/off and the emergency switch (063 US4, US6)
+- [ ] ⚠ Insurer share — waits for the owner's answer to Open decision A (per visit or per period, one document per buyer) (063 US5)
+- [ ] ⚠ Certificate rule — waits for the owner's answer to Q4 (block vs Phase 1 when the certificate is not valid); the plan follows the recommended default behind one seam
+- [ ] ⚠ Real ZATCA simulation walk — owner item: needs the pilot clinic's VAT number and its Fatoora portal login to generate the one-time code; the planner drives the screens with the owner present
+
 ## Later (not scheduled)
 
 - [ ] Dedicated database per tenant for an Enterprise contract (D1)
