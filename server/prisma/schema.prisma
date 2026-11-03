@@ -2796,6 +2796,9 @@ model Message {
   template_params     String[]            @default([])
   /// 024 (MVP v1.19 §13, §14 rule 16): the campaign a marketing message belongs to (empty for every other message).
   campaign_id         String?             @db.Uuid
+  /// E1 (audit MSG-03): when the send worker last put the message off to the next opening of its send window - a message's age (for its expiry)
+  /// counts from the later of this and `created_at`, so the night between two windows does not use up its time.
+  deferred_until      DateTime?
   created_at          DateTime            @default(now())
   updated_at          DateTime            @default(now()) @updatedAt
 

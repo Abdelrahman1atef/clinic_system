@@ -195,8 +195,11 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
     return skipped(SKIP.patient_inactive);
   }
   // E1 (audit MSG-03): what waited too long is not sent - an outage or a backlog must not turn into stale reminders.
+  // Its age counts from the later of its creation and the moment the worker last put it off to a window's opening: the night between two windows is not
+  // time it could have been sent in (a reminder made at 20:55 and deferred to 08:00 is as fresh at 08:00 as one made then); an outage is.
   const expiry = row.campaign_id !== null ? EXPIRY_MS.campaign : row.trigger !== null ? EXPIRY_MS.automatic : EXPIRY_MS.manual;
-  if (now.getTime() - row.created_at.getTime() > expiry) return skipped(SKIP.expired);
+  const sendableSince = Math.max(row.created_at.getTime(), row.deferred_until?.getTime() ?? 0);
+  if (now.getTime() - sendableSince > expiry) return skipped(SKIP.expired);
   // ... nor a reminder about an appointment that is cancelled, done, deleted or already under way.
   if (row.trigger?.startsWith('appointment_') && row.related_entity_type === 'appointment' && row.related_entity_id) {
     const appointment = await messageRepository.findAppointmentState(row.related_entity_id);
@@ -226,7 +229,10 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
   // inside the marketing window; outside it the job waits for the window to open (no attempt is used, the message stays queued).
   const window = windowOf(row, row.organization);
   const retryAt = window ? nextOpening(now, row.organization.timezone, window) : null;
-  if (retryAt) return { outcome: 'deferred', retryAt };
+  if (retryAt) {
+    await messageRepository.markDeferred(id, retryAt);
+    return { outcome: 'deferred', retryAt };
+  }
 
   const attempts = await messageRepository.claimAttempt(id);
   if (attempts === null) return { outcome: 'noop' };

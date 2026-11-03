@@ -156,6 +156,29 @@ describe('send worker - expiry, appointment and window re-checks (E1)', () => {
       expect((await processMessageResult(message.id, night)).outcome).toBe('sent');
     });
 
+    // The planner's case: made at 20:55, still inside the window; at 21:01 the worker defers it to 08:00 - and at 08:00 it is not "11 hours old".
+    it('measures expiry from the moment a message last became sendable: made 20:55, deferred to 08:00, sent at 08:00', async () => {
+      const made = new Date('2030-03-10T17:55:00.000Z'); // 20:55 local
+      const message = await insert({ trigger: 'invoice_overdue', template_type: 'payment_reminder', created_at: made });
+      const late = new Date('2030-03-10T18:01:00.000Z'); // 21:01 - the window has closed
+      const deferred = await processMessageResult(message.id, late);
+      expect(deferred).toEqual({ outcome: 'deferred', retryAt: new Date('2030-03-11T05:00:00.000Z') });
+      expect((await rowOf(message.id)).deferred_until).toEqual(new Date('2030-03-11T05:00:00.000Z'));
+      expect((await processMessageResult(message.id, new Date('2030-03-11T05:00:00.000Z'))).outcome).toBe('sent');
+    });
+
+    it('still expires one that was deferred and then waited more than its limit after the opening, and one never deferred that sat through the night', async () => {
+      const made = new Date('2030-03-10T17:55:00.000Z');
+      const deferred = await insert({ trigger: 'invoice_overdue', template_type: 'payment_reminder', created_at: made, deferred_until: new Date('2030-03-11T05:00:00.000Z') });
+      const stale = new Date(new Date('2030-03-11T05:00:00.000Z').getTime() + EXPIRY_MS.automatic + 60_000);
+      expect((await processMessageResult(deferred.id, stale)).outcome).toBe('skipped');
+      // An outage: made at 12:00, never put off by the worker, found at 08:00 next morning (20 hours later) - expired, not "fresh".
+      const outage = await insert({ trigger: 'invoice_overdue', template_type: 'payment_reminder', created_at: new Date('2030-03-10T09:00:00.000Z') });
+      const result = await processMessageResult(outage.id, new Date('2030-03-11T05:00:00.000Z'));
+      expect(result.outcome).toBe('skipped');
+      expect((await rowOf(outage.id)).error_message).toBe(SKIP.expired);
+    });
+
     it('checks expiry before the window: an expired message is skipped, not deferred', async () => {
       const night = new Date('2030-03-10T00:30:00.000Z');
       const message = await insert({ trigger: 'invoice_overdue', template_type: 'payment_reminder', created_at: new Date(night.getTime() - 10 * HOURS) });

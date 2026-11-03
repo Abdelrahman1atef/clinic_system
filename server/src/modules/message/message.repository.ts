@@ -218,6 +218,7 @@ const SENDING_SELECT = {
   branch: { select: { organization_id: true } },
   /** E1 (MSG-03): when it was queued, what it is about, and the clinic's clock and windows - the worker re-checks them at sending time. */
   created_at: true,
+  deferred_until: true,
   related_entity_type: true,
   related_entity_id: true,
   organization: { select: { timezone: true, message_window_start: true, message_window_end: true, marketing_window_start: true, marketing_window_end: true } },
@@ -258,6 +259,11 @@ export const markSent = (id: string, now: Date, provider_message_id: string | nu
 /** 027 (P11): a suspended or cancelled clinic sends nothing — everything still queued for it is skipped at once. */
 export const skipQueuedForOrganization = async (organization_id: string, reason: string): Promise<number> =>
   (await prisma.message.updateMany({ where: { status: 'queued', branch: { organization_id } }, data: { status: 'skipped', error_message: reason } })).count;
+
+/** E1 (MSG-03): the send worker put a queued message off to `until` (the next opening of its send window) - its expiry counts from then. */
+export const markDeferred = async (id: string, until: Date): Promise<void> => {
+  await prisma.message.updateMany({ where: { id, status: 'queued' }, data: { deferred_until: until } });
+};
 
 export const markSkipped = (id: string, reason: string) => finish(id, 'skipped', { error_message: reason });
 
