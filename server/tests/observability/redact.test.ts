@@ -19,6 +19,13 @@ describe('redact (R14, FR-019)', () => {
     expect(list[0].clinical_notes).toBe('[redacted]');
   });
 
+  // 063: e-invoicing keys and secrets
+  it('redacts the e-invoicing signing material', () => {
+    const out = redact({ private_key_box: { ct: 'x' }, compliance_secret_box: 'y', production_secret: 'z', csr_pem: '-----BEGIN', csid: 'c', production_certificate: 'pem', otp: '123456', zatca_message: 'accepted' }) as Record<string, unknown>;
+    for (const key of ['private_key_box', 'compliance_secret_box', 'production_secret', 'csr_pem', 'csid', 'production_certificate', 'otp']) expect([key, out[key]]).toEqual([key, '[redacted]']);
+    expect(out.zatca_message).toBe('accepted');
+  });
+
   it('truncates strings over 500 characters', () => {
     const long = 'x'.repeat(600);
     const out = redact({ message: long }) as Record<string, unknown>;
