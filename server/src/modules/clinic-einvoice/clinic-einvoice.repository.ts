@@ -182,6 +182,14 @@ export const findDocument = (id: string, organization_id: string) =>
     select: { ...DOCUMENT_LIST_SELECT, attempt_rows: { orderBy: { at: 'desc' }, take: 20, select: { at: true, action: true, outcome: true, http_status: true, message: true } } },
   });
 
+/** The documents of one invoice and of the credit notes of that invoice, oldest chain place first (no XML). */
+export const findDocumentsOfInvoice = (organization_id: string, invoice_id: string) =>
+  prisma.eInvoiceDocument.findMany({
+    where: { organization_id, OR: [{ invoice_id }, { credit_note: { invoice_id } }] },
+    orderBy: { icv: 'asc' },
+    select: { id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true },
+  });
+
 export const findDocumentXml = (id: string, organization_id: string) =>
   prisma.eInvoiceDocument.findFirst({ where: { id, organization_id }, select: { id: true, xml: true, cleared_xml: true, kind: true, icv: true } });
 
@@ -241,3 +249,7 @@ export const findRecipients = (organization_id: string, roles: readonly string[]
 
 export const findOrganizationLocale = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { locale: true } }))?.locale ?? 'ar';
+
+/** The clinic's live onboarded unit with its expiry, for the 30 / 7 day notices (reads no secret). */
+export const findOnboardedUnitExpiry = (organization_id: string) =>
+  prisma.eInvoiceUnit.findFirst({ where: { organization_id, status: 'onboarded', branch_id: null }, orderBy: { created_at: 'desc' }, select: { id: true, certificate_expires_at: true } });

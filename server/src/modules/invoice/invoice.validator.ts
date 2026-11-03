@@ -29,6 +29,7 @@ export const validateSendBill = [uuidParam('encounterId'), billAsBody(false)];
 export const validateListInvoices = [
   query('status').optional({ values: 'null' }).isIn(INVOICE_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status')),
   query('overdue').optional().isBoolean().withMessage(msg('validation.invalid_value', 'overdue')).toBoolean(true),
+  query('einvoice_status').optional().isIn(['none', 'pending', 'reported', 'cleared', 'rejected']).withMessage(msg('validation.invalid_value', 'einvoice_status')),
   optionalUuidQuery('patient_id'),
   optionalUuidQuery('provider_id'),
   optionalUuidQuery('insurance_company_id'),

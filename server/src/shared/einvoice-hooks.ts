@@ -22,11 +22,26 @@ export interface EInvoiceIssueContext {
   issued_at: Date;
 }
 
+/** What an invoice answer shows of its documents: no XML, no key - the QR text and the state. */
+export interface EInvoiceDocumentSummary {
+  id: string;
+  kind: 'invoice' | 'credit_note';
+  buyer_kind: 'patient' | 'insurer';
+  doc_type: 'simplified' | 'standard';
+  status: 'pending' | 'reported' | 'cleared' | 'rejected';
+  qr: string;
+  /** A sandbox document is a test document: it is marked on the print and never counts for ZATCA. */
+  test: boolean;
+  zatca_message: string | null;
+}
+
 export interface EInvoiceHooks {
   /** May refuse the issue (throws an `AppError`): certificate gate, unsupported lines, missing buyer ID, amount mismatch. */
   beforeIssue(ctx: EInvoiceIssueContext): Promise<void>;
   /** Creates the document(s) in the caller's transaction and answers the mode to stamp on the invoice / credit note. */
   onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }>;
+  /** The documents of an invoice (and of its credit notes), for the invoice page and print. */
+  documentsOf(organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]>;
 }
 
 let hooks: EInvoiceHooks | null = null;
@@ -40,3 +55,5 @@ export const runBeforeIssue = async (ctx: EInvoiceIssueContext): Promise<void> =
 };
 
 export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });
+
+export const runDocumentsOf = async (organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]> => (hooks ? hooks.documentsOf(organization_id, invoice_id) : []);

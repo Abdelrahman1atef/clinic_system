@@ -19,7 +19,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
-import { runBeforeIssue, runOnIssued } from '../../shared/einvoice-hooks';
+import { runBeforeIssue, runDocumentsOf, runOnIssued } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
 import {
@@ -1062,6 +1062,12 @@ const numOrNull = (d: { toString(): string } | null) => (d === null ? null : Num
 
 const patientRef = (p: repo.InvoiceListRow['patient']) => ({ ...personRef(p), patient_number: p.patient_number });
 
+const einvoiceStatusOf = (documents: { status: string }[]): 'none' | 'pending' | 'reported' | 'cleared' | 'rejected' => {
+  if (documents.length === 0) return 'none';
+  for (const state of ['rejected', 'pending', 'reported'] as const) if (documents.some((d) => d.status === state)) return state;
+  return 'cleared';
+};
+
 const summaryOf = (r: repo.InvoiceListRow) => ({
   id: r.id,
   invoice_number: r.invoice_number,
@@ -1090,6 +1096,8 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   insurer_total: moneyOf(r.insurer_total),
   patient_balance: moneyOf(r.patient_balance),
   insurer_balance: moneyOf(r.insurer_balance),
+  // 063: the worst state of the invoice's e-invoice documents - rejected first, then pending, else delivered; `none` without any.
+  einvoice_status: einvoiceStatusOf(r.einvoice_documents),
 });
 
 export const presentItem = (i: repo.InvoiceItemRow) => ({
@@ -1197,7 +1205,10 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   // not found.
   const attributed = row.encounter ? row.encounter.provider_id : row.treatment_plan ? row.treatment_plan.provider_id : (row.appointment?.provider_id ?? null);
   if (scope === 'summary' && (!actor || attributed !== actor.id)) throw notFound('billing.invoice_not_found');
-  return presentDetail(row, scope);
+  const detail = presentDetail(row, scope);
+  // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
+  if (scope !== 'all') return { ...detail, einvoice: null };
+  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id) } };
 };
 
 /** `GET /invoices/:id`. */
@@ -1213,6 +1224,8 @@ export interface ListQuery {
   /** The invoices of one visit (the visit page asks for its own). */
   encounter_id?: string;
   overdue?: boolean;
+  /** 063: `none | pending | reported | cleared | rejected`. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
   skip?: number;
   take?: number;
 }
@@ -1229,6 +1242,7 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
     provider_id: q.provider_id,
     insurance_company_id: q.insurance_company_id,
     encounter_id: q.encounter_id,
+    einvoice_status: q.einvoice_status,
     own_provider_id: scope === 'summary' ? actor.id : undefined,
     // 047 (MVP v1.45 §6 rule 35): the invoices page is a work list (the member's branches); a patient's invoices are their file.
     branch_ids: q.patient_id ? undefined : allowedBranchIds(),

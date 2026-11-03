@@ -19,6 +19,8 @@ const DETAIL_INCLUDE = {
   // 037 (MVP v1.33 §12 rule 28): a check-in invoice belongs to its appointment's provider.
   appointment: { select: { id: true, start_time: true, provider_id: true, provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
+  // 063: the state of the invoice's e-invoice documents (no content).
+  einvoice_documents: { select: { status: true } },
   items: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
   // `refunds`: what was refunded of each payment, so the client never sums refund rows it may not have. 052 (MVP v1.50 §12
   // rule 35): `receiver` — who recorded it (*Received by* on the invoice page and the Billing tab).
@@ -37,6 +39,7 @@ const LIST_INCLUDE = {
   // 037: and a check-in invoice (no visit, no plan) to its appointment's provider.
   appointment: { select: { id: true, start_time: true, provider: { select: PERSON_SELECT } } },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
+  einvoice_documents: { select: { status: true } },
 } satisfies Prisma.InvoiceInclude;
 
 export type InvoiceDetailRow = Prisma.InvoiceGetPayload<{ include: typeof DETAIL_INCLUDE }>;
@@ -66,6 +69,8 @@ export interface ListFilters {
   own_provider_id?: string;
   /** 047 (MVP v1.45 §6 rule 35): a branch-limited member's work list — their branches only. */
   branch_ids?: readonly string[];
+  /** 063: `none` = no e-invoice document; otherwise a document in that state. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
 }
 
 const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
@@ -77,6 +82,7 @@ const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
   ...(f.insurance_company_id ? { insurance_company_id: f.insurance_company_id } : {}),
   ...(f.encounter_id ? { encounter_id: f.encounter_id } : {}),
   ...(f.treatment_plan_id ? { treatment_plan_id: f.treatment_plan_id } : {}),
+  ...(f.einvoice_status === 'none' ? { einvoice_documents: { none: {} } } : f.einvoice_status ? { einvoice_documents: { some: { status: f.einvoice_status } } } : {}),
   ...(f.own_provider_id || f.provider_id ? { AND: [attributedTo((f.own_provider_id ?? f.provider_id) as string)] } : {}),
 });
 

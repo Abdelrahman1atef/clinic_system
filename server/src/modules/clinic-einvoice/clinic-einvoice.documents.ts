@@ -198,4 +198,16 @@ const numberOf = async (ctx: EInvoiceIssueContext): Promise<string> => {
   return (await repo.findCreditFactsTx(ctx.tx, ctx.organization_id, ctx.record_id))?.credit_number ?? '';
 };
 
-export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued };
+const documentsOf: EInvoiceHooks['documentsOf'] = async (organization_id, invoice_id) =>
+  (await repo.findDocumentsOfInvoice(organization_id, invoice_id)).map((d) => ({
+    id: d.id,
+    kind: d.kind,
+    buyer_kind: d.buyer_kind,
+    doc_type: d.doc_type,
+    status: d.status,
+    qr: d.cleared_qr ?? d.qr,
+    test: d.environment === 'sandbox',
+    zatca_message: d.zatca_message,
+  }));
+
+export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf };

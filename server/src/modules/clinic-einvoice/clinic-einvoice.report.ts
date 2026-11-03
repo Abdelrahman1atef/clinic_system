@@ -8,7 +8,7 @@ import type { UnitCredentials } from '../../shared/einvoicing';
 import * as repo from './clinic-einvoice.repository';
 import { gatewayFor } from './clinic-einvoice.onboarding';
 import { notifyEInvoice } from './clinic-einvoice.notices';
-import type { Environment } from './clinic-einvoice.constants';
+import { EXPIRY_NOTICE_DAYS, type Environment } from './clinic-einvoice.constants';
 
 /**
  * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): the reporting run. Pending documents are sent to ZATCA in chain order, oldest first, one clinic at a
@@ -27,6 +27,7 @@ export interface ReportRunResult {
   rejected: number;
   postponed: number;
   warned: number;
+  expiring: number;
   errors: number;
   skipped_locked?: true;
 }
@@ -95,12 +96,26 @@ const warnAbout = async (organization_id: string, now: Date, result: ReportRunRe
   }
 };
 
+/** The Owner and Admins hear at 30 and at 7 days before the certificate expires - once per certificate and threshold (the claim is the unit's expiry date). */
+const noticeExpiry = async (organization_id: string, now: Date, result: ReportRunResult) => {
+  const unit = await repo.findOnboardedUnitExpiry(organization_id);
+  if (!unit?.certificate_expires_at) return;
+  const days = Math.floor((unit.certificate_expires_at.getTime() - now.getTime()) / 86_400_000);
+  // the nearest threshold already crossed is the one that speaks (a clinic found at 5 days hears the 7-day notice, not both)
+  const threshold = [...EXPIRY_NOTICE_DAYS].sort((a, b) => a - b).find((t) => days <= t);
+  if (threshold === undefined || days < 0) return;
+  if (await notifyEInvoice(organization_id, 'certificate_expiring', { days: Math.max(days, 0) }, `${threshold}:${unit.certificate_expires_at.toISOString()}`)) result.expiring += 1;
+};
+
 export const runReportTick = async (now: Date = new Date()): Promise<ReportRunResult> => {
-  const result: ReportRunResult = { reported: 0, cleared: 0, rejected: 0, postponed: 0, warned: 0, errors: 0 };
+  const result: ReportRunResult = { reported: 0, cleared: 0, rejected: 0, postponed: 0, warned: 0, expiring: 0, errors: 0 };
   const token = await tryLock(LOCK_KEY, LOCK_MS);
   if (!token) return { ...result, skipped_locked: true };
   try {
-    const organizations = await organizationsForJob({ where: { einvoice_documents: { some: { status: 'pending' } } }, select: { id: true, status: true } });
+    const organizations = await organizationsForJob({
+      where: { OR: [{ einvoice_documents: { some: { status: 'pending' } } }, { einvoice_settings: { is: { enabled: true } } }] },
+      select: { id: true, status: true },
+    });
     for (const organization of organizations) {
       if (!canRunJobs(organization.status)) continue;
       try {
@@ -120,6 +135,7 @@ export const runReportTick = async (now: Date = new Date()): Promise<ReportRunRe
             if ((await reportOne(organization.id, doc, creds, now, result)) === 'stop') blockedUnits.add(doc.unit_id);
           }
           await warnAbout(organization.id, now, result);
+          await noticeExpiry(organization.id, now, result);
         });
       } catch (err) {
         result.errors += 1;
