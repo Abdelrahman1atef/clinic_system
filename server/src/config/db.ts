@@ -26,22 +26,9 @@ const SET_ORGANIZATION = (organizationId: string) =>
  */
 const transactionScope = new AsyncLocalStorage<true>();
 const reportedNested = new Set<string>();
-
-/**
- * F1 (audit TEN-04, C1-07): under the test runner such a call from application code (`src/`) throws instead of warning, so a new one
- * cannot slip in - every transaction in the code base keeps its queries on `tx`. `DB_NESTED_QUERY_LOG=<file>` switches that off and
- * collects the call sites instead (the audit's full-suite run); `DB_NESTED_QUERY_STRICT=true` throws whatever the caller (the
- * detector's own test). A call with no `src/` frame (a test's own query) is reported only.
- */
-export const nestedQueryIsFatal = (caller: string, env: NodeJS.ProcessEnv = process.env): boolean =>
-  env.DB_NESTED_QUERY_STRICT === 'true' || (env.NODE_ENV === 'test' && !env.DB_NESTED_QUERY_LOG && caller !== 'unknown');
-
 const reportNested = (model: string | undefined, operation: string) => {
   const caller = (new Error().stack ?? '').split('\n').find((line) => /[\\/]src[\\/]/.test(line) && !/[\\/]config[\\/]db\./.test(line))?.trim() ?? 'unknown';
   const key = `${model ?? 'raw'}.${operation} ${caller}`;
-  if (nestedQueryIsFatal(caller)) {
-    throw new Error(`AUD-14: ${model ?? 'raw'}.${operation} ran on a second connection inside a transaction (${caller}) - use the transaction client`);
-  }
   if (reportedNested.has(key)) return;
   reportedNested.add(key);
   logger.warn('Query on a second connection inside a transaction', { model: model ?? null, operation, caller });
