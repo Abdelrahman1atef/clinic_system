@@ -21,6 +21,8 @@ echo "$*" >> "$FAKE_LOG"
 if [ -n "\${FAIL_MATCH:-}" ] && echo "$*" | grep -qE "$FAIL_MATCH"; then exit 1; fi
 case " $* " in
   *" ps "*) echo backup ;;
+  *" config --services "*) [ -n "\${FAKE_SERVICES:-}" ] && printf '%s\\n' $FAKE_SERVICES ;;
+  *" migrate node -e "*) [ -n "\${FAKE_MIGRATIONS:-}" ] && echo "migrations:$FAKE_MIGRATIONS" ;;
 esac
 exit 0
 `;
@@ -42,9 +44,9 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const run = (extraEnv: Record<string, string> = {}) => {
+const run = (extraEnv: Record<string, string> = {}, args = '') => {
   const bin = posix(path.join(tmp, 'bin'));
-  const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" v2`], {
+  const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" v2 ${args}`], {
     env: { ...process.env, FAKE_LOG: posix(log), ...extraEnv },
     encoding: 'utf8',
   });
@@ -116,7 +118,72 @@ describe('deploy.sh (REL-02)', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/did not become healthy/);
     expect(r.stderr).toMatch(/starting the previous release \(v1\) again/);
-    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 api web$/.test(c))).toBe(true);
+    // D3 live check: the backup service moved to the new tag first, so it comes back with the API and the proxy.
+    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 backup api web$/.test(c))).toBe(true);
     expect(r.tag).toBe('v1');
+  });
+
+  // D3 live check: on a fresh host with the bundled database nothing started Postgres before the backup ("could not translate host name").
+  it('starts the bundled Postgres and Redis before the backup when the project has them, and not with a managed database', () => {
+    const bundled = run({ FAKE_SERVICES: 'postgres redis api web backup migrate' });
+    expect(bundled.status).toBe(0);
+    const up = index(bundled.calls, /up -d --wait postgres redis$/);
+    expect(up).toBeGreaterThan(-1);
+    expect(up).toBeLessThan(index(bundled.calls, 'exec -T backup /backup.sh'));
+    fs.writeFileSync(log, ''); // the fake docker's log is shared by every run of a test
+    expect(index(run().calls, /up -d --wait postgres redis$/)).toBe(-1);
+  });
+
+  // D3 live check: the very first deploy has no database to dump and no backup role yet (the migration creates it). The skip is a flag of
+  // that one run, refused on a database that already holds migrations, and impossible to leave switched on.
+  describe('--first-deploy', () => {
+    it('on an empty database skips the backup with a WARNING on stderr, and still migrates', () => {
+      const r = run({ FAKE_MIGRATIONS: 'absent' }, '--first-deploy');
+      expect(r.status).toBe(0);
+      expect(r.stderr).toMatch(/WARNING: --first-deploy - NO backup/);
+      expect(index(r.calls, 'exec -T backup /backup.sh')).toBe(-1);
+      expect(index(r.calls, /run --rm --no-deps -T migrate node -e .*_prisma_migrations/)).toBeGreaterThan(-1);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBeGreaterThan(-1);
+    });
+
+    it('on a database that already has migrations aborts: no backup skipped, no migration, the old tag back', () => {
+      const r = run({ FAKE_MIGRATIONS: 'present' }, '--first-deploy');
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/--first-deploy refused: the database already holds migrations/);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+      expect(r.tag).toBe('v1');
+    });
+
+    it('aborts when it cannot tell whether the database is empty - the backup is never skipped on a guess', () => {
+      const r = run({}, '--first-deploy');
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/could not check whether the database is empty/);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+    });
+
+    it('without the flag the backup stays mandatory, and no database check is made', () => {
+      const ok = run({ FAKE_MIGRATIONS: 'absent' });
+      expect(ok.status).toBe(0);
+      expect(index(ok.calls, 'exec -T backup /backup.sh')).toBeGreaterThan(-1);
+      expect(index(ok.calls, '_prisma_migrations')).toBe(-1);
+      fs.writeFileSync(log, '');
+      const failed = run({ FAIL_MATCH: 'exec -T backup /backup.sh' });
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toMatch(/--first-deploy/);
+      expect(index(failed.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+    });
+
+    it('FIRST_DEPLOY in the env file or the environment is ignored: the backup is still taken', () => {
+      fs.appendFileSync(envFile, 'FIRST_DEPLOY=true\n');
+      const r = run({ FIRST_DEPLOY: 'true', FAKE_MIGRATIONS: 'absent' });
+      expect(r.status).toBe(0);
+      expect(index(r.calls, 'exec -T backup /backup.sh')).toBeGreaterThan(-1);
+      expect(r.stderr).not.toMatch(/WARNING: --first-deploy/);
+    });
+
+    it('an unknown flag or a second tag prints the usage', () => {
+      expect(run({}, '--first-deploy --force').status).toBe(1);
+      expect(run({}, 'v3').status).toBe(1);
+    });
   });
 });
