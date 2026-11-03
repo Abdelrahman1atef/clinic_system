@@ -45,6 +45,13 @@ describe('<AppointmentDialog> — 046 reception decisions', () => {
     vi.mocked(appointmentsApi.undoNoShow).mockReset().mockResolvedValue(appt({ status: 'scheduled' }));
   });
 
+  // Audit F-014: the date row reads like every other date on screen, not as ISO text.
+  it('writes the appointment date as day/month/year, not as ISO text', async () => {
+    renderPage(<AppointmentDialog appointment={appt({ date: '2026-10-23T00:00:00.000Z' })} onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(await screen.findByText('23/10/2026')).toBeInTheDocument();
+    expect(screen.queryByText('2026-10-23')).toBeNull();
+  });
+
   it('a check-in on another day warns first and, confirmed, checks in today (early)', async () => {
     const user = userEvent.setup();
     const later = addDays(localToday(), 2);
