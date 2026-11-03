@@ -117,6 +117,29 @@ spec and the code disagree; the agent ran out of time or context.
 
 ### [ ] 2026-11-02 — Compact diagnosis workspace with patient avatar and coverage details
 
+- **Progress 2026-11-03 (supersedes the original blockers/next steps below):** owner answered, verbatim,
+  «اتفاق خصم للشركة». Company subscription means an existing `discount` coverage, not a new payer or fourth file type.
+  No additional financial decision is pending. Show the recorded discount and percentage; the existing model has no
+  company-agreement identifier, so do not label every discount as a company agreement or fabricate a company name.
+  The original overlapping `bugfix/audit-c2-clinical` is merged. Prepared feature branch `064-compact-diagnosis` from
+  `origin/master` `29b1a413`, pushed commit `58f84d60`: spec, plan with Constitution Check, research, data model,
+  UI contract, tasks, quickstart, and four preliminary regression cases in `Encounter.051.test.tsx`. No application code
+  changed. `git diff --check` passed; runtime tests have **not** run and no red/green is claimed. Do not merge the feature.
+- **Current lane / stop:** the presentation amendment to MVP §9 rule 16 remains a Lane 3 item; the owner supplied the
+  requested meaning and the scope contains no billing behavior change. Resolve the remaining §2 overlaps before
+  applying the amendment or editing shared docs/locales: unmerged `063-clinic-einvoicing` edits MVP, `phases.md`,
+  `CLAUDE.md`, status report and both locales; `bugfix/audit-f2-e2e` edits both locales. At 09:10 UTC (11:10 Cairo)
+  on 2026-11-03, AGENTS.md §3's test window was closed. No Vitest, typecheck, build, browser walk or dev server was
+  started. It opens at 18:00 Cairo / 19:00 Riyadh. Application implementation waits for the required observed red run.
+- **Current next steps:** use `specs/064-compact-diagnosis/tasks.md` and `quickstart.md` on the pushed feature branch.
+  Recheck conflicts, apply the proposed MVP presentation amendment and unchecked roadmap/index entry once the overlaps
+  are resolved, then run `cd client; npx vitest run src/test/pages/Encounter.051.test.tsx --maxWorkers=1 -t '064 compact diagnosis'`
+  when permitted and record actual failures. Keep existing 051 expectations until the presentation amendment, then
+  update the superseded layout expectations without removing functional assertions. Add remaining photo/coverage/
+  permission/draft cases, observe red, implement, run the full client gate and browser scenarios, complete docs and
+  planner review, then merge. Current gate not run: client typecheck/lint, four Vitest shards and build:check;
+  browser not checked. No production, secrets, or money command required. No further permission question was sent.
+
 - **Asked by the owner (verbatim):**
 
   > اريد اجراء بعض التعديلات علي صفحة التشخيص في الزيارة
