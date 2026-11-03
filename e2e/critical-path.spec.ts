@@ -170,7 +170,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // close). Tick at the appointment's own day, just after the window opens, instead: always after the real
     // booking (the appointment is "tomorrow"), always inside the window, and still well over 15 minutes before the
     // appointment itself (branch hours open at 09:00, step 1) — deterministic regardless of when CI runs.
-    const confirmationTickAt = new Date(`${appointmentDateTime.slice(0, 10)}T08:01:00+03:00`);
+    // F2 (first full run since 044): the appointment is two days ahead, and a confirmation only looks back two days from its tick
+    // (CONFIRMATION_LOOKBACK_MINUTES), so a tick on the appointment's own day at 08:01 missed any booking made earlier than 08:01 Riyadh
+    // on the booking day (a run between midnight and 08:01 there). The day before the appointment is always inside that look-back.
+    const confirmationTickAt = new Date(`${addDays(appointmentDateTime.slice(0, 10), -1)}T08:01:00+03:00`);
     communicationTick(confirmationTickAt);
     patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
     await page.goto(`/patients/${patientId}?tab=messages`);
