@@ -588,7 +588,8 @@
     "password_change_required": "اختر كلمة مرور خاصة بك للمتابعة — كلمة المرور المؤقتة تعمل مرة واحدة فقط.",
     "patient_called": "تم استدعاء المريض",
     "display_created": "تمت إضافة شاشة الصالة",
-    "display_removed": "تم حذف شاشة الصالة"
+    "display_removed": "تم حذف شاشة الصالة",
+    "credit_and_reissue": "تم إصدار إشعار دائن وإنشاء مسودة جديدة."
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

@@ -270,6 +270,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', reason: 'matrix probe' }) },
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:read' },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
+  // 063: credit what remains and reissue - Invoices Update and Invoices Create together (the fixture invoice is a draft, so an allowed role gets a 409, never a 403).
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-and-reissue`, permission: ['invoices:update', 'invoices:create'], body: () => ({ reason: 'matrix probe' }) },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
   { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'income:read' },

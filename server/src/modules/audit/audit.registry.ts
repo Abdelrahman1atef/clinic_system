@@ -191,7 +191,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: true,
     nested: { items: 'invoice-items', payments: 'payments' },
     readSubs: ['credit-notes'],
-    selfAudited: ['refresh', 'issue'],
+    selfAudited: ['refresh', 'issue', 'credit-and-reissue'],
   },
   // A draft's line is removed for good: the entry keeps the removed line.
   { route: 'invoice-items', entityType: 'invoice_item', model: 'invoiceItem', sensitiveRead: false, hardDelete: true },

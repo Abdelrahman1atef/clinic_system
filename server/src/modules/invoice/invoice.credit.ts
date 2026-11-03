@@ -8,6 +8,7 @@ import * as invoiceService from './invoice.service';
 import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
 import { worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
+import * as auditService from '../audit/audit.service';
 
 /**
  * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
@@ -122,6 +123,55 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
     ...invoiceService.presentCreditNote(result.created),
     invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },
   };
+};
+
+/**
+ * 063 (spec US3, FR-020; MVP v1.63 §12 rule 43): `POST /invoices/:id/credit-and-reissue` - the way out of a wrong or ZATCA-refused invoice. An issued invoice is never
+ * cancelled (D2), so this credits all that remains of it and makes a new draft with the same lines for the same patient. The credit note and the draft are two
+ * steps, each complete on its own: if the draft cannot be made the credit note stands and the answer says so (the Owner makes a new invoice by hand).
+ */
+export const creditAndReissue = async (invoiceId: string, input: { reason: string }, actor: invoiceService.Actor, meta: invoiceService.RequestMeta) => {
+  const invoice = await invoiceService.getInvoice(invoiceId, actor, 'all');
+  const remaining = (total: string, credited: string) => Math.max(toUnits(total) - toUnits(credited), 0);
+  const patient = remaining(invoice.patient_total, invoice.credit_patient);
+  const insurer = remaining(invoice.insurer_total, invoice.credit_insurer);
+  if (patient <= 0 && insurer <= 0) throw conflict('billing.credit_nothing');
+  const credit = await createCreditNote(invoiceId, { reason: input.reason, patient_amount: patient > 0 ? fromUnits(patient) : null, insurer_amount: insurer > 0 ? fromUnits(insurer) : null }, actor);
+  let reissued: Awaited<ReturnType<typeof invoiceService.createManual>> | null = null;
+  try {
+    reissued = await invoiceService.createManual(
+      {
+        patient_id: invoice.patient.id,
+        notes: invoice.notes ?? null,
+        items: invoice.items.map((i) => ({
+          description: i.description,
+          quantity: i.quantity,
+          unit_price: i.unit_price,
+          discount: i.discount,
+          line_kind: i.line_kind,
+          service_id: i.service_id,
+          tooth_number: i.tooth_number,
+          vat_exempt: i.vat_exempt,
+        })),
+      },
+      actor
+    );
+  } catch {
+    reissued = null;
+  }
+  await auditService.record({
+    organization_id: actor.organization_id,
+    branch_id: actor.branch_id,
+    user_id: actor.id,
+    action: 'create',
+    entity_type: 'invoice',
+    entity_id: invoiceId,
+    description: `invoice.credit_and_reissue:${invoice.invoice_number ?? invoiceId}`,
+    changes: { credit_note: { before: null, after: credit.credit_number }, reissued_draft: { before: null, after: reissued?.id ?? null }, reason: { before: null, after: input.reason } },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+  return { credit_note: credit, draft: reissued };
 };
 
 /** `GET /invoices/:id/credit-notes` — a doctor's summary scope sees none (and only their own visits' invoices exist for them). */

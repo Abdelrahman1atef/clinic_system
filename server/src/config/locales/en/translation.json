@@ -588,7 +588,8 @@
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
     "patient_called": "Patient called",
     "display_created": "Hall screen added",
-    "display_removed": "Hall screen removed"
+    "display_removed": "Hall screen removed",
+    "credit_and_reissue": "Credit note issued and a new draft created."
   },
   "validation": {
     "required": "{{field}} is required",
