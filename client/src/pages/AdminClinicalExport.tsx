@@ -8,7 +8,8 @@ import { localToday } from '../utils/date';
 import { jsonBlob, saveBlob } from '../utils/download';
 import { Alert, Button, Input, PageHeader, Select } from '../components/ui';
 
-const KINDS = ['chart', 'perio'] as const;
+const KINDS = ['chart', 'perio', 'stability'] as const;
+const EXAM_TYPES = ['initial', 're_evaluation', 'maintenance', 'custom'] as const;
 
 /**
  * 021 US14 (clinical_exchange) FR-088/FR-089: the cohort (multi-patient) export page — always anonymised,
@@ -22,6 +23,7 @@ export default function AdminClinicalExport() {
   const [kind, setKind] = useState<string>(KINDS[0]);
   const [from, setFrom] = useState(localToday());
   const [to, setTo] = useState(localToday());
+  const [examType, setExamType] = useState('');
   const [format, setFormat] = useState<CohortFormat | 'xlsx'>('json');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +35,14 @@ export default function AdminClinicalExport() {
     setBusy(true);
     setError(null);
     try {
+      // Audit F-004 (spec X2): the exam type filter belongs to the perio data sets only.
+      const filter = kind !== 'chart' && examType ? { exam_type: examType } : {};
       if (format === 'xlsx') {
-        const rows = (await exportCohort({ kind, from, to, format: 'json' })) as Record<string, unknown>[];
+        const rows = (await exportCohort({ kind, from, to, format: 'json', ...filter })) as Record<string, unknown>[];
         const { buildXlsx } = await import('../components/exchange/buildXlsx');
         await buildXlsx(rows, 'cohort-export.xlsx');
       } else {
-        const result = await exportCohort({ kind, from, to, format });
+        const result = await exportCohort({ kind, from, to, format, ...filter });
         // Audit 2026-10-19 (A6-02): the default JSON answer was fetched (and audited as an export) but never saved.
         if (result instanceof Blob) saveBlob(result, 'cohort-export.csv');
         else saveBlob(jsonBlob(result), 'cohort-export.json');
@@ -62,6 +66,15 @@ export default function AdminClinicalExport() {
           onChange={(e) => setKind(e.target.value)}
           options={KINDS.map((k) => ({ value: k, label: t(`exchange.cohort.kind_${k}`) }))}
         />
+        {kind !== 'chart' && (
+          <Select
+            name="cohort_exam_type"
+            label={t('exchange.cohort.exam_type')}
+            value={examType}
+            onChange={(e) => setExamType(e.target.value)}
+            options={[{ value: '', label: t('exchange.cohort.exam_type_any') }, ...EXAM_TYPES.map((k) => ({ value: k, label: t(`perio.exam_type.${k}`) }))]}
+          />
+        )}
         <Input name="cohort_from" type="date" label={t('exchange.cohort.from')} value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input name="cohort_to" type="date" label={t('exchange.cohort.to')} value={to} onChange={(e) => setTo(e.target.value)} />
         <Select
