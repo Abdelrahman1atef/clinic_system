@@ -1,5 +1,6 @@
 import type { CampaignExclusion, MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
 import i18next from '../../config/i18n';
+import { logger } from '../../config/logger';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { SUBJECT_LIMIT, bodyLimit, type MessageLanguage, type PlaceholderValues } from '../../shared/message-placeholders';
 import { optOutLineKey } from '../../shared/marketing';
@@ -372,25 +373,25 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
   }
   const limit = bodyLimit(channel);
   if (c.rendered.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
-  await assertMonthlyAllowance(actor.organization_id, channel, now);
-
-  await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now, { perUser: !options.bulk });
-
-  const row = await messageRepository.create({
-    branch_id: c.branch.id,
-    patient_id: c.patient.id,
-    template_id: c.source.template?.id ?? null,
-    template_type: c.source.type,
-    sent_by: actor.id,
-    channel,
-    recipient: c.recipient.recipient as string,
-    subject: c.rendered.subject,
-    body: c.rendered.body,
-    status: 'queued',
-    language: c.source.language,
-    template_params: c.rendered.params,
-    related_entity_type: c.related?.type ?? null,
-    related_entity_id: c.related?.id ?? null,
+  // E1 (C6-14): the allowance is checked and the row inserted under one lock; the rate limits count only once the allowance has passed.
+  const row = await withMonthlyAllowance(actor.organization_id, channel, now, async () => {
+    await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now, { perUser: !options.bulk });
+    return messageRepository.create({
+      branch_id: c.branch.id,
+      patient_id: c.patient.id,
+      template_id: c.source.template?.id ?? null,
+      template_type: c.source.type,
+      sent_by: actor.id,
+      channel,
+      recipient: c.recipient.recipient as string,
+      subject: c.rendered.subject,
+      body: c.rendered.body,
+      status: 'queued',
+      language: c.source.language,
+      template_params: c.rendered.params,
+      related_entity_type: c.related?.type ?? null,
+      related_entity_id: c.related?.id ?? null,
+    });
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
@@ -403,11 +404,19 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
  * `errors.plan_limit_reached` with `{ limit: 'messages_per_month', allowed, used, upgrade_hint }`. Nothing is created and the
  * per-user / per-patient rate limits are not touched.
  */
-const assertMonthlyAllowance = async (organization_id: string, channel: MessageChannel, now: Date): Promise<void> => {
-  const verdict = await limitService.messageDecision(organization_id, { source: 'manual', channelSource: await channelSourceOf(organization_id, channel) }, now);
-  if (verdict.decision !== 'refuse') return;
-  await limitService.checkThresholds(organization_id, ['messages_per_month'], now);
-  throw limitService.messageLimitReached(verdict.used, verdict.allowed as number);
+const withMonthlyAllowance = async <T>(organization_id: string, channel: MessageChannel, now: Date, create: () => Promise<T>): Promise<T> => {
+  const outcome = await limitService.withMessageAllowance(
+    organization_id,
+    { source: 'manual', channelSource: await channelSourceOf(organization_id, channel) },
+    now,
+    async (verdict): Promise<{ kind: 'refused'; used: number; allowed: number | null } | { kind: 'created'; value: T }> =>
+      verdict.decision === 'refuse' ? { kind: 'refused', used: verdict.used, allowed: verdict.allowed } : { kind: 'created', value: await create() }
+  );
+  if (outcome.kind === 'refused') {
+    await limitService.checkThresholds(organization_id, ['messages_per_month'], now);
+    throw limitService.messageLimitReached(outcome.used, outcome.allowed as number);
+  }
+  return outcome.value;
 };
 
 /** Research R14: a manual send or a resend is recorded as a `message` create — where it went, never its text. */
@@ -501,26 +510,25 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
     : await writeAgain(original, patient, now);
   const limit = bodyLimit(channel);
   if (text.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
-  await assertMonthlyAllowance(actor.organization_id, channel, now);
-
-  await checkRateLimits(actor.id, patient.id, zonedDateTime(now, patient.branch.organization.timezone).date, now);
-
-  const row = await messageRepository.create({
-    branch_id: original.branch_id,
-    patient_id: patient.id,
-    template_id: text.template_id,
-    template_type: original.template_type,
-    sent_by: actor.id,
-    channel,
-    recipient: recipient.recipient as string,
-    subject: text.subject,
-    body: text.body,
-    status: 'queued',
-    language: text.language,
-    template_params: text.params,
-    related_entity_type: original.related_entity_type,
-    related_entity_id: original.related_entity_id,
-    resend_of_id: original.id,
+  const row = await withMonthlyAllowance(actor.organization_id, channel, now, async () => {
+    await checkRateLimits(actor.id, patient.id, zonedDateTime(now, patient.branch.organization.timezone).date, now);
+    return messageRepository.create({
+      branch_id: original.branch_id,
+      patient_id: patient.id,
+      template_id: text.template_id,
+      template_type: original.template_type,
+      sent_by: actor.id,
+      channel,
+      recipient: recipient.recipient as string,
+      subject: text.subject,
+      body: text.body,
+      status: 'queued',
+      language: text.language,
+      template_params: text.params,
+      related_entity_type: original.related_entity_type,
+      related_entity_id: original.related_entity_id,
+      resend_of_id: original.id,
+    });
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
@@ -684,25 +692,34 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
       continue;
     }
     // 028 (P37): the plan's monthly allowance — confirmations and reminders on the clinic's own channel always go out (counted).
-    const verdict = await limitService.messageDecision(input.organization_id, { source: input.trigger, channelSource: await channelSourceOf(input.organization_id, channel) }, now);
-    if (verdict.decision === 'refuse') {
-      reasons.add(SKIP.plan_limit);
-      continue;
-    }
     const source = sourceOf(channel, template, {}, patient);
     const data = await renderData({ patient, branch, related, source, custom_message: '', invoice_amount: input.invoice_amount, now });
     const rendered = renderMessage(source, placeholderValues(data), true);
-    const row = await insertAutomatic({
-      ...base,
-      template_id: template.id,
-      channel,
-      recipient: recipient.recipient as string,
-      subject: rendered.subject?.slice(0, SUBJECT_LIMIT) ?? null,
-      body: rendered.body.slice(0, bodyLimit(channel)),
-      status: 'queued',
-      language: source.language,
-      template_params: rendered.params,
-    });
+    // E1 (C6-14): the allowance is decided and the row inserted under one lock.
+    const made = await limitService.withMessageAllowance(
+      input.organization_id,
+      { source: input.trigger, channelSource: await channelSourceOf(input.organization_id, channel) },
+      now,
+      async (verdict) =>
+        verdict.decision === 'refuse'
+          ? ('refused' as const)
+          : insertAutomatic({
+              ...base,
+              template_id: template.id,
+              channel,
+              recipient: recipient.recipient as string,
+              subject: rendered.subject?.slice(0, SUBJECT_LIMIT) ?? null,
+              body: rendered.body.slice(0, bodyLimit(channel)),
+              status: 'queued',
+              language: source.language,
+              template_params: rendered.params,
+            })
+    );
+    if (made === 'refused') {
+      reasons.add(SKIP.plan_limit);
+      continue;
+    }
+    const row = made;
     if (!row) return { status: 'duplicate' };
     if (options.enqueue !== false) await enqueueQuietly([row.id], input.organization_id);
     await limitService.noteMessage(input.organization_id, now);
@@ -875,35 +892,85 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
   const language = partLanguageFor(patient.preferred_language, input.content);
   if (!language) throw new Error(`campaign ${input.campaign_id} has no text`);
   const part = input.content[language] as CampaignText;
-  const verdict = await limitService.messageDecision(input.organization_id, { source: 'campaign', channelSource: await channelSourceOf(input.organization_id, input.channel) }, now);
-  if (verdict.decision === 'refuse') return { status: 'held' };
-
   const text = await renderCampaignText(patient, input.channel, part, language, now);
   const dedup_key = campaignDedupKey(patient.id, zonedDateTime(now, patient.branch.organization.timezone).date);
+  // E1 (C6-14): the allowance is decided and the row inserted under one lock; a campaign at the cap holds instead of excluding anyone.
+  const { id: patientId, branch_id: branchId } = patient;
+  const to = recipient.recipient;
+  return limitService.withMessageAllowance(
+    input.organization_id,
+    { source: 'campaign', channelSource: await channelSourceOf(input.organization_id, input.channel) },
+    now,
+    async (verdict): Promise<CampaignMessageResult> => {
+      if (verdict.decision === 'refuse') return { status: 'held' };
+      try {
+        const row = await messageRepository.create({
+          branch_id: branchId,
+          patient_id: patientId,
+          campaign_id: input.campaign_id,
+          template_id: part.template_id,
+          template_type: 'marketing',
+          sent_by: input.sent_by,
+          trigger: null,
+          dedup_key,
+          channel: input.channel,
+          recipient: to,
+          subject: text.subject?.slice(0, SUBJECT_LIMIT) ?? null,
+          body: fitted(text, bodyLimit(input.channel)),
+          status: 'queued',
+          language,
+          template_params: text.params,
+        });
+        return { status: 'queued', message_id: row.id };
+      } catch (err) {
+        if (!messageRepository.isDuplicateKey(err)) throw err;
+        const existing = await messageRepository.findByDedupKey(dedup_key);
+        if (existing && existing.campaign_id === input.campaign_id && existing.patient_id === patientId) return { status: 'queued', message_id: existing.id };
+        return excluded('already_contacted_today');
+      }
+    }
+  );
+};
+
+/**
+ * E1 (audit MSG-08, decision D7): after a STOP the opt-out is confirmed once - one WhatsApp text in the patient's language, queued like any other
+ * message (consent, window and expiry are checked by the worker). The caller names ONE patient per STOP (the webhook tries the switched-off
+ * patients in turn until one can take it), so the sender gets a single confirmation even when the stop reached several clinics. Nothing when WhatsApp
+ * is not set up, the patient has no usable number or is inactive. Never throws: a confirmation is a courtesy, the opt-out already happened.
+ */
+export const queueOptOutConfirmation = (patient_id: string, organization_id: string, now: Date = new Date(), options: { nameClinic?: boolean } = {}): Promise<boolean> =>
+  runAsOrganization(organization_id, () => queueOptOutConfirmationIn(patient_id, organization_id, now, options));
+
+const queueOptOutConfirmationIn = async (patient_id: string, organization_id: string, now: Date, options: { nameClinic?: boolean }): Promise<boolean> => {
   try {
+    const patient = await messageRepository.findPatient(patient_id, organization_id);
+    if (!patient || patient.status !== 'active') return false;
+    if (!(await isChannelAvailable(organization_id, 'whatsapp'))) return false;
+    const recipient = recipientFor('whatsapp', patient, patient.branch.country);
+    if (!recipient.valid) return false;
+    const language = languageOf(patient.preferred_language);
     const row = await messageRepository.create({
       branch_id: patient.branch_id,
       patient_id: patient.id,
-      campaign_id: input.campaign_id,
-      template_id: part.template_id,
-      template_type: 'marketing',
-      sent_by: input.sent_by,
-      trigger: null,
-      dedup_key,
-      channel: input.channel,
-      recipient: recipient.recipient,
-      subject: text.subject?.slice(0, SUBJECT_LIMIT) ?? null,
-      body: fitted(text, bodyLimit(input.channel)),
+      template_type: 'general',
+      sent_by: null,
+      channel: 'whatsapp',
+      recipient: recipient.recipient as string,
+      // The words STOP / CANCEL / END can mean "cancel my appointment": the text says that only promotions stopped and where to go for an appointment.
+      // It names the clinic when the stop reached exactly one, and is generic when it reached several.
+      body: (options.nameClinic
+        ? i18next.getFixedT(language)('campaign.opt_out_confirmed_clinic', { clinic: (language === 'ar' ? patient.branch.organization.name_ar : null) || patient.branch.organization.name, interpolation: { escapeValue: false } })
+        : i18next.getFixedT(language)('campaign.opt_out_confirmed')
+      ).slice(0, bodyLimit('whatsapp')),
       status: 'queued',
       language,
-      template_params: text.params,
+      dedup_key: `optout-confirm:${patient.id}:${isoDate(now)}`,
     });
-    return { status: 'queued', message_id: row.id };
+    await enqueueQuietly([row.id], organization_id);
+    return true;
   } catch (err) {
-    if (!messageRepository.isDuplicateKey(err)) throw err;
-    const existing = await messageRepository.findByDedupKey(dedup_key);
-    if (existing && existing.campaign_id === input.campaign_id && existing.patient_id === patient.id) return { status: 'queued', message_id: existing.id };
-    return excluded('already_contacted_today');
+    logger.warn('Opt-out confirmation could not be queued', { patient_id, organization_id, error: (err as Error).message });
+    return false;
   }
 };
 

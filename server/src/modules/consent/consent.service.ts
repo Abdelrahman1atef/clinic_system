@@ -141,13 +141,21 @@ export const updateConsent = async (
  * worker reads the flags before each send, so a queued campaign message is skipped from now on (SC-007). Returns how
  * many patients were switched off.
  */
-export const optOutByWhatsApp = async (e164: string, organizationIds: readonly string[], now: Date = new Date()): Promise<number> => {
+export const optOutByWhatsApp = async (
+  e164: string,
+  organizationIds: readonly string[],
+  now: Date = new Date(),
+  /** E1 (D7): called, as that organisation, with the patients this stop actually switched off - the webhook confirms the opt-out to them once. */
+  onSwitchedOff?: (patientIds: string[], organizationId: string) => Promise<void>
+): Promise<number> => {
   let switchedOff = 0;
   // 028: each organisation is handled as itself (row-level security).
   for (const organizationId of organizationIds) {
     switchedOff += await runAsOrganization(organizationId, async () => {
       const patients = await consentRepository.findPatientsByWhatsApp(e164, [organizationId]);
-      return patients.length ? consentRepository.optOutMarketing(patients.map((p) => p.id), now) : 0;
+      const off = patients.length ? await consentRepository.optOutMarketing(patients.map((p) => p.id), now) : [];
+      if (off.length && onSwitchedOff) await onSwitchedOff(off, organizationId);
+      return off.length;
     });
   }
   return switchedOff;

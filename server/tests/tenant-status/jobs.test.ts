@@ -111,7 +111,7 @@ describe.each([...RUNNING, ...STOPPED])('status %s', (status) => {
 describe('queued messages and campaigns', () => {
   const queued = (overrides: Record<string, unknown> = {}) =>
     prisma.message.create({
-      data: { branch_id: ctx.branchId, patient_id: patientId, template_type: 'general', channel: 'sms', recipient: '+966501234567', body: 'Hi', status: 'queued', ...overrides },
+      data: { branch_id: ctx.branchId, patient_id: patientId, template_type: 'general', channel: 'sms', recipient: '+966501234567', body: 'Hi', status: 'queued', created_at: NOW, ...overrides },
     });
 
   it('the worker marks a queued message of a suspended clinic as skipped and sends nothing', async () => {

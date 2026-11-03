@@ -55,15 +55,18 @@ export const findPatientsByWhatsApp = (e164: string, organizationIds: readonly s
  * Rule 20: marketing off by the patient's own reply — method `patient_reply`, no user (the record's date and user too:
  * no staff member changed it); the other flags are kept. Conditional on marketing still being on; the rows switched off.
  */
-export const optOutMarketing = async (patient_ids: readonly string[], now: Date): Promise<number> =>
-  (
-    await prisma.marketingConsent.updateMany({
-      where: { patient_id: { in: [...patient_ids] }, marketing_opt_in: true },
-      data: {
-        marketing_opt_in: false, marketing_method: PATIENT_REPLY_METHOD, marketing_changed_at: now, marketing_changed_by: null, consent_date: now, updated_by: null,
-      },
-    })
-  ).count;
+export const optOutMarketing = async (patient_ids: readonly string[], now: Date): Promise<string[]> => {
+  // E1 (D7): the patients actually switched off are returned - each gets one confirmation; a patient already off gets none.
+  const on = (await prisma.marketingConsent.findMany({ where: { patient_id: { in: [...patient_ids] }, marketing_opt_in: true }, select: { patient_id: true } })).map((row) => row.patient_id);
+  if (on.length === 0) return [];
+  await prisma.marketingConsent.updateMany({
+    where: { patient_id: { in: on }, marketing_opt_in: true },
+    data: {
+      marketing_opt_in: false, marketing_method: PATIENT_REPLY_METHOD, marketing_changed_at: now, marketing_changed_by: null, consent_date: now, updated_by: null,
+    },
+  });
+  return on;
+};
 
 /**
  * §14 / rule 13: the first change creates the record; every change stamps the date and the user. 024 rule 19: a change

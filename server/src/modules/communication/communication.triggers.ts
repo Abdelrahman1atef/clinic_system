@@ -116,19 +116,31 @@ const confirmations = async (org: TickOrganization, automation: AutomationRow, n
  * *24-hour* and *2-hour reminders* (rule 15, FR-016): due 24 h / 2 h before the start, sent until 2 h / 15 min before it,
  * while the appointment is scheduled or confirmed (§21 #5 — a cancel, no-show or check-in stops it), only when it existed at
  * the due time (a booking after the mark gets no late reminder) and the due time is at or after the trigger was switched on
- * (§21 #11). One per patient and appointment day (`r24:<patient>:<date>`); the rows come earliest first, so a patient's
- * earlier appointment of the day is the one named (§21 #4).
+ * (§21 #11). One per patient and appointment day (`r24:<patient>:<date>:<start of their earliest appointment that day>` - E1, D19); the rows
+ * come earliest first, so a patient's earlier appointment of the day is the one named (§21 #4). The key carries the earliest start, so an
+ * appointment moved to another time (a new earliest start) is reminded afresh, while a second appointment later the same day is still not.
  */
 const reminders = (trigger: ReminderTrigger, org: TickOrganization, automation: AutomationRow, now: Date, rows: Appointments): Candidate[] => {
   const { due, until } = REMINDER_TIMING[trigger];
   const on = enabledAt(automation);
+  // E1 (D19): the earliest start of each patient's appointments on each day (HH:mm sorts as text) - part of the key.
+  const earliest = new Map<string, string>();
+  for (const a of rows) {
+    const k = `${a.patient_id}|${isoDate(a.date)}`;
+    const current = earliest.get(k);
+    if (current === undefined || a.start_time < current) earliest.set(k, a.start_time);
+  }
   return rows
     .filter((a) => {
       const start = startOf(a, org.timezone);
       const dueAt = minutesLater(start, -due);
       return dueAt <= now && now < minutesLater(start, -until) && a.created_at <= dueAt && dueAt >= on;
     })
-    .map((a) => ({ patient_id: a.patient_id, dedup_key: dedupKey(trigger, a.patient_id, isoDate(a.date)), related: appointmentRef(a.id) }));
+    .map((a) => ({
+      patient_id: a.patient_id,
+      dedup_key: dedupKey(trigger, a.patient_id, isoDate(a.date), earliest.get(`${a.patient_id}|${isoDate(a.date)}`) as string),
+      related: appointmentRef(a.id),
+    }));
 };
 
 // ---- invoices and follow-ups (US6) ----------------------------------------------------------------------------

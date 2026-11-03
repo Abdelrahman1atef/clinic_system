@@ -303,6 +303,21 @@ export const messageDecision = async (
   return { decision: used < allowed ? 'allow' : 'refuse', used, allowed };
 };
 
+/**
+ * E1 (audit C6-14, MVP §25 P36): the monthly allowance check and the creation of the message under one lock. `messageDecision` counted and the
+ * caller inserted afterwards, so concurrent sends at the cap all passed the count; here the clinic's lock is held from the decision until `fn`
+ * (which inserts the row - and commits - before it returns) is done, so the next send recounts with this one included.
+ */
+export const withMessageAllowance = async <T>(
+  organization_id: string,
+  input: { source: MessageSource; channelSource: ChannelSource },
+  now: Date,
+  fn: (verdict: { decision: MessageDecision; used: number; allowed: number | null }) => Promise<T>
+): Promise<T> => {
+  if (inSupportSession()) return fn({ decision: 'allow', used: 0, allowed: null });
+  return serial(organization_id, () => repo.withLocks(organization_id, ['messages_per_month'], async () => fn(await messageDecision(organization_id, input, now))));
+};
+
 /** Records that a counted message was created: the 80 % / 100 % notices follow it. */
 export const noteMessage = (organization_id: string, now: Date = new Date()): Promise<void> => checkThresholds(organization_id, ['messages_per_month'], now);
 

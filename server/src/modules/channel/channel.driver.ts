@@ -59,7 +59,7 @@ export const driverForOrganization = async (organization_id: string, channel: Me
   if (resolution.kind === 'platform') {
     if (channel === 'email' && !isTest) {
       const fromName = (await channelRepository.organizationName(organization_id)) ?? undefined;
-      if (env.EMAIL_PROVIDER === 'smtp') return smtpEmailDriver({ fromName });
+      if (env.EMAIL_PROVIDER === 'smtp') return smtpEmailDriver({ fromName, replyTo: (await channelRepository.organizationReplyTo(organization_id)) ?? undefined });
     }
     return platformDriverFor(channel);
   }
