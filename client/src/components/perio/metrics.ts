@@ -132,7 +132,8 @@ export const probingOrder = (kind: ProbingOrderKind, custom?: readonly CustomPro
 export interface PerioSiteInput {
   probing_depth?: number | null;
   gingival_margin?: number | null;
-  bleeding?: boolean;
+  /** Audit CLN-05 (D12): null / absent = not recorded (counted as no bleeding in the summaries, but never read as "health" by the assessment). */
+  bleeding?: boolean | null;
   suppuration?: boolean;
   /** v1.16 P10: O'Leary plaque (null = not assessed), Silness–Löe PI, Löe–Silness GI, Mombelli mPI / mBI (0-3). */
   plaque?: boolean | null;

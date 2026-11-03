@@ -66,7 +66,7 @@ export function PerioGraph({ exam, labelMode, mirror = false, compareWith = null
   // anatomically correct orientation (computed from the unmirrored column below).
   const displayColumn = (column: number) => (mirror ? 15 - column : column);
 
-  const isHighlighted = (site: { probing_depth: number | null; bleeding?: boolean; plaque?: boolean | null } | undefined) => {
+  const isHighlighted = (site: { probing_depth: number | null; bleeding?: boolean | null; plaque?: boolean | null } | undefined) => {
     if (!site || highlights.length === 0) return false;
     return highlights.some((h) => {
       if (h === 'plaque') return Boolean(site.plaque);

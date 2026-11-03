@@ -127,7 +127,7 @@ describe('perio exams: start, list, detail, header', () => {
       expect(res.status).toBe(200);
       const tooth = res.body.data.teeth.find((t: { tooth_number: number }) => t.tooth_number === 3);
       expect(tooth.sites.mb).toEqual({
-        probing_depth: 4, gingival_margin: 1, bleeding: false, suppuration: false, attachment_level: 5,
+        probing_depth: 4, gingival_margin: 1, bleeding: null, suppuration: false, attachment_level: 5,
         plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
       });
       expect(tooth.sites.b.attachment_level).toBeNull();

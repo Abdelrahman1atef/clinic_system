@@ -42,7 +42,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
       probing_depth: 4, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 5,
       plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
     });
-    expect(tooth.sites.b).toMatchObject({ probing_depth: 3, gingival_margin: null, bleeding: false, attachment_level: null });
+    expect(tooth.sites.b).toMatchObject({ probing_depth: 3, gingival_margin: null, bleeding: null, attachment_level: null }) // CLN-05 (D12): not entered = not recorded;
     expect(tooth.sites.db).toBeUndefined();
 
     const second = await saveTooth(app, ctx.doctorToken, examId, 3, {
@@ -151,7 +151,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
     expect(first.changes).toEqual({
       mobility: { before: null, after: 1 },
       'sites.mb.probing_depth': { before: null, after: 4 },
-      'sites.mb.bleeding': { before: false, after: true },
+      'sites.mb.bleeding': { before: null, after: true },
     });
 
     await saveTooth(app, ctx.doctorToken, examId, 3, { sites: { mb: { probing_depth: 6 } } });

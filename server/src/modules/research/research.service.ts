@@ -33,7 +33,7 @@ export const surfaceAreasForExam = async (examId: string, actor: Actor) => {
       tooth: tooth.tooth_number,
       attachmentLevel: site.attachment_level,
       rootLengthMm: rootLengthMm(tooth.tooth_number),
-      bleeding: site.bleeding,
+      bleeding: Boolean(site.bleeding),
       missing: false,
     }));
   });
