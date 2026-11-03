@@ -85,7 +85,7 @@ No secret is stored here.
 | `warned_20h_at`, `warned_24h_at` | timestamptz null | once-per-episode notice marks |
 | `environment` | `EInvoiceEnvironment` | copied; sandbox documents are test documents |
 
-Constraints: one live document per `(invoice_id, buyer_kind)` and per `(credit_note_id, buyer_kind)`; a document is never updated except status / attempts / answers / next time / `cleared_xml` / `cleared_qr` (no column of the generated, signed content changes after insert — enforced by a trigger like the immutability guard the audit log already uses). Indexes: `(organization_id, status, first_pending_at)`, `(organization_id, invoice_id)`, `(unit_id, icv)` unique, `(status, next_attempt_at)` for the worker.
+Constraints: one live document per `(invoice_id, buyer_kind)` and per `(credit_note_id, buyer_kind)`; **no route or job deletes a document** (only the clinic's own deletion, per the data lifecycle, removes them — so there is deliberately no delete trigger); a document is never updated except status / attempts / answers / next time / `cleared_xml` / `cleared_qr` (no column of the generated, signed content changes after insert — enforced by a trigger like the immutability guard the audit log already uses). Indexes: `(organization_id, status, first_pending_at)`, `(organization_id, invoice_id)`, `(unit_id, icv)` unique, `(status, next_attempt_at)` for the worker.
 
 ## `einvoice_attempts` — audit of each try
 

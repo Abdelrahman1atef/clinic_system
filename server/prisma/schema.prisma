@@ -467,6 +467,11 @@ model Organization {
   /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
   text_suggestions          TextSuggestion[]
   waiting_displays          WaitingDisplay[]
+  /// 063 (MVP v1.63 §12 rule 43): clinic e-invoicing back-relations (no column on this table).
+  einvoice_settings         EInvoiceSettings?
+  einvoice_units            EInvoiceUnit[]
+  einvoice_documents        EInvoiceDocument[]
+  einvoice_attempts         EInvoiceAttempt[]
   /// 047 (MVP v1.45 §6 rule 35): the branches each member works in.
   user_branches             UserBranch[]
   /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table but `prescription_paper_size`).
@@ -648,6 +653,7 @@ enum CallMode {
 }
 
 model Branch {
+  einvoice_units EInvoiceUnit[]
   id              String       @id @default(uuid()) @db.Uuid
   organization_id String       @db.Uuid
   name            String       @db.VarChar(255)
@@ -2429,6 +2435,7 @@ model ServiceCategory {
 /// `invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` — 052 (MVP v1.50 §12 rule 39): at most one draft per
 /// visit; a visit may hold several live invoices (the supplementary invoice). It replaced `invoices_encounter_live_key`.
 model Invoice {
+  einvoice_documents EInvoiceDocument[]
   id                   String          @id @default(uuid()) @db.Uuid
   organization_id      String          @db.Uuid
   branch_id            String          @db.Uuid
@@ -2441,6 +2448,8 @@ model Invoice {
   invoice_number       String?         @db.VarChar(20)
   invoice_date         DateTime        @db.Date
   due_date             DateTime?       @db.Date
+  /// 063 (MVP v1.63 §12 rule 43): none = no e-invoicing settings, phase1 = no signed document but a VAT number is entered, phase2 = has a document.
+  einvoice_mode        InvoiceEInvoiceMode @default(none)
   status               InvoiceStatus   @default(draft)
   file_type            FileType        @default(cash)
   /// 052 (MVP v1.50 §12 rule 16): the route the invoice is billed by — the patient's coverage (rule 16) or cash (no insurer,
@@ -2592,9 +2601,12 @@ model Payment {
 }
 
 model CreditNote {
+  einvoice_documents EInvoiceDocument[]
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid
   invoice_id      String   @db.Uuid
+  /// 063: as `invoices.einvoice_mode`; a credit note on a phase1 or none invoice is phase1.
+  einvoice_mode   InvoiceEInvoiceMode @default(none)
   credit_number   String   @db.VarChar(20)
   reason          String   @db.Text
   procedure_id    String?  @db.Uuid
@@ -5253,4 +5265,181 @@ model FollowUpRedemption {
   @@unique([entitlement_id, sequence])
   @@index([organization_id])
   @@map("follow_up_redemptions")
+}
+
+// ---- 063 (MVP v1.63 §12 rule 43; specs/063-clinic-einvoicing/data-model.md): clinic e-invoicing -----------------------------------------
+
+enum EInvoiceEnvironment {
+  sandbox
+  simulation
+  production
+}
+
+enum EInvoiceUnitStatus {
+  registered
+  compliance
+  onboarded
+  expired
+  revoked
+}
+
+enum EInvoiceDocKind {
+  invoice
+  credit_note
+}
+
+enum EInvoiceBuyerKind {
+  patient
+  insurer
+}
+
+enum EInvoiceDocType {
+  simplified
+  standard
+}
+
+enum EInvoiceDocStatus {
+  pending
+  reported
+  cleared
+  rejected
+}
+
+enum InsurerShareMode {
+  patient_only
+  split
+}
+
+enum InvoiceEInvoiceMode {
+  none
+  phase1
+  phase2
+}
+
+/// One row per clinic: the switch, the environment, the tax details ZATCA needs and the two undecided rules (insurer share, emergency switch). No secret here.
+model EInvoiceSettings {
+  id                       String              @id @default(uuid()) @db.Uuid
+  organization_id          String              @unique @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  enabled                  Boolean             @default(false)
+  environment              EInvoiceEnvironment @default(sandbox)
+  vat_number               String?             @db.VarChar(15)
+  legal_name               String?             @db.VarChar(200)
+  legal_name_en            String?             @db.VarChar(200)
+  address_building         String?             @db.VarChar(10)
+  address_street           String?             @db.VarChar(200)
+  address_district         String?             @db.VarChar(100)
+  address_city             String?             @db.VarChar(100)
+  address_postal           String?             @db.VarChar(10)
+  cr_number                String?             @db.VarChar(20)
+  insurer_share_mode       InsurerShareMode    @default(patient_only)
+  emergency_phase1         Boolean             @default(false)
+  emergency_phase1_since   DateTime?
+  emergency_phase1_by      String?             @db.Uuid
+  updated_by               String?             @db.Uuid
+  created_at               DateTime            @default(now())
+  updated_at               DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@map("einvoice_settings")
+}
+
+/// The clinic's solution unit: signing identity, sealed secrets and the chain position (last counter and last hash). One per clinic and environment; branch empty in the first release.
+model EInvoiceUnit {
+  id                       String              @id @default(uuid()) @db.Uuid
+  organization_id          String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id                String?             @db.Uuid
+  environment              EInvoiceEnvironment
+  status                   EInvoiceUnitStatus  @default(registered)
+  common_name              String              @db.VarChar(200)
+  serial                   String              @db.VarChar(100)
+  /// SecretBox JSON (shared/secret-box) - never selected into any answer.
+  private_key_box          Json
+  csr_pem                  String              @db.Text
+  compliance_certificate   String?             @db.Text
+  production_certificate   String?             @db.Text
+  compliance_secret_box    Json?
+  production_secret_box    Json?
+  compliance_request_id    String?             @db.VarChar(100)
+  production_request_id    String?             @db.VarChar(100)
+  compliance_checks        Json                @default("[]")
+  certificate_expires_at   DateTime?
+  last_icv                 BigInt              @default(0)
+  last_hash                String              @db.Text
+  onboarded_at             DateTime?
+  revoked_at               DateTime?
+  created_at               DateTime            @default(now())
+  updated_at               DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  branch       Branch?      @relation(fields: [branch_id], references: [id])
+  documents    EInvoiceDocument[]
+
+  @@index([organization_id, environment])
+  @@map("einvoice_units")
+}
+
+/// One signed document per buyer for an invoice or a credit note. The generated content (xml, qr, hash, chain place) is immutable (trigger); status, answers and the cleared copy move.
+model EInvoiceDocument {
+  id                String            @id @default(uuid()) @db.Uuid
+  organization_id   String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  unit_id           String            @db.Uuid
+  invoice_id        String?           @db.Uuid
+  credit_note_id    String?           @db.Uuid
+  kind              EInvoiceDocKind
+  buyer_kind        EInvoiceBuyerKind
+  doc_type          EInvoiceDocType
+  uuid              String            @db.Uuid
+  icv               BigInt
+  pih               String            @db.Text
+  hash              String            @db.Text
+  xml               String            @db.Text
+  qr                String            @db.Text
+  cleared_xml       String?           @db.Text
+  cleared_qr        String?           @db.Text
+  total             Decimal           @db.Decimal(13, 2)
+  vat_total         Decimal           @db.Decimal(13, 2)
+  issued_at         DateTime
+  status            EInvoiceDocStatus @default(pending)
+  first_pending_at  DateTime
+  next_attempt_at   DateTime?
+  attempts          Int               @default(0)
+  reported_at       DateTime?
+  zatca_message     String?           @db.Text
+  warned_20h_at     DateTime?
+  warned_24h_at     DateTime?
+  environment       EInvoiceEnvironment
+  created_at        DateTime          @default(now())
+  updated_at        DateTime          @updatedAt
+
+  organization Organization    @relation(fields: [organization_id], references: [id])
+  unit         EInvoiceUnit    @relation(fields: [unit_id], references: [id])
+  invoice      Invoice?        @relation(fields: [invoice_id], references: [id])
+  credit_note  CreditNote?     @relation(fields: [credit_note_id], references: [id])
+  attempt_rows EInvoiceAttempt[]
+
+  @@unique([unit_id, icv])
+  @@index([organization_id, status, first_pending_at])
+  @@index([organization_id, invoice_id])
+  @@index([status, next_attempt_at])
+  @@map("einvoice_documents")
+}
+
+/// Each try to report, clear or run a compliance check - for audit and for the 24-hour clock.
+model EInvoiceAttempt {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  document_id     String?  @db.Uuid
+  at              DateTime @default(now())
+  action          String   @db.VarChar(20)
+  outcome         String   @db.VarChar(20)
+  http_status     Int?
+  message         String?  @db.Text
+
+  organization Organization      @relation(fields: [organization_id], references: [id])
+  document     EInvoiceDocument? @relation(fields: [document_id], references: [id])
+
+  @@index([organization_id, at])
+  @@index([document_id])
+  @@map("einvoice_attempts")
 }
