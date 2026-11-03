@@ -6870,7 +6870,9 @@
     },
     "blockers": {
       "buyer_id_chip": "ID needed for e-invoice",
-      "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment."
+      "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment.",
+      "fix_patient": "Fix the patient file",
+      "open_einvoicing": "Open e-invoicing"
     }
   }
 }

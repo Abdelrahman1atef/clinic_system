@@ -94,7 +94,17 @@ export default function Invoice() {
     } catch (err) {
       if (isVatChanged(err)) setVatChanged({ message: err.message, lines: vatChangeLines(err.details, t) });
       // 049 (MVP v1.47 §5 SR4): an issue refused for setup has its own toast (with *Fix it*).
-      else if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      else if (!isSetupRefusal(err)) {
+        // 063 T061 (FR-032): an issue the e-invoicing refused names its way forward as the toast's button.
+        const fix = einvoicingApi.einvoiceRefusalFix(err);
+        const action =
+          fix?.includes('patient_national_id') && invoice
+            ? { label: t('einvoicing.blockers.fix_patient'), onClick: () => navigate(`/patients/${invoice.patient.id}/edit`) }
+            : fix?.includes('renew_certificate')
+              ? { label: t('einvoicing.blockers.open_einvoicing'), onClick: () => navigate('/admin/einvoicing') }
+              : undefined;
+        toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected'), action });
+      }
     } finally {
       setBusy(null);
     }

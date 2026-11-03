@@ -1,4 +1,4 @@
-import api from './client';
+import api, { ApiError } from './client';
 
 /**
  * 063 (MVP v1.63 §12 rule 43, specs/063-clinic-einvoicing/contracts/api.md): the clinic's ZATCA e-invoicing - settings, the onboarding steps, the switch,
@@ -9,6 +9,19 @@ export type EInvoiceStepState = 'done' | 'current' | 'todo';
 export type EInvoiceStep = 'tax_details' | 'unit' | 'compliance_csid' | 'compliance_checks' | 'production_csid';
 export type EInvoiceDocStatus = 'pending' | 'reported' | 'cleared' | 'rejected';
 export type EInvoiceMode = 'none' | 'phase1' | 'phase2';
+
+/** The ways forward a refused issue names (spec FR-032): the patient's ID, admitting without payment, or the certificate. */
+export type EInvoiceFix = 'patient_national_id' | 'admit_unpaid' | 'renew_certificate' | 'emergency_switch';
+const FIXES: readonly string[] = ['patient_national_id', 'admit_unpaid', 'renew_certificate', 'emergency_switch'];
+
+/** 063: the ways forward of an issue the e-invoicing refused (409 `einvoicing.*` with `error.fix`); null for any other error. */
+export const einvoiceRefusalFix = (err: unknown): EInvoiceFix[] | null => {
+  if (!(err instanceof ApiError) || err.status !== 409 || !err.details || typeof err.details !== 'object') return null;
+  const fix = (err.details as { fix?: unknown }).fix;
+  if (!Array.isArray(fix)) return null;
+  const known = fix.filter((f): f is EInvoiceFix => typeof f === 'string' && FIXES.includes(f));
+  return known.length > 0 ? known : null;
+};
 
 export interface EInvoiceSettings {
   enabled: boolean;
