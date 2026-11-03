@@ -287,7 +287,8 @@ describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () =
     expect(cell('1:marks:db')).toHaveAttribute('data-bleeding', 'true');
     press({ code: 'KeyB', key: 'b' });
     expect(cell('1:marks:db')).not.toHaveAttribute('data-bleeding');
-    digit(2);
+    digit(3);
+    digit(2); // the third depth leaves tooth 1, which saves it
     await waitFor(() => expect(onSaveTooth).toHaveBeenCalledTimes(1));
     expect((onSaveTooth.mock.calls as unknown as [number, Record<string, unknown>][])[0][1]).toMatchObject({ sites: { db: { probing_depth: 4, bleeding: false } } });
   });
@@ -301,9 +302,10 @@ describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () =
     expect(screen.getByRole('button', { name: 'No bleeding on the other 1 probed sites' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'No bleeding on the other 1 probed sites' }));
     expect(screen.queryByRole('button', { name: /No bleeding on the other/ })).toBeNull();
-    digit(2);
+    // The button saves the touched tooth at once (the click took the focus off the grid; no further key is needed).
     await waitFor(() => expect(onSaveTooth).toHaveBeenCalled());
-    const sites = (onSaveTooth.mock.calls as unknown as [number, { sites: Record<string, { bleeding?: boolean }> }][])[0][1].sites;
+    const bodies = (onSaveTooth.mock.calls as unknown as [number, { sites: Record<string, { bleeding?: boolean }> }][]).map((call) => call[1].sites);
+    const sites = Object.assign({}, ...bodies) as Record<string, { bleeding?: boolean }>;
     expect(sites.db.bleeding).toBe(false);
     expect(sites.b.bleeding).toBe(true);
   });

@@ -395,6 +395,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
 
   /** Audit CLN-05 (D12): the probed sites with no bleeding entered are recorded as "no bleeding" in one step (the examiner looked and saw none). */
   const recordNoBleedingElsewhere = () => {
+    const touched: number[] = [];
     for (const tooth of Object.values(teethRef.current)) {
       if (tooth.skipped) continue;
       const open = SITE_CODES.filter((code) => tooth.sites[code]?.probing_depth != null && tooth.sites[code]?.bleeding == null);
@@ -402,7 +403,9 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
       edit(tooth.tooth_number, (draft) => {
         for (const code of open) siteOf(draft, code).bleeding = false;
       });
+      touched.push(tooth.tooth_number);
     }
+    touched.forEach((tooth) => void saveTooth(tooth)); // like the other bulk actions: saved at once, not on the next blur
   };
   const unrecordedBleedingSites = Object.values(teeth).reduce(
     (sum, tooth) => sum + (tooth.skipped ? 0 : SITE_CODES.filter((code) => tooth.sites[code]?.probing_depth != null && tooth.sites[code]?.bleeding == null).length),
