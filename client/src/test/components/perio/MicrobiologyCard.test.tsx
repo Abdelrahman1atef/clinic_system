@@ -87,7 +87,8 @@ describe('<MicrobiologyCard> correct and delete (F-005)', () => {
     renderPage(<MicrobiologyCard patientId="p1" />);
     await user.click(await screen.findByRole('button', { name: /Delete/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete this sample?' });
-    expect(dialog).toHaveTextContent('2024-01-01');
+    expect(dialog).toHaveTextContent('01/01/2024');
+    expect(dialog).not.toHaveTextContent('2024-01-01');
     expect(microbiologyApi.remove).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Delete sample' }));
     await waitFor(() => expect(microbiologyApi.remove).toHaveBeenCalledWith('s1'));
